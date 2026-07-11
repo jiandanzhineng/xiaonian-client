@@ -1,0 +1,98 @@
+<!-- ST IoT Bridge Settings Panel -->
+<div class="st-iot-settings">
+    <h1>IoT Bridge Settings</h1>
+    
+    <label for="iot-device-id">Device ID</label>
+    <select id="iot-device-id">
+        <option value="">Loading devices...</option>
+    </select>
+    
+    <label for="iot-max-value">Max Output Value: <span id="iot-max-value-label">100</span></label>
+    <input type="range" id="iot-max-value" min="10" max="255" value="100" oninput="document.getElementById('iot-max-value-label').textContent=this.value">
+    
+    <label for="iot-max-duration">Max Duration (ms): <span id="iot-max-duration-label">5000</span></label>
+    <input type="range" id="iot-max-duration" min="200" max="30000" step="100" value="5000" oninput="document.getElementById('iot-max-duration-label').textContent=this.value">
+    
+    <label for="iot-cooldown">Cooldown (ms): <span id="iot-cooldown-label">3000</span></label>
+    <input type="range" id="iot-cooldown" min="500" max="30000" step="100" value="3000" oninput="document.getElementById('iot-cooldown-label').textContent=this.value">
+    
+    <div class="toggle">
+        <input type="checkbox" id="iot-enabled">
+        <label for="iot-enabled" style="margin-bottom:0">Enable Bridge</label>
+    </div>
+    
+    <button class="btn primary" onclick="saveSettings()">Save Settings</button>
+    <span id="save-status" style="margin-left:8px;font-size:11px;"></span>
+</div>
+
+<script>
+const API = '/api/plugins/st-iot-bridge';
+
+function toast(msg, type) {
+    const el = document.createElement('div');
+    el.className = 'toast ' + (type || 'ok');
+    el.textContent = msg;
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 2500);
+}
+
+async function loadDevices() {
+    try {
+        const r = await fetch(API + '/devices');
+        const data = await r.json();
+        const sel = document.getElementById('iot-device-id');
+        sel.innerHTML = '';
+        if (data.devices && data.devices.length) {
+            data.devices.forEach(d => {
+                const opt = document.createElement('option');
+                opt.value = d.id || d.deviceId;
+                opt.textContent = `${d.type || '?'} - ${d.id || d.deviceId}`;
+                sel.appendChild(opt);
+            });
+        } else {
+            sel.innerHTML = '<option value="">No devices online</option>';
+        }
+    } catch(e) {
+        document.getElementById('iot-device-id').innerHTML = '<option value="">Gateway offline</option>';
+    }
+}
+
+async function loadSettings() {
+    try {
+        const r = await fetch(API + '/status');
+        const data = await r.json();
+        document.getElementById('iot-max-value').value = data.maxValue || 100;
+        document.getElementById('iot-max-value-label').textContent = data.maxValue || 100;
+        document.getElementById('iot-max-duration').value = data.maxDurationMs || 5000;
+        document.getElementById('iot-max-duration-label').textContent = data.maxDurationMs || 5000;
+        document.getElementById('iot-cooldown').value = data.cooldownMs || 3000;
+        document.getElementById('iot-cooldown-label').textContent = data.cooldownMs || 3000;
+        document.getElementById('iot-enabled').checked = data.enabled;
+    } catch(e) {}
+}
+
+async function saveSettings() {
+    const config = {
+        maxValue: parseInt(document.getElementById('iot-max-value').value),
+        maxDurationMs: parseInt(document.getElementById('iot-max-duration').value),
+        cooldownMs: parseInt(document.getElementById('iot-cooldown').value),
+        enabled: document.getElementById('iot-enabled').checked,
+    };
+    try {
+        const r = await fetch(API + '/game/adjust', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ config }),
+        });
+        document.getElementById('save-status').textContent = '✓ Saved';
+        toast('Settings saved');
+    } catch(e) {
+        document.getElementById('save-status').textContent = '✗ Failed';
+        toast('Save failed', 'error');
+    }
+    setTimeout(() => document.getElementById('save-status').textContent = '', 3000);
+}
+
+loadDevices();
+loadSettings();
+</script>
