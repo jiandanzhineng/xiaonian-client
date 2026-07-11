@@ -29,6 +29,8 @@ class GameRunner {
         this.intervalId = null;
         this.listeners = [];
         this.lastResult = null;
+        this.consecutiveErrors = 0;
+        this.maxConsecutiveErrors = 10;
     }
 
     onStateChange(fn) {
@@ -65,7 +67,8 @@ class GameRunner {
 
             const dt = 1; // 1 second tick
             const result = this.activeGame.update(sensors, dt);
-            this.lastResult = result;  // Store for state queries
+            this.lastResult = result;
+            this.consecutiveErrors = 0;  // Reset on success
 
             // Execute device commands based on game state
             await this.executeCommands(result);
@@ -75,7 +78,12 @@ class GameRunner {
                 try { fn(result); } catch {}
             }
         } catch (err) {
-            // Gateway unreachable - pause game
+            this.consecutiveErrors++;
+            if (this.consecutiveErrors >= this.maxConsecutiveErrors) {
+                console.error('[st-iot-bridge] Gateway unreachable for too long, pausing game');
+                this.stop();
+            }
+            // Otherwise just skip this tick, game state preserved
         }
     }
 
