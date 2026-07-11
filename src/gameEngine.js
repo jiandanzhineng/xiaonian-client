@@ -2,10 +2,14 @@
 const gatewayClient = require('./gatewayClient');
 const { createEdgingGame } = require('./games/edging');
 const { createHoldGame } = require('./games/hold');
+const { createObedienceGame } = require('./games/obedience');
+const { createEnduranceGame } = require('./games/endurance');
 
 const GAME_TYPES = {
     edging: createEdgingGame,
     hold: createHoldGame,
+    obedience: createObedienceGame,
+    endurance: createEnduranceGame,
 };
 
 const TICK_INTERVAL = 1000; // 1 second polling
