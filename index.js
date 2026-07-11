@@ -6,7 +6,7 @@ async function init(router) {
     const handleDevices = require('./src/routes/devices');
     const handleStatus = require('./src/routes/status');
     const handleStop = require('./src/routes/stop');
-    const { handleGameStart, handleGameStop, handleGameState } = require('./src/routes/game');
+    const { handleGameStart, handleGameStop, handleGameState, handleGameAdjust, handleGameTrigger } = require('./src/routes/game');
     const path = require('path');
 
     // Serve dashboard
@@ -21,6 +21,8 @@ async function init(router) {
     router.post('/game/start', handleGameStart);
     router.post('/game/stop', handleGameStop);
     router.get('/game/state', handleGameState);
+    router.post('/game/adjust', handleGameAdjust);
+    router.post('/game/trigger', handleGameTrigger);
 
     console.log('[st-iot-bridge] Plugin loaded');
 }

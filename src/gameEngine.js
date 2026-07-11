@@ -28,6 +28,7 @@ class GameRunner {
         this.gameType = null;
         this.intervalId = null;
         this.listeners = [];
+        this.lastResult = null;
     }
 
     onStateChange(fn) {
@@ -64,6 +65,7 @@ class GameRunner {
 
             const dt = 1; // 1 second tick
             const result = this.activeGame.update(sensors, dt);
+            this.lastResult = result;  // Store for state queries
 
             // Execute device commands based on game state
             await this.executeCommands(result);
@@ -138,11 +140,39 @@ class GameRunner {
 
     getState() {
         if (!this.activeGame) return { running: false };
-        return {
+        const base = {
             running: true,
             type: this.gameType,
             state: this.activeGame.sm.getState(),
         };
+        // Merge game-specific stats if available
+        if (this.activeGame.getStats) {
+            Object.assign(base, this.activeGame.getStats());
+        }
+        // Include last sensor reading
+        if (this.lastResult) {
+            base.lastResult = this.lastResult;
+        }
+        return base;
+    }
+
+    adjust(config) {
+        if (!this.activeGame) return { ok: false, error: 'No active game' };
+        if (!this.activeGame.cfg) return { ok: false, error: 'Game does not support live config' };
+        Object.assign(this.activeGame.cfg, config);
+        return { ok: true, config: this.activeGame.cfg };
+    }
+
+    triggerEvent(event, data = {}) {
+        if (!this.activeGame) return { ok: false, error: 'No active game' };
+        const sm = this.activeGame.sm;
+        if (!sm) return { ok: false, error: 'No state machine' };
+        const result = sm.transition(event, data);
+        // If game has a forceEvent handler, call it
+        if (this.activeGame.forceEvent) {
+            this.activeGame.forceEvent(event, data);
+        }
+        return { ok: result.ok, from: result.from, to: result.to, currentState: sm.getState() };
     }
 }
 

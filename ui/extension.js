@@ -109,11 +109,69 @@ registerFunctionTool({
 registerFunctionTool({
     name: 'check_game_state',
     displayName: 'Check Game State',
-    description: 'Query the current state of the active game to inform scene decisions.',
+    description: 'Query the current state of the active game, including sensor readings, player stats, and phase progress. Use this to inform scene decisions and narrative — e.g. "they are struggling in the warning zone, apply more pressure in dialogue" or "they passed the obedience round, praise them".',
     parameters: { type: 'object', properties: {} },
     action: async () => {
         const resp = await fetch(`${PLUGIN_URL}/game/state`);
         return JSON.stringify(await resp.json());
     },
     formatMessage: () => 'Checking game state...',
+});
+
+// NPC干预: 实时调参
+registerFunctionTool({
+    name: 'adjust_game',
+    displayName: 'Adjust Game',
+    description: 'Modify the running game parameters in real-time. Use to escalate intensity, grant mercy, or change rules mid-game. Example: increase shockIntensity when player fails, reduce vibeMax as reward.',
+    parameters: {
+        type: 'object',
+        properties: {
+            intensity: { type: 'number', description: 'New intensity level (varies by game type)' },
+            shockIntensity: { type: 'number', description: 'Override shock/punishment intensity' },
+            timeLimit: { type: 'number', description: 'Change remaining time in seconds' },
+            strikes: { type: 'number', description: 'Set strike count (0 = forgive all)' },
+            pressureLimit: { type: 'number', description: 'Change pressure threshold' },
+        },
+    },
+    action: async (params) => {
+        const config = {};
+        if (params.intensity !== undefined) {
+            config.maxVibeStrength = Math.round(params.intensity * 2.55);
+            config.shockIntensity = params.intensity;
+        }
+        if (params.shockIntensity !== undefined) config.shockIntensity = params.shockIntensity;
+        if (params.timeLimit !== undefined) config.timeLimit = params.timeLimit;
+        if (params.pressureLimit !== undefined) config.pressureLimit = params.pressureLimit;
+        const resp = await fetch(`${PLUGIN_URL}/game/adjust`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ config }),
+        });
+        return JSON.stringify(await resp.json());
+    },
+    formatMessage: () => 'Adjusting game parameters...',
+});
+
+// NPC干预: 手动触发事件
+registerFunctionTool({
+    name: 'trigger_game_event',
+    displayName: 'Trigger Game Event',
+    description: 'Force a game event immediately. Use for dramatic moments: trigger a punishment round when player talks back, grant a reward phase for good behavior, skip to the next challenge. Common events: punish, reward, next_round, phase_done, violation.',
+    parameters: {
+        type: 'object',
+        properties: {
+            event: { type: 'string', description: 'Event name: punish, reward, violation, next_round, skip_phase, mercy' },
+            reason: { type: 'string', description: 'Why this event is triggered (narrative context)' },
+        },
+        required: ['event'],
+    },
+    action: async ({ event, reason }) => {
+        const resp = await fetch(`${PLUGIN_URL}/game/trigger`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ event, data: { reason, npcTriggered: true } }),
+        });
+        return JSON.stringify(await resp.json());
+    },
+    formatMessage: ({ event, reason }) => `Triggering game event: ${event}${reason ? ' — ' + reason : ''}`,
 });
