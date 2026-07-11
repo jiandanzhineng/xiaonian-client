@@ -69,7 +69,7 @@ registerFunctionTool({
     parameters: {
         type: 'object',
         properties: {
-            type: { type: 'string', enum: ['edging', 'hold', 'obedience', 'endurance'], description: 'Game type' },
+            type: { type: 'string', enum: ['edging', 'hold', 'obedience', 'endurance', 'roulette', 'timer', 'tease', 'program'], description: 'Game type' },
             duration: { type: 'number', description: 'Game duration in minutes (edging only)' },
             targetWeight: { type: 'number', description: 'Target weight change in grams (hold only)' },
             intensity: { type: 'number', description: 'Challenge intensity 0-100' },

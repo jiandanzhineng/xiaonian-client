@@ -4,12 +4,20 @@ const { createEdgingGame } = require('./games/edging');
 const { createHoldGame } = require('./games/hold');
 const { createObedienceGame } = require('./games/obedience');
 const { createEnduranceGame } = require('./games/endurance');
+const { createRouletteGame } = require('./games/roulette');
+const { createTimerGame } = require('./games/timer');
+const { createTeaseGame } = require('./games/tease');
+const { createProgramGame } = require('./games/program');
 
 const GAME_TYPES = {
     edging: createEdgingGame,
     hold: createHoldGame,
     obedience: createObedienceGame,
     endurance: createEnduranceGame,
+    roulette: createRouletteGame,
+    timer: createTimerGame,
+    tease: createTeaseGame,
+    program: createProgramGame,
 };
 
 const TICK_INTERVAL = 1000; // 1 second polling
