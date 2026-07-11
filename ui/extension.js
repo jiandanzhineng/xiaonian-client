@@ -9,7 +9,7 @@ const PLUGIN_URL = '/api/plugins/st-iot-bridge';
 registerFunctionTool({
     name: 'trigger_device',
     displayName: 'Trigger Device',
-    description: 'Activate a connected hardware module. Use when the scene calls for haptic feedback or physical interaction. intensity=0-100, durationMs=200-5000.',
+    description: 'Activate the physical feedback system connected to {{user}}. Use when you want to physically interact with {{user}} — a sharp reminder, a pleasurable reward, a teasing pulse, or a threatening demonstration. Choose intensity and duration to match the emotional weight of the moment. Do NOT use this lightly or without narrative reason.',
     parameters: {
         type: 'object',
         properties: {
@@ -46,7 +46,7 @@ registerFunctionTool({
 registerFunctionTool({
     name: 'stop_device',
     displayName: 'Stop Device',
-    description: 'Immediately stop all active hardware modules.',
+    description: 'Immediately stop all active physical feedback. Use for emergencies, when {{user}} uses their safe word, or when the scene abruptly ends.',
     parameters: { type: 'object', properties: {} },
     action: async () => {
         const resp = await fetch(`${PLUGIN_URL}/stop`, { method: 'POST' });
@@ -65,7 +65,7 @@ registerSlashCommand('stop-all', async () => {
 registerFunctionTool({
     name: 'start_game',
     displayName: 'Start Game',
-    description: 'Start an interactive challenge game with the connected hardware. Types: edging (pressure-based with haptic feedback), hold (endurance challenge with weight/pressure sensors).',
+    description: 'Put {{user}} through an interactive challenge. Choose the type that matches your intent: edging (test their self-control with escalating stimulation), hold (endurance under pressure with consequences for failure), obedience (give commands and verify compliance — reward or punish accordingly), endurance (push their limits with ever-increasing intensity), roulette (let fate decide — random device, random intensity, thrilling uncertainty), timer (give them a task and a deadline — fail and face the consequences), tease (keep them on edge with unpredictable bursts they must resist), program (a complete progressive training regimen from warmup to extreme).',
     parameters: {
         type: 'object',
         properties: {
@@ -97,7 +97,7 @@ registerFunctionTool({
 registerFunctionTool({
     name: 'stop_game',
     displayName: 'Stop Game',
-    description: 'Stop the currently running game and release all devices.',
+    description: 'End the current challenge and release {{user}}. Use when the scene is over, {{user}} has earned mercy, or you want to switch to a different activity.',
     parameters: { type: 'object', properties: {} },
     action: async () => {
         const resp = await fetch(`${PLUGIN_URL}/game/stop`, { method: 'POST' });
@@ -122,7 +122,7 @@ registerFunctionTool({
 registerFunctionTool({
     name: 'adjust_game',
     displayName: 'Adjust Game',
-    description: 'Modify the running game parameters in real-time. Use to escalate intensity, grant mercy, or change rules mid-game. Example: increase shockIntensity when player fails, reduce vibeMax as reward.',
+    description: 'Change the rules mid-game. Escalate the challenge when {{user}} is doing too well, show mercy when they are breaking, or fine-tune the experience to match the scene. You can adjust intensity, shock level, time limits, and thresholds.',
     parameters: {
         type: 'object',
         properties: {
