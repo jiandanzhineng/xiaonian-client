@@ -21,4 +21,22 @@ async function handleGameState(req, res) {
     res.json(runner.getState());
 }
 
-module.exports = { handleGameStart, handleGameStop, handleGameState, runner };
+async function handleGameAdjust(req, res) {
+    const { config } = req.body || {};
+    if (!config || typeof config !== 'object') {
+        return res.status(400).json({ ok: false, error: 'config object required' });
+    }
+    const result = runner.adjust(config);
+    res.json(result);
+}
+
+async function handleGameTrigger(req, res) {
+    const { event, data } = req.body || {};
+    if (!event) {
+        return res.status(400).json({ ok: false, error: 'event name required' });
+    }
+    const result = runner.triggerEvent(event, data || {});
+    res.json(result);
+}
+
+module.exports = { handleGameStart, handleGameStop, handleGameState, handleGameAdjust, handleGameTrigger, runner };
