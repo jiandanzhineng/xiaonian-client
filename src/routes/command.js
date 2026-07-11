@@ -40,6 +40,19 @@ async function handleCommand(req, res) {
         }
 
         cooldown.recordTrigger();
+        
+        // Audit log
+        const logEntry = {
+            ts: new Date().toISOString(),
+            deviceId: targetId,
+            deviceType: deviceType || 'pwm-output',
+            value: validated.value,
+            durationMs: validated.durationMs,
+            wasClamped: validated.wasClamped,
+            source: req.headers['x-st-source'] || 'api',
+        };
+        console.log('[st-iot-bridge]', JSON.stringify(logEntry));
+        
         res.json({
             ok: true,
             deviceId: targetId,
