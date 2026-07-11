@@ -1,0 +1,141 @@
+// Game Engine Runner - polls sensors via gateway, drives state machines
+const gatewayClient = require('./gatewayClient');
+const { createEdgingGame } = require('./games/edging');
+const { createHoldGame } = require('./games/hold');
+const { createObedienceGame } = require('./games/obedience');
+const { createEnduranceGame } = require('./games/endurance');
+
+const GAME_TYPES = {
+    edging: createEdgingGame,
+    hold: createHoldGame,
+    obedience: createObedienceGame,
+    endurance: createEnduranceGame,
+};
+
+const TICK_INTERVAL = 1000; // 1 second polling
+
+class GameRunner {
+    constructor() {
+        this.activeGame = null;
+        this.gameType = null;
+        this.intervalId = null;
+        this.listeners = [];
+    }
+
+    onStateChange(fn) {
+        this.listeners.push(fn);
+    }
+
+    start(type, config = {}) {
+        if (!GAME_TYPES[type]) throw new Error(`Unknown game type: ${type}`);
+        if (this.activeGame) this.stop();
+
+        this.gameType = type;
+        this.activeGame = GAME_TYPES[type](config);
+        this.activeGame.start();
+
+        this.intervalId = setInterval(() => this.tick(), TICK_INTERVAL);
+        return { ok: true, type, state: this.activeGame.sm.getState() };
+    }
+
+    stop() {
+        if (this.intervalId) clearInterval(this.intervalId);
+        if (this.activeGame) this.activeGame.stop();
+        this.activeGame = null;
+        this.gameType = null;
+        this.intervalId = null;
+    }
+
+    async tick() {
+        if (!this.activeGame) return;
+
+        try {
+            // Poll sensors from gateway
+            const devices = await gatewayClient.getDevices();
+            const sensors = this.extractSensors(devices);
+
+            const dt = 1; // 1 second tick
+            const result = this.activeGame.update(sensors, dt);
+
+            // Execute device commands based on game state
+            await this.executeCommands(result);
+
+            // Notify listeners
+            for (const fn of this.listeners) {
+                try { fn(result); } catch {}
+            }
+        } catch (err) {
+            // Gateway unreachable - pause game
+        }
+    }
+
+    extractSensors(devices) {
+        const sensors = { weight: 0, pressure: 0, tiptoe: false };
+        if (!Array.isArray(devices)) return sensors;
+
+        for (const d of devices) {
+            const props = d.properties || d.state || {};
+            if (d.type === 'DZC01' || props.weight !== undefined) sensors.weight = props.weight || 0;
+            if (d.type === 'QIYA' || props.pressure !== undefined) sensors.pressure = props.pressure || 0;
+            if (d.type === 'QTZ' || props.button0 !== undefined) sensors.tiptoe = props.button0 > 0;
+        }
+        return sensors;
+    }
+
+    async executeCommands(result) {
+        if (!result) return;
+        const devices = await gatewayClient.getDevices().catch(() => []);
+
+        // Find device IDs by type
+        const findDevice = (type) => {
+            const d = (Array.isArray(devices) ? devices : []).find(d => d.type === type);
+            return d ? d.id || d.deviceId : null;
+        };
+
+        // Vibration command
+        if (result.vibe) {
+            const td01Id = findDevice('TD01') || findDevice('PJ01');
+            if (td01Id) {
+                await gatewayClient.sendCommand(td01Id, 'start', {
+                    value: result.vibeIntensity || result.vibe,
+                }).catch(() => {});
+                // Auto-stop
+                setTimeout(() => {
+                    gatewayClient.sendCommand(td01Id, 'stop').catch(() => {});
+                }, (result.vibeDuration || 5) * 1000);
+            }
+        }
+
+        // Shock command
+        if (result.shock) {
+            const dianjiId = findDevice('DIANJI');
+            if (dianjiId) {
+                await gatewayClient.sendCommand(dianjiId, 'start', {
+                    voltage: result.shockIntensity || result.intensity || 24,
+                }).catch(() => {});
+                setTimeout(() => {
+                    gatewayClient.sendCommand(dianjiId, 'stop').catch(() => {});
+                }, (result.shockDuration || result.duration || 3) * 1000);
+            }
+        }
+
+        // Unlock command
+        if (result.unlock) {
+            const lockId = findDevice('ZIDONGSUO');
+            if (lockId) {
+                await gatewayClient.sendCommand(lockId, 'unlock').catch(() => {});
+            }
+        }
+    }
+
+    getState() {
+        if (!this.activeGame) return { running: false };
+        return {
+            running: true,
+            type: this.gameType,
+            state: this.activeGame.sm.getState(),
+        };
+    }
+}
+
+module.exports = { GameRunner, GAME_TYPES };
