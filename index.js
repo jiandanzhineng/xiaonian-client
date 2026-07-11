@@ -7,6 +7,12 @@ async function init(router) {
     const handleStatus = require('./src/routes/status');
     const handleStop = require('./src/routes/stop');
     const { handleGameStart, handleGameStop, handleGameState } = require('./src/routes/game');
+    const path = require('path');
+
+    // Serve dashboard
+    router.get('/dashboard', (req, res) => {
+        res.sendFile(path.join(__dirname, 'ui', 'dashboard.html'));
+    });
 
     router.post('/command', handleCommand);
     router.post('/stop', handleStop);
