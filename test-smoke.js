@@ -28,7 +28,7 @@ async function startMockGateway() {
 
     const server = app.listen(5278, '127.0.0.1');
     await new Promise(resolve => server.once('listening', resolve));
-    return { server, calls };
+    return { server, calls, devices };
 }
 
 async function startPluginServer() {
@@ -149,7 +149,60 @@ async function main() {
         const stop = await requestJson(pluginServer.base, '/stop', { method: 'POST' });
         assert.strictEqual(stop.status, 200);
         assert.strictEqual(stop.body.ok, true);
+        assert.ok(stop.body.stopped.length >= 2);
 
+        // fallback stop when gateway lists no controllable devices still stops default device
+        const originalDevices = gateway.devices.splice(0, gateway.devices.length, { id: 'sensor1', type: 'QIYA', properties: { pressure: 22 } });
+        const fallbackStop = await requestJson(pluginServer.base, '/stop', { method: 'POST' });
+        assert.strictEqual(fallbackStop.status, 200);
+        assert.strictEqual(fallbackStop.body.fallback, true);
+        gateway.devices.splice(0, gateway.devices.length, ...originalDevices);
+
+
+        const { GameRunner, GAME_TYPES } = require('./src/gameEngine');
+        const gatewayClient = require('./src/gatewayClient');
+        const originalGetDevices = gatewayClient.getDevices;
+        const originalSendCommand = gatewayClient.sendCommand;
+        const runnerCalls = [];
+        gatewayClient.getDevices = async () => [
+            { id: 'td01', type: 'TD01', properties: { value: 0 } },
+            { id: 'shock1', type: 'DIANJI', properties: { value: 0 } },
+            { id: 'lock1', type: 'ZIDONGSUO', properties: {} },
+            { id: 'sensor1', type: 'QIYA', properties: { pressure: 22 } },
+            { id: 'scale1', type: 'DZC01', properties: { weight: 600 } },
+            { id: 'tiptoe1', type: 'QTZ', properties: { button0: 1 } },
+        ];
+        gatewayClient.sendCommand = async (id, op, body = {}) => {
+            runnerCalls.push({ id, op, body });
+            return { ok: true, id, op };
+        };
+        const fallbackCommand = new GameRunner().fallbackEventCommand('punish', { intensity: 999, duration: 99 });
+        assert.strictEqual(fallbackCommand.shock, true);
+        assert.strictEqual(fallbackCommand.shockIntensity, 999);
+
+        for (const type of Object.keys(GAME_TYPES)) {
+            const runner = new GameRunner();
+            const started = runner.start(type, { rounds: 1, timeLimit: 1, durationSec: 1, gameDurationMin: 0.01, cooldownBetween: 1 });
+            assert.strictEqual(started.ok, true, `start ${type}`);
+            await runner.tick();
+            const state = runner.getState();
+            assert.strictEqual(state.running, true, `state ${type}`);
+            const forced = runner.triggerEvent('punish', { intensity: 999, duration: 99 });
+            assert.strictEqual(forced.ok, true, `trigger ${type}`);
+            await runner.executeCommands(forced.result?.command || forced.result || runner.lastResult);
+            const adjusted = runner.adjust({ shockIntensity: 9, unknownField: 1 });
+            assert.strictEqual(adjusted.ok, true, `adjust ${type}`);
+            assert.ok(Array.isArray(adjusted.applied) || adjusted.config, `adjust shape ${type}`);
+            runner.stop();
+        }
+        assert.ok(runnerCalls.every(call => {
+            const numeric = call.body.value ?? call.body.voltage;
+            return typeof numeric !== 'number' || numeric <= 50;
+        }), 'all game type outputs are capped');
+        gatewayClient.getDevices = originalGetDevices;
+        gatewayClient.sendCommand = originalSendCommand;
+
+        // all game types smoke
         const gameStart = await requestJson(pluginServer.base, '/game/start', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
@@ -190,7 +243,7 @@ async function main() {
             return typeof numeric !== 'number' || numeric <= 50;
         }));
         assert.ok(gateway.calls.some(call => call.id === 'td01' && call.op === 'stop'));
-        console.log(JSON.stringify({ ok: true, checked: ['status', 'remote auth rejects', 'settings', 'doctor', 'devices', 'test pulse', 'command clamp', 'cooldown', 'stop', 'game start', 'game context', 'game adjust', 'game trigger', 'game stop'], gatewayCalls: gateway.calls.length }, null, 2));
+        console.log(JSON.stringify({ ok: true, checked: ['status', 'remote auth rejects', 'settings', 'doctor', 'devices', 'test pulse', 'command clamp', 'cooldown', 'stop', 'fallback stop', 'all game types smoke', 'game start', 'game context', 'game adjust', 'game trigger', 'game stop'], gatewayCalls: gateway.calls.length }, null, 2));
     } finally {
         if (oldEnv === null) {
             try { fs.unlinkSync(envPath); } catch (e) {}
