@@ -74,7 +74,7 @@ Settings are persisted to the plugin `.env` and reflected at runtime:
 | POST | `/api/plugins/st-iot-bridge/game/start` | Start game; requires enabled bridge |
 | POST | `/api/plugins/st-iot-bridge/game/adjust` | Adjust active game; requires enabled bridge |
 | POST | `/api/plugins/st-iot-bridge/game/trigger` | Trigger active game event; requires enabled bridge |
-| POST | `/api/plugins/st-iot-bridge/game/stop` | Stop game; always allowed |
+| POST | `/api/plugins/st-iot-bridge/game/stop` | Stop game; allowed while disabled; requires control access |
 | GET | `/api/plugins/st-iot-bridge/game/state` | Raw game state |
 | GET | `/api/plugins/st-iot-bridge/game/context` | Narrative-safe state summary |
 
