@@ -3,7 +3,9 @@ const gatewayClient = require('../gatewayClient');
 const config = require('../config');
 const cooldown = require('../cooldownManager');
 
+const { requireControlAccess } = require('../auth');
 async function handleStop(req, res) {
+    if (!requireControlAccess(req, res)) return;
     try {
         await gatewayClient.sendCommand(
             req.body?.deviceId || config.defaultDeviceId,
