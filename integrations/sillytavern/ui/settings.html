@@ -16,17 +16,25 @@
     <label for="iot-cooldown">Cooldown (ms): <span id="iot-cooldown-label">3000</span></label>
     <input type="range" id="iot-cooldown" min="500" max="30000" step="100" value="3000" oninput="document.getElementById('iot-cooldown-label').textContent=this.value">
     
+    <label for="iot-control-token">Remote Control Token (optional)</label>
+    <input type="password" id="iot-control-token" placeholder="Only needed for non-localhost access">
+    
     <div class="toggle">
         <input type="checkbox" id="iot-enabled">
         <label for="iot-enabled" style="margin-bottom:0">Enable Bridge</label>
     </div>
     
     <button class="btn primary" onclick="saveSettings()">Save Settings</button>
+    <button class="btn" onclick="testPulse()">Test Pulse</button>
     <span id="save-status" style="margin-left:8px;font-size:11px;"></span>
 </div>
 
 <script>
 const API = '/api/plugins/st-iot-bridge';
+function authHeaders(extra) {
+    const token = document.getElementById('iot-control-token')?.value || '';
+    return token ? { ...(extra || {}), 'X-ST-IOT-Token': token } : (extra || {});
+}
 
 function toast(msg, type) {
     const el = document.createElement('div');
@@ -38,7 +46,7 @@ function toast(msg, type) {
 
 async function loadDevices() {
     try {
-        const r = await fetch(API + '/devices');
+        const r = await fetch(API + '/devices', { headers: authHeaders() });
         const data = await r.json();
         const sel = document.getElementById('iot-device-id');
         sel.innerHTML = '';
@@ -59,36 +67,56 @@ async function loadDevices() {
 
 async function loadSettings() {
     try {
-        const r = await fetch(API + '/status');
+        const r = await fetch(API + '/settings', { headers: authHeaders() });
         const data = await r.json();
-        document.getElementById('iot-max-value').value = data.maxValue || 100;
-        document.getElementById('iot-max-value-label').textContent = data.maxValue || 100;
-        document.getElementById('iot-max-duration').value = data.maxDurationMs || 5000;
-        document.getElementById('iot-max-duration-label').textContent = data.maxDurationMs || 5000;
-        document.getElementById('iot-cooldown').value = data.cooldownMs || 3000;
-        document.getElementById('iot-cooldown-label').textContent = data.cooldownMs || 3000;
-        document.getElementById('iot-enabled').checked = data.enabled;
+        const settings = data.settings || {};
+        document.getElementById('iot-device-id').value = settings.defaultDeviceId || '';
+        document.getElementById('iot-max-value').value = settings.maxValue || 100;
+        document.getElementById('iot-max-value-label').textContent = settings.maxValue || 100;
+        document.getElementById('iot-max-duration').value = settings.maxDurationMs || 5000;
+        document.getElementById('iot-max-duration-label').textContent = settings.maxDurationMs || 5000;
+        document.getElementById('iot-cooldown').value = settings.cooldownMs || 3000;
+        document.getElementById('iot-cooldown-label').textContent = settings.cooldownMs || 3000;
+        document.getElementById('iot-enabled').checked = settings.enabled;
     } catch(e) {}
 }
 
+async function testPulse() {
+    try {
+        const r = await fetch(API + '/test-pulse', {
+            method: 'POST',
+            headers: authHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({ confirm: true, deviceId: document.getElementById('iot-device-id').value }),
+        });
+        const data = await r.json();
+        if (!r.ok) throw new Error(data.error || 'Test pulse rejected');
+        toast(data.ok ? 'Test pulse sent' : data.error, data.ok ? 'ok' : 'error');
+    } catch(e) {
+        toast(e.message || 'Test pulse failed', 'error');
+    }
+}
+
 async function saveSettings() {
-    const config = {
+    const settings = {
+        defaultDeviceId: document.getElementById('iot-device-id').value,
         maxValue: parseInt(document.getElementById('iot-max-value').value),
         maxDurationMs: parseInt(document.getElementById('iot-max-duration').value),
         cooldownMs: parseInt(document.getElementById('iot-cooldown').value),
         enabled: document.getElementById('iot-enabled').checked,
     };
     try {
-        const r = await fetch(API + '/game/adjust', {
+        const r = await fetch(API + '/settings', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ config }),
+            headers: authHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({ settings }),
         });
+        const data = await r.json();
+        if (!r.ok || !data.ok) throw new Error(data.error || 'Save rejected');
         document.getElementById('save-status').textContent = '✓ Saved';
         toast('Settings saved');
     } catch(e) {
         document.getElementById('save-status').textContent = '✗ Failed';
-        toast('Save failed', 'error');
+        toast(e.message || 'Save failed', 'error');
     }
     setTimeout(() => document.getElementById('save-status').textContent = '', 3000);
 }
