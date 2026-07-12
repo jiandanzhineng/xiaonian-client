@@ -14,6 +14,19 @@ async function runDoctor(options = {}) {
     add('IOT_ENABLED explicit', process.env.IOT_ENABLED === 'true' || process.env.IOT_ENABLED === 'false', `IOT_ENABLED=${process.env.IOT_ENABLED || ''}`);
     add('default safe disabled or explicit enabled', config.enabled === true || config.enabled === false, `enabled=${config.enabled}`);
     add('device id configured', Boolean(config.defaultDeviceId), config.defaultDeviceId || 'missing');
+    const stDir = process.env.SILLYTAVERN_DIR || process.env.ST_DIR || '';
+    if (stDir) {
+        const configPath = path.join(stDir, 'config.yaml');
+        if (fs.existsSync(configPath)) {
+            const yaml = fs.readFileSync(configPath, 'utf8');
+            const enabled = yaml.split(/\r?\n/).some(line => /^\s*enableServerPlugins:\s*true\s*(#.*)?$/.test(line));
+            add('SillyTavern enableServerPlugins', enabled, configPath);
+        } else {
+            add('SillyTavern enableServerPlugins', false, `${configPath} missing`);
+        }
+    } else {
+        add('SillyTavern enableServerPlugins', false, 'set SILLYTAVERN_DIR to check config.yaml');
+    }
 
     try {
         const devices = await gatewayClient.getDevices();
