@@ -22,6 +22,8 @@ cp index.js "$PLUGIN_DIR/"
 cp -r src "$PLUGIN_DIR/"
 cp .env.example "$PLUGIN_DIR/"
 cp package.json "$PLUGIN_DIR/"
+cp -r scripts "$PLUGIN_DIR/" 2>/dev/null || true
+cp -r docs "$PLUGIN_DIR/" 2>/dev/null || true
 
 # Install deps
 cd "$PLUGIN_DIR" && npm install --production 2>/dev/null || echo "  (npm install skipped, install manually if needed)"
@@ -41,4 +43,5 @@ echo "1. cp $PLUGIN_DIR/.env.example $PLUGIN_DIR/.env"
 echo "2. Edit $PLUGIN_DIR/.env with your device settings"
 echo "3. Set IOT_ENABLED=true when ready"
 echo "4. Restart SillyTavern"
-echo "5. Open $ST_DIR:$ST_PORT/api/plugins/st-iot-bridge/dashboard"
+echo "5. Open SillyTavern, then visit /api/plugins/st-iot-bridge/dashboard on the SillyTavern server"
+echo "6. Run: npm run doctor"
