@@ -4,6 +4,18 @@ const config = require('../config');
 
 const runner = new GameRunner();
 
+function interpretState(state) {
+    const last = state.lastResult || {};
+    const pressure = Number(last.pressure || 0);
+    const strikes = Number(state.strikes || last.strikes || 0);
+    const edge = Boolean(last.edgeZone || pressure >= 20);
+    if (last.complete || state.state === 'complete') return { riskLevel: 'low', userCondition: 'completed', recommendedAction: 'praise' };
+    if (last.forced || strikes >= 3) return { riskLevel: 'high', userCondition: 'failed', recommendedAction: 'pause_or_stop' };
+    if (edge || strikes > 0) return { riskLevel: 'high', userCondition: 'struggling', recommendedAction: 'hold_or_soften' };
+    if (pressure > 0 || state.running) return { riskLevel: 'medium', userCondition: 'engaged', recommendedAction: 'continue_scene' };
+    return { riskLevel: 'low', userCondition: 'idle', recommendedAction: 'start_or_talk' };
+}
+
 const { requireControlAccess } = require('../auth');
 function requireEnabled(res) {
     if (config.enabled) return true;
@@ -51,13 +63,17 @@ async function handleGameContext(req, res) {
     if (last.tiptoe !== undefined) cues.push(`踮脚=${last.tiptoe ? '是' : '否'}`);
     if (last.cooldownMs !== undefined) cues.push(`冷却=${last.cooldownMs}ms`);
     const cueText = cues.length ? cues.join('，') : '暂无传感器读数';
+    const interpretation = interpretState(state);
     res.json({
         ok: true,
         running: true,
         type: state.type,
         phase: state.state,
-        summary: `当前挑战 ${state.type} / ${state.state}。${cueText}。`,
-        suggestion: '根据挑战阶段和传感器摘要调整台词；先叙事，再触发工具；不要连续绕过冷却。',
+        riskLevel: interpretation.riskLevel,
+        userCondition: interpretation.userCondition,
+        recommendedAction: interpretation.recommendedAction,
+        summary: `当前挑战 ${state.type} / ${state.state}。${cueText}。状态=${interpretation.userCondition}，风险=${interpretation.riskLevel}。`,
+        suggestion: `建议：${interpretation.recommendedAction}。先叙事，再触发工具；不要连续绕过冷却。`,
         safety: '任何设备输出仍会被服务端强制限幅、限时和急停保护。',
     });
 }
