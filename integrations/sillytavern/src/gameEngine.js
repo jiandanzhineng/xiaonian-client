@@ -1,5 +1,7 @@
 // Game Engine Runner - polls sensors via gateway, drives state machines
 const gatewayClient = require('./gatewayClient');
+const cooldown = require('./cooldownManager');
+const config = require('./config');
 const { createEdgingGame } = require('./games/edging');
 const { createHoldGame } = require('./games/hold');
 const { createObedienceGame } = require('./games/obedience');
@@ -37,12 +39,12 @@ class GameRunner {
         this.listeners.push(fn);
     }
 
-    start(type, config = {}) {
+    start(type, gameConfig = {}) {
         if (!GAME_TYPES[type]) throw new Error(`Unknown game type: ${type}`);
         if (this.activeGame) this.stop();
 
         this.gameType = type;
-        this.activeGame = GAME_TYPES[type](config);
+        this.activeGame = GAME_TYPES[type](gameConfig);
         this.activeGame.start();
 
         this.intervalId = setInterval(() => this.tick(), TICK_INTERVAL);
@@ -138,13 +140,13 @@ class GameRunner {
         if (result.vibe) {
             const td01Id = findDevice('TD01') || findDevice('PJ01');
             if (td01Id) {
-                await gatewayClient.sendCommand(td01Id, 'start', {
-                    value: result.vibeIntensity || result.vibe,
-                }).catch(() => {});
+                const value = cooldown.clamp(Number(result.vibeIntensity || result.vibe), 0, config.maxValue);
+                const durationSeconds = cooldown.clamp(Number(result.vibeDuration || 5), 1, Math.ceil(config.maxDurationMs / 1000));
+                await gatewayClient.sendCommand(td01Id, 'start', { value }).catch(() => {});
                 // Auto-stop
                 setTimeout(() => {
                     gatewayClient.sendCommand(td01Id, 'stop').catch(() => {});
-                }, (result.vibeDuration || 5) * 1000);
+                }, durationSeconds * 1000);
             }
         }
 
@@ -152,12 +154,12 @@ class GameRunner {
         if (result.shock) {
             const dianjiId = findDevice('DIANJI');
             if (dianjiId) {
-                await gatewayClient.sendCommand(dianjiId, 'start', {
-                    voltage: result.shockIntensity || result.intensity || 24,
-                }).catch(() => {});
+                const voltage = cooldown.clamp(Number(result.shockIntensity || result.intensity || 24), 0, config.maxValue);
+                const durationSeconds = cooldown.clamp(Number(result.shockDuration || result.duration || 3), 1, Math.ceil(config.maxDurationMs / 1000));
+                await gatewayClient.sendCommand(dianjiId, 'start', { voltage }).catch(() => {});
                 setTimeout(() => {
                     gatewayClient.sendCommand(dianjiId, 'stop').catch(() => {});
-                }, (result.shockDuration || result.duration || 3) * 1000);
+                }, durationSeconds * 1000);
             }
         }
 
@@ -188,10 +190,10 @@ class GameRunner {
         return base;
     }
 
-    adjust(config) {
+    adjust(gameConfig) {
         if (!this.activeGame) return { ok: false, error: 'No active game' };
         if (!this.activeGame.cfg) return { ok: false, error: 'Game does not support live config' };
-        Object.assign(this.activeGame.cfg, config);
+        Object.assign(this.activeGame.cfg, gameConfig);
         return { ok: true, config: this.activeGame.cfg };
     }
 
