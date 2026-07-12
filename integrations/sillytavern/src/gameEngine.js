@@ -10,6 +10,7 @@ const { createRouletteGame } = require('./games/roulette');
 const { createTimerGame } = require('./games/timer');
 const { createTeaseGame } = require('./games/tease');
 const { createProgramGame } = require('./games/program');
+const deviceRegistry = require('./deviceRegistry');
 
 const GAME_TYPES = {
     edging: createEdgingGame,
@@ -118,11 +119,7 @@ class GameRunner {
         if (!result) return;
         const devices = await gatewayClient.getDevices().catch(() => []);
 
-        // Find device IDs by type
-        const findDevice = (type) => {
-            const d = (Array.isArray(devices) ? devices : []).find(d => d.type === type);
-            return d ? d.id || d.deviceId : null;
-        };
+        const findDeviceFor = (capability) => deviceRegistry.deviceIdOf(deviceRegistry.findDeviceByCapability(devices, capability));
 
         // Roulette command
         if (result.device === 'vibe') {
@@ -138,7 +135,7 @@ class GameRunner {
 
         // Vibration command
         if (result.vibe) {
-            const td01Id = findDevice('TD01') || findDevice('PJ01');
+            const td01Id = findDeviceFor('vibe');
             if (td01Id) {
                 const value = cooldown.clamp(Number(result.vibeIntensity || result.vibe), 0, config.maxValue);
                 const durationSeconds = cooldown.clamp(Number(result.vibeDuration || 5), 1, Math.ceil(config.maxDurationMs / 1000));
@@ -152,7 +149,7 @@ class GameRunner {
 
         // Shock command
         if (result.shock) {
-            const dianjiId = findDevice('DIANJI');
+            const dianjiId = findDeviceFor('shock');
             if (dianjiId) {
                 const voltage = cooldown.clamp(Number(result.shockIntensity || result.intensity || 24), 0, config.maxValue);
                 const durationSeconds = cooldown.clamp(Number(result.shockDuration || result.duration || 3), 1, Math.ceil(config.maxDurationMs / 1000));
@@ -165,7 +162,7 @@ class GameRunner {
 
         // Unlock command
         if (result.unlock) {
-            const lockId = findDevice('ZIDONGSUO');
+            const lockId = findDeviceFor('lock');
             if (lockId) {
                 await gatewayClient.sendCommand(lockId, 'unlock').catch(() => {});
             }
@@ -192,21 +189,56 @@ class GameRunner {
 
     adjust(gameConfig) {
         if (!this.activeGame) return { ok: false, error: 'No active game' };
+        if (!gameConfig || typeof gameConfig !== 'object') return { ok: false, error: 'config object required' };
+        if (typeof this.activeGame.adjust === 'function') {
+            return this.activeGame.adjust(gameConfig);
+        }
         if (!this.activeGame.cfg) return { ok: false, error: 'Game does not support live config' };
-        Object.assign(this.activeGame.cfg, gameConfig);
-        return { ok: true, config: this.activeGame.cfg };
+        const applied = [];
+        const ignored = [];
+        for (const [key, value] of Object.entries(gameConfig)) {
+            if (key in this.activeGame.cfg) {
+                this.activeGame.cfg[key] = value;
+                applied.push(key);
+            } else {
+                ignored.push(key);
+            }
+        }
+        return { ok: true, applied, ignored, config: this.activeGame.cfg };
     }
 
     triggerEvent(event, data = {}) {
         if (!this.activeGame) return { ok: false, error: 'No active game' };
+        if (typeof this.activeGame.forceEvent === 'function') {
+            const forced = this.activeGame.forceEvent(event, data);
+            if (forced && forced.ok !== false) {
+                this.lastResult = forced.command || forced.result || this.lastResult;
+                return { ok: true, forced: true, event, result: forced };
+            }
+        }
         const sm = this.activeGame.sm;
         if (!sm) return { ok: false, error: 'No state machine' };
         const result = sm.transition(event, data);
-        // If game has a forceEvent handler, call it
-        if (this.activeGame.forceEvent) {
-            this.activeGame.forceEvent(event, data);
+        if (result.ok) return { ok: true, from: result.from, to: result.to, currentState: sm.getState() };
+        const fallback = this.fallbackEventCommand(event, data);
+        if (fallback) {
+            this.lastResult = fallback;
+            return { ok: true, forced: true, fallback: true, event, result: fallback, currentState: sm.getState() };
         }
-        return { ok: result.ok, from: result.from, to: result.to, currentState: sm.getState() };
+        return { ok: false, error: 'Event not supported', event, currentState: sm.getState() };
+    }
+
+    fallbackEventCommand(event, data = {}) {
+        if (event === 'punish' || event === 'violation') {
+            return { shock: true, shockIntensity: data.intensity || 20, shockDuration: data.duration || 1 };
+        }
+        if (event === 'reward') {
+            return { vibe: true, vibeIntensity: data.intensity || 20, vibeDuration: data.duration || 1 };
+        }
+        if (event === 'mercy') {
+            return { vibe: 0, shock: false };
+        }
+        return null;
     }
 }
 
