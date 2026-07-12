@@ -5,7 +5,8 @@
   "main": "index.js",
   "scripts": {
     "test": "node test-smoke.js",
-    "install-plugin": "bash install.sh"
+    "install-plugin": "bash install.sh",
+    "doctor": "node scripts/doctor.js"
   },
   "engines": {
     "node": ">=18"
