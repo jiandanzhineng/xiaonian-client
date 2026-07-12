@@ -5,7 +5,9 @@ const cooldown = require('../cooldownManager');
 const deviceRegistry = require('../deviceRegistry');
 const config = require('../config');
 
+const { requireControlAccess } = require('../auth');
 async function handleCommand(req, res) {
+    if (!requireControlAccess(req, res)) return;
     if (!config.enabled) {
         return res.status(403).json({ ok: false, error: 'Bridge disabled' });
     }
