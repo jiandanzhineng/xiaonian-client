@@ -70,6 +70,13 @@ async function main() {
             body: JSON.stringify({ deviceId: 'td01', deviceType: 'TD01', value: 20, durationMs: 50 }),
         });
         assert.strictEqual(disabled.status, 403);
+
+        const disabledGameStart = await requestJson(pluginServer.base, '/game/start', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ type: 'roulette', config: { rounds: 1 } }),
+        });
+        assert.strictEqual(disabledGameStart.status, 403);
         process.env.IOT_ENABLED = 'true';
 
         const devices = await requestJson(pluginServer.base, '/devices');
@@ -129,6 +136,11 @@ async function main() {
         assert.strictEqual(gameStop.body.ok, true);
 
         assert.ok(gateway.calls.some(call => call.id === 'td01' && call.op === 'start'));
+        const startCalls = gateway.calls.filter(call => call.op === 'start');
+        assert.ok(startCalls.every(call => {
+            const numeric = call.body.value ?? call.body.voltage;
+            return typeof numeric !== 'number' || numeric <= 50;
+        }));
         assert.ok(gateway.calls.some(call => call.id === 'td01' && call.op === 'stop'));
         console.log(JSON.stringify({ ok: true, checked: ['status', 'devices', 'command clamp', 'cooldown', 'stop', 'game start', 'game adjust', 'game trigger', 'game stop'], gatewayCalls: gateway.calls.length }, null, 2));
     } finally {
