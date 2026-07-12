@@ -1,0 +1,60 @@
+# ST IoT Bridge Requirements
+
+## Product goal
+Make SillyTavern characters control a local IoT gateway with safe defaults, real emergency stop, persistent settings, and narrative-aware game loops.
+
+## User journey
+1. Install server plugin and UI extension into SillyTavern.
+2. Enable `enableServerPlugins` in SillyTavern.
+3. Start the local device gateway and confirm devices are online.
+4. Open plugin settings, select a device, set conservative safety caps, keep bridge disabled by default.
+5. Run doctor and a low-intensity test pulse.
+6. Enable the bridge only after verification.
+7. Add the System Prompt snippet to a character.
+8. Use function tools during chat; `/stop-all` remains available at all times.
+
+## Non-negotiable safety requirements
+- Default disabled: `IOT_ENABLED=false`.
+- Server-side caps apply to every side-effect path, including games.
+- Stop and state/context endpoints remain usable even when disabled.
+- All settings changes are persisted and visible through `/settings`.
+- No real secrets in code or docs.
+
+## API contract
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/status` | Lightweight health/config summary |
+| GET | `/settings` | Current persisted settings |
+| POST | `/settings` | Persist runtime settings to `.env` and process env |
+| GET | `/doctor` | Installation/gateway/device diagnostic |
+| POST | `/command` | Direct capped device trigger |
+| POST | `/stop` | Emergency stop default/selected device |
+| GET | `/devices` | Gateway device list |
+| POST | `/game/start` | Start an interaction game; requires enabled bridge |
+| POST | `/game/adjust` | Adjust active game; requires enabled bridge |
+| POST | `/game/trigger` | Trigger active game event; requires enabled bridge |
+| POST | `/game/stop` | Stop game; always allowed |
+| GET | `/game/state` | Raw active game state |
+| GET | `/game/context` | Narrative-safe state summary for LLM tools |
+
+## Gameplay acceptance matrix
+| Game | Inputs | Outputs | Acceptance check |
+|---|---|---|---|
+| edging | QIYA pressure | TD01/PJ01, DIANJI | pressure threshold changes phase; output is capped |
+| hold | DZC01/QTZ/QIYA | DIANJI, ZIDONGSUO | failed posture/weight can punish; success can unlock |
+| roulette | timer/random | TD01/PJ01, DIANJI | random output converts to real gateway command and is capped |
+| timer | time | configured feedback | timeout produces consequence |
+| tease | random timing | configured feedback | unpredictable bursts but server caps apply |
+| program | staged phases | configured feedback | phase progression is visible in state/context |
+
+## Minimum-surprise rules
+- A settings Save button must call `/settings`, not a gameplay endpoint.
+- A disabled bridge must block all side-effect starts/adjustments/triggers, but must not block stop/state.
+- README claims must map to executable routes or tests.
+- Doctor output must be actionable: each failed check says what is missing.
+
+## Control access
+
+Side-effect endpoints allow localhost requests. Non-local requests require `X-ST-IOT-Token` matching `IOT_CONTROL_TOKEN`. Keep SillyTavern behind authentication; never expose the plugin routes directly to the public internet.
+
+Sensitive read endpoints (`/settings`, `/doctor`, `/devices`, `/game/state`) and all side-effect endpoints require localhost or `X-ST-IOT-Token`. Public-safe `/status` and summary-only `/game/context` may remain open for UI health and narrative context.
