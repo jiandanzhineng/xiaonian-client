@@ -1,5 +1,7 @@
 const assert = require('assert');
 const express = require('express');
+const fs = require('fs');
+const path = require('path');
 
 function sleep(ms) {
     return new Promise(resolve => setTimeout(resolve, ms));
@@ -55,11 +57,24 @@ async function main() {
     process.env.IOT_MAX_DURATION_MS = '500';
     process.env.IOT_MIN_DURATION_MS = '50';
     process.env.IOT_COOLDOWN_MS = '25';
+    const envPath = path.join(__dirname, '.env');
+    const oldEnv = fs.existsSync(envPath) ? fs.readFileSync(envPath, 'utf8') : null;
 
     const gateway = await startMockGateway();
     const pluginServer = await startPluginServer();
 
     try {
+        const { requireControlAccess } = require('./src/auth');
+        process.env.IOT_CONTROL_TOKEN = 'secret-token';
+        const deniedRes = { statusCode: 200, body: null, status(code) { this.statusCode = code; return this; }, json(body) { this.body = body; return this; } };
+        const denied = requireControlAccess({ ip: '192.168.1.9', headers: {}, query: {} }, deniedRes);
+        assert.strictEqual(denied, false);
+        assert.strictEqual(deniedRes.statusCode, 403);
+        const allowedRes = { status() { return this; }, json() { return this; } };
+        const allowed = requireControlAccess({ ip: '192.168.1.9', headers: { 'x-st-iot-token': 'secret-token' }, query: {} }, allowedRes);
+        assert.strictEqual(allowed, true);
+        process.env.IOT_CONTROL_TOKEN = '';
+
         const status = await requestJson(pluginServer.base, '/status');
         assert.strictEqual(status.status, 200);
         assert.strictEqual(status.body.ok, true);
@@ -78,6 +93,25 @@ async function main() {
         });
         assert.strictEqual(disabledGameStart.status, 403);
         process.env.IOT_ENABLED = 'true';
+
+        const settingsBefore = await requestJson(pluginServer.base, '/settings');
+        assert.strictEqual(settingsBefore.status, 200);
+        assert.strictEqual(settingsBefore.body.ok, true);
+
+        const settingsSaved = await requestJson(pluginServer.base, '/settings', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ settings: { defaultDeviceId: 'td01', maxValue: 45, maxDurationMs: 400, minDurationMs: 50, cooldownMs: 25, enabled: true } }),
+        });
+        assert.strictEqual(settingsSaved.status, 200);
+        assert.strictEqual(settingsSaved.body.settings.maxValue, 45);
+        assert.ok(fs.readFileSync(envPath, 'utf8').includes('IOT_MAX_VALUE=45'));
+        process.env.IOT_MAX_VALUE = '50';
+        process.env.IOT_MAX_DURATION_MS = '500';
+
+        const doctor = await requestJson(pluginServer.base, '/doctor');
+        assert.ok([200, 207].includes(doctor.status));
+        assert.ok(Array.isArray(doctor.body.checks));
 
         const devices = await requestJson(pluginServer.base, '/devices');
         assert.strictEqual(devices.status, 200);
@@ -103,6 +137,15 @@ async function main() {
         assert.strictEqual(cooldown.status, 429);
 
         await sleep(30);
+        const pulse = await requestJson(pluginServer.base, '/test-pulse', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ confirm: true, deviceId: 'td01', value: 99, durationMs: 999 }),
+        });
+        assert.strictEqual(pulse.status, 200);
+        assert.strictEqual(pulse.body.value, 10);
+        assert.ok(pulse.body.durationMs <= 500);
+
         const stop = await requestJson(pluginServer.base, '/stop', { method: 'POST' });
         assert.strictEqual(stop.status, 200);
         assert.strictEqual(stop.body.ok, true);
@@ -131,6 +174,11 @@ async function main() {
         assert.strictEqual(gameTrigger.status, 200);
         assert.strictEqual(typeof gameTrigger.body.ok, 'boolean');
 
+        const context = await requestJson(pluginServer.base, '/game/context');
+        assert.strictEqual(context.status, 200);
+        assert.strictEqual(context.body.ok, true);
+        assert.ok(typeof context.body.summary === 'string');
+
         const gameStop = await requestJson(pluginServer.base, '/game/stop', { method: 'POST' });
         assert.strictEqual(gameStop.status, 200);
         assert.strictEqual(gameStop.body.ok, true);
@@ -142,8 +190,13 @@ async function main() {
             return typeof numeric !== 'number' || numeric <= 50;
         }));
         assert.ok(gateway.calls.some(call => call.id === 'td01' && call.op === 'stop'));
-        console.log(JSON.stringify({ ok: true, checked: ['status', 'devices', 'command clamp', 'cooldown', 'stop', 'game start', 'game adjust', 'game trigger', 'game stop'], gatewayCalls: gateway.calls.length }, null, 2));
+        console.log(JSON.stringify({ ok: true, checked: ['status', 'remote auth rejects', 'settings', 'doctor', 'devices', 'test pulse', 'command clamp', 'cooldown', 'stop', 'game start', 'game context', 'game adjust', 'game trigger', 'game stop'], gatewayCalls: gateway.calls.length }, null, 2));
     } finally {
+        if (oldEnv === null) {
+            try { fs.unlinkSync(envPath); } catch (e) {}
+        } else {
+            fs.writeFileSync(envPath, oldEnv);
+        }
         pluginServer.server.close();
         gateway.server.close();
     }
