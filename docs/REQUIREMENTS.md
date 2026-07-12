@@ -16,7 +16,7 @@ Make SillyTavern characters control a local IoT gateway with safe defaults, real
 ## Non-negotiable safety requirements
 - Default disabled: `IOT_ENABLED=false`.
 - Server-side caps apply to every side-effect path, including games.
-- Stop and state/context endpoints remain usable even when disabled.
+- Stop and raw state remain usable while disabled for authorized/local users. Summary-only `/game/context` remains public-safe.
 - All settings changes are persisted and visible through `/settings`.
 - No real secrets in code or docs.
 
@@ -33,7 +33,7 @@ Make SillyTavern characters control a local IoT gateway with safe defaults, real
 | POST | `/game/start` | Start an interaction game; requires enabled bridge |
 | POST | `/game/adjust` | Adjust active game; requires enabled bridge |
 | POST | `/game/trigger` | Trigger active game event; requires enabled bridge |
-| POST | `/game/stop` | Stop game; always allowed |
+| POST | `/game/stop` | Stop game; allowed while disabled; requires control access |
 | GET | `/game/state` | Raw active game state |
 | GET | `/game/context` | Narrative-safe state summary for LLM tools |
 
@@ -42,6 +42,8 @@ Make SillyTavern characters control a local IoT gateway with safe defaults, real
 |---|---|---|---|
 | edging | QIYA pressure | TD01/PJ01, DIANJI | pressure threshold changes phase; output is capped |
 | hold | DZC01/QTZ/QIYA | DIANJI, ZIDONGSUO | failed posture/weight can punish; success can unlock |
+| obedience | QIYA/QTZ/DZC01 | DIANJI, TD01/PJ01 | instruction failure can punish; success can reward |
+| endurance | time/sensor stability | TD01/PJ01, DIANJI | intensity ramps over time and stays capped |
 | roulette | timer/random | TD01/PJ01, DIANJI | random output converts to real gateway command and is capped |
 | timer | time | configured feedback | timeout produces consequence |
 | tease | random timing | configured feedback | unpredictable bursts but server caps apply |
@@ -58,3 +60,12 @@ Make SillyTavern characters control a local IoT gateway with safe defaults, real
 Side-effect endpoints allow localhost requests. Non-local requests require `X-ST-IOT-Token` matching `IOT_CONTROL_TOKEN`. Keep SillyTavern behind authentication; never expose the plugin routes directly to the public internet.
 
 Sensitive read endpoints (`/settings`, `/doctor`, `/devices`, `/game/state`) and all side-effect endpoints require localhost or `X-ST-IOT-Token`. Public-safe `/status` and summary-only `/game/context` may remain open for UI health and narrative context.
+
+## Code acceptance currently required
+
+- `/stop` without a device id must attempt to stop every controllable online device, not only the default device.
+- `npm run doctor` must check `SILLYTAVERN_DIR/config.yaml` for `enableServerPlugins: true` when `SILLYTAVERN_DIR` is provided.
+- The settings-page token must persist to `localStorage.st_iot_control_token` so registered function tools can reuse it.
+- All 8 built-in games must pass smoke coverage: start, tick, adjust, trigger fallback, stop, and capped output.
+- `trigger_game_event` must have a fallback physical effect for common events (`punish`, `violation`, `reward`, `mercy`) even when a game-specific `forceEvent` is absent.
+- `adjust_game` must report `applied` and `ignored` fields instead of pretending every field was applied.
