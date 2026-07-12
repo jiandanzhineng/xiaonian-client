@@ -6,5 +6,7 @@ module.exports = {
     maxDurationMs: parseInt(process.env.IOT_MAX_DURATION_MS || '5000', 10),
     minDurationMs: parseInt(process.env.IOT_MIN_DURATION_MS || '200', 10),
     cooldownMs: parseInt(process.env.IOT_COOLDOWN_MS || '3000', 10),
-    enabled: process.env.IOT_ENABLED !== 'false',
+    get enabled() {
+        return process.env.IOT_ENABLED === 'true';
+    },
 };

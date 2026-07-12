@@ -4,7 +4,8 @@
   "description": "SillyTavern IoT device gateway bridge - server plugin + UI extension",
   "main": "index.js",
   "scripts": {
-    "install": "bash install.sh"
+    "test": "node test-smoke.js",
+    "install-plugin": "bash install.sh"
   },
   "dependencies": {
     "express": "^4.18.0",

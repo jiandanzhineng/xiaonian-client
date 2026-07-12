@@ -4,12 +4,20 @@ const { createEdgingGame } = require('./games/edging');
 const { createHoldGame } = require('./games/hold');
 const { createObedienceGame } = require('./games/obedience');
 const { createEnduranceGame } = require('./games/endurance');
+const { createRouletteGame } = require('./games/roulette');
+const { createTimerGame } = require('./games/timer');
+const { createTeaseGame } = require('./games/tease');
+const { createProgramGame } = require('./games/program');
 
 const GAME_TYPES = {
     edging: createEdgingGame,
     hold: createHoldGame,
     obedience: createObedienceGame,
     endurance: createEnduranceGame,
+    roulette: createRouletteGame,
+    timer: createTimerGame,
+    tease: createTeaseGame,
+    program: createProgramGame,
 };
 
 const TICK_INTERVAL = 1000; // 1 second polling
@@ -20,6 +28,9 @@ class GameRunner {
         this.gameType = null;
         this.intervalId = null;
         this.listeners = [];
+        this.lastResult = null;
+        this.consecutiveErrors = 0;
+        this.maxConsecutiveErrors = 10;
     }
 
     onStateChange(fn) {
@@ -40,7 +51,9 @@ class GameRunner {
 
     stop() {
         if (this.intervalId) clearInterval(this.intervalId);
-        if (this.activeGame) this.activeGame.stop();
+        if (this.activeGame && typeof this.activeGame.stop === 'function') {
+            this.activeGame.stop();
+        }
         this.activeGame = null;
         this.gameType = null;
         this.intervalId = null;
@@ -55,7 +68,9 @@ class GameRunner {
             const sensors = this.extractSensors(devices);
 
             const dt = 1; // 1 second tick
-            const result = this.activeGame.update(sensors, dt);
+            const result = this.updateActiveGame(sensors, dt);
+            this.lastResult = result;
+            this.consecutiveErrors = 0;  // Reset on success
 
             // Execute device commands based on game state
             await this.executeCommands(result);
@@ -65,8 +80,23 @@ class GameRunner {
                 try { fn(result); } catch {}
             }
         } catch (err) {
-            // Gateway unreachable - pause game
+            this.consecutiveErrors++;
+            if (this.consecutiveErrors >= this.maxConsecutiveErrors) {
+                console.error('[st-iot-bridge] Gateway unreachable for too long, pausing game');
+                this.stop();
+            }
+            // Otherwise just skip this tick, game state preserved
         }
+    }
+
+    updateActiveGame(sensors, dt) {
+        if (this.gameType === 'edging') {
+            return this.activeGame.update(sensors.pressure, dt);
+        }
+        if (this.gameType === 'roulette') {
+            return this.activeGame.update(dt);
+        }
+        return this.activeGame.update(sensors, dt);
     }
 
     extractSensors(devices) {
@@ -91,6 +121,18 @@ class GameRunner {
             const d = (Array.isArray(devices) ? devices : []).find(d => d.type === type);
             return d ? d.id || d.deviceId : null;
         };
+
+        // Roulette command
+        if (result.device === 'vibe') {
+            result.vibe = true;
+            result.vibeIntensity = result.intensity;
+            result.vibeDuration = Math.max(1, Math.round((result.duration || 1000) / 1000));
+        }
+        if (result.device === 'shock') {
+            result.shock = true;
+            result.shockIntensity = result.intensity;
+            result.shockDuration = Math.max(1, Math.round((result.duration || 1000) / 1000));
+        }
 
         // Vibration command
         if (result.vibe) {
@@ -130,11 +172,39 @@ class GameRunner {
 
     getState() {
         if (!this.activeGame) return { running: false };
-        return {
+        const base = {
             running: true,
             type: this.gameType,
             state: this.activeGame.sm.getState(),
         };
+        // Merge game-specific stats if available
+        if (this.activeGame.getStats) {
+            Object.assign(base, this.activeGame.getStats());
+        }
+        // Include last sensor reading
+        if (this.lastResult) {
+            base.lastResult = this.lastResult;
+        }
+        return base;
+    }
+
+    adjust(config) {
+        if (!this.activeGame) return { ok: false, error: 'No active game' };
+        if (!this.activeGame.cfg) return { ok: false, error: 'Game does not support live config' };
+        Object.assign(this.activeGame.cfg, config);
+        return { ok: true, config: this.activeGame.cfg };
+    }
+
+    triggerEvent(event, data = {}) {
+        if (!this.activeGame) return { ok: false, error: 'No active game' };
+        const sm = this.activeGame.sm;
+        if (!sm) return { ok: false, error: 'No state machine' };
+        const result = sm.transition(event, data);
+        // If game has a forceEvent handler, call it
+        if (this.activeGame.forceEvent) {
+            this.activeGame.forceEvent(event, data);
+        }
+        return { ok: result.ok, from: result.from, to: result.to, currentState: sm.getState() };
     }
 }
 

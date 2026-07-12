@@ -51,7 +51,9 @@ class GameRunner {
 
     stop() {
         if (this.intervalId) clearInterval(this.intervalId);
-        if (this.activeGame) this.activeGame.stop();
+        if (this.activeGame && typeof this.activeGame.stop === 'function') {
+            this.activeGame.stop();
+        }
         this.activeGame = null;
         this.gameType = null;
         this.intervalId = null;
@@ -66,7 +68,7 @@ class GameRunner {
             const sensors = this.extractSensors(devices);
 
             const dt = 1; // 1 second tick
-            const result = this.activeGame.update(sensors, dt);
+            const result = this.updateActiveGame(sensors, dt);
             this.lastResult = result;
             this.consecutiveErrors = 0;  // Reset on success
 
@@ -85,6 +87,16 @@ class GameRunner {
             }
             // Otherwise just skip this tick, game state preserved
         }
+    }
+
+    updateActiveGame(sensors, dt) {
+        if (this.gameType === 'edging') {
+            return this.activeGame.update(sensors.pressure, dt);
+        }
+        if (this.gameType === 'roulette') {
+            return this.activeGame.update(dt);
+        }
+        return this.activeGame.update(sensors, dt);
     }
 
     extractSensors(devices) {
@@ -109,6 +121,18 @@ class GameRunner {
             const d = (Array.isArray(devices) ? devices : []).find(d => d.type === type);
             return d ? d.id || d.deviceId : null;
         };
+
+        // Roulette command
+        if (result.device === 'vibe') {
+            result.vibe = true;
+            result.vibeIntensity = result.intensity;
+            result.vibeDuration = Math.max(1, Math.round((result.duration || 1000) / 1000));
+        }
+        if (result.device === 'shock') {
+            result.shock = true;
+            result.shockIntensity = result.intensity;
+            result.shockDuration = Math.max(1, Math.round((result.duration || 1000) / 1000));
+        }
 
         // Vibration command
         if (result.vibe) {
