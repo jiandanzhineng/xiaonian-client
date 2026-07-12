@@ -20,3 +20,31 @@ function getDeviceConfig(type) {
 }
 
 module.exports = { deviceTypes, getDeviceConfig };
+
+
+const capabilityTypes = {
+    vibe: ['TD01', 'PJ01', 'OSR6', 'dc-motor', 'pwm-output'],
+    shock: ['DIANJI', 'CUNZHI01'],
+    lock: ['ZIDONGSUO'],
+};
+
+function deviceIdOf(device) {
+    return device && (device.id || device.deviceId);
+}
+
+function findDeviceByCapability(devices, capability) {
+    const types = capabilityTypes[capability] || [];
+    return (Array.isArray(devices) ? devices : []).find(device => types.includes(device.type)) || null;
+}
+
+function controllableDevices(devices) {
+    return (Array.isArray(devices) ? devices : []).filter(device => {
+        const cfg = getDeviceConfig(device.type);
+        return cfg && !cfg.sensor && deviceIdOf(device);
+    });
+}
+
+module.exports.capabilityTypes = capabilityTypes;
+module.exports.deviceIdOf = deviceIdOf;
+module.exports.findDeviceByCapability = findDeviceByCapability;
+module.exports.controllableDevices = controllableDevices;
