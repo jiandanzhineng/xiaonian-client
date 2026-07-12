@@ -4,6 +4,7 @@ const config = require('../config');
 
 const runner = new GameRunner();
 
+const { requireControlAccess } = require('../auth');
 function requireEnabled(res) {
     if (config.enabled) return true;
     res.status(403).json({ ok: false, error: 'Bridge disabled' });
@@ -11,6 +12,7 @@ function requireEnabled(res) {
 }
 
 async function handleGameStart(req, res) {
+    if (!requireControlAccess(req, res)) return;
     if (!requireEnabled(res)) return;
     const { type, config: gameConfig } = req.body || {};
     if (!type || !GAME_TYPES[type]) {
@@ -21,15 +23,47 @@ async function handleGameStart(req, res) {
 }
 
 async function handleGameStop(req, res) {
+    if (!requireControlAccess(req, res)) return;
     runner.stop();
     res.json({ ok: true, message: 'Game stopped' });
 }
 
 async function handleGameState(req, res) {
+    if (!requireControlAccess(req, res)) return;
     res.json(runner.getState());
 }
 
+
+async function handleGameContext(req, res) {
+    const state = runner.getState();
+    if (!state.running) {
+        return res.json({
+            ok: true,
+            running: false,
+            summary: '当前没有活动挑战。可以根据剧情选择 start_game，或保持纯对话。',
+            safety: '设备默认受 IOT_ENABLED、强度上限、时长上限和冷却限制保护。',
+        });
+    }
+    const last = state.lastResult || {};
+    const cues = [];
+    if (last.pressure !== undefined) cues.push(`压力=${last.pressure}`);
+    if (last.weight !== undefined) cues.push(`重量=${last.weight}`);
+    if (last.tiptoe !== undefined) cues.push(`踮脚=${last.tiptoe ? '是' : '否'}`);
+    if (last.cooldownMs !== undefined) cues.push(`冷却=${last.cooldownMs}ms`);
+    const cueText = cues.length ? cues.join('，') : '暂无传感器读数';
+    res.json({
+        ok: true,
+        running: true,
+        type: state.type,
+        phase: state.state,
+        summary: `当前挑战 ${state.type} / ${state.state}。${cueText}。`,
+        suggestion: '根据挑战阶段和传感器摘要调整台词；先叙事，再触发工具；不要连续绕过冷却。',
+        safety: '任何设备输出仍会被服务端强制限幅、限时和急停保护。',
+    });
+}
+
 async function handleGameAdjust(req, res) {
+    if (!requireControlAccess(req, res)) return;
     if (!requireEnabled(res)) return;
     const { config: gameConfig } = req.body || {};
     if (!gameConfig || typeof gameConfig !== 'object') {
@@ -40,6 +74,7 @@ async function handleGameAdjust(req, res) {
 }
 
 async function handleGameTrigger(req, res) {
+    if (!requireControlAccess(req, res)) return;
     if (!requireEnabled(res)) return;
     const { event, data } = req.body || {};
     if (!event) {
@@ -49,4 +84,4 @@ async function handleGameTrigger(req, res) {
     res.json(result);
 }
 
-module.exports = { handleGameStart, handleGameStop, handleGameState, handleGameAdjust, handleGameTrigger, runner };
+module.exports = { handleGameStart, handleGameStop, handleGameState, handleGameContext, handleGameAdjust, handleGameTrigger, runner };
