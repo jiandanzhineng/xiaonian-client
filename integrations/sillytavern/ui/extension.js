@@ -4,6 +4,10 @@
 import { registerFunctionTool, registerSlashCommand, getContext } from '../../../../script.js';
 
 const PLUGIN_URL = '/api/plugins/st-iot-bridge';
+function iotAuthHeaders(extra = {}) {
+    const token = localStorage.getItem('st_iot_control_token') || '';
+    return token ? { ...extra, 'X-ST-IOT-Token': token } : extra;
+}
 
 // Register trigger function tool
 registerFunctionTool({
@@ -32,7 +36,7 @@ registerFunctionTool({
     action: async ({ deviceType, intensity, durationMs }) => {
         const resp = await fetch(`${PLUGIN_URL}/command`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
             body: JSON.stringify({ deviceType, value: intensity, durationMs }),
         });
         const data = await resp.json();
@@ -49,7 +53,7 @@ registerFunctionTool({
     description: 'Immediately stop all active physical feedback. Use for emergencies, when {{user}} uses their safe word, or when the scene abruptly ends.',
     parameters: { type: 'object', properties: {} },
     action: async () => {
-        const resp = await fetch(`${PLUGIN_URL}/stop`, { method: 'POST' });
+        const resp = await fetch(`${PLUGIN_URL}/stop`, { method: 'POST', headers: iotAuthHeaders() });
         return JSON.stringify(await resp.json());
     },
     formatMessage: () => 'Stopping all devices...',
@@ -57,7 +61,7 @@ registerFunctionTool({
 
 // Slash command for emergency stop
 registerSlashCommand('stop-all', async () => {
-    await fetch(`${PLUGIN_URL}/stop`, { method: 'POST' });
+    await fetch(`${PLUGIN_URL}/stop`, { method: 'POST', headers: iotAuthHeaders() });
     return 'All devices stopped.';
 });
 
@@ -86,7 +90,7 @@ registerFunctionTool({
         }
         const resp = await fetch(`${PLUGIN_URL}/game/start`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
             body: JSON.stringify({ type: params.type, config }),
         });
         return JSON.stringify(await resp.json());
@@ -100,7 +104,7 @@ registerFunctionTool({
     description: 'End the current challenge and release {{user}}. Use when the scene is over, {{user}} has earned mercy, or you want to switch to a different activity.',
     parameters: { type: 'object', properties: {} },
     action: async () => {
-        const resp = await fetch(`${PLUGIN_URL}/game/stop`, { method: 'POST' });
+        const resp = await fetch(`${PLUGIN_URL}/game/stop`, { method: 'POST', headers: iotAuthHeaders() });
         return JSON.stringify(await resp.json());
     },
     formatMessage: () => 'Game stopped.',
@@ -112,7 +116,7 @@ registerFunctionTool({
     description: 'Query the current state of the active game, including sensor readings, player stats, and phase progress. Use this to inform scene decisions and narrative — e.g. "they are struggling in the warning zone, apply more pressure in dialogue" or "they passed the obedience round, praise them".',
     parameters: { type: 'object', properties: {} },
     action: async () => {
-        const resp = await fetch(`${PLUGIN_URL}/game/state`);
+        const resp = await fetch(`${PLUGIN_URL}/game/state`, { headers: iotAuthHeaders() });
         return JSON.stringify(await resp.json());
     },
     formatMessage: () => 'Checking game state...',
@@ -144,7 +148,7 @@ registerFunctionTool({
         if (params.pressureLimit !== undefined) config.pressureLimit = params.pressureLimit;
         const resp = await fetch(`${PLUGIN_URL}/game/adjust`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
             body: JSON.stringify({ config }),
         });
         return JSON.stringify(await resp.json());
@@ -168,10 +172,23 @@ registerFunctionTool({
     action: async ({ event, reason }) => {
         const resp = await fetch(`${PLUGIN_URL}/game/trigger`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
             body: JSON.stringify({ event, data: { reason, npcTriggered: true } }),
         });
         return JSON.stringify(await resp.json());
     },
     formatMessage: ({ event, reason }) => `Triggering game event: ${event}${reason ? ' — ' + reason : ''}`,
+});
+
+
+registerFunctionTool({
+    name: 'get_scene_context',
+    displayName: 'Get Scene Context',
+    description: 'Get a narrative-safe summary of the active challenge and sensor cues. Use before escalating: it returns a short scene summary, suggested narrative direction, and safety limits without exposing raw implementation details.',
+    parameters: { type: 'object', properties: {} },
+    action: async () => {
+        const resp = await fetch(`${PLUGIN_URL}/game/context`, { headers: iotAuthHeaders() });
+        return JSON.stringify(await resp.json());
+    },
+    formatMessage: () => 'Reading scene context...',
 });
