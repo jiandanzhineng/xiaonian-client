@@ -19,19 +19,27 @@
 
 ## 前置条件
 
+- Node.js >= 18
 - SillyTavern 已安装并运行
 - 本地设备网关（CP）已启动，设备已上线（Electron 端口 5278，裸 backend 端口 3000）
 - 酒馆 `config.yaml` 中 `enableServerPlugins: true`
 
 ## 安装
 
-### 1. Server Plugin
+### 推荐：自动安装
+
+```bash
+npm install
+SILLYTAVERN_DIR=/path/to/SillyTavern npm run install-plugin
+```
+
+### 手动安装 Server Plugin
 
 ```bash
 cp -r . /path/to/SillyTavern/plugins/st-iot-bridge/
 ```
 
-### 2. UI Extension
+### 手动安装 UI Extension
 
 ```bash
 cp -r ui/ /path/to/SillyTavern/public/extensions/third-party/st-iot-bridge/
@@ -54,7 +62,7 @@ cp .env.example /path/to/SillyTavern/plugins/st-iot-bridge/.env
 | `IOT_MAX_DURATION_MS` | `5000` | 最长持续时间 ms |
 | `IOT_MIN_DURATION_MS` | `200` | 最短持续时间 ms |
 | `IOT_COOLDOWN_MS` | `3000` | 冷却间隔 ms |
-| `IOT_ENABLED` | `false` | 总开关（首次设为 false 测试） |
+| `IOT_ENABLED` | `false` | 总开关。默认关闭；只有显式设为 `true` 才会触发设备 |
 
 ## API 路由
 
@@ -83,7 +91,7 @@ cp .env.example /path/to/SillyTavern/plugins/st-iot-bridge/.env
 
 1. **硬上限**：maxValue/maxDuration 在 server plugin 强制，LLM 不可绕过
 2. **冷却**：cooldownMs 间隔防 LLM 连续触发
-3. **总开关**：IOT_ENABLED=false 禁用所有操作
+3. **总开关**：`IOT_ENABLED` 默认关闭，必须显式 `IOT_ENABLED=true` 才会触发设备
 4. **急停**：`/stop-all` 命令 + `stop_device` 工具
 5. **Auto-stop**：setTimeout 自动调 stop（REST 无自动停止）
 6. **日志**：每次触发记录时间、参数、来源
