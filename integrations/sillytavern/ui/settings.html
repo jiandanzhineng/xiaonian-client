@@ -31,6 +31,16 @@
 
 <script>
 const API = '/api/plugins/st-iot-bridge';
+function loadToken() {
+    const token = localStorage.getItem('st_iot_control_token') || '';
+    const el = document.getElementById('iot-control-token');
+    if (el) el.value = token;
+}
+function persistToken() {
+    const token = document.getElementById('iot-control-token')?.value || '';
+    if (token) localStorage.setItem('st_iot_control_token', token);
+    else localStorage.removeItem('st_iot_control_token');
+}
 function authHeaders(extra) {
     const token = document.getElementById('iot-control-token')?.value || '';
     return token ? { ...(extra || {}), 'X-ST-IOT-Token': token } : (extra || {});
@@ -82,6 +92,7 @@ async function loadSettings() {
 }
 
 async function testPulse() {
+    persistToken();
     try {
         const r = await fetch(API + '/test-pulse', {
             method: 'POST',
@@ -97,6 +108,7 @@ async function testPulse() {
 }
 
 async function saveSettings() {
+    persistToken();
     const settings = {
         defaultDeviceId: document.getElementById('iot-device-id').value,
         maxValue: parseInt(document.getElementById('iot-max-value').value),
@@ -121,6 +133,7 @@ async function saveSettings() {
     setTimeout(() => document.getElementById('save-status').textContent = '', 3000);
 }
 
+loadToken();
 loadDevices();
 loadSettings();
 </script>
