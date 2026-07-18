@@ -1,49 +1,881 @@
 <!-- ST IoT Bridge Settings Panel -->
 <div class="st-iot-settings">
-    <h1>IoT Bridge Settings</h1>
-    
-    <label for="iot-device-id">Device ID</label>
-    <select id="iot-device-id">
-        <option value="">Loading devices...</option>
-    </select>
-    
-    <label for="iot-max-value">Max Output Value: <span id="iot-max-value-label">100</span></label>
-    <input type="range" id="iot-max-value" min="10" max="255" value="100" oninput="document.getElementById('iot-max-value-label').textContent=this.value">
-    
-    <label for="iot-max-duration">Max Duration (ms): <span id="iot-max-duration-label">5000</span></label>
-    <input type="range" id="iot-max-duration" min="200" max="30000" step="100" value="5000" oninput="document.getElementById('iot-max-duration-label').textContent=this.value">
-    
-    <label for="iot-cooldown">Cooldown (ms): <span id="iot-cooldown-label">3000</span></label>
-    <input type="range" id="iot-cooldown" min="500" max="30000" step="100" value="3000" oninput="document.getElementById('iot-cooldown-label').textContent=this.value">
-    
-    <label for="iot-control-token">Remote Control Token (optional)</label>
-    <input type="password" id="iot-control-token" placeholder="Only needed for non-localhost access">
-    
-    <div class="toggle">
-        <input type="checkbox" id="iot-enabled">
-        <label for="iot-enabled" style="margin-bottom:0">Enable Bridge</label>
+    <style>
+        .st-iot-settings{
+            --bg:#09111d;
+            --panel:#0f1928;
+            --panel-strong:#152236;
+            --panel-soft:#0d1624;
+            --line:rgba(182,200,234,.13);
+            --line-strong:rgba(206,219,244,.2);
+            --text:#f4f7ff;
+            --muted:#9ca9c2;
+            --ok:#8de2bc;
+            --warn:#f2c98c;
+            --bad:#ff9c9c;
+            --accent:#f0b46c;
+            font-family:"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+            color:var(--text);
+        }
+        .st-iot-settings h1,.st-iot-settings h2,.st-iot-settings h3,.st-iot-settings p{margin:0}
+        .st-iot-shell{
+            position:relative;
+            display:grid;
+            gap:16px;
+            padding:18px;
+            border-radius:28px;
+            background:
+                radial-gradient(circle at top left, rgba(110,138,203,.24), transparent 34%),
+                radial-gradient(circle at right top, rgba(240,180,108,.18), transparent 26%),
+                linear-gradient(180deg, rgba(9,17,29,.98), rgba(13,22,36,.98));
+            border:1px solid var(--line-strong);
+            box-shadow:0 24px 54px rgba(0,0,0,.28);
+            overflow:hidden;
+        }
+        .st-iot-hero{
+            display:grid;
+            grid-template-columns:minmax(0,1.2fr) minmax(280px,.9fr);
+            gap:14px;
+            align-items:stretch;
+        }
+        .st-iot-kicker{
+            display:inline-flex;
+            align-items:center;
+            gap:8px;
+            font-size:11px;
+            letter-spacing:.14em;
+            text-transform:uppercase;
+            color:rgba(234,241,255,.66);
+        }
+        .st-iot-kicker::before{
+            content:"";
+            width:28px;
+            height:1px;
+            background:rgba(234,241,255,.28);
+        }
+        .st-iot-hero-copy{
+            display:grid;
+            gap:10px;
+            padding:18px;
+            border-radius:22px;
+            background:linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,.025));
+            border:1px solid rgba(255,255,255,.08);
+        }
+        .st-iot-hero-copy h1{
+            font-size:26px;
+            line-height:1.08;
+            letter-spacing:-.04em;
+        }
+        .st-iot-lead{
+            max-width:46em;
+            font-size:13px;
+            line-height:1.6;
+            color:var(--muted);
+        }
+        .st-iot-hero-metrics{
+            display:grid;
+            grid-template-columns:repeat(3,minmax(0,1fr));
+            gap:10px;
+        }
+        .st-iot-stat-card{
+            display:grid;
+            align-content:space-between;
+            min-height:108px;
+            padding:16px;
+            border-radius:22px;
+            background:linear-gradient(180deg, rgba(21,34,54,.92), rgba(15,25,40,.92));
+            border:1px solid rgba(255,255,255,.08);
+        }
+        .st-iot-stat-card span{
+            font-size:11px;
+            letter-spacing:.08em;
+            text-transform:uppercase;
+            color:rgba(234,241,255,.58);
+        }
+        .st-iot-stat-card strong{
+            font-size:16px;
+            line-height:1.35;
+            color:var(--text);
+            word-break:break-word;
+        }
+        .st-iot-layout,
+        .st-iot-section-grid{
+            display:grid;
+            gap:16px;
+        }
+        .st-iot-layout{
+            grid-template-columns:minmax(0,1.1fr) minmax(320px,.9fr);
+        }
+        .st-iot-section-grid{
+            grid-template-columns:repeat(2,minmax(0,1fr));
+        }
+        .st-iot-card{
+            display:grid;
+            gap:14px;
+            padding:18px;
+            border-radius:24px;
+            background:linear-gradient(180deg, rgba(18,29,46,.94), rgba(13,22,36,.94));
+            border:1px solid var(--line);
+        }
+        .st-iot-card-head{
+            display:flex;
+            justify-content:space-between;
+            gap:12px;
+            align-items:flex-start;
+        }
+        .st-iot-card-head h2{
+            font-size:16px;
+            letter-spacing:-.02em;
+        }
+        .st-iot-card-head p{
+            margin-top:4px;
+            font-size:12px;
+            line-height:1.55;
+            color:var(--muted);
+        }
+        .st-iot-inline-status{
+            min-height:24px;
+            display:inline-flex;
+            align-items:center;
+            justify-content:center;
+            padding:0 10px;
+            border-radius:999px;
+            background:rgba(255,255,255,.05);
+            border:1px solid rgba(255,255,255,.08);
+            font-size:11px;
+            color:var(--muted);
+            white-space:nowrap;
+        }
+        .st-iot-inline-status[data-state="ok"]{
+            color:var(--ok);
+            border-color:rgba(141,226,188,.22);
+            background:rgba(45,95,75,.22);
+        }
+        .st-iot-inline-status[data-state="bad"]{
+            color:var(--bad);
+            border-color:rgba(255,156,156,.22);
+            background:rgba(107,42,42,.24);
+        }
+        .st-iot-form-grid{
+            display:grid;
+            grid-template-columns:repeat(2,minmax(0,1fr));
+            gap:12px;
+        }
+        .st-iot-field,
+        .st-iot-range-card{
+            display:grid;
+            gap:8px;
+        }
+        .st-iot-field span,
+        .st-iot-range-top span{
+            font-size:12px;
+            color:rgba(234,241,255,.86);
+        }
+        .st-iot-field small{
+            font-size:11px;
+            line-height:1.5;
+            color:var(--muted);
+        }
+        .st-iot-settings select,
+        .st-iot-settings input[type="password"]{
+            width:100%;
+            min-height:44px;
+            border-radius:14px;
+            border:1px solid rgba(255,255,255,.1);
+            background:rgba(4,10,18,.72);
+            color:var(--text);
+            padding:0 14px;
+            outline:none;
+            box-shadow:none;
+        }
+        .st-iot-settings select:focus,
+        .st-iot-settings input[type="password"]:focus{
+            border-color:rgba(240,180,108,.42);
+            box-shadow:0 0 0 1px rgba(240,180,108,.18);
+        }
+        .st-iot-switch-row{
+            display:flex;
+            justify-content:space-between;
+            gap:12px;
+            align-items:center;
+            flex-wrap:wrap;
+        }
+        .st-iot-switch{
+            display:inline-flex;
+            align-items:center;
+            gap:12px;
+            cursor:pointer;
+            user-select:none;
+        }
+        .st-iot-switch input{
+            position:absolute;
+            opacity:0;
+            pointer-events:none;
+        }
+        .st-iot-switch-ui{
+            position:relative;
+            width:48px;
+            height:28px;
+            border-radius:999px;
+            background:rgba(255,255,255,.08);
+            border:1px solid rgba(255,255,255,.12);
+            transition:background .18s ease,border-color .18s ease;
+        }
+        .st-iot-switch-ui::after{
+            content:"";
+            position:absolute;
+            top:3px;
+            left:3px;
+            width:20px;
+            height:20px;
+            border-radius:50%;
+            background:#fff6eb;
+            transition:transform .18s ease;
+        }
+        .st-iot-switch input:checked + .st-iot-switch-ui{
+            background:rgba(141,226,188,.22);
+            border-color:rgba(141,226,188,.28);
+        }
+        .st-iot-switch input:checked + .st-iot-switch-ui::after{
+            transform:translateX(20px);
+        }
+        .st-iot-switch-label{
+            font-size:13px;
+            color:var(--text);
+        }
+        .st-iot-live-stamp{
+            font-size:12px;
+            color:var(--muted);
+        }
+        .st-iot-actions{
+            display:flex;
+            gap:10px;
+            flex-wrap:wrap;
+        }
+        .st-iot-btn{
+            min-height:42px;
+            padding:0 16px;
+            border:none;
+            border-radius:14px;
+            font:inherit;
+            font-size:13px;
+            font-weight:600;
+            cursor:pointer;
+            transition:transform .14s ease, opacity .14s ease, box-shadow .14s ease;
+        }
+        .st-iot-btn:hover{transform:translateY(-1px)}
+        .st-iot-btn-primary{
+            color:#20160f;
+            background:linear-gradient(180deg, #f4c688, #e3a761);
+            box-shadow:0 12px 24px rgba(227,167,97,.18);
+        }
+        .st-iot-btn-ghost{
+            color:var(--text);
+            background:rgba(255,255,255,.06);
+            border:1px solid rgba(255,255,255,.1);
+        }
+        .st-iot-summary-pill{
+            display:inline-flex;
+            align-items:center;
+            min-height:28px;
+            padding:0 10px;
+            border-radius:999px;
+            background:rgba(255,255,255,.06);
+            border:1px solid rgba(255,255,255,.08);
+            font-size:11px;
+            color:var(--muted);
+            white-space:nowrap;
+        }
+        .st-iot-range-stack{
+            display:grid;
+            gap:12px;
+        }
+        .st-iot-range-card{
+            padding:14px;
+            border-radius:18px;
+            background:linear-gradient(180deg, rgba(255,255,255,.04), rgba(255,255,255,.02));
+            border:1px solid rgba(255,255,255,.06);
+        }
+        .st-iot-range-top{
+            display:flex;
+            justify-content:space-between;
+            gap:10px;
+            align-items:center;
+        }
+        .st-iot-range-top strong{
+            font-size:14px;
+            color:var(--accent);
+            white-space:nowrap;
+        }
+        .st-iot-settings input[type="range"]{
+            width:100%;
+            accent-color:#efb46b;
+        }
+        .st-iot-list{
+            display:flex;
+            flex-direction:column;
+            gap:10px;
+        }
+        .st-iot-item,
+        .st-iot-log-item,
+        .st-iot-detail-section{
+            padding:14px;
+            border-radius:18px;
+            background:linear-gradient(180deg, rgba(255,255,255,.04), rgba(255,255,255,.018));
+            border:1px solid rgba(255,255,255,.06);
+        }
+        .st-iot-item-top{
+            display:flex;
+            justify-content:space-between;
+            gap:10px;
+            align-items:flex-start;
+        }
+        .st-iot-item-title{
+            font-size:14px;
+            font-weight:600;
+            color:var(--text);
+            word-break:break-word;
+        }
+        .st-iot-pill{
+            display:inline-flex;
+            align-items:center;
+            gap:6px;
+            min-height:26px;
+            padding:0 10px;
+            border-radius:999px;
+            font-size:11px;
+            border:1px solid rgba(255,255,255,.1);
+            background:rgba(255,255,255,.04);
+            color:var(--muted);
+            white-space:nowrap;
+        }
+        .st-iot-pill.ok{
+            color:var(--ok);
+            border-color:rgba(141,226,188,.22);
+            background:rgba(45,95,75,.22);
+        }
+        .st-iot-pill.warn{
+            color:var(--warn);
+            border-color:rgba(242,201,140,.22);
+            background:rgba(103,73,29,.24);
+        }
+        .st-iot-pill.bad{
+            color:var(--bad);
+            border-color:rgba(255,156,156,.22);
+            background:rgba(107,42,42,.24);
+        }
+        .st-iot-row,
+        .st-iot-detail-row{
+            display:flex;
+            justify-content:space-between;
+            gap:12px;
+            margin-top:8px;
+            font-size:12px;
+            line-height:1.5;
+            color:var(--muted);
+        }
+        .st-iot-row strong,
+        .st-iot-detail-row strong{
+            color:var(--text);
+            text-align:right;
+            word-break:break-word;
+        }
+        .st-iot-code{
+            font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+            font-size:11px;
+        }
+        .st-iot-empty{
+            padding:16px;
+            border-radius:16px;
+            background:rgba(255,255,255,.03);
+            border:1px dashed rgba(255,255,255,.08);
+            font-size:12px;
+            color:var(--muted);
+        }
+        .st-iot-log{
+            display:flex;
+            flex-direction:column;
+            gap:10px;
+            max-height:360px;
+            overflow:auto;
+            padding-right:2px;
+        }
+        .st-iot-log-item.ok{border-color:rgba(141,226,188,.16)}
+        .st-iot-log-item.bad{border-color:rgba(255,156,156,.16)}
+        .st-iot-tags{
+            display:flex;
+            flex-wrap:wrap;
+            gap:6px;
+            margin-top:10px;
+        }
+        .st-iot-tag{
+            font-size:10px;
+            padding:4px 8px;
+            border-radius:999px;
+            background:rgba(255,255,255,.06);
+            color:var(--muted);
+        }
+        .st-iot-note{
+            margin-top:10px;
+            padding:10px 12px;
+            border-radius:14px;
+            background:rgba(242,201,140,.12);
+            border:1px solid rgba(242,201,140,.18);
+            font-size:12px;
+            line-height:1.55;
+            color:var(--warn);
+        }
+        .st-iot-detail-grid{
+            display:grid;
+            grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
+            gap:12px;
+        }
+        .st-iot-detail-section h3{
+            margin-bottom:8px;
+            font-size:13px;
+            color:var(--text);
+        }
+        .st-iot-toast{
+            position:fixed;
+            right:22px;
+            bottom:22px;
+            z-index:2147483200;
+            padding:12px 14px;
+            border-radius:14px;
+            background:rgba(12,19,31,.94);
+            border:1px solid rgba(255,255,255,.1);
+            color:var(--text);
+            font-size:12px;
+            box-shadow:0 18px 36px rgba(0,0,0,.28);
+        }
+        .st-iot-toast.ok{border-color:rgba(141,226,188,.2)}
+        .st-iot-toast.error{border-color:rgba(255,156,156,.2)}
+        @media (max-width: 1120px){
+            .st-iot-hero,
+            .st-iot-layout,
+            .st-iot-section-grid{
+                grid-template-columns:1fr;
+            }
+            .st-iot-hero-metrics{
+                grid-template-columns:repeat(3,minmax(0,1fr));
+            }
+        }
+        @media (max-width: 760px){
+            .st-iot-shell{padding:14px;border-radius:22px}
+            .st-iot-hero-copy h1{font-size:22px}
+            .st-iot-form-grid,
+            .st-iot-hero-metrics,
+            .st-iot-detail-grid{
+                grid-template-columns:1fr;
+            }
+            .st-iot-card,
+            .st-iot-hero-copy,
+            .st-iot-stat-card{
+                padding:14px;
+                border-radius:18px;
+            }
+            .st-iot-switch-row,
+            .st-iot-card-head{
+                align-items:flex-start;
+            }
+        }
+
+        /* The settings page is an operational console: core settings stay visible, diagnostics stay available on demand. */
+        .st-iot-shell{
+            gap:12px;
+            padding:20px;
+            border-radius:14px;
+            background:linear-gradient(180deg, #101722, #0c131d);
+            border-color:rgba(207,219,240,.18);
+            box-shadow:0 18px 42px rgba(0,0,0,.26);
+        }
+        .st-iot-hero{
+            grid-template-columns:minmax(0,1.3fr) minmax(330px,.9fr);
+            gap:18px;
+            align-items:center;
+            min-height:104px;
+            padding:2px 0 16px;
+            border-bottom:1px solid var(--line);
+        }
+        .st-iot-hero-copy{
+            gap:8px;
+            padding:0;
+            border:0;
+            border-radius:0;
+            background:transparent;
+        }
+        .st-iot-kicker{
+            color:rgba(214,225,244,.55);
+            font-size:10px;
+            letter-spacing:.12em;
+        }
+        .st-iot-hero-copy h1{
+            font-size:24px;
+            letter-spacing:0;
+        }
+        .st-iot-lead{
+            max-width:38em;
+            font-size:12px;
+            line-height:1.5;
+        }
+        .st-iot-hero-metrics{
+            gap:1px;
+            border:1px solid var(--line);
+            border-radius:10px;
+            overflow:hidden;
+            background:var(--line);
+        }
+        .st-iot-stat-card{
+            min-height:82px;
+            padding:13px;
+            border:0;
+            border-radius:0;
+            background:#121c2a;
+        }
+        .st-iot-stat-card strong{
+            font-size:14px;
+        }
+        .st-iot-layout{
+            grid-template-columns:minmax(0,1.08fr) minmax(300px,.92fr);
+            gap:12px;
+        }
+        .st-iot-card{
+            gap:12px;
+            padding:16px;
+            border-radius:10px;
+            background:rgba(18,28,42,.88);
+        }
+        .st-iot-card-head h2{
+            font-size:15px;
+            letter-spacing:0;
+        }
+        .st-iot-card-head p{
+            font-size:11px;
+        }
+        .st-iot-form-grid{gap:10px}
+        .st-iot-range-stack{gap:8px}
+        .st-iot-range-card,
+        .st-iot-item,
+        .st-iot-log-item,
+        .st-iot-detail-section{
+            border-radius:10px;
+        }
+        .st-iot-disclosure{
+            border-top:1px solid var(--line);
+            border-bottom:1px solid var(--line);
+        }
+        .st-iot-disclosure summary{
+            display:flex;
+            align-items:center;
+            justify-content:space-between;
+            gap:16px;
+            min-height:62px;
+            cursor:pointer;
+            list-style:none;
+        }
+        .st-iot-disclosure summary::-webkit-details-marker{display:none}
+        .st-iot-disclosure summary > span:first-child{display:grid;gap:4px}
+        .st-iot-disclosure summary strong{
+            font-size:14px;
+            color:var(--text);
+        }
+        .st-iot-disclosure summary small{
+            font-size:11px;
+            color:var(--muted);
+        }
+        .st-iot-disclosure-hint{
+            display:inline-flex;
+            align-items:center;
+            gap:8px;
+            color:var(--accent);
+            font-size:11px;
+            white-space:nowrap;
+        }
+        .st-iot-disclosure-hint::before{
+            content:'+';
+            font-size:16px;
+            font-weight:400;
+            line-height:1;
+        }
+        .st-iot-disclosure[open] .st-iot-disclosure-hint::before{content:'-'}
+        .st-iot-disclosure[open] .st-iot-disclosure-hint{font-size:0}
+        .st-iot-disclosure[open] .st-iot-disclosure-hint::before{font-size:19px}
+        .st-iot-disclosure-body{
+            display:grid;
+            gap:12px;
+            padding:0 0 16px;
+        }
+        .st-iot-summary-grid,
+        .st-iot-diagnostics-grid{
+            grid-template-columns:repeat(2,minmax(0,1fr));
+        }
+        .st-iot-data-panel{
+            min-width:0;
+            padding:14px;
+            border:1px solid rgba(182,200,234,.1);
+            border-radius:10px;
+            background:rgba(255,255,255,.025);
+        }
+        .st-iot-data-panel h2{
+            margin:0 0 10px;
+            font-size:12px;
+            letter-spacing:.06em;
+            color:rgba(230,237,251,.78);
+        }
+        .st-iot-data-panel-wide{grid-column:1 / -1}
+        .st-iot-data-panel .st-iot-log{max-height:300px}
+        @media (max-width:1120px){
+            .st-iot-hero,
+            .st-iot-layout,
+            .st-iot-summary-grid,
+            .st-iot-diagnostics-grid{
+                grid-template-columns:1fr;
+            }
+        }
+        @media (max-width:760px){
+            .st-iot-shell{padding:14px;border-radius:12px}
+            .st-iot-hero{gap:14px;padding-bottom:14px}
+            .st-iot-hero-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
+            .st-iot-stat-card{min-height:70px;padding:10px}
+            .st-iot-stat-card strong{font-size:12px}
+            .st-iot-disclosure summary{min-height:58px}
+            .st-iot-disclosure summary small{line-height:1.45}
+            .st-iot-data-panel{padding:12px}
+        }
+    </style>
+
+    <div class="st-iot-shell">
+        <header class="st-iot-hero">
+            <div class="st-iot-hero-copy">
+                <div class="st-iot-kicker">本机设备链路</div>
+                <h1>真机设备接入</h1>
+                <p class="st-iot-lead">连接目标设备，设定安全边界，并确认当前控制链路。</p>
+            </div>
+            <div class="st-iot-hero-metrics">
+                <div class="st-iot-stat-card">
+                    <span>桥接状态</span>
+                    <strong id="iot-hero-bridge">读取中</strong>
+                </div>
+                <div class="st-iot-stat-card">
+                    <span>当前目标</span>
+                    <strong id="iot-hero-target">读取中</strong>
+                </div>
+                <div class="st-iot-stat-card">
+                    <span>安全限制</span>
+                    <strong id="iot-hero-safety">读取中</strong>
+                </div>
+            </div>
+        </header>
+
+        <div class="st-iot-layout">
+            <section class="st-iot-card">
+                <div class="st-iot-card-head">
+                    <div>
+                        <h2>接入控制</h2>
+                        <p>选择目标设备，管理桥接与本机访问。</p>
+                    </div>
+                    <div id="save-status" class="st-iot-inline-status"></div>
+                </div>
+
+                <div class="st-iot-form-grid">
+                    <label class="st-iot-field" for="iot-device-id">
+                        <span>目标设备</span>
+                        <select id="iot-device-id">
+                            <option value="">正在加载设备...</option>
+                        </select>
+                        <small>可留空，自动跟随当前在线设备。</small>
+                    </label>
+
+                    <label class="st-iot-field" for="iot-control-token">
+                        <span>控制令牌</span>
+                        <input type="password" id="iot-control-token" placeholder="仅远程访问时填写" autocomplete="off">
+                        <small>本机直接访问通常不需要填写。</small>
+                    </label>
+                </div>
+
+                <div class="st-iot-switch-row">
+                    <label class="st-iot-switch" for="iot-enabled">
+                        <input type="checkbox" id="iot-enabled">
+                        <span class="st-iot-switch-ui"></span>
+                        <span class="st-iot-switch-label">启用桥接</span>
+                    </label>
+                    <div id="iot-live-tick" class="st-iot-live-stamp">自动刷新：--</div>
+                </div>
+
+                <div class="st-iot-actions">
+                    <button class="st-iot-btn st-iot-btn-primary" onclick="saveSettings()">保存接入</button>
+                    <button class="st-iot-btn st-iot-btn-ghost" onclick="testPulse()">发送轻测试</button>
+                </div>
+            </section>
+
+            <section class="st-iot-card">
+                <div class="st-iot-card-head">
+                    <div>
+                        <h2>安全限制</h2>
+                        <p>决定单次输出的上限、持续时间与冷却时间。</p>
+                    </div>
+                    <div id="iot-safety-summary" class="st-iot-summary-pill">读取中</div>
+                </div>
+
+                <div class="st-iot-range-stack">
+                    <label class="st-iot-range-card" for="iot-max-value">
+                        <div class="st-iot-range-top">
+                            <span>最大输出 / 电压</span>
+                            <strong id="iot-max-value-label">100</strong>
+                        </div>
+                        <input type="range" id="iot-max-value" min="10" max="255" value="100" oninput="document.getElementById('iot-max-value-label').textContent=this.value;window.stIotUpdateSafety&&window.stIotUpdateSafety()">
+                    </label>
+
+                    <label class="st-iot-range-card" for="iot-max-duration">
+                        <div class="st-iot-range-top">
+                            <span>单次持续</span>
+                            <strong id="iot-max-duration-label">5000</strong>
+                        </div>
+                        <input type="range" id="iot-max-duration" min="200" max="30000" step="100" value="5000" oninput="document.getElementById('iot-max-duration-label').textContent=this.value;window.stIotUpdateSafety&&window.stIotUpdateSafety()">
+                    </label>
+
+                    <label class="st-iot-range-card" for="iot-cooldown">
+                        <div class="st-iot-range-top">
+                            <span>冷却时间</span>
+                            <strong id="iot-cooldown-label">3000</strong>
+                        </div>
+                        <input type="range" id="iot-cooldown" min="500" max="30000" step="100" value="3000" oninput="document.getElementById('iot-cooldown-label').textContent=this.value;window.stIotUpdateSafety&&window.stIotUpdateSafety()">
+                    </label>
+                </div>
+            </section>
+        </div>
+
+        <details class="st-iot-disclosure" open>
+            <summary>
+                <span>
+                    <strong>连接与运行</strong>
+                    <small>网关状态、当前目标和可控性判定</small>
+                </span>
+                <span class="st-iot-disclosure-hint">查看</span>
+            </summary>
+            <div class="st-iot-disclosure-body st-iot-summary-grid">
+                <section class="st-iot-data-panel">
+                    <h2>网关健康</h2>
+                    <div id="iot-health-summary" class="st-iot-list"></div>
+                </section>
+                <section class="st-iot-data-panel">
+                    <h2>当前目标</h2>
+                    <div id="iot-target-summary" class="st-iot-list"></div>
+                </section>
+            </div>
+        </details>
+
+        <details class="st-iot-disclosure">
+            <summary>
+                <span>
+                    <strong>设备与记录</strong>
+                    <small>在线能力、操作审计与原生字段</small>
+                </span>
+                <span class="st-iot-disclosure-hint">展开</span>
+            </summary>
+            <div class="st-iot-disclosure-body st-iot-diagnostics-grid">
+                <section class="st-iot-data-panel">
+                    <h2>在线设备</h2>
+                    <div id="iot-device-live-list" class="st-iot-list"></div>
+                </section>
+                <section class="st-iot-data-panel">
+                    <h2>最近操作</h2>
+                    <div id="iot-audit-log" class="st-iot-log"></div>
+                </section>
+                <section class="st-iot-data-panel st-iot-data-panel-wide">
+                    <h2>选中设备详情</h2>
+                    <div id="iot-device-detail" class="st-iot-list"></div>
+                </section>
+            </div>
+        </details>
     </div>
-    
-    <button class="btn primary" onclick="saveSettings()">Save Settings</button>
-    <button class="btn" onclick="testPulse()">Test Pulse</button>
-    <span id="save-status" style="margin-left:8px;font-size:11px;"></span>
 </div>
 
-<script>
+<script type="module">
+import { getRequestHeaders } from '/script.js';
+
 const API = '/api/plugins/st-iot-bridge';
+let preferredDeviceId = '';
+let liveRefreshTimer = 0;
+
+function $(id) {
+    return document.getElementById(id);
+}
+
 function loadToken() {
     const token = localStorage.getItem('st_iot_control_token') || '';
-    const el = document.getElementById('iot-control-token');
+    const el = $('iot-control-token');
     if (el) el.value = token;
 }
+
 function persistToken() {
-    const token = document.getElementById('iot-control-token')?.value || '';
+    const token = $('iot-control-token')?.value || '';
     if (token) localStorage.setItem('st_iot_control_token', token);
     else localStorage.removeItem('st_iot_control_token');
 }
+
 function authHeaders(extra) {
-    const token = document.getElementById('iot-control-token')?.value || '';
-    return token ? { ...(extra || {}), 'X-ST-IOT-Token': token } : (extra || {});
+    const base = getRequestHeaders();
+    const token = $('iot-control-token')?.value || '';
+    return token ? { ...base, ...(extra || {}), 'X-ST-IOT-Token': token } : { ...base, ...(extra || {}) };
+}
+
+function explainResponseError(response, text, data = {}) {
+    const raw = typeof data?.error === 'string' && data.error.trim()
+        ? data.error.trim()
+        : (text || '').trim();
+
+    if (/Invalid CSRF token/i.test(raw)) {
+        return '酒馆页面缓存的插件脚本已过期，请硬刷新页面后重试。';
+    }
+    if (/Control access denied/i.test(raw)) {
+        return '控制权限被拒绝，请检查本机访问状态或控制令牌。';
+    }
+    if (/Bridge disabled/i.test(raw)) {
+        return '物联桥接尚未启用，请先保存并打开总开关。';
+    }
+    if (/Gateway unreachable/i.test(raw)) {
+        return '控制网关当前不可达，请确认控制面板仍在运行。';
+    }
+    if (/^<!DOCTYPE html>/i.test(raw) || /^<html/i.test(raw)) {
+        return `请求失败（HTTP ${response.status}）`;
+    }
+
+    return raw || `请求失败（HTTP ${response.status}）`;
+}
+
+async function readApiResponse(response) {
+    const text = await response.text();
+    let data = {};
+    if (text) {
+        try {
+            data = JSON.parse(text);
+        } catch (error) {
+            data = { ok: false, error: text };
+        }
+    }
+    if (!response.ok) {
+        throw new Error(explainResponseError(response, text, data));
+    }
+    return data;
+}
+
+function escapeHtml(value) {
+    return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function formatDeviceOption(device) {
+    const id = device.id || device.deviceId || '未知设备';
+    const title = device.name || device.nickname || id;
+    const connection = deviceConnection(device);
+    const transport = connection.transport || 'UNKNOWN';
+    const type = device.type || device.deviceType || '?';
+    return `${title} [${transport}] - ${type} / ${id}`;
 }
 
 function toast(msg, type) {
@@ -54,41 +886,423 @@ function toast(msg, type) {
     setTimeout(() => el.remove(), 2500);
 }
 
-async function loadDevices() {
+function deviceState(device) {
+    return device?.data || device?.properties || device?.state || {};
+}
+
+function isOnline(device) {
+    if (!device) return false;
+    if (typeof device?.connection?.reportedOnline === 'boolean') return device.connection.reportedOnline;
+    if (typeof device.connected === 'boolean') return device.connected;
+    if (typeof device.online === 'boolean') return device.online;
+    if (typeof deviceState(device).ble_connected === 'boolean') return deviceState(device).ble_connected;
+    return true;
+}
+
+function formatTime(value) {
+    if (!value) return '—';
     try {
-        const r = await fetch(API + '/devices', { headers: authHeaders() });
-        const data = await r.json();
-        const sel = document.getElementById('iot-device-id');
-        sel.innerHTML = '';
-        if (data.devices && data.devices.length) {
-            data.devices.forEach(d => {
-                const opt = document.createElement('option');
-                opt.value = d.id || d.deviceId;
-                opt.textContent = `${d.type || '?'} - ${d.id || d.deviceId}`;
-                sel.appendChild(opt);
-            });
-        } else {
-            sel.innerHTML = '<option value="">No devices online</option>';
-        }
-    } catch(e) {
-        document.getElementById('iot-device-id').innerHTML = '<option value="">Gateway offline</option>';
+        return new Date(value).toLocaleTimeString();
+    } catch (_) {
+        return String(value);
     }
+}
+
+function previewState(device) {
+    const state = deviceState(device);
+    const parts = [];
+    if (state.battery !== undefined) parts.push(`电量 ${state.battery}%`);
+    if (state.power !== undefined) parts.push(`强度 ${state.power}`);
+    if (state.voltage !== undefined) parts.push(`电压 ${state.voltage}`);
+    if (state.shock !== undefined) parts.push(`电击 ${state.shock}`);
+    if (state.pressure !== undefined) parts.push(`括压 ${state.pressure}`);
+    if (state.pressure1 !== undefined) parts.push(`踮压 ${state.pressure1}`);
+    if (state.report_delay_ms !== undefined) parts.push(`上报 ${state.report_delay_ms}ms`);
+    return parts.length ? parts.join(' · ') : '暂无关键状态字段';
+}
+
+function renderPill(label, tone) {
+    return `<span class="st-iot-pill ${tone}">${escapeHtml(label)}</span>`;
+}
+
+function formatCompactDuration(value) {
+    const number = Number(value);
+    if (!Number.isFinite(number)) return '—';
+    if (number >= 1000) {
+        const seconds = number / 1000;
+        return `${Number(seconds.toFixed(seconds >= 10 ? 0 : 1))}秒`;
+    }
+    return `${Math.round(number)}ms`;
+}
+
+function updateSafetySummary() {
+    const maxValue = Number($('iot-max-value')?.value);
+    const maxDurationMs = Number($('iot-max-duration')?.value);
+    const cooldownMs = Number($('iot-cooldown')?.value);
+    const summary = [
+        Number.isFinite(maxValue) ? maxValue : '—',
+        formatCompactDuration(maxDurationMs),
+        formatCompactDuration(cooldownMs),
+    ].join(' / ');
+
+    const hero = $('iot-hero-safety');
+    const pill = $('iot-safety-summary');
+    if (hero) hero.textContent = summary;
+    if (pill) pill.textContent = `上限 ${summary}`;
+}
+
+function renderHero(status = {}, devices = []) {
+    const bridge = $('iot-hero-bridge');
+    const targetHost = $('iot-hero-target');
+    if (bridge) {
+        const bridgeLabel = status.gatewayReachable
+            ? (status.enabled ? '在线可控' : '在线待启用')
+            : '网关离线';
+        bridge.textContent = bridgeLabel;
+    }
+
+    if (targetHost) {
+        const target = resolveSelectedDevice(status, devices);
+        if (!target) {
+            targetHost.textContent = '未选择设备';
+        } else {
+            const title = target.name || target.nickname || target.id || target.deviceId || '未知设备';
+            const state = deviceConnection(target).reportedOnline ? '在线' : '离线';
+            targetHost.textContent = `${title} · ${state}`;
+        }
+    }
+
+    updateSafetySummary();
+}
+
+function deviceConnection(device) {
+    const info = device?.connection || {};
+    const state = deviceState(device);
+    const reportedOnline = typeof info.reportedOnline === 'boolean'
+        ? info.reportedOnline
+        : (typeof device?.connected === 'boolean' ? device.connected : (typeof device?.online === 'boolean' ? device.online : false));
+    const bleLinked = typeof info.bleLinked === 'boolean'
+        ? info.bleLinked
+        : (typeof state.ble_connected === 'boolean' ? state.ble_connected : Boolean(state.ble_name || state.ble_address || state.ble));
+
+    let transport = info.transport || state.transport || state.connection_source || '';
+    if (!transport) {
+        if (bleLinked) transport = 'BLE';
+        else if (reportedOnline) transport = 'MQTT/CP';
+        else transport = '未知';
+    }
+
+    const source = info.source || state.connection_source || state.transport || '';
+    let summary = info.summary || '';
+    if (!summary) {
+        if (reportedOnline && transport === 'BLE') summary = 'BLE 直连在线';
+        else if (reportedOnline) summary = `${transport} 在线`;
+        else if (bleLinked) summary = '检测到 BLE 桥接记录，但当前设备未标记在线';
+        else summary = '离线';
+    }
+
+    return {
+        reportedOnline,
+        bleLinked,
+        transport,
+        source: source || '—',
+        summary,
+        controlReady: info.controlReady !== undefined ? !!info.controlReady : reportedOnline,
+    };
+}
+
+function resolveSelectedDevice(status = {}, devices = []) {
+    const selectedId = $('iot-device-id')?.value || preferredDeviceId || status.defaultDeviceId || '';
+    return devices.find((device) => (device.id || device.deviceId) === selectedId)
+        || (status.preferredDevice ? devices.find((device) => (device.id || device.deviceId) === status.preferredDevice.id) : null)
+        || devices.find((device) => isOnline(device))
+        || null;
+}
+
+function formatFieldValue(value, unit = '') {
+    if (value === undefined || value === null || value === '') return '—';
+    if (typeof value === 'boolean') return value ? '是' : '否';
+    if (Array.isArray(value)) return `数组(${value.length})`;
+    if (typeof value === 'object') return `对象(${Object.keys(value).length})`;
+    return `${value}${unit || ''}`;
+}
+
+function renderDetailSection(title, rows = []) {
+    if (!rows.length) return '';
+    return `
+        <div class="st-iot-detail-section">
+            <h3>${escapeHtml(title)}</h3>
+            ${rows.join('')}
+        </div>
+    `;
+}
+
+function updateDeviceSelect(devices = []) {
+    const sel = $('iot-device-id');
+    if (!sel) return;
+    const currentSelection = sel.value || preferredDeviceId || '';
+    sel.innerHTML = '';
+
+    if (devices.length) {
+        for (const device of devices) {
+            const opt = document.createElement('option');
+            opt.value = device.id || device.deviceId;
+            opt.textContent = formatDeviceOption(device);
+            sel.appendChild(opt);
+        }
+        if (currentSelection) sel.value = currentSelection;
+    } else {
+        sel.innerHTML = '<option value="">当前没有设备</option>';
+    }
+}
+
+function renderHealth(status = {}) {
+    const host = $('iot-health-summary');
+    if (!host) return;
+    const tone = status.gatewayReachable ? 'ok' : 'bad';
+    host.innerHTML = `
+        <div class="st-iot-item">
+            <div class="st-iot-item-top">
+                <div class="st-iot-item-title">网关连接</div>
+                ${renderPill(status.gatewayReachable ? '在线' : '离线', tone)}
+            </div>
+            <div class="st-iot-row"><span>启用状态</span><strong>${status.enabled ? '已启用' : '未启用'}</strong></div>
+            <div class="st-iot-row"><span>当前网关</span><strong class="st-iot-code">${escapeHtml(status.activeGatewayUrl || status.gatewayUrl || '—')}</strong></div>
+            <div class="st-iot-row"><span>在线设备</span><strong>${status.onlineCount ?? 0} / ${status.deviceCount ?? 0}</strong></div>
+            <div class="st-iot-row"><span>可控在线</span><strong>${status.controllableOnlineCount ?? 0}</strong></div>
+            <div class="st-iot-row"><span>最近错误</span><strong>${escapeHtml(status.lastError || '无')}</strong></div>
+        </div>
+    `;
+}
+
+function renderTarget(status = {}, devices = []) {
+    const host = $('iot-target-summary');
+    if (!host) return;
+    const target = resolveSelectedDevice(status, devices);
+
+    if (!target) {
+        host.innerHTML = '<div class="st-iot-empty">当前还没有可用目标设备。</div>';
+        return;
+    }
+
+    const connection = deviceConnection(target);
+    const tone = connection.reportedOnline ? 'ok' : (connection.bleLinked ? 'warn' : 'bad');
+    const id = target.id || target.deviceId || '未知';
+    const title = target.name || target.nickname || id;
+    const capabilities = Array.isArray(target.bridgeCapabilities) && target.bridgeCapabilities.length
+        ? target.bridgeCapabilities.join('、')
+        : (Array.isArray(target.capabilities) && target.capabilities.length ? target.capabilities.join('、') : '—');
+    host.innerHTML = `
+        <div class="st-iot-item">
+            <div class="st-iot-item-top">
+                <div class="st-iot-item-title">${escapeHtml(title)}</div>
+                ${renderPill(connection.reportedOnline ? '在线' : (connection.bleLinked ? '桥接记录' : '离线'), tone)}
+            </div>
+            <div class="st-iot-row"><span>设备 ID</span><strong class="st-iot-code">${escapeHtml(id)}</strong></div>
+            <div class="st-iot-row"><span>设备类型</span><strong>${escapeHtml(target.type || target.deviceType || '?')}</strong></div>
+            <div class="st-iot-row"><span>当前链路</span><strong>${escapeHtml(connection.summary)}</strong></div>
+            <div class="st-iot-row"><span>逻辑能力</span><strong>${escapeHtml(capabilities)}</strong></div>
+            <div class="st-iot-row"><span>最近上报</span><strong>${escapeHtml(formatTime(target.lastReport))}</strong></div>
+            <div class="st-iot-row"><span>实时状态</span><strong>${escapeHtml(previewState(target))}</strong></div>
+            ${!connection.reportedOnline && connection.bleLinked
+                ? '<div class="st-iot-note">当前更像是 BLE 侧记录，不会优先作为酒馆的在线控制目标；酒馆默认仍以控制面板标记为在线的设备为准。</div>'
+                : ''}
+        </div>
+    `;
+}
+
+function renderDevices(devices = []) {
+    const host = $('iot-device-live-list');
+    if (!host) return;
+    if (!devices.length) {
+        host.innerHTML = '<div class="st-iot-empty">当前没有设备数据。</div>';
+        return;
+    }
+
+    host.innerHTML = devices.map((device) => {
+        const id = device.id || device.deviceId || '未知';
+        const title = device.name || device.nickname || id;
+        const connection = deviceConnection(device);
+        const caps = Array.isArray(device.bridgeCapabilities) && device.bridgeCapabilities.length
+            ? device.bridgeCapabilities.join(', ')
+            : (Array.isArray(device.capabilities) && device.capabilities.length ? device.capabilities.join(', ') : '—');
+        return `
+            <div class="st-iot-item">
+                <div class="st-iot-item-top">
+                    <div class="st-iot-item-title">${escapeHtml(title)}</div>
+                    ${renderPill(connection.reportedOnline ? '在线' : (connection.bleLinked ? '桥接记录' : '离线'), connection.reportedOnline ? 'ok' : (connection.bleLinked ? 'warn' : 'bad'))}
+                </div>
+                <div class="st-iot-row"><span>ID / 类型</span><strong class="st-iot-code">${escapeHtml(id)} / ${escapeHtml(device.type || device.deviceType || '?')}</strong></div>
+                <div class="st-iot-row"><span>链路</span><strong>${escapeHtml(connection.summary)}</strong></div>
+                <div class="st-iot-row"><span>能力</span><strong>${escapeHtml(caps)}</strong></div>
+                <div class="st-iot-row"><span>状态</span><strong>${escapeHtml(previewState(device))}</strong></div>
+            </div>
+        `;
+    }).join('');
+}
+
+function renderDeviceDetail(status = {}, devices = []) {
+    const host = $('iot-device-detail');
+    if (!host) return;
+
+    const target = resolveSelectedDevice(status, devices);
+    if (!target) {
+        host.innerHTML = '<div class="st-iot-empty">连接设备后，这里会显示完整的能力、通道字段和原生玩法参数。</div>';
+        return;
+    }
+
+    const id = target.id || target.deviceId || '未知';
+    const title = target.name || target.nickname || id;
+    const connection = deviceConnection(target);
+    const state = deviceState(target);
+    const capabilities = Array.isArray(target.bridgeCapabilities) && target.bridgeCapabilities.length
+        ? target.bridgeCapabilities
+        : (Array.isArray(target.capabilities) ? target.capabilities : []);
+    const sections = [];
+
+    sections.push(renderDetailSection('控制概览', [
+        `<div class="st-iot-detail-row"><span>设备 ID</span><strong class="st-iot-code">${escapeHtml(id)}</strong></div>`,
+        `<div class="st-iot-detail-row"><span>设备类型</span><strong>${escapeHtml(target.type || target.deviceType || '?')}</strong></div>`,
+        `<div class="st-iot-detail-row"><span>链路判定</span><strong>${escapeHtml(connection.summary)}</strong></div>`,
+        `<div class="st-iot-detail-row"><span>传输标识</span><strong>${escapeHtml(connection.transport)}</strong></div>`,
+        `<div class="st-iot-detail-row"><span>来源字段</span><strong>${escapeHtml(connection.source)}</strong></div>`,
+        `<div class="st-iot-detail-row"><span>可直接控制</span><strong>${escapeHtml(connection.controlReady ? '是' : '否')}</strong></div>`,
+        `<div class="st-iot-detail-row"><span>最近上报</span><strong>${escapeHtml(formatTime(target.lastReport))}</strong></div>`,
+    ]));
+
+    sections.push(renderDetailSection('逻辑能力', [
+        `<div class="st-iot-detail-row"><span>能力列表</span><strong>${escapeHtml(capabilities.length ? capabilities.join('、') : '—')}</strong></div>`,
+        `<div class="st-iot-detail-row"><span>原生操作</span><strong>${escapeHtml(Array.isArray(target.operations) && target.operations.length ? target.operations.map((op) => op.key || op.name || '').filter(Boolean).join('、') : '—')}</strong></div>`,
+        `<div class="st-iot-detail-row"><span>监控字段</span><strong>${escapeHtml(Array.isArray(target.monitorData) && target.monitorData.length ? target.monitorData.map((item) => item.name || item.key || '').join('、') : '—')}</strong></div>`,
+    ]));
+
+    for (const group of Array.isArray(target.nativeFieldGroups) ? target.nativeFieldGroups : []) {
+        const rows = (group.fields || [])
+            .filter((field) => Object.prototype.hasOwnProperty.call(state, field.key))
+            .map((field) => `<div class="st-iot-detail-row"><span>${escapeHtml(field.name || field.key)}</span><strong>${escapeHtml(formatFieldValue(state[field.key], field.unit || ''))}</strong></div>`);
+        const section = renderDetailSection(group.name || group.key || '状态', rows);
+        if (section) sections.push(section);
+    }
+
+    const ble = state.ble && typeof state.ble === 'object' ? state.ble : null;
+    if (ble) {
+        sections.push(renderDetailSection('BLE 细节', [
+            `<div class="st-iot-detail-row"><span>BLE 名称</span><strong>${escapeHtml(formatFieldValue(ble.name))}</strong></div>`,
+            `<div class="st-iot-detail-row"><span>BLE 地址</span><strong class="st-iot-code">${escapeHtml(formatFieldValue(ble.address))}</strong></div>`,
+            `<div class="st-iot-detail-row"><span>RSSI</span><strong>${escapeHtml(formatFieldValue(ble.rssi))}</strong></div>`,
+            `<div class="st-iot-detail-row"><span>特征数量</span><strong>${escapeHtml(formatFieldValue(ble.characteristics ? Object.keys(ble.characteristics).length : 0))}</strong></div>`,
+        ]));
+    }
+
+    const extraEntries = Object.entries(target.extraState || {})
+        .filter(([key, value]) => key !== 'ble' && (value === null || typeof value !== 'object'));
+    if (extraEntries.length) {
+        sections.push(renderDetailSection('其他状态', extraEntries.map(([key, value]) =>
+            `<div class="st-iot-detail-row"><span>${escapeHtml(key)}</span><strong>${escapeHtml(formatFieldValue(value))}</strong></div>`
+        )));
+    }
+
+    host.innerHTML = `
+        <div class="st-iot-item">
+            <div class="st-iot-item-top">
+                <div class="st-iot-item-title">${escapeHtml(title)}</div>
+                ${renderPill(connection.reportedOnline ? '在线' : (connection.bleLinked ? '桥接记录' : '离线'), connection.reportedOnline ? 'ok' : (connection.bleLinked ? 'warn' : 'bad'))}
+            </div>
+            <div class="st-iot-row"><span>摘要</span><strong>${escapeHtml(previewState(target))}</strong></div>
+            ${!connection.reportedOnline && connection.bleLinked
+                ? '<div class="st-iot-note">这里已经把设备的 BLE 记录和控制面板的“在线可控”状态拆开显示了，避免把“扫到设备”误判成“酒馆现在就能控制”。</div>'
+                : ''}
+        </div>
+        <div class="st-iot-detail-grid">${sections.join('')}</div>
+    `;
+}
+
+function renderLogs(entries = []) {
+    const host = $('iot-audit-log');
+    if (!host) return;
+    if (!entries.length) {
+        host.innerHTML = '<div class="st-iot-empty">还没有操作记录。</div>';
+        return;
+    }
+
+    host.innerHTML = entries.map((entry) => {
+        const title = entry.kind === 'capability'
+            ? `${entry.capability}.${entry.action}`
+            : (entry.kind === 'command' ? (entry.controlPath || 'command') : 'stop');
+        const deviceLabel = entry.deviceId || entry.requestedId || '自动解析';
+        const tags = [];
+        if (entry.wasClamped) tags.push('<span class="st-iot-tag">已钳制</span>');
+        if (entry.durationMs) tags.push(`<span class="st-iot-tag">${escapeHtml(String(entry.durationMs))}ms</span>`);
+        if (entry.value !== undefined && entry.value !== null) tags.push(`<span class="st-iot-tag">value ${escapeHtml(String(entry.value))}</span>`);
+        if (entry.scope) tags.push(`<span class="st-iot-tag">${escapeHtml(entry.scope)}</span>`);
+        return `
+            <div class="st-iot-log-item ${entry.ok ? 'ok' : 'bad'}">
+                <div class="st-iot-item-top">
+                    <div class="st-iot-item-title">${escapeHtml(title)}</div>
+                    ${renderPill(entry.ok ? '成功' : '失败', entry.ok ? 'ok' : 'bad')}
+                </div>
+                <div class="st-iot-row"><span>时间</span><strong>${escapeHtml(formatTime(entry.ts))}</strong></div>
+                <div class="st-iot-row"><span>设备</span><strong class="st-iot-code">${escapeHtml(deviceLabel)}</strong></div>
+                <div class="st-iot-row"><span>说明</span><strong>${escapeHtml(entry.error || entry.resolution || '—')}</strong></div>
+                <div class="st-iot-tags">${tags.join('')}</div>
+            </div>
+        `;
+    }).join('');
 }
 
 async function loadSettings() {
     try {
         const r = await fetch(API + '/settings', { headers: authHeaders() });
-        const data = await r.json();
+        const data = await readApiResponse(r);
         const settings = data.settings || {};
-        document.getElementById('iot-device-id').value = settings.defaultDeviceId || '';
-        document.getElementById('iot-max-value').value = settings.maxValue || 100;
-        document.getElementById('iot-max-value-label').textContent = settings.maxValue || 100;
-        document.getElementById('iot-max-duration').value = settings.maxDurationMs || 5000;
-        document.getElementById('iot-max-duration-label').textContent = settings.maxDurationMs || 5000;
-        document.getElementById('iot-cooldown').value = settings.cooldownMs || 3000;
-        document.getElementById('iot-cooldown-label').textContent = settings.cooldownMs || 3000;
-        document.getElementById('iot-enabled').checked = settings.enabled;
-    } catch(e) {}
+        preferredDeviceId = settings.defaultDeviceId || '';
+        const maxValue = settings.maxValue ?? 100;
+        const maxDurationMs = settings.maxDurationMs ?? 5000;
+        const cooldownMs = settings.cooldownMs ?? 3000;
+        $('iot-max-value').value = maxValue;
+        $('iot-max-value-label').textContent = maxValue;
+        $('iot-max-duration').value = maxDurationMs;
+        $('iot-max-duration-label').textContent = maxDurationMs;
+        $('iot-cooldown').value = cooldownMs;
+        $('iot-cooldown-label').textContent = cooldownMs;
+        $('iot-enabled').checked = !!settings.enabled;
+        updateSafetySummary();
+    } catch (_) {}
+}
+
+async function refreshLiveData(options = {}) {
+    persistToken();
+
+    const [statusResult, devicesResult, logsResult] = await Promise.allSettled([
+        fetch(API + '/status', { headers: authHeaders() }).then(readApiResponse),
+        fetch(API + '/devices', { headers: authHeaders() }).then(readApiResponse),
+        fetch(API + '/logs?limit=8', { headers: authHeaders() }).then(readApiResponse),
+    ]);
+
+    const status = statusResult.status === 'fulfilled'
+        ? statusResult.value
+        : { gatewayReachable: false, enabled: $('iot-enabled').checked, lastError: statusResult.reason?.message || '状态读取失败' };
+
+    const devices = devicesResult.status === 'fulfilled' && Array.isArray(devicesResult.value.devices)
+        ? [...devicesResult.value.devices].sort((a, b) => {
+            const onlineDelta = Number(isOnline(b)) - Number(isOnline(a));
+            if (onlineDelta) return onlineDelta;
+            return new Date(b.lastReport || 0).getTime() - new Date(a.lastReport || 0).getTime();
+        })
+        : [];
+
+    if (options.reloadSettings) {
+        await loadSettings();
+    }
+
+    updateDeviceSelect(devices);
+    renderHero(status, devices);
+    renderHealth(status);
+    renderTarget(status, devices);
+    renderDevices(devices);
+    renderDeviceDetail(status, devices);
+    renderLogs(logsResult.status === 'fulfilled' ? (logsResult.value.entries || []) : []);
+    $('iot-live-tick').textContent = `自动刷新：${new Date().toLocaleTimeString()}`;
 }
 
 async function testPulse() {
@@ -97,43 +1311,66 @@ async function testPulse() {
         const r = await fetch(API + '/test-pulse', {
             method: 'POST',
             headers: authHeaders({ 'Content-Type': 'application/json' }),
-            body: JSON.stringify({ confirm: true, deviceId: document.getElementById('iot-device-id').value }),
+            body: JSON.stringify({ confirm: true, deviceId: $('iot-device-id').value }),
         });
-        const data = await r.json();
-        if (!r.ok) throw new Error(data.error || 'Test pulse rejected');
-        toast(data.ok ? 'Test pulse sent' : data.error, data.ok ? 'ok' : 'error');
-    } catch(e) {
-        toast(e.message || 'Test pulse failed', 'error');
+        const data = await readApiResponse(r);
+        toast(data.ok ? '测试脉冲已发送' : data.error, data.ok ? 'ok' : 'error');
+        await refreshLiveData();
+    } catch (e) {
+        toast(e.message || '测试脉冲失败', 'error');
     }
 }
 
 async function saveSettings() {
     persistToken();
+    const token = $('iot-control-token').value.trim();
     const settings = {
-        defaultDeviceId: document.getElementById('iot-device-id').value,
-        maxValue: parseInt(document.getElementById('iot-max-value').value),
-        maxDurationMs: parseInt(document.getElementById('iot-max-duration').value),
-        cooldownMs: parseInt(document.getElementById('iot-cooldown').value),
-        enabled: document.getElementById('iot-enabled').checked,
+        defaultDeviceId: $('iot-device-id').value,
+        maxValue: parseInt($('iot-max-value').value, 10),
+        maxDurationMs: parseInt($('iot-max-duration').value, 10),
+        cooldownMs: parseInt($('iot-cooldown').value, 10),
+        enabled: $('iot-enabled').checked,
     };
+    if (token) settings.controlToken = token;
     try {
         const r = await fetch(API + '/settings', {
             method: 'POST',
             headers: authHeaders({ 'Content-Type': 'application/json' }),
             body: JSON.stringify({ settings }),
         });
-        const data = await r.json();
-        if (!r.ok || !data.ok) throw new Error(data.error || 'Save rejected');
-        document.getElementById('save-status').textContent = '✓ Saved';
-        toast('Settings saved');
-    } catch(e) {
-        document.getElementById('save-status').textContent = '✗ Failed';
-        toast(e.message || 'Save failed', 'error');
+        const data = await readApiResponse(r);
+        if (!data.ok) throw new Error(data.error || '保存被拒绝');
+        preferredDeviceId = settings.defaultDeviceId || '';
+        $('save-status').textContent = '✓ 已保存';
+        toast('设置已保存');
+        await refreshLiveData({ reloadSettings: true });
+    } catch (e) {
+        $('save-status').textContent = '✗ 失败';
+        toast(e.message || '保存失败', 'error');
     }
-    setTimeout(() => document.getElementById('save-status').textContent = '', 3000);
+    setTimeout(() => { $('save-status').textContent = ''; }, 3000);
 }
 
-loadToken();
-loadDevices();
-loadSettings();
+function startPolling() {
+    if (liveRefreshTimer) clearInterval(liveRefreshTimer);
+    liveRefreshTimer = window.setInterval(() => {
+        refreshLiveData().catch(() => {});
+    }, 3000);
+}
+
+async function init() {
+    loadToken();
+    $('iot-device-id')?.addEventListener('change', () => {
+        refreshLiveData().catch(() => {});
+    });
+    await loadSettings();
+    await refreshLiveData();
+    startPolling();
+}
+
+window.saveSettings = saveSettings;
+window.testPulse = testPulse;
+window.stIotUpdateSafety = updateSafetySummary;
+
+init();
 </script>

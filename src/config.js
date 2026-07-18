@@ -1,12 +1,65 @@
-// Config from environment variables only - no hardcoded values
+const fs = require('fs');
+const path = require('path');
+
+// Load .env lazily without pulling in an extra dependency.
+function loadEnvFile() {
+    const filePath = path.join(__dirname, '..', '.env');
+    if (!fs.existsSync(filePath)) return;
+
+    const lines = fs.readFileSync(filePath, 'utf8').split(/\r?\n/);
+    for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (!line || line.startsWith('#')) continue;
+        const eq = line.indexOf('=');
+        if (eq <= 0) continue;
+
+        const key = line.slice(0, eq).trim();
+        if (!key || process.env[key] !== undefined) continue;
+
+        let value = line.slice(eq + 1).trim();
+        if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith('\'') && value.endsWith('\''))) {
+            value = value.slice(1, -1);
+        }
+        process.env[key] = value;
+    }
+}
+
+loadEnvFile();
+
+// Config from environment variables with safe fallbacks
 function intEnv(name, fallback) {
     const value = Number.parseInt(process.env[name] || String(fallback), 10);
     return Number.isFinite(value) ? value : fallback;
 }
 
+function normalizeUrl(value) {
+    const raw = String(value || '').trim();
+    if (!raw) return '';
+    try {
+        return new URL(raw).toString().replace(/\/$/, '');
+    } catch (_) {
+        return raw.replace(/\/$/, '');
+    }
+}
+
+function gatewayCandidates() {
+    const values = [
+        process.env.IOT_GATEWAY_URL,
+        'http://127.0.0.1:3000',
+        'http://127.0.0.1:5278',
+    ]
+        .map(normalizeUrl)
+        .filter(Boolean);
+
+    return Array.from(new Set(values));
+}
+
 module.exports = {
     get gatewayUrl() {
-        return process.env.IOT_GATEWAY_URL || 'http://127.0.0.1:5278';
+        return gatewayCandidates()[0] || 'http://127.0.0.1:3000';
+    },
+    get gatewayUrls() {
+        return gatewayCandidates();
     },
     get defaultDeviceId() {
         return process.env.IOT_DEVICE_ID || '';
@@ -28,5 +81,23 @@ module.exports = {
     },
     get controlToken() {
         return process.env.IOT_CONTROL_TOKEN || '';
+    },
+    get realtimeReportMs() {
+        return intEnv('IOT_REALTIME_REPORT_MS', 250);
+    },
+    get idleReportMs() {
+        return intEnv('IOT_IDLE_REPORT_MS', 1000);
+    },
+    get reportHoldMs() {
+        return intEnv('IOT_REPORT_HOLD_MS', 60000);
+    },
+    get deepIdleReportMs() {
+        return intEnv('IOT_DEEP_IDLE_REPORT_MS', 5000);
+    },
+    get deepIdleHoldMs() {
+        return intEnv('IOT_DEEP_IDLE_HOLD_MS', 300000);
+    },
+    get gameTickMs() {
+        return intEnv('IOT_GAME_TICK_MS', 250);
     },
 };

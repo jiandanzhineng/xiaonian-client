@@ -1,6 +1,7 @@
 // Game API routes - start/stop/query active games
 const { GameRunner, GAME_TYPES } = require('../gameEngine');
 const config = require('../config');
+const reportingManager = require('../reportingManager');
 
 const runner = new GameRunner();
 
@@ -31,12 +32,14 @@ async function handleGameStart(req, res) {
         return res.status(400).json({ ok: false, error: `Unknown game type. Available: ${Object.keys(GAME_TYPES).join(', ')}` });
     }
     const result = runner.start(type, gameConfig || {});
+    reportingManager.setSessionPinnedFast(true);
     res.json(result);
 }
 
 async function handleGameStop(req, res) {
     if (!requireControlAccess(req, res)) return;
     runner.stop();
+    reportingManager.setSessionPinnedFast(false);
     res.json({ ok: true, message: 'Game stopped' });
 }
 
@@ -97,6 +100,9 @@ async function handleGameTrigger(req, res) {
         return res.status(400).json({ ok: false, error: 'event name required' });
     }
     const result = runner.triggerEvent(event, data || {});
+    if (result.ok && result.result) {
+        await runner.executeCommands(result.result.command || result.result);
+    }
     res.json(result);
 }
 

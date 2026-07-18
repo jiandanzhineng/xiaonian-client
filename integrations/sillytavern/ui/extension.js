@@ -1,194 +1,1869 @@
-// SillyTavern UI Extension - IoT Bridge
-// Registers function tools for AI characters + settings panel
-
-import { registerFunctionTool, registerSlashCommand, getContext } from '../../../../script.js';
+import { getContext } from '../../../extensions.js';
+import {
+    extension_prompt_roles,
+    extension_prompt_types,
+    getRequestHeaders,
+    setExtensionPrompt,
+} from '../../../../script.js';
 
 const PLUGIN_URL = '/api/plugins/st-iot-bridge';
+const HUD_ROOT_ID = 'st-iot-bridge-hud';
+const HUD_COLLAPSED_KEY = 'st_iot_hud_collapsed';
+const HUD_VERSION = '1.0.23';
+const HUD_VERSION_KEY = 'st_iot_hud_version';
+const SAFETY_NOTICE_ID = 'st-iot-bridge-safety-notice';
+const SAFETY_NOTICE_VERSION = '2026-07-safety-v3';
+const SAFETY_NOTICE_KEY = 'st_iot_safety_notice_seen_version';
+const SAFETY_NOTICE_DELAY_MS = 500;
+const SAFETY_NOTICE_READ_SECONDS = 5;
+const NARRATIVE_PROMPT_KEY = 'st_iot_bridge_narrative_prompt';
+const HUD_SAFETY_PROFILES = {
+    verify: {
+        label: '测试最轻',
+        settings: { maxValue: 20, maxDurationMs: 800, cooldownMs: 1500 },
+        note: '先确认真机连通，刺激最轻。',
+    },
+    standard: {
+        label: '标准体验',
+        settings: { maxValue: 50, maxDurationMs: 5000, cooldownMs: 3000 },
+        note: '对应需求文档的基础交付强度。',
+    },
+    strict: {
+        label: '佩戴保守',
+        settings: { maxValue: 35, maxDurationMs: 2500, cooldownMs: 4000 },
+        note: '适合佩戴时先保守一点。',
+    },
+};
+
+let initialized = false;
+let hudRefreshTimer = null;
+let hudRefreshInFlight = false;
+let shouldAnnounceHud = false;
+let hudViewportSyncBound = false;
+let hudSnapshot = { status: {}, devices: [], logs: [], gameContext: {} };
+let hudMonitorSource = null;
+let hudMonitorTargetId = '';
+let hudMonitorGatewayBase = '';
+let hudMonitorState = null;
+let hudMonitorConnected = false;
+let hudMonitorErrorNotified = false;
+let hudMonitorPhase = 'idle';
+let hudMonitorOpenedOnce = false;
+let hudQuickSelectedDeviceId = '';
+let hudQuickNotice = { text: '', tone: 'muted' };
+let safetyNoticeTimer = null;
+let safetyNoticeScheduled = false;
+
 function iotAuthHeaders(extra = {}) {
+    const base = getRequestHeaders();
     const token = localStorage.getItem('st_iot_control_token') || '';
-    return token ? { ...extra, 'X-ST-IOT-Token': token } : extra;
+    return token ? { ...base, ...extra, 'X-ST-IOT-Token': token } : { ...base, ...extra };
 }
 
-// Register trigger function tool
-registerFunctionTool({
-    name: 'trigger_device',
-    displayName: 'Trigger Device',
-    description: 'Activate the physical feedback system connected to {{user}}. Use when you want to physically interact with {{user}} — a sharp reminder, a pleasurable reward, a teasing pulse, or a threatening demonstration. Choose intensity and duration to match the emotional weight of the moment. Do NOT use this lightly or without narrative reason.',
-    parameters: {
-        type: 'object',
-        properties: {
-            deviceType: {
-                type: 'string',
-                enum: ['pwm-output', 'dc-motor', 'servo'],
-                description: 'Type of hardware module to activate',
-            },
-            intensity: {
-                type: 'number',
-                description: 'Output level 0-100',
-            },
-            durationMs: {
-                type: 'number',
-                description: 'Duration in milliseconds',
-            },
-        },
-        required: ['deviceType', 'intensity', 'durationMs'],
-    },
-    action: async ({ deviceType, intensity, durationMs }) => {
-        const resp = await fetch(`${PLUGIN_URL}/command`, {
-            method: 'POST',
-            headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
-            body: JSON.stringify({ deviceType, value: intensity, durationMs }),
-        });
-        const data = await resp.json();
-        return JSON.stringify(data);
-    },
-    formatMessage: ({ deviceType, intensity, durationMs }) =>
-        `Activating ${deviceType} at ${intensity}% for ${durationMs}ms...`,
-});
+function activeTargetForNarrative(status = {}, devices = []) {
+    return resolveHudTarget(status, devices);
+}
 
-// Register stop tool
-registerFunctionTool({
-    name: 'stop_device',
-    displayName: 'Stop Device',
-    description: 'Immediately stop all active physical feedback. Use for emergencies, when {{user}} uses their safe word, or when the scene abruptly ends.',
-    parameters: { type: 'object', properties: {} },
-    action: async () => {
-        const resp = await fetch(`${PLUGIN_URL}/stop`, { method: 'POST', headers: iotAuthHeaders() });
-        return JSON.stringify(await resp.json());
-    },
-    formatMessage: () => 'Stopping all devices...',
-});
+function buildNarrativePrompt(status = {}, devices = [], gameContext = {}) {
+    const target = activeTargetForNarrative(status, devices);
+    const connection = deviceConnection(target);
+    const state = deviceState(target);
+    const targetId = target?.id || target?.deviceId || '未解析';
+    const targetType = target?.type || target?.deviceType || '未知类型';
+    const bridgeEnabled = status.enabled === true;
+    const online = !!target && connection.controlReady;
+    const caps = target
+        ? Array.from(new Set([
+            ...(Array.isArray(target.capabilities) ? target.capabilities : []),
+            ...(Array.isArray(target.bridgeCapabilities) ? target.bridgeCapabilities : []),
+        ])).join(', ')
+        : '无';
+    const summary = gameContext?.summary || '当前没有活动挑战。';
+    const safety = `安全硬限制：最大强度/电压 ${status.maxValue ?? '—'}，最大持续 ${status.maxDurationMs ?? '—'}ms，冷却 ${status.cooldownMs ?? '—'}ms。`;
+    const reporting = state?.report_delay_ms !== undefined ? `设备字段 report_delay_ms=${state.report_delay_ms}ms。` : '';
 
-// Slash command for emergency stop
-registerSlashCommand('stop-all', async () => {
-    await fetch(`${PLUGIN_URL}/stop`, { method: 'POST', headers: iotAuthHeaders() });
-    return 'All devices stopped.';
-});
+    return [
+        '你正在扮演剧情角色，同时还能调用真实设备控制工具。',
+        `桥接状态：${bridgeEnabled ? '已启用' : '未启用'}；当前目标：${targetId} / ${targetType}；当前是否可控：${online ? '是' : '否'}；能力：${caps}。`,
+        safety,
+        reporting,
+        `当前剧情/玩法摘要：${summary}`,
+        targetType === 'CUNZHI01' ? 'CUNZHI01 通道约定：strength 是震动/强度输出；shock 是电击输出；sphincterPressure（pressure）和 tiptoePressure（pressure1）是只读传感器，不得当作输出控制；reporting 只调整遥测频率，不会产生刺激。' : '',
+        '不要假装真实刺激已经发生。只有当你在本回合真实成功调用了工具后，才可以把震动、电击、停止等物理效果写进回复。',
+        '如果只是普通聊天、安抚、铺垫或世界观描写，不要为了炫技而乱调工具。',
+        '当用户明确要求测试、开始、继续、停止、奖励、惩罚、加强、减弱，或当前玩法状态明显需要物理反馈时，你应该主动调用工具，不要只做口头回应。',
+        '对于简单直接的控制请求，不要先追问、不要只说“好的”或“我会”，而是先执行工具，再用一句简短中文说明结果。',
+        '如果用户已经佩戴设备并明确要求来一点刺激、继续、轻一点、重一点、停下、测试连接、验证真机、同步剧情，请优先把这些话映射成真实工具调用。',
+        '需要震动或强度时，优先使用 set_device_strength；需要电击或电脉冲时，优先使用 trigger_shock；停止电击用 stop_shock；停止震动/强度用 stop_device_strength。',
+        '电击只在用户本回合明确提出电击、电脉冲或等价明确指令时才可调用；不得把“继续”“加强”自动解释为电击。',
+        '开始或升级玩法前先调用 get_scene_context；需要真实状态时先调用 get_device_snapshot。用户提出停止、安全中断或不适时，先停止当前输出和玩法，再回复。',
+        '低风险联调与剧情玩法必须区分：联调只使用短时、低强度震动和停止；不要把联调当作剧情惩罚，也不要在未明确同意时测试电击。',
+        '用户询问设备状态、通道含义、连接、上报频率或安全限制时，必须先用简洁中文逐项给出可核验的事实答案，再选择是否继续角色叙事；不得用世界观、动作描写或泛泛安慰替代答案。',
+        '对于 CUNZHI01 的通道说明，必须明确写出：pressure 是括约压力传感器、pressure1 是踮脚压力传感器、strength 是震动输出、shock 是电击输出；其中前两个只读。',
+        '如果用户要“试一下是否连上”“给一点反馈”“确认真机在动”，优先做最低风险测试：先用低强度、短时长工具调用验证，再汇报。',
+        '如果用户说“继续”“加大一点”“再来”“保持”，默认这是对当前玩法链路的继续控制信号，应结合当前场景主动调用对应工具。',
+        '当你不确定设备是否在线、当前状态是否允许继续输出，或需要让剧情和真机状态对齐时，先调用 get_scene_context 或 get_device_snapshot，再决定是否触发。',
+        '工具调用完成后，用简短中文把工具结果和剧情表现对齐；如果调用失败，就直接说明失败原因，不要编造设备已经执行。',
+    ].filter(Boolean).join('\n');
+}
 
-// Game tools
-registerFunctionTool({
-    name: 'start_game',
-    displayName: 'Start Game',
-    description: 'Put {{user}} through an interactive challenge. Choose the type that matches your intent: edging (test their self-control with escalating stimulation), hold (endurance under pressure with consequences for failure), obedience (give commands and verify compliance — reward or punish accordingly), endurance (push their limits with ever-increasing intensity), roulette (let fate decide — random device, random intensity, thrilling uncertainty), timer (give them a task and a deadline — fail and face the consequences), tease (keep them on edge with unpredictable bursts they must resist), program (a complete progressive training regimen from warmup to extreme).',
-    parameters: {
-        type: 'object',
-        properties: {
-            type: { type: 'string', enum: ['edging', 'hold', 'obedience', 'endurance', 'roulette', 'timer', 'tease', 'program'], description: 'Game type' },
-            duration: { type: 'number', description: 'Game duration in minutes (edging only)' },
-            targetWeight: { type: 'number', description: 'Target weight change in grams (hold only)' },
-            intensity: { type: 'number', description: 'Challenge intensity 0-100' },
-        },
-        required: ['type'],
-    },
-    action: async (params) => {
-        const config = {};
-        if (params.duration) config.gameDurationMin = params.duration;
-        if (params.targetWeight) config.targetWeight = params.targetWeight;
-        if (params.intensity) {
-            config.shockIntensity = params.intensity;
-            config.maxVibeStrength = Math.round(params.intensity * 2.55);
+function syncNarrativePrompt(status = {}, devices = [], gameContext = {}) {
+    setExtensionPrompt(
+        NARRATIVE_PROMPT_KEY,
+        buildNarrativePrompt(status, devices, gameContext),
+        extension_prompt_types.IN_PROMPT,
+        0,
+        false,
+        extension_prompt_roles.SYSTEM,
+    );
+}
+
+function normalizePluginError(response, text, data = {}) {
+    const raw = typeof data?.error === 'string' && data.error.trim()
+        ? data.error.trim()
+        : (text || '').trim();
+
+    if (/Invalid CSRF token/i.test(raw)) {
+        return '酒馆页面缓存的插件脚本已过期，请硬刷新页面后重试。';
+    }
+    if (/Control access denied/i.test(raw)) {
+        return '控制权限被拒绝，请检查当前是否为本机访问，或重新确认控制令牌。';
+    }
+    if (/Bridge disabled/i.test(raw)) {
+        return '物联桥接尚未启用，请先在插件设置里打开总开关。';
+    }
+    if (/Cooldown active/i.test(raw)) {
+        return '设备仍在冷却中，请稍后再试。';
+    }
+    if (/Gateway unreachable/i.test(raw)) {
+        return '控制网关当前不可达，请确认控制面板仍在运行。';
+    }
+    if (/^<!DOCTYPE html>/i.test(raw) || /^<html/i.test(raw)) {
+        return `请求失败（HTTP ${response.status}）`;
+    }
+
+    return raw || `请求失败（HTTP ${response.status}）`;
+}
+
+async function fetchPlugin(path, options = {}) {
+    const response = await fetch(`${PLUGIN_URL}${path}`, options);
+    const text = await response.text();
+    let data = {};
+
+    if (text) {
+        try {
+            data = JSON.parse(text);
+        } catch (error) {
+            data = { ok: false, error: text };
         }
-        const resp = await fetch(`${PLUGIN_URL}/game/start`, {
-            method: 'POST',
-            headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
-            body: JSON.stringify({ type: params.type, config }),
-        });
-        return JSON.stringify(await resp.json());
-    },
-    formatMessage: ({ type }) => `Starting ${type} game...`,
-});
+    }
 
-registerFunctionTool({
-    name: 'stop_game',
-    displayName: 'Stop Game',
-    description: 'End the current challenge and release {{user}}. Use when the scene is over, {{user}} has earned mercy, or you want to switch to a different activity.',
-    parameters: { type: 'object', properties: {} },
-    action: async () => {
-        const resp = await fetch(`${PLUGIN_URL}/game/stop`, { method: 'POST', headers: iotAuthHeaders() });
-        return JSON.stringify(await resp.json());
-    },
-    formatMessage: () => 'Game stopped.',
-});
+    if (!response.ok) {
+        throw new Error(normalizePluginError(response, text, data));
+    }
 
-registerFunctionTool({
-    name: 'check_game_state',
-    displayName: 'Check Game State',
-    description: 'Query the current state of the active game, including sensor readings, player stats, and phase progress. Use this to inform scene decisions and narrative — e.g. "they are struggling in the warning zone, apply more pressure in dialogue" or "they passed the obedience round, praise them".',
-    parameters: { type: 'object', properties: {} },
-    action: async () => {
-        const resp = await fetch(`${PLUGIN_URL}/game/state`, { headers: iotAuthHeaders() });
-        return JSON.stringify(await resp.json());
-    },
-    formatMessage: () => 'Checking game state...',
-});
+    return data;
+}
 
-// NPC干预: 实时调参
-registerFunctionTool({
-    name: 'adjust_game',
-    displayName: 'Adjust Game',
-    description: 'Change the rules mid-game. Escalate the challenge when {{user}} is doing too well, show mercy when they are breaking, or fine-tune the experience to match the scene. You can adjust intensity, shock level, time limits, and thresholds.',
-    parameters: {
-        type: 'object',
-        properties: {
-            intensity: { type: 'number', description: 'New intensity level (varies by game type)' },
-            shockIntensity: { type: 'number', description: 'Override shock/punishment intensity' },
-            timeLimit: { type: 'number', description: 'Change remaining time in seconds' },
-            strikes: { type: 'number', description: 'Set strike count (0 = forgive all)' },
-            pressureLimit: { type: 'number', description: 'Change pressure threshold' },
-        },
-    },
-    action: async (params) => {
-        const config = {};
-        if (params.intensity !== undefined) {
-            config.maxVibeStrength = Math.round(params.intensity * 2.55);
-            config.shockIntensity = params.intensity;
+function jsonResult(promise) {
+    return promise.then((result) => JSON.stringify(result));
+}
+
+function setHudQuickNotice(text = '', tone = 'muted') {
+    hudQuickNotice = { text, tone };
+}
+
+async function getDeviceSnapshot(deviceId = '') {
+    const payload = await fetchPlugin('/devices', {
+        headers: iotAuthHeaders(),
+    });
+    const devices = Array.isArray(payload.devices) ? payload.devices : [];
+
+    if (!deviceId) {
+        return { ok: true, devices };
+    }
+
+    const device = devices.find((item) => item.id === deviceId || item.deviceId === deviceId);
+    if (!device) {
+        throw new Error(`未找到设备 ${deviceId}`);
+    }
+
+    return { ok: true, device };
+}
+
+function isCompactHudViewport() {
+    return window.innerWidth <= 1180 || window.innerHeight <= 820;
+}
+
+function syncHudViewportMode() {
+    const root = document.getElementById(HUD_ROOT_ID);
+    if (!root) return;
+    const compact = isCompactHudViewport();
+    const storedCollapsed = localStorage.getItem(HUD_COLLAPSED_KEY);
+    root.dataset.layout = compact ? 'compact' : 'full';
+
+    const dockLabel = root.querySelector('[data-slot="dock-label"]');
+    if (dockLabel) {
+        dockLabel.textContent = compact ? '真机面板' : '真机控制坞站';
+    }
+
+    if (compact && storedCollapsed === null) {
+        root.classList.add('collapsed');
+        root.dataset.autoCollapsed = '1';
+        return;
+    }
+
+    if (!compact && root.dataset.autoCollapsed === '1' && storedCollapsed === null) {
+        root.classList.remove('collapsed');
+        root.dataset.autoCollapsed = '0';
+    }
+}
+
+function bindHudViewportMode() {
+    if (hudViewportSyncBound) return;
+    const sync = () => syncHudViewportMode();
+    window.addEventListener('resize', sync, { passive: true });
+    window.addEventListener('orientationchange', sync, { passive: true });
+    hudViewportSyncBound = true;
+}
+
+function notify(message, type = 'info') {
+    const toastr = window.toastr;
+    if (!toastr) return;
+    if (type === 'error') toastr.error(message, 'ST 物联桥接');
+    else if (type === 'success') toastr.success(message, 'ST 物联桥接');
+    else if (type === 'warn') toastr.warning(message, 'ST 物联桥接');
+    else toastr.info(message, 'ST 物联桥接');
+}
+
+function hasSeenSafetyNotice() {
+    try {
+        return localStorage.getItem(SAFETY_NOTICE_KEY) === SAFETY_NOTICE_VERSION;
+    } catch (_) {
+        return false;
+    }
+}
+
+function markSafetyNoticeSeen() {
+    try {
+        localStorage.setItem(SAFETY_NOTICE_KEY, SAFETY_NOTICE_VERSION);
+    } catch (_) {}
+}
+
+function closeSafetyNotice({ remember = false } = {}) {
+    if (safetyNoticeTimer) {
+        clearInterval(safetyNoticeTimer);
+        safetyNoticeTimer = null;
+    }
+    if (remember) markSafetyNoticeSeen();
+    const notice = document.getElementById(SAFETY_NOTICE_ID);
+    const hud = document.getElementById(HUD_ROOT_ID);
+    if (notice?.dataset.restoreCollapsed === '1' && hud) {
+        hud.classList.add('collapsed');
+        hud.dataset.autoCollapsed = '0';
+    }
+    notice?.remove();
+}
+
+function scheduleSafetyNotice() {
+    if (safetyNoticeScheduled || hasSeenSafetyNotice() || document.getElementById(SAFETY_NOTICE_ID)) return;
+    safetyNoticeScheduled = true;
+
+    const reveal = () => {
+        window.setTimeout(() => showSafetyNotice(), SAFETY_NOTICE_DELAY_MS);
+    };
+
+    if (document.readyState === 'complete') reveal();
+    else window.addEventListener('load', reveal, { once: true });
+}
+
+function showSafetyNotice({ force = false } = {}) {
+    if (document.getElementById(SAFETY_NOTICE_ID)) return;
+    if (!force && hasSeenSafetyNotice()) return;
+
+    const hud = ensureHud();
+    const wasCollapsed = hud.classList.contains('collapsed');
+    if (wasCollapsed) {
+        hud.classList.remove('collapsed');
+        hud.dataset.autoCollapsed = '0';
+    }
+
+    const root = document.createElement('section');
+    root.id = SAFETY_NOTICE_ID;
+    root.className = 'st-iot-safety-notice';
+    root.setAttribute('role', 'dialog');
+    root.setAttribute('aria-modal', 'false');
+    root.setAttribute('aria-labelledby', 'st-iot-safety-notice-title');
+    if (wasCollapsed) root.dataset.restoreCollapsed = '1';
+    root.innerHTML = `
+        <div class="st-iot-safety-dialog">
+            <div class="st-iot-safety-kicker">ST IOT BRIDGE</div>
+            <h2 id="st-iot-safety-notice-title">开始前的安全确认</h2>
+            <p class="st-iot-safety-lead">本插件会向真实设备发送控制指令。请确认你本人拥有随时停止的决定权，并且了解当前设备的状态。</p>
+            <ul class="st-iot-safety-list">
+                <li>仅在清醒、自愿且可以立即停止使用的情况下继续。</li>
+                <li>开始前确认设备连接、佩戴和周边环境都处于可控状态。</li>
+                <li>出现疼痛、不适、麻木、皮肤异常或任何疑虑时，立即使用“全部停止”并停止使用。</li>
+            </ul>
+            <div class="st-iot-safety-countdown" data-slot="countdown" aria-live="polite">安全声明将在 ${SAFETY_NOTICE_READ_SECONDS} 秒后可关闭</div>
+            <div class="st-iot-safety-actions">
+                <button type="button" class="st-iot-safety-btn subtle interactable" data-action="dismiss" disabled>暂不使用</button>
+                <button type="button" class="st-iot-safety-btn primary interactable" data-action="accept" disabled>我已了解，继续</button>
+            </div>
+        </div>
+    `;
+
+    root.addEventListener('click', (event) => {
+        const button = event.target.closest('[data-action]');
+        if (!button || button.disabled) return;
+        const action = button.getAttribute('data-action');
+        if (action === 'dismiss') {
+            closeSafetyNotice({ remember: true });
+            notify('已关闭安全提示。需要时可从 HUD 顶部重新查看。', 'info');
         }
-        if (params.shockIntensity !== undefined) config.shockIntensity = params.shockIntensity;
-        if (params.timeLimit !== undefined) config.timeLimit = params.timeLimit;
-        if (params.pressureLimit !== undefined) config.pressureLimit = params.pressureLimit;
-        const resp = await fetch(`${PLUGIN_URL}/game/adjust`, {
+        if (action === 'accept') {
+            closeSafetyNotice({ remember: true });
+            notify('安全确认完成。请先从低风险测试开始。', 'success');
+        }
+    });
+
+    hud.appendChild(root);
+
+    const countdown = root.querySelector('[data-slot="countdown"]');
+    const actions = root.querySelectorAll('[data-action]');
+    let remaining = SAFETY_NOTICE_READ_SECONDS;
+    safetyNoticeTimer = window.setInterval(() => {
+        remaining -= 1;
+        if (remaining > 0) {
+            if (countdown) countdown.textContent = `安全声明将在 ${remaining} 秒后可关闭`;
+            return;
+        }
+        clearInterval(safetyNoticeTimer);
+        safetyNoticeTimer = null;
+        actions.forEach((button) => { button.disabled = false; });
+        if (countdown) countdown.textContent = '已阅读，可选择继续或暂不使用';
+    }, 1000);
+}
+
+function escapeHtml(value) {
+    return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function formatTime(value) {
+    if (!value) return '—';
+    try {
+        return new Date(value).toLocaleTimeString();
+    } catch (_) {
+        return String(value);
+    }
+}
+
+function formatDurationMs(ms) {
+    const value = Number(ms);
+    if (!Number.isFinite(value)) return '—';
+    if (value >= 1000 && value % 1000 === 0) return `${value / 1000}s`;
+    if (value >= 1000) return `${(value / 1000).toFixed(1)}s`;
+    return `${value}ms`;
+}
+
+function formatSafetySummary(status = {}) {
+    return `强度上限 ${status.maxValue ?? '—'}，单次最长 ${formatDurationMs(status.maxDurationMs)}，冷却 ${formatDurationMs(status.cooldownMs)}`;
+}
+
+function deviceIdOf(device) {
+    return device?.id || device?.deviceId || '';
+}
+
+function deviceLabel(device) {
+    if (!device) return '未选择设备';
+    return device?.name || device?.nickname || deviceIdOf(device) || '未命名设备';
+}
+
+function baseDeviceState(device) {
+    return device?.data || device?.properties || device?.state || {};
+}
+
+function deviceState(device) {
+    const base = baseDeviceState(device);
+    const targetId = deviceIdOf(device);
+    if (targetId && targetId === hudMonitorTargetId && hudMonitorState) {
+        return { ...base, ...hudMonitorState };
+    }
+    return base;
+}
+
+function deviceConnection(device) {
+    const info = device?.connection || {};
+    const state = deviceState(device);
+    const reportedOnline = typeof info.reportedOnline === 'boolean'
+        ? info.reportedOnline
+        : (typeof device?.connected === 'boolean' ? device.connected : (typeof device?.online === 'boolean' ? device.online : false));
+    const bleLinked = typeof info.bleLinked === 'boolean'
+        ? info.bleLinked
+        : (typeof state.ble_connected === 'boolean' ? state.ble_connected : Boolean(state.ble_name || state.ble_address || state.ble));
+
+    let transport = info.transport || state.transport || state.connection_source || '';
+    if (!transport) {
+        if (bleLinked) transport = 'BLE';
+        else if (reportedOnline) transport = 'MQTT/CP';
+        else transport = '未知';
+    }
+
+    let summary = info.summary || '';
+    if (!summary) {
+        if (reportedOnline && transport === 'BLE') summary = 'BLE 直连在线';
+        else if (reportedOnline) summary = `${transport} 在线`;
+        else if (bleLinked) summary = '只有 BLE 桥接记录';
+        else summary = '离线';
+    }
+
+    return {
+        reportedOnline,
+        bleLinked,
+        transport,
+        summary,
+        controlReady: info.controlReady !== undefined ? !!info.controlReady : reportedOnline,
+    };
+}
+
+function deviceSupportsCapability(device, capability) {
+    const caps = new Set([
+        ...(Array.isArray(device?.capabilities) ? device.capabilities : []),
+        ...(Array.isArray(device?.bridgeCapabilities) ? device.bridgeCapabilities : []),
+    ]);
+    return caps.has(capability);
+}
+
+function isOnlineDevice(device) {
+    return !!deviceConnection(device).reportedOnline;
+}
+
+function resolveHudTarget(status = {}, devices = []) {
+    const list = Array.isArray(devices) ? devices : [];
+    const defaultId = status.defaultDeviceId || '';
+    return list.find((device) => (device.id || device.deviceId) === defaultId)
+        || list.find((device) => isOnlineDevice(device))
+        || list[0]
+        || null;
+}
+
+function resolvePreferredToolDeviceId({ explicitDeviceId = '', preferredCapability = '', preferredType = '' } = {}) {
+    if (explicitDeviceId) return explicitDeviceId;
+
+    const status = hudSnapshot.status || {};
+    const devices = Array.isArray(hudSnapshot.devices) ? hudSnapshot.devices : [];
+    const currentTarget = resolveHudTarget(status, devices);
+    const currentTargetId = deviceIdOf(currentTarget);
+    const onlineDevices = devices.filter((device) => isOnlineDevice(device));
+
+    const matches = (device) => {
+        if (!device) return false;
+        if (preferredType && (device.type || device.deviceType) !== preferredType) return false;
+        if (preferredCapability && !deviceSupportsCapability(device, preferredCapability)) return false;
+        return true;
+    };
+
+    if (status.defaultDeviceId) {
+        const configured = devices.find((device) => deviceIdOf(device) === status.defaultDeviceId);
+        if (!configured || matches(configured)) return status.defaultDeviceId;
+    }
+
+    if (currentTargetId && matches(currentTarget)) {
+        return currentTargetId;
+    }
+
+    const onlineMatch = onlineDevices.find((device) => matches(device));
+    if (onlineMatch) return deviceIdOf(onlineMatch);
+
+    const anyMatch = devices.find((device) => matches(device));
+    if (anyMatch) return deviceIdOf(anyMatch);
+
+    return currentTargetId || '';
+}
+
+function describeLogEntry(entry = {}) {
+    if (!entry || typeof entry !== 'object') return '暂无记录';
+    if (entry.kind === 'capability') {
+        return `${entry.capability || 'capability'}.${entry.action || 'action'}`;
+    }
+    if (entry.kind === 'command') {
+        return entry.controlPath || entry.deviceType || '设备触发';
+    }
+    if (entry.kind === 'stop') {
+        return entry.scope === 'all' ? '全部停止' : '紧急停止';
+    }
+    return entry.kind || '操作';
+}
+
+function syncHudQuickSelection(status = {}, devices = []) {
+    const list = Array.isArray(devices) ? devices : [];
+    const ids = new Set(list.map((device) => deviceIdOf(device)).filter(Boolean));
+    const fallback = status.defaultDeviceId || deviceIdOf(resolveHudTarget(status, devices)) || '';
+
+    if (hudQuickSelectedDeviceId && ids.has(hudQuickSelectedDeviceId)) {
+        return;
+    }
+
+    hudQuickSelectedDeviceId = ids.has(fallback) ? fallback : (list[0] ? deviceIdOf(list[0]) : '');
+}
+
+function renderHudQuickConfig(status = {}, devices = []) {
+    syncHudQuickSelection(status, devices);
+    const selectedId = hudQuickSelectedDeviceId;
+    const savedDefaultId = status.defaultDeviceId || '';
+    const autoMode = !savedDefaultId;
+    const target = resolveHudTarget(status, devices);
+    const selectedSummary = selectedId
+        ? `${deviceLabel(devices.find((device) => deviceIdOf(device) === selectedId) || target)} · ${selectedId}`
+        : '未锁定设备时，会自动跟随当前唯一在线设备';
+    const notice = hudQuickNotice.text
+        ? `<div class="st-iot-hud-inline-note" data-tone="${escapeHtml(hudQuickNotice.tone || 'muted')}">${escapeHtml(hudQuickNotice.text)}</div>`
+        : '';
+
+    return `
+        <div class="st-iot-hud-inline-note" data-tone="${escapeHtml(autoMode ? 'warn' : 'ok')}">
+            ${escapeHtml(autoMode ? '当前为自动选设备模式。' : `当前默认设备：${savedDefaultId}`)}
+        </div>
+        <div class="st-iot-hud-form-row">
+            <select class="st-iot-hud-select interactable" data-setting="default-device">
+                <option value="">自动选择在线设备</option>
+                ${(Array.isArray(devices) ? devices : []).map((device) => {
+                    const id = deviceIdOf(device);
+                    const selected = id === selectedId ? ' selected' : '';
+                    const prefix = isOnlineDevice(device) ? '在线' : '离线';
+                    return `<option value="${escapeHtml(id)}"${selected}>${escapeHtml(`${prefix} · ${deviceLabel(device)} · ${id}`)}</option>`;
+                }).join('')}
+            </select>
+            <button type="button" class="st-iot-hud-btn interactable" data-action="save-default-device">保存设备</button>
+        </div>
+        <div class="st-iot-hud-inline-note">${escapeHtml(`当前设备：${selectedSummary}`)}</div>
+        <div class="st-iot-hud-subactions">
+            <button type="button" class="st-iot-hud-btn interactable" data-action="toggle-bridge">${escapeHtml(status.enabled ? '停用桥接' : '启用桥接')}</button>
+            <button type="button" class="st-iot-hud-btn interactable" data-action="set-current-default">跟随当前目标</button>
+        </div>
+        <div class="st-iot-hud-safety-limits">
+            <div class="st-iot-hud-control-head">
+                <strong>剧情控制上限</strong>
+                <span>会写入桥接，对 NPC 调用和共享控制同时生效</span>
+            </div>
+            <label class="st-iot-hud-safety-slider">
+                <span>输出上限 <output data-safety-output="maxValue">${escapeHtml(status.maxValue ?? 0)}</output> / 255</span>
+                <input class="interactable" data-setting="safety-max-value" type="range" min="0" max="255" value="${escapeHtml(status.maxValue ?? 0)}">
+            </label>
+            <label class="st-iot-hud-safety-slider">
+                <span>单次最长 <output data-safety-output="maxDurationMs">${escapeHtml(status.maxDurationMs ?? 100)}</output>ms</span>
+                <input class="interactable" data-setting="safety-max-duration" type="range" min="100" max="30000" step="100" value="${escapeHtml(status.maxDurationMs ?? 100)}">
+            </label>
+            <label class="st-iot-hud-safety-slider">
+                <span>冷却 <output data-safety-output="cooldownMs">${escapeHtml(status.cooldownMs ?? 0)}</output>ms</span>
+                <input class="interactable" data-setting="safety-cooldown" type="range" min="0" max="60000" step="100" value="${escapeHtml(status.cooldownMs ?? 0)}">
+            </label>
+            <div class="st-iot-hud-subactions">
+                <button type="button" class="st-iot-hud-btn interactable" data-action="save-safety-limits">保存上限</button>
+            </div>
+        </div>
+        <div class="st-iot-hud-inline-note">预设会直接覆盖上面的三个上限。</div>
+        <div class="st-iot-hud-subactions">
+            ${Object.entries(HUD_SAFETY_PROFILES).map(([key, profile]) => `
+                <button
+                    type="button"
+                    class="st-iot-hud-btn interactable"
+                    data-action="apply-safety-profile"
+                    data-profile="${escapeHtml(key)}"
+                    title="${escapeHtml(profile.note)}"
+                >${escapeHtml(profile.label)}</button>
+            `).join('')}
+        </div>
+        ${notice}
+    `;
+}
+
+function renderHudManualControls(target, status = {}) {
+    if (!target) {
+        return '<div class="st-iot-hud-empty">当前没有目标设备，无法做页内联调。</div>';
+    }
+
+    const rows = [];
+
+    if (deviceSupportsCapability(target, 'strength')) {
+        rows.push(`
+            <div class="st-iot-hud-control-row">
+                <div class="st-iot-hud-control-head">
+                    <strong>强度 / 震动</strong>
+                    <span>固定 ${Math.min(10, Number(status.maxValue) || 0)} / ${Math.min(200, Number(status.maxDurationMs) || 100)}ms，自动停止</span>
+                </div>
+                <div class="st-iot-hud-subactions">
+                    <button type="button" class="st-iot-hud-btn interactable" data-action="test-vibe">轻震测试</button>
+                    <button type="button" class="st-iot-hud-btn interactable" data-action="stop-strength">停止震动</button>
+                </div>
+            </div>
+        `);
+    }
+
+    if (deviceSupportsCapability(target, 'shock')) {
+        rows.push(`
+            <div class="st-iot-hud-control-row">
+                <div class="st-iot-hud-control-head">
+                    <strong>电击 / 脉冲</strong>
+                    <span>固定 ${Math.min(5, Number(status.maxValue) || 0)}V / ${Math.min(200, Number(status.maxDurationMs) || 100)}ms，自动急停</span>
+                </div>
+                <div class="st-iot-hud-subactions">
+                    <button type="button" class="st-iot-hud-btn interactable" data-action="test-shock">低电击</button>
+                    <button type="button" class="st-iot-hud-btn interactable" data-action="stop-shock">急停电击</button>
+                </div>
+            </div>
+        `);
+    }
+
+    if (deviceSupportsCapability(target, 'reporting')) {
+        rows.push(`
+            <div class="st-iot-hud-control-row">
+                <div class="st-iot-hud-control-head">
+                    <strong>刷新速度</strong>
+                    <span>只影响状态刷新，不影响震动 / 电击强度</span>
+                </div>
+                <div class="st-iot-hud-subactions">
+                    <button type="button" class="st-iot-hud-btn interactable" data-action="set-reporting" data-report-ms="250">实时 250ms</button>
+                    <button type="button" class="st-iot-hud-btn interactable" data-action="set-reporting" data-report-ms="1000">平衡 1000ms</button>
+                    <button type="button" class="st-iot-hud-btn interactable" data-action="set-reporting" data-report-ms="5000">省电 5000ms</button>
+                </div>
+            </div>
+        `);
+    }
+
+    return `
+        <div class="st-iot-hud-inline-note">
+            这里是手动联调入口。正式剧情控制仍以 NPC 的 function calling 为主。
+        </div>
+        ${rows.length ? rows.join('') : '<div class="st-iot-hud-empty">当前目标没有桥接可调用的控制能力。</div>'}
+    `;
+}
+
+function controllerChannelLabel(channel = '') {
+    const labels = {
+        sillytavern: '酒馆剧情桥接',
+        'control-panel': '控制端 HUD / 面板',
+        'deviceapi-browser': '网页玩法 / DeviceAPI',
+        'play-session': '本地玩法会话',
+        'local-gateway': '本机网关',
+    };
+    return labels[channel] || channel || '本机控制客户端';
+}
+
+function renderSharedControlCard(status = {}) {
+    const hub = status.controllerHub;
+    if (!hub || typeof hub !== 'object') {
+        return '<div class="st-iot-hud-empty">共享控制状态暂不可用，请确认本机网关已更新。</div>';
+    }
+
+    const owner = hub.owner || null;
+    const viewerOwns = hub.viewerOwnsControl === true;
+    const badgeTone = !owner ? 'ok' : (viewerOwns ? 'ok' : (owner.isBridgeSession ? 'danger' : 'warn'));
+    const badgeText = !owner
+        ? '当前空闲'
+        : (viewerOwns ? '酒馆控制中' : (owner.isBridgeSession ? '玩法占用中' : '其他端控制中'));
+    const ownerLabel = owner
+        ? (owner.label || controllerChannelLabel(owner.channel || '') || owner.clientId || '未知控制者')
+        : '当前没有活动控制者';
+    const metaParts = owner
+        ? [
+            controllerChannelLabel(owner.channel || ''),
+            owner.deviceId ? `设备 ${owner.deviceId}` : '',
+            owner.source === 'bridge' ? 'bridge 会话' : '网关动作',
+        ].filter(Boolean)
+        : ['统一真机控制网关'];
+    const when = owner?.touchedAt ? formatTime(owner.touchedAt) : '刚刚';
+    const action = owner?.action || '最近有控制动作';
+    const note = !owner
+        ? '谁最后一次真实下发控制，谁就会显示在这里。'
+        : (viewerOwns
+            ? `当前酒馆页最近一次接管时间 ${when}，动作 ${action}。`
+            : `${ownerLabel} 最近一次控制时间 ${when}，动作 ${action}。`);
+    const bridgeNote = hub.activeBridgeSession
+        ? `DeviceAPI / 玩法桥接：${hub.activeBridgeSession.kind || 'bridge'} · ${hub.activeBridgeSession.lastAction || 'active'}`
+        : '';
+    const disabledAttr = status.gatewayReachable === false ? ' disabled' : '';
+
+    return `
+        <div class="st-iot-hud-target-top">
+            <div>
+                <div class="st-iot-hud-target-name">${escapeHtml(ownerLabel)}</div>
+                <div class="st-iot-hud-target-meta">${escapeHtml(metaParts.join(' · '))}</div>
+            </div>
+            <span class="st-iot-hud-badge" data-tone="${escapeHtml(badgeTone)}">${escapeHtml(badgeText)}</span>
+        </div>
+        <div class="st-iot-hud-target-note">${escapeHtml(note)}</div>
+        ${bridgeNote ? `<div class="st-iot-hud-target-note">${escapeHtml(bridgeNote)}</div>` : ''}
+        <div class="st-iot-hud-subactions">
+            <button type="button" class="st-iot-hud-btn interactable" data-action="claim-control"${disabledAttr}>声明当前控制</button>
+            <button type="button" class="st-iot-hud-btn interactable" data-action="release-control"${disabledAttr}>释放</button>
+        </div>
+    `;
+}
+
+function renderMetricChips(state = {}, liveMeta = {}) {
+    const chips = [];
+    if (state.battery !== undefined) chips.push({ label: '电量', value: `${state.battery}%`, tone: 'ok' });
+    if (state.power !== undefined) chips.push({ label: '强度', value: String(state.power), tone: Number(state.power) > 0 ? 'accent' : 'muted' });
+    if (state.voltage !== undefined) chips.push({ label: '电压', value: `${state.voltage}V`, tone: Number(state.voltage) > 0 ? 'warn' : 'muted' });
+    if (state.shock !== undefined) chips.push({ label: '电击', value: state.shock ? '进行中' : '待机', tone: state.shock ? 'danger' : 'muted' });
+    if (state.pressure !== undefined) chips.push({ label: '括压', value: String(state.pressure), tone: Number(state.pressure) > 0 ? 'accent' : 'muted' });
+    if (state.pressure1 !== undefined) chips.push({ label: '踮压', value: String(state.pressure1), tone: Number(state.pressure1) > 0 ? 'accent' : 'muted' });
+    if (state.report_delay_ms !== undefined) chips.push({ label: '刷新间隔', value: `${state.report_delay_ms}ms`, tone: 'muted' });
+    if (liveMeta.connected) chips.push({ label: '实时流', value: '已接管', tone: 'ok' });
+
+    if (!chips.length) {
+        return '<div class="st-iot-hud-empty">当前还没有关键实时值。</div>';
+    }
+
+    return chips.map((chip) => `
+        <div class="st-iot-hud-chip" data-tone="${escapeHtml(chip.tone)}">
+            <span class="st-iot-hud-chip-label">${escapeHtml(chip.label)}</span>
+            <strong class="st-iot-hud-chip-value">${escapeHtml(chip.value)}</strong>
+        </div>
+    `).join('');
+}
+
+function renderHud(status = {}, devices = [], logs = [], gameContext = {}) {
+    const root = document.getElementById(HUD_ROOT_ID);
+    if (!root) return;
+
+    const target = resolveHudTarget(status, devices);
+    const connection = deviceConnection(target);
+    const state = deviceState(target);
+    const gatewayTone = status.gatewayReachable ? (status.enabled ? 'ok' : 'warn') : 'danger';
+    const gatewayText = status.gatewayReachable ? (status.enabled ? '在线可控' : '在线但未启用') : '网关离线';
+    const targetTitle = target?.name || target?.nickname || target?.id || '未选中设备';
+    const targetType = target?.type || target?.deviceType || '—';
+    const targetId = target?.id || target?.deviceId || '—';
+    const safetyText = `安全限制：${formatSafetySummary(status)}`;
+    const targetHasMonitor = targetId === hudMonitorTargetId;
+    const liveText = targetHasMonitor
+        ? (hudMonitorPhase === 'connected'
+            ? '实时流已接管，面板按流事件刷新'
+            : (hudMonitorPhase === 'connecting'
+                ? '实时流连接中，当前先用轮询'
+                : (hudMonitorPhase === 'retrying'
+                    ? '实时流重连中，当前回退到轮询'
+                    : '轮询刷新')))
+        : '轮询刷新';
+    const connectHint = !connection.controlReady
+        ? '<div class="st-iot-hud-target-note">如需恢复连接，请打开控制端的“设备接入”。</div>'
+        : '';
+
+    const gatewayBadge = root.querySelector('[data-slot="gateway-badge"]');
+    const targetBlock = root.querySelector('[data-slot="target"]');
+    const metricsBlock = root.querySelector('[data-slot="metrics"]');
+    const quickConfigBlock = root.querySelector('[data-slot="quick-config"]');
+    const sharedControlBlock = root.querySelector('[data-slot="shared-control"]');
+    const manualControlsBlock = root.querySelector('[data-slot="manual-controls"]');
+    const lastActionBlock = root.querySelector('[data-slot="last-action"]');
+    const logsBlock = root.querySelector('[data-slot="logs"]');
+    const storyBlock = root.querySelector('[data-slot="story"]');
+    const footerBlock = root.querySelector('[data-slot="footer"]');
+
+    if (gatewayBadge) {
+        gatewayBadge.innerHTML = `
+            <span class="st-iot-hud-badge" data-tone="${escapeHtml(gatewayTone)}">${escapeHtml(gatewayText)}</span>
+            <div class="st-iot-hud-badge-note">${escapeHtml(status.activeGatewayUrl || status.gatewayUrl || '未发现网关')}</div>
+        `;
+    }
+
+    if (targetBlock) {
+        targetBlock.innerHTML = target
+            ? `
+                <div class="st-iot-hud-target-top">
+                    <div>
+                        <div class="st-iot-hud-target-name">${escapeHtml(targetTitle)}</div>
+                        <div class="st-iot-hud-target-meta">${escapeHtml(targetType)} · <span class="st-iot-hud-mono">${escapeHtml(targetId)}</span></div>
+                    </div>
+                    <span class="st-iot-hud-badge" data-tone="${escapeHtml(connection.controlReady ? 'ok' : (connection.bleLinked ? 'warn' : 'danger'))}">
+                        ${escapeHtml(connection.controlReady ? '可控' : (connection.bleLinked ? '仅桥接记录' : '离线'))}
+                    </span>
+                </div>
+                <div class="st-iot-hud-target-note">${escapeHtml(connection.summary || '暂无链路信息')}</div>
+                <div class="st-iot-hud-target-note">${escapeHtml(safetyText)}</div>
+                <div class="st-iot-hud-target-note">${escapeHtml(liveText)}</div>
+                ${connectHint}
+            `
+            : '<div class="st-iot-hud-empty">当前没有可用的真实设备。请打开控制端的“设备接入”。</div>';
+    }
+
+    if (metricsBlock) {
+        metricsBlock.innerHTML = renderMetricChips(state, {
+            connected: hudMonitorConnected && targetHasMonitor,
+        });
+    }
+
+    if (quickConfigBlock) {
+        quickConfigBlock.innerHTML = renderHudQuickConfig(status, devices);
+    }
+
+    if (sharedControlBlock) {
+        sharedControlBlock.innerHTML = renderSharedControlCard(status);
+    }
+
+    if (manualControlsBlock) {
+        manualControlsBlock.innerHTML = renderHudManualControls(target, status);
+    }
+
+    if (storyBlock) {
+        storyBlock.innerHTML = `
+            <div class="st-iot-hud-story-summary">${escapeHtml(gameContext.summary || '当前没有活动挑战。')}</div>
+        `;
+    }
+
+    const entries = Array.isArray(logs) ? logs.slice(0, 4) : [];
+    if (lastActionBlock) {
+        const latest = entries[0];
+        lastActionBlock.innerHTML = latest
+            ? `
+                <span class="st-iot-hud-last-action-title">${escapeHtml(describeLogEntry(latest))}</span>
+                <span class="st-iot-hud-last-action-meta">${escapeHtml(formatTime(latest.ts))} · ${escapeHtml(latest.ok === false ? '失败' : '已执行')}</span>
+            `
+            : '<span class="st-iot-hud-last-action-meta">还没有控制动作</span>';
+    }
+
+    if (logsBlock) {
+        logsBlock.innerHTML = entries.length
+            ? entries.map((entry) => `
+                <div class="st-iot-hud-log">
+                    <div class="st-iot-hud-log-top">
+                        <span class="st-iot-hud-log-title">${escapeHtml(describeLogEntry(entry))}</span>
+                        <span class="st-iot-hud-log-time">${escapeHtml(formatTime(entry.ts))}</span>
+                    </div>
+                    <div class="st-iot-hud-log-note">${escapeHtml(entry.deviceId || entry.requestedId || entry.resolution || entry.error || '自动解析')}</div>
+                </div>
+            `).join('')
+            : '<div class="st-iot-hud-empty">还没有最近动作。</div>';
+    }
+
+    if (footerBlock) {
+        footerBlock.textContent = `最近刷新 ${new Date().toLocaleTimeString()} · 在线设备 ${status.onlineCount ?? 0}/${status.deviceCount ?? 0} · ${liveText}`;
+    }
+}
+
+function prepareHudVersionState() {
+    try {
+        const seenVersion = localStorage.getItem(HUD_VERSION_KEY);
+        const isFreshVersion = seenVersion !== HUD_VERSION;
+
+        if (isFreshVersion) {
+            localStorage.removeItem(HUD_COLLAPSED_KEY);
+            localStorage.setItem(HUD_VERSION_KEY, HUD_VERSION);
+        }
+
+        return isFreshVersion;
+    } catch (_) {
+        return false;
+    }
+}
+
+function createHud() {
+    const root = document.createElement('aside');
+    root.id = HUD_ROOT_ID;
+    root.className = 'st-iot-hud';
+    root.dataset.version = HUD_VERSION;
+    root.dataset.layout = isCompactHudViewport() ? 'compact' : 'full';
+    root.innerHTML = `
+        <div class="st-iot-hud-shell">
+            <button type="button" class="st-iot-hud-collapse interactable" data-action="toggle">
+                <span class="st-iot-hud-collapse-left">
+                    <i class="fa-solid fa-wave-square"></i>
+                    <span data-slot="dock-label">真机控制坞站</span>
+                </span>
+                <i class="fa-solid fa-chevron-down st-iot-hud-chevron"></i>
+            </button>
+            <div class="st-iot-hud-body">
+                <div class="st-iot-hud-topbar">
+                    <div>
+                        <div class="st-iot-hud-eyebrow">ST IoT Bridge</div>
+                        <div class="st-iot-hud-title">真机控制</div>
+                    </div>
+                    <div class="st-iot-hud-topbar-actions">
+                        <button type="button" class="st-iot-hud-safety-link interactable" data-action="show-safety-notice">安全提示</button>
+                        <div data-slot="gateway-badge"></div>
+                    </div>
+                </div>
+                <div class="st-iot-hud-grid">
+                    <section class="st-iot-hud-card">
+                        <div class="st-iot-hud-card-title">当前目标</div>
+                        <div data-slot="target"></div>
+                    </section>
+                    <section class="st-iot-hud-card">
+                        <div class="st-iot-hud-card-title">关键实时值</div>
+                        <div class="st-iot-hud-chips" data-slot="metrics"></div>
+                    </section>
+                    <section class="st-iot-hud-card">
+                        <div class="st-iot-hud-card-title">剧情 / 玩法</div>
+                        <div data-slot="story"></div>
+                    </section>
+                </div>
+                <div class="st-iot-hud-actions">
+                    <button type="button" class="st-iot-hud-btn interactable" data-action="stop-strength">停止震动</button>
+                    <button type="button" class="st-iot-hud-btn interactable" data-action="stop-shock">急停电击</button>
+                    <button type="button" class="st-iot-hud-btn danger interactable" data-action="stop-all">全部停止</button>
+                </div>
+                <div class="st-iot-hud-last-action" aria-live="polite">
+                    <span class="st-iot-hud-card-title">最近动作</span>
+                    <div data-slot="last-action"></div>
+                </div>
+                <details class="st-iot-hud-advanced">
+                    <summary>
+                        <span>接入与联调</span>
+                        <span>设备 · 安全 · 通道</span>
+                    </summary>
+                    <div class="st-iot-hud-advanced-body">
+                        <section class="st-iot-hud-advanced-section">
+                            <h3>设备与安全</h3>
+                            <div data-slot="quick-config"></div>
+                        </section>
+                        <section class="st-iot-hud-advanced-section">
+                            <h3>共享控制</h3>
+                            <div data-slot="shared-control"></div>
+                        </section>
+                        <section class="st-iot-hud-advanced-section">
+                            <h3>通道联调</h3>
+                            <div data-slot="manual-controls"></div>
+                        </section>
+                        <section class="st-iot-hud-advanced-section">
+                            <h3>操作记录</h3>
+                            <div class="st-iot-hud-logs" data-slot="logs"></div>
+                        </section>
+                        <div class="st-iot-hud-subactions">
+                            <button type="button" class="st-iot-hud-btn interactable" data-action="refresh">刷新状态</button>
+                        </div>
+                    </div>
+                </details>
+                <div class="st-iot-hud-footer" data-slot="footer">正在连接真机…</div>
+            </div>
+        </div>
+    `;
+
+    shouldAnnounceHud = prepareHudVersionState();
+    if (shouldAnnounceHud) {
+        root.dataset.fresh = '1';
+        window.setTimeout(() => {
+            root.removeAttribute('data-fresh');
+        }, 12000);
+    }
+
+    root.addEventListener('click', async (event) => {
+        const button = event.target.closest('[data-action]');
+        if (!button) return;
+        const action = button.getAttribute('data-action');
+
+        if (action === 'toggle') {
+            root.classList.toggle('collapsed');
+            root.dataset.autoCollapsed = '0';
+            localStorage.setItem(HUD_COLLAPSED_KEY, root.classList.contains('collapsed') ? '1' : '0');
+            return;
+        }
+
+        if (action === 'show-safety-notice') {
+            showSafetyNotice({ force: true });
+            return;
+        }
+
+        if (action === 'refresh') {
+            await refreshHudData({ notifyOnError: true });
+            notify('真机状态已刷新。', 'success');
+            return;
+        }
+
+        if (action === 'save-default-device') {
+            try {
+                await fetchPlugin('/settings', {
+                    method: 'POST',
+                    headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
+                    body: JSON.stringify({
+                        settings: {
+                            defaultDeviceId: hudQuickSelectedDeviceId,
+                        },
+                    }),
+                });
+                const message = hudQuickSelectedDeviceId
+                    ? `默认设备已保存为 ${hudQuickSelectedDeviceId}。`
+                    : '默认设备已切回自动选择。';
+                setHudQuickNotice(message, 'ok');
+                notify(message, 'success');
+                await refreshHudData();
+            } catch (error) {
+                setHudQuickNotice(error.message || '默认设备保存失败。', 'danger');
+                notify(error.message || '默认设备保存失败。', 'error');
+            }
+            return;
+        }
+
+        if (action === 'toggle-bridge') {
+            try {
+                const enabled = !(hudSnapshot.status?.enabled === true);
+                await fetchPlugin('/settings', {
+                    method: 'POST',
+                    headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
+                    body: JSON.stringify({ settings: { enabled } }),
+                });
+                const message = enabled ? '桥接已启用。' : '桥接已停用。';
+                setHudQuickNotice(message, enabled ? 'ok' : 'warn');
+                notify(message, enabled ? 'success' : 'warn');
+                await refreshHudData();
+            } catch (error) {
+                setHudQuickNotice(error.message || '桥接开关保存失败。', 'danger');
+                notify(error.message || '桥接开关保存失败。', 'error');
+            }
+            return;
+        }
+
+        if (action === 'save-safety-limits') {
+            const readSetting = (key) => Number.parseInt(root.querySelector(`[data-setting="${key}"]`)?.value || '', 10);
+            const settings = {
+                maxValue: readSetting('safety-max-value'),
+                maxDurationMs: readSetting('safety-max-duration'),
+                cooldownMs: readSetting('safety-cooldown'),
+            };
+            try {
+                await fetchPlugin('/settings', {
+                    method: 'POST',
+                    headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
+                    body: JSON.stringify({ settings }),
+                });
+                setHudQuickNotice('剧情控制上限已保存。', 'ok');
+                notify('剧情控制上限已保存。', 'success');
+                await refreshHudData();
+            } catch (error) {
+                const message = error.message || '剧情控制上限保存失败。';
+                setHudQuickNotice(message, 'danger');
+                notify(message, 'error');
+            }
+            return;
+        }
+
+        if (action === 'set-current-default') {
+            const target = resolveHudTarget(hudSnapshot.status, hudSnapshot.devices);
+            hudQuickSelectedDeviceId = deviceIdOf(target);
+            const message = hudQuickSelectedDeviceId
+                ? `已选中当前目标 ${hudQuickSelectedDeviceId}，点击“保存设备”后生效。`
+                : '当前没有可跟随的目标设备。';
+            setHudQuickNotice(message, hudQuickSelectedDeviceId ? 'ok' : 'warn');
+            renderHud(hudSnapshot.status, hudSnapshot.devices, hudSnapshot.logs, hudSnapshot.gameContext);
+            return;
+        }
+
+        if (action === 'claim-control') {
+            try {
+                const target = resolveHudTarget(hudSnapshot.status, hudSnapshot.devices);
+                await fetchPlugin('/shared-control/claim', {
+                    method: 'POST',
+                    headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
+                    body: JSON.stringify({
+                        detail: 'manual-claim:sillytavern-hud',
+                        deviceId: target?.id || target?.deviceId || '',
+                    }),
+                });
+                notify('当前酒馆页面已声明控制权。', 'success');
+                await refreshHudData();
+            } catch (error) {
+                notify(error.message || '声明共享控制失败。', 'error');
+            }
+            return;
+        }
+
+        if (action === 'release-control') {
+            try {
+                await fetchPlugin('/shared-control/release', {
+                    method: 'POST',
+                    headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
+                    body: JSON.stringify({}),
+                });
+                notify('当前酒馆页面已释放控制声明。', 'success');
+                await refreshHudData();
+            } catch (error) {
+                notify(error.message || '释放共享控制失败。', 'error');
+            }
+            return;
+        }
+
+        if (action === 'apply-safety-profile') {
+            const profileKey = button.getAttribute('data-profile') || '';
+            const profile = HUD_SAFETY_PROFILES[profileKey];
+            if (!profile) return;
+            try {
+                await fetchPlugin('/settings', {
+                    method: 'POST',
+                    headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
+                    body: JSON.stringify({ settings: profile.settings }),
+                });
+                const message = `${profile.label}已应用。`;
+                setHudQuickNotice(message, 'ok');
+                notify(message, 'success');
+                await refreshHudData();
+            } catch (error) {
+                setHudQuickNotice(error.message || `${profile.label}应用失败。`, 'danger');
+                notify(error.message || `${profile.label}应用失败。`, 'error');
+            }
+            return;
+        }
+
+        if (action === 'test-vibe') {
+            try {
+                const target = resolveHudTarget(hudSnapshot.status, hudSnapshot.devices);
+                await fetchPlugin('/capability', {
+                    method: 'POST',
+                    headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
+                    body: JSON.stringify({
+                        deviceId: target?.id || target?.deviceId || '',
+                        deviceCapability: 'strength',
+                        action: 'set',
+                        value: Math.min(10, Number(hudSnapshot.status?.maxValue) || 0),
+                        durationMs: Math.min(200, Number(hudSnapshot.status?.maxDurationMs) || 100),
+                    }),
+                });
+                notify('已发送轻震测试。', 'success');
+                await refreshHudData();
+            } catch (error) {
+                notify(error.message || '轻震测试失败。', 'error');
+            }
+            return;
+        }
+
+        if (action === 'test-shock') {
+            try {
+                const target = resolveHudTarget(hudSnapshot.status, hudSnapshot.devices);
+                await fetchPlugin('/shock', {
+                    method: 'POST',
+                    headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
+                    body: JSON.stringify({
+                        deviceId: target?.id || target?.deviceId || '',
+                        intensity: Math.min(5, Number(hudSnapshot.status?.maxValue) || 0),
+                        durationMs: Math.min(200, Number(hudSnapshot.status?.maxDurationMs) || 100),
+                    }),
+                });
+                notify('已发送低电击测试。', 'warn');
+                await refreshHudData();
+            } catch (error) {
+                notify(error.message || '低电击测试失败。', 'error');
+            }
+            return;
+        }
+
+        if (action === 'stop-shock') {
+            try {
+                await fetchPlugin('/stop', {
+                    method: 'POST',
+                    headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
+                    body: JSON.stringify({
+                        deviceId: resolvePreferredToolDeviceId({ preferredCapability: 'shock' }),
+                        deviceCapability: 'shock',
+                    }),
+                });
+                notify('已发送电击急停。', 'success');
+                await refreshHudData();
+            } catch (error) {
+                notify(error.message || '电击急停失败。', 'error');
+            }
+            return;
+        }
+
+        if (action === 'stop-strength') {
+            try {
+                const target = resolveHudTarget(hudSnapshot.status, hudSnapshot.devices);
+                await fetchPlugin('/capability', {
+                    method: 'POST',
+                    headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
+                    body: JSON.stringify({
+                        deviceId: target?.id || target?.deviceId || '',
+                        deviceCapability: 'strength',
+                        action: 'stop',
+                    }),
+                });
+                notify('已停止强度 / 震动通道。', 'success');
+                await refreshHudData();
+            } catch (error) {
+                notify(error.message || '停止强度 / 震动失败。', 'error');
+            }
+            return;
+        }
+
+        if (action === 'set-reporting') {
+            try {
+                const target = resolveHudTarget(hudSnapshot.status, hudSnapshot.devices);
+                const reportMs = Number.parseInt(button.getAttribute('data-report-ms') || '', 10) || 0;
+                await fetchPlugin('/capability', {
+                    method: 'POST',
+                    headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
+                    body: JSON.stringify({
+                        deviceId: target?.id || target?.deviceId || '',
+                        deviceCapability: 'reporting',
+                        action: 'setReportDelay',
+                        reportDelayMs: reportMs,
+                    }),
+                });
+                notify(`已将状态刷新速度切到 ${reportMs}ms。`, 'success');
+                await refreshHudData();
+            } catch (error) {
+                notify(error.message || '调整上报频率失败。', 'error');
+            }
+            return;
+        }
+
+        if (action === 'stop-all') {
+            try {
+                await fetchPlugin('/stop', {
+                    method: 'POST',
+                    headers: iotAuthHeaders(),
+                });
+                notify('已对全部可控设备执行停止。', 'success');
+                await refreshHudData();
+            } catch (error) {
+                notify(error.message || '全部停止失败。', 'error');
+            }
+        }
+    });
+
+    root.addEventListener('change', (event) => {
+        const select = event.target.closest('[data-setting="default-device"]');
+        if (!select) return;
+        hudQuickSelectedDeviceId = select.value || '';
+        setHudQuickNotice(
+            hudQuickSelectedDeviceId
+                ? `已选择 ${hudQuickSelectedDeviceId}，点击“保存设备”后写入桥接配置。`
+                : '已改为自动选择模式，点击“保存设备”后生效。',
+            'muted',
+        );
+    });
+
+    root.addEventListener('input', (event) => {
+        const input = event.target.closest('[data-setting]');
+        const outputKey = {
+            'safety-max-value': 'maxValue',
+            'safety-max-duration': 'maxDurationMs',
+            'safety-cooldown': 'cooldownMs',
+        }[input?.getAttribute('data-setting') || ''];
+        if (!outputKey) return;
+        const output = root.querySelector(`[data-safety-output="${outputKey}"]`);
+        if (output) output.textContent = input.value;
+    });
+
+    if (localStorage.getItem(HUD_COLLAPSED_KEY) === '1') {
+        root.classList.add('collapsed');
+    }
+
+    document.body.appendChild(root);
+    bindHudViewportMode();
+    syncHudViewportMode();
+    return root;
+}
+
+function ensureHud() {
+    const existing = document.getElementById(HUD_ROOT_ID);
+    return existing || createHud();
+}
+
+function closeHudMonitorStream() {
+    if (hudMonitorSource) {
+        hudMonitorSource.close();
+        hudMonitorSource = null;
+    }
+    hudMonitorTargetId = '';
+    hudMonitorGatewayBase = '';
+    hudMonitorState = null;
+    hudMonitorConnected = false;
+    hudMonitorErrorNotified = false;
+    hudMonitorPhase = 'idle';
+    hudMonitorOpenedOnce = false;
+}
+
+function connectHudMonitorStream(status = {}, devices = []) {
+    const target = resolveHudTarget(status, devices);
+    const targetId = deviceIdOf(target);
+    const gatewayBase = status.activeGatewayUrl || status.gatewayUrl || '';
+
+    if (!targetId || !gatewayBase) {
+        closeHudMonitorStream();
+        renderHud(hudSnapshot.status, hudSnapshot.devices, hudSnapshot.logs, hudSnapshot.gameContext);
+        return;
+    }
+
+    if (hudMonitorSource && hudMonitorTargetId === targetId && hudMonitorGatewayBase === gatewayBase) {
+        return;
+    }
+
+    closeHudMonitorStream();
+    hudMonitorTargetId = targetId;
+    hudMonitorGatewayBase = gatewayBase;
+    hudMonitorPhase = 'connecting';
+    renderHud(hudSnapshot.status, hudSnapshot.devices, hudSnapshot.logs, hudSnapshot.gameContext);
+    hudMonitorSource = new EventSource(`${gatewayBase}/api/devices/${encodeURIComponent(targetId)}/monitor-stream`);
+
+    const handleMonitorMessage = (event) => {
+        try {
+            const payload = JSON.parse(event.data || '{}');
+            if (payload?.data) {
+                hudMonitorState = payload.data;
+                renderHud(hudSnapshot.status, hudSnapshot.devices, hudSnapshot.logs, hudSnapshot.gameContext);
+            }
+        } catch (_) {}
+    };
+
+    hudMonitorSource.addEventListener('open', () => {
+        hudMonitorConnected = true;
+        hudMonitorPhase = 'connected';
+        hudMonitorOpenedOnce = true;
+        hudMonitorErrorNotified = false;
+        renderHud(hudSnapshot.status, hudSnapshot.devices, hudSnapshot.logs, hudSnapshot.gameContext);
+    });
+    hudMonitorSource.addEventListener('history', handleMonitorMessage);
+    hudMonitorSource.addEventListener('update', handleMonitorMessage);
+    hudMonitorSource.onerror = () => {
+        hudMonitorConnected = false;
+        hudMonitorPhase = hudMonitorOpenedOnce ? 'retrying' : 'connecting';
+        renderHud(hudSnapshot.status, hudSnapshot.devices, hudSnapshot.logs, hudSnapshot.gameContext);
+        if (!hudMonitorOpenedOnce) return;
+        if (!hudMonitorErrorNotified) {
+            notify('真机实时流断开，已回退到轮询刷新。', 'warn');
+            hudMonitorErrorNotified = true;
+        }
+    };
+}
+
+async function refreshHudData({ notifyOnError = false } = {}) {
+    ensureHud();
+    if (hudRefreshInFlight) return;
+    hudRefreshInFlight = true;
+
+    try {
+        const [statusResult, devicesResult, logsResult, gameResult] = await Promise.allSettled([
+            fetchPlugin('/status'),
+            fetchPlugin('/devices', { headers: iotAuthHeaders() }),
+            fetchPlugin('/logs?limit=4', { headers: iotAuthHeaders() }),
+            fetchPlugin('/game/context', { headers: iotAuthHeaders() }),
+        ]);
+
+        const status = statusResult.status === 'fulfilled'
+            ? statusResult.value
+            : { gatewayReachable: false, enabled: false, lastError: statusResult.reason?.message || '状态获取失败' };
+        const devices = devicesResult.status === 'fulfilled' && Array.isArray(devicesResult.value.devices)
+            ? [...devicesResult.value.devices].sort((a, b) => {
+                const onlineDelta = Number(isOnlineDevice(b)) - Number(isOnlineDevice(a));
+                if (onlineDelta) return onlineDelta;
+                return new Date(b.lastReport || 0).getTime() - new Date(a.lastReport || 0).getTime();
+            })
+            : [];
+        const logs = logsResult.status === 'fulfilled' && Array.isArray(logsResult.value.entries)
+            ? logsResult.value.entries
+            : [];
+        const gameContext = gameResult.status === 'fulfilled'
+            ? gameResult.value
+            : { summary: '剧情上下文暂时不可用。', safety: status.lastError || '请检查桥接状态。' };
+
+        hudSnapshot = { status, devices, logs, gameContext };
+        syncNarrativePrompt(status, devices, gameContext);
+        connectHudMonitorStream(status, devices);
+        renderHud(status, devices, logs, gameContext);
+
+        if (notifyOnError && statusResult.status !== 'fulfilled') {
+            notify(status.lastError || '真机状态获取失败。', 'error');
+        }
+    } finally {
+        hudRefreshInFlight = false;
+    }
+}
+
+function startHudPolling() {
+    ensureHud();
+    if (hudRefreshTimer) {
+        clearInterval(hudRefreshTimer);
+    }
+    hudRefreshTimer = window.setInterval(() => {
+        refreshHudData().catch(() => {});
+    }, 500);
+    refreshHudData().catch(() => {});
+
+    if (shouldAnnounceHud) {
+        window.setTimeout(() => {
+            notify('页面右上侧已加载“真机控制坞站”，窄窗口会先显示为入口条。');
+        }, 900);
+        shouldAnnounceHud = false;
+    }
+}
+
+function registerFunctionTools(context) {
+    context.registerFunctionTool({
+        name: 'trigger_shock',
+        displayName: '触发电击',
+        description: '真实电击/电罚/电刺激的首选工具。用于剧情明确需要调用本地桥接所连接的真实电击设备时；服务器会自动执行强度和时长限制，并在到时后自动停止。',
+        parameters: {
+            type: 'object',
+            properties: {
+                deviceId: {
+                    type: 'string',
+                    description: '可选，明确指定电击设备 ID。留空时会优先使用已配置默认设备，或自动选择唯一在线且支持电击的设备。',
+                },
+                intensity: {
+                    type: 'number',
+                    description: '请求的电击强度/目标电压，通常为 0-100，服务器会再做安全钳制。',
+                },
+                durationMs: {
+                    type: 'number',
+                    description: '请求的持续时长（毫秒），到时后桥接会自动停止。',
+                },
+            },
+            required: ['intensity', 'durationMs'],
+        },
+        action: async ({ deviceId, intensity, durationMs }) => jsonResult(fetchPlugin('/shock', {
             method: 'POST',
             headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
-            body: JSON.stringify({ config }),
-        });
-        return JSON.stringify(await resp.json());
-    },
-    formatMessage: () => 'Adjusting game parameters...',
-});
+            body: JSON.stringify({
+                deviceId: resolvePreferredToolDeviceId({ explicitDeviceId: deviceId, preferredCapability: 'shock' }),
+                intensity,
+                durationMs,
+            }),
+        })),
+        formatMessage: ({ intensity, durationMs }) => `正在触发电击，强度 ${intensity}，持续 ${durationMs}ms...`,
+    });
 
-// NPC干预: 手动触发事件
-registerFunctionTool({
-    name: 'trigger_game_event',
-    displayName: 'Trigger Game Event',
-    description: 'Force a game event immediately. Use for dramatic moments: trigger a punishment round when player talks back, grant a reward phase for good behavior, skip to the next challenge. Common events: punish, reward, next_round, phase_done, violation.',
-    parameters: {
-        type: 'object',
-        properties: {
-            event: { type: 'string', description: 'Event name: punish, reward, violation, next_round, skip_phase, mercy' },
-            reason: { type: 'string', description: 'Why this event is triggered (narrative context)' },
+    context.registerFunctionTool({
+        name: 'stop_shock',
+        displayName: '停止电击',
+        description: '立即停止当前已配置或自动识别到的电击设备，用于安全中断、剧情切换或临时收手。',
+        parameters: { type: 'object', properties: {} },
+        action: async () => jsonResult(fetchPlugin('/stop', {
+            method: 'POST',
+            headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({
+                deviceId: resolvePreferredToolDeviceId({ preferredCapability: 'shock' }),
+                deviceCapability: 'shock',
+            }),
+        })),
+        formatMessage: () => '正在停止电击设备...',
+    });
+
+    context.registerFunctionTool({
+        name: 'set_device_strength',
+        displayName: '设置强度/震动',
+        description: '控制真实设备的 strength 能力。对于 CUNZHI01，这就是震动/强度通道，不会走电击。适合做最低强度联调、持续强度控制或短时震动。',
+        parameters: {
+            type: 'object',
+            properties: {
+                deviceId: {
+                    type: 'string',
+                    description: '可选，明确指定设备 ID。留空时会优先使用默认设备，或自动选择唯一在线且支持 strength 的设备。',
+                },
+                deviceType: {
+                    type: 'string',
+                    description: '可选，设备类型，例如 CUNZHI01、TD01、PJ01 或 OSR6。',
+                },
+                value: {
+                    type: 'number',
+                    description: '强度值。控制面板原生范围通常是 0-255，桥接端仍会按当前安全上限做钳制。',
+                },
+                durationMs: {
+                    type: 'number',
+                    description: '可选，若提供则到时自动调用 strength.stop。',
+                },
+            },
+            required: ['value'],
         },
-        required: ['event'],
-    },
-    action: async ({ event, reason }) => {
-        const resp = await fetch(`${PLUGIN_URL}/game/trigger`, {
+        action: async ({ deviceId, deviceType, value, durationMs }) => jsonResult(fetchPlugin('/capability', {
+            method: 'POST',
+            headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({
+                deviceId: resolvePreferredToolDeviceId({
+                    explicitDeviceId: deviceId,
+                    preferredCapability: 'strength',
+                    preferredType: deviceType || '',
+                }),
+                deviceType,
+                deviceCapability: 'strength',
+                action: 'set',
+                value,
+                durationMs,
+            }),
+        })),
+        formatMessage: ({ value, durationMs }) =>
+            `正在设置强度 ${value}${durationMs ? `，持续 ${durationMs}ms` : ''}...`,
+    });
+
+    context.registerFunctionTool({
+        name: 'stop_device_strength',
+        displayName: '停止强度/震动',
+        description: '立即停止当前 strength 通道输出。对于 CUNZHI01，这会停止震动/强度，不会触发电击。',
+        parameters: {
+            type: 'object',
+            properties: {
+                deviceId: { type: 'string', description: '可选，明确指定设备 ID。' },
+                deviceType: { type: 'string', description: '可选，设备类型。' },
+            },
+        },
+        action: async ({ deviceId, deviceType }) => jsonResult(fetchPlugin('/capability', {
+            method: 'POST',
+            headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({
+                deviceId: resolvePreferredToolDeviceId({
+                    explicitDeviceId: deviceId,
+                    preferredCapability: 'strength',
+                    preferredType: deviceType || '',
+                }),
+                deviceType,
+                deviceCapability: 'strength',
+                action: 'stop',
+            }),
+        })),
+        formatMessage: () => '正在停止强度/震动通道...',
+    });
+
+    context.registerFunctionTool({
+        name: 'set_device_reporting',
+        displayName: '设置上报频率',
+        description: '调整设备 reporting 能力的上报间隔。适合调试压力/状态刷新时，临时把上报改快或改慢。',
+        parameters: {
+            type: 'object',
+            properties: {
+                deviceId: { type: 'string', description: '可选，明确指定设备 ID。' },
+                deviceType: { type: 'string', description: '可选，设备类型，例如 CUNZHI01、QIYA、QTZ、DZC01。' },
+                reportDelayMs: {
+                    type: 'number',
+                    description: '新的上报间隔毫秒数，例如 250、1000、5000。',
+                },
+            },
+            required: ['reportDelayMs'],
+        },
+        action: async ({ deviceId, deviceType, reportDelayMs }) => jsonResult(fetchPlugin('/capability', {
+            method: 'POST',
+            headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({
+                deviceId: resolvePreferredToolDeviceId({
+                    explicitDeviceId: deviceId,
+                    preferredCapability: 'reporting',
+                    preferredType: deviceType || '',
+                }),
+                deviceType,
+                deviceCapability: 'reporting',
+                action: 'setReportDelay',
+                reportDelayMs,
+            }),
+        })),
+        formatMessage: ({ reportDelayMs }) => `正在设置设备上报频率为 ${reportDelayMs}ms...`,
+    });
+
+    context.registerFunctionTool({
+        name: 'get_device_snapshot',
+        displayName: '读取设备快照',
+        description: '读取当前网关里的设备快照，包括在线状态、能力列表和实时数据。适合在触发前先确认 power、voltage、pressure、pressure1、report_delay_ms 等字段。',
+        parameters: {
+            type: 'object',
+            properties: {
+                deviceId: {
+                    type: 'string',
+                    description: '可选，设备 ID。留空则返回当前所有设备快照。',
+                },
+            },
+        },
+        action: async ({ deviceId }) => JSON.stringify(await getDeviceSnapshot(deviceId)),
+        formatMessage: ({ deviceId }) => deviceId ? `正在读取设备 ${deviceId} 的快照...` : '正在读取全部设备快照...',
+    });
+
+    context.registerFunctionTool({
+        name: 'invoke_device_capability',
+        displayName: '调用设备能力',
+        description: '通用 capability 调用入口。用于 strength、shock、reporting、lock 等完整能力；当现成工具不够用时，优先走这里，而不是猜测底层 operation。',
+        parameters: {
+            type: 'object',
+            properties: {
+                deviceId: { type: 'string', description: '可选，明确指定设备 ID。' },
+                deviceType: { type: 'string', description: '可选，设备类型。' },
+                capability: { type: 'string', description: '能力名，例如 strength、shock、reporting、lock、sphincterPressure。' },
+                action: { type: 'string', description: '动作名，例如 set、stop、start、setReportDelay、setOpen。' },
+                input: {
+                    type: 'object',
+                    description: '动作参数对象，例如 { "value": 64 }、{ "voltage": 24 }、{ "ms": 250 }。',
+                },
+                durationMs: {
+                    type: 'number',
+                    description: '可选，仅对 strength.set 或 shock.start 这类瞬时输出有效；到时后会自动 stop。',
+                },
+            },
+            required: ['capability', 'action'],
+        },
+        action: async ({ deviceId, deviceType, capability, action, input, durationMs }) => jsonResult(fetchPlugin('/capability', {
+            method: 'POST',
+            headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({
+                deviceId: resolvePreferredToolDeviceId({
+                    explicitDeviceId: deviceId,
+                    preferredCapability: capability || '',
+                    preferredType: deviceType || '',
+                }),
+                deviceType,
+                capability,
+                action,
+                input,
+                durationMs,
+            }),
+        })),
+        formatMessage: ({ capability, action }) => `正在调用设备能力 ${capability}.${action}...`,
+    });
+
+    context.registerFunctionTool({
+        name: 'trigger_device',
+        displayName: '触发设备',
+        description: '旧版通用瞬时触发工具。电击场景优先使用 trigger_shock；震动/强度场景优先使用 set_device_strength。只有在你明确知道底层设备类型时再使用这个工具。',
+        parameters: {
+            type: 'object',
+            properties: {
+                deviceId: {
+                    type: 'string',
+                    description: '可选，明确指定设备 ID。留空时会优先使用默认设备，或自动选择唯一在线设备。',
+                },
+                deviceType: {
+                    type: 'string',
+                    description: '设备类型，例如 DIANJI、TD01、PJ01、OSR6、ZIDONGSUO、pwm-output、dc-motor 或 servo。',
+                },
+                deviceCapability: {
+                    type: 'string',
+                    description: '可选，逻辑能力别名。CUNZHI01 的震动/强度请填 strength 或 vibe，电击请填 shock。',
+                },
+                intensity: {
+                    type: 'number',
+                    description: '请求的输出强度，服务器会先做安全钳制。',
+                },
+                durationMs: {
+                    type: 'number',
+                    description: '请求的持续时长（毫秒）。',
+                },
+            },
+            required: ['deviceType', 'intensity', 'durationMs'],
+        },
+        action: async ({ deviceId, deviceType, deviceCapability, intensity, durationMs }) => jsonResult(fetchPlugin('/command', {
+            method: 'POST',
+            headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({
+                deviceId: resolvePreferredToolDeviceId({
+                    explicitDeviceId: deviceId,
+                    preferredCapability: deviceCapability || '',
+                    preferredType: deviceType || '',
+                }),
+                deviceType,
+                deviceCapability,
+                value: intensity,
+                durationMs,
+            }),
+        })),
+        formatMessage: ({ deviceType, deviceCapability, intensity, durationMs }) =>
+            `正在启动 ${deviceType}${deviceCapability ? ` (${deviceCapability})` : ''}，强度 ${intensity}，持续 ${durationMs}ms...`,
+    });
+
+    context.registerFunctionTool({
+        name: 'stop_device',
+        displayName: '停止设备',
+        description: '立即停止当前活跃的物理反馈，用于急停、安全词或剧情突然终止的场景。',
+        parameters: {
+            type: 'object',
+            properties: {
+                deviceId: { type: 'string', description: '可选，明确指定设备 ID。' },
+                deviceType: { type: 'string', description: '可选，设备类型。' },
+                deviceCapability: { type: 'string', description: '可选，只停止某一类逻辑能力，例如 shock 或 strength。' },
+            },
+        },
+        action: async ({ deviceId, deviceType, deviceCapability }) => jsonResult(fetchPlugin('/stop', {
+            method: 'POST',
+            headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({
+                deviceId: resolvePreferredToolDeviceId({
+                    explicitDeviceId: deviceId,
+                    preferredCapability: deviceCapability || '',
+                    preferredType: deviceType || '',
+                }),
+                deviceType,
+                deviceCapability,
+            }),
+        })),
+        formatMessage: () => '正在停止所有设备...',
+    });
+
+    context.registerFunctionTool({
+        name: 'start_game',
+        displayName: '启动游戏',
+        description: '启动一个互动挑战。根据剧情选择类型，例如 edging、hold、obedience、endurance、roulette、timer、tease 或 program。',
+        parameters: {
+            type: 'object',
+            properties: {
+                type: { type: 'string', enum: ['edging', 'hold', 'obedience', 'endurance', 'roulette', 'timer', 'tease', 'program'], description: '游戏类型' },
+                duration: { type: 'number', description: '游戏时长（分钟，仅 edging 使用）' },
+                targetWeight: { type: 'number', description: '目标重量变化（克，仅 hold 使用）' },
+                intensity: { type: 'number', description: '挑战强度，范围 0-100' },
+            },
+            required: ['type'],
+        },
+        action: async (params) => {
+            const config = {};
+            if (params.duration) config.gameDurationMin = params.duration;
+            if (params.targetWeight) config.targetWeight = params.targetWeight;
+            if (params.intensity) {
+                config.shockIntensity = params.intensity;
+                config.maxVibeStrength = Math.round(params.intensity * 2.55);
+            }
+            return jsonResult(fetchPlugin('/game/start', {
+                method: 'POST',
+                headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
+                body: JSON.stringify({ type: params.type, config }),
+            }));
+        },
+        formatMessage: ({ type }) => `正在启动 ${type} 游戏...`,
+    });
+
+    context.registerFunctionTool({
+        name: 'stop_game',
+        displayName: '停止游戏',
+        description: '结束当前挑战流程。',
+        parameters: { type: 'object', properties: {} },
+        action: async () => jsonResult(fetchPlugin('/game/stop', {
+            method: 'POST',
+            headers: iotAuthHeaders(),
+        })),
+        formatMessage: () => '游戏已停止。',
+    });
+
+    context.registerFunctionTool({
+        name: 'check_game_state',
+        displayName: '查看游戏状态',
+        description: '查询当前活动挑战的状态，包括传感器读数、玩家状态与阶段进度。',
+        parameters: { type: 'object', properties: {} },
+        action: async () => jsonResult(fetchPlugin('/game/state', {
+            headers: iotAuthHeaders(),
+        })),
+        formatMessage: () => '正在查询游戏状态...',
+    });
+
+    context.registerFunctionTool({
+        name: 'adjust_game',
+        displayName: '调整游戏',
+        description: '在游戏进行中调整规则，可用于加码、缓和或细调当前体验。',
+        parameters: {
+            type: 'object',
+            properties: {
+                intensity: { type: 'number', description: '新的强度等级（不同游戏类型含义不同）' },
+                shockIntensity: { type: 'number', description: '覆盖当前电击/惩罚强度' },
+                timeLimit: { type: 'number', description: '修改剩余时间（秒）' },
+                strikes: { type: 'number', description: '设置违规次数（0 表示全部清空）' },
+                pressureLimit: { type: 'number', description: '修改压力阈值' },
+            },
+        },
+        action: async (params) => {
+            const config = {};
+            if (params.intensity !== undefined) {
+                config.maxVibeStrength = Math.round(params.intensity * 2.55);
+                config.shockIntensity = params.intensity;
+            }
+            if (params.shockIntensity !== undefined) config.shockIntensity = params.shockIntensity;
+            if (params.timeLimit !== undefined) config.timeLimit = params.timeLimit;
+            if (params.pressureLimit !== undefined) config.pressureLimit = params.pressureLimit;
+            return jsonResult(fetchPlugin('/game/adjust', {
+                method: 'POST',
+                headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
+                body: JSON.stringify({ config }),
+            }));
+        },
+        formatMessage: () => '正在调整游戏参数...',
+    });
+
+    context.registerFunctionTool({
+        name: 'trigger_game_event',
+        displayName: '触发游戏事件',
+        description: '立即强制触发一个游戏事件，适合 punish、reward、violation、next_round、skip_phase、mercy 等剧情节点。',
+        parameters: {
+            type: 'object',
+            properties: {
+                event: { type: 'string', description: '事件名，例如 punish、reward、violation、next_round、skip_phase、mercy' },
+                reason: { type: 'string', description: '触发原因或叙事上下文' },
+            },
+            required: ['event'],
+        },
+        action: async ({ event, reason }) => jsonResult(fetchPlugin('/game/trigger', {
             method: 'POST',
             headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
             body: JSON.stringify({ event, data: { reason, npcTriggered: true } }),
-        });
-        return JSON.stringify(await resp.json());
-    },
-    formatMessage: ({ event, reason }) => `Triggering game event: ${event}${reason ? ' — ' + reason : ''}`,
-});
+        })),
+        formatMessage: ({ event, reason }) => `正在触发游戏事件：${event}${reason ? ' - ' + reason : ''}`,
+    });
 
+    context.registerFunctionTool({
+        name: 'get_scene_context',
+        displayName: '获取场景上下文',
+        description: '获取一个适合叙事引用的当前挑战与传感器线索摘要，便于在升级剧情前先判断局势。',
+        parameters: { type: 'object', properties: {} },
+        action: async () => jsonResult(fetchPlugin('/game/context', {
+            headers: iotAuthHeaders(),
+        })),
+        formatMessage: () => '正在读取场景上下文...',
+    });
+}
 
-registerFunctionTool({
-    name: 'get_scene_context',
-    displayName: 'Get Scene Context',
-    description: 'Get a narrative-safe summary of the active challenge and sensor cues. Use before escalating: it returns a short scene summary, suggested narrative direction, and safety limits without exposing raw implementation details.',
-    parameters: { type: 'object', properties: {} },
-    action: async () => {
-        const resp = await fetch(`${PLUGIN_URL}/game/context`, { headers: iotAuthHeaders() });
-        return JSON.stringify(await resp.json());
-    },
-    formatMessage: () => 'Reading scene context...',
-});
+function registerSlashCommands(context) {
+    context.SlashCommandParser.addCommandObject(context.SlashCommand.fromProps({
+        name: 'shock-off',
+        callback: async () => {
+            await fetchPlugin('/stop', {
+                method: 'POST',
+                headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
+                body: JSON.stringify({
+                    deviceId: resolvePreferredToolDeviceId({ preferredCapability: 'shock' }),
+                    deviceCapability: 'shock',
+                }),
+            });
+            return '电击设备已停止。';
+        },
+        helpString: '立即停止当前配置或自动识别到的电击设备。',
+    }));
+
+    context.SlashCommandParser.addCommandObject(context.SlashCommand.fromProps({
+        name: 'stop-all',
+        callback: async () => {
+            await fetchPlugin('/stop', {
+                method: 'POST',
+                headers: iotAuthHeaders(),
+            });
+            return '所有设备已停止。';
+        },
+        helpString: '对所有可控设备执行紧急停止。',
+    }));
+
+    context.SlashCommandParser.addCommandObject(context.SlashCommand.fromProps({
+        name: 'strength-off',
+        callback: async () => {
+            await fetchPlugin('/capability', {
+                method: 'POST',
+                headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
+                body: JSON.stringify({
+                    deviceId: resolvePreferredToolDeviceId({ preferredCapability: 'strength' }),
+                    deviceCapability: 'strength',
+                    action: 'stop',
+                }),
+            });
+            return '强度/震动通道已停止。';
+        },
+        helpString: '立即停止 strength 通道，适用于 CUNZHI01/TD01/PJ01/OSR6 的震动或强度控制。',
+    }));
+}
+
+export async function init() {
+    if (initialized) {
+        ensureHud();
+        scheduleSafetyNotice();
+        return;
+    }
+
+    const context = getContext();
+    registerFunctionTools(context);
+    registerSlashCommands(context);
+    syncNarrativePrompt({}, [], {});
+    startHudPolling();
+    scheduleSafetyNotice();
+    window.addEventListener('beforeunload', () => closeHudMonitorStream(), { once: true });
+    initialized = true;
+}

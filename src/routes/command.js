@@ -4,6 +4,9 @@ const gatewayClient = require('../gatewayClient');
 const cooldown = require('../cooldownManager');
 const deviceRegistry = require('../deviceRegistry');
 const config = require('../config');
+const { resolveTarget } = require('../targetResolver');
+const { appendAuditLog } = require('../auditLog');
+const reportingManager = require('../reportingManager');
 
 const { requireControlAccess } = require('../auth');
 async function handleCommand(req, res) {
@@ -17,52 +20,106 @@ async function handleCommand(req, res) {
         return res.status(429).json({ ok: false, error: 'Cooldown active', remainingMs: cd.remainingMs });
     }
 
-    const { deviceId, deviceType, value, durationMs } = req.body || {};
-    const targetId = deviceId || config.defaultDeviceId;
-    if (!targetId) {
-        return res.status(400).json({ ok: false, error: 'No deviceId configured' });
+    const { deviceId, deviceType, deviceCapability, value, intensity, voltage, durationMs } = req.body || {};
+    const requestedValue = value ?? intensity ?? voltage ?? 0;
+    const requestedDurationMs = durationMs ?? config.minDurationMs;
+    const target = await resolveTarget({
+        requestedId: deviceId,
+        requestedType: deviceType,
+        requestedCapability: deviceCapability,
+        getDevices: gatewayClient.getDevices,
+    }).catch(() => ({ ok: false, statusCode: 502, error: 'Gateway unreachable' }));
+    if (!target.ok) {
+        return res.status(target.statusCode || 400).json({ ok: false, error: target.error, candidates: target.candidates || [] });
     }
+    const targetId = target.deviceId;
 
-    const validated = cooldown.validateParams(value || 0, durationMs || config.minDurationMs);
-    const devConfig = deviceRegistry.getDeviceConfig(deviceType || 'pwm-output');
+    const validated = cooldown.validateParams(requestedValue, requestedDurationMs);
+    const resolvedType = deviceType || target.deviceType || 'pwm-output';
+    const binding = deviceRegistry.getDirectCommandBinding({
+        deviceType: resolvedType,
+        requestedCapability: deviceCapability,
+        prefersVoltage: voltage !== undefined && value === undefined && intensity === undefined,
+    });
 
     try {
-        const result = await gatewayClient.sendCommand(
-            targetId,
-            devConfig.operation,
-            { [devConfig.paramKey]: validated.value }
-        );
+        let result;
+        if (binding.mode === 'capability') {
+            result = await gatewayClient.invokeCapabilityAction(
+                targetId,
+                binding.capability,
+                binding.action,
+                { [binding.valueKey]: validated.value }
+            );
+        } else {
+            result = await gatewayClient.sendCommand(
+                targetId,
+                binding.operation,
+                { [binding.valueKey]: validated.value }
+            );
+        }
 
-        if (validated.durationMs > 0) {
+        if (validated.durationMs > 0 && (binding.stopAction || binding.stopOperation)) {
             const stopId = targetId;
-            const stopOp = devConfig.stopOperation;
+            const stopAction = binding.stopAction;
+            const stopOp = binding.stopOperation;
             setTimeout(() => {
+                if (stopAction && binding.mode === 'capability') {
+                    gatewayClient.invokeCapabilityAction(stopId, binding.capability, stopAction, {}).catch(() => {});
+                    return;
+                }
                 gatewayClient.sendCommand(stopId, stopOp).catch(() => {});
             }, validated.durationMs);
         }
 
         cooldown.recordTrigger();
+        reportingManager.noteRealtimeActivity({
+            deviceId: targetId,
+            deviceType: resolvedType,
+        }).catch(() => {});
         
         // Audit log
         const logEntry = {
             ts: new Date().toISOString(),
+            kind: 'command',
+            ok: true,
             deviceId: targetId,
-            deviceType: deviceType || 'pwm-output',
+            deviceType: resolvedType,
             value: validated.value,
             durationMs: validated.durationMs,
             wasClamped: validated.wasClamped,
             source: req.headers['x-st-source'] || 'api',
+            resolution: target.resolution,
+            controlPath: binding.mode === 'capability'
+                ? `${binding.capability}.${binding.action}`
+                : binding.operation,
         };
+        appendAuditLog(logEntry);
         console.log('[st-iot-bridge]', JSON.stringify(logEntry));
         
         res.json({
             ok: true,
             deviceId: targetId,
+            resolution: target.resolution,
+            mode: binding.mode,
+            controlPath: binding.mode === 'capability'
+                ? `${binding.capability}.${binding.action}`
+                : binding.operation,
             value: validated.value,
             durationMs: validated.durationMs,
             wasClamped: validated.wasClamped,
         });
     } catch (err) {
+        appendAuditLog({
+            kind: 'command',
+            ok: false,
+            deviceId: targetId,
+            deviceType: resolvedType,
+            requestedValue,
+            requestedDurationMs,
+            source: req.headers['x-st-source'] || 'api',
+            error: err?.message || 'Gateway unreachable',
+        });
         res.status(502).json({ ok: false, error: 'Gateway unreachable' });
     }
 }

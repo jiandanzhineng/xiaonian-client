@@ -1,10 +1,12 @@
 {
     "display_name": "ST IoT Bridge",
     "loading_order": 100,
-    "requires": ["server-plugin:st-iot-bridge"],
-    "js": "extension.js",
-    "css": "style.css",
+    "js": "extension.js?v=1.0.16",
+    "css": "style.css?v=1.0.16",
     "author": "孤灯独酌",
-    "version": "1.0.0",
-    "homePage": "https://github.com/MrLing1202/st-iot-bridge"
+    "version": "1.0.16",
+    "homePage": "https://github.com/MrLing1202/st-iot-bridge",
+    "hooks": {
+        "activate": "init"
+    }
 }

@@ -3,28 +3,37 @@
 
 async function init(router) {
     const { handleCommand } = require('./src/routes/command');
+    const handleCapability = require('./src/routes/capability');
+    const { handleShock } = require('./src/routes/shock');
     const handleDevices = require('./src/routes/devices');
+    const handleLogs = require('./src/routes/logs');
     const handleStatus = require('./src/routes/status');
     const handleStop = require('./src/routes/stop');
     const handleTestPulse = require('./src/routes/testPulse');
     const handleDoctor = require('./src/routes/doctor');
+    const handleAudit = require('./src/routes/audit');
+    const {
+        handleSharedControlStatus,
+        handleSharedControlClaim,
+        handleSharedControlRelease,
+    } = require('./src/routes/sharedControl');
     const { handleGetSettings, handlePostSettings } = require('./src/routes/settings');
     const { handleGameStart, handleGameStop, handleGameState, handleGameContext, handleGameAdjust, handleGameTrigger } = require('./src/routes/game');
-    const path = require('path');
-
-    // Serve dashboard
-    router.get('/dashboard', (req, res) => {
-        res.sendFile(path.join(__dirname, 'ui', 'dashboard.html'));
-    });
-
     router.post('/command', handleCommand);
+    router.post('/capability', handleCapability);
+    router.post('/shock', handleShock);
     router.post('/stop', handleStop);
     router.post('/test-pulse', handleTestPulse);
     router.get('/devices', handleDevices);
+    router.get('/logs', handleLogs);
     router.get('/status', handleStatus);
+    router.get('/shared-control/status', handleSharedControlStatus);
+    router.post('/shared-control/claim', handleSharedControlClaim);
+    router.post('/shared-control/release', handleSharedControlRelease);
     router.get('/settings', handleGetSettings);
     router.post('/settings', handlePostSettings);
     router.get('/doctor', handleDoctor);
+    router.get('/audit', handleAudit);
     router.post('/game/start', handleGameStart);
     router.post('/game/stop', handleGameStop);
     router.get('/game/state', handleGameState);
@@ -45,6 +54,6 @@ module.exports = {
     info: {
         id: 'st-iot-bridge',
         name: 'ST IoT Bridge',
-        description: 'IoT device gateway bridge for SillyTavern',
+        description: 'IoT device gateway bridge for SillyTavern with commission-compatible shock controls',
     },
 };

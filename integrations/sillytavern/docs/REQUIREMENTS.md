@@ -7,11 +7,11 @@ Make SillyTavern characters control a local IoT gateway with safe defaults, real
 1. Install server plugin and UI extension into SillyTavern.
 2. Enable `enableServerPlugins` in SillyTavern.
 3. Start the local device gateway and confirm devices are online.
-4. Open plugin settings, select a device, set conservative safety caps, keep bridge disabled by default.
+4. Open plugin settings, optionally set a preferred device, set conservative safety caps, keep bridge disabled by default. A live BLE or MQTT gateway path is sufficient if it exposes a unique usable online device.
 5. Run doctor and a low-intensity test pulse.
 6. Enable the bridge only after verification.
 7. Add the System Prompt snippet to a character.
-8. Use function tools during chat; `/stop-all` remains available at all times.
+8. Use function tools during chat; `trigger_shock` / `stop_shock` are the primary acceptance aliases, while `/shock-off` and `/stop-all` remain available at all times.
 
 ## Non-negotiable safety requirements
 - Default disabled: `IOT_ENABLED=false`.
@@ -27,8 +27,9 @@ Make SillyTavern characters control a local IoT gateway with safe defaults, real
 | GET | `/settings` | Current persisted settings |
 | POST | `/settings` | Persist runtime settings to `.env` and process env |
 | GET | `/doctor` | Installation/gateway/device diagnostic |
+| POST | `/shock` | Commission-compatible DIANJI trigger alias |
 | POST | `/command` | Direct capped device trigger |
-| POST | `/stop` | Emergency stop default/selected device |
+| POST | `/stop` | Emergency stop all devices or a resolved target by `deviceId` / `deviceType` |
 | GET | `/devices` | Gateway device list |
 | POST | `/game/start` | Start an interaction game; requires enabled bridge |
 | POST | `/game/adjust` | Adjust active game; requires enabled bridge |
@@ -54,6 +55,7 @@ Make SillyTavern characters control a local IoT gateway with safe defaults, real
 - A disabled bridge must block all side-effect starts/adjustments/triggers, but must not block stop/state.
 - README claims must map to executable routes or tests.
 - Doctor output must be actionable: each failed check says what is missing.
+- The real SillyTavern `release` layout uses `public/scripts/extensions/third-party`, not the legacy `public/extensions/third-party` path.
 
 ## Control access
 

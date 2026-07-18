@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>ST IoT Bridge - Sensor Dashboard</title>
+<title>ST 物联桥接 - 传感器面板</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#0a0a0f;color:#c8c8d0;padding:16px}
@@ -54,7 +54,7 @@ h1{font-size:18px;font-weight:600;margin-bottom:16px;color:#e0e0e8}
   <span class="refresh" id="last-update"></span>
 </div>
 
-<h1>📡 Sensor Dashboard</h1>
+<h1>📡 传感器面板</h1>
 
 <div class="grid">
   <!-- Pressure -->
@@ -113,11 +113,11 @@ h1{font-size:18px;font-weight:600;margin-bottom:16px;color:#e0e0e8}
       <button class="btn success" onclick="startGame('edging',{gameDurationMin:20})">启动 Edging</button>
       <button class="btn success" onclick="startGame('hold',{targetWeight:500})">启动 Hold</button>
       <button class="btn success" onclick="startGame('obedience',{rounds:5})">启动 Obedience</button>
-      <button class="btn success" onclick="startGame('endurance',{})">Endurance</button>
-      <button class="btn success" onclick="startGame('roulette',{rounds:10})">Roulette</button>
-      <button class="btn success" onclick="startGame('timer',{timeLimit:60})">Timer</button>
-      <button class="btn success" onclick="startGame('tease',{duration:300})">Tease</button>
-      <button class="btn success" onclick="startGame('program',{})">Program</button>
+      <button class="btn success" onclick="startGame('endurance',{})">启动 Endurance</button>
+      <button class="btn success" onclick="startGame('roulette',{rounds:10})">启动 Roulette</button>
+      <button class="btn success" onclick="startGame('timer',{timeLimit:60})">启动 Timer</button>
+      <button class="btn success" onclick="startGame('tease',{duration:300})">启动 Tease</button>
+      <button class="btn success" onclick="startGame('program',{})">启动 Program</button>
       <button class="btn danger" onclick="stopGame()">停止游戏</button>
     </div>
   </div>
@@ -225,18 +225,18 @@ function log(msg,level='info'){
 
 async function startGame(type,config){
   const r=await fetchAPI('/game/start',{method:'POST',body:JSON.stringify({type,config})});
-  log(`启动游戏: ${type} - ${r&&r.ok?'成功':'失败'}`);
+  log(`启动游戏：${type} - ${r&&r.ok?'成功':'失败'}`);
 }
 
 async function stopGame(){
   await fetchAPI('/game/stop',{method:'POST'});
-  log('停止游戏');
+  log('已停止游戏');
 }
 
 // Poll every 2 seconds
 setInterval(refresh,2000);
 refresh();
-log('Dashboard 已连接','info');
+log('控制台已连接','info');
 </script>
 </body>
 </html>

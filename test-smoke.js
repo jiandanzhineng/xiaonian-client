@@ -14,6 +14,7 @@ async function startMockGateway() {
     const devices = [
         { id: 'td01', type: 'TD01', properties: { value: 0 } },
         { id: 'shock1', type: 'DIANJI', properties: { value: 0 } },
+        { id: 'lock1', type: 'ZIDONGSUO', properties: {} },
         { id: 'sensor1', type: 'QIYA', properties: { pressure: 22 } },
     ];
 
@@ -22,13 +23,28 @@ async function startMockGateway() {
     });
 
     app.post('/api/devices/:id/operations/:op', (req, res) => {
+        if (req.params.id === 'fail1') {
+            return res.status(500).json({ ok: false, error: 'Mock device failure' });
+        }
         calls.push({ id: req.params.id, op: req.params.op, body: req.body || {} });
         res.json({ ok: true, id: req.params.id, op: req.params.op });
     });
 
-    const server = app.listen(5278, '127.0.0.1');
+    app.post('/api/devices/:id/capabilities/:capability/actions/:action', (req, res) => {
+        if (req.params.id === 'fail1') {
+            return res.status(500).json({ ok: false, error: 'Mock device failure' });
+        }
+        calls.push({
+            id: req.params.id,
+            op: `${req.params.capability}.${req.params.action}`,
+            body: req.body || {},
+        });
+        res.json({ ok: true, id: req.params.id, capability: req.params.capability, action: req.params.action });
+    });
+
+    const server = app.listen(0, '127.0.0.1');
     await new Promise(resolve => server.once('listening', resolve));
-    return { server, calls, devices };
+    return { server, calls, devices, baseUrl: `http://127.0.0.1:${server.address().port}` };
 }
 
 async function startPluginServer() {
@@ -50,6 +66,13 @@ async function requestJson(base, path, options = {}) {
     return { status: response.status, body };
 }
 
+function numericOf(call) {
+    const payload = call?.body?.params && typeof call.body.params === 'object'
+        ? call.body.params
+        : (call?.body || {});
+    return payload.value ?? payload.voltage;
+}
+
 async function main() {
     process.env.IOT_ENABLED = 'false';
     process.env.IOT_DEVICE_ID = 'td01';
@@ -61,6 +84,7 @@ async function main() {
     const oldEnv = fs.existsSync(envPath) ? fs.readFileSync(envPath, 'utf8') : null;
 
     const gateway = await startMockGateway();
+    process.env.IOT_GATEWAY_URL = gateway.baseUrl;
     const pluginServer = await startPluginServer();
 
     try {
@@ -118,6 +142,13 @@ async function main() {
         assert.strictEqual(devices.body.ok, true);
         assert.ok(Array.isArray(devices.body.devices));
 
+        const gatewayFailure = await requestJson(pluginServer.base, '/command', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ deviceId: 'fail1', deviceType: 'TD01', value: 20, durationMs: 50 }),
+        });
+        assert.strictEqual(gatewayFailure.status, 502);
+
         const command = await requestJson(pluginServer.base, '/command', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
@@ -128,6 +159,49 @@ async function main() {
         assert.strictEqual(command.body.value, 50);
         assert.strictEqual(command.body.durationMs, 500);
         assert.strictEqual(command.body.wasClamped, true);
+
+        await sleep(30);
+        process.env.IOT_DEVICE_ID = '';
+        const autoResolved = await requestJson(pluginServer.base, '/command', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ deviceType: 'DIANJI', value: 25, durationMs: 50 }),
+        });
+        assert.strictEqual(autoResolved.status, 200);
+        assert.strictEqual(autoResolved.body.deviceId, 'shock1');
+        assert.strictEqual(autoResolved.body.resolution, 'gateway-type-match');
+        await sleep(30);
+
+        const shockAlias = await requestJson(pluginServer.base, '/shock', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ intensity: 40, durationMs: 50 }),
+        });
+        assert.strictEqual(shockAlias.status, 200);
+        assert.strictEqual(shockAlias.body.deviceId, 'shock1');
+        assert.strictEqual(shockAlias.body.value, 40);
+        await sleep(30);
+
+        gateway.devices[1].type = 'CUNZHI01';
+        const cunzhiShockAlias = await requestJson(pluginServer.base, '/shock', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ intensity: 35, durationMs: 50 }),
+        });
+        assert.strictEqual(cunzhiShockAlias.status, 200);
+        assert.strictEqual(cunzhiShockAlias.body.deviceId, 'shock1');
+        assert.strictEqual(cunzhiShockAlias.body.value, 35);
+        await sleep(30);
+        gateway.devices[1].type = 'DIANJI';
+
+        process.env.IOT_DEVICE_ID = 'td01';
+
+        const freshCommand = await requestJson(pluginServer.base, '/command', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ deviceId: 'td01', deviceType: 'TD01', value: 20, durationMs: 50 }),
+        });
+        assert.strictEqual(freshCommand.status, 200);
 
         const cooldown = await requestJson(pluginServer.base, '/command', {
             method: 'POST',
@@ -150,6 +224,23 @@ async function main() {
         assert.strictEqual(stop.status, 200);
         assert.strictEqual(stop.body.ok, true);
         assert.ok(stop.body.stopped.length >= 2);
+
+        const singleUnlock = await requestJson(pluginServer.base, '/stop', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ deviceId: 'lock1' }),
+        });
+        assert.strictEqual(singleUnlock.status, 200);
+        assert.strictEqual(singleUnlock.body.stopped[0].operation, 'unlock');
+
+        const shockStopByType = await requestJson(pluginServer.base, '/stop', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ deviceCapability: 'shock' }),
+        });
+        assert.strictEqual(shockStopByType.status, 200);
+        assert.strictEqual(shockStopByType.body.stopped.length, 1);
+        assert.strictEqual(shockStopByType.body.stopped[0].deviceId, 'shock1');
 
         // fallback stop when gateway lists no controllable devices still stops default device
         const originalDevices = gateway.devices.splice(0, gateway.devices.length, { id: 'sensor1', type: 'QIYA', properties: { pressure: 22 } });
@@ -176,9 +267,17 @@ async function main() {
             runnerCalls.push({ id, op, body });
             return { ok: true, id, op };
         };
+        const originalInvokeCapabilityAction = gatewayClient.invokeCapabilityAction;
+        gatewayClient.invokeCapabilityAction = async (id, capability, action, body = {}) => {
+            runnerCalls.push({ id, op: `${capability}.${action}`, body });
+            return { ok: true, id, capability, action };
+        };
         const fallbackCommand = new GameRunner().fallbackEventCommand('punish', { intensity: 999, duration: 99 });
         assert.strictEqual(fallbackCommand.shock, true);
         assert.strictEqual(fallbackCommand.shockIntensity, 999);
+        const immediateRunner = new GameRunner();
+        await immediateRunner.executeCommands({ reward: { intensity: 33, duration: 2 } });
+        await immediateRunner.executeCommands({ punish: { intensity: 44, duration: 2 } });
 
         for (const type of Object.keys(GAME_TYPES)) {
             const runner = new GameRunner();
@@ -196,11 +295,12 @@ async function main() {
             runner.stop();
         }
         assert.ok(runnerCalls.every(call => {
-            const numeric = call.body.value ?? call.body.voltage;
+            const numeric = numericOf(call);
             return typeof numeric !== 'number' || numeric <= 50;
         }), 'all game type outputs are capped');
         gatewayClient.getDevices = originalGetDevices;
         gatewayClient.sendCommand = originalSendCommand;
+        gatewayClient.invokeCapabilityAction = originalInvokeCapabilityAction;
 
         // all game types smoke
         const gameStart = await requestJson(pluginServer.base, '/game/start', {
@@ -226,6 +326,7 @@ async function main() {
         });
         assert.strictEqual(gameTrigger.status, 200);
         assert.strictEqual(typeof gameTrigger.body.ok, 'boolean');
+        assert.ok(gateway.calls.some(call => call.id === 'shock1' && ['start', 'shock.start'].includes(call.op)));
 
         const context = await requestJson(pluginServer.base, '/game/context');
         assert.strictEqual(context.status, 200);
@@ -236,14 +337,18 @@ async function main() {
         assert.strictEqual(gameStop.status, 200);
         assert.strictEqual(gameStop.body.ok, true);
 
-        assert.ok(gateway.calls.some(call => call.id === 'td01' && call.op === 'start'));
+        assert.ok(gateway.calls.some(call => call.id === 'td01' && ['start', 'strength.set'].includes(call.op)));
         const startCalls = gateway.calls.filter(call => call.op === 'start');
-        assert.ok(startCalls.every(call => {
-            const numeric = call.body.value ?? call.body.voltage;
+        const capabilityCalls = gateway.calls.filter(call => call.op.includes('.'));
+        assert.ok([...startCalls, ...capabilityCalls].every(call => {
+            const numeric = numericOf(call);
             return typeof numeric !== 'number' || numeric <= 50;
         }));
-        assert.ok(gateway.calls.some(call => call.id === 'td01' && call.op === 'stop'));
-        console.log(JSON.stringify({ ok: true, checked: ['status', 'remote auth rejects', 'settings', 'doctor', 'devices', 'test pulse', 'command clamp', 'cooldown', 'stop', 'fallback stop', 'all game types smoke', 'game start', 'game context', 'game adjust', 'game trigger', 'game stop'], gatewayCalls: gateway.calls.length }, null, 2));
+        assert.ok(runnerCalls.some(call => call.id === 'td01' && numericOf(call) === 33));
+        assert.ok(runnerCalls.some(call => call.id === 'shock1' && numericOf(call) === 44));
+        assert.ok(gateway.calls.some(call => call.id === 'lock1' && call.op === 'unlock'));
+        assert.ok(gateway.calls.some(call => call.id === 'td01' && ['stop', 'strength.stop'].includes(call.op)));
+        console.log(JSON.stringify({ ok: true, checked: ['status', 'remote auth rejects', 'settings', 'doctor', 'devices', 'test pulse', 'command clamp', 'gateway failure surfaces', 'cooldown', 'stop', 'single lock stop uses unlock', 'fallback stop', 'all game types smoke', 'manual reward/punish commands', 'game start', 'game context', 'game adjust', 'game trigger immediate execution', 'game stop'], gatewayCalls: gateway.calls.length }, null, 2));
     } finally {
         if (oldEnv === null) {
             try { fs.unlinkSync(envPath); } catch (e) {}
@@ -255,7 +360,9 @@ async function main() {
     }
 }
 
-main().catch(error => {
-    console.error(error);
-    process.exit(1);
-});
+main()
+    .then(() => process.exit(0))
+    .catch(error => {
+        console.error(error);
+        process.exit(1);
+    });

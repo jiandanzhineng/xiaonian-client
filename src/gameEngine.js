@@ -23,7 +23,7 @@ const GAME_TYPES = {
     program: createProgramGame,
 };
 
-const TICK_INTERVAL = 1000; // 1 second polling
+const TICK_INTERVAL = config.gameTickMs;
 
 class GameRunner {
     constructor() {
@@ -70,7 +70,7 @@ class GameRunner {
             const devices = await gatewayClient.getDevices();
             const sensors = this.extractSensors(devices);
 
-            const dt = 1; // 1 second tick
+            const dt = TICK_INTERVAL / 1000;
             const result = this.updateActiveGame(sensors, dt);
             this.lastResult = result;
             this.consecutiveErrors = 0;  // Reset on success
@@ -107,64 +107,142 @@ class GameRunner {
         if (!Array.isArray(devices)) return sensors;
 
         for (const d of devices) {
-            const props = d.properties || d.state || {};
+            const props = d.data || d.properties || d.state || {};
             if (d.type === 'DZC01' || props.weight !== undefined) sensors.weight = props.weight || 0;
-            if (d.type === 'QIYA' || props.pressure !== undefined) sensors.pressure = props.pressure || 0;
+            if (d.type === 'QIYA' || d.type === 'CUNZHI01' || props.pressure !== undefined) sensors.pressure = props.pressure || 0;
             if (d.type === 'QTZ' || props.button0 !== undefined) sensors.tiptoe = props.button0 > 0;
+            if (d.type === 'CUNZHI01' || props.pressure1 !== undefined) sensors.tiptoe = Number(props.pressure1 || 0) > 0;
         }
         return sensors;
     }
 
+    normalizeCommandResult(result = {}) {
+        const command = { ...result };
+
+        if (command.reward && typeof command.reward === 'object') {
+            command.vibe = true;
+            if (command.vibeIntensity === undefined) command.vibeIntensity = command.reward.intensity;
+            if (command.vibeDuration === undefined) command.vibeDuration = command.reward.duration;
+        }
+
+        if (command.punish && typeof command.punish === 'object') {
+            command.shock = true;
+            if (command.shockIntensity === undefined) command.shockIntensity = command.punish.intensity;
+            if (command.shockDuration === undefined) command.shockDuration = command.punish.duration;
+        }
+
+        if (command.vibe && typeof command.vibe === 'object') {
+            if (command.vibeIntensity === undefined) command.vibeIntensity = command.vibe.intensity;
+            if (command.vibeDuration === undefined) command.vibeDuration = command.vibe.duration;
+            command.vibe = true;
+        }
+
+        if (command.shock && typeof command.shock === 'object') {
+            if (command.shockIntensity === undefined) command.shockIntensity = command.shock.intensity;
+            if (command.shockDuration === undefined) command.shockDuration = command.shock.duration;
+            command.shock = true;
+        }
+
+        return command;
+    }
+
     async executeCommands(result) {
         if (!result) return;
+        const command = this.normalizeCommandResult(result);
         const devices = await gatewayClient.getDevices().catch(() => []);
 
-        const findDeviceFor = (capability) => deviceRegistry.deviceIdOf(deviceRegistry.findDeviceByCapability(devices, capability));
+        const findTargetFor = (capability) => {
+            const device = deviceRegistry.findDeviceByCapability(devices, capability);
+            if (!device) return null;
+            return {
+                deviceId: deviceRegistry.deviceIdOf(device),
+                binding: deviceRegistry.getDirectCommandBinding({
+                    deviceType: device.type,
+                    requestedCapability: capability,
+                    prefersVoltage: capability === 'shock',
+                }),
+            };
+        };
+
+        const dispatchMomentaryCommand = async (target, value, durationSeconds) => {
+            if (!target || !target.deviceId || !target.binding) return;
+
+            if (target.binding.mode === 'capability') {
+                await gatewayClient.invokeCapabilityAction(
+                    target.deviceId,
+                    target.binding.capability,
+                    target.binding.action,
+                    { [target.binding.valueKey]: value }
+                ).catch(() => {});
+
+                if (target.binding.stopAction) {
+                    setTimeout(() => {
+                        gatewayClient.invokeCapabilityAction(
+                            target.deviceId,
+                            target.binding.capability,
+                            target.binding.stopAction,
+                            {}
+                        ).catch(() => {});
+                    }, durationSeconds * 1000);
+                }
+                return;
+            }
+
+            await gatewayClient.sendCommand(target.deviceId, target.binding.operation, {
+                [target.binding.valueKey]: value,
+            }).catch(() => {});
+
+            if (target.binding.stopOperation) {
+                setTimeout(() => {
+                    gatewayClient.sendCommand(target.deviceId, target.binding.stopOperation).catch(() => {});
+                }, durationSeconds * 1000);
+            }
+        };
 
         // Roulette command
-        if (result.device === 'vibe') {
-            result.vibe = true;
-            result.vibeIntensity = result.intensity;
-            result.vibeDuration = Math.max(1, Math.round((result.duration || 1000) / 1000));
+        if (command.device === 'vibe') {
+            command.vibe = true;
+            command.vibeIntensity = command.intensity;
+            command.vibeDuration = Math.max(1, Math.round((command.duration || 1000) / 1000));
         }
-        if (result.device === 'shock') {
-            result.shock = true;
-            result.shockIntensity = result.intensity;
-            result.shockDuration = Math.max(1, Math.round((result.duration || 1000) / 1000));
+        if (command.device === 'shock') {
+            command.shock = true;
+            command.shockIntensity = command.intensity;
+            command.shockDuration = Math.max(1, Math.round((command.duration || 1000) / 1000));
         }
 
         // Vibration command
-        if (result.vibe) {
-            const td01Id = findDeviceFor('vibe');
-            if (td01Id) {
-                const value = cooldown.clamp(Number(result.vibeIntensity || result.vibe), 0, config.maxValue);
-                const durationSeconds = cooldown.clamp(Number(result.vibeDuration || 5), 1, Math.ceil(config.maxDurationMs / 1000));
-                await gatewayClient.sendCommand(td01Id, 'start', { value }).catch(() => {});
-                // Auto-stop
-                setTimeout(() => {
-                    gatewayClient.sendCommand(td01Id, 'stop').catch(() => {});
-                }, durationSeconds * 1000);
+        if (command.vibe) {
+            const target = findTargetFor('vibe');
+            if (target) {
+                const baseValue = command.vibeIntensity !== undefined
+                    ? command.vibeIntensity
+                    : (typeof command.vibe === 'number' ? command.vibe : 0);
+                const value = cooldown.clamp(Number(baseValue), 0, config.maxValue);
+                const durationSeconds = cooldown.clamp(Number(command.vibeDuration || 5), 1, Math.ceil(config.maxDurationMs / 1000));
+                await dispatchMomentaryCommand(target, value, durationSeconds);
             }
         }
 
         // Shock command
-        if (result.shock) {
-            const dianjiId = findDeviceFor('shock');
-            if (dianjiId) {
-                const voltage = cooldown.clamp(Number(result.shockIntensity || result.intensity || 24), 0, config.maxValue);
-                const durationSeconds = cooldown.clamp(Number(result.shockDuration || result.duration || 3), 1, Math.ceil(config.maxDurationMs / 1000));
-                await gatewayClient.sendCommand(dianjiId, 'start', { voltage }).catch(() => {});
-                setTimeout(() => {
-                    gatewayClient.sendCommand(dianjiId, 'stop').catch(() => {});
-                }, durationSeconds * 1000);
+        if (command.shock) {
+            const target = findTargetFor('shock');
+            if (target) {
+                const baseVoltage = command.shockIntensity !== undefined
+                    ? command.shockIntensity
+                    : (command.intensity !== undefined ? command.intensity : 24);
+                const voltage = cooldown.clamp(Number(baseVoltage), 0, config.maxValue);
+                const durationSeconds = cooldown.clamp(Number(command.shockDuration || command.duration || 3), 1, Math.ceil(config.maxDurationMs / 1000));
+                await dispatchMomentaryCommand(target, voltage, durationSeconds);
             }
         }
 
         // Unlock command
-        if (result.unlock) {
-            const lockId = findDeviceFor('lock');
-            if (lockId) {
-                await gatewayClient.sendCommand(lockId, 'unlock').catch(() => {});
+        if (command.unlock) {
+            const target = findTargetFor('lock');
+            if (target?.deviceId) {
+                const unlockOp = target.binding.stopOperation || 'unlock';
+                await gatewayClient.sendCommand(target.deviceId, unlockOp).catch(() => {});
             }
         }
     }

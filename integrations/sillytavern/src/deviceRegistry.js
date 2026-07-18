@@ -8,7 +8,7 @@ const deviceTypes = {
     'PJ01': { operation: 'start', stopOperation: 'stop', paramKey: 'value' },
     'OSR6': { operation: 'start', stopOperation: 'stop', paramKey: 'value' },
     'ZIDONGSUO': { operation: 'lock', stopOperation: 'unlock', paramKey: 'open', paramValue: false },
-    'CUNZHI01': { operation: 'start', stopOperation: 'stop', paramKey: 'shock', isComposite: true },
+    'CUNZHI01': { operation: 'start', stopOperation: 'stop', paramKey: 'voltage' },
     // Sensors - read-only, no operations
     'QIYA': { sensor: true, fields: ['pressure', 'temperature'] },
     'QTZ': { sensor: true, fields: ['distance', 'button0', 'button1'] },
@@ -37,6 +37,11 @@ function findDeviceByCapability(devices, capability) {
     return (Array.isArray(devices) ? devices : []).find(device => types.includes(device.type)) || null;
 }
 
+function matchesCapability(device, capability) {
+    const types = capabilityTypes[capability] || [];
+    return !!device && types.includes(device.type);
+}
+
 function controllableDevices(devices) {
     return (Array.isArray(devices) ? devices : []).filter(device => {
         const cfg = getDeviceConfig(device.type);
@@ -47,4 +52,5 @@ function controllableDevices(devices) {
 module.exports.capabilityTypes = capabilityTypes;
 module.exports.deviceIdOf = deviceIdOf;
 module.exports.findDeviceByCapability = findDeviceByCapability;
+module.exports.matchesCapability = matchesCapability;
 module.exports.controllableDevices = controllableDevices;

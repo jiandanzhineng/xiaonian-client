@@ -1,0 +1,197 @@
+const gatewayClient = require('../gatewayClient');
+const cooldown = require('../cooldownManager');
+const config = require('../config');
+const deviceRegistry = require('../deviceRegistry');
+const { resolveTarget } = require('../targetResolver');
+const { requireControlAccess } = require('../auth');
+const { appendAuditLog } = require('../auditLog');
+const reportingManager = require('../reportingManager');
+
+const RESERVED_KEYS = new Set([
+    'deviceId',
+    'deviceType',
+    'deviceCapability',
+    'capability',
+    'action',
+    'durationMs',
+    'input',
+    'params',
+    'value',
+    'intensity',
+    'voltage',
+    'reportDelayMs',
+    'ms',
+    'open',
+]);
+
+function extractInput(body = {}) {
+    if (body.input && typeof body.input === 'object') return { ...body.input };
+    if (body.params && typeof body.params === 'object') return { ...body.params };
+
+    const input = {};
+    for (const [key, value] of Object.entries(body)) {
+        if (!RESERVED_KEYS.has(key)) input[key] = value;
+    }
+    return input;
+}
+
+function clampReportingDelay(raw) {
+    const value = Math.round(Number(raw) || 0);
+    return Math.max(0, Math.min(99999, value));
+}
+
+function normalizeCapabilityInput(capability, action, body = {}) {
+    const input = extractInput(body);
+
+    if (capability === 'strength' && action === 'set') {
+        input.value = input.value ?? body.value ?? body.intensity ?? body.voltage ?? 0;
+    }
+
+    if (capability === 'shock' && action === 'start') {
+        input.voltage = input.voltage ?? body.voltage ?? body.intensity ?? body.value ?? 0;
+    }
+
+    if (capability === 'reporting' && action === 'setReportDelay') {
+        input.ms = clampReportingDelay(input.ms ?? input.reportDelayMs ?? body.ms ?? body.reportDelayMs);
+        delete input.reportDelayMs;
+    }
+
+    if (capability === 'lock' && action === 'setOpen') {
+        input.open = Boolean(input.open ?? body.open);
+    }
+
+    return input;
+}
+
+function clampActuatorInput(capability, action, input) {
+    if (capability === 'strength' && action === 'set') {
+        const value = cooldown.clamp(Number(input.value), 0, config.maxValue);
+        return {
+            input: { ...input, value },
+            value,
+        };
+    }
+
+    if (capability === 'shock' && action === 'start') {
+        const voltage = cooldown.clamp(Number(input.voltage), 0, config.maxValue);
+        return {
+            input: { ...input, voltage },
+            value: voltage,
+        };
+    }
+
+    return { input, value: null };
+}
+
+function getAutoStopAction(capability, action) {
+    if (capability === 'strength' && action === 'set') return 'stop';
+    if (capability === 'shock' && action === 'start') return 'stop';
+    return '';
+}
+
+async function handleCapability(req, res) {
+    if (!requireControlAccess(req, res)) return;
+    if (!config.enabled) {
+        return res.status(403).json({ ok: false, error: 'Bridge disabled' });
+    }
+
+    const body = req.body || {};
+    const capability = deviceRegistry.resolveCapabilityAlias(body.capability || body.deviceCapability || '');
+    const action = String(body.action || '').trim();
+
+    if (!capability || !action) {
+        return res.status(400).json({ ok: false, error: 'capability and action are required' });
+    }
+
+    const target = await resolveTarget({
+        requestedId: body.deviceId,
+        requestedType: body.deviceType,
+        requestedCapability: capability,
+        getDevices: gatewayClient.getDevices,
+    }).catch(() => ({ ok: false, statusCode: 502, error: 'Gateway unreachable' }));
+
+    if (!target.ok) {
+        return res.status(target.statusCode || 400).json({ ok: false, error: target.error, candidates: target.candidates || [] });
+    }
+
+    const rawInput = normalizeCapabilityInput(capability, action, body);
+    const isActuator = (capability === 'strength' && action === 'set') || (capability === 'shock' && action === 'start');
+
+    if (isActuator) {
+        const cd = cooldown.checkCooldown();
+        if (!cd.allowed) {
+            return res.status(429).json({ ok: false, error: 'Cooldown active', remainingMs: cd.remainingMs });
+        }
+    }
+
+    const { input, value } = clampActuatorInput(capability, action, rawInput);
+    const durationMs = isActuator && body.durationMs !== undefined
+        ? cooldown.clamp(Number(body.durationMs), config.minDurationMs, config.maxDurationMs)
+        : 0;
+
+    try {
+        const result = await gatewayClient.invokeCapabilityAction(target.deviceId, capability, action, input);
+        const autoStopAction = durationMs > 0 ? getAutoStopAction(capability, action) : '';
+
+        if (autoStopAction) {
+            setTimeout(() => {
+                gatewayClient.invokeCapabilityAction(target.deviceId, capability, autoStopAction, {}).catch(() => {});
+            }, durationMs);
+        }
+
+        if (isActuator) {
+            cooldown.recordTrigger();
+            reportingManager.noteRealtimeActivity({
+                deviceId: target.deviceId,
+                deviceType: target.deviceType || body.deviceType || null,
+            }).catch(() => {});
+        }
+
+        appendAuditLog({
+            kind: 'capability',
+            ok: true,
+            deviceId: target.deviceId,
+            deviceType: target.deviceType || body.deviceType || null,
+            capability,
+            action,
+            input,
+            value,
+            durationMs,
+            autoStopAction: autoStopAction || '',
+            source: req.headers['x-st-source'] || 'api',
+            resolution: target.resolution,
+        });
+
+        res.json({
+            ok: true,
+            deviceId: target.deviceId,
+            deviceType: target.deviceType || body.deviceType || null,
+            capability,
+            action,
+            input,
+            value,
+            durationMs,
+            autoStopAction: autoStopAction || null,
+            resolution: target.resolution,
+            result,
+        });
+    } catch (err) {
+        appendAuditLog({
+            kind: 'capability',
+            ok: false,
+            deviceId: target.deviceId,
+            deviceType: target.deviceType || body.deviceType || null,
+            capability,
+            action,
+            input,
+            value,
+            durationMs,
+            source: req.headers['x-st-source'] || 'api',
+            resolution: target.resolution,
+            error: err?.message || 'Gateway unreachable',
+        });
+        res.status(err.statusCode || 502).json({ ok: false, error: err.message || 'Gateway unreachable' });
+    }
+}
+
+module.exports = handleCapability;
