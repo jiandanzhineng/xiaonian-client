@@ -1,0 +1,191 @@
+jest.mock('../services/deviceService', () => ({
+  handleDeviceMessage: jest.fn(),
+  markDeviceOffline: jest.fn(),
+}));
+
+jest.mock('child_process', () => {
+  const { PassThrough } = require('stream');
+  let pidSeed = 41000;
+  const children = [];
+
+  function createChild() {
+    const handlers = {};
+    const stdin = new PassThrough();
+    const stdout = new PassThrough();
+    const stderr = new PassThrough();
+    const child = {
+      pid: pidSeed++,
+      killed: false,
+      stdin,
+      stdout,
+      stderr,
+      on(event, cb) {
+        handlers[event] = handlers[event] || [];
+        handlers[event].push(cb);
+      },
+      kill() {
+        this.killed = true;
+        (handlers.exit || []).forEach((fn) => fn(0, 'SIGTERM'));
+      },
+    };
+    children.push(child);
+    return child;
+  }
+
+  return {
+    spawn: jest.fn(() => createChild()),
+    __mockChildren: children,
+  };
+});
+
+jest.mock('../services/logService', () => ({
+  info: jest.fn(),
+  warn: jest.fn(),
+  error: jest.fn(),
+}));
+
+const fs = require('fs');
+
+describe('cunzhiBleService', () => {
+  const originalJestWorker = process.env.JEST_WORKER_ID;
+  const realExistsSync = fs.existsSync.bind(fs);
+  let bleService;
+  let cp;
+  let deviceService;
+
+  beforeEach(() => {
+    jest.resetModules();
+    jest.clearAllMocks();
+    if (originalJestWorker === undefined) {
+      delete process.env.JEST_WORKER_ID;
+    } else {
+      process.env.JEST_WORKER_ID = '';
+    }
+    jest.spyOn(fs, 'existsSync').mockImplementation((target) => {
+      if (String(target).endsWith('cunzhi01_ble_bridge.py')) return true;
+      return realExistsSync(target);
+    });
+    cp = require('child_process');
+    deviceService = require('../services/deviceService');
+    bleService = require('../services/cunzhiBleService');
+  });
+
+  afterEach(() => {
+    try { bleService.stop(); } catch (_) {}
+    jest.restoreAllMocks();
+    if (originalJestWorker === undefined) {
+      delete process.env.JEST_WORKER_ID;
+    } else {
+      process.env.JEST_WORKER_ID = originalJestWorker;
+    }
+  });
+
+  it('injects BLE reports into deviceService', async () => {
+    const res = bleService.start();
+    expect(res.enabled).toBe(true);
+    expect(cp.spawn).toHaveBeenCalledTimes(1);
+
+    const child = cp.__mockChildren[0];
+    child.stdout.write(`${JSON.stringify({
+      type: 'report',
+      device_id: 'CUNZHI01',
+      device_type: 'CUNZHI01',
+      ble_name: 'BLUFI_DEVICE',
+      ble_address: 'AA-BB',
+      connected: true,
+      report_delay_ms: 5000,
+      characteristics: { ff10: '43554e5a48493031', ff1a: '88130000' },
+    })}\n`);
+
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(deviceService.handleDeviceMessage).toHaveBeenCalledTimes(1);
+    const injected = deviceService.handleDeviceMessage.mock.calls[0][0];
+    expect(injected.topic).toBe('/dpub/CUNZHI01');
+    expect(JSON.parse(injected.text)).toMatchObject({
+      method: 'report',
+      device_type: 'CUNZHI01',
+      transport: 'ble',
+      report_delay_ms: 5000,
+      ble_name: 'BLUFI_DEVICE',
+    });
+  });
+
+  it('supports verified BLE update writes for BLE devices', async () => {
+    bleService.start();
+    const child = cp.__mockChildren[0];
+    child.stdout.write(`${JSON.stringify({
+      type: 'report',
+      device_id: 'CUNZHI01',
+      device_type: 'CUNZHI01',
+      ble_name: 'BLUFI_DEVICE',
+      ble_address: 'AA-BB',
+      connected: true,
+      report_delay_ms: 5000,
+      characteristics: { ff1a: '88130000' },
+    })}\n`);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    const chunks = [];
+    child.stdin.on('data', (chunk) => chunks.push(String(chunk)));
+    const result = bleService.publishDeviceMessage('CUNZHI01', {
+      method: 'update',
+      report_delay_ms: 250,
+    });
+
+    expect(result).toMatchObject({ ok: true, transport: 'ble', command: 'set_report_delay' });
+    expect(chunks.join('')).toContain('"type":"set_report_delay"');
+
+    const updateResult = bleService.publishDeviceMessage('CUNZHI01', {
+      method: 'update',
+      power: 255,
+      voltage: 24,
+      shock: 1,
+    });
+
+    expect(updateResult).toMatchObject({ ok: true, transport: 'ble', command: 'device_message' });
+    expect(chunks.join('')).toContain('"type":"device_message"');
+    expect(chunks.join('')).toContain('"message":{"method":"update","power":255,"voltage":24,"shock":1}');
+
+    const blinkResult = bleService.publishDeviceMessage('CUNZHI01', {
+      method: 'action',
+      action: 'blink',
+    });
+
+    expect(blinkResult).toMatchObject({ ok: true, transport: 'ble', command: 'device_message' });
+    expect(chunks.join('')).toContain('"message":{"method":"action","action":"blink"}');
+
+    expect(() => bleService.publishDeviceMessage('CUNZHI01', {
+      method: 'update',
+      game_mode: 1,
+    })).toThrow(/暂不支持字段/);
+  });
+
+  it('only claims BLE ownership while the live bridge is connected', async () => {
+    expect(bleService.canHandleDevice('CUNZHI01')).toBe(false);
+    expect(bleService.publishDeviceMessage('CUNZHI01', { method: 'update', power: 10 })).toBeNull();
+
+    bleService.start();
+    expect(bleService.canHandleDevice('CUNZHI01')).toBe(false);
+
+    const child = cp.__mockChildren[0];
+    child.stdout.write(`${JSON.stringify({
+      type: 'report',
+      device_id: 'CUNZHI01',
+      device_type: 'CUNZHI01',
+      ble_name: 'BLUFI_DEVICE',
+      ble_address: 'AA-BB',
+      connected: true,
+      report_delay_ms: 5000,
+      characteristics: { ff1a: '88130000' },
+    })}\n`);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(bleService.canHandleDevice('CUNZHI01')).toBe(true);
+
+    bleService.stop();
+
+    expect(bleService.canHandleDevice('CUNZHI01')).toBe(false);
+    expect(bleService.publishDeviceMessage('CUNZHI01', { method: 'update', power: 10 })).toBeNull();
+  });
+});

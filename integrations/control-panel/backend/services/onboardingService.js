@@ -1,0 +1,1066 @@
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const deviceService = require('./deviceService');
+const reportingService = require('./reportingService');
+const mdnsService = require('./mdnsService');
+const mqttService = require('./mqttService');
+const provisionService = require('./provisionService');
+const deviceRegistry = require('../devices/registry');
+
+const DEFAULT_BRIDGE_BASE_URLS = [
+  process.env.ST_IOT_BRIDGE_URL,
+  'http://127.0.0.1:8001/api/plugins/st-iot-bridge',
+  'http://localhost:8001/api/plugins/st-iot-bridge',
+];
+
+const DEFAULT_GATEWAY_BASE_URLS = [
+  process.env.ST_IOT_GATEWAY_URL,
+  'http://127.0.0.1:5278',
+  'http://127.0.0.1:3000',
+  'http://localhost:5278',
+  'http://localhost:3000',
+];
+
+const DEFAULT_SILLYTAVERN_ORIGINS = [
+  process.env.SILLYTAVERN_ORIGIN,
+  process.env.ST_ORIGIN,
+  'http://127.0.0.1:8001',
+  'http://localhost:8001',
+];
+
+const AI_PROVIDER_CATALOG = [
+  {
+    id: 'openai',
+    label: 'OpenAI',
+    chatSource: 'openai',
+    modelField: 'openai_model',
+    secretKey: 'api_key_openai',
+    defaultModel: 'gpt-4-turbo',
+    baseUrlField: '',
+    keyOptional: false,
+  },
+  {
+    id: 'openrouter',
+    label: 'OpenRouter',
+    chatSource: 'openrouter',
+    modelField: 'openrouter_model',
+    secretKey: 'api_key_openrouter',
+    defaultModel: 'openrouter/auto',
+    baseUrlField: '',
+    keyOptional: false,
+  },
+  {
+    id: 'deepseek',
+    label: 'DeepSeek',
+    chatSource: 'deepseek',
+    modelField: 'deepseek_model',
+    secretKey: 'api_key_deepseek',
+    defaultModel: 'deepseek-v4-flash',
+    baseUrlField: '',
+    keyOptional: false,
+  },
+  {
+    id: 'siliconflow',
+    label: 'SiliconFlow',
+    chatSource: 'siliconflow',
+    modelField: 'siliconflow_model',
+    secretKey: 'api_key_siliconflow',
+    defaultModel: 'deepseek-ai/DeepSeek-V3',
+    baseUrlField: '',
+    keyOptional: false,
+  },
+  {
+    id: 'aimlapi',
+    label: 'AIMLAPI',
+    chatSource: 'aimlapi',
+    modelField: 'aimlapi_model',
+    secretKey: 'api_key_aimlapi',
+    defaultModel: 'chatgpt-4o-latest',
+    baseUrlField: '',
+    keyOptional: false,
+  },
+  {
+    id: 'xai',
+    label: 'xAI',
+    chatSource: 'xai',
+    modelField: 'xai_model',
+    secretKey: 'api_key_xai',
+    defaultModel: 'grok-3-beta',
+    baseUrlField: '',
+    keyOptional: false,
+  },
+  {
+    id: 'custom',
+    label: '自定义兼容接口',
+    chatSource: 'custom',
+    modelField: 'custom_model',
+    secretKey: 'api_key_custom',
+    defaultModel: '',
+    baseUrlField: 'custom_url',
+    keyOptional: true,
+  },
+];
+
+function normalizeUrl(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  try {
+    return new URL(raw).toString().replace(/\/$/, '');
+  } catch (_) {
+    return raw.replace(/\/$/, '');
+  }
+}
+
+function uniqueUrls(values = []) {
+  return Array.from(new Set(values.map(normalizeUrl).filter(Boolean)));
+}
+
+function bridgeBaseUrlCandidates() {
+  return uniqueUrls(DEFAULT_BRIDGE_BASE_URLS);
+}
+
+function gatewayBaseUrlCandidates() {
+  return uniqueUrls(DEFAULT_GATEWAY_BASE_URLS);
+}
+
+function sillyTavernOriginCandidates() {
+  const bridgeOrigins = bridgeBaseUrlCandidates()
+    .map((baseUrl) => {
+      try {
+        return resolveSillyTavernOrigin(baseUrl);
+      } catch (_) {
+        return '';
+      }
+    });
+
+  return uniqueUrls([
+    ...DEFAULT_SILLYTAVERN_ORIGINS,
+    ...bridgeOrigins,
+  ]);
+}
+
+function getAiProviderConfig(providerId) {
+  return AI_PROVIDER_CATALOG.find((item) => item.id === String(providerId || '').trim()) || AI_PROVIDER_CATALOG[0];
+}
+
+function listAiProviderOptions() {
+  return AI_PROVIDER_CATALOG.map((item) => ({
+    id: item.id,
+    label: item.label,
+    defaultModel: item.defaultModel,
+    baseUrlField: item.baseUrlField,
+    keyOptional: item.keyOptional,
+  }));
+}
+
+function parseJsonText(text) {
+  if (!text) return {};
+  try {
+    return JSON.parse(text);
+  } catch (_) {
+    return { message: text };
+  }
+}
+
+async function requestJson(url, init = {}) {
+  const response = await fetch(url, init);
+  const text = await response.text();
+  const data = parseJsonText(text);
+  if (!response.ok) {
+    const error = new Error(
+      data?.error?.message
+        || data?.error
+        || data?.message
+        || `Request failed with HTTP ${response.status}`,
+    );
+    error.statusCode = response.status;
+    error.responseBody = data;
+    throw error;
+  }
+  return data;
+}
+
+function extractCookieHeader(response) {
+  const values = typeof response?.headers?.getSetCookie === 'function'
+    ? response.headers.getSetCookie()
+    : [];
+
+  return values
+    .map((value) => String(value || '').split(';')[0].trim())
+    .filter(Boolean)
+    .join('; ');
+}
+
+function resolveSillyTavernOrigin(bridgeBaseUrl) {
+  try {
+    return new URL(String(bridgeBaseUrl || '')).origin;
+  } catch (_) {
+    const error = new Error(`无法从桥接地址推断 SillyTavern 来源：${bridgeBaseUrl || '(empty)'}`);
+    error.code = 'BRIDGE_BASE_URL_INVALID';
+    error.status = 500;
+    throw error;
+  }
+}
+
+async function createSillyTavernCsrfContext(sillyTavernOrigin) {
+  const response = await fetch(`${sillyTavernOrigin}/csrf-token`, {
+    headers: {
+      Accept: 'application/json',
+    },
+  });
+  const text = await response.text();
+  const data = parseJsonText(text);
+
+  if (!response.ok) {
+    const error = new Error(
+      data?.error?.message
+        || data?.error
+        || data?.message
+        || '无法从 SillyTavern 获取 CSRF token',
+    );
+    error.code = 'SILLYTAVERN_CSRF_TOKEN_FAILED';
+    error.status = response.status || 502;
+    error.responseBody = data;
+    throw error;
+  }
+
+  const token = String(data?.token || '').trim();
+  if (!token) {
+    const error = new Error('SillyTavern 返回的 CSRF token 为空，无法继续写入桥接设置');
+    error.code = 'SILLYTAVERN_CSRF_TOKEN_MISSING';
+    error.status = 502;
+    error.responseBody = data;
+    throw error;
+  }
+
+  return {
+    sillyTavernOrigin,
+    token,
+    cookieHeader: extractCookieHeader(response),
+  };
+}
+
+async function createBridgeCsrfContext(bridgeBaseUrl) {
+  const sillyTavernOrigin = resolveSillyTavernOrigin(bridgeBaseUrl);
+  return createSillyTavernCsrfContext(sillyTavernOrigin);
+}
+
+async function requestBridgeJson(bridgeBaseUrl, routePath, init = {}) {
+  const csrf = await createBridgeCsrfContext(bridgeBaseUrl);
+  const headers = new Headers(init.headers || {});
+
+  if (!headers.has('Accept')) {
+    headers.set('Accept', 'application/json');
+  }
+  if (!headers.has('X-CSRF-Token')) {
+    headers.set('X-CSRF-Token', csrf.token);
+  }
+  if (csrf.cookieHeader && !headers.has('Cookie')) {
+    headers.set('Cookie', csrf.cookieHeader);
+  }
+
+  return requestJson(`${bridgeBaseUrl}${routePath}`, {
+    ...init,
+    headers,
+  });
+}
+
+async function requestSillyTavernJson(sillyTavernOrigin, routePath, init = {}) {
+  const csrf = await createSillyTavernCsrfContext(sillyTavernOrigin);
+  const headers = new Headers(init.headers || {});
+
+  if (!headers.has('Accept')) {
+    headers.set('Accept', 'application/json');
+  }
+  if (!headers.has('X-CSRF-Token')) {
+    headers.set('X-CSRF-Token', csrf.token);
+  }
+  if (csrf.cookieHeader && !headers.has('Cookie')) {
+    headers.set('Cookie', csrf.cookieHeader);
+  }
+
+  return requestJson(`${sillyTavernOrigin}${routePath}`, {
+    ...init,
+    headers,
+  });
+}
+
+async function pickHealthyBaseUrl(candidates = [], probePath = '') {
+  const attempts = [];
+  for (const baseUrl of uniqueUrls(candidates)) {
+    const url = `${baseUrl}${probePath}`;
+    try {
+      await requestJson(url);
+      return { ok: true, baseUrl, attempts };
+    } catch (error) {
+      attempts.push({
+        baseUrl,
+        error: error?.message || 'Probe failed',
+        statusCode: error?.statusCode || 0,
+      });
+    }
+  }
+  return { ok: false, baseUrl: '', attempts };
+}
+
+function isBleShadowDevice(device) {
+  const transport = String(device?.data?.transport || '').toLowerCase();
+  const source = String(device?.data?.connection_source || '').toLowerCase();
+  return transport === 'ble' || source === 'local-ble';
+}
+
+function hasActuatorCapability(deviceType) {
+  return hasDeviceCapability(deviceType, 'strength')
+    || hasDeviceCapability(deviceType, 'shock')
+    || hasDeviceCapability(deviceType, 'lock');
+}
+
+function hasDeviceCapability(deviceType, capability) {
+  const capabilities = deviceRegistry.getDeviceCapabilities(String(deviceType || ''));
+  return capabilities.includes(capability);
+}
+
+function sortDevicesForRecommendation(devices = []) {
+  return [...devices].sort((a, b) => {
+    const scoreA = [
+      Number(!!a?.connected),
+      Number(!isBleShadowDevice(a)),
+      Number(hasActuatorCapability(a?.type)),
+      new Date(a?.lastReport || 0).getTime(),
+    ];
+    const scoreB = [
+      Number(!!b?.connected),
+      Number(!isBleShadowDevice(b)),
+      Number(hasActuatorCapability(b?.type)),
+      new Date(b?.lastReport || 0).getTime(),
+    ];
+
+    for (let i = 0; i < scoreA.length; i += 1) {
+      const delta = scoreB[i] - scoreA[i];
+      if (delta) return delta;
+    }
+
+    return String(a?.id || '').localeCompare(String(b?.id || ''));
+  });
+}
+
+function pickRecommendedDevice(devices = []) {
+  const list = sortDevicesForRecommendation(devices);
+  return list.find((device) => !!device?.connected && hasActuatorCapability(device?.type)) || list[0] || null;
+}
+
+function summarizeDevice(device) {
+  if (!device) return null;
+  const state = device.data || {};
+  return {
+    id: device.id,
+    name: device.nickname || device.name || device.id,
+    type: device.type || '',
+    connected: !!device.connected,
+    transport: state.transport || state.connection_source || '',
+    bleShadow: isBleShadowDevice(device),
+    lastReport: device.lastReport || null,
+    preview: {
+      power: state.power,
+      shock: state.shock,
+      voltage: state.voltage,
+      battery: state.battery,
+      report_delay_ms: state.report_delay_ms,
+    },
+  };
+}
+
+function extractReportDelayMs(device) {
+  const value = device?.preview?.report_delay_ms ?? device?.data?.report_delay_ms;
+  const numeric = Number(value);
+  return Number.isFinite(numeric) ? numeric : null;
+}
+
+function isManagedReportDelay(value) {
+  return [250, 1000, 5000].includes(Number(value));
+}
+
+function inferSillyTavernDir(baseDir) {
+  if (!baseDir) return '';
+  if (path.basename(path.dirname(baseDir)) !== 'plugins') return '';
+  return path.resolve(baseDir, '..', '..');
+}
+
+function detectSillyTavernDir() {
+  const candidates = [
+    process.env.SILLYTAVERN_DIR,
+    process.env.ST_DIR,
+    path.join(os.homedir(), 'SillyTavern-release'),
+    path.join(os.homedir(), 'SillyTavern'),
+    path.join(os.homedir(), 'Documents', 'SillyTavern'),
+    path.join(os.homedir(), 'Applications', 'SillyTavern'),
+  ].filter(Boolean);
+
+  return candidates.find((candidate) => fs.existsSync(candidate)) || '';
+}
+
+function detectPluginPaths(stDir) {
+  const serverCandidates = [
+    stDir ? path.join(stDir, 'plugins', 'st-iot-bridge') : '',
+  ].filter(Boolean);
+
+  const uiCandidates = [
+    stDir ? path.join(stDir, 'public', 'scripts', 'extensions', 'third-party', 'st-iot-bridge') : '',
+    stDir ? path.join(stDir, 'public', 'extensions', 'third-party', 'st-iot-bridge') : '',
+  ].filter(Boolean);
+
+  const serverDir = serverCandidates.find((candidate) => fs.existsSync(path.join(candidate, 'index.js'))) || serverCandidates[0] || '';
+  const uiDir = uiCandidates.find((candidate) =>
+    fs.existsSync(path.join(candidate, 'extension.js')) && fs.existsSync(path.join(candidate, 'manifest.json'))
+  ) || uiCandidates[0] || '';
+
+  return { serverDir, uiDir };
+}
+
+function readServerPluginsEnabled(configPath) {
+  if (!configPath || !fs.existsSync(configPath)) {
+    return { exists: false, enabled: false, details: `${configPath || 'config.yaml'} missing` };
+  }
+
+  const yaml = fs.readFileSync(configPath, 'utf8');
+  const enabled = yaml.split(/\r?\n/).some((line) => /^\s*enableServerPlugins:\s*true\s*(#.*)?$/.test(line));
+  return { exists: true, enabled, details: configPath };
+}
+
+function setEnableServerPluginsInYaml(source) {
+  const text = String(source || '');
+  if (/^\s*enableServerPlugins:\s*true\s*(#.*)?$/m.test(text)) {
+    return { changed: false, content: text };
+  }
+  if (/^\s*enableServerPlugins:\s*false\s*(#.*)?$/m.test(text)) {
+    return {
+      changed: true,
+      content: text.replace(/^\s*enableServerPlugins:\s*false\s*(#.*)?$/m, 'enableServerPlugins: true'),
+    };
+  }
+  const suffix = text.endsWith('\n') || text.length === 0 ? '' : '\n';
+  return {
+    changed: true,
+    content: `${text}${suffix}enableServerPlugins: true\n`,
+  };
+}
+
+function enableServerPlugins() {
+  const stDir = detectSillyTavernDir();
+  if (!stDir) {
+    const error = new Error('未检测到 SillyTavern 安装目录，无法自动开启 enableServerPlugins');
+    error.code = 'SILLYTAVERN_DIR_NOT_FOUND';
+    error.status = 404;
+    throw error;
+  }
+
+  const configPath = path.join(stDir, 'config.yaml');
+  if (!fs.existsSync(configPath)) {
+    const error = new Error(`未找到 ${configPath}，无法自动开启 enableServerPlugins`);
+    error.code = 'SILLYTAVERN_CONFIG_NOT_FOUND';
+    error.status = 404;
+    throw error;
+  }
+
+  const current = fs.readFileSync(configPath, 'utf8');
+  const next = setEnableServerPluginsInYaml(current);
+  if (next.changed) {
+    fs.writeFileSync(configPath, next.content, 'utf8');
+  }
+
+  return {
+    ok: true,
+    changed: next.changed,
+    configPath,
+    enabled: true,
+  };
+}
+
+async function resolveHealthyGatewayBaseUrl() {
+  const probe = await pickHealthyBaseUrl(gatewayBaseUrlCandidates(), '/api');
+  return {
+    ok: probe.ok,
+    baseUrl: probe.baseUrl || gatewayBaseUrlCandidates()[0] || 'http://127.0.0.1:5278',
+    attempts: probe.attempts,
+  };
+}
+
+async function resolveHealthyBridgeBaseUrl() {
+  const probe = await pickHealthyBaseUrl(bridgeBaseUrlCandidates(), '/status');
+  return {
+    ok: probe.ok,
+    baseUrl: probe.baseUrl || bridgeBaseUrlCandidates()[0] || 'http://127.0.0.1:8001/api/plugins/st-iot-bridge',
+    attempts: probe.attempts,
+  };
+}
+
+async function resolveHealthySillyTavernOrigin() {
+  const probe = await pickHealthyBaseUrl(sillyTavernOriginCandidates(), '/csrf-token');
+  return {
+    ok: probe.ok,
+    origin: probe.baseUrl || sillyTavernOriginCandidates()[0] || 'http://127.0.0.1:8001',
+    attempts: probe.attempts,
+  };
+}
+
+function parseSillyTavernSettingsBlob(value) {
+  if (!value) return {};
+  if (typeof value === 'string') {
+    try {
+      return JSON.parse(value);
+    } catch (error) {
+      const parseError = new Error('SillyTavern 设置内容无法解析');
+      parseError.code = 'SILLYTAVERN_SETTINGS_INVALID';
+      parseError.status = 502;
+      parseError.cause = error;
+      throw parseError;
+    }
+  }
+  if (typeof value === 'object') return value;
+  return {};
+}
+
+function summarizeAiConfig(settingsPayload, secretState, sillyTavernOrigin, attempts = []) {
+  const settings = parseSillyTavernSettingsBlob(settingsPayload?.settings);
+  const oaiSettings = settings?.oai_settings && typeof settings.oai_settings === 'object'
+    ? settings.oai_settings
+    : {};
+  const provider = getAiProviderConfig(oaiSettings.chat_completion_source || 'openai');
+  const rawModel = oaiSettings[provider.modelField];
+  const rawBaseUrl = provider.baseUrlField ? oaiSettings[provider.baseUrlField] : '';
+  const secretEntries = secretState?.[provider.secretKey];
+  const apiKeySaved = Array.isArray(secretEntries) && secretEntries.length > 0;
+
+  return {
+    reachable: true,
+    origin: sillyTavernOrigin,
+    attempts,
+    mainApi: String(settings?.main_api || 'openai'),
+    provider: provider.id,
+    providerLabel: provider.label,
+    model: String(rawModel || provider.defaultModel || ''),
+    baseUrl: String(rawBaseUrl || ''),
+    functionCalling: oaiSettings.function_calling === true,
+    apiKeySaved,
+    keyOptional: provider.keyOptional,
+    providers: listAiProviderOptions(),
+  };
+}
+
+async function getSillyTavernAiConfig() {
+  const probe = await resolveHealthySillyTavernOrigin();
+  if (!probe.ok) {
+    return {
+      reachable: false,
+      origin: probe.origin,
+      attempts: probe.attempts,
+      mainApi: 'openai',
+      provider: 'openai',
+      providerLabel: 'OpenAI',
+      model: '',
+      baseUrl: '',
+      functionCalling: false,
+      apiKeySaved: false,
+      keyOptional: false,
+      providers: listAiProviderOptions(),
+    };
+  }
+
+  const [settingsPayload, secretState] = await Promise.all([
+    requestSillyTavernJson(probe.origin, '/api/settings/get', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    }),
+    requestSillyTavernJson(probe.origin, '/api/secrets/read', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    }),
+  ]);
+
+  return summarizeAiConfig(settingsPayload, secretState, probe.origin, probe.attempts);
+}
+
+async function saveSillyTavernAiConfig(options = {}) {
+  const provider = getAiProviderConfig(options.provider || 'openai');
+  const probe = await resolveHealthySillyTavernOrigin();
+  if (!probe.ok) {
+    const error = new Error('未检测到可用的 SillyTavern，无法写入剧情模型配置');
+    error.code = 'SILLYTAVERN_UNREACHABLE';
+    error.status = 502;
+    throw error;
+  }
+
+  const settingsPayload = await requestSillyTavernJson(probe.origin, '/api/settings/get', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({}),
+  });
+  const settings = parseSillyTavernSettingsBlob(settingsPayload?.settings);
+  if (!settings || typeof settings !== 'object') {
+    const error = new Error('无法读取 SillyTavern 当前设置');
+    error.code = 'SILLYTAVERN_SETTINGS_MISSING';
+    error.status = 502;
+    throw error;
+  }
+
+  const nextSettings = {
+    ...settings,
+    main_api: 'openai',
+    oai_settings: {
+      ...(settings.oai_settings && typeof settings.oai_settings === 'object' ? settings.oai_settings : {}),
+    },
+  };
+  const nextOaiSettings = nextSettings.oai_settings;
+  const normalizedModel = String(options.model || '').trim() || provider.defaultModel || String(nextOaiSettings[provider.modelField] || '').trim();
+
+  nextOaiSettings.chat_completion_source = provider.chatSource;
+  nextOaiSettings.function_calling = true;
+  nextOaiSettings[provider.modelField] = normalizedModel;
+  // Several OpenAI-compatible endpoints only complete tool calls reliably without SSE framing.
+  if (provider.id === 'custom') nextOaiSettings.stream_openai = false;
+
+  for (const item of AI_PROVIDER_CATALOG) {
+    if (item.id !== provider.id && item.modelField && !Object.prototype.hasOwnProperty.call(nextOaiSettings, item.modelField)) {
+      nextOaiSettings[item.modelField] = item.defaultModel || '';
+    }
+  }
+
+  nextOaiSettings.reverse_proxy = '';
+  nextOaiSettings.proxy_password = '';
+  nextOaiSettings.custom_url = '';
+
+  if (provider.baseUrlField) {
+    const baseUrl = normalizeUrl(options.baseUrl || '');
+    if (!baseUrl) {
+      const error = new Error('自定义兼容接口需要填写接口地址');
+      error.code = 'AI_BASE_URL_REQUIRED';
+      error.status = 400;
+      throw error;
+    }
+    nextOaiSettings[provider.baseUrlField] = baseUrl;
+  }
+
+  const apiKey = String(options.apiKey || '').trim();
+  if (apiKey) {
+    await requestSillyTavernJson(probe.origin, '/api/secrets/write', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        key: provider.secretKey,
+        value: apiKey,
+        label: `Control Panel · ${provider.label}`,
+      }),
+    });
+  }
+
+  await requestSillyTavernJson(probe.origin, '/api/settings/save', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(nextSettings),
+  });
+
+  return {
+    ok: true,
+    origin: probe.origin,
+    provider: provider.id,
+    providerLabel: provider.label,
+    model: normalizedModel,
+    functionCalling: true,
+    apiKeyUpdated: !!apiKey,
+    aiConfig: await getSillyTavernAiConfig(),
+  };
+}
+
+function buildRecommendedBridgeSettings({ gatewayUrl, deviceId, enabled = false }) {
+  return {
+    gatewayUrl,
+    defaultDeviceId: deviceId || '',
+    maxValue: 50,
+    maxDurationMs: 5000,
+    minDurationMs: 200,
+    cooldownMs: 3000,
+    enabled: !!enabled,
+  };
+}
+
+function normalizeBridgeSafetySettings(input = {}) {
+  const next = {};
+  if (input.maxValue !== undefined) next.maxValue = Math.max(0, Math.min(255, Math.round(Number(input.maxValue) || 0)));
+  if (input.maxDurationMs !== undefined) next.maxDurationMs = Math.max(100, Math.min(30000, Math.round(Number(input.maxDurationMs) || 100)));
+  if (input.cooldownMs !== undefined) next.cooldownMs = Math.max(0, Math.min(60000, Math.round(Number(input.cooldownMs) || 0)));
+  return next;
+}
+
+async function getBridgeSafetySettings() {
+  const bridgeProbe = await resolveHealthyBridgeBaseUrl();
+  if (!bridgeProbe.ok) {
+    const error = new Error('酒馆桥接插件当前不可达，无法读取控制上限');
+    error.code = 'BRIDGE_UNREACHABLE';
+    error.status = 502;
+    throw error;
+  }
+
+  const response = await requestBridgeJson(bridgeProbe.baseUrl, '/settings');
+  return {
+    ok: true,
+    bridgeBaseUrl: bridgeProbe.baseUrl,
+    settings: response?.settings || {},
+  };
+}
+
+async function updateBridgeSafetySettings(input = {}) {
+  const bridgeProbe = await resolveHealthyBridgeBaseUrl();
+  if (!bridgeProbe.ok) {
+    const error = new Error('酒馆桥接插件当前不可达，无法写入控制上限');
+    error.code = 'BRIDGE_UNREACHABLE';
+    error.status = 502;
+    throw error;
+  }
+
+  const current = await requestBridgeJson(bridgeProbe.baseUrl, '/settings');
+  const currentSettings = current?.settings || {};
+  const safety = normalizeBridgeSafetySettings(input);
+  const nextSettings = {
+    maxValue: currentSettings.maxValue,
+    maxDurationMs: currentSettings.maxDurationMs,
+    minDurationMs: currentSettings.minDurationMs,
+    cooldownMs: currentSettings.cooldownMs,
+    ...safety,
+  };
+
+  if (Number(nextSettings.minDurationMs) > Number(nextSettings.maxDurationMs)) {
+    nextSettings.minDurationMs = nextSettings.maxDurationMs;
+  }
+
+  const response = await requestBridgeJson(bridgeProbe.baseUrl, '/settings', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(nextSettings),
+  });
+
+  return {
+    ok: true,
+    bridgeBaseUrl: bridgeProbe.baseUrl,
+    settings: response?.settings || nextSettings,
+  };
+}
+
+async function getBridgeSnapshot() {
+  const probe = await resolveHealthyBridgeBaseUrl();
+  const stDir = detectSillyTavernDir();
+  const configPath = stDir ? path.join(stDir, 'config.yaml') : '';
+  const pluginPaths = detectPluginPaths(stDir);
+  const serverPlugins = readServerPluginsEnabled(configPath);
+
+  if (!probe.ok) {
+    return {
+      reachable: false,
+      bridgeBaseUrl: probe.baseUrl,
+      attempts: probe.attempts,
+      status: null,
+      settings: null,
+      doctor: null,
+      audit: null,
+      sillyTavern: {
+        dir: stDir,
+        configPath,
+        serverPlugins,
+        pluginFiles: {
+          server: !!(pluginPaths.serverDir && fs.existsSync(path.join(pluginPaths.serverDir, 'index.js'))),
+          ui: !!(pluginPaths.uiDir && fs.existsSync(path.join(pluginPaths.uiDir, 'extension.js'))),
+        },
+        pluginPaths,
+      },
+    };
+  }
+
+  const baseUrl = probe.baseUrl;
+  const [status, settings, doctor, audit] = await Promise.all([
+    requestJson(`${baseUrl}/status`),
+    requestJson(`${baseUrl}/settings`),
+    requestJson(`${baseUrl}/doctor`),
+    requestJson(`${baseUrl}/audit`).catch((error) => ({
+      ok: false,
+      overall: 'fail',
+      error: error?.message || 'Audit unavailable',
+    })),
+  ]);
+
+  return {
+    reachable: true,
+    bridgeBaseUrl: baseUrl,
+    attempts: probe.attempts,
+    status,
+    settings,
+    doctor,
+    audit,
+    sillyTavern: {
+      dir: stDir,
+      configPath,
+      serverPlugins,
+      pluginFiles: {
+        server: !!(pluginPaths.serverDir && fs.existsSync(path.join(pluginPaths.serverDir, 'index.js'))),
+        ui: !!(pluginPaths.uiDir && fs.existsSync(path.join(pluginPaths.uiDir, 'extension.js'))),
+      },
+      pluginPaths,
+    },
+  };
+}
+
+async function prepareGatewayRuntime() {
+  const changes = [];
+  const mqttStatus = await mqttService.status().catch(() => ({ running: false }));
+  if (!mqttStatus.running) {
+    await mqttService.start();
+    changes.push('mqtt');
+  }
+
+  const mdnsStatus = mdnsService.status();
+  if (!mdnsStatus.running) {
+    mdnsService.publish();
+    changes.push('mdns');
+  }
+
+  return {
+    ok: true,
+    changes,
+    mqtt: await mqttService.status().catch(() => ({ running: false })),
+    mdns: mdnsService.status(),
+  };
+}
+
+async function applyRecommendedBridgeSettings(options = {}) {
+  const devices = deviceService.listDevicesForApi();
+  const recommended = options.deviceId
+    ? devices.find((device) => device.id === options.deviceId) || null
+    : pickRecommendedDevice(devices);
+
+  const bridgeProbe = await resolveHealthyBridgeBaseUrl();
+  if (!bridgeProbe.ok) {
+    const error = new Error('酒馆桥接插件当前不可达，无法写入推荐设置');
+    error.code = 'BRIDGE_UNREACHABLE';
+    error.status = 502;
+    throw error;
+  }
+
+  const gatewayProbe = await resolveHealthyGatewayBaseUrl();
+  const settings = buildRecommendedBridgeSettings({
+    gatewayUrl: options.gatewayUrl || gatewayProbe.baseUrl,
+    deviceId: options.deviceId || recommended?.id || '',
+    enabled: options.enabled === true,
+  });
+
+  const response = await requestBridgeJson(bridgeProbe.baseUrl, '/settings', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(settings),
+  });
+
+  let reporting = null;
+  if (recommended && hasDeviceCapability(recommended.type, 'reporting')) {
+    const strategy = reportingService.getStrategy();
+    try {
+      reportingService.noteDeviceActivity(recommended.id);
+      reporting = { ok: true, reportDelayMs: strategy.fastReportMs, strategy };
+    } catch (error) {
+      reporting = {
+        ok: false,
+        error: error?.message || '设置实时上报失败',
+        reportDelayMs: strategy.fastReportMs,
+      };
+    }
+  }
+
+  return {
+    ok: true,
+    bridgeBaseUrl: bridgeProbe.baseUrl,
+    gatewayBaseUrl: settings.gatewayUrl,
+    device: summarizeDevice(
+      deviceService.getDeviceForApi(recommended?.id) || recommended,
+    ),
+    settings: response?.settings || settings,
+    reporting,
+  };
+}
+
+async function runBridgeTestPulse(options = {}) {
+  const bridgeProbe = await resolveHealthyBridgeBaseUrl();
+  if (!bridgeProbe.ok) {
+    const error = new Error('酒馆桥接插件当前不可达，无法执行低风险测试');
+    error.code = 'BRIDGE_UNREACHABLE';
+    error.status = 502;
+    throw error;
+  }
+
+  const devices = deviceService.listDevicesForApi();
+  const recommended = options.deviceId
+    ? devices.find((device) => device.id === options.deviceId) || null
+    : pickRecommendedDevice(devices);
+
+  return requestBridgeJson(bridgeProbe.baseUrl, '/test-pulse', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      confirm: true,
+      deviceId: options.deviceId || recommended?.id || '',
+      value: options.value ?? 10,
+      durationMs: options.durationMs ?? 200,
+    }),
+  });
+}
+
+async function stopBridgeOutput(options = {}) {
+  const bridgeProbe = await resolveHealthyBridgeBaseUrl();
+  if (!bridgeProbe.ok) {
+    const error = new Error('酒馆桥接插件当前不可达，无法执行急停');
+    error.code = 'BRIDGE_UNREACHABLE';
+    error.status = 502;
+    throw error;
+  }
+
+  const devices = deviceService.listDevicesForApi();
+  const recommended = options.deviceId
+    ? devices.find((device) => device.id === options.deviceId) || null
+    : pickRecommendedDevice(devices);
+
+  return requestBridgeJson(bridgeProbe.baseUrl, '/stop', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      deviceId: options.deviceId || recommended?.id || '',
+    }),
+  });
+}
+
+function computeReadiness({ context, devices, bridge, recommendedDevice }) {
+  const onlineActuators = devices.filter((device) => device.connected && hasActuatorCapability(device.type));
+  const gatewayVisibleDevice = onlineActuators.find((device) => !isBleShadowDevice(device)) || onlineActuators[0] || null;
+  const pluginDoctorOk = !!bridge?.doctor?.ok;
+  const pluginAuditPass = String(bridge?.audit?.overall || '').toLowerCase() === 'pass';
+  const bridgeSettings = bridge?.settings?.settings || {};
+  const bridgeStatus = bridge?.status || {};
+  const expectedDeviceId = recommendedDevice?.id || '';
+  const bridgeDeviceAligned = !!bridgeSettings.defaultDeviceId && (
+    !expectedDeviceId || bridgeSettings.defaultDeviceId === expectedDeviceId
+  );
+  const gatewayReady = (
+    !!context?.mqtt?.broker?.running
+    || !!context?.mqtt?.client?.connected
+    || !!gatewayVisibleDevice
+  ) && (
+    !!context?.mdns?.running
+    || !!context?.network?.currentWifi?.ssid
+    || !!gatewayVisibleDevice
+  );
+  const reportingReady = !recommendedDevice
+    || !hasDeviceCapability(recommendedDevice.type, 'reporting')
+    || isManagedReportDelay(extractReportDelayMs(recommendedDevice));
+
+  return {
+    gatewayReady,
+    deviceReady: onlineActuators.length > 0,
+    bridgeReachable: !!bridge?.reachable,
+    bridgeConfigured: !!bridgeSettings.gatewayUrl && bridgeDeviceAligned,
+    bridgeEnabled: bridgeStatus.enabled === true,
+    serverPluginsEnabled: !!bridge?.sillyTavern?.serverPlugins?.enabled,
+    bridgeDoctorOk: pluginDoctorOk,
+    strictAuditPass: pluginAuditPass,
+    reportingReady,
+    installReadyWithoutModel:
+      gatewayReady
+      && onlineActuators.length > 0
+      && !!bridge?.reachable
+      && !!bridgeSettings.gatewayUrl
+      && bridgeDeviceAligned
+      && !!bridge?.sillyTavern?.serverPlugins?.enabled
+      && reportingReady,
+  };
+}
+
+async function getOnboardingSummary() {
+  const [context, bridge, aiConfig] = await Promise.all([
+    provisionService.getContext(),
+    getBridgeSnapshot(),
+    getSillyTavernAiConfig().catch((error) => ({
+      reachable: false,
+      origin: '',
+      attempts: [],
+      mainApi: 'openai',
+      provider: 'openai',
+      providerLabel: 'OpenAI',
+      model: '',
+      baseUrl: '',
+      functionCalling: false,
+      apiKeySaved: false,
+      keyOptional: false,
+      providers: listAiProviderOptions(),
+      error: error?.message || 'AI 配置读取失败',
+    })),
+  ]);
+  const devices = deviceService.listDevicesForApi();
+  const recommendedDevice = pickRecommendedDevice(devices);
+  const readiness = computeReadiness({
+    context,
+    devices,
+    bridge,
+    recommendedDevice,
+  });
+  const gatewayProbe = await resolveHealthyGatewayBaseUrl();
+
+  return {
+    generatedAt: new Date().toISOString(),
+    gatewayBaseUrl: gatewayProbe.baseUrl,
+    gatewayProbeAttempts: gatewayProbe.attempts,
+    context,
+    devices: devices.map(summarizeDevice),
+    recommendedDevice: summarizeDevice(recommendedDevice),
+    bridge,
+    aiConfig,
+    readiness,
+    remainingManualSteps: aiConfig?.apiKeySaved && aiConfig?.model && aiConfig?.functionCalling
+      ? []
+      : ['补充剧情模型连接信息，保存后即可在酒馆内直接使用。'],
+  };
+}
+
+module.exports = {
+  bridgeBaseUrlCandidates,
+  gatewayBaseUrlCandidates,
+  sillyTavernOriginCandidates,
+  isBleShadowDevice,
+  hasActuatorCapability,
+  pickRecommendedDevice,
+  summarizeDevice,
+  extractReportDelayMs,
+  isManagedReportDelay,
+  detectSillyTavernDir,
+  detectPluginPaths,
+  readServerPluginsEnabled,
+  setEnableServerPluginsInYaml,
+  extractCookieHeader,
+  resolveSillyTavernOrigin,
+  createSillyTavernCsrfContext,
+  createBridgeCsrfContext,
+  requestBridgeJson,
+  requestSillyTavernJson,
+  resolveHealthyGatewayBaseUrl,
+  resolveHealthyBridgeBaseUrl,
+  resolveHealthySillyTavernOrigin,
+  getSillyTavernAiConfig,
+  saveSillyTavernAiConfig,
+  buildRecommendedBridgeSettings,
+  getBridgeSafetySettings,
+  updateBridgeSafetySettings,
+  getBridgeSnapshot,
+  prepareGatewayRuntime,
+  enableServerPlugins,
+  applyRecommendedBridgeSettings,
+  runBridgeTestPulse,
+  stopBridgeOutput,
+  computeReadiness,
+  getOnboardingSummary,
+};

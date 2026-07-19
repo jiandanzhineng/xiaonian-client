@@ -1,0 +1,1235 @@
+<template>
+  <div class="provision-page" :class="{ 'provision-page--embedded': embedded }">
+    <el-card v-if="!embedded" shadow="never" class="hero-card">
+      <div class="hero-header">
+        <div>
+          <h2>首次配网</h2>
+          <p class="hero-desc">
+            新设备第一次使用时，先通过 BLE / BLUFI 找到设备并写入 Wi-Fi。
+            设备随后会通过 easysmart.local 或网关策略自动发现电脑端 MQTT，正式控制与酒馆联动仍以 MQTT 在线为准。
+          </p>
+        </div>
+        <div class="hero-tags">
+          <el-tag type="warning" effect="plain">首配链路：BLE</el-tag>
+          <el-tag type="success" effect="plain">正式控制：MQTT</el-tag>
+        </div>
+      </div>
+
+      <div class="hero-actions">
+        <el-button :icon="Refresh" :loading="contextLoading" @click="refreshContext">
+          {{ contextLoading ? '刷新中...' : '刷新环境' }}
+        </el-button>
+        <el-button
+          type="primary"
+          :icon="Search"
+          :loading="scanLoading"
+          :disabled="!bleAvailable"
+          @click="scanDevices"
+        >
+          {{ scanLoading ? '扫描中...' : '扫描待配网设备' }}
+        </el-button>
+        <el-button :icon="Monitor" @click="router.push('/devices')">返回设备管理</el-button>
+      </div>
+    </el-card>
+
+    <section v-else class="embedded-toolbar">
+      <div>
+        <div class="embedded-toolbar__eyebrow">DEVICE ONBOARDING</div>
+        <h3>接入第一步</h3>
+        <p>扫描蓝灯设备，写入当前 Wi-Fi；设备随后通过 MQTT 回到本机控制端。</p>
+        <div class="embedded-status">
+          <el-tag :type="bleAvailable ? 'success' : 'danger'" effect="plain">BLE {{ bleAvailable ? '可用' : '不可用' }}</el-tag>
+          <el-tag effect="plain">Wi-Fi {{ context?.network?.currentWifi?.ssid || '未识别' }}</el-tag>
+          <el-tag :type="context?.mqtt?.broker?.running || context?.mqtt?.client?.connected ? 'success' : 'warning'" effect="plain">
+            MQTT {{ context?.mqtt?.broker?.running ? '本机托管' : (context?.mqtt?.client?.connected ? '已连接' : '待启动') }}
+          </el-tag>
+        </div>
+      </div>
+      <div class="embedded-toolbar__actions">
+        <div class="hero-actions">
+          <el-button :icon="Refresh" :loading="contextLoading" @click="refreshContext">
+            {{ contextLoading ? '刷新中...' : '刷新环境' }}
+          </el-button>
+          <el-button
+            type="primary"
+            :icon="Search"
+            :loading="scanLoading"
+            :disabled="!bleAvailable"
+            @click="scanDevices"
+          >
+            {{ scanLoading ? '扫描中...' : '扫描设备' }}
+          </el-button>
+        </div>
+        <el-button text @click="emit('collapse')">收起</el-button>
+      </div>
+    </section>
+
+    <el-alert
+      v-if="pageError"
+      :title="pageError"
+      type="error"
+      :closable="false"
+      show-icon
+      class="page-alert"
+    />
+
+    <el-alert
+      v-if="applyNotice"
+      :title="applyNotice"
+      type="warning"
+      :closable="false"
+      show-icon
+      class="page-alert"
+    />
+
+    <el-alert
+      v-if="!bleAvailable"
+      title="当前环境未启用 BLE 首配扫描，无法在这台机器上直接完成首次配网。"
+      type="warning"
+      :closable="false"
+      show-icon
+      class="page-alert"
+    />
+
+    <el-card shadow="never" class="device-card">
+      <template #header>
+        <div class="section-title-row">
+          <span>待配网设备</span>
+          <span class="muted">
+            {{ scanMetaText }}
+          </span>
+        </div>
+      </template>
+
+      <el-table
+        :data="scannedDevices"
+        style="width: 100%"
+        empty-text="还没有扫描到待配网设备"
+        v-loading="scanLoading"
+      >
+        <el-table-column prop="deviceId" label="设备 ID" min-width="140" />
+        <el-table-column prop="bleName" label="BLE 名称" min-width="140" />
+        <el-table-column prop="rssi" label="RSSI" width="90">
+          <template #default="{ row }">
+            {{ row.rssi ?? '-' }}
+          </template>
+        </el-table-column>
+        <el-table-column prop="source" label="来源" width="110">
+          <template #default="{ row }">
+            <el-tag size="small" effect="plain">{{ formatScanSource(row.source) }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="140">
+          <template #default="{ row }">
+            <el-button type="primary" link @click="startProvision(row)">开始首配</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+    </el-card>
+
+    <el-card shadow="never" class="wizard-card">
+      <template #header>
+        <div class="section-title-row">
+          <span>接入步骤</span>
+          <div class="session-actions">
+            <el-select
+              v-if="sessions.length && !embedded"
+              v-model="selectedSessionId"
+              placeholder="切换已有会话"
+              clearable
+              size="small"
+              class="session-select"
+              @change="handleSessionChange"
+            >
+              <el-option
+                v-for="session in sessions"
+                :key="session.id"
+                :label="buildSessionLabel(session)"
+                :value="session.id"
+              />
+            </el-select>
+            <el-button
+              v-if="currentSession && !embedded"
+              link
+              type="danger"
+              :disabled="sessionBusy"
+              @click="removeCurrentSession"
+            >
+              删除当前会话
+            </el-button>
+          </div>
+        </div>
+      </template>
+
+      <el-steps :active="activeStep" finish-status="success" align-center class="wizard-steps">
+        <el-step title="扫描设备" description="识别蓝灯待配网设备" />
+        <el-step title="填写 Wi-Fi" description="写入设备要连接的网络" />
+        <el-step title="确认环境" description="检查电脑端 MQTT 与 mDNS" />
+        <el-step title="等待上线" description="写入后观察设备通过 MQTT 上线" />
+      </el-steps>
+
+      <div v-if="!currentSession" class="session-prompt">从上方设备列表选择一台设备，继续填写网络信息。</div>
+
+      <template v-else>
+        <el-alert
+          v-if="currentSession.apply.lastError"
+          :title="currentSession.apply.lastError"
+          type="warning"
+          :closable="false"
+          show-icon
+          class="page-alert"
+        />
+
+        <section class="wizard-form-card">
+          <div class="wizard-form-card__head section-title-row">
+            <span>接入参数</span>
+            <el-tag :type="sessionStageTagType" size="small">{{ sessionStageText }}</el-tag>
+          </div>
+
+          <div class="form-section">
+            <div class="form-section-title">网络连接</div>
+            <p class="muted form-help">{{ wifiHintText }}</p>
+            <el-form label-position="top">
+              <el-form-item label="SSID">
+                <el-input v-model="wifiForm.ssid" placeholder="输入设备要连接的 Wi-Fi 名称">
+                  <template #append>
+                    <el-button @click="fillCurrentWifi" :disabled="!context?.network?.currentWifi?.ssid">使用当前 Wi-Fi</el-button>
+                  </template>
+                </el-input>
+              </el-form-item>
+              <el-form-item label="密码">
+                <el-input v-model="wifiForm.password" type="password" show-password placeholder="输入 Wi-Fi 密码" />
+              </el-form-item>
+              <el-button type="primary" :loading="sessionBusy" @click="saveWifi">保存 Wi-Fi</el-button>
+            </el-form>
+          </div>
+
+          <div v-if="!embedded" class="form-section">
+                <div class="form-section-title">可选：Broker 备注</div>
+                <div class="inline-actions">
+                  <el-button text @click="showAdvancedBroker = !showAdvancedBroker">
+                    {{ showAdvancedBroker ? '收起高级 MQTT 备注' : '展开高级 MQTT 备注' }}
+                  </el-button>
+                </div>
+                <el-collapse-transition>
+                  <div v-show="showAdvancedBroker">
+                    <p class="muted form-help">
+                      当前固件会优先通过 <code>easysmart.local</code> 或网关策略自动发现 MQTT。
+                      下面这些字段当前不会通过 BLUFI 写进设备，只作为运维记录使用。
+                    </p>
+                    <el-form label-position="top">
+                      <el-row :gutter="12">
+                        <el-col :xs="24" :sm="8">
+                          <el-form-item label="协议">
+                            <el-input v-model="brokerForm.protocol" />
+                          </el-form-item>
+                        </el-col>
+                        <el-col :xs="24" :sm="10">
+                          <el-form-item label="主机">
+                            <el-input v-model="brokerForm.host" placeholder="例如 192.168.1.10" />
+                          </el-form-item>
+                        </el-col>
+                        <el-col :xs="24" :sm="6">
+                          <el-form-item label="端口">
+                            <el-input-number v-model="brokerForm.port" :min="1" :max="65535" style="width: 100%" />
+                          </el-form-item>
+                        </el-col>
+                      </el-row>
+                      <el-row :gutter="12">
+                        <el-col :xs="24" :sm="12">
+                          <el-form-item label="用户名">
+                            <el-input v-model="brokerForm.username" placeholder="没有可留空" />
+                          </el-form-item>
+                        </el-col>
+                        <el-col :xs="24" :sm="12">
+                          <el-form-item label="密码">
+                            <el-input
+                              v-model="brokerForm.password"
+                              type="password"
+                              show-password
+                              placeholder="没有可留空"
+                            />
+                          </el-form-item>
+                        </el-col>
+                      </el-row>
+                      <div class="inline-actions">
+                        <el-button :loading="sessionBusy" @click="applyRecommendedBroker">
+                          填入本机参考值
+                        </el-button>
+                        <el-button type="primary" :loading="sessionBusy" @click="saveBroker">
+                          保存备注
+                        </el-button>
+                      </div>
+                    </el-form>
+                  </div>
+                </el-collapse-transition>
+              </div>
+
+          <div class="form-section form-section-last">
+            <div class="form-section-title">写入设备</div>
+            <p class="muted form-help">保存 Wi-Fi 后即可写入。设备会自动回到控制端并显示在线状态。</p>
+            <div class="inline-actions">
+              <el-button type="success" :disabled="currentSession.stage !== 'ready_to_apply'" :loading="applyLoading" @click="applySession">开始写入</el-button>
+              <el-button @click="returnToDeviceAccess">刷新接入状态</el-button>
+            </div>
+          </div>
+        </section>
+      </template>
+    </el-card>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed, onMounted, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
+import { Monitor, Refresh, Search } from '@element-plus/icons-vue'
+
+const props = withDefaults(defineProps<{
+  embedded?: boolean
+}>(), {
+  embedded: false,
+})
+
+const emit = defineEmits<{
+  collapse: []
+  provisioned: []
+  returnToAccess: []
+}>()
+
+interface NetworkIp {
+  interface: string;
+  ip: string;
+  cidr: number;
+}
+
+interface CurrentWifi {
+  ssid: string;
+  source: string;
+}
+
+interface ProvisionDevice {
+  deviceId: string;
+  deviceType: string;
+  bleName: string;
+  bleAddress: string;
+  rssi: number | null;
+  connected: boolean;
+  source: string;
+}
+
+interface SecretMask {
+  set: boolean;
+  length: number;
+}
+
+interface ProvisionBroker {
+  protocol: string;
+  host: string;
+  port: number;
+  username: string;
+  password: SecretMask;
+}
+
+interface ProvisionSession {
+  id: string;
+  stage: string;
+  transport: string;
+  createdAt: string | null;
+  updatedAt: string | null;
+  device: ProvisionDevice;
+  wifi: {
+    ssid: string;
+    password: SecretMask;
+  } | null;
+  broker: ProvisionBroker | null;
+  apply: {
+    supported: boolean;
+    lastAttemptAt: string | null;
+    lastError: string | null;
+    lastResult?: any;
+  };
+  nextAction: string;
+}
+
+interface ProvisionContext {
+  ble: {
+    enabled: boolean;
+    running: boolean;
+    bridgeState: string;
+    targetDeviceId: string;
+    knownDevices: ProvisionDevice[];
+  };
+  mqtt: {
+    broker: {
+      running: boolean;
+      broker?: string;
+      port?: number;
+    };
+    client: {
+      connected: boolean;
+      connecting: boolean;
+      url?: string;
+      clientId?: string;
+      lastError?: string | null;
+    };
+    recommendation: {
+      protocol: string;
+      host: string;
+      port: number;
+      source: string;
+      note: string;
+    };
+  };
+  mdns: {
+    running: boolean;
+    ip?: string;
+    pid?: number;
+  };
+  network: {
+    ips: NetworkIp[];
+    currentWifi: CurrentWifi | null;
+  };
+  limitations: string[];
+}
+
+interface ScanResponse {
+  transport: string;
+  source: string;
+  scanTimeout: number;
+  devices: ProvisionDevice[];
+}
+
+const router = useRouter()
+
+const context = ref<ProvisionContext | null>(null)
+const sessions = ref<ProvisionSession[]>([])
+const currentSession = ref<ProvisionSession | null>(null)
+const scannedDevices = ref<ProvisionDevice[]>([])
+const selectedSessionId = ref('')
+const contextLoading = ref(false)
+const scanLoading = ref(false)
+const sessionBusy = ref(false)
+const applyLoading = ref(false)
+const showAdvancedBroker = ref(false)
+const pageError = ref('')
+const applyNotice = ref('')
+const scanSource = ref('')
+const scanTimeout = ref<number | null>(null)
+
+const wifiForm = reactive({
+  ssid: '',
+  password: '',
+})
+
+const brokerForm = reactive({
+  protocol: 'mqtt',
+  host: '',
+  port: 1883,
+  username: '',
+  password: '',
+})
+
+const bleAvailable = computed(() => !!context.value?.ble?.enabled)
+
+const activeStep = computed(() => {
+  if (!currentSession.value) return 0
+  switch (currentSession.value.stage) {
+    case 'awaiting_wifi':
+      return 1
+    case 'ready_to_apply':
+      return 3
+    case 'completed':
+      return 4
+    default:
+      return 0
+  }
+})
+
+const sessionStageText = computed(() => {
+  const stage = currentSession.value?.stage
+  if (stage === 'awaiting_wifi') return '待填写 Wi-Fi'
+  if (stage === 'ready_to_apply') return '可开始首配'
+  if (stage === 'completed') return 'MQTT 已上线'
+  return '未开始'
+})
+
+const sessionStageTagType = computed<'info' | 'warning' | 'success'>(() => {
+  const stage = currentSession.value?.stage
+  if (stage === 'ready_to_apply' || stage === 'completed') return 'success'
+  return 'info'
+})
+
+const sessionSummaryText = computed(() => {
+  if (!currentSession.value) return ''
+  return `当前会话：${currentSession.value.device.deviceId || currentSession.value.device.bleAddress || '未命名设备'}，阶段：${sessionStageText.value}`
+})
+
+const wifiHintText = computed(() => {
+  const ssid = context.value?.network?.currentWifi?.ssid
+  if (ssid) return `已检测到当前电脑连接的 Wi-Fi：${ssid}。大多数情况下只需要补一次密码。`
+  return '如果设备要跟当前电脑处于同一局域网，请填写这台电脑当前连接的 Wi-Fi。'
+})
+
+const scanMetaText = computed(() => {
+  if (!scannedDevices.value.length) return '先点击“扫描待配网设备”开始'
+  const source = formatScanSource(scanSource.value || scannedDevices.value[0]?.source)
+  const timeout = scanTimeout.value ? `，扫描窗口 ${scanTimeout.value}s` : ''
+  return `共 ${scannedDevices.value.length} 台，来源：${source}${timeout}`
+})
+
+function formatBridgeState(state?: string) {
+  const map: Record<string, string> = {
+    idle: '空闲',
+    starting: '启动中',
+    ready: '就绪',
+    scanning: '扫描中',
+    connected: '已连接',
+    disconnected: '已断开',
+    stopped: '已停止',
+    disabled: '已禁用',
+    error: '异常',
+  }
+  return map[state || 'idle'] || state || '未知'
+}
+
+function formatBrokerStatus(broker?: ProvisionContext['mqtt']['broker']) {
+  if (!broker) return '未知'
+  if (!broker.running) return '未运行'
+  return `${broker.broker || 'mqtt'} · 端口 ${broker.port || 1883}`
+}
+
+function formatMqttClientStatus(client?: ProvisionContext['mqtt']['client']) {
+  if (!client) return '未知'
+  if (client.connected) return `已连接${client.url ? ` · ${client.url}` : ''}`
+  if (client.connecting) return '连接中'
+  return client.lastError ? `未连接 · ${client.lastError}` : '未连接'
+}
+
+function formatMdnsStatus(mdns?: ProvisionContext['mdns']) {
+  if (!mdns?.running) return '未发布'
+  return mdns.ip ? `已发布 · ${mdns.ip}` : '已发布'
+}
+
+function formatScanSource(source?: string) {
+  if (source === 'ble-bridge') return '实时 BLE'
+  if (source === 'scan-once') return '一次性扫描'
+  return source || '未知'
+}
+
+function formatSavedBroker(broker: ProvisionBroker | null | undefined) {
+  if (!broker?.host) return '未记录'
+  return `${broker.protocol}://${broker.host}:${broker.port}`
+}
+
+function buildSessionLabel(session: ProvisionSession) {
+  const target = session.device.deviceId || session.device.bleAddress || session.id.slice(0, 8)
+  return `${target} · ${sessionStageTextFor(session.stage)}`
+}
+
+function sessionStageTextFor(stage: string) {
+  if (stage === 'awaiting_wifi') return '待 Wi-Fi'
+  if (stage === 'ready_to_apply') return '可首配'
+  if (stage === 'completed') return '已完成'
+  return stage || '未知'
+}
+
+async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, init)
+  const contentType = res.headers.get('content-type') || ''
+  const isJson = contentType.includes('application/json')
+  const payload = isJson ? await res.json().catch(() => null) : await res.text().catch(() => '')
+
+  if (!res.ok || (payload && typeof payload === 'object' && 'error' in payload && payload.error)) {
+    const error = new Error(
+      (payload as any)?.error?.message
+      || (payload as any)?.message
+      || (typeof payload === 'string' && payload)
+      || `请求失败 (${res.status})`
+    )
+    ;(error as any).code = (payload as any)?.error?.code || `HTTP_${res.status}`
+    ;(error as any).status = res.status
+    throw error
+  }
+
+  return payload as T
+}
+
+function applyRecommendedBroker() {
+  const recommendation = context.value?.mqtt?.recommendation
+  if (!recommendation) return
+  brokerForm.protocol = recommendation.protocol || 'mqtt'
+  brokerForm.host = recommendation.host || ''
+  brokerForm.port = recommendation.port || 1883
+  if (!brokerForm.username) brokerForm.username = ''
+  if (!brokerForm.password) brokerForm.password = ''
+}
+
+function returnToDeviceAccess() {
+  if (props.embedded) {
+    emit('returnToAccess')
+    return
+  }
+  router.push('/devices')
+}
+
+function prefillWifiSsidFromContext(force = false) {
+  const currentSsid = context.value?.network?.currentWifi?.ssid || ''
+  if (!currentSsid) return
+  if (force || !wifiForm.ssid) {
+    wifiForm.ssid = currentSsid
+  }
+}
+
+function fillCurrentWifi() {
+  prefillWifiSsidFromContext(true)
+}
+
+function syncFormsFromSession(session: ProvisionSession) {
+  wifiForm.ssid = session.wifi?.ssid || ''
+  wifiForm.password = ''
+  if (!session.wifi?.ssid) {
+    prefillWifiSsidFromContext()
+  }
+
+  if (session.broker) {
+    brokerForm.protocol = session.broker.protocol || 'mqtt'
+    brokerForm.host = session.broker.host || ''
+    brokerForm.port = session.broker.port || 1883
+    brokerForm.username = session.broker.username || ''
+    brokerForm.password = ''
+  } else {
+    applyRecommendedBroker()
+  }
+}
+
+function mergeKnownDevicesIntoScanList() {
+  const knownDevices = context.value?.ble?.knownDevices || []
+  if (!knownDevices.length) return
+
+  const merged = new Map<string, ProvisionDevice>()
+  for (const item of scannedDevices.value) {
+    merged.set(item.deviceId || item.bleAddress, item)
+  }
+  for (const item of knownDevices) {
+    const key = item.deviceId || item.bleAddress
+    if (!merged.has(key)) merged.set(key, item)
+  }
+  scannedDevices.value = Array.from(merged.values())
+}
+
+async function refreshContext() {
+  contextLoading.value = true
+  pageError.value = ''
+  try {
+    context.value = await requestJson<ProvisionContext>('/api/provision/context')
+    applyRecommendedBroker()
+    prefillWifiSsidFromContext()
+    mergeKnownDevicesIntoScanList()
+  } catch (error: any) {
+    pageError.value = error?.message || '环境信息获取失败'
+  } finally {
+    contextLoading.value = false
+  }
+}
+
+async function loadSessions(sessionId?: string) {
+  const data = await requestJson<{ total: number; items: ProvisionSession[] }>('/api/provision/sessions')
+  sessions.value = [...data.items].sort((a, b) => {
+    const aTime = new Date(a.updatedAt || a.createdAt || 0).getTime()
+    const bTime = new Date(b.updatedAt || b.createdAt || 0).getTime()
+    return bTime - aTime
+  })
+
+  const targetId = sessionId || selectedSessionId.value || sessions.value[0]?.id || ''
+  if (!targetId) {
+    currentSession.value = null
+    selectedSessionId.value = ''
+    return
+  }
+  await loadSession(targetId)
+}
+
+async function loadSession(sessionId: string) {
+  const session = await requestJson<ProvisionSession>(`/api/provision/sessions/${encodeURIComponent(sessionId)}`)
+  currentSession.value = session
+  selectedSessionId.value = session.id
+  syncFormsFromSession(session)
+}
+
+async function scanDevices() {
+  if (!bleAvailable.value) return
+  scanLoading.value = true
+  pageError.value = ''
+  applyNotice.value = ''
+  try {
+    const data = await requestJson<ScanResponse>('/api/provision/devices')
+    scannedDevices.value = data.devices || []
+    scanSource.value = data.source
+    scanTimeout.value = data.scanTimeout
+    mergeKnownDevicesIntoScanList()
+    ElMessage.success(scannedDevices.value.length ? `已扫描到 ${scannedDevices.value.length} 台设备` : '扫描完成，暂未发现设备')
+  } catch (error: any) {
+    pageError.value = error?.message || '扫描失败'
+  } finally {
+    scanLoading.value = false
+  }
+}
+
+async function startProvision(device: ProvisionDevice) {
+  sessionBusy.value = true
+  pageError.value = ''
+  applyNotice.value = ''
+  try {
+    const session = await requestJson<ProvisionSession>('/api/provision/sessions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        deviceId: device.deviceId,
+        bleAddress: device.bleAddress,
+        bleName: device.bleName,
+        deviceType: device.deviceType,
+      }),
+    })
+    await loadSessions(session.id)
+    ElMessage.success('首配会话已创建')
+  } catch (error: any) {
+    pageError.value = error?.message || '创建首配会话失败'
+  } finally {
+    sessionBusy.value = false
+  }
+}
+
+async function saveWifi() {
+  if (!currentSession.value) return
+  sessionBusy.value = true
+  pageError.value = ''
+  try {
+    const session = await requestJson<ProvisionSession>(
+      `/api/provision/sessions/${encodeURIComponent(currentSession.value.id)}/wifi`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ssid: wifiForm.ssid,
+          password: wifiForm.password,
+        }),
+      }
+    )
+    currentSession.value = session
+    syncFormsFromSession(session)
+    await loadSessions(session.id)
+    ElMessage.success('Wi-Fi 已保存')
+  } catch (error: any) {
+    pageError.value = error?.message || 'Wi-Fi 保存失败'
+  } finally {
+    sessionBusy.value = false
+  }
+}
+
+async function saveBroker() {
+  if (!currentSession.value) return
+  sessionBusy.value = true
+  pageError.value = ''
+  try {
+    const session = await requestJson<ProvisionSession>(
+      `/api/provision/sessions/${encodeURIComponent(currentSession.value.id)}/broker`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          protocol: brokerForm.protocol,
+          host: brokerForm.host,
+          port: brokerForm.port,
+          username: brokerForm.username,
+          password: brokerForm.password,
+        }),
+      }
+    )
+    currentSession.value = session
+    syncFormsFromSession(session)
+    await loadSessions(session.id)
+    ElMessage.success(session.broker ? 'Broker 备注已保存' : 'Broker 备注已清空')
+  } catch (error: any) {
+    pageError.value = error?.message || 'Broker 保存失败'
+  } finally {
+    sessionBusy.value = false
+  }
+}
+
+async function applySession() {
+  if (!currentSession.value) return
+  applyLoading.value = true
+  pageError.value = ''
+  applyNotice.value = ''
+  try {
+    const result = await requestJson<any>(`/api/provision/sessions/${encodeURIComponent(currentSession.value.id)}/apply`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    })
+    ElMessage.success(result?.mqtt?.observed ? '设备已通过 MQTT 上线' : '首配已完成')
+    await loadSessions(currentSession.value.id)
+    if (result?.mqtt?.observed) emit('provisioned')
+  } catch (error: any) {
+    if (currentSession.value) {
+      await loadSessions(currentSession.value.id)
+    }
+    if (error?.code === 'PROVISION_MQTT_NOT_OBSERVED') {
+      applyNotice.value = error?.message || 'Wi-Fi 已写入，但暂未观察到 MQTT 上线'
+      ElMessage.warning(applyNotice.value)
+    } else {
+      pageError.value = error?.message || '写入失败'
+    }
+  } finally {
+    applyLoading.value = false
+  }
+}
+
+async function removeCurrentSession() {
+  if (!currentSession.value) return
+  sessionBusy.value = true
+  pageError.value = ''
+  try {
+    await requestJson(`/api/provision/sessions/${encodeURIComponent(currentSession.value.id)}`, {
+      method: 'DELETE',
+    })
+    currentSession.value = null
+    selectedSessionId.value = ''
+    await loadSessions()
+    ElMessage.success('首配会话已删除')
+  } catch (error: any) {
+    pageError.value = error?.message || '删除会话失败'
+  } finally {
+    sessionBusy.value = false
+  }
+}
+
+async function handleSessionChange(sessionId: string) {
+  if (!sessionId) {
+    currentSession.value = null
+    return
+  }
+  try {
+    await loadSession(sessionId)
+  } catch (error: any) {
+    pageError.value = error?.message || '会话切换失败'
+  }
+}
+
+onMounted(async () => {
+  await refreshContext()
+  try {
+    await loadSessions()
+  } catch (error: any) {
+    pageError.value = error?.message || '首配会话读取失败'
+  }
+})
+</script>
+
+<style scoped>
+.provision-page {
+  width: 100%;
+  max-width: 1180px;
+  margin: 20px auto;
+  padding: 0 16px 24px;
+  box-sizing: border-box;
+}
+
+.hero-card,
+.summary-card,
+.device-card,
+.wizard-card,
+.inner-card {
+  border-radius: 14px;
+}
+
+.hero-card {
+  margin-bottom: 16px;
+}
+
+.provision-page--embedded {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  --el-card-bg-color: rgba(255, 255, 255, .58);
+  --el-card-border-color: rgba(255, 255, 255, .86);
+  --el-border-color: rgba(143, 174, 184, .2);
+  --el-border-color-lighter: rgba(143, 174, 184, .16);
+  --el-fill-color-blank: rgba(255, 255, 255, .58);
+  --el-fill-color: rgba(231, 243, 244, .54);
+  --el-fill-color-light: rgba(237, 247, 248, .58);
+  --el-fill-color-lighter: rgba(243, 249, 250, .62);
+  --el-fill-color-extra-light: rgba(248, 252, 253, .7);
+  --el-text-color-primary: #17313b;
+  --el-text-color-regular: #395662;
+  --el-text-color-secondary: #607983;
+  --el-table-bg-color: rgba(255, 255, 255, .36);
+  --el-table-tr-bg-color: rgba(255, 255, 255, .28);
+  --el-table-header-bg-color: rgba(208, 233, 232, .48);
+  --el-table-row-hover-bg-color: rgba(178, 234, 224, .28);
+  --el-table-border-color: rgba(143, 174, 184, .18);
+  --el-table-text-color: #385561;
+  --el-table-header-text-color: #4f7479;
+  --el-table-current-row-bg-color: rgba(178, 234, 224, .32);
+}
+
+.embedded-toolbar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 16px;
+  padding: 18px 20px;
+  border: 1px solid rgba(255, 255, 255, .86);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, .48);
+  box-shadow: inset 0 1px rgba(255, 255, 255, .9), 0 12px 26px rgba(56, 85, 95, .08);
+}
+
+.embedded-toolbar__eyebrow {
+  color: #087c70;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.embedded-toolbar h3 {
+  margin: 4px 0 0;
+  color: #182c37;
+  font-size: 17px;
+}
+
+.embedded-toolbar p {
+  max-width: 640px;
+  margin: 6px 0 0;
+  color: #667983;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.embedded-status {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+.provision-page--embedded .hero-actions {
+  margin-top: 0;
+}
+
+.provision-page--embedded :deep(.el-card) {
+  background: var(--el-card-bg-color);
+  border-color: var(--el-card-border-color);
+  backdrop-filter: blur(20px) saturate(1.25);
+  -webkit-backdrop-filter: blur(20px) saturate(1.25);
+  box-shadow: inset 0 1px rgba(255, 255, 255, .86), 0 12px 28px rgba(56, 85, 95, .08);
+}
+
+.provision-page--embedded :deep(.el-descriptions__label.el-descriptions__cell.is-bordered-label) {
+  background: rgba(210, 234, 233, .44) !important;
+  color: #4f7479 !important;
+}
+
+.provision-page--embedded :deep(.el-descriptions__content.el-descriptions__cell.is-bordered-content) {
+  background: rgba(255, 255, 255, .3) !important;
+  color: #385561 !important;
+}
+
+.provision-page--embedded :deep(.el-table th.el-table__cell) {
+  background: rgba(210, 234, 233, .44) !important;
+  color: #4f7479 !important;
+}
+
+.provision-page--embedded :deep(.el-table td.el-table__cell) {
+  background: rgba(255, 255, 255, .28) !important;
+  color: #385561 !important;
+}
+
+.provision-page--embedded :deep(.el-input__wrapper),
+.provision-page--embedded :deep(.el-select__wrapper),
+.provision-page--embedded :deep(.el-input-number) {
+  background: rgba(255, 255, 255, .62) !important;
+  box-shadow: 0 0 0 1px rgba(143, 174, 184, .22) inset !important;
+}
+
+.embedded-toolbar__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.hero-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.hero-header h2 {
+  margin: 0 0 8px;
+  font-size: 24px;
+  color: #303133;
+}
+
+.hero-desc {
+  margin: 0;
+  max-width: 720px;
+  line-height: 1.7;
+  color: #606266;
+}
+
+.hero-tags,
+.hero-actions,
+.session-actions,
+.inline-actions,
+.ip-list {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.hero-actions {
+  margin-top: 18px;
+}
+
+.page-alert {
+  margin-bottom: 16px;
+}
+
+.summary-card,
+.device-card {
+  margin-bottom: 16px;
+}
+
+.section-title-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.inline-note,
+.muted,
+.form-help {
+  color: #909399;
+}
+
+.inline-note {
+  margin-left: 8px;
+}
+
+.limitations {
+  margin-top: 16px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+
+.limitations-title {
+  margin-bottom: 8px;
+  font-weight: 600;
+  color: #303133;
+}
+
+.limitations ul {
+  margin: 0;
+  padding-left: 18px;
+  color: #606266;
+  line-height: 1.7;
+}
+
+.wizard-steps {
+  margin-bottom: 20px;
+}
+
+.session-prompt { padding: 10px 0 2px; color: #71858d; font-size: 13px; text-align: center; }
+
+.session-select {
+  min-width: 220px;
+}
+
+.form-section {
+  padding: 14px 0 18px;
+  border-bottom: 1px solid #ebeef5;
+}
+
+.form-section-last {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.wizard-form-card {
+  padding-top: 18px;
+  border-top: 1px solid #e5eef0;
+}
+
+.wizard-form-card__head {
+  margin-bottom: 4px;
+}
+
+.form-section-title {
+  margin-bottom: 14px;
+  font-weight: 600;
+  color: #303133;
+}
+
+@media (max-width: 768px) {
+  .provision-page {
+    padding: 0 12px 20px;
+  }
+
+  .hero-header h2 {
+    font-size: 22px;
+  }
+
+  .embedded-toolbar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .embedded-toolbar__actions {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  .provision-page--embedded {
+    --el-card-bg-color: rgba(3, 31, 40, .4);
+    --el-card-border-color: rgba(202, 255, 246, .24);
+    --el-border-color-lighter: rgba(202, 255, 246, .14);
+    --el-fill-color-blank: rgba(3, 31, 40, .4);
+    --el-fill-color: rgba(19, 75, 78, .32);
+    --el-fill-color-light: rgba(34, 91, 93, .3);
+    --el-fill-color-lighter: rgba(37, 89, 92, .24);
+    --el-fill-color-extra-light: rgba(37, 89, 92, .18);
+    --el-text-color-primary: #effaf8;
+    --el-text-color-regular: #d1e9e4;
+    --el-text-color-secondary: #a7c2bd;
+    --el-border-color: rgba(202, 255, 246, .18);
+    --el-table-bg-color: rgba(3, 31, 40, .2);
+    --el-table-tr-bg-color: rgba(3, 31, 40, .18);
+    --el-table-header-bg-color: rgba(102, 177, 166, .13);
+    --el-table-row-hover-bg-color: rgba(107, 235, 211, .09);
+    --el-table-border-color: rgba(202, 255, 246, .14);
+    --el-table-text-color: #d1e9e4;
+    --el-table-header-text-color: #a7d8ce;
+    --el-table-current-row-bg-color: rgba(107, 235, 211, .12);
+    --el-empty-fill-color-0: rgba(135, 231, 214, .1);
+    --el-empty-fill-color-1: rgba(135, 231, 214, .14);
+    --el-empty-fill-color-2: rgba(135, 231, 214, .18);
+    --el-empty-fill-color-3: rgba(135, 231, 214, .22);
+    --el-empty-fill-color-4: rgba(135, 231, 214, .26);
+    --el-empty-fill-color-5: rgba(135, 231, 214, .3);
+    --el-empty-fill-color-6: rgba(135, 231, 214, .34);
+    --el-empty-fill-color-7: rgba(135, 231, 214, .38);
+    --el-empty-fill-color-8: rgba(135, 231, 214, .42);
+    --el-empty-fill-color-9: rgba(135, 231, 214, .46);
+    color: #effaf8;
+  }
+
+  .provision-page--embedded :deep(.el-card) {
+    backdrop-filter: blur(22px) saturate(1.4);
+    -webkit-backdrop-filter: blur(22px) saturate(1.4);
+    box-shadow: inset 0 1px rgba(236, 255, 251, .18), 0 12px 30px rgba(0, 0, 0, .18);
+  }
+
+  .provision-page--embedded :deep(.el-descriptions__body),
+  .provision-page--embedded :deep(.el-descriptions__table),
+  .provision-page--embedded :deep(.el-descriptions__cell) {
+    border-color: rgba(202, 255, 246, .14) !important;
+  }
+
+  .provision-page--embedded :deep(.el-descriptions__label.el-descriptions__cell.is-bordered-label) {
+    background: rgba(101, 179, 169, .13) !important;
+    color: #a7d8ce !important;
+  }
+
+  .provision-page--embedded :deep(.el-descriptions__content.el-descriptions__cell.is-bordered-content) {
+    background: rgba(3, 31, 40, .18) !important;
+    color: #dff5f0 !important;
+  }
+
+  .provision-page--embedded :deep(.el-table),
+  .provision-page--embedded :deep(.el-table__inner-wrapper),
+  .provision-page--embedded :deep(.el-table tr),
+  .provision-page--embedded :deep(.el-table th.el-table__cell),
+  .provision-page--embedded :deep(.el-table td.el-table__cell) {
+    background: transparent !important;
+    color: inherit;
+  }
+
+  .provision-page--embedded :deep(.el-table__inner-wrapper::before) {
+    background-color: rgba(202, 255, 246, .14);
+  }
+
+  .provision-page--embedded :deep(.el-table th.el-table__cell) {
+    background: rgba(101, 179, 169, .13) !important;
+    color: #a7d8ce !important;
+  }
+
+  .provision-page--embedded :deep(.el-table td.el-table__cell) {
+    background: rgba(3, 31, 40, .18) !important;
+    color: #dff5f0 !important;
+  }
+
+  .provision-page--embedded :deep(.el-input__wrapper),
+  .provision-page--embedded :deep(.el-select__wrapper),
+  .provision-page--embedded :deep(.el-input-number) {
+    background: rgba(2, 24, 32, .5) !important;
+    box-shadow: 0 0 0 1px rgba(202, 255, 246, .2) inset !important;
+  }
+
+  .provision-page--embedded :deep(.el-input__inner),
+  .provision-page--embedded :deep(.el-select__selected-item),
+  .provision-page--embedded :deep(.el-input-number__decrease),
+  .provision-page--embedded :deep(.el-input-number__increase) {
+    color: #effaf8 !important;
+  }
+
+  .provision-page--embedded :deep(.el-step__title),
+  .provision-page--embedded :deep(.el-step__description) {
+    color: #bdded8 !important;
+  }
+
+  .provision-page--embedded :deep(.el-step__line) {
+    background-color: rgba(202, 255, 246, .26);
+  }
+
+  .provision-page--embedded .embedded-toolbar {
+    border-color: rgba(202, 255, 246, .3);
+    background: rgba(3, 31, 40, .3);
+    box-shadow: inset 0 1px rgba(236, 255, 251, .26);
+  }
+
+  .provision-page--embedded .embedded-toolbar__eyebrow { color: #7cf0d6; }
+  .provision-page--embedded .embedded-toolbar h3 { color: #effaf8; }
+  .provision-page--embedded .embedded-toolbar p,
+  .provision-page--embedded .inline-note,
+  .provision-page--embedded .muted,
+  .provision-page--embedded .form-help { color: #a7c2bd; }
+  .provision-page--embedded .limitations { background: rgba(255, 255, 255, .04); }
+  .provision-page--embedded .limitations-title,
+  .provision-page--embedded .form-section-title { color: #effaf8; }
+  .provision-page--embedded .limitations ul { color: #a7c2bd; }
+  .provision-page--embedded .form-section { border-color: rgba(202, 255, 246, .14); }
+  .provision-page--embedded .wizard-form-card { border-color: rgba(202, 255, 246, .16); }
+  .provision-page--embedded .session-prompt { color: #a7c2bd; }
+  .provision-page--embedded :deep(.el-form-item__label),
+  .provision-page--embedded :deep(.el-empty__description p),
+  .provision-page--embedded :deep(.el-collapse-item__header),
+  .provision-page--embedded :deep(.el-collapse-item__content) { color: #bdded8 !important; }
+  .provision-page--embedded :deep(.el-step__head.is-wait .el-step__icon),
+  .provision-page--embedded :deep(.el-step__head.is-process .el-step__icon) {
+    border-color: rgba(202, 255, 246, .48);
+    background: rgba(3, 31, 40, .72);
+    color: #dff5f0;
+  }
+  .provision-page--embedded :deep(.el-step__head.is-wait .el-step__line-inner),
+  .provision-page--embedded :deep(.el-step__head.is-process .el-step__line-inner) { border-color: #70ead4; }
+}
+</style>

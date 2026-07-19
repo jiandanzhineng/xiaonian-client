@@ -1,0 +1,478 @@
+const { spawn } = require('child_process');
+const fs = require('fs');
+const path = require('path');
+const readline = require('readline');
+const deviceService = require('./deviceService');
+const logger = require('./logService');
+
+const DEFAULT_DEVICE_ID = process.env.CUNZHI_BLE_DEVICE_ID || 'CUNZHI01';
+const DEFAULT_DEVICE_TYPE = 'CUNZHI01';
+const DEFAULT_REPORT_DELAY_MS = 5000;
+const SAFE_UPDATE_KEYS = new Set(['power', 'voltage', 'shock']);
+const SAFE_ACTIONS = new Set(['blink']);
+
+const state = {
+  child: null,
+  stdoutReader: null,
+  stderrReader: null,
+  enabled: false,
+  running: false,
+  pythonBin: '',
+  scriptPath: '',
+  targetDeviceId: DEFAULT_DEVICE_ID,
+  bridgeState: 'idle',
+  lastError: null,
+  lastEventAt: 0,
+  lastReportAt: 0,
+  lastCommand: null,
+  devices: new Map(),
+};
+
+function pickPythonBin() {
+  if (process.env.CUNZHI_BLE_PYTHON_BIN) return process.env.CUNZHI_BLE_PYTHON_BIN;
+  const candidates = [
+    path.resolve(__dirname, '..', '..', '.venv-mdns', 'bin', 'python3'),
+    '/opt/homebrew/bin/python3',
+    '/usr/bin/python3',
+  ];
+  return candidates.find((candidate) => fs.existsSync(candidate)) || 'python3';
+}
+
+function getScriptPath() {
+  const isPackaged = !!process.resourcesPath && process.env.NODE_ENV !== 'development';
+  if (isPackaged) {
+    return path.join(process.resourcesPath, 'inner-tools', 'cunzhi01_ble_bridge.py');
+  }
+  return path.resolve(__dirname, '..', 'inner-tools', 'cunzhi01_ble_bridge.py');
+}
+
+function shouldEnable() {
+  if (process.env.CUNZHI_BLE_DISABLED === '1') return false;
+  if (process.env.JEST_WORKER_ID) return false;
+  return process.platform !== 'win32';
+}
+
+function iso(ts) {
+  return ts ? new Date(ts).toISOString() : null;
+}
+
+function buildDeviceSnapshot(record) {
+  return {
+    deviceId: record.deviceId,
+    deviceType: record.deviceType,
+    bleName: record.bleName,
+    bleAddress: record.bleAddress,
+    connected: !!record.connected,
+    reportDelayMs: record.reportDelayMs,
+    rssi: record.rssi,
+    characteristics: record.characteristics || {},
+    lastSeen: iso(record.lastSeen),
+  };
+}
+
+function status() {
+  return {
+    enabled: !!state.enabled,
+    running: !!state.running,
+    pid: state.child?.pid,
+    pythonBin: state.pythonBin || '',
+    scriptPath: state.scriptPath || '',
+    targetDeviceId: state.targetDeviceId,
+    state: state.bridgeState,
+    lastError: state.lastError,
+    lastEventAt: iso(state.lastEventAt),
+    lastReportAt: iso(state.lastReportAt),
+    lastCommand: state.lastCommand,
+    devices: Array.from(state.devices.values()).map(buildDeviceSnapshot),
+  };
+}
+
+function resetRuntimeState() {
+  if (state.stdoutReader) {
+    try { state.stdoutReader.close(); } catch (_) {}
+    state.stdoutReader = null;
+  }
+  if (state.stderrReader) {
+    try { state.stderrReader.close(); } catch (_) {}
+    state.stderrReader = null;
+  }
+  state.child = null;
+  state.running = false;
+}
+
+function trackDevice(event = {}) {
+  const deviceId = String(event.device_id || state.targetDeviceId || DEFAULT_DEVICE_ID);
+  const prev = state.devices.get(deviceId) || {
+    deviceId,
+    deviceType: DEFAULT_DEVICE_TYPE,
+    bleName: '',
+    bleAddress: '',
+    connected: false,
+    reportDelayMs: DEFAULT_REPORT_DELAY_MS,
+    rssi: null,
+    characteristics: {},
+    lastSeen: 0,
+  };
+
+  const next = {
+    ...prev,
+    deviceId,
+    deviceType: event.device_type || prev.deviceType || DEFAULT_DEVICE_TYPE,
+    bleName: event.ble_name || prev.bleName || '',
+    bleAddress: event.ble_address || prev.bleAddress || '',
+    connected: event.connected !== undefined ? !!event.connected : prev.connected,
+    reportDelayMs: Number.isFinite(event.report_delay_ms)
+      ? event.report_delay_ms
+      : (prev.reportDelayMs || DEFAULT_REPORT_DELAY_MS),
+    rssi: event.rssi ?? prev.rssi ?? null,
+    characteristics: event.characteristics || prev.characteristics || {},
+    lastSeen: Date.now(),
+  };
+
+  state.devices.set(deviceId, next);
+  return next;
+}
+
+function buildSyntheticReport(record) {
+  return {
+    method: 'report',
+    device_type: record.deviceType || DEFAULT_DEVICE_TYPE,
+    transport: 'ble',
+    connection_source: 'local-ble',
+    ble_name: record.bleName,
+    ble_address: record.bleAddress,
+    ble_connected: true,
+    report_delay_ms: record.reportDelayMs || DEFAULT_REPORT_DELAY_MS,
+    ble: {
+      name: record.bleName,
+      address: record.bleAddress,
+      rssi: record.rssi,
+      characteristics: record.characteristics || {},
+    },
+  };
+}
+
+function injectReport(event) {
+  const record = trackDevice({ ...event, connected: true });
+  state.lastReportAt = Date.now();
+  deviceService.handleDeviceMessage({
+    topic: `/dpub/${record.deviceId}`,
+    text: JSON.stringify(buildSyntheticReport(record)),
+  });
+}
+
+function markDisconnected(event = {}) {
+  const deviceId = String(event.device_id || state.targetDeviceId || DEFAULT_DEVICE_ID);
+  const record = state.devices.get(deviceId);
+  if (record) {
+    record.connected = false;
+    record.lastSeen = Date.now();
+    state.devices.set(deviceId, record);
+  }
+  try {
+    deviceService.markDeviceOffline(deviceId);
+  } catch (_) {}
+}
+
+function handleBridgeEvent(event) {
+  state.lastEventAt = Date.now();
+
+  switch (event.type) {
+    case 'ready':
+      state.bridgeState = 'ready';
+      state.lastError = null;
+      break;
+    case 'status':
+      state.bridgeState = event.state || 'status';
+      if (event.message) state.lastCommand = { type: 'status', message: event.message };
+      break;
+    case 'connected':
+      state.bridgeState = 'connected';
+      state.lastError = null;
+      trackDevice({ ...event, connected: true });
+      break;
+    case 'report':
+      state.bridgeState = 'connected';
+      state.lastError = null;
+      injectReport(event);
+      break;
+    case 'disconnected':
+      state.bridgeState = 'disconnected';
+      if (event.message) state.lastError = event.message;
+      markDisconnected(event);
+      break;
+    case 'write_ack':
+      state.lastCommand = {
+        type: event.type,
+        deviceId: event.device_id,
+        command: event.command,
+        ok: true,
+        at: iso(Date.now()),
+      };
+      break;
+    case 'write_error':
+      state.lastError = event.message || 'BLE write failed';
+      state.lastCommand = {
+        type: event.type,
+        deviceId: event.device_id,
+        command: event.command,
+        ok: false,
+        at: iso(Date.now()),
+      };
+      break;
+    case 'error':
+      state.bridgeState = event.state || 'error';
+      state.lastError = event.message || 'BLE bridge error';
+      break;
+    default:
+      logger.info('Ble', `Ignoring bridge event ${event.type || 'unknown'}`);
+      break;
+  }
+}
+
+function start() {
+  state.enabled = shouldEnable();
+  if (!state.enabled) {
+    state.bridgeState = 'disabled';
+    return status();
+  }
+
+  if (state.child && !state.child.killed) {
+    return status();
+  }
+
+  const pythonBin = pickPythonBin();
+  const scriptPath = getScriptPath();
+  state.pythonBin = pythonBin;
+  state.scriptPath = scriptPath;
+
+  if (!fs.existsSync(scriptPath)) {
+    state.bridgeState = 'error';
+    state.lastError = `BLE bridge script not found: ${scriptPath}`;
+    logger.warn('Ble', state.lastError);
+    return status();
+  }
+
+  const child = spawn(
+    pythonBin,
+    [scriptPath, '--device-id', state.targetDeviceId],
+    { stdio: ['pipe', 'pipe', 'pipe'] }
+  );
+
+  state.child = child;
+  state.running = true;
+  state.bridgeState = 'starting';
+  state.lastError = null;
+
+  state.stdoutReader = readline.createInterface({ input: child.stdout });
+  state.stdoutReader.on('line', (line) => {
+    const text = String(line || '').trim();
+    if (!text) return;
+    try {
+      handleBridgeEvent(JSON.parse(text));
+    } catch (_) {
+      logger.warn('Ble', `BLE bridge emitted non-JSON line: ${text}`);
+    }
+  });
+
+  state.stderrReader = readline.createInterface({ input: child.stderr });
+  state.stderrReader.on('line', (line) => {
+    const text = String(line || '').trim();
+    if (!text) return;
+    state.lastError = text;
+    logger.warn('Ble', `BLE stderr - ${text}`);
+  });
+
+  child.on('exit', (code, signal) => {
+    const hadChild = state.child && state.child.pid === child.pid;
+    if (!hadChild) return;
+    resetRuntimeState();
+    state.bridgeState = 'stopped';
+    if (code !== 0 && code !== null) {
+      state.lastError = `BLE bridge exited with code ${code}`;
+    }
+    logger.info('Ble', `BLE bridge exited (pid=${child.pid}, code=${code}, signal=${signal})`);
+  });
+
+  child.on('error', (error) => {
+    state.lastError = error?.message || String(error);
+    state.bridgeState = 'error';
+    resetRuntimeState();
+    logger.error('Ble', `BLE bridge process error - ${state.lastError}`);
+  });
+
+  logger.info('Ble', `Started BLE bridge (pid=${child.pid})`);
+  return status();
+}
+
+function stop() {
+  if (!state.child) {
+    resetRuntimeState();
+    state.bridgeState = state.enabled ? 'stopped' : 'disabled';
+    return status();
+  }
+
+  try {
+    state.child.kill('SIGTERM');
+  } catch (error) {
+    state.lastError = error?.message || String(error);
+    logger.warn('Ble', `Failed to stop BLE bridge - ${state.lastError}`);
+  }
+
+  resetRuntimeState();
+  state.bridgeState = state.enabled ? 'stopped' : 'disabled';
+  return status();
+}
+
+function isBridgeReady() {
+  return !!(
+    state.enabled &&
+    state.running &&
+    state.child &&
+    !state.child.killed &&
+    state.child.stdin &&
+    !state.child.stdin.destroyed
+  );
+}
+
+function canHandleDevice(deviceId) {
+  if (!isBridgeReady()) return false;
+
+  const normalizedId = String(deviceId || '');
+  const record = state.devices.get(normalizedId);
+  if (record) return !!record.connected;
+
+  return normalizedId === state.targetDeviceId && state.bridgeState === 'connected';
+}
+
+function sendCommand(command) {
+  if (!isBridgeReady()) {
+    const error = new Error('BLE 设备当前未连接');
+    error.code = 'BLE_DEVICE_OFFLINE';
+    error.status = 503;
+    throw error;
+  }
+
+  state.lastCommand = {
+    type: 'queued',
+    deviceId: command.device_id,
+    command: command.type,
+    ok: null,
+    at: iso(Date.now()),
+  };
+  state.child.stdin.write(`${JSON.stringify(command)}\n`);
+  return {
+    ok: true,
+    transport: 'ble',
+    deviceId: command.device_id,
+    command: command.type,
+  };
+}
+
+function publishDeviceMessage(deviceId, message = {}) {
+  if (!canHandleDevice(deviceId)) return null;
+
+  const safeMessage = message || {};
+  if (safeMessage.method === 'update') {
+    const patch = { ...safeMessage };
+    delete patch.method;
+    delete patch.name;
+    const keys = Object.keys(patch);
+
+    if (keys.length === 0) {
+      return { ok: true, transport: 'ble', skipped: true };
+    }
+
+    if (keys.length === 1 && keys[0] === 'report_delay_ms') {
+      const ms = Math.round(Math.max(0, Math.min(99999, Number(patch.report_delay_ms) || 0)));
+      return sendCommand({
+        type: 'set_report_delay',
+        device_id: String(deviceId),
+        ms,
+      });
+    }
+
+    const controlPatch = {};
+    if (patch.report_delay_ms !== undefined) {
+      const ms = Math.round(Math.max(0, Math.min(99999, Number(patch.report_delay_ms) || 0)));
+      controlPatch.report_delay_ms = ms;
+      delete patch.report_delay_ms;
+    }
+
+    for (const key of Object.keys(patch)) {
+      if (!SAFE_UPDATE_KEYS.has(key)) {
+        const error = new Error(`CUNZHI01 的 BLE 指令暂不支持字段: ${key}`);
+        error.code = 'BLE_WRITE_NOT_IMPLEMENTED';
+        error.status = 501;
+        throw error;
+      }
+    }
+
+    if (Object.keys(patch).length > 0) {
+      if (patch.power !== undefined) {
+        controlPatch.power = Math.round(Math.max(0, Math.min(255, Number(patch.power) || 0)));
+      }
+      if (patch.voltage !== undefined) {
+        controlPatch.voltage = Math.round(Math.max(0, Math.min(100, Number(patch.voltage) || 0)));
+      }
+      if (patch.shock !== undefined) {
+        controlPatch.shock = patch.shock ? 1 : 0;
+      }
+    }
+
+    if (Object.keys(controlPatch).length === 0) {
+      return { ok: true, transport: 'ble', skipped: true };
+    }
+
+    return sendCommand({
+      type: 'device_message',
+      device_id: String(deviceId),
+      message: {
+        method: 'update',
+        ...controlPatch,
+      },
+    });
+  }
+
+  if (safeMessage.method === 'action') {
+    const action = String(safeMessage.action || '').trim();
+    if (!SAFE_ACTIONS.has(action)) {
+      const error = new Error(`CUNZHI01 的 BLE action 暂不支持: ${action || 'unknown'}`);
+      error.code = 'BLE_WRITE_NOT_IMPLEMENTED';
+      error.status = 501;
+      throw error;
+    }
+    return sendCommand({
+      type: 'device_message',
+      device_id: String(deviceId),
+      message: {
+        method: 'action',
+        action,
+      },
+    });
+  }
+
+  const error = new Error('CUNZHI01 的 BLE 控制写入映射尚未验证，已先禁用危险指令');
+  error.code = 'BLE_WRITE_NOT_IMPLEMENTED';
+  error.status = 501;
+  throw error;
+}
+
+function getBridgeRuntimeConfig() {
+  return {
+    enabled: shouldEnable(),
+    pythonBin: pickPythonBin(),
+    scriptPath: getScriptPath(),
+    targetDeviceId: state.targetDeviceId,
+  };
+}
+
+module.exports = {
+  DEFAULT_DEVICE_ID,
+  start,
+  stop,
+  status,
+  canHandleDevice,
+  publishDeviceMessage,
+  getBridgeRuntimeConfig,
+};

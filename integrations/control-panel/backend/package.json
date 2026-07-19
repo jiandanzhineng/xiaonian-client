@@ -1,0 +1,32 @@
+{
+  "name": "backend",
+  "version": "1.0.32",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "nodemon",
+    "dev:native": "node --watch index.js",
+    "test": "jest",
+    "test:watch": "jest --watch",
+    "test:cov": "jest --coverage"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "description": "",
+  "dependencies": {
+    "adm-zip": "^0.6.0",
+    "cors": "^2.8.5",
+    "express": "^5.1.0",
+    "mqtt": "^5.14.1",
+    "multer": "^1.4.5-lts.1",
+    "semver": "^7.6.3",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "jest": "^30.2.0",
+    "nodemon": "^3.1.10",
+    "puppeteer": "^23.0.0",
+    "supertest": "^7.1.4"
+  }
+}

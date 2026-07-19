@@ -1,0 +1,419 @@
+#!/usr/bin/env python3
+import argparse
+import asyncio
+import contextlib
+import json
+import sys
+from dataclasses import dataclass
+
+from bleak import BleakClient, BleakScanner
+
+
+DEVICE_TYPE = "CUNZHI01"
+SERVICE_UUID = "000000ff-0000-1000-8000-00805f9b34fb"
+MODE_UUID = "0000ff02-0000-1000-8000-00805f9b34fb"
+COMMAND_UUID = "0000ff03-0000-1000-8000-00805f9b34fb"
+DEVICE_ID_UUID = "0000ff10-0000-1000-8000-00805f9b34fb"
+REPORT_DELAY_UUID = "0000ff1a-0000-1000-8000-00805f9b34fb"
+READ_UUIDS = [
+    "0000ff10-0000-1000-8000-00805f9b34fb",
+    "0000ff11-0000-1000-8000-00805f9b34fb",
+    "0000ff12-0000-1000-8000-00805f9b34fb",
+    "0000ff13-0000-1000-8000-00805f9b34fb",
+    "0000ff14-0000-1000-8000-00805f9b34fb",
+    "0000ff15-0000-1000-8000-00805f9b34fb",
+    "0000ff16-0000-1000-8000-00805f9b34fb",
+    "0000ff17-0000-1000-8000-00805f9b34fb",
+    "0000ff18-0000-1000-8000-00805f9b34fb",
+    "0000ff19-0000-1000-8000-00805f9b34fb",
+    "0000ff1a-0000-1000-8000-00805f9b34fb",
+    "0000ff1b-0000-1000-8000-00805f9b34fb",
+    "0000ff1c-0000-1000-8000-00805f9b34fb",
+    "0000ff1d-0000-1000-8000-00805f9b34fb",
+    "0000ff1e-0000-1000-8000-00805f9b34fb",
+    "0000ff1f-0000-1000-8000-00805f9b34fb",
+    "0000ff20-0000-1000-8000-00805f9b34fb",
+    "0000ff21-0000-1000-8000-00805f9b34fb",
+    "0000ff22-0000-1000-8000-00805f9b34fb",
+    "0000ff23-0000-1000-8000-00805f9b34fb",
+    "0000ff24-0000-1000-8000-00805f9b34fb",
+    "0000ff25-0000-1000-8000-00805f9b34fb",
+    "0000ff26-0000-1000-8000-00805f9b34fb",
+]
+
+
+def emit(payload):
+    sys.stdout.write(json.dumps(payload, ensure_ascii=False) + "\n")
+    sys.stdout.flush()
+
+
+def parse_u32_le(hex_value):
+    if not hex_value or len(hex_value) != 8:
+        return None
+    try:
+        return int.from_bytes(bytes.fromhex(hex_value), "little", signed=False)
+    except ValueError:
+        return None
+
+
+def short_uuid(uuid):
+    return uuid[4:8].lower()
+
+
+def decode_ascii(hex_value):
+    if not hex_value:
+        return ""
+    try:
+        return bytes.fromhex(hex_value).decode("utf-8", errors="ignore").strip("\x00").strip()
+    except ValueError:
+        return ""
+
+
+@dataclass
+class BridgeState:
+    expected_device_id: str
+    scan_timeout: float
+    report_interval: float
+    client: object = None
+    device_id: str = None
+    ble_name: str = ""
+    ble_address: str = ""
+    stopped: bool = False
+
+
+async def read_char_hex(client, uuid):
+    try:
+        data = await client.read_gatt_char(uuid)
+        return bytes(data).hex()
+    except Exception:
+        return None
+
+
+async def collect_report(client):
+    characteristics = {}
+    for uuid in READ_UUIDS:
+        value = await read_char_hex(client, uuid)
+        if value is not None:
+            characteristics[short_uuid(uuid)] = value
+    return characteristics
+
+
+async def enable_ble_mode(client):
+    try:
+        await client.write_gatt_char(MODE_UUID, bytes([1]), response=True)
+        return True
+    except Exception:
+        return False
+
+
+async def write_json_command(client, payload):
+    encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    await client.write_gatt_char(COMMAND_UUID, encoded, response=True)
+
+
+def build_candidate_payload(device, decoded_device_id):
+    return {
+        "device_id": decoded_device_id,
+        "device_type": DEVICE_TYPE,
+        "ble_name": getattr(device, "name", None) or "",
+        "ble_address": getattr(device, "address", None) or "",
+        "rssi": getattr(device, "rssi", None),
+    }
+
+
+def candidate_score(device):
+    name = (getattr(device, "name", None) or "").upper()
+    score = 0
+    if "BLUFI" in name:
+        score += 100
+    if "CUNZHI" in name:
+        score += 50
+    rssi = getattr(device, "rssi", None)
+    if isinstance(rssi, int):
+        score += max(-120, rssi)
+    return score
+
+
+async def discover_candidates(expected_device_id, scan_timeout, emit_status=True, include_device_object=False):
+    if emit_status:
+        emit({"type": "status", "state": "scanning", "message": "Scanning for BLE devices"})
+    devices = await BleakScanner.discover(timeout=scan_timeout)
+    candidates = sorted(devices, key=candidate_score, reverse=True)
+    matches = []
+
+    for device in candidates:
+        name = getattr(device, "name", None) or ""
+        if "BLUFI" not in name.upper() and "CUNZHI" not in name.upper():
+            continue
+
+        try:
+            async with BleakClient(device, timeout=12.0) as client:
+                raw_device_id = await read_char_hex(client, DEVICE_ID_UUID)
+                decoded_device_id = decode_ascii(raw_device_id)
+                if not decoded_device_id:
+                    continue
+                if expected_device_id and decoded_device_id != expected_device_id:
+                    continue
+                payload = build_candidate_payload(device, decoded_device_id)
+                if include_device_object:
+                    payload["device"] = device
+                matches.append(payload)
+        except Exception:
+            continue
+
+    return matches
+
+
+async def find_candidate(expected_device_id, scan_timeout):
+    matches = await discover_candidates(
+        expected_device_id,
+        scan_timeout,
+        emit_status=True,
+        include_device_object=True,
+    )
+    if matches:
+        return matches[0]
+    return None
+
+
+async def command_loop(state):
+    while not state.stopped:
+        line = await asyncio.to_thread(sys.stdin.readline)
+        if line == "":
+            await asyncio.sleep(0.2)
+            continue
+        line = line.strip()
+        if not line:
+            continue
+
+        try:
+            command = json.loads(line)
+        except json.JSONDecodeError:
+            emit({"type": "write_error", "message": f"Invalid command JSON: {line}"})
+            continue
+
+        command_type = command.get("type")
+
+        if command_type == "set_report_delay":
+            if not state.client or not state.client.is_connected:
+                emit({
+                    "type": "write_error",
+                    "device_id": command.get("device_id"),
+                    "command": "set_report_delay",
+                    "message": "BLE device is offline",
+                })
+                continue
+
+            try:
+                ms = max(0, min(99999, int(command.get("ms", 0))))
+                payload = ms.to_bytes(4, "little", signed=False)
+                await state.client.write_gatt_char(REPORT_DELAY_UUID, payload, response=True)
+                emit({
+                    "type": "write_ack",
+                    "device_id": command.get("device_id") or state.device_id,
+                    "command": "set_report_delay",
+                    "ms": ms,
+                })
+            except Exception as exc:
+                emit({
+                    "type": "write_error",
+                    "device_id": command.get("device_id") or state.device_id,
+                    "command": "set_report_delay",
+                    "message": str(exc),
+                })
+            continue
+
+        if command_type != "device_message":
+            emit({
+                "type": "write_error",
+                "device_id": command.get("device_id"),
+                "command": command_type,
+                "message": "Unsupported command",
+            })
+            continue
+
+        if not state.client or not state.client.is_connected:
+            emit({
+                "type": "write_error",
+                "device_id": command.get("device_id"),
+                "command": command_type,
+                "message": "BLE device is offline",
+            })
+            continue
+
+        try:
+            message = command.get("message")
+            if not isinstance(message, dict) or not message.get("method"):
+                raise ValueError("device_message requires a JSON message with method")
+            await write_json_command(state.client, message)
+            emit({
+                "type": "write_ack",
+                "device_id": command.get("device_id") or state.device_id,
+                "command": command_type,
+                "message": message,
+            })
+        except Exception as exc:
+            emit({
+                "type": "write_error",
+                "device_id": command.get("device_id") or state.device_id,
+                "command": command_type,
+                "message": str(exc),
+            })
+
+
+async def stream_device(state, candidate):
+    device = candidate["device"]
+    expected_device_id = candidate["device_id"]
+
+    emit({
+        "type": "status",
+        "state": "connecting",
+        "message": f"Connecting to {expected_device_id}",
+    })
+
+    async with BleakClient(device, timeout=12.0) as client:
+        state.client = client
+        state.device_id = expected_device_id
+        state.ble_name = getattr(device, "name", None) or ""
+        state.ble_address = getattr(device, "address", None) or ""
+        ble_mode_enabled = await enable_ble_mode(client)
+
+        emit({
+            "type": "connected",
+            "state": "connected",
+            "device_id": state.device_id,
+            "device_type": DEVICE_TYPE,
+            "ble_name": state.ble_name,
+            "ble_address": state.ble_address,
+            "connected": True,
+            "rssi": getattr(device, "rssi", None),
+            "ble_mode_enabled": ble_mode_enabled,
+        })
+
+        while not state.stopped and client.is_connected:
+            characteristics = await collect_report(client)
+            device_id = decode_ascii(characteristics.get("ff10")) or state.device_id or expected_device_id
+            if state.expected_device_id and device_id != state.expected_device_id:
+                raise RuntimeError(f"Connected to unexpected device id: {device_id}")
+
+            report_delay_ms = parse_u32_le(characteristics.get("ff1a"))
+            emit({
+                "type": "report",
+                "state": "connected",
+                "device_id": device_id,
+                "device_type": DEVICE_TYPE,
+                "ble_name": state.ble_name,
+                "ble_address": state.ble_address,
+                "connected": True,
+                "rssi": getattr(device, "rssi", None),
+                "report_delay_ms": report_delay_ms,
+                "characteristics": characteristics,
+            })
+            await asyncio.sleep(state.report_interval)
+
+
+async def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--device-id", default=DEVICE_TYPE)
+    parser.add_argument("--scan-timeout", type=float, default=4.0)
+    parser.add_argument("--report-interval", type=float, default=5.0)
+    parser.add_argument("--scan-once", action="store_true")
+    parser.add_argument("--scan-all", action="store_true")
+    args = parser.parse_args()
+
+    expected_device_id = "" if args.scan_all else args.device_id
+
+    state = BridgeState(
+        expected_device_id=expected_device_id,
+        scan_timeout=args.scan_timeout,
+        report_interval=args.report_interval,
+    )
+
+    if args.scan_once:
+        try:
+            devices = await discover_candidates(
+                expected_device_id,
+                args.scan_timeout,
+                emit_status=False,
+                include_device_object=False,
+            )
+            emit({
+                "type": "scan_result",
+                "state": "done",
+                "device_id": expected_device_id or None,
+                "scan_timeout": args.scan_timeout,
+                "devices": devices,
+            })
+        except Exception as exc:
+            emit({
+                "type": "error",
+                "state": "error",
+                "device_id": expected_device_id or None,
+                "message": str(exc),
+            })
+            raise
+        return
+
+    emit({
+        "type": "ready",
+        "state": "ready",
+        "device_id": expected_device_id or None,
+        "service_uuid": SERVICE_UUID,
+    })
+
+    command_task = asyncio.create_task(command_loop(state))
+
+    try:
+        while not state.stopped:
+            try:
+                candidate = await find_candidate(state.expected_device_id, state.scan_timeout)
+                if not candidate:
+                    emit({
+                        "type": "status",
+                        "state": "scanning",
+                        "message": f"No matching {state.expected_device_id} found yet",
+                    })
+                    await asyncio.sleep(1.5)
+                    continue
+
+                await stream_device(state, candidate)
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                emit({
+                    "type": "error",
+                    "state": "error",
+                    "device_id": state.device_id or state.expected_device_id,
+                    "message": str(exc),
+                })
+            finally:
+                if state.device_id:
+                    emit({
+                        "type": "disconnected",
+                        "state": "disconnected",
+                        "device_id": state.device_id,
+                        "ble_name": state.ble_name,
+                        "ble_address": state.ble_address,
+                        "message": "BLE device disconnected",
+                    })
+                if state.client:
+                    with contextlib.suppress(Exception):
+                        if state.client.is_connected:
+                            await state.client.disconnect()
+                state.client = None
+                state.device_id = None
+                state.ble_name = ""
+                state.ble_address = ""
+                await asyncio.sleep(1.0)
+    finally:
+        state.stopped = True
+        command_task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await command_task
+
+
+if __name__ == "__main__":
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        pass

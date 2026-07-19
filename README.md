@@ -16,6 +16,12 @@ Author: 孤灯独酌
 - Adds a live in-chat device dock on the main SillyTavern page so the real device, recent actions, and emergency stop stay visible directly inside SillyTavern.
 - Keeps any standalone debug page as an internal fallback only, not a required user-facing workflow.
 
+## Included control terminal source
+
+The complete control terminal source used for this integration is included in `integrations/control-panel/`. It contains the device backend, frontend, desktop entry point, BLE provisioning flow, MQTT services, shared controller arbitration, tests, and supporting documentation. Runtime credentials, local device data, logs, and build outputs are intentionally excluded.
+
+See `docs/RELEASE_NOTES.md` for the 1.1.0 feature summary and verification record.
+
 ## Install
 
 ```bash
