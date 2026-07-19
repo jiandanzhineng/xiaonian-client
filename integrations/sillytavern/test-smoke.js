@@ -219,6 +219,21 @@ async function main() {
         assert.strictEqual(pulse.status, 200);
         assert.strictEqual(pulse.body.value, 10);
         assert.ok(pulse.body.durationMs <= 500);
+        assert.strictEqual(pulse.body.controlPath, 'strength.set');
+
+        gateway.devices.push({ id: 'cunzhi1', type: 'CUNZHI01', properties: {} });
+        const cunzhiPulse = await requestJson(pluginServer.base, '/test-pulse', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ confirm: true, deviceId: 'cunzhi1', value: 99, durationMs: 50 }),
+        });
+        assert.strictEqual(cunzhiPulse.status, 200);
+        assert.strictEqual(cunzhiPulse.body.controlPath, 'strength.set');
+        assert.strictEqual(cunzhiPulse.body.value, 10);
+        assert.ok(gateway.calls.some(call => call.id === 'cunzhi1' && call.op === 'strength.set' && call.body.value === 10));
+        await sleep(80);
+        assert.ok(gateway.calls.some(call => call.id === 'cunzhi1' && call.op === 'strength.stop'));
+        gateway.devices.pop();
 
         const stop = await requestJson(pluginServer.base, '/stop', { method: 'POST' });
         assert.strictEqual(stop.status, 200);
