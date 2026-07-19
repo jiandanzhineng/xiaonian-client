@@ -1300,16 +1300,16 @@ onUnmounted(() => {
 }
 .setup-page[data-external-theme='dark']::before,
 .setup-page[data-external-theme='dark']::after { display:none; }
-.setup-page[data-external-theme='dark'] .liquid-scene--page { background:linear-gradient(118deg, rgba(126,242,218,.045) 0 15%, transparent 42%), linear-gradient(38deg, rgba(30,98,106,.08) 0 26%, transparent 50%), linear-gradient(145deg, #0d1619, #132023 47%, #171a29); }
+.setup-page[data-external-theme='dark'] .liquid-scene--page { background:linear-gradient(118deg, rgba(77,218,190,.1) 0 16%, transparent 43%), linear-gradient(38deg, rgba(65,113,180,.11) 0 27%, transparent 52%), linear-gradient(145deg, #0a1518, #102427 47%, #171a29); }
 .setup-page[data-external-theme='dark'] .console-header { background:rgba(7,25,32,.36); border-color:rgba(206,255,245,.28); backdrop-filter:blur(28px) saturate(1.52); -webkit-backdrop-filter:blur(28px) saturate(1.52); box-shadow:0 10px 28px rgba(0,0,0,.32), inset 0 1px rgba(226,255,250,.24), 0 0 22px rgba(66,223,204,.08); }
 .setup-page[data-external-theme='dark'] :deep(.el-button) { color:#d8fffa; background:rgba(191,255,241,.08); border-color:rgba(208,255,248,.28); box-shadow:inset 0 1px rgba(225,255,250,.2), inset 0 -1px rgba(0,0,0,.26), 0 5px 14px rgba(0,0,0,.22); }
 .setup-page[data-external-theme='dark'] :deep(.el-button:hover) { color:#f4fffd; background:rgba(194,255,244,.18); border-color:rgba(218,255,250,.62); }
 .setup-page[data-external-theme='dark'] :deep(.el-button--primary) { border-color:rgba(175,255,237,.54); background:linear-gradient(135deg, rgba(14,191,166,.96), rgba(22,99,157,.92)); color:#fff; }
 .setup-page[data-external-theme='dark'] .console-hero,
-.setup-page[data-external-theme='dark'].webgl-glass-active .console-hero { background:rgba(5,45,52,.28) !important; border-color:rgba(217,255,249,.76) !important; box-shadow:0 0 0 1px rgba(126,250,228,.16), 0 0 34px rgba(62,226,203,.18), 0 24px 52px rgba(0,0,0,.38), inset 0 1px rgba(250,255,254,.68), inset 0 -1px rgba(8,61,73,.38) !important; }
+.setup-page[data-external-theme='dark'].webgl-glass-active .console-hero { background:linear-gradient(132deg, rgba(7,55,61,.48), rgba(8,31,43,.44)) !important; border-color:rgba(217,255,249,.8) !important; box-shadow:0 0 0 1px rgba(126,250,228,.2), 0 0 38px rgba(62,226,203,.2), 0 24px 52px rgba(0,0,0,.38), inset 0 1px rgba(250,255,254,.72), inset 0 -1px rgba(8,61,73,.4) !important; }
 .setup-page[data-external-theme='dark'] .console-hero__headline h2,
-.setup-page[data-external-theme='dark'] .metric-tile strong { color:#f4fffd !important; text-shadow:0 1px rgba(0,0,0,.42); }
-.setup-page[data-external-theme='dark'] .console-hero__guide p { color:#d4eeea !important; }
+.setup-page[data-external-theme='dark'] .metric-tile strong { color:#f8fffe !important; text-shadow:0 1px 2px rgba(0,0,0,.72); }
+.setup-page[data-external-theme='dark'] .console-hero__guide p { color:#dcf2ee !important; text-shadow:0 1px 2px rgba(0,0,0,.5); }
 .setup-page[data-external-theme='dark'] .console-card,
 .setup-page[data-external-theme='dark'] .setup-provision { background:rgba(8,33,39,.48); border-color:rgba(202,255,246,.22); box-shadow:0 16px 34px rgba(0,0,0,.3), inset 0 1px rgba(225,255,250,.14); }
 .setup-page[data-external-theme='dark'] .console-card--device-session { background:rgba(3,32,40,.42); border-color:rgba(202,255,246,.46); box-shadow:0 0 0 1px rgba(125,255,231,.08), 0 0 17px rgba(61,229,204,.11), 0 24px 48px rgba(0,0,0,.38), inset 0 1px rgba(244,255,253,.38), inset 0 -1px rgba(5,54,68,.52), inset 1px 0 rgba(197,255,244,.13); }
@@ -1330,16 +1330,16 @@ onUnmounted(() => {
 .setup-page[data-external-theme='dark'] .console-hero__kicker { color:#98d5ca; }
 .setup-page[data-external-theme='dark'] :deep(.el-button--primary) { box-shadow:0 0 0 1px rgba(158,255,237,.13), 0 0 24px rgba(56,226,201,.2), inset 0 1px rgba(238,255,252,.38), inset 0 -1px rgba(0,25,37,.35); }
 .setup-page[data-external-theme='dark'] :deep(.el-button--primary:hover) { color:#fff; background:linear-gradient(135deg, rgba(18,205,179,.98), rgba(22,111,168,.94)); }
-.setup-page[data-external-theme='dark'] .console-hero::before { inset:0; background:linear-gradient(106deg, transparent 40%, rgba(226,255,251,.05) 44%, rgba(218,255,249,.24) 46.5%, rgba(248,255,253,.72) 48.7%, rgba(107,255,220,.32) 50.5%, rgba(142,191,255,.25) 52.5%, rgba(220,255,251,.05) 55%, transparent 59%), linear-gradient(106deg, transparent 47.5%, rgba(255,255,255,.5) 49%, rgba(130,235,255,.22) 50%, transparent 51.5%); background-size:auto; transform:translateX(-100%); animation:glass-reflection 7.5s cubic-bezier(.35,.06,.2,1) infinite; filter:blur(.35px) saturate(1.18); }
+.setup-page[data-external-theme='dark'] .console-hero::before { inset:0; background:linear-gradient(106deg, transparent 40%, rgba(202,255,247,.03) 44%, rgba(163,255,238,.16) 46.5%, rgba(241,255,252,.42) 48.7%, rgba(74,238,205,.22) 50.5%, rgba(109,169,245,.18) 52.5%, rgba(190,255,246,.03) 55%, transparent 59%), linear-gradient(106deg, transparent 47.5%, rgba(255,255,255,.3) 49%, rgba(101,218,240,.16) 50%, transparent 51.5%); background-size:auto; transform:translateX(-100%); animation:glass-reflection 7.5s cubic-bezier(.35,.06,.2,1) infinite; filter:blur(.45px) saturate(1.28); }
 .setup-page[data-external-theme='dark'] .console-hero::after { padding:1px; background:linear-gradient(128deg, rgba(250,255,253,.98), rgba(105,255,226,.72) 28%, rgba(255,255,255,.2) 49%, rgba(130,189,255,.74) 77%, rgba(249,252,255,.94)); opacity:1; }
-.setup-page[data-external-theme='dark'] .console-hero__guide { background:rgba(225,255,251,.035); }
+.setup-page[data-external-theme='dark'] .console-hero__guide { background:linear-gradient(105deg, rgba(2,30,38,.74), rgba(5,42,49,.54)); backdrop-filter:blur(11px) saturate(1.22); -webkit-backdrop-filter:blur(11px) saturate(1.22); }
 .setup-page[data-external-theme='dark'] .console-hero :deep(.el-tag) { background:rgba(190,255,243,.1); border-color:rgba(201,255,247,.42); }
 .setup-page[data-external-theme='dark'] .console-hero__metrics { border-color:rgba(204,255,247,.2); }
-.setup-page[data-external-theme='dark'] .metric-tile { border-color:rgba(204,255,247,.14); background:rgba(202,255,246,.045); }
-.setup-page[data-external-theme='dark'] .metric-tile span { color:#abd2ca; }
-.setup-page[data-external-theme='dark'] .metric-tile[data-tone='ok'] { background:rgba(44,194,162,.15); }
-.setup-page[data-external-theme='dark'] .metric-tile[data-tone='warn'] { background:rgba(229,164,61,.14); }
-.setup-page[data-external-theme='dark'] .metric-tile[data-tone='neutral'] { background:rgba(100,146,235,.14); }
+.setup-page[data-external-theme='dark'] .metric-tile { border-color:rgba(204,255,247,.18); background:rgba(7,43,51,.4); }
+.setup-page[data-external-theme='dark'] .metric-tile span { color:#c4dfda; text-shadow:0 1px 2px rgba(0,0,0,.44); }
+.setup-page[data-external-theme='dark'] .metric-tile[data-tone='ok'] { background:rgba(23,136,112,.3); }
+.setup-page[data-external-theme='dark'] .metric-tile[data-tone='warn'] { background:rgba(159,108,32,.28); }
+.setup-page[data-external-theme='dark'] .metric-tile[data-tone='neutral'] { background:rgba(52,91,157,.28); }
 .setup-page[data-external-theme='dark'] .setup-provision { background:rgba(3,31,40,.12); border-color:rgba(202,255,246,.25); box-shadow:0 0 0 1px rgba(125,255,231,.03), 0 20px 44px rgba(0,0,0,.22), inset 0 1px rgba(238,255,252,.14); }
 .setup-page[data-external-theme='dark'] .console-card--device-session,
 .setup-page[data-external-theme='dark'] .console-card--bridge { backdrop-filter:blur(28px) saturate(1.7) contrast(1.08) brightness(1.04); -webkit-backdrop-filter:blur(28px) saturate(1.7) contrast(1.08) brightness(1.04); }
@@ -1355,8 +1355,6 @@ onUnmounted(() => {
 .setup-page[data-external-theme='dark'] .empty-state { background:rgba(255,255,255,.04); border-color:rgba(255,255,255,.13); }
 .setup-page[data-external-theme='dark'] .console-details { border-color:rgba(255,255,255,.14); }
 .setup-page[data-external-theme='dark'] .detail-item { border-color:rgba(255,255,255,.1); }
-:deep(.setup-page[data-external-theme='dark'].webgl-glass-active .console-hero > canvas) { filter:brightness(.5) saturate(1.48) hue-rotate(8deg) !important; opacity:.8 !important; }
-
 .setup-page[data-external-theme='light'] {
   --ink: #17313b;
   --muted: #5e7580;
