@@ -3,6 +3,10 @@ const config = require('../config');
 const gatewayClient = require('../gatewayClient');
 const deviceRegistry = require('../deviceRegistry');
 const { findById, onlineControllableDevices } = require('../targetResolver');
+const {
+    REQUIRED_SAFETY_CONSENT_VERSION,
+    isSafetyConsentAccepted,
+} = require('../safetyConsent');
 
 function isOnline(device) {
     if (!device) return false;
@@ -13,7 +17,15 @@ function isOnline(device) {
 }
 
 function deviceState(device) {
-    return device?.data || device?.properties || device?.state || {};
+  return device?.data || device?.properties || device?.state || {};
+}
+
+function inferTransport(device, state = {}) {
+    const source = String(state.connection_source || '').trim().toLowerCase();
+    const transport = String(state.transport || '').trim().toLowerCase();
+    if (`${source} ${transport}`.includes('ble') || state.ble_name || state.ble_address || state.ble) return 'ble';
+    if (`${source} ${transport}`.includes('mqtt')) return 'mqtt';
+    return isOnline(device) ? 'mqtt' : '';
 }
 
 function summarizeDevice(device) {
@@ -29,7 +41,7 @@ function summarizeDevice(device) {
         name: device?.name || device?.nickname || deviceRegistry.deviceIdOf(device) || '',
         type: device?.type || device?.deviceType || '',
         online: isOnline(device),
-        transport: state.transport || state.connection_source || '',
+        transport: inferTransport(device, state),
         lastReport: device?.lastReport || null,
         preview,
     };
@@ -38,7 +50,10 @@ function summarizeDevice(device) {
 async function handleStatus(req, res) {
     const base = {
         ok: true,
-        enabled: config.enabled,
+        enabled: config.enabled && isSafetyConsentAccepted(config),
+        configuredEnabled: config.enabled,
+        safetyConsentAccepted: isSafetyConsentAccepted(config),
+        safetyConsentRequiredVersion: REQUIRED_SAFETY_CONSENT_VERSION,
         gatewayUrl: config.gatewayUrl,
         gatewayCandidates: config.gatewayUrls,
         activeGatewayUrl: gatewayClient.getLastHealthyGatewayUrl() || '',

@@ -9,6 +9,12 @@ function auditLogPath() {
     return path.join(logsDir(), 'audit.log');
 }
 
+function maxAuditBytes() {
+    const configured = Number(process.env.IOT_AUDIT_MAX_BYTES);
+    if (!Number.isFinite(configured)) return 2 * 1024 * 1024;
+    return Math.max(64 * 1024, Math.min(20 * 1024 * 1024, Math.round(configured)));
+}
+
 function ensureLogsDir() {
     fs.mkdirSync(logsDir(), { recursive: true });
 }
@@ -20,7 +26,26 @@ function appendAuditLog(entry = {}) {
     };
 
     ensureLogsDir();
-    fs.appendFileSync(auditLogPath(), `${JSON.stringify(payload)}\n`, 'utf8');
+    const line = `${JSON.stringify(payload)}\n`;
+    const filePath = auditLogPath();
+    try {
+        const currentSize = fs.existsSync(filePath) ? fs.statSync(filePath).size : 0;
+        if (currentSize + Buffer.byteLength(line, 'utf8') > maxAuditBytes()) {
+            const rotatedPath = `${filePath}.1`;
+            if (fs.existsSync(rotatedPath)) fs.unlinkSync(rotatedPath);
+            if (fs.existsSync(filePath)) fs.renameSync(filePath, rotatedPath);
+        }
+    } catch (_) {
+        // Logging must never block a safety command if rotation cannot complete.
+    }
+    try {
+        fs.appendFileSync(filePath, line, 'utf8');
+    } catch (error) {
+        payload.auditWriteFailed = true;
+        try {
+            console.error('[st-iot-bridge] audit write failed:', error?.message || String(error));
+        } catch (_) {}
+    }
     return payload;
 }
 
@@ -48,4 +73,5 @@ module.exports = {
     appendAuditLog,
     auditLogPath,
     readRecentAuditLogs,
+    maxAuditBytes,
 };

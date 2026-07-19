@@ -15,9 +15,13 @@ Make SillyTavern characters control a local IoT gateway with safe defaults, real
 
 ## Non-negotiable safety requirements
 - Default disabled: `IOT_ENABLED=false`.
+- Current-version safety consent is required on the server before any side effect; dismissing the UI must disable control.
 - Server-side caps apply to every side-effect path, including games.
+- Timed output has two independent stop deadlines: the plugin deadline and a control-terminal deadline capped at 5000ms.
+- A device can have only one active controller lease; stop remains available to every authorized local controller.
 - Stop and raw state remain usable while disabled for authorized/local users. Summary-only `/game/context` remains public-safe.
 - All settings changes are persisted and visible through `/settings`.
+- Strict delivery audit only accepts successful output and actual stop evidence from the previous 10 minutes.
 - No real secrets in code or docs.
 
 ## API contract

@@ -5,8 +5,54 @@ const nicknameService = require('../services/nicknameService');
 const firmwareOtaService = require('../services/firmwareOtaService');
 const controllerHubService = require('../services/controllerHubService');
 const reportingService = require('../services/reportingService');
+const outputSafetyService = require('../services/outputSafetyService');
 const { sendError } = require('../utils/http');
 const logger = require('../utils/logger');
+
+function operationControlIntent(operationKey) {
+  if (operationKey === 'start') return { kind: 'start', channel: 'device-output', stopOperation: 'stop' };
+  if (operationKey === 'lock') return { kind: 'start', channel: 'lock', stopOperation: 'unlock' };
+  if (operationKey === 'stop' || operationKey === 'unlock') return { kind: 'stop', channel: operationKey === 'unlock' ? 'lock' : 'device-output' };
+  return { kind: 'neutral', channel: '' };
+}
+
+function capabilityControlIntent(capability, action, input = {}) {
+  if (capability === 'strength' && action === 'set') {
+    return Number(input.value) > 0
+      ? { kind: 'start', channel: 'strength', stopAction: 'stop', stopInput: {} }
+      : { kind: 'stop', channel: 'strength' };
+  }
+  if (capability === 'strength' && action === 'stop') return { kind: 'stop', channel: 'strength' };
+  if (capability === 'shock' && action === 'start') return { kind: 'start', channel: 'shock', stopAction: 'stop', stopInput: {} };
+  if (capability === 'shock' && action === 'stop') return { kind: 'stop', channel: 'shock' };
+  if (capability === 'lock' && action === 'setOpen') {
+    return input.open
+      ? { kind: 'stop', channel: 'lock' }
+      : { kind: 'start', channel: 'lock', stopAction: 'setOpen', stopInput: { open: true } };
+  }
+  return { kind: 'neutral', channel: '' };
+}
+
+function acquireControl(req, res, deviceId, detail) {
+  const acquired = controllerHubService.acquireControl(req, {
+    action: detail,
+    detail,
+    deviceId,
+  });
+  if (acquired.ok) return acquired;
+  res.status(409).json({
+    error: {
+      code: 'CONTROLLER_IN_USE',
+      message: `设备正在由${acquired.conflict?.label || '另一个控制端'}控制，请先停止当前输出`,
+    },
+    owner: acquired.conflict,
+  });
+  return null;
+}
+
+function releaseControlWhenIdle(deviceId) {
+  if (!outputSafetyService.hasPendingDevice(deviceId)) controllerHubService.releaseDevice(deviceId);
+}
 
 // 查询设备列表
 router.get('/', (req, res) => {
@@ -195,11 +241,11 @@ router.post('/:id/nickname', (req, res) => {
   try {
     const id = req.params.id;
     const { nickname } = req.body;
-
+    
     // 我们允许给还未连接的设备设置昵称，但为了保持一致性，最好确认设备存在
     const dev = deviceService.getDeviceById(id);
     if (!dev) return sendError(res, 'DEVICE_NOT_FOUND', '设备不存在', 404);
-
+    
     nicknameService.setNickname(id, nickname);
     res.json(deviceService.toApiDevice(dev));
   } catch (e) {
@@ -299,10 +345,10 @@ router.delete('/:id', (req, res) => {
 // 执行设备操作
 router.post('/:id/operations/:operationKey', (req, res) => {
   const { id, operationKey } = req.params;
-
+  
   // 详细检查请求体
-  logger.info('设备操作请求 - 原始数据', {
-    deviceId: id,
+  logger.info('设备操作请求 - 原始数据', { 
+    deviceId: id, 
     operationKey,
     hasBody: !!req.body,
     bodyType: typeof req.body,
@@ -310,33 +356,58 @@ router.post('/:id/operations/:operationKey', (req, res) => {
     contentType: req.get('Content-Type'),
     contentLength: req.get('Content-Length')
   });
-
+  
   const params = (req.body && req.body.params) || {};
+  const intent = operationControlIntent(operationKey);
+  let acquired = null;
 
-  logger.info('设备操作请求 - 处理后', {
-    deviceId: id,
-    operationKey,
+  if (intent.kind === 'start') {
+    acquired = acquireControl(req, res, id, `device-operation:${operationKey}`);
+    if (!acquired) return;
+  } else if (intent.kind === 'stop') {
+    outputSafetyService.cancelDevice(id);
+  }
+  
+  logger.info('设备操作请求 - 处理后', { 
+    deviceId: id, 
+    operationKey, 
     params
   });
-
+  
   try {
     const result = deviceService.executeDeviceOperation(id, operationKey, params);
     reportingService.noteDeviceActivity(id);
-    controllerHubService.noteActivity(req, {
-      action: `device-operation:${operationKey}`,
-      detail: operationKey,
-      deviceId: id,
+    let hardStop = null;
+    if (intent.kind === 'start') {
+      const durationMs = outputSafetyService.durationFromRequest(req);
+      hardStop = outputSafetyService.schedule({
+        deviceId: id,
+        channel: intent.channel,
+        durationMs,
+        ownerClientId: acquired.caller.clientId,
+        stop: () => deviceService.executeDeviceOperation(id, intent.stopOperation, {}),
+        onSettled: () => releaseControlWhenIdle(id),
+      });
+    } else if (intent.kind === 'stop') {
+      controllerHubService.releaseDevice(id);
+    } else {
+      controllerHubService.noteActivity(req, {
+        action: `device-operation:${operationKey}`,
+        detail: operationKey,
+        deviceId: id,
+      });
+    }
+    logger.info('设备操作成功', { 
+      deviceId: id, 
+      operationKey, 
+      result 
     });
-    logger.info('设备操作成功', {
-      deviceId: id,
-      operationKey,
-      result
-    });
-    res.json(result);
+    res.json({ ...result, hardStop });
   } catch (e) {
-    logger.error('设备操作失败', {
-      deviceId: id,
-      operationKey,
+    if (acquired) controllerHubService.releaseClient(req, { deviceId: id });
+    logger.error('设备操作失败', { 
+      deviceId: id, 
+      operationKey, 
       params,
       error: e.message,
       stack: e.stack,
@@ -393,16 +464,42 @@ function getOperationRouteStatus(code) {
 router.post('/:id/capabilities/:capability/actions/:action', (req, res) => {
   const { id, capability, action } = req.params;
   const input = (req.body && req.body.input) || (req.body && req.body.params) || req.body || {};
+  const intent = capabilityControlIntent(capability, action, input);
+  let acquired = null;
+
+  if (intent.kind === 'start') {
+    acquired = acquireControl(req, res, id, `device-capability:${capability}.${action}`);
+    if (!acquired) return;
+  } else if (intent.kind === 'stop') {
+    outputSafetyService.cancel(id, intent.channel);
+  }
+
   try {
     const result = deviceService.invokeDeviceCapability(id, capability, action, input);
     if (capability !== 'reporting') reportingService.noteDeviceActivity(id);
-    controllerHubService.noteActivity(req, {
-      action: `device-capability:${capability}.${action}`,
-      detail: `${capability}.${action}`,
-      deviceId: id,
-    });
-    res.json({ success: true, ...(result || {}) });
+    let hardStop = null;
+    if (intent.kind === 'start') {
+      const durationMs = outputSafetyService.durationFromRequest(req);
+      hardStop = outputSafetyService.schedule({
+        deviceId: id,
+        channel: intent.channel,
+        durationMs,
+        ownerClientId: acquired.caller.clientId,
+        stop: () => deviceService.invokeDeviceCapability(id, capability, intent.stopAction, intent.stopInput),
+        onSettled: () => releaseControlWhenIdle(id),
+      });
+    } else if (intent.kind === 'stop') {
+      releaseControlWhenIdle(id);
+    } else {
+      controllerHubService.noteActivity(req, {
+        action: `device-capability:${capability}.${action}`,
+        detail: `${capability}.${action}`,
+        deviceId: id,
+      });
+    }
+    res.json({ success: true, ...(result || {}), hardStop });
   } catch (e) {
+    if (acquired) controllerHubService.releaseClient(req, { deviceId: id });
     sendError(
       res,
       e.code || 'DEVICE_CAPABILITY_FAILED',

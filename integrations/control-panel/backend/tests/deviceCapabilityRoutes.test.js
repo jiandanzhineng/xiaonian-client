@@ -40,14 +40,15 @@ describe('device capability routes', () => {
   });
 
   it('invokes a capability action with input body', async () => {
-    deviceService.invokeDeviceCapability.mockReturnValue({ ok: true });
+    deviceService.invokeDeviceCapability.mockReturnValue({ ok: true, transport: 'mqtt', deliveryCount: 1 });
 
     const res = await request(createApp())
       .post('/api/devices/dev01/capabilities/strength/actions/set')
       .send({ input: { value: 128 } });
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ success: true, ok: true });
+    expect(res.body).toMatchObject({ success: true, ok: true, transport: 'mqtt', deliveryCount: 1 });
+    expect(res.body.hardStop).toMatchObject({ deviceId: 'dev01', channel: 'strength', durationMs: 5000 });
     expect(deviceService.invokeDeviceCapability).toHaveBeenCalledWith(
       'dev01',
       'strength',
@@ -70,6 +71,37 @@ describe('device capability routes', () => {
       'setReportDelay',
       { ms: 250 },
     );
+  });
+
+  it('rejects a second controller while the device lease is active but always allows stop', async () => {
+    deviceService.invokeDeviceCapability.mockReturnValue({ ok: true });
+
+    const first = await request(createApp())
+      .post('/api/devices/exclusive01/capabilities/strength/actions/set')
+      .set('X-Control-Client', 'sillytavern-bridge')
+      .set('X-Control-Duration-Ms', '500')
+      .send({ input: { value: 20 } });
+    expect(first.status).toBe(200);
+
+    const conflict = await request(createApp())
+      .post('/api/devices/exclusive01/capabilities/shock/actions/start')
+      .set('X-Control-Client', 'control-panel-hud')
+      .send({ input: { voltage: 10 } });
+    expect(conflict.status).toBe(409);
+    expect(conflict.body.error.code).toBe('CONTROLLER_IN_USE');
+
+    const stop = await request(createApp())
+      .post('/api/devices/exclusive01/capabilities/strength/actions/stop')
+      .set('X-Control-Client', 'control-panel-hud')
+      .send({});
+    expect(stop.status).toBe(200);
+
+    const afterStop = await request(createApp())
+      .post('/api/devices/exclusive01/capabilities/shock/actions/start')
+      .set('X-Control-Client', 'control-panel-hud')
+      .set('X-Control-Duration-Ms', '100')
+      .send({ input: { voltage: 10 } });
+    expect(afterStop.status).toBe(200);
   });
 
   it('maps missing device to 404', async () => {

@@ -3,10 +3,12 @@ const gatewayClient = require('../gatewayClient');
 const config = require('../config');
 const { requireControlAccess } = require('../auth');
 const deviceRegistry = require('../deviceRegistry');
-const { appendAuditLog } = require('../auditLog');
 const { resolveTarget, onlineControllableDevices } = require('../targetResolver');
+const { appendAuditLog } = require('../auditLog');
+const outputScheduler = require('../outputScheduler');
 
 async function stopOne(deviceId, operation = 'stop') {
+    outputScheduler.cancelDeviceStops(deviceId);
     try {
         const result = await gatewayClient.sendCommand(deviceId, operation);
         return { deviceId, operation, ok: true, result };
@@ -66,18 +68,12 @@ async function handleStop(req, res) {
         return res.status(single.ok ? 200 : 502).json({ ok: single.ok, stopped: [single] });
     }
 
+    outputScheduler.cancelAllStops();
     try {
         const devices = await gatewayClient.getDevices();
         const targets = onlineControllableDevices(devices);
         if (!targets.length && config.defaultDeviceId) {
             const fallback = await stopOne(config.defaultDeviceId, 'stop');
-            appendAuditLog({
-                kind: 'stop',
-                ok: fallback.ok,
-                scope: 'fallback',
-                stopped: [fallback],
-                source: req.headers['x-st-source'] || 'api',
-            });
             return res.status(fallback.ok ? 200 : 502).json({ ok: fallback.ok, stopped: [fallback], fallback: true });
         }
         const stopped = [];

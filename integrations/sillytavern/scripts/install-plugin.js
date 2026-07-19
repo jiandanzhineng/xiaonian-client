@@ -1,0 +1,277 @@
+#!/usr/bin/env node
+
+const { spawn, spawnSync } = require('child_process');
+const fs = require('fs');
+const net = require('net');
+const os = require('os');
+const path = require('path');
+
+const ROOT_DIR = path.resolve(__dirname, '..');
+const PLUGIN_ID = 'st-iot-bridge';
+const MINIMUM_NODE_MAJOR = 18;
+
+function readOption(name) {
+    const index = process.argv.indexOf(name);
+    return index >= 0 ? process.argv[index + 1] || '' : '';
+}
+
+function hasOption(name) {
+    return process.argv.includes(name);
+}
+
+function uniquePaths(paths) {
+    return Array.from(new Set(paths.filter(Boolean).map((item) => path.resolve(item))));
+}
+
+function isSillyTavernDir(candidate) {
+    return fs.existsSync(path.join(candidate, 'default', 'config.yaml'))
+        || (fs.existsSync(path.join(candidate, 'config.yaml')) && fs.existsSync(path.join(candidate, 'public')));
+}
+
+async function askForSillyTavernDir() {
+    if (!process.stdin.isTTY || !process.stdout.isTTY) return '';
+
+    const readline = require('readline/promises');
+    const prompt = readline.createInterface({ input: process.stdin, output: process.stdout });
+    try {
+        const answer = await prompt.question('\n未自动找到 SillyTavern。请粘贴其安装目录，或直接按回车取消：\n> ');
+        return answer.trim().replace(/^['"]|['"]$/g, '');
+    } finally {
+        prompt.close();
+    }
+}
+
+async function resolveSillyTavernDir() {
+    const explicit = readOption('--sillytavern-dir') || process.env.SILLYTAVERN_DIR || '';
+    if (explicit) {
+        const resolved = path.resolve(explicit);
+        if (!isSillyTavernDir(resolved)) {
+            throw new Error(`目录不是有效的 SillyTavern 安装目录：${resolved}`);
+        }
+        return resolved;
+    }
+
+    const home = os.homedir();
+    const candidates = uniquePaths([
+        path.join(home, 'SillyTavern-release'),
+        path.join(home, 'SillyTavern'),
+        path.join(home, 'Documents', 'SillyTavern-release'),
+        path.join(home, 'Documents', 'SillyTavern'),
+        path.join(home, 'Desktop', 'SillyTavern-release'),
+        path.join(home, 'Desktop', 'SillyTavern'),
+        path.join(home, 'Downloads', 'SillyTavern-release'),
+        path.join(home, 'Downloads', 'SillyTavern'),
+    ]);
+    const detected = candidates.find(isSillyTavernDir);
+    if (detected) return detected;
+
+    const selected = await askForSillyTavernDir();
+    if (selected) {
+        const resolved = path.resolve(selected);
+        if (isSillyTavernDir(resolved)) return resolved;
+        throw new Error(`目录不是有效的 SillyTavern 安装目录：${resolved}`);
+    }
+
+    throw new Error('未自动识别到 SillyTavern。请安装 SillyTavern 后重试，或重新运行并粘贴其安装目录。');
+}
+
+function copy(source, target) {
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.copyFileSync(source, target);
+}
+
+function copyDirectory(source, target) {
+    fs.rmSync(target, { recursive: true, force: true });
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.cpSync(source, target, { recursive: true, force: true });
+}
+
+function enableServerPlugins(stDir) {
+    const configPath = path.join(stDir, 'config.yaml');
+    const defaultConfigPath = path.join(stDir, 'default', 'config.yaml');
+
+    if (!fs.existsSync(configPath) && fs.existsSync(defaultConfigPath)) {
+        copy(defaultConfigPath, configPath);
+    }
+    if (!fs.existsSync(configPath)) {
+        throw new Error(`未找到 config.yaml：${configPath}`);
+    }
+
+    const current = fs.readFileSync(configPath, 'utf8');
+    const next = /^\s*enableServerPlugins:/m.test(current)
+        ? current.replace(/^\s*enableServerPlugins:.*$/m, 'enableServerPlugins: true')
+        : `${current.trimEnd()}\n\nenableServerPlugins: true\n`;
+    fs.writeFileSync(configPath, next, 'utf8');
+}
+
+function copyServerPlugin(pluginDir) {
+    for (const file of ['index.js', '.env.example', 'package.json', 'install.sh', 'install-macos.command', 'install-windows.cmd', 'install-windows.ps1', 'test-smoke.js', 'test-install.js']) {
+        copy(path.join(ROOT_DIR, file), path.join(pluginDir, file));
+    }
+    const lockPath = path.join(ROOT_DIR, 'package-lock.json');
+    if (fs.existsSync(lockPath)) copy(lockPath, path.join(pluginDir, 'package-lock.json'));
+    for (const directory of ['src', 'ui', 'scripts', 'docs']) {
+        copyDirectory(path.join(ROOT_DIR, directory), path.join(pluginDir, directory));
+    }
+
+    const envPath = path.join(pluginDir, '.env');
+    if (!fs.existsSync(envPath)) {
+        copy(path.join(ROOT_DIR, '.env.example'), envPath);
+        console.log('已创建安全默认配置，真实设备控制保持关闭。');
+    }
+}
+
+function copyUiExtension(stDir) {
+    const sourceDir = path.join(ROOT_DIR, 'ui');
+    const currentDir = path.join(stDir, 'public', 'scripts', 'extensions', 'third-party', PLUGIN_ID);
+    const legacyDir = path.join(stDir, 'public', 'extensions', 'third-party', PLUGIN_ID);
+    const files = ['extension.js', 'manifest.json', 'settings.html', 'style.css', 'dashboard.html'];
+
+    for (const file of files) {
+        const source = path.join(sourceDir, file);
+        if (!fs.existsSync(source)) continue;
+        copy(source, path.join(currentDir, file));
+        if (fs.existsSync(legacyDir)) copy(source, path.join(legacyDir, file));
+    }
+}
+
+function installDependencies(pluginDir) {
+    if (hasOption('--skip-npm-install') || process.env.ST_IOT_SKIP_NPM_INSTALL === '1') {
+        console.log('已跳过依赖安装。');
+        return;
+    }
+
+    const npmCommand = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+    const hasLockfile = fs.existsSync(path.join(pluginDir, 'package-lock.json'));
+    const result = spawnSync(npmCommand, [hasLockfile ? 'ci' : 'install', '--omit=dev', '--no-audit', '--no-fund'], {
+        cwd: pluginDir,
+        stdio: 'inherit',
+    });
+    if (result.error || result.status !== 0) {
+        throw new Error('插件文件已复制，但依赖安装失败。请确认 Node.js 18 或更高版本可用后重试。');
+    }
+}
+
+function runNpmInstall(directory) {
+    const npmCommand = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+    const hasLockfile = fs.existsSync(path.join(directory, 'package-lock.json'));
+    const result = spawnSync(npmCommand, [hasLockfile ? 'ci' : 'install', '--no-audit', '--no-fund'], {
+        cwd: directory,
+        stdio: 'inherit',
+    });
+    if (result.error || result.status !== 0) {
+        throw new Error(`控制终端依赖安装失败：${directory}`);
+    }
+}
+
+function controlPanelDependenciesReady(controlPanelDir) {
+    const electronBin = process.platform === 'win32'
+        ? path.join(controlPanelDir, 'node_modules', '.bin', 'electron.cmd')
+        : path.join(controlPanelDir, 'node_modules', '.bin', 'electron');
+    return fs.existsSync(electronBin)
+        && fs.existsSync(path.join(controlPanelDir, 'backend', 'node_modules', 'express', 'package.json'))
+        && fs.existsSync(path.join(controlPanelDir, 'frontend', 'node_modules', 'vite', 'package.json'));
+}
+
+function isPortOpen(port, host = '127.0.0.1') {
+    return new Promise((resolve) => {
+        const socket = net.connect({ port, host });
+        const done = (open) => {
+            socket.destroy();
+            resolve(open);
+        };
+        socket.once('connect', () => done(true));
+        socket.once('error', () => done(false));
+        socket.setTimeout(500, () => done(false));
+    });
+}
+
+async function prepareControlPanel() {
+    if (hasOption('--skip-control-panel')) return { available: false, skipped: true };
+    const controlPanelDir = path.join(ROOT_DIR, 'integrations', 'control-panel');
+    if (!fs.existsSync(path.join(controlPanelDir, 'package.json'))) {
+        console.log('当前安装包不含控制终端源码；保留现有控制终端配置。');
+        return { available: false, skipped: false };
+    }
+
+    if (hasOption('--skip-npm-install') || process.env.ST_IOT_SKIP_NPM_INSTALL === '1') {
+        console.log('已跳过控制终端依赖与 BLE 运行时准备。');
+        return { available: true, skipped: true, controlPanelDir };
+    }
+
+    console.log('\n正在准备本机控制终端...');
+    if (!controlPanelDependenciesReady(controlPanelDir)) {
+        runNpmInstall(controlPanelDir);
+        runNpmInstall(path.join(controlPanelDir, 'backend'));
+        runNpmInstall(path.join(controlPanelDir, 'frontend'));
+    } else {
+        console.log('控制终端依赖已就绪。');
+    }
+
+    if (process.platform !== 'win32') {
+        const runtime = spawnSync(process.execPath, [path.join(controlPanelDir, 'tools', 'setup-runtime.js')], {
+            cwd: controlPanelDir,
+            stdio: 'inherit',
+        });
+        if (runtime.error || runtime.status !== 0) {
+            throw new Error('控制终端已安装，但 BLE 运行时准备失败');
+        }
+    }
+
+    if (!hasOption('--no-start-control-panel') && !(await isPortOpen(5278))) {
+        const npmCommand = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+        const child = spawn(npmCommand, ['run', 'electron:prod'], {
+            cwd: controlPanelDir,
+            detached: true,
+            stdio: 'ignore',
+        });
+        child.unref();
+        console.log('控制终端已启动。');
+    }
+
+    return { available: true, skipped: false, controlPanelDir };
+}
+
+function assertNodeVersion() {
+    const major = Number.parseInt(process.versions.node.split('.')[0], 10);
+    if (!Number.isInteger(major) || major < MINIMUM_NODE_MAJOR) {
+        throw new Error(`需要 Node.js ${MINIMUM_NODE_MAJOR} 或更高版本，当前版本为 ${process.version}。`);
+    }
+}
+
+function printHelp() {
+    console.log('用法：node scripts/install-plugin.js [--sillytavern-dir <目录>] [--skip-npm-install] [--skip-control-panel] [--no-start-control-panel]');
+    console.log('不传目录时，安装器会自动查找常见 SillyTavern 安装位置。');
+}
+
+async function main() {
+    if (hasOption('--help') || hasOption('-h')) {
+        printHelp();
+        return;
+    }
+
+    assertNodeVersion();
+    const stDir = await resolveSillyTavernDir();
+    const pluginDir = path.join(stDir, 'plugins', PLUGIN_ID);
+
+    console.log('ST IoT Bridge 安装器');
+    console.log(`SillyTavern：${stDir}`);
+
+    enableServerPlugins(stDir);
+    copyServerPlugin(pluginDir);
+    installDependencies(pluginDir);
+    copyUiExtension(stDir);
+    const controlPanel = await prepareControlPanel();
+
+    console.log('\n安装完成。');
+    console.log('1. 重启 SillyTavern。');
+    console.log(`2. ${controlPanel.available && !controlPanel.skipped ? '控制终端已准备并自动启动；' : '启动控制终端，'}在“设备接入”确认真机在线。`);
+    console.log('3. 在酒馆主聊天页完成安全确认，然后使用真机 HUD。');
+    console.log('4. 控制终端左侧“使用指南”提供设备接入、模型配置和问题排查说明。');
+    console.log(`5. 需要诊断时运行：cd "${pluginDir}" && ${process.platform === 'win32' ? 'npm.cmd' : 'npm'} run doctor`);
+}
+
+main().catch((error) => {
+    console.error(`\n安装未完成：${error.message || error}`);
+    process.exitCode = 1;
+});

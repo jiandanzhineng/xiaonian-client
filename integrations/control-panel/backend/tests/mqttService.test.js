@@ -55,7 +55,7 @@ describe('mqttService', () => {
   it('start -> status -> stop: should manage mosquitto lifecycle and cleanup temp conf', async () => {
     const unlinkSpy = jest.spyOn(fs, 'unlinkSync').mockImplementation(() => {});
 
-    const res = await mqttService.start({ port: 1883, bind: '0.0.0.0' });
+    const res = await mqttService.start({ port: 1883, bind: '127.0.0.1' });
     expect(res.running).toBe(true);
     expect(typeof res.pid).toBe('number');
     expect(res.port).toBe(1883);
@@ -82,5 +82,17 @@ describe('mqttService', () => {
     expect(second.running).toBe(true);
     expect(second.pid).toBe(first.pid);
     expect(cp.spawn).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses exact loopback and LAN listeners without binding every interface', async () => {
+    const res = await mqttService.start({ port: 1883, bind: '192.168.1.15' });
+    expect(res.running).toBe(true);
+    expect(res.bind).toBe('192.168.1.15');
+
+    const confPath = cp.spawn.mock.calls[0][1][1];
+    const content = fs.readFileSync(confPath, 'utf8');
+    expect(content).toContain('listener 1883 127.0.0.1');
+    expect(content).toContain('listener 1883 192.168.1.15');
+    expect(content).not.toContain('0.0.0.0');
   });
 });

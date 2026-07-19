@@ -40,6 +40,7 @@ jest.mock('child_process', () => {
   function createChild() {
     const handlers = {};
     const child = {
+      stdin: { end: jest.fn() },
       stdout: new PassThrough(),
       stderr: new PassThrough(),
       on(event, cb) {
@@ -173,7 +174,7 @@ describe('provisionService', () => {
     const context = await provisionService.getContext();
 
     expect(context.transport).toEqual({
-      acceptancePath: 'mqtt',
+      acceptancePath: 'ble_or_mqtt',
       onboardingPath: 'ble',
     });
     expect(context.ble.knownDevices).toHaveLength(1);
@@ -218,15 +219,11 @@ describe('provisionService', () => {
     const brokerUpdated = provisionService.updateBroker(created.id, {
       host: '192.168.1.10',
       port: 1883,
-      username: 'cp',
-      password: 'mq-pass',
     });
     expect(brokerUpdated.stage).toBe('ready_to_apply');
     expect(brokerUpdated.broker).toMatchObject({
       host: '192.168.1.10',
       port: 1883,
-      username: 'cp',
-      password: { set: true, length: 7 },
     });
 
     const applyPromise = provisionService.applySession(created.id);
@@ -260,6 +257,7 @@ describe('provisionService', () => {
         sta_state_name: 'connected',
         extras: { station_ip: '192.168.1.88' },
       },
+      broker_config: { requested: true, acknowledged: true },
     })}\n`);
     child.close(0);
 
@@ -276,5 +274,90 @@ describe('provisionService', () => {
         connected: true,
       },
     });
+    expect(cp.spawn).toHaveBeenCalledWith(
+      '/usr/bin/python3',
+      expect.arrayContaining([
+        '--password-stdin',
+        '--broker-uri',
+        'mqtt://192.168.1.10:1883',
+      ]),
+      expect.any(Object)
+    );
+    const spawnArgs = cp.spawn.mock.calls[0][1];
+    expect(spawnArgs).not.toContain('secret123');
+    expect(child.stdin.end).toHaveBeenCalledWith('secret123\n');
+  });
+
+  it('does not require custom Broker acknowledgement from the original firmware', async () => {
+    const created = provisionService.createSession({ deviceId: 'CUNZHI01' });
+    provisionService.updateWifi(created.id, { ssid: 'HomeWiFi', password: 'secret123' });
+
+    const applyPromise = provisionService.applySession(created.id);
+    await new Promise((resolve) => setTimeout(resolve, 650));
+
+    const child = cp.__mockChildren[0];
+    deviceService.listDevicesForApi.mockReturnValue([
+      {
+        id: 'dcda0cfa2734',
+        name: '寸止玩法设备',
+        type: 'CUNZHI01',
+        connected: true,
+        lastReport: new Date().toISOString(),
+        data: {},
+      },
+    ]);
+    child.stdout.write(`${JSON.stringify({
+      type: 'provision_result',
+      ok: true,
+      wifi_status: { sta_state: 0, sta_state_name: 'connected', extras: {} },
+      broker_config: { requested: true, acknowledged: false, reason: 'no_firmware_ack' },
+    })}\n`);
+    child.close(0);
+
+    await expect(applyPromise).resolves.toMatchObject({
+      ok: true,
+      mqtt: { observed: true },
+    });
+    expect(provisionService.getSession(created.id).stage).toBe('completed');
+  });
+
+  it('rechecks MQTT without running BLUFI again after Wi-Fi was written', async () => {
+    const created = provisionService.createSession({ deviceId: 'CUNZHI01' });
+    provisionService.updateWifi(created.id, { ssid: 'HomeWiFi', password: 'secret123' });
+    deviceService.listDevicesForApi.mockReturnValue([
+      {
+        id: 'dcda0cfa2734',
+        name: '寸止玩法设备',
+        type: 'CUNZHI01',
+        connected: true,
+        lastReport: new Date().toISOString(),
+        data: {},
+      },
+    ]);
+
+    const result = await provisionService.checkMqttOnline(created.id, 10);
+
+    expect(result.mqtt.observed).toBe(true);
+    expect(result.session.stage).toBe('completed');
+    expect(cp.spawn).not.toHaveBeenCalled();
+  });
+
+  it('checks a known device MQTT return without a provisioning session', async () => {
+    deviceService.listDevicesForApi.mockReturnValue([
+      {
+        id: 'dcda0cfa2734',
+        name: '寸止玩法设备',
+        type: 'CUNZHI01',
+        connected: true,
+        lastReport: new Date().toISOString(),
+        data: {},
+      },
+    ]);
+
+    const result = await provisionService.checkMqttForDevice({ deviceId: 'CUNZHI01', deviceType: 'CUNZHI01' }, 10);
+
+    expect(result.mqtt.observed).toBe(true);
+    expect(result.device.id).toBe('dcda0cfa2734');
+    expect(cp.spawn).not.toHaveBeenCalled();
   });
 });

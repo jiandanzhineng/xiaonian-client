@@ -26,6 +26,9 @@ async function startMockGateway() {
         if (req.params.id === 'fail1') {
             return res.status(500).json({ ok: false, error: 'Mock device failure' });
         }
+        if (req.params.id === 'busy1') {
+            return res.status(409).json({ error: { code: 'CONTROLLER_IN_USE', message: '设备正在由另一个控制端控制' } });
+        }
         calls.push({ id: req.params.id, op: req.params.op, body: req.body || {} });
         res.json({ ok: true, id: req.params.id, op: req.params.op });
     });
@@ -33,6 +36,9 @@ async function startMockGateway() {
     app.post('/api/devices/:id/capabilities/:capability/actions/:action', (req, res) => {
         if (req.params.id === 'fail1') {
             return res.status(500).json({ ok: false, error: 'Mock device failure' });
+        }
+        if (req.params.id === 'busy1') {
+            return res.status(409).json({ error: { code: 'CONTROLLER_IN_USE', message: '设备正在由另一个控制端控制' } });
         }
         calls.push({
             id: req.params.id,
@@ -80,6 +86,7 @@ async function main() {
     process.env.IOT_MAX_DURATION_MS = '500';
     process.env.IOT_MIN_DURATION_MS = '50';
     process.env.IOT_COOLDOWN_MS = '25';
+    process.env.IOT_SAFETY_CONSENT_VERSION = '';
     const envPath = path.join(__dirname, '.env');
     const oldEnv = fs.existsSync(envPath) ? fs.readFileSync(envPath, 'utf8') : null;
 
@@ -98,6 +105,36 @@ async function main() {
         const allowed = requireControlAccess({ ip: '192.168.1.9', headers: { 'x-st-iot-token': 'secret-token' }, query: {} }, allowedRes);
         assert.strictEqual(allowed, true);
         process.env.IOT_CONTROL_TOKEN = '';
+
+        const outputScheduler = require('./src/outputScheduler');
+        let staleStopCount = 0;
+        let currentStopCount = 0;
+        outputScheduler.scheduleStop({
+            deviceId: 'scheduler-test',
+            channel: 'strength',
+            durationMs: 10,
+            stop: async () => { staleStopCount += 1; },
+            audit: { source: 'smoke-test' },
+        });
+        outputScheduler.scheduleStop({
+            deviceId: 'scheduler-test',
+            channel: 'strength',
+            durationMs: 20,
+            stop: async () => { currentStopCount += 1; },
+            audit: { source: 'smoke-test' },
+        });
+        await sleep(30);
+        assert.strictEqual(staleStopCount, 0);
+        assert.strictEqual(currentStopCount, 1);
+
+        const { parseJsonResponse } = require('./src/gatewayClient');
+        await assert.rejects(
+            () => parseJsonResponse(new Response(JSON.stringify({ error: { code: 'CONTROLLER_IN_USE', message: '设备正在使用中' } }), {
+                status: 409,
+                headers: { 'content-type': 'application/json' },
+            })),
+            (error) => error.message === '设备正在使用中' && error.statusCode === 409,
+        );
 
         const status = await requestJson(pluginServer.base, '/status');
         assert.strictEqual(status.status, 200);
@@ -118,6 +155,14 @@ async function main() {
         assert.strictEqual(disabledGameStart.status, 403);
         process.env.IOT_ENABLED = 'true';
 
+        const consentRequired = await requestJson(pluginServer.base, '/command', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ deviceId: 'td01', deviceType: 'TD01', value: 20, durationMs: 50 }),
+        });
+        assert.strictEqual(consentRequired.status, 428);
+        assert.strictEqual(consentRequired.body.requiredVersion, '2026-07-safety-v6');
+
         const settingsBefore = await requestJson(pluginServer.base, '/settings');
         assert.strictEqual(settingsBefore.status, 200);
         assert.strictEqual(settingsBefore.body.ok, true);
@@ -125,10 +170,11 @@ async function main() {
         const settingsSaved = await requestJson(pluginServer.base, '/settings', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ settings: { defaultDeviceId: 'td01', maxValue: 45, maxDurationMs: 400, minDurationMs: 50, cooldownMs: 25, enabled: true } }),
+            body: JSON.stringify({ settings: { defaultDeviceId: 'td01', maxValue: 45, maxDurationMs: 400, minDurationMs: 50, cooldownMs: 25, enabled: true, safetyConsentVersion: '2026-07-safety-v6' } }),
         });
         assert.strictEqual(settingsSaved.status, 200);
         assert.strictEqual(settingsSaved.body.settings.maxValue, 45);
+        assert.strictEqual(settingsSaved.body.settings.safetyConsentVersion, '2026-07-safety-v6');
         assert.ok(fs.readFileSync(envPath, 'utf8').includes('IOT_MAX_VALUE=45'));
         process.env.IOT_MAX_VALUE = '50';
         process.env.IOT_MAX_DURATION_MS = '500';
@@ -148,6 +194,14 @@ async function main() {
             body: JSON.stringify({ deviceId: 'fail1', deviceType: 'TD01', value: 20, durationMs: 50 }),
         });
         assert.strictEqual(gatewayFailure.status, 502);
+
+        const controllerConflict = await requestJson(pluginServer.base, '/command', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ deviceId: 'busy1', deviceType: 'TD01', value: 20, durationMs: 50 }),
+        });
+        assert.strictEqual(controllerConflict.status, 409);
+        assert.strictEqual(controllerConflict.body.error, '设备正在由另一个控制端控制');
 
         const command = await requestJson(pluginServer.base, '/command', {
             method: 'POST',
@@ -292,6 +346,7 @@ async function main() {
         assert.strictEqual(fallbackCommand.shockIntensity, 999);
         const immediateRunner = new GameRunner();
         await immediateRunner.executeCommands({ reward: { intensity: 33, duration: 2 } });
+        await sleep(30);
         await immediateRunner.executeCommands({ punish: { intensity: 44, duration: 2 } });
 
         for (const type of Object.keys(GAME_TYPES)) {
@@ -363,6 +418,19 @@ async function main() {
         assert.ok(runnerCalls.some(call => call.id === 'shock1' && numericOf(call) === 44));
         assert.ok(gateway.calls.some(call => call.id === 'lock1' && call.op === 'unlock'));
         assert.ok(gateway.calls.some(call => call.id === 'td01' && ['stop', 'strength.stop'].includes(call.op)));
+        const { evaluateEvidence, AUDIT_FRESHNESS_MS } = require('./src/routes/audit');
+        const now = Date.now();
+        assert.deepStrictEqual(evaluateEvidence([
+            { ts: new Date(now - AUDIT_FRESHNESS_MS - 1).toISOString(), kind: 'command', ok: true, deviceId: 'td01' },
+            { ts: new Date(now).toISOString(), kind: 'capability', ok: true, deviceId: 'td01', capability: 'strength', action: 'set', autoStopAction: 'stop' },
+        ], 'td01', now), { hasControlEvidence: true, hasStopEvidence: false });
+        assert.deepStrictEqual(evaluateEvidence([
+            { ts: new Date(now).toISOString(), kind: 'capability', ok: true, deviceId: 'td01', capability: 'reporting', action: 'setReportDelay' },
+        ], 'td01', now), { hasControlEvidence: false, hasStopEvidence: false });
+        assert.deepStrictEqual(evaluateEvidence([
+            { ts: new Date(now).toISOString(), kind: 'command', ok: true, deviceId: 'td01' },
+            { ts: new Date(now).toISOString(), kind: 'auto-stop', ok: true, deviceId: 'td01' },
+        ], 'td01', now), { hasControlEvidence: true, hasStopEvidence: true });
         console.log(JSON.stringify({ ok: true, checked: ['status', 'remote auth rejects', 'settings', 'doctor', 'devices', 'test pulse', 'command clamp', 'gateway failure surfaces', 'cooldown', 'stop', 'single lock stop uses unlock', 'fallback stop', 'all game types smoke', 'manual reward/punish commands', 'game start', 'game context', 'game adjust', 'game trigger immediate execution', 'game stop'], gatewayCalls: gateway.calls.length }, null, 2));
     } finally {
         if (oldEnv === null) {

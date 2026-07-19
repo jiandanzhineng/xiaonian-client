@@ -56,7 +56,7 @@ function makeRequest(method, path, data = null) {
 
 async function testMqttApi() {
   console.log('=== MQTT API集成测试开始 ===\n');
-
+  
   try {
     // 1. 测试状态检查
     console.log('--- 测试MQTT状态检查 ---');
@@ -64,7 +64,7 @@ async function testMqttApi() {
     console.log('状态码:', statusResult.statusCode);
     console.log('响应数据:', statusResult.data);
     console.log();
-
+    
     // 2. 测试启动MQTT服务
     console.log('--- 测试MQTT服务启动 ---');
     const startResult = await makeRequest('POST', '/start', {
@@ -74,45 +74,45 @@ async function testMqttApi() {
     console.log('状态码:', startResult.statusCode);
     console.log('响应数据:', startResult.data);
     console.log();
-
+    
     // 等待服务启动
     console.log('等待服务启动...');
     await new Promise(resolve => setTimeout(resolve, 5000));
-
+    
     // 3. 再次检查状态
     console.log('--- 启动后状态检查 ---');
     const statusAfterStart = await makeRequest('GET', '/status');
     console.log('状态码:', statusAfterStart.statusCode);
     console.log('响应数据:', statusAfterStart.data);
     console.log();
-
+    
     // 4. 测试停止服务
     console.log('--- 测试MQTT服务停止 ---');
     const stopResult = await makeRequest('POST', '/stop');
     console.log('状态码:', stopResult.statusCode);
     console.log('响应数据:', stopResult.data);
     console.log();
-
+    
     // 等待服务停止
     console.log('等待服务停止...');
     await new Promise(resolve => setTimeout(resolve, 3000));
-
+    
     // 5. 最终状态检查
     console.log('--- 停止后状态检查 ---');
     const statusAfterStop = await makeRequest('GET', '/status');
     console.log('状态码:', statusAfterStop.statusCode);
     console.log('响应数据:', statusAfterStop.data);
     console.log();
-
+    
     console.log('=== API集成测试完成 ===');
-
+    
     // 分析测试结果
     const allSuccessful = [statusResult, startResult, statusAfterStart, stopResult, statusAfterStop]
       .every(result => result.statusCode === 200);
-
+    
     if (allSuccessful) {
       console.log('✓ 所有API调用成功');
-
+      
       // 检查broker类型
       if (statusAfterStart.data && statusAfterStart.data.broker) {
         console.log('✓ 使用的broker类型:', statusAfterStart.data.broker);
@@ -125,7 +125,7 @@ async function testMqttApi() {
     } else {
       console.log('❌ 部分API调用失败');
     }
-
+    
   } catch (error) {
     console.error('❌ API测试过程中发生错误:');
     console.error('错误信息:', error.message);

@@ -5,13 +5,13 @@
         <div>
           <h2>首次配网</h2>
           <p class="hero-desc">
-            新设备第一次使用时，先通过 BLE / BLUFI 找到设备并写入 Wi-Fi。
-            设备随后会通过 easysmart.local 或网关策略自动发现电脑端 MQTT，正式控制与酒馆联动仍以 MQTT 在线为准。
+            BLE 用于发现设备与写入 Wi-Fi；完成后设备会通过原生 MQTT 通道接入控制端。
+            BLE 直连保留为本机联调与故障排查路径。
           </p>
         </div>
         <div class="hero-tags">
-          <el-tag type="warning" effect="plain">首配链路：BLE</el-tag>
-          <el-tag type="success" effect="plain">正式控制：MQTT</el-tag>
+          <el-tag type="success" effect="plain">BLE 首配可用</el-tag>
+          <el-tag type="info" effect="plain">MQTT：正常运行通道</el-tag>
         </div>
       </div>
 
@@ -28,6 +28,12 @@
         >
           {{ scanLoading ? '扫描中...' : '扫描待配网设备' }}
         </el-button>
+        <el-button v-if="bleConnected" type="success" @click="useConnectedBle">
+          使用已连接的 BLE 设备
+        </el-button>
+        <el-button v-else :loading="mqttCheckLoading" :disabled="!knownBleDevice" @click="checkMqttOnline">
+          {{ mqttCheckLoading ? '检查中...' : '检查 MQTT 回连' }}
+        </el-button>
         <el-button :icon="Monitor" @click="router.push('/devices')">返回设备管理</el-button>
       </div>
     </el-card>
@@ -36,13 +42,14 @@
       <div>
         <div class="embedded-toolbar__eyebrow">DEVICE ONBOARDING</div>
         <h3>接入第一步</h3>
-        <p>扫描蓝灯设备，写入当前 Wi-Fi；设备随后通过 MQTT 回到本机控制端。</p>
+        <p>BLE 负责首次接入与排查；设备完成 Wi-Fi 配置后，会通过原生 MQTT 通道进入正常运行。</p>
         <div class="embedded-status">
           <el-tag :type="bleAvailable ? 'success' : 'danger'" effect="plain">BLE {{ bleAvailable ? '可用' : '不可用' }}</el-tag>
           <el-tag effect="plain">Wi-Fi {{ context?.network?.currentWifi?.ssid || '未识别' }}</el-tag>
           <el-tag :type="context?.mqtt?.broker?.running || context?.mqtt?.client?.connected ? 'success' : 'warning'" effect="plain">
-            MQTT {{ context?.mqtt?.broker?.running ? '本机托管' : (context?.mqtt?.client?.connected ? '已连接' : '待启动') }}
+            网关 MQTT {{ context?.mqtt?.broker?.running ? '已就绪' : (context?.mqtt?.client?.connected ? '已连接' : '待启动') }}
           </el-tag>
+          <el-tag :type="mqttDevice ? 'success' : 'warning'" effect="plain">设备 MQTT {{ mqttDevice ? `在线 · ${mqttDevice.id}` : '未上线' }}</el-tag>
         </div>
       </div>
       <div class="embedded-toolbar__actions">
@@ -59,6 +66,10 @@
           >
             {{ scanLoading ? '扫描中...' : '扫描设备' }}
           </el-button>
+          <el-button v-if="bleConnected" type="success" @click="useConnectedBle">使用 BLE 设备</el-button>
+          <el-button v-else :loading="mqttCheckLoading" :disabled="!knownBleDevice" @click="checkMqttOnline">
+            {{ mqttCheckLoading ? '检查中...' : '检查 MQTT 回连' }}
+          </el-button>
         </div>
         <el-button text @click="emit('collapse')">收起</el-button>
       </div>
@@ -68,6 +79,24 @@
       v-if="pageError"
       :title="pageError"
       type="error"
+      :closable="false"
+      show-icon
+      class="page-alert"
+    />
+
+    <el-alert
+      v-if="bleConnected"
+      title="真机已通过 BLE 连接，可用于首配与排查；正常剧情联动会在设备通过 MQTT 上线后运行。"
+      type="success"
+      :closable="false"
+      show-icon
+      class="page-alert"
+    />
+
+    <el-alert
+      v-if="mqttDevice"
+      :title="`真机已通过 MQTT 在线：${mqttDevice.id}。后续控制会以所选设备的实际传输链路为准。`"
+      type="success"
       :closable="false"
       show-icon
       class="page-alert"
@@ -180,6 +209,15 @@
           class="page-alert"
         />
 
+        <el-alert
+          v-if="currentSession.stage === 'awaiting_mqtt'"
+          title="Wi-Fi 已成功写入真机，正在等待设备通过 MQTT 上线"
+          type="info"
+          :closable="false"
+          show-icon
+          class="page-alert"
+        />
+
         <section class="wizard-form-card">
           <div class="wizard-form-card__head section-title-row">
             <span>接入参数</span>
@@ -200,79 +238,46 @@
               <el-form-item label="密码">
                 <el-input v-model="wifiForm.password" type="password" show-password placeholder="输入 Wi-Fi 密码" />
               </el-form-item>
-              <el-button type="primary" :loading="sessionBusy" @click="saveWifi">保存 Wi-Fi</el-button>
+              <p class="muted form-help">确认后，控制端会自动准备本机 MQTT 与局域网发现服务，通过 BLE 下发 Wi-Fi，并等待设备以 MQTT 上线。</p>
+              <el-alert
+                v-if="applyLoading"
+                :title="applyProgress || '正在接入，请保持设备靠近电脑并等待结果。'"
+                type="info"
+                :closable="false"
+                show-icon
+                class="apply-progress"
+              />
+              <div class="inline-actions">
+                <el-button
+                  v-if="currentSession.stage !== 'awaiting_mqtt' && currentSession.stage !== 'completed'"
+                  type="primary"
+                  :loading="applyLoading"
+                  @click="connectWifiAndWaitForMqtt"
+                >
+                  {{ applyLoading ? '接入中...' : '接入并等待 MQTT' }}
+                </el-button>
+                <el-button
+                  v-if="currentSession.stage === 'awaiting_mqtt'"
+                  type="primary"
+                  :loading="mqttCheckLoading"
+                  @click="checkMqttOnline"
+                >
+                  {{ mqttCheckLoading ? '检查中...' : '检查 MQTT 上线' }}
+                </el-button>
+                <el-button @click="returnToDeviceAccess">刷新接入状态</el-button>
+              </div>
             </el-form>
           </div>
 
           <div v-if="!embedded" class="form-section">
-                <div class="form-section-title">可选：Broker 备注</div>
-                <div class="inline-actions">
-                  <el-button text @click="showAdvancedBroker = !showAdvancedBroker">
-                    {{ showAdvancedBroker ? '收起高级 MQTT 备注' : '展开高级 MQTT 备注' }}
-                  </el-button>
-                </div>
-                <el-collapse-transition>
-                  <div v-show="showAdvancedBroker">
-                    <p class="muted form-help">
-                      当前固件会优先通过 <code>easysmart.local</code> 或网关策略自动发现 MQTT。
-                      下面这些字段当前不会通过 BLUFI 写进设备，只作为运维记录使用。
-                    </p>
-                    <el-form label-position="top">
-                      <el-row :gutter="12">
-                        <el-col :xs="24" :sm="8">
-                          <el-form-item label="协议">
-                            <el-input v-model="brokerForm.protocol" />
-                          </el-form-item>
-                        </el-col>
-                        <el-col :xs="24" :sm="10">
-                          <el-form-item label="主机">
-                            <el-input v-model="brokerForm.host" placeholder="例如 192.168.1.10" />
-                          </el-form-item>
-                        </el-col>
-                        <el-col :xs="24" :sm="6">
-                          <el-form-item label="端口">
-                            <el-input-number v-model="brokerForm.port" :min="1" :max="65535" style="width: 100%" />
-                          </el-form-item>
-                        </el-col>
-                      </el-row>
-                      <el-row :gutter="12">
-                        <el-col :xs="24" :sm="12">
-                          <el-form-item label="用户名">
-                            <el-input v-model="brokerForm.username" placeholder="没有可留空" />
-                          </el-form-item>
-                        </el-col>
-                        <el-col :xs="24" :sm="12">
-                          <el-form-item label="密码">
-                            <el-input
-                              v-model="brokerForm.password"
-                              type="password"
-                              show-password
-                              placeholder="没有可留空"
-                            />
-                          </el-form-item>
-                        </el-col>
-                      </el-row>
-                      <div class="inline-actions">
-                        <el-button :loading="sessionBusy" @click="applyRecommendedBroker">
-                          填入本机参考值
-                        </el-button>
-                        <el-button type="primary" :loading="sessionBusy" @click="saveBroker">
-                          保存备注
-                        </el-button>
-                      </div>
-                    </el-form>
-                  </div>
-                </el-collapse-transition>
-              </div>
-
-          <div class="form-section form-section-last">
-            <div class="form-section-title">写入设备</div>
-            <p class="muted form-help">保存 Wi-Fi 后即可写入。设备会自动回到控制端并显示在线状态。</p>
-            <div class="inline-actions">
-              <el-button type="success" :disabled="currentSession.stage !== 'ready_to_apply'" :loading="applyLoading" @click="applySession">开始写入</el-button>
-              <el-button @click="returnToDeviceAccess">刷新接入状态</el-button>
-            </div>
+            <div class="form-section-title">MQTT 运行环境</div>
+            <p class="muted form-help">原固件通过 <code>easysmart.local</code> 发现本机 Broker，不需要手动填写 MQTT 地址。请确保电脑与设备使用同一 Wi-Fi。</p>
+            <el-descriptions :column="2" border size="small">
+              <el-descriptions-item label="本机 Broker">{{ formatBrokerStatus(context?.mqtt?.broker) }}</el-descriptions-item>
+              <el-descriptions-item label="局域网发布">{{ formatMdnsStatus(context?.mdns) }}</el-descriptions-item>
+            </el-descriptions>
           </div>
+
         </section>
       </template>
     </el-card>
@@ -280,7 +285,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Monitor, Refresh, Search } from '@element-plus/icons-vue'
@@ -327,8 +332,6 @@ interface ProvisionBroker {
   protocol: string;
   host: string;
   port: number;
-  username: string;
-  password: SecretMask;
 }
 
 interface ProvisionSession {
@@ -380,6 +383,11 @@ interface ProvisionContext {
       source: string;
       note: string;
     };
+    devices?: Array<{
+      id: string;
+      type: string;
+      lastReport: string | null;
+    }>;
   };
   mdns: {
     running: boolean;
@@ -411,26 +419,23 @@ const contextLoading = ref(false)
 const scanLoading = ref(false)
 const sessionBusy = ref(false)
 const applyLoading = ref(false)
-const showAdvancedBroker = ref(false)
+const mqttCheckLoading = ref(false)
+const applyProgress = ref('')
 const pageError = ref('')
 const applyNotice = ref('')
 const scanSource = ref('')
 const scanTimeout = ref<number | null>(null)
+let applyProgressTimers: number[] = []
 
 const wifiForm = reactive({
   ssid: '',
   password: '',
 })
 
-const brokerForm = reactive({
-  protocol: 'mqtt',
-  host: '',
-  port: 1883,
-  username: '',
-  password: '',
-})
-
 const bleAvailable = computed(() => !!context.value?.ble?.enabled)
+const knownBleDevice = computed(() => context.value?.ble?.knownDevices?.[0] || scannedDevices.value[0] || null)
+const bleConnected = computed(() => !!knownBleDevice.value?.connected && context.value?.ble?.bridgeState === 'connected')
+const mqttDevice = computed(() => context.value?.mqtt?.devices?.[0] || null)
 
 const activeStep = computed(() => {
   if (!currentSession.value) return 0
@@ -438,6 +443,9 @@ const activeStep = computed(() => {
     case 'awaiting_wifi':
       return 1
     case 'ready_to_apply':
+    case 'firmware_update_required':
+      return 3
+    case 'awaiting_mqtt':
       return 3
     case 'completed':
       return 4
@@ -450,6 +458,8 @@ const sessionStageText = computed(() => {
   const stage = currentSession.value?.stage
   if (stage === 'awaiting_wifi') return '待填写 Wi-Fi'
   if (stage === 'ready_to_apply') return '可开始首配'
+  if (stage === 'awaiting_mqtt') return 'Wi-Fi 已写入，等待 MQTT 上线'
+  if (stage === 'firmware_update_required') return '需要升级设备固件'
   if (stage === 'completed') return 'MQTT 已上线'
   return '未开始'
 })
@@ -457,6 +467,7 @@ const sessionStageText = computed(() => {
 const sessionStageTagType = computed<'info' | 'warning' | 'success'>(() => {
   const stage = currentSession.value?.stage
   if (stage === 'ready_to_apply' || stage === 'completed') return 'success'
+  if (stage === 'firmware_update_required') return 'warning'
   return 'info'
 })
 
@@ -517,11 +528,6 @@ function formatScanSource(source?: string) {
   return source || '未知'
 }
 
-function formatSavedBroker(broker: ProvisionBroker | null | undefined) {
-  if (!broker?.host) return '未记录'
-  return `${broker.protocol}://${broker.host}:${broker.port}`
-}
-
 function buildSessionLabel(session: ProvisionSession) {
   const target = session.device.deviceId || session.device.bleAddress || session.id.slice(0, 8)
   return `${target} · ${sessionStageTextFor(session.stage)}`
@@ -530,6 +536,8 @@ function buildSessionLabel(session: ProvisionSession) {
 function sessionStageTextFor(stage: string) {
   if (stage === 'awaiting_wifi') return '待 Wi-Fi'
   if (stage === 'ready_to_apply') return '可首配'
+  if (stage === 'awaiting_mqtt') return '等待 MQTT'
+  if (stage === 'firmware_update_required') return '需升级固件'
   if (stage === 'completed') return '已完成'
   return stage || '未知'
 }
@@ -555,22 +563,19 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   return payload as T
 }
 
-function applyRecommendedBroker() {
-  const recommendation = context.value?.mqtt?.recommendation
-  if (!recommendation) return
-  brokerForm.protocol = recommendation.protocol || 'mqtt'
-  brokerForm.host = recommendation.host || ''
-  brokerForm.port = recommendation.port || 1883
-  if (!brokerForm.username) brokerForm.username = ''
-  if (!brokerForm.password) brokerForm.password = ''
-}
-
 function returnToDeviceAccess() {
   if (props.embedded) {
     emit('returnToAccess')
     return
   }
   router.push('/devices')
+}
+
+function useConnectedBle() {
+  if (!bleConnected.value) return
+  ElMessage.success('BLE 真机已就绪')
+  emit('provisioned')
+  if (!props.embedded) router.push('/devices')
 }
 
 function prefillWifiSsidFromContext(force = false) {
@@ -592,15 +597,6 @@ function syncFormsFromSession(session: ProvisionSession) {
     prefillWifiSsidFromContext()
   }
 
-  if (session.broker) {
-    brokerForm.protocol = session.broker.protocol || 'mqtt'
-    brokerForm.host = session.broker.host || ''
-    brokerForm.port = session.broker.port || 1883
-    brokerForm.username = session.broker.username || ''
-    brokerForm.password = ''
-  } else {
-    applyRecommendedBroker()
-  }
 }
 
 function mergeKnownDevicesIntoScanList() {
@@ -623,7 +619,6 @@ async function refreshContext() {
   pageError.value = ''
   try {
     context.value = await requestJson<ProvisionContext>('/api/provision/context')
-    applyRecommendedBroker()
     prefillWifiSsidFromContext()
     mergeKnownDevicesIntoScanList()
   } catch (error: any) {
@@ -700,13 +695,15 @@ async function startProvision(device: ProvisionDevice) {
   }
 }
 
-async function saveWifi() {
+async function connectWifiAndWaitForMqtt() {
   if (!currentSession.value) return
-  sessionBusy.value = true
+  applyLoading.value = true
+  startApplyProgress()
   pageError.value = ''
+  applyNotice.value = ''
   try {
-    const session = await requestJson<ProvisionSession>(
-      `/api/provision/sessions/${encodeURIComponent(currentSession.value.id)}/wifi`,
+    const result = await requestJson<any>(
+      `/api/provision/sessions/${encodeURIComponent(currentSession.value.id)}/connect`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -716,58 +713,6 @@ async function saveWifi() {
         }),
       }
     )
-    currentSession.value = session
-    syncFormsFromSession(session)
-    await loadSessions(session.id)
-    ElMessage.success('Wi-Fi 已保存')
-  } catch (error: any) {
-    pageError.value = error?.message || 'Wi-Fi 保存失败'
-  } finally {
-    sessionBusy.value = false
-  }
-}
-
-async function saveBroker() {
-  if (!currentSession.value) return
-  sessionBusy.value = true
-  pageError.value = ''
-  try {
-    const session = await requestJson<ProvisionSession>(
-      `/api/provision/sessions/${encodeURIComponent(currentSession.value.id)}/broker`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          protocol: brokerForm.protocol,
-          host: brokerForm.host,
-          port: brokerForm.port,
-          username: brokerForm.username,
-          password: brokerForm.password,
-        }),
-      }
-    )
-    currentSession.value = session
-    syncFormsFromSession(session)
-    await loadSessions(session.id)
-    ElMessage.success(session.broker ? 'Broker 备注已保存' : 'Broker 备注已清空')
-  } catch (error: any) {
-    pageError.value = error?.message || 'Broker 保存失败'
-  } finally {
-    sessionBusy.value = false
-  }
-}
-
-async function applySession() {
-  if (!currentSession.value) return
-  applyLoading.value = true
-  pageError.value = ''
-  applyNotice.value = ''
-  try {
-    const result = await requestJson<any>(`/api/provision/sessions/${encodeURIComponent(currentSession.value.id)}/apply`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({}),
-    })
     ElMessage.success(result?.mqtt?.observed ? '设备已通过 MQTT 上线' : '首配已完成')
     await loadSessions(currentSession.value.id)
     if (result?.mqtt?.observed) emit('provisioned')
@@ -778,11 +723,66 @@ async function applySession() {
     if (error?.code === 'PROVISION_MQTT_NOT_OBSERVED') {
       applyNotice.value = error?.message || 'Wi-Fi 已写入，但暂未观察到 MQTT 上线'
       ElMessage.warning(applyNotice.value)
+    } else if (error?.code === 'PROVISION_FIRMWARE_BROKER_CONFIG_REQUIRED') {
+      applyNotice.value = error?.message || '设备固件需要升级后才能保存 MQTT 地址'
+      ElMessage.warning(applyNotice.value)
     } else {
-      pageError.value = error?.message || '写入失败'
+      pageError.value = error?.message || '接入失败'
     }
   } finally {
     applyLoading.value = false
+    clearApplyProgress()
+  }
+}
+
+function clearApplyProgress() {
+  for (const timer of applyProgressTimers) window.clearTimeout(timer)
+  applyProgressTimers = []
+  applyProgress.value = ''
+}
+
+function startApplyProgress() {
+  clearApplyProgress()
+  applyProgress.value = '正在准备本机 MQTT，并确认设备可访问的局域网地址...'
+  applyProgressTimers = [
+    window.setTimeout(() => {
+      applyProgress.value = '正在通过 BLE 写入 Wi-Fi；设备可能会短暂断开并重新接入网络。'
+    }, 3_500),
+    window.setTimeout(() => {
+      applyProgress.value = 'Wi-Fi 已下发，正在等待设备通过 MQTT 回到控制端，最多约 45 秒。'
+    }, 12_000),
+  ]
+}
+
+async function checkMqttOnline() {
+  mqttCheckLoading.value = true
+  pageError.value = ''
+  applyNotice.value = ''
+  try {
+    const url = currentSession.value
+      ? `/api/provision/sessions/${encodeURIComponent(currentSession.value.id)}/check-mqtt`
+      : '/api/provision/check-mqtt'
+    const device = knownBleDevice.value
+    const result = await requestJson<any>(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(currentSession.value ? {} : {
+        deviceId: device?.deviceId || '',
+        deviceType: device?.deviceType || '',
+      }),
+    })
+    if (currentSession.value) await loadSessions(currentSession.value.id)
+    if (result?.mqtt?.observed) {
+      ElMessage.success(`设备已通过 MQTT 上线${result.device?.id ? `：${result.device.id}` : ''}`)
+      emit('provisioned')
+      return
+    }
+    applyNotice.value = 'Wi-Fi 已写入，设备暂未通过 MQTT 回到控制端。请确认设备与电脑处于同一网络后再检查，无需重复写入 Wi-Fi。'
+    ElMessage.info('暂未观察到 MQTT 上线')
+  } catch (error: any) {
+    pageError.value = error?.message || 'MQTT 上线检查失败'
+  } finally {
+    mqttCheckLoading.value = false
   }
 }
 
@@ -824,6 +824,10 @@ onMounted(async () => {
   } catch (error: any) {
     pageError.value = error?.message || '首配会话读取失败'
   }
+})
+
+onUnmounted(() => {
+  clearApplyProgress()
 })
 </script>
 
@@ -1095,6 +1099,7 @@ onMounted(async () => {
     align-items: flex-start;
     flex-direction: column;
   }
+
 }
 
 @media (prefers-color-scheme: dark) {

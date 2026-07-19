@@ -148,3 +148,5 @@ registry.json 仍是唯一入口（no-cache），指到哪个包就下哪个包�
   files[].path 与 zip entries 一一对应。
 - 新包名格式的 packageUrl 可下载且 packageSha256 校验通过。
 - 桌面端对 schemaVersion: 2 的 registry 正常加载与缓存安装。
+
+

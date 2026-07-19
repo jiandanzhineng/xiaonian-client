@@ -1,6 +1,6 @@
 # ST IoT Bridge 酒馆插件
 
-`v1.1.3` | 本目录是可独立安装到 SillyTavern 的服务端插件和聊天页 UI 扩展。
+`v1.1.8` | 本目录是可独立安装到 SillyTavern 的服务端插件和聊天页 UI 扩展。
 
 它把支持 function calling 的角色模型连接到本机控制终端，不让浏览器或模型直接访问设备。服务端统一执行设备解析、权限、上限、冷却、自动停止、急停和审计；聊天页 HUD 负责显示真机状态和手动安全控制。
 
@@ -8,14 +8,13 @@
 
 ## 安装
 
-从仓库根目录执行：
+下载本目录所在的完整项目文件夹后，按系统双击对应安装器：
 
-```bash
-npm install
-SILLYTAVERN_DIR=/absolute/path/to/SillyTavern npm run install-plugin
-```
+macOS 使用 `install-macos.command`；Windows 使用 `install-windows.cmd`。安装器会查找常见的 SillyTavern 目录，找不到时提示输入目录路径。
 
-安装脚本会复制服务端插件和 UI 扩展，初始化关闭状态的 `.env`，并启用 `enableServerPlugins: true`。重启 SillyTavern 后，先在插件设置中确认本机网关与设备状态，再返回主聊天页使用真机 HUD。
+安装脚本会复制服务端插件和 UI 扩展，初始化关闭状态的 `.env`，并启用 `enableServerPlugins: true`。重启 SillyTavern 后，先在插件设置中确认本机网关与设备状态，再返回主聊天页使用真机 HUD。完整说明见 [新手安装指南](docs/INSTALL.md)。
+
+需要直接指定目录时，运行 `node scripts/install-plugin.js --sillytavern-dir "/你的/SillyTavern/目录"`。
 
 ## 使用前条件
 
@@ -39,8 +38,8 @@ SILLYTAVERN_DIR=/absolute/path/to/SillyTavern npm run install-plugin
 
 ## 安全与急停
 
-- 默认 `IOT_ENABLED=false`，实际输出前需要明确开启。
-- 服务端始终钳制最大输出、最长时长和冷却，并对定时输出自动停止。
+- 默认 `IOT_ENABLED=false`，实际输出前需要在 HUD 接受当前安全说明并明确开启。
+- 酒馆插件和控制终端双层钳制最大输出、最长时长和冷却，并分别保障自动停止。
 - `/shock-off` 停止电刺激，`/stop-all` 停止全部可控输出。
 - 聊天页 HUD 始终提供设备状态、最近动作、安全上限和急停；窄窗口会折叠为入口。
 - 非本机请求需要 `X-ST-IOT-Token`，不要将插件接口直接暴露到公网。
@@ -51,7 +50,7 @@ SILLYTAVERN_DIR=/absolute/path/to/SillyTavern npm run install-plugin
 |---|---:|---|
 | `IOT_GATEWAY_URL` | `http://127.0.0.1:5278` | 本机控制终端地址 |
 | `IOT_DEVICE_ID` | 空 | 可选默认设备；唯一在线匹配设备可自动解析 |
-| `IOT_MAX_VALUE` | `100` | 服务端最大输出上限 |
+| `IOT_MAX_VALUE` | `50` | 服务端最大输出上限 |
 | `IOT_MAX_DURATION_MS` | `5000` | 单次最长输出时间 |
 | `IOT_MIN_DURATION_MS` | `200` | 单次最短直接控制时长 |
 | `IOT_COOLDOWN_MS` | `3000` | 直接控制冷却时间 |

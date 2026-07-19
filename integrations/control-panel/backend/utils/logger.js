@@ -17,7 +17,7 @@ function emit(level, ...args) {
   const prefix = `[${ts}] [${level.toUpperCase()}]`;
   const out = level === 'error' ? console.error : (level === 'warn' ? console.warn : console.log);
   out(prefix, ...args);
-
+  
   // 同时记录到日志服务
   if (logService) {
     const message = args.map((arg) => formatLogMessage(arg)).join(' ');

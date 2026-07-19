@@ -54,29 +54,29 @@ class MDNSService {
         // 生产环境下，工具在 extraResources 中
         mdnsToolPath = path.join(process.resourcesPath, 'inner-tools', 'mdns_tool.exe');
       }
-
+      
       logService.info('Mdns', `Starting mDNS tool at ${mdnsToolPath} with port ${port}`);
-
+      
       this.mdnsProcess = spawn(mdnsToolPath, [port.toString()], {
         stdio: ['pipe', 'pipe', 'pipe'],
         windowsHide: true
       });
-
+      
       let output = '';
       let errorOutput = '';
       let hasResolved = false;
-
+      
       // 统一的数据处理函数
       const handleProcessData = (data, source = '') => {
         const dataStr = data.toString();
         output += dataStr;
         logService.info('Mdns', `mDNS Tool output${source}: ${dataStr.trim()} (PID: ${this.mdnsProcess.pid})`);
-
+        
         // 实时发送输出到渲染进程
         if (this.mainWindow) {
           this.mainWindow.webContents.send('mdns-output', dataStr.trim());
         }
-
+        
         // 如果还没有resolve，并且有输出，说明程序启动成功
         if (!hasResolved) {
           hasResolved = true;
@@ -84,24 +84,24 @@ class MDNSService {
           resolve({ success: true, output: dataStr.trim(), processId: this.mdnsProcess.pid });
         }
       };
-
+      
       this.mdnsProcess.stdout.on('data', (data) => {
         handleProcessData(data);
       });
-
+      
       this.mdnsProcess.stderr.on('data', (data) => {
         handleProcessData(data, ' (from stderr)');
       });
-
+      
       this.mdnsProcess.on('close', (code) => {
         logService.info('Mdns', `mDNS Tool process closed with code ${code} (port: ${port})`);
         this.mdnsProcess = null;
-
+        
         // 通知渲染进程服务状态变化
         if (this.mainWindow) {
           this.mainWindow.webContents.send('mdns-status-change', 'stopped');
         }
-
+        
         if (!hasResolved) {
           hasResolved = true;
           if (code === 0) {
@@ -113,17 +113,17 @@ class MDNSService {
           }
         }
       });
-
+      
       this.mdnsProcess.on('error', (error) => {
         logService.error('Mdns', `mDNS Tool process error on port ${port}: ${error.message}`);
         this.mdnsProcess = null;
-
+        
         if (!hasResolved) {
           hasResolved = true;
           resolve({ success: false, error: `Failed to start tool: ${error.message}` });
         }
       });
-
+      
       // 设置超时，如果3秒内没有输出，认为启动失败
       setTimeout(() => {
         if (!hasResolved) {

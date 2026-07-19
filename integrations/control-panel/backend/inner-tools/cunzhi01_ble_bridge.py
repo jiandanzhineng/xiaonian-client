@@ -98,9 +98,36 @@ async def collect_report(client):
     return characteristics
 
 
-async def enable_ble_mode(client):
+def find_writable_characteristic(client, uuid):
+    """Resolve a writable characteristic object when a UUID exists more than once."""
+    expected = uuid.lower()
+    matches = [
+        characteristic
+        for service in client.services
+        if service.uuid.lower() == SERVICE_UUID
+        for characteristic in service.characteristics
+        if characteristic.uuid.lower() == expected
+        and ("write" in characteristic.properties or "write-without-response" in characteristic.properties)
+    ]
+    if not matches:
+        raise RuntimeError(f"No writable characteristic found for {uuid}")
+
+    # Prefer a response-capable endpoint for commands that need an ACK.
+    return next((item for item in matches if "write" in item.properties), matches[0])
+
+
+async def write_characteristic(client, uuid, payload):
+    characteristic = find_writable_characteristic(client, uuid)
+    await client.write_gatt_char(
+        characteristic,
+        payload,
+        response="write" in characteristic.properties,
+    )
+
+
+async def enable_wifi_mode(client):
     try:
-        await client.write_gatt_char(MODE_UUID, bytes([1]), response=True)
+        await write_characteristic(client, MODE_UUID, bytes([0]))
         return True
     except Exception:
         return False
@@ -108,7 +135,7 @@ async def enable_ble_mode(client):
 
 async def write_json_command(client, payload):
     encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-    await client.write_gatt_char(COMMAND_UUID, encoded, response=True)
+    await write_characteristic(client, COMMAND_UUID, encoded)
 
 
 def build_candidate_payload(device, decoded_device_id):
@@ -194,12 +221,46 @@ async def command_loop(state):
 
         command_type = command.get("type")
 
+        if command_type == "set_mode":
+            if not state.client or not state.client.is_connected:
+                emit({
+                    "type": "write_error",
+                    "device_id": command.get("device_id"),
+                    "command": "set_mode",
+                    "request_id": command.get("request_id"),
+                    "message": "BLE device is offline",
+                })
+                continue
+
+            try:
+                mode = int(command.get("mode"))
+                if mode not in (0, 1):
+                    raise ValueError("mode must be 0 (Wi-Fi) or 1 (BLE)")
+                await write_characteristic(state.client, MODE_UUID, bytes([mode]))
+                emit({
+                    "type": "write_ack",
+                    "device_id": command.get("device_id") or state.device_id,
+                    "command": "set_mode",
+                    "request_id": command.get("request_id"),
+                    "mode": mode,
+                })
+            except Exception as exc:
+                emit({
+                    "type": "write_error",
+                    "device_id": command.get("device_id") or state.device_id,
+                    "command": "set_mode",
+                    "request_id": command.get("request_id"),
+                    "message": str(exc),
+                })
+            continue
+
         if command_type == "set_report_delay":
             if not state.client or not state.client.is_connected:
                 emit({
                     "type": "write_error",
                     "device_id": command.get("device_id"),
                     "command": "set_report_delay",
+                    "request_id": command.get("request_id"),
                     "message": "BLE device is offline",
                 })
                 continue
@@ -207,11 +268,12 @@ async def command_loop(state):
             try:
                 ms = max(0, min(99999, int(command.get("ms", 0))))
                 payload = ms.to_bytes(4, "little", signed=False)
-                await state.client.write_gatt_char(REPORT_DELAY_UUID, payload, response=True)
+                await write_characteristic(state.client, REPORT_DELAY_UUID, payload)
                 emit({
                     "type": "write_ack",
                     "device_id": command.get("device_id") or state.device_id,
                     "command": "set_report_delay",
+                    "request_id": command.get("request_id"),
                     "ms": ms,
                 })
             except Exception as exc:
@@ -219,6 +281,7 @@ async def command_loop(state):
                     "type": "write_error",
                     "device_id": command.get("device_id") or state.device_id,
                     "command": "set_report_delay",
+                    "request_id": command.get("request_id"),
                     "message": str(exc),
                 })
             continue
@@ -228,6 +291,7 @@ async def command_loop(state):
                 "type": "write_error",
                 "device_id": command.get("device_id"),
                 "command": command_type,
+                "request_id": command.get("request_id"),
                 "message": "Unsupported command",
             })
             continue
@@ -237,6 +301,7 @@ async def command_loop(state):
                 "type": "write_error",
                 "device_id": command.get("device_id"),
                 "command": command_type,
+                "request_id": command.get("request_id"),
                 "message": "BLE device is offline",
             })
             continue
@@ -250,6 +315,7 @@ async def command_loop(state):
                 "type": "write_ack",
                 "device_id": command.get("device_id") or state.device_id,
                 "command": command_type,
+                "request_id": command.get("request_id"),
                 "message": message,
             })
         except Exception as exc:
@@ -257,6 +323,7 @@ async def command_loop(state):
                 "type": "write_error",
                 "device_id": command.get("device_id") or state.device_id,
                 "command": command_type,
+                "request_id": command.get("request_id"),
                 "message": str(exc),
             })
 
@@ -276,7 +343,7 @@ async def stream_device(state, candidate):
         state.device_id = expected_device_id
         state.ble_name = getattr(device, "name", None) or ""
         state.ble_address = getattr(device, "address", None) or ""
-        ble_mode_enabled = await enable_ble_mode(client)
+        wifi_mode_enabled = await enable_wifi_mode(client)
 
         emit({
             "type": "connected",
@@ -287,7 +354,7 @@ async def stream_device(state, candidate):
             "ble_address": state.ble_address,
             "connected": True,
             "rssi": getattr(device, "rssi", None),
-            "ble_mode_enabled": ble_mode_enabled,
+            "wifi_mode_enabled": wifi_mode_enabled,
         })
 
         while not state.stopped and client.is_connected:

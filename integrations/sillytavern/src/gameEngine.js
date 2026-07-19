@@ -11,6 +11,8 @@ const { createTimerGame } = require('./games/timer');
 const { createTeaseGame } = require('./games/tease');
 const { createProgramGame } = require('./games/program');
 const deviceRegistry = require('./deviceRegistry');
+const outputScheduler = require('./outputScheduler');
+const { appendAuditLog } = require('./auditLog');
 
 const GAME_TYPES = {
     edging: createEdgingGame,
@@ -34,6 +36,8 @@ class GameRunner {
         this.lastResult = null;
         this.consecutiveErrors = 0;
         this.maxConsecutiveErrors = 10;
+        this.tickInFlight = false;
+        this.generation = 0;
     }
 
     onStateChange(fn) {
@@ -47,12 +51,14 @@ class GameRunner {
         this.gameType = type;
         this.activeGame = GAME_TYPES[type](gameConfig);
         this.activeGame.start();
+        this.generation += 1;
 
         this.intervalId = setInterval(() => this.tick(), TICK_INTERVAL);
         return { ok: true, type, state: this.activeGame.sm.getState() };
     }
 
     stop() {
+        this.generation += 1;
         if (this.intervalId) clearInterval(this.intervalId);
         if (this.activeGame && typeof this.activeGame.stop === 'function') {
             this.activeGame.stop();
@@ -63,11 +69,14 @@ class GameRunner {
     }
 
     async tick() {
-        if (!this.activeGame) return;
+        if (!this.activeGame || this.tickInFlight) return;
+        this.tickInFlight = true;
+        const generation = this.generation;
 
         try {
             // Poll sensors from gateway
             const devices = await gatewayClient.getDevices();
+            if (!this.activeGame || generation !== this.generation) return;
             const sensors = this.extractSensors(devices);
 
             const dt = TICK_INTERVAL / 1000;
@@ -77,6 +86,7 @@ class GameRunner {
 
             // Execute device commands based on game state
             await this.executeCommands(result);
+            if (!this.activeGame || generation !== this.generation) return;
 
             // Notify listeners
             for (const fn of this.listeners) {
@@ -89,6 +99,8 @@ class GameRunner {
                 this.stop();
             }
             // Otherwise just skip this tick, game state preserved
+        } finally {
+            this.tickInFlight = false;
         }
     }
 
@@ -165,38 +177,77 @@ class GameRunner {
         };
 
         const dispatchMomentaryCommand = async (target, value, durationSeconds) => {
-            if (!target || !target.deviceId || !target.binding) return;
+            if (!target || !target.deviceId || !target.binding) return false;
+            const durationMs = Math.max(0, Math.round(durationSeconds * 1000));
 
             if (target.binding.mode === 'capability') {
-                await gatewayClient.invokeCapabilityAction(
-                    target.deviceId,
-                    target.binding.capability,
-                    target.binding.action,
-                    { [target.binding.valueKey]: value }
-                ).catch(() => {});
+                try {
+                    await gatewayClient.invokeCapabilityAction(
+                        target.deviceId,
+                        target.binding.capability,
+                        target.binding.action,
+                        { [target.binding.valueKey]: value },
+                        { durationMs },
+                    );
+                } catch (_) {
+                    return false;
+                }
 
                 if (target.binding.stopAction) {
-                    setTimeout(() => {
-                        gatewayClient.invokeCapabilityAction(
+                    outputScheduler.scheduleStop({
+                        deviceId: target.deviceId,
+                        channel: target.binding.capability,
+                        durationMs,
+                        stop: () => gatewayClient.invokeCapabilityAction(
                             target.deviceId,
                             target.binding.capability,
                             target.binding.stopAction,
                             {}
-                        ).catch(() => {});
-                    }, durationSeconds * 1000);
+                        ),
+                        audit: { source: 'game-engine', controlPath: `${target.binding.capability}.${target.binding.stopAction}` },
+                    });
                 }
-                return;
+                appendAuditLog({
+                    kind: 'game-output',
+                    ok: true,
+                    deviceId: target.deviceId,
+                    channel: target.binding.capability,
+                    value,
+                    durationMs,
+                    controlPath: `${target.binding.capability}.${target.binding.action}`,
+                    source: 'game-engine',
+                });
+                return true;
             }
 
-            await gatewayClient.sendCommand(target.deviceId, target.binding.operation, {
-                [target.binding.valueKey]: value,
-            }).catch(() => {});
+            try {
+                await gatewayClient.sendCommand(target.deviceId, target.binding.operation, {
+                    [target.binding.valueKey]: value,
+                }, { durationMs });
+            } catch (_) {
+                return false;
+            }
 
             if (target.binding.stopOperation) {
-                setTimeout(() => {
-                    gatewayClient.sendCommand(target.deviceId, target.binding.stopOperation).catch(() => {});
-                }, durationSeconds * 1000);
+                outputScheduler.scheduleStop({
+                    deviceId: target.deviceId,
+                    channel: target.binding.operation,
+                    durationMs,
+                    stop: () => gatewayClient.sendCommand(target.deviceId, target.binding.stopOperation),
+                    audit: { source: 'game-engine', controlPath: target.binding.stopOperation },
+                });
             }
+            appendAuditLog({
+                kind: 'game-output',
+                ok: true,
+                deviceId: target.deviceId,
+                channel: target.binding.operation,
+                value,
+                durationMs,
+                controlPath: target.binding.operation,
+                source: 'game-engine',
+            });
+            return true;
         };
 
         // Roulette command
@@ -211,6 +262,10 @@ class GameRunner {
             command.shockDuration = Math.max(1, Math.round((command.duration || 1000) / 1000));
         }
 
+        const hasActuatorOutput = Boolean(command.vibe || command.shock);
+        if (hasActuatorOutput && !cooldown.checkCooldown().allowed) return;
+        let actuatorTriggered = false;
+
         // Vibration command
         if (command.vibe) {
             const target = findTargetFor('vibe');
@@ -220,7 +275,7 @@ class GameRunner {
                     : (typeof command.vibe === 'number' ? command.vibe : 0);
                 const value = cooldown.clamp(Number(baseValue), 0, config.maxValue);
                 const durationSeconds = cooldown.clamp(Number(command.vibeDuration || 5), 1, Math.ceil(config.maxDurationMs / 1000));
-                await dispatchMomentaryCommand(target, value, durationSeconds);
+                actuatorTriggered = await dispatchMomentaryCommand(target, value, durationSeconds) || actuatorTriggered;
             }
         }
 
@@ -233,9 +288,11 @@ class GameRunner {
                     : (command.intensity !== undefined ? command.intensity : 24);
                 const voltage = cooldown.clamp(Number(baseVoltage), 0, config.maxValue);
                 const durationSeconds = cooldown.clamp(Number(command.shockDuration || command.duration || 3), 1, Math.ceil(config.maxDurationMs / 1000));
-                await dispatchMomentaryCommand(target, voltage, durationSeconds);
+                actuatorTriggered = await dispatchMomentaryCommand(target, voltage, durationSeconds) || actuatorTriggered;
             }
         }
+
+        if (actuatorTriggered) cooldown.recordTrigger();
 
         // Unlock command
         if (command.unlock) {

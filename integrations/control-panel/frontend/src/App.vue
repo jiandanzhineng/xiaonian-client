@@ -2,7 +2,7 @@
   <div id="app">
     <div class="app-container">
       <!-- 左侧导航栏 -->
-      <div
+      <div 
         class="sidebar"
         :class="{ 'sidebar-collapsed': isCollapsed }"
         :style="{ width: isCollapsed ? '64px' : '200px' }"
@@ -11,14 +11,14 @@
           <div v-if="!isCollapsed" class="logo">
             <span>控制面板</span>
           </div>
-          <el-button
-            :icon="isCollapsed ? Expand : Fold"
+          <el-button 
+            :icon="isCollapsed ? Expand : Fold" 
             @click="toggleSidebar"
             class="toggle-btn"
             text
           />
         </div>
-
+        
         <el-menu
           :default-active="menuActive"
           class="sidebar-menu"
@@ -34,6 +34,11 @@
           <el-menu-item index="/setup">
             <el-icon><Operation /></el-icon>
             <template #title>设备接入</template>
+          </el-menu-item>
+
+          <el-menu-item index="/guide">
+            <el-icon><Reading /></el-icon>
+            <template #title>使用指南</template>
           </el-menu-item>
 
           <el-menu-item index="/devices">
@@ -55,7 +60,7 @@
             <el-icon><Connection /></el-icon>
             <template #title>网络设置</template>
           </el-menu-item>
-
+          
           <el-menu-item index="/logs">
             <el-icon><Document /></el-icon>
             <template #title>日志管理</template>
@@ -69,9 +74,9 @@
         <div class="main-header">
           <div class="header-content">
             <!-- 移动端菜单按钮 -->
-            <el-button
+            <el-button 
               v-if="isMobile"
-              :icon="Menu"
+              :icon="Menu" 
               @click="toggleSidebar"
               class="mobile-menu-btn"
               text
@@ -93,8 +98,8 @@
     <RealtimeControlHud />
 
     <!-- 移动端遮罩层 -->
-    <div
-      v-if="isMobile && !isCollapsed"
+    <div 
+      v-if="isMobile && !isCollapsed" 
       class="mobile-overlay"
       @click="toggleSidebar"
     ></div>
@@ -104,7 +109,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
-import { Monitor, VideoPlay, Connection, Expand, Fold, HomeFilled, Menu, Document, Compass, Operation } from '@element-plus/icons-vue'
+import { Monitor, VideoPlay, Connection, Expand, Fold, HomeFilled, Menu, Document, Compass, Operation, Reading } from '@element-plus/icons-vue'
 import RealtimeControlHud from './components/RealtimeControlHud.vue'
 
 const route = useRoute()
@@ -292,43 +297,43 @@ html, body {
     box-shadow: 2px 0 8px rgba(0, 0, 0, 0.15);
     width: 240px !important;
   }
-
+  
   .sidebar.sidebar-collapsed {
     transform: translateX(-100%);
   }
-
+  
   .sidebar:not(.sidebar-collapsed) {
     transform: translateX(0);
   }
-
+  
   .main-container {
     margin-left: 0 !important;
   }
-
+  
   .main-header {
     padding: 0 12px;
     height: 56px;
   }
-
+  
   .main-content {
     padding: 0;
     margin: 0;
     padding-bottom: 88px;
   }
-
+  
   .sidebar-header {
     height: 56px;
     padding: 0 12px;
   }
-
+  
   .logo {
     font-size: 16px;
   }
-
+  
   .toggle-btn {
     padding: 12px !important;
   }
-
+  
   .sidebar-menu .el-menu-item {
     height: 48px;
     line-height: 48px;
@@ -342,28 +347,28 @@ html, body {
     margin: 0;
     padding-bottom: 88px;
   }
-
+  
   .main-header {
     padding: 0 8px;
     height: 52px;
   }
-
+  
   .sidebar:not(.sidebar-collapsed) {
     width: 220px !important;
   }
-
+  
   .sidebar-header {
     padding: 0 8px;
     height: 52px;
   }
-
+  
   .sidebar-menu .el-menu-item {
     height: 44px;
     line-height: 44px;
     font-size: 13px;
     padding-left: 16px !important;
   }
-
+  
   .logo {
     font-size: 15px;
   }

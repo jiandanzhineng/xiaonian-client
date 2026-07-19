@@ -18,6 +18,7 @@ const MIN_CONNECT_TIMEOUT = 10;
 const MAX_CONNECT_TIMEOUT = 120;
 const DEFAULT_MQTT_PORT = 1883;
 const DEFAULT_MQTT_ONLINE_WAIT_MS = 45_000;
+const DEFAULT_MQTT_RECHECK_WAIT_MS = 8_000;
 const MQTT_ONLINE_POLL_MS = 1_000;
 
 const state = {
@@ -49,6 +50,31 @@ function normalizePort(value) {
   const port = Number(value);
   if (!Number.isFinite(port)) return DEFAULT_MQTT_PORT;
   return Math.max(1, Math.min(65535, Math.round(port)));
+}
+
+function validateBrokerEndpoint(input = {}) {
+  const protocol = normalizeString(input.protocol || 'mqtt').toLowerCase();
+  const host = normalizeString(input.host);
+  const port = normalizePort(input.port);
+
+  if (protocol !== 'mqtt') {
+    const error = new Error('当前设备首配仅支持 mqtt:// Broker 地址');
+    error.code = 'PROVISION_INVALID_INPUT';
+    error.status = 400;
+    throw error;
+  }
+  if (!host || /[\s/@?#]/.test(host) || host.includes('://')) {
+    const error = new Error('MQTT 主机地址无效');
+    error.code = 'PROVISION_INVALID_INPUT';
+    error.status = 400;
+    throw error;
+  }
+
+  return { protocol, host, port };
+}
+
+function brokerEndpointUri(broker = {}) {
+  return `${broker.protocol}://${broker.host}:${broker.port}`;
 }
 
 function maskSecret(value) {
@@ -170,8 +196,6 @@ function sanitizeSession(session) {
       protocol: session.broker.protocol,
       host: session.broker.host,
       port: session.broker.port,
-      username: session.broker.username || '',
-      password: maskSecret(session.broker.password),
     } : null,
     apply: {
       supported: !!applyRuntime.available,
@@ -183,6 +207,10 @@ function sanitizeSession(session) {
       ? 'wifi'
       : session.stage === 'completed'
         ? 'done'
+        : session.stage === 'firmware_update_required'
+          ? 'update_firmware'
+        : session.stage === 'awaiting_mqtt'
+          ? 'check_mqtt'
         : 'apply',
   };
 }
@@ -329,11 +357,18 @@ async function getContext() {
   const bleStatus = bleService.status();
   const mdnsStatus = mdnsService.status();
   const runtime = getProvisionRuntimeConfig();
+  const mqttDevices = listDevicesSnapshot()
+    .filter((device) => !!device?.connected && !isBleBackedDevice(device))
+    .map((device) => ({
+      id: normalizeString(device.id),
+      type: normalizeString(device.type),
+      lastReport: iso(toTimestamp(device.lastReport)),
+    }));
 
   return {
     generatedAt: iso(Date.now()),
     transport: {
-      acceptancePath: 'mqtt',
+      acceptancePath: 'ble_or_mqtt',
       onboardingPath: 'ble',
     },
     ble: {
@@ -348,6 +383,7 @@ async function getContext() {
       broker: brokerStatus,
       client: clientStatus,
       recommendation: deriveBrokerRecommendation(ips, brokerStatus, clientStatus),
+      devices: mqttDevices,
     },
     network: {
       ips,
@@ -356,9 +392,9 @@ async function getContext() {
     lastScan: getLastScanSnapshot(),
     limitations: [
       runtime.available
-        ? '真实首配已通过标准 BLUFI 写入 Wi-Fi。'
+        ? '真实首配会通过标准 BLUFI 写入 Wi-Fi，并自动准备本机 MQTT 发现路径。'
         : '当前环境未找到可用的 BLUFI 首配运行时。',
-      '设备固件会优先通过 easysmart.local 或网关策略发现 MQTT Broker，Broker 表单当前只作为运维备注。',
+      'BLE 已连接的真机可直接用于控制与剧情联动；MQTT 是脱离本机蓝牙后的可选无线接入方式。',
     ],
   };
 }
@@ -468,11 +504,14 @@ function updateWifi(sessionId, input = {}) {
   return sanitizeSession(session);
 }
 
+async function connectWifiAndWaitForMqtt(sessionId, input = {}) {
+  updateWifi(sessionId, input);
+  return applySession(sessionId);
+}
+
 function updateBroker(sessionId, input = {}) {
   const session = getSessionById(sessionId);
   const host = normalizeString(input.host);
-  const username = normalizeString(input.username);
-  const password = String(input.password || '');
 
   if (!host) {
     session.broker = null;
@@ -483,13 +522,7 @@ function updateBroker(sessionId, input = {}) {
     return sanitizeSession(session);
   }
 
-  session.broker = {
-    protocol: normalizeString(input.protocol) || 'mqtt',
-    host,
-    port: normalizePort(input.port),
-    username,
-    password,
-  };
+  session.broker = validateBrokerEndpoint(input);
   session.updatedAt = Date.now();
   session.apply.lastError = null;
   session.apply.lastResult = null;
@@ -545,24 +578,29 @@ async function ensureRuntimeReady() {
     try {
       mdnsStatus = mdnsService.publish();
     } catch (innerError) {
-      const error = new Error(`mDNS 启动失败: ${innerError?.message || innerError}`);
-      error.code = 'PROVISION_RUNTIME_NOT_READY';
-      error.status = 503;
-      throw error;
+      mdnsStatus = { running: false, error: innerError?.message || String(innerError) };
     }
-  }
-
-  if (!mdnsStatus.running) {
-    const error = new Error('mDNS 未能成功发布 easysmart.local，设备后续无法稳定发现本机 MQTT');
-    error.code = 'PROVISION_RUNTIME_NOT_READY';
-    error.status = 503;
-    throw error;
   }
 
   return { runtime, brokerStatus, mdnsStatus };
 }
 
-async function runProvisioningScript(session, runtime, connectTimeout) {
+async function resolveBrokerEndpoint(session, brokerStatus) {
+  if (session.broker) return session.broker;
+
+  const ips = await networkService.getIps().catch(() => []);
+  const recommendation = deriveBrokerRecommendation(ips, brokerStatus, mqttClientService.status());
+  if (!recommendation.host || recommendation.host === '127.0.0.1' || recommendation.host === 'localhost') {
+    const error = new Error('未找到可供真机访问的局域网 MQTT 地址');
+    error.code = 'PROVISION_BROKER_ENDPOINT_UNAVAILABLE';
+    error.status = 503;
+    throw error;
+  }
+
+  return validateBrokerEndpoint(recommendation);
+}
+
+async function runProvisioningScript(session, runtime, connectTimeout, broker) {
   if (!normalizeString(session.device.bleAddress)) {
     const error = new Error('当前首配会话缺少 BLE 地址，无法连接 BLUFI 设备');
     error.code = 'PROVISION_INVALID_INPUT';
@@ -574,7 +612,8 @@ async function runProvisioningScript(session, runtime, connectTimeout) {
     runtime.scriptPath,
     '--ble-address', normalizeString(session.device.bleAddress),
     '--ssid', session.wifi.ssid,
-    '--password', String(session.wifi.password || ''),
+    '--password-stdin',
+    '--broker-uri', brokerEndpointUri(broker),
     '--connect-timeout', String(connectTimeout),
   ];
   if (normalizeString(session.device.bleName)) {
@@ -582,7 +621,8 @@ async function runProvisioningScript(session, runtime, connectTimeout) {
   }
 
   return await new Promise((resolve, reject) => {
-    const child = spawn(runtime.pythonBin, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(runtime.pythonBin, args, { stdio: ['pipe', 'pipe', 'pipe'] });
+    child.stdin.end(`${String(session.wifi.password || '')}\n`);
     let stdoutBuffer = '';
     let stderr = '';
     let provisionResult = null;
@@ -672,6 +712,69 @@ async function waitForDeviceMqttOnline(session, sinceTs, knownDeviceIds = new Se
   return null;
 }
 
+function completeSession(session, mqttDevice, blufiResult = null) {
+  const previousResult = session.apply?.lastResult || {};
+  session.stage = 'completed';
+  session.updatedAt = Date.now();
+  session.apply.lastError = null;
+  session.apply.lastResult = {
+    blufi: blufiResult || previousResult.blufi || previousResult?.error?.blufiResult || null,
+    mqttDevice,
+    observedAt: iso(Date.now()),
+  };
+}
+
+async function checkMqttOnline(sessionId, timeoutMs = DEFAULT_MQTT_RECHECK_WAIT_MS) {
+  const session = getSessionById(sessionId);
+  if (!session.wifi?.ssid) {
+    const error = new Error('首配参数未填写完整，无法检查 MQTT 上线状态');
+    error.code = 'PROVISION_NOT_READY';
+    error.status = 400;
+    throw error;
+  }
+
+  const checkedAt = Date.now();
+  const mqttDevice = await waitForDeviceMqttOnline(session, checkedAt - 2_000, new Set(), timeoutMs);
+  if (!mqttDevice) {
+    session.stage = 'awaiting_mqtt';
+    session.updatedAt = Date.now();
+    session.apply.lastError = 'Wi-Fi 已写入设备，正在等待设备通过 MQTT 回到控制端';
+    return {
+      ok: true,
+      session: sanitizeSession(session),
+      mqtt: { observed: false, checkedAt: iso(checkedAt) },
+    };
+  }
+
+  completeSession(session, mqttDevice);
+  return {
+    ok: true,
+    session: sanitizeSession(session),
+    device: mqttDevice,
+    mqtt: { observed: true, observedAt: iso(Date.now()) },
+  };
+}
+
+async function checkMqttForDevice(input = {}, timeoutMs = DEFAULT_MQTT_RECHECK_WAIT_MS) {
+  const candidate = findCandidate(input);
+  const deviceId = normalizeString(input.deviceId || candidate?.deviceId);
+  const deviceType = normalizeString(input.deviceType || candidate?.deviceType || 'CUNZHI01');
+  if (!deviceId && !deviceType) {
+    const error = new Error('缺少设备信息，无法检查 MQTT 回连状态');
+    error.code = 'PROVISION_INVALID_INPUT';
+    error.status = 400;
+    throw error;
+  }
+
+  const checkedAt = Date.now();
+  const mqttDevice = await waitForDeviceMqttOnline({ device: { deviceId, deviceType } }, checkedAt - 2_000, new Set(), timeoutMs);
+  return {
+    ok: true,
+    device: mqttDevice || null,
+    mqtt: { observed: !!mqttDevice, checkedAt: iso(checkedAt) },
+  };
+}
+
 async function applySession(sessionId) {
   const session = getSessionById(sessionId);
   updateSessionStage(session);
@@ -691,6 +794,12 @@ async function applySession(sessionId) {
   session.updatedAt = applyStartedAt;
 
   const runtimeReady = await ensureRuntimeReady();
+  const brokerEndpoint = await resolveBrokerEndpoint(session, runtimeReady.brokerStatus);
+  runtimeReady.brokerStatus = await mqttService.start({
+    port: brokerEndpoint.port,
+    bind: brokerEndpoint.host,
+    persist: true,
+  });
   const bleWasRunning = !!bleService.status().running;
   let shouldResumeBle = bleWasRunning;
   const knownMqttDeviceIds = new Set(
@@ -707,7 +816,12 @@ async function applySession(sessionId) {
       await sleep(500);
     }
 
-    const blufiResult = await runProvisioningScript(session, runtimeReady.runtime, connectTimeout);
+    const blufiResult = await runProvisioningScript(
+      session,
+      runtimeReady.runtime,
+      connectTimeout,
+      brokerEndpoint,
+    );
     const mqttDevice = await waitForDeviceMqttOnline(session, applyStartedAt, knownMqttDeviceIds);
 
     if (!mqttDevice) {
@@ -715,17 +829,11 @@ async function applySession(sessionId) {
       error.code = 'PROVISION_MQTT_NOT_OBSERVED';
       error.status = 504;
       error.details = { blufiResult };
+      session.stage = 'awaiting_mqtt';
       throw error;
     }
 
-    session.stage = 'completed';
-    session.updatedAt = Date.now();
-    session.apply.lastError = null;
-    session.apply.lastResult = {
-      blufi: blufiResult,
-      mqttDevice,
-      observedAt: iso(Date.now()),
-    };
+    completeSession(session, mqttDevice, blufiResult);
     shouldResumeBle = false;
 
     return {
@@ -764,8 +872,11 @@ module.exports = {
   listSessions,
   getSession,
   updateWifi,
+  connectWifiAndWaitForMqtt,
   updateBroker,
   applySession,
+  checkMqttOnline,
+  checkMqttForDevice,
   removeSession,
   resetForTests,
 };

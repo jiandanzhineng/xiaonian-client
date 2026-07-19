@@ -35,14 +35,14 @@ router.get('/files', (req, res) => {
 
 router.get('/download/:filename', (req, res) => {
   const { filename } = req.params;
-
+  
   if (!filename.endsWith('.log')) {
     return res.status(400).json({ error: '无效的文件名' });
   }
 
   try {
     const filePath = logService.getLogFilePath(filename);
-
+    
     if (!fs.existsSync(filePath)) {
       return res.status(404).json({ error: '文件不存在' });
     }

@@ -16,9 +16,9 @@
     </div>
 
     <div v-else class="file-list">
-      <div
-        v-for="file in files"
-        :key="file.filename"
+      <div 
+        v-for="file in files" 
+        :key="file.filename" 
         class="file-item"
       >
         <div class="file-icon">📄</div>

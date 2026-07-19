@@ -11,8 +11,8 @@ const CONTROL_CLIENT_HEADERS = Object.freeze({
 });
 
 function gatewayUrls() {
-    const preferred = [];
-    if (lastHealthyGatewayUrl) preferred.push(lastHealthyGatewayUrl);
+    const preferred = [config.gatewayUrl].filter(Boolean);
+    if (lastHealthyGatewayUrl && !preferred.includes(lastHealthyGatewayUrl)) preferred.push(lastHealthyGatewayUrl);
     for (const item of config.gatewayUrls || [config.gatewayUrl]) {
         if (!preferred.includes(item)) preferred.push(item);
     }
@@ -28,6 +28,14 @@ function shouldRetryGateway(response, data, text) {
         return !data;
     }
     return false;
+}
+
+function errorMessageOf(data, status) {
+    const error = data?.error;
+    if (typeof error === 'string' && error) return error;
+    if (error && typeof error.message === 'string' && error.message) return error.message;
+    if (typeof data?.message === 'string' && data.message) return data.message;
+    return `Gateway request failed (${status})`;
 }
 
 function mergeHeaders(headers = {}) {
@@ -71,7 +79,7 @@ async function parseJsonResponse(response) {
     }
 
     if (!response.ok) {
-        const error = new Error(data?.error || `Gateway request failed (${response.status})`);
+        const error = new Error(errorMessageOf(data, response.status));
         error.statusCode = response.status;
         error.responseBody = data;
         throw error;
@@ -111,22 +119,30 @@ async function requestGateway(path, init = {}) {
             }
 
             if (!response.ok) {
+                const errorCode = data?.error?.code || data?.code || '';
+                const isFallbackDeviceMiss = response.status === 404
+                    && errorCode === 'DEVICE_NOT_FOUND'
+                    && baseUrl !== config.gatewayUrl
+                    && lastError;
+                if (isFallbackDeviceMiss) continue;
                 if (shouldRetryGateway(response, data, text) && urls.length > 1) {
-                    lastError = new Error(data?.error || `Gateway request failed (${response.status})`);
+                    lastError = new Error(errorMessageOf(data, response.status));
                     lastError.statusCode = response.status;
                     lastError.responseBody = data;
                     continue;
                 }
 
-                const error = new Error(data?.error || `Gateway request failed (${response.status})`);
+                const error = new Error(errorMessageOf(data, response.status));
                 error.statusCode = response.status;
                 error.responseBody = data;
+                error.retryable = false;
                 throw error;
             }
 
             lastHealthyGatewayUrl = baseUrl;
             return data;
         } catch (error) {
+            if (error?.retryable === false) throw error;
             lastError = error;
         }
     }
@@ -134,10 +150,15 @@ async function requestGateway(path, init = {}) {
     throw lastError || new Error('Gateway unreachable');
 }
 
-async function sendCommand(deviceId, operation, params = {}) {
+function durationHeaders(options = {}) {
+    const durationMs = Math.round(Number(options.durationMs) || 0);
+    return durationMs > 0 ? { 'X-Control-Duration-Ms': String(durationMs) } : {};
+}
+
+async function sendCommand(deviceId, operation, params = {}, options = {}) {
     return requestGateway(`/api/devices/${deviceId}/operations/${operation}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...durationHeaders(options) },
         body: JSON.stringify({ params }),
     });
 }
@@ -158,10 +179,10 @@ async function getDeviceCapabilities() {
     return requestGateway('/api/device-capabilities');
 }
 
-async function invokeCapabilityAction(deviceId, capability, action, input = {}) {
+async function invokeCapabilityAction(deviceId, capability, action, input = {}, options = {}) {
     return requestGateway(`/api/devices/${deviceId}/capabilities/${encodeURIComponent(capability)}/actions/${encodeURIComponent(action)}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...durationHeaders(options) },
         body: JSON.stringify(input || {}),
     });
 }

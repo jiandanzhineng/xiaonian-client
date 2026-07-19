@@ -1,4 +1,5 @@
 jest.mock('../services/logService', () => ({
+  log: jest.fn(),
   info: jest.fn(),
   warn: jest.fn(),
   error: jest.fn(),
@@ -101,8 +102,8 @@ describe('bridgeService browser device sessions', () => {
       params: { value: 999 },
     });
 
-    expect(mockInvokeDeviceCapability).toHaveBeenCalledWith('shock-1', 'shock', 'start', { voltage: 100 });
-    expect(mockInvokeDeviceCapability).toHaveBeenCalledWith('motor-1', 'strength', 'set', { value: 255 });
+    expect(mockInvokeDeviceCapability).toHaveBeenCalledWith('shock-1', 'shock', 'start', { voltage: 50 });
+    expect(mockInvokeDeviceCapability).toHaveBeenCalledWith('motor-1', 'strength', 'set', { value: 50 });
   });
 
   it('rejects unsupported capabilities even after browser access is granted', () => {
@@ -171,5 +172,34 @@ describe('bridgeService browser device sessions', () => {
     });
 
     expect(mockExecuteDeviceOperation).toHaveBeenCalledWith('motor-1', 'start', {});
+  });
+
+  it('hard-stops browser capability output at the shared five-second deadline', async () => {
+    const bridgeService = require('../services/bridgeService');
+    bridgeService.init({});
+
+    bridgeService.runBrowserCommand('https://example.com', 'invoke', {
+      deviceId: 'motor-1',
+      capability: 'strength',
+      actionName: 'set',
+      params: { value: 40 },
+    });
+
+    await jest.advanceTimersByTimeAsync(5000);
+    expect(mockInvokeDeviceCapability).toHaveBeenCalledWith('motor-1', 'strength', 'stop', {});
+  });
+
+  it('clamps raw browser property writes and schedules a hard stop', async () => {
+    const bridgeService = require('../services/bridgeService');
+    bridgeService.init({});
+
+    bridgeService.runBrowserCommand('https://example.com', 'writeProps', {
+      deviceId: 'motor-1',
+      props: { power: 255 },
+    });
+    expect(mockPublishDeviceMessage).toHaveBeenCalledWith('motor-1', { method: 'update', power: 50 });
+
+    await jest.advanceTimersByTimeAsync(5000);
+    expect(mockPublishDeviceMessage).toHaveBeenCalledWith('motor-1', { method: 'update', power: 0 });
   });
 });

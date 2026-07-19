@@ -50,7 +50,7 @@ deviceService.onDeviceDataChange(({ device, changes }) => {
  */
 function startCheckLoop() {
   if (checkInterval) return;
-
+  
   checkInterval = setInterval(() => {
     if (!isTestPlatformOpen) return;
 
@@ -135,12 +135,12 @@ function startTest(deviceId) {
 
 /**
  * 停止测试指定设备
- * @param {string} deviceId
+ * @param {string} deviceId 
  * @param {boolean} sendStopMsg 是否发送停止消息
  */
 function stopTest(deviceId, sendStopMsg = true) {
   const testState = activeTests.get(deviceId);
-
+  
   if (testState) {
     if (testState.intervalId) {
       clearInterval(testState.intervalId);
@@ -187,13 +187,13 @@ function safeRunStep(deviceType, deviceId, fn) {
 function startPlatform() {
   isTestPlatformOpen = true;
   logger.info('TestService', '测试平台开启');
-
+  
   // 对所有在线设备开始测试
   const devices = deviceService.connectedDevices();
   devices.forEach(device => {
     startTest(device.id);
   });
-
+  
   // 启动轮询检查
   startCheckLoop();
 }
@@ -204,7 +204,7 @@ function startPlatform() {
 function stopPlatform() {
   isTestPlatformOpen = false;
   logger.info('TestService', '测试平台关闭');
-
+  
   // 停止轮询检查
   stopCheckLoop();
 
@@ -213,7 +213,7 @@ function stopPlatform() {
   devices.forEach(device => {
     stopTest(device.id, true);
   });
-
+  
   // 清理残留的 activeTests (针对已删除设备)
   for (const [deviceId, state] of activeTests) {
     if (state && state.intervalId) {

@@ -1,14 +1,14 @@
 <template>
   <div class="log-management">
     <div class="tabs">
-      <button
-        :class="{ active: activeTab === 'realtime' }"
+      <button 
+        :class="{ active: activeTab === 'realtime' }" 
         @click="activeTab = 'realtime'"
       >
         实时日志
       </button>
-      <button
-        :class="{ active: activeTab === 'files' }"
+      <button 
+        :class="{ active: activeTab === 'files' }" 
         @click="activeTab = 'files'"
       >
         历史文件

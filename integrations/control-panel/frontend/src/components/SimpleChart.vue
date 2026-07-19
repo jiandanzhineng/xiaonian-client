@@ -6,28 +6,28 @@
     <svg v-else :width="width" :height="height" class="chart-svg">
       <!-- 网格线 -->
       <g class="grid">
-        <line
-          v-for="i in 5"
+        <line 
+          v-for="i in 5" 
           :key="`h-${i}`"
-          :x1="padding"
+          :x1="padding" 
           :y1="padding + (chartHeight / 4) * (i - 1)"
-          :x2="width - padding"
+          :x2="width - padding" 
           :y2="padding + (chartHeight / 4) * (i - 1)"
-          stroke="#f0f0f0"
+          stroke="#f0f0f0" 
           stroke-width="1"
         />
-        <line
-          v-for="i in 6"
+        <line 
+          v-for="i in 6" 
           :key="`v-${i}`"
-          :x1="padding + (chartWidth / 5) * (i - 1)"
+          :x1="padding + (chartWidth / 5) * (i - 1)" 
           :y1="padding"
-          :x2="padding + (chartWidth / 5) * (i - 1)"
+          :x2="padding + (chartWidth / 5) * (i - 1)" 
           :y2="height - padding"
-          stroke="#f0f0f0"
+          stroke="#f0f0f0" 
           stroke-width="1"
         />
       </g>
-
+      
       <!-- 数据线 -->
       <polyline
         :points="linePoints"
@@ -36,7 +36,7 @@
         stroke-width="2"
         stroke-linejoin="round"
       />
-
+      
       <!-- 数据点 -->
       <circle
         v-for="(point, index) in points"
@@ -46,7 +46,7 @@
         r="3"
         fill="#409eff"
       />
-
+      
       <!-- Y轴标签 -->
       <g class="y-labels">
         <text
@@ -61,7 +61,7 @@
           {{ label }}
         </text>
       </g>
-
+      
       <!-- X轴标签 -->
       <g class="x-labels">
         <text
@@ -148,7 +148,7 @@ const valueRange = computed(() => maxValue.value - minValue.value)
 
 const points = computed(() => {
   if (props.data.length === 0) return []
-
+  
   return props.data.map((item, index) => {
     let x
     if (props.data.length === 1) {
@@ -156,14 +156,14 @@ const points = computed(() => {
     } else {
       x = padding + (chartWidth.value / (props.data.length - 1)) * index
     }
-
+    
     let y
     if (valueRange.value === 0) {
       y = padding + chartHeight.value / 2
     } else {
       y = padding + chartHeight.value - ((item.value - minValue.value) / valueRange.value) * chartHeight.value
     }
-
+    
     return { x, y }
   })
 })
@@ -183,22 +183,22 @@ const yLabels = computed(() => {
 
 const xLabels = computed(() => {
   if (times.value.length === 0) return []
-
+  
   if (times.value.length === 1) {
     return [times.value[0]]
   }
-
+  
   const step = Math.max(1, Math.floor(times.value.length / 5))
   const labels = []
-
+  
   for (let i = 0; i < times.value.length; i += step) {
     labels.push(times.value[i])
   }
-
+  
   if (labels.length < times.value.length && !labels.includes(times.value[times.value.length - 1])) {
     labels.push(times.value[times.value.length - 1])
   }
-
+  
   return labels
 })
 </script>

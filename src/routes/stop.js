@@ -5,8 +5,10 @@ const { requireControlAccess } = require('../auth');
 const deviceRegistry = require('../deviceRegistry');
 const { resolveTarget, onlineControllableDevices } = require('../targetResolver');
 const { appendAuditLog } = require('../auditLog');
+const outputScheduler = require('../outputScheduler');
 
 async function stopOne(deviceId, operation = 'stop') {
+    outputScheduler.cancelDeviceStops(deviceId);
     try {
         const result = await gatewayClient.sendCommand(deviceId, operation);
         return { deviceId, operation, ok: true, result };
@@ -66,6 +68,7 @@ async function handleStop(req, res) {
         return res.status(single.ok ? 200 : 502).json({ ok: single.ok, stopped: [single] });
     }
 
+    outputScheduler.cancelAllStops();
     try {
         const devices = await gatewayClient.getDevices();
         const targets = onlineControllableDevices(devices);

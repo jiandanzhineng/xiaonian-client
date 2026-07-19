@@ -6,6 +6,8 @@ const { resolveTarget } = require('../targetResolver');
 const { requireControlAccess } = require('../auth');
 const { appendAuditLog } = require('../auditLog');
 const reportingManager = require('../reportingManager');
+const { requireSideEffectAccess } = require('../safetyConsent');
+const outputScheduler = require('../outputScheduler');
 
 const RESERVED_KEYS = new Set([
     'deviceId',
@@ -91,9 +93,7 @@ function getAutoStopAction(capability, action) {
 
 async function handleCapability(req, res) {
     if (!requireControlAccess(req, res)) return;
-    if (!config.enabled) {
-        return res.status(403).json({ ok: false, error: 'Bridge disabled' });
-    }
+    if (!requireSideEffectAccess(config, res)) return;
 
     const body = req.body || {};
     const capability = deviceRegistry.resolveCapabilityAlias(body.capability || body.deviceCapability || '');
@@ -130,13 +130,26 @@ async function handleCapability(req, res) {
         : 0;
 
     try {
-        const result = await gatewayClient.invokeCapabilityAction(target.deviceId, capability, action, input);
+        const result = await gatewayClient.invokeCapabilityAction(
+            target.deviceId,
+            capability,
+            action,
+            input,
+            { durationMs },
+        );
         const autoStopAction = durationMs > 0 ? getAutoStopAction(capability, action) : '';
 
         if (autoStopAction) {
-            setTimeout(() => {
-                gatewayClient.invokeCapabilityAction(target.deviceId, capability, autoStopAction, {}).catch(() => {});
-            }, durationMs);
+            outputScheduler.scheduleStop({
+                deviceId: target.deviceId,
+                channel: capability,
+                durationMs,
+                stop: () => gatewayClient.invokeCapabilityAction(target.deviceId, capability, autoStopAction, {}),
+                audit: {
+                    source: req.headers['x-st-source'] || 'api',
+                    controlPath: `${capability}.${autoStopAction}`,
+                },
+            });
         }
 
         if (isActuator) {
@@ -160,6 +173,7 @@ async function handleCapability(req, res) {
             autoStopAction: autoStopAction || '',
             source: req.headers['x-st-source'] || 'api',
             resolution: target.resolution,
+            transport: result?.transport || result?.result?.transport || null,
         });
 
         res.json({
@@ -173,6 +187,7 @@ async function handleCapability(req, res) {
             durationMs,
             autoStopAction: autoStopAction || null,
             resolution: target.resolution,
+            transport: result?.transport || result?.result?.transport || null,
             result,
         });
     } catch (err) {

@@ -49,23 +49,23 @@ def mdns_register():
 
 class MDNSServiceListener(ServiceListener):
     """mDNS服务监听器"""
-
+    
     def __init__(self):
         self.services: Dict[str, ServiceInfo] = {}
-
+    
     def add_service(self, zc: Zeroconf, type_: str, name: str) -> None:
         """当发现新服务时调用"""
         info = zc.get_service_info(type_, name)
         if info:
             self.services[name] = info
             print(f"发现服务: {name}")
-
+    
     def remove_service(self, zc: Zeroconf, type_: str, name: str) -> None:
         """当服务移除时调用"""
         if name in self.services:
             del self.services[name]
             print(f"服务已移除: {name}")
-
+    
     def update_service(self, zc: Zeroconf, type_: str, name: str) -> None:
         """当服务更新时调用"""
         info = zc.get_service_info(type_, name)
@@ -76,11 +76,11 @@ class MDNSServiceListener(ServiceListener):
 
 def discover_mdns_services(service_types: List[str] = None, timeout: int = 5) -> Dict[str, ServiceInfo]:
     """探测当前网络中的所有mDNS服务
-
+    
     Args:
         service_types: 要搜索的服务类型列表，如果为None则搜索常见服务类型
         timeout: 搜索超时时间（秒）
-
+    
     Returns:
         Dict[str, ServiceInfo]: 发现的服务字典，键为服务名称，值为ServiceInfo对象
     """
@@ -102,20 +102,20 @@ def discover_mdns_services(service_types: List[str] = None, timeout: int = 5) ->
             "_device-info._tcp.local.",
             "_workstation._tcp.local."
         ]
-
+    
     zeroconf = Zeroconf()
     listener = MDNSServiceListener()
     browsers = []
-
+    
     try:
         # 为每种服务类型创建浏览器
         for service_type in service_types:
             browser = ServiceBrowser(zeroconf, service_type, listener)
             browsers.append(browser)
-
+        
         print(f"开始搜索mDNS服务，超时时间: {timeout}秒...")
         time.sleep(timeout)
-
+        
         print(f"\n发现 {len(listener.services)} 个服务:")
         for name, info in listener.services.items():
             addresses = [socket.inet_ntoa(addr) for addr in info.addresses]
@@ -126,9 +126,9 @@ def discover_mdns_services(service_types: List[str] = None, timeout: int = 5) ->
             print(f"  属性: {info.properties}")
             print(f"  服务器: {info.server}")
             print("-" * 50)
-
+        
         return listener.services.copy()
-
+    
     finally:
         # 清理资源
         for browser in browsers:
@@ -138,11 +138,11 @@ def discover_mdns_services(service_types: List[str] = None, timeout: int = 5) ->
 
 def get_service_details(service_name: str, service_type: str) -> ServiceInfo:
     """获取特定服务的详细信息
-
+    
     Args:
         service_name: 服务名称
         service_type: 服务类型
-
+    
     Returns:
         ServiceInfo: 服务信息对象，如果未找到则返回None
     """

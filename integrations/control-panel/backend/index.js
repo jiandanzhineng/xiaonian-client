@@ -13,9 +13,11 @@ const bridgeService = require('./services/bridgeService');
 const gameCacheService = require('./services/gameCacheService');
 const { BRIDGE_INTERNAL_HEADER } = require('./constants/bridgeAccess');
 const { browserApiCors } = require('./middleware/browserApiAccess');
+const outputSafetyService = require('./services/outputSafetyService');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+const HOST = process.env.CONTROL_PANEL_HOST || '127.0.0.1';
 const frontendDistDir = path.resolve(__dirname, '..', 'frontend', 'dist');
 
 app.use(cors({
@@ -60,18 +62,21 @@ try {
   logger.warn('BLE bridge init failed', e?.message || e);
 }
 
-(async () => {
-  try {
-    const result = await mqttService.start();
-    if (result.running) {
-      logger.info('MQTT service started successfully', {
-        broker: result.broker, pid: result.pid, port: result.port || 1883,
-      });
+const mqttAutoStart = mqttService.getAutoStartConfig();
+if (mqttAutoStart) {
+  (async () => {
+    try {
+      const result = await mqttService.start(mqttAutoStart);
+      if (result.running) {
+        logger.info('MQTT service started successfully', {
+          broker: result.broker, pid: result.pid, port: result.port || 1883, bind: result.bind,
+        });
+      }
+    } catch (error) {
+      logger.warn('Failed to start MQTT service, continuing without it', { error: error.message });
     }
-  } catch (error) {
-    logger.warn('Failed to start MQTT service, continuing without it', { error: error.message });
-  }
-})();
+  })();
+}
 
 function requireInternalBridgeAccess(req, res, next) {
   if (req.get(BRIDGE_INTERNAL_HEADER) === '1') return next();
@@ -127,8 +132,8 @@ bridgeService.init(server);
 
 if (require.main === module) {
   logService.cleanOldLogs();
-  server.listen(PORT, () => {
-    logger.info(`Backend server running at http://localhost:${PORT}`);
+  server.listen(PORT, HOST, () => {
+    logger.info(`Backend server running at http://${HOST}:${PORT}`);
     try {
       const res = mdnsService.publish();
       if (res.running) logger.info('mDNS service started', { pid: res.pid, ip: res.ip || '' });
@@ -138,8 +143,15 @@ if (require.main === module) {
   });
 }
 
-process.on('SIGINT', async () => {
-  logger.info('Received SIGINT, cleaning up...');
+let shuttingDown = false;
+
+async function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  logger.info(`Received ${signal}, cleaning up...`);
+  try {
+    await outputSafetyService.flush(`process-${String(signal).toLowerCase()}`);
+  } catch (_) {}
   deviceService.cleanup();
   try {
     await mqttService.stop();
@@ -149,7 +161,10 @@ process.on('SIGINT', async () => {
   } catch (_) {}
   try { mdnsService.unpublish(); } catch (_) {}
   process.exit(0);
-});
+}
+
+process.on('SIGINT', () => shutdown('SIGINT'));
+process.on('SIGTERM', () => shutdown('SIGTERM'));
 
 // 默认导出仍是 express app（supertest、api.test.js 依赖此）。
 // 额外挂上 server：它是 http.createServer(app) 且已 bridgeService.init(server) 挂好 /bridge WS。

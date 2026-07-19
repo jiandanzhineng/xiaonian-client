@@ -82,7 +82,7 @@ onMounted(async () => {
   try {
     // 1. 加载配置和设备列表
     await Promise.all([loadDeviceTypes(), loadDeviceTypeConfigs(), refreshDevices()]);
-
+    
     // 2. 启动测试平台
     await startPlatform();
 
@@ -99,7 +99,7 @@ onUnmounted(async () => {
   if (eventSource.value) {
     eventSource.value.close();
   }
-
+  
   // 2. 停止测试平台
   try {
     await fetch('/api/test/stop', { method: 'POST' });
@@ -129,7 +129,7 @@ async function startPlatform() {
 
 function connectSSE() {
   eventSource.value = new EventSource('/api/test/stream');
-
+  
   eventSource.value.onmessage = (event) => {
     try {
       const msg = JSON.parse(event.data);

@@ -65,7 +65,7 @@ module.exports = {
         return process.env.IOT_DEVICE_ID || '';
     },
     get maxValue() {
-        return intEnv('IOT_MAX_VALUE', 100);
+        return intEnv('IOT_MAX_VALUE', 50);
     },
     get maxDurationMs() {
         return intEnv('IOT_MAX_DURATION_MS', 5000);
@@ -81,6 +81,9 @@ module.exports = {
     },
     get controlToken() {
         return process.env.IOT_CONTROL_TOKEN || '';
+    },
+    get safetyConsentVersion() {
+        return process.env.IOT_SAFETY_CONSENT_VERSION || '';
     },
     get realtimeReportMs() {
         return intEnv('IOT_REALTIME_REPORT_MS', 250);

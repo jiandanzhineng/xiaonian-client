@@ -5,8 +5,8 @@ const { sendError } = require('../utils/http');
 
 router.post('/start', async (req, res) => {
   try {
-    const { port = 1883, bind = '0.0.0.0', configPath } = req.body || {};
-    const result = await mqttService.start({ port, bind, configPath });
+    const { port = 1883, bind = '127.0.0.1', configPath, persist = false } = req.body || {};
+    const result = await mqttService.start({ port, bind, configPath, persist });
     res.json(result);
   } catch (e) {
     sendError(res, 'MQTT_START_FAILED', e.message);

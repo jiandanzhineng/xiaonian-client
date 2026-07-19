@@ -30,6 +30,8 @@ const DEFAULT_SILLYTAVERN_ORIGINS = [
   'http://localhost:8001',
 ];
 
+const MIN_STORY_RESPONSE_TOKENS = 512;
+
 const AI_PROVIDER_CATALOG = [
   {
     id: 'openai',
@@ -111,6 +113,11 @@ function normalizeUrl(value) {
   } catch (_) {
     return raw.replace(/\/$/, '');
   }
+}
+
+function normalizeStoryResponseTokens(value) {
+  const parsed = Number.parseInt(value, 10);
+  return Number.isFinite(parsed) ? Math.max(MIN_STORY_RESPONSE_TOKENS, parsed) : MIN_STORY_RESPONSE_TOKENS;
 }
 
 function uniqueUrls(values = []) {
@@ -354,13 +361,14 @@ function pickRecommendedDevice(devices = []) {
 function summarizeDevice(device) {
   if (!device) return null;
   const state = device.data || {};
+  const bleShadow = isBleShadowDevice(device);
   return {
     id: device.id,
     name: device.nickname || device.name || device.id,
     type: device.type || '',
     connected: !!device.connected,
-    transport: state.transport || state.connection_source || '',
-    bleShadow: isBleShadowDevice(device),
+    transport: state.transport || state.connection_source || (bleShadow ? 'ble' : (device.connected ? 'mqtt' : '')),
+    bleShadow,
     lastReport: device.lastReport || null,
     preview: {
       power: state.power,
@@ -619,6 +627,10 @@ async function saveSillyTavernAiConfig(options = {}) {
 
   nextOaiSettings.chat_completion_source = provider.chatSource;
   nextOaiSettings.function_calling = true;
+  // Tool planning belongs to the model request, not the visible role-play transcript.
+  nextOaiSettings.show_thoughts = false;
+  nextOaiSettings.tool_reasoning_mode = 'disabled';
+  nextOaiSettings.openai_max_tokens = normalizeStoryResponseTokens(nextOaiSettings.openai_max_tokens);
   nextOaiSettings[provider.modelField] = normalizedModel;
   // Several OpenAI-compatible endpoints only complete tool calls reliably without SSE framing.
   if (provider.id === 'custom') nextOaiSettings.stream_openai = false;
@@ -675,14 +687,14 @@ async function saveSillyTavernAiConfig(options = {}) {
   };
 }
 
-function buildRecommendedBridgeSettings({ gatewayUrl, deviceId, enabled = false }) {
+function buildRecommendedBridgeSettings({ gatewayUrl, deviceId, enabled = false, currentSettings = {} }) {
   return {
     gatewayUrl,
     defaultDeviceId: deviceId || '',
-    maxValue: 50,
-    maxDurationMs: 5000,
-    minDurationMs: 200,
-    cooldownMs: 3000,
+    maxValue: Number.isFinite(Number(currentSettings.maxValue)) ? Number(currentSettings.maxValue) : 20,
+    maxDurationMs: Number.isFinite(Number(currentSettings.maxDurationMs)) ? Number(currentSettings.maxDurationMs) : 800,
+    minDurationMs: Number.isFinite(Number(currentSettings.minDurationMs)) ? Number(currentSettings.minDurationMs) : 200,
+    cooldownMs: Number.isFinite(Number(currentSettings.cooldownMs)) ? Number(currentSettings.cooldownMs) : 1500,
     enabled: !!enabled,
   };
 }
@@ -848,10 +860,12 @@ async function applyRecommendedBridgeSettings(options = {}) {
   }
 
   const gatewayProbe = await resolveHealthyGatewayBaseUrl();
+  const currentSettingsResponse = await requestBridgeJson(bridgeProbe.baseUrl, '/settings');
   const settings = buildRecommendedBridgeSettings({
     gatewayUrl: options.gatewayUrl || gatewayProbe.baseUrl,
     deviceId: options.deviceId || recommended?.id || '',
     enabled: options.enabled === true,
+    currentSettings: currentSettingsResponse?.settings || {},
   });
 
   const response = await requestBridgeJson(bridgeProbe.baseUrl, '/settings', {

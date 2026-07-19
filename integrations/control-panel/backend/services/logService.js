@@ -4,6 +4,9 @@ const EventEmitter = require('events');
 const os = require('os');
 const { formatLogMessage } = require('../utils/logMessage');
 
+const MAX_LOG_FILE_BYTES = Math.max(1024 * 1024, Number(process.env.LOG_MAX_FILE_BYTES) || 8 * 1024 * 1024);
+const MAX_TOTAL_LOG_BYTES = Math.max(MAX_LOG_FILE_BYTES, Number(process.env.LOG_MAX_TOTAL_BYTES) || 50 * 1024 * 1024);
+
 class LogService extends EventEmitter {
   constructor() {
     super();
@@ -20,17 +23,17 @@ class LogService extends EventEmitter {
         return path.join(app.getPath('userData'), 'logs');
       }
     }
-
+    
     // 检查是否有环境变量指定日志目录
     if (process.env.LOG_DIR) {
       return path.resolve(process.env.LOG_DIR);
     }
-
+    
     // 开发环境或非Electron环境，使用相对路径
     if (process.env.NODE_ENV === 'development') {
       return path.join(__dirname, '../logs');
     }
-
+    
     // 生产环境，使用用户主目录下的应用数据文件夹
     const appName = 'control-panel';
     if (process.platform === 'win32') {
@@ -59,13 +62,27 @@ class LogService extends EventEmitter {
     };
 
     const formattedLog = `[${timestamp}] [${level}] [${module}] ${normalizedMessage}\n`;
-
+    
     const today = new Date().toISOString().split('T')[0];
     const logFile = path.join(this.logsDir, `${today}.log`);
+    
+    try {
+      this.rotateLogFile(logFile, Buffer.byteLength(formattedLog, 'utf8'));
+      fs.appendFileSync(logFile, formattedLog);
+    } catch (error) {
+      try { console.error(`[LogService] ${error?.message || String(error)}`); } catch (_) {}
+    }
 
-    fs.appendFileSync(logFile, formattedLog);
+    try { this.emit('newLog', logEntry); } catch (_) {}
+  }
 
-    this.emit('newLog', logEntry);
+  rotateLogFile(logFile, incomingBytes) {
+    if (!fs.existsSync(logFile)) return;
+    const size = fs.statSync(logFile).size;
+    if (size + incomingBytes <= MAX_LOG_FILE_BYTES) return;
+    const rotated = `${logFile}.1`;
+    if (fs.existsSync(rotated)) fs.unlinkSync(rotated);
+    fs.renameSync(logFile, rotated);
   }
 
   error(module, message) {
@@ -98,7 +115,7 @@ class LogService extends EventEmitter {
         };
       })
       .sort((a, b) => new Date(b.date) - new Date(a.date));
-
+    
     return files;
   }
 
@@ -107,18 +124,35 @@ class LogService extends EventEmitter {
   }
 
   cleanOldLogs(daysToKeep = 7) {
-    const cutoffDate = new Date();
-    cutoffDate.setDate(cutoffDate.getDate() - daysToKeep);
+    try {
+      const cutoffDate = new Date();
+      cutoffDate.setDate(cutoffDate.getDate() - daysToKeep);
 
-    const files = fs.readdirSync(this.logsDir);
-    files.forEach(filename => {
-      if (filename.endsWith('.log')) {
-        const fileDate = new Date(filename.replace('.log', ''));
-        if (fileDate < cutoffDate) {
-          fs.unlinkSync(path.join(this.logsDir, filename));
-        }
+      const files = fs.readdirSync(this.logsDir);
+      files.forEach(filename => {
+        if (!/\.log(?:\.1)?$/.test(filename)) return;
+        const filePath = path.join(this.logsDir, filename);
+        const fileDate = new Date(filename.replace(/\.log(?:\.1)?$/, ''));
+        if (Number.isFinite(fileDate.getTime()) && fileDate < cutoffDate) fs.unlinkSync(filePath);
+      });
+
+      const remaining = fs.readdirSync(this.logsDir)
+        .filter((filename) => /\.log(?:\.1)?$/.test(filename))
+        .map((filename) => {
+          const filePath = path.join(this.logsDir, filename);
+          const stat = fs.statSync(filePath);
+          return { filePath, size: stat.size, mtimeMs: stat.mtimeMs };
+        })
+        .sort((a, b) => a.mtimeMs - b.mtimeMs);
+      let total = remaining.reduce((sum, file) => sum + file.size, 0);
+      for (const file of remaining) {
+        if (total <= MAX_TOTAL_LOG_BYTES) break;
+        fs.unlinkSync(file.filePath);
+        total -= file.size;
       }
-    });
+    } catch (error) {
+      try { console.error(`[LogService] cleanup failed: ${error?.message || String(error)}`); } catch (_) {}
+    }
   }
 }
 

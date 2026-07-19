@@ -70,9 +70,9 @@ class EMQXService {
     return new Promise((resolve, reject) => {
       const message = `开始下载 EMQX 服务: ${url}`;
       this.sendLog(message, 'info');
-
+      
       const file = fs.createWriteStream(filePath);
-
+      
       https.get(url, (response) => {
         if (response.statusCode === 302 || response.statusCode === 301) {
           // 处理重定向
@@ -80,18 +80,18 @@ class EMQXService {
             .then(resolve)
             .catch(reject);
         }
-
+        
         if (response.statusCode !== 200) {
           const errorMsg = `下载失败，状态码: ${response.statusCode}`;
           this.sendLog(errorMsg, 'error');
           reject(new Error(errorMsg));
           return;
         }
-
+        
         const totalSize = parseInt(response.headers['content-length'], 10);
         let downloadedSize = 0;
         let lastProgressReport = 0;
-
+        
         response.on('data', (chunk) => {
           downloadedSize += chunk.length;
           if (totalSize) {
@@ -104,16 +104,16 @@ class EMQXService {
             }
           }
         });
-
+        
         response.pipe(file);
-
+        
         file.on('finish', () => {
           file.close();
           const completeMsg = 'EMQX 服务下载完成';
           this.sendLog(completeMsg, 'success');
           resolve();
         });
-
+        
         file.on('error', (err) => {
           fs.unlink(filePath, () => {}); // 删除不完整的文件
           this.sendLog(`下载文件时发生错误: ${err.message}`, 'error');
@@ -134,40 +134,40 @@ class EMQXService {
     try {
       const extractMsg = `开始解压 EMQX 服务到: ${this.emqxWorkDir}`;
       this.sendLog(extractMsg, 'info');
-
+      
       // 确保目标目录存在
       if (!fs.existsSync(this.toolsDir)) {
         fs.mkdirSync(this.toolsDir, { recursive: true });
       }
-
+      
       // 如果目标目录已存在，先删除
       if (fs.existsSync(this.emqxWorkDir)) {
         this.sendLog('清理现有 EMQX 目录', 'info');
         fs.rmSync(this.emqxWorkDir, { recursive: true, force: true });
       }
-
+      
       const zip = new AdmZip(this.emqxZipPath);
-
+      
       // 获取zip文件中的条目
       const zipEntries = zip.getEntries();
       if (zipEntries.length === 0) {
         throw new Error('ZIP文件为空');
       }
-
+      
       // 找到根目录名称（通常是emqx-x.x.x-windows-amd64）
       const rootEntry = zipEntries[0];
       const rootDirName = rootEntry.entryName.split('/')[0];
-
-
+      
+      
       this.sendLog('正在解压文件...', 'info');
       zip.extractAllTo(this.emqxWorkDir, true);
-
+      
       // 删除zip文件
       if (fs.existsSync(this.emqxZipPath)) {
         fs.unlinkSync(this.emqxZipPath);
         this.sendLog('清理下载的ZIP文件', 'info');
       }
-
+      
       const completeMsg = 'EMQX 服务解压完成';
       this.sendLog(completeMsg, 'success');
     } catch (error) {
@@ -185,24 +185,24 @@ class EMQXService {
     try {
       const startMsg = '检测到 EMQX 服务未安装，开始下载和安装...';
       this.sendLog(startMsg, 'info');
-
+      
       // 确保tools目录存在
       if (!fs.existsSync(this.toolsDir)) {
         fs.mkdirSync(this.toolsDir, { recursive: true });
       }
-
+      
       // 下载EMQX
       await this.downloadFile(this.downloadUrl, this.emqxZipPath);
-
+      
       // 解压EMQX
       await this.extractEmqx();
-
+      
       // 验证安装
       this.sendLog('验证 EMQX 安装...', 'info');
       if (!this.isEmqxInstalled()) {
         throw new Error('EMQX 服务安装验证失败');
       }
-
+      
       const successMsg = 'EMQX 服务安装成功';
       this.sendLog(successMsg, 'success');
       return {
@@ -236,33 +236,33 @@ class EMQXService {
           };
         }
       }
-
+      
       this.sendLog(`Starting EMQX broker at: ${this.emqxPath}`, 'info');
-
+      
       // 启动emqx
       const emqxProcess = spawn(this.emqxPath, ['start'], {
         cwd: this.emqxWorkDir,
         stdio: 'pipe',
         shell: true
       });
-
+      
       return new Promise((resolve) => {
         let output = '';
         let errorOutput = '';
-
+        
         emqxProcess.stdout.on('data', (data) => {
           output += data.toString();
         });
-
+        
         emqxProcess.stderr.on('data', (data) => {
           output += data.toString();
         });
-
+        
         emqxProcess.on('close', async (code) => {
           this.sendLog(`EMQX start process exited with code ${code}`, 'info');
           this.sendLog(`Output: ${output}`, 'info');
           this.sendLog(`Error output: ${errorOutput}`, 'info');
-
+          
           // 等待一段时间后检查状态
           setTimeout(async () => {
             const status = await this.checkStatus();
@@ -274,7 +274,7 @@ class EMQXService {
             });
           }, 3000);
         });
-
+        
         emqxProcess.on('error', (error) => {
           this.sendLog(`Failed to start EMQX: ${error.message}`, 'error');
           resolve({
@@ -291,7 +291,7 @@ class EMQXService {
       };
     }
   }
-
+  
   /**
    * 停止EMQX MQTT Broker
    * @returns {Promise<Object>} 停止结果
@@ -299,30 +299,30 @@ class EMQXService {
   async stopBroker() {
     try {
       this.sendLog(`Stopping EMQX broker at: ${this.emqxPath}`, 'info');
-
+      
       const emqxProcess = spawn(this.emqxPath, ['stop'], {
         cwd: this.emqxWorkDir,
         stdio: 'pipe',
         shell: true
       });
-
+      
       return new Promise((resolve) => {
         let output = '';
         let errorOutput = '';
-
+        
         emqxProcess.stdout.on('data', (data) => {
           output += data.toString();
         });
-
+        
         emqxProcess.stderr.on('data', (data) => {
           errorOutput += data.toString();
         });
-
+        
         emqxProcess.on('close', async (code) => {
           this.sendLog(`EMQX stop process exited with code ${code}`, 'info');
           this.sendLog(`Output: ${output}`, 'info');
           this.sendLog(`Error output: ${errorOutput}`, 'info');
-
+          
           // 等待一段时间后检查状态
           setTimeout(async () => {
             const status = await this.checkStatus();
@@ -334,7 +334,7 @@ class EMQXService {
             });
           }, 2000);
         });
-
+        
         emqxProcess.on('error', (error) => {
           this.sendLog(`Failed to stop EMQX: ${error.message}`, 'error');
           resolve({
@@ -351,7 +351,7 @@ class EMQXService {
       };
     }
   }
-
+  
   /**
    * 检查EMQX MQTT Broker状态
    * @returns {Promise<Object>} 状态信息
@@ -359,34 +359,34 @@ class EMQXService {
   async checkStatus() {
     try {
       this.sendLog(`Checking EMQX status at: ${this.emqxCtlPath}`, 'info');
-
+      
       return new Promise((resolve) => {
         const statusProcess = spawn(this.emqxCtlPath, ['status'], {
           cwd: this.emqxWorkDir,
           stdio: 'pipe',
           shell: true
         });
-
+        
         let output = '';
         let errorOutput = '';
-
+        
         statusProcess.stdout.on('data', (data) => {
           output += data.toString();
         });
-
+        
         statusProcess.stderr.on('data', (data) => {
           errorOutput += data.toString();
         });
-
+        
         statusProcess.on('close', (code) => {
           this.sendLog(`EMQX status check exited with code ${code}`, 'info');
           this.sendLog(`Status output: ${output}`, 'info');
           this.sendLog(`Status error: ${errorOutput}`, 'info');
-
+          
           const result = output || errorOutput;
           let running = false;
           let status = 'stopped';
-
+          
           if (result.includes('is started')) {
             running = true;
             status = 'running';
@@ -397,7 +397,7 @@ class EMQXService {
             running = false;
             status = 'stopped';
           }
-
+          
           resolve({
             running: running,
             status: status,
@@ -405,7 +405,7 @@ class EMQXService {
             code: code
           });
         });
-
+        
         statusProcess.on('error', (error) => {
           this.sendLog(`Failed to check EMQX status: ${error.message}`, 'error');
           resolve({
@@ -432,7 +432,7 @@ class EMQXService {
   async restartBroker() {
     try {
       this.sendLog('Restarting EMQX broker...', 'info');
-
+      
       // 先停止
       const stopResult = await this.stopBroker();
       if (!stopResult.success) {
@@ -441,10 +441,10 @@ class EMQXService {
           error: 'Failed to stop EMQX before restart: ' + stopResult.error
         };
       }
-
+      
       // 等待一段时间确保完全停止
       await new Promise(resolve => setTimeout(resolve, 3000));
-
+      
       // 再启动
       const startResult = await this.startBroker();
       return {

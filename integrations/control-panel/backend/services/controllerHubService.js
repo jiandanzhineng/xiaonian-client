@@ -25,7 +25,7 @@ function inferChannel(clientId, origin = '') {
   if (id.includes('play') || id.includes('game')) return 'play-session';
   if (id.includes('control-panel') || id.includes('hud')) return 'control-panel';
   if (origin.includes(':8001')) return 'sillytavern';
-  if (origin.includes(':5278') || origin.includes(':3000')) return 'control-panel';
+  if (origin.includes(':5173') || origin.includes(':5277') || origin.includes(':5278') || origin.includes(':3000')) return 'control-panel';
   return 'local-gateway';
 }
 
@@ -53,7 +53,7 @@ function describeRequester(req, overrides = {}) {
   let clientId = sanitizeId(overrides.clientId || headerClient, '');
   if (!clientId) {
     if (origin.includes(':8001')) clientId = 'sillytavern-web';
-    else if (origin.includes(':5278') || origin.includes(':3000')) clientId = 'control-panel-web';
+    else if (origin.includes(':5173') || origin.includes(':5277') || origin.includes(':5278') || origin.includes(':3000')) clientId = 'control-panel-web';
     else clientId = 'local-gateway';
   }
 
@@ -69,11 +69,15 @@ function describeRequester(req, overrides = {}) {
 }
 
 function pruneClaims(nowMs = now()) {
-  for (const [clientId, record] of claims.entries()) {
+  for (const [claimKey, record] of claims.entries()) {
     if (Number(record.expiresAt || 0) <= nowMs) {
-      claims.delete(clientId);
+      claims.delete(claimKey);
     }
   }
+}
+
+function claimKey(clientId, deviceId = '') {
+  return `${clientId}\u0000${deviceId || '*'}`;
 }
 
 function serializeRecord(record = {}) {
@@ -109,14 +113,53 @@ function noteActivity(req, meta = {}) {
     expiresAt: touchedAt + CLAIM_TTL_MS,
     isBridgeSession: false,
   };
-  claims.set(record.clientId, record);
+  claims.set(claimKey(record.clientId, record.deviceId), record);
   return serializeRecord(record);
 }
 
 function releaseClient(req, meta = {}) {
   const caller = describeRequester(req, meta);
-  claims.delete(caller.clientId);
-  return { ok: true, clientId: caller.clientId };
+  const requestedDeviceId = String(meta.deviceId || '');
+  let released = 0;
+  for (const [key, record] of claims.entries()) {
+    if (record.clientId !== caller.clientId) continue;
+    if (requestedDeviceId && record.deviceId !== requestedDeviceId) continue;
+    claims.delete(key);
+    released += 1;
+  }
+  return { ok: true, clientId: caller.clientId, released };
+}
+
+function releaseDevice(deviceId) {
+  let released = 0;
+  for (const [key, record] of claims.entries()) {
+    if (record.deviceId !== deviceId) continue;
+    claims.delete(key);
+    released += 1;
+  }
+  return { ok: true, deviceId, released };
+}
+
+function findConflict(caller, deviceId) {
+  pruneClaims();
+  const httpConflict = [...claims.values()]
+    .filter((record) => record.deviceId === deviceId && record.clientId !== caller.clientId)
+    .sort((a, b) => Number(b.touchedAt || 0) - Number(a.touchedAt || 0))[0];
+  if (httpConflict) return serializeRecord(httpConflict);
+
+  const bridge = getBridgeController();
+  if (bridge && bridge.clientId !== caller.clientId) return bridge;
+  return null;
+}
+
+function acquireControl(req, meta = {}) {
+  const caller = describeRequester(req, meta);
+  const deviceId = String(meta.deviceId || '');
+  if (!deviceId) throw new Error('deviceId is required to acquire control');
+  const conflict = findConflict(caller, deviceId);
+  if (conflict) return { ok: false, caller, conflict };
+  const record = noteActivity(req, { ...meta, deviceId });
+  return { ok: true, caller, record };
 }
 
 function listHttpControllers(nowMs = now()) {
@@ -188,7 +231,9 @@ module.exports = {
   CLAIM_TTL_MS,
   describeRequester,
   noteActivity,
+  acquireControl,
   releaseClient,
+  releaseDevice,
   listHttpControllers,
   getBridgeController,
   getStatus,

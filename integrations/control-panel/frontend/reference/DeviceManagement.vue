@@ -26,7 +26,7 @@
             </span>
           </div>
         </div>
-
+        
         <div class="device-table-container">
           <table class="device-table">
             <thead>
@@ -40,8 +40,8 @@
               </tr>
             </thead>
             <tbody>
-              <tr
-                v-for="device in deviceStore.devices"
+              <tr 
+                v-for="device in deviceStore.devices" 
                 :key="device.id"
                 :class="{ 'selected': device.id === deviceStore.selectedDeviceId }"
                 @click="selectDevice(device.id)"
@@ -110,7 +110,7 @@
                 </span>
               </div>
             </div>
-
+            
             <div v-if="selectedDevice.data && Object.keys(selectedDevice.data).length > 0" class="device-data">
               <div class="device-data-header">
                 <h4>设备数据</h4>
@@ -132,15 +132,15 @@
                 <div v-for="(value, key) in selectedDevice.data" :key="key" class="data-item">
                   <label>{{ key }}:</label>
                   <span v-if="!isEditing">{{ value }}</span>
-                  <input
-                    v-else-if="getInputType(value) === 'checkbox'"
-                    v-model="editData[key]"
+                  <input 
+                    v-else-if="getInputType(value) === 'checkbox'" 
+                    v-model="editData[key]" 
                     type="checkbox"
                     class="data-checkbox"
                   >
-                  <input
-                    v-else
-                    v-model="editData[key]"
+                  <input 
+                    v-else 
+                    v-model="editData[key]" 
                     :type="getInputType(value)"
                     class="data-input"
                   >
@@ -158,7 +158,7 @@
   </div>
 
   <!-- 监控弹窗 -->
-  <DeviceMonitorModal
+  <DeviceMonitorModal 
     :visible="showMonitorModal"
     :device-info="monitorDevice"
     @close="closeMonitorModal"
@@ -224,7 +224,7 @@ function formatLastReport(timestamp) {
   const date = new Date(timestamp)
   const now = new Date()
   const diff = now - date
-
+  
   if (diff < 60000) { // 小于1分钟
     return '刚刚'
   } else if (diff < 3600000) { // 小于1小时
@@ -239,7 +239,7 @@ function formatLastReport(timestamp) {
 // 编辑相关方法
 function startEdit() {
   if (!selectedDevice.value || !selectedDevice.value.data) return
-
+  
   isEditing.value = true
   // 深拷贝当前数据
   originalData.value = JSON.parse(JSON.stringify(selectedDevice.value.data))
@@ -254,46 +254,46 @@ function cancelEdit() {
 
 async function saveChanges() {
   if (!selectedDevice.value) return
-
+  
   try {
     // 构建下发数据
     const updateData = {
       method: 'update'
     }
-
+    
     // 只包含修改过的属性
     for (const key in editData.value) {
       if (editData.value[key] !== originalData.value[key]) {
         // 保持原始数据类型
         const originalValue = originalData.value[key]
         let newValue = editData.value[key]
-
+        
         if (typeof originalValue === 'number') {
           newValue = Number(newValue)
         } else if (typeof originalValue === 'boolean') {
           newValue = newValue === 'true' || newValue === true
         }
-
+        
         updateData[key] = newValue
       }
     }
-
+    
     // 如果没有修改，直接取消编辑
     if (Object.keys(updateData).length === 1) {
       cancelEdit()
       return
     }
-
+    
     // 下发到设备
     const topic = `/drecv/${selectedDevice.value.id}`
     await serviceStore.publishMessage(topic, JSON.stringify(updateData))
-
+    
     // 更新本地设备数据
     deviceStore.updateDeviceData(selectedDevice.value.id, editData.value)
-
+    
     // 退出编辑模式
     cancelEdit()
-
+    
     console.log('设备数据更新成功')
   } catch (error) {
     console.error('保存设备数据失败:', error)
@@ -316,12 +316,12 @@ function formatBattery(battery) {
   if (battery === undefined || battery === null) {
     return '未知'
   }
-
+  
   // 如果是数字，显示百分比
   if (typeof battery === 'number') {
     return `${Math.round(battery)}%`
   }
-
+  
   // 如果是字符串，直接显示
   return battery.toString()
 }
@@ -331,13 +331,13 @@ function getBatteryLevelClass(battery) {
   if (battery === undefined || battery === null) {
     return 'unknown'
   }
-
+  
   const level = typeof battery === 'number' ? battery : parseFloat(battery)
-
+  
   if (isNaN(level)) {
     return 'unknown'
   }
-
+  
   if (level <= 20) {
     return 'low'
   } else if (level <= 50) {

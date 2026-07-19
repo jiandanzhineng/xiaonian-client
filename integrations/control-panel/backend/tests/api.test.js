@@ -1,7 +1,8 @@
 const request = require('supertest');
 
 jest.mock('../services/mqttService', () => ({
-  start: jest.fn(async ({ port = 1883, bind = '0.0.0.0' } = {}) => ({
+  getAutoStartConfig: jest.fn(() => null),
+  start: jest.fn(async ({ port = 1883, bind = '127.0.0.1' } = {}) => ({
     running: true,
     broker: 'mock',
     port,
@@ -28,6 +29,11 @@ jest.mock('../services/mdnsService', () => {
 
 const app = require('../index');
 
+afterAll(() => {
+  require('../services/mqttClientService').disconnect();
+  require('../services/deviceService').cleanup();
+});
+
 jest.setTimeout(20000);
 
 function pickCandidateIp(rows) {
@@ -50,7 +56,7 @@ describe('Backend API (Express)', () => {
     // Try start (may fail if mosquitto not installed)
     res = await request(app)
       .post('/api/mqtt/start')
-      .send({ port: 1883, bind: '0.0.0.0' })
+      .send({ port: 1883, bind: '127.0.0.1' })
       .set('Content-Type', 'application/json');
     expect(res.status).toBe(200);
     // wait a little and check status again

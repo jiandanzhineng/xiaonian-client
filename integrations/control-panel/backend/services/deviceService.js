@@ -150,6 +150,7 @@ function startOfflineCheck() {
   state.offlineCheckInterval = setInterval(() => {
     checkDevicesOfflineStatus();
   }, state.OFFLINE_CHECK_INTERVAL);
+  if (typeof state.offlineCheckInterval.unref === 'function') state.offlineCheckInterval.unref();
 
   console.log(`离线检查循环已启动，每${state.OFFLINE_CHECK_INTERVAL/1000}秒检查一次`);
 }
@@ -422,6 +423,24 @@ function devicePublishFn(deviceId, message) {
   return publishToDevice(deviceId, message);
 }
 
+function createDispatchTracer() {
+  const deliveries = [];
+  return {
+    publish(deviceId, message) {
+      const delivery = devicePublishFn(deviceId, message);
+      if (delivery) deliveries.push(delivery);
+      return delivery;
+    },
+    summary() {
+      const transports = [...new Set(deliveries.map((delivery) => delivery?.transport).filter(Boolean))];
+      return {
+        transport: transports.length === 1 ? transports[0] : (transports.length ? transports.join('+') : 'unknown'),
+        deliveryCount: deliveries.length,
+      };
+    },
+  };
+}
+
 function executeDeviceOperation(deviceId, operationKey, params = {}) {
   const device = getDeviceById(deviceId);
   if (!device) {
@@ -431,8 +450,9 @@ function executeDeviceOperation(deviceId, operationKey, params = {}) {
   }
   const deviceType = deviceRegistry.getDeviceType(device.type);
   try {
-    deviceType.invokeOperation(deviceId, operationKey, params, devicePublishFn);
-    return { success: true, message: '操作执行成功' };
+    const trace = createDispatchTracer();
+    deviceType.invokeOperation(deviceId, operationKey, params, trace.publish);
+    return { success: true, message: '操作执行成功', ...trace.summary() };
   } catch (error) {
     const wrappedError = new Error(`操作执行失败: ${error.message}`);
     wrappedError.code = error.code || 'OPERATION_FAILED';
@@ -448,8 +468,9 @@ function invokeDeviceCapability(deviceId, capabilityKey, actionName, input = {})
     throw error;
   }
   const deviceType = deviceRegistry.getDeviceType(device.type);
-  deviceType.invokeCapability(deviceId, capabilityKey, actionName, input || {}, devicePublishFn);
-  return { ok: true };
+  const trace = createDispatchTracer();
+  deviceType.invokeCapability(deviceId, capabilityKey, actionName, input || {}, trace.publish);
+  return { ok: true, ...trace.summary() };
 }
 
 function invokeDeviceClose(deviceId) {

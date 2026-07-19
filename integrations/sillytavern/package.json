@@ -1,12 +1,12 @@
 {
   "name": "st-iot-bridge",
-  "version": "1.1.3",
+  "version": "1.1.8",
   "description": "SillyTavern IoT device gateway bridge - server plugin + UI extension",
   "main": "index.js",
   "scripts": {
     "test": "node test-smoke.js && node test-install.js",
     "test:install": "node test-install.js",
-    "install-plugin": "bash install.sh",
+    "install-plugin": "node scripts/install-plugin.js",
     "doctor": "node scripts/doctor.js",
     "gateway": "node scripts/gateway.js",
     "gateway:reset-demo": "node scripts/gateway.js --reset-demo"

@@ -29,15 +29,15 @@ function pickPythonBin() {
 }
 
 function publish() {
-
+  
   if (currentInstance) {
     unpublish();
   }
-
+  
   let child;
   const isWindows = os.platform() === 'win32';
   let ip = '';
-
+  
   if (isWindows) {
     const isPackaged = !!process.resourcesPath && process.env.NODE_ENV !== 'development';
     const mdnsToolPath = isPackaged
@@ -62,7 +62,7 @@ function publish() {
     logger.info('Mdns', `Starting Python mDNS publisher - Python: ${pythonBin}, Script: ${scriptPath}, IP: ${ip}`);
     child = spawn(pythonBin, [scriptPath, '--ip', ip], spawnOpts);
   }
-
+  
   currentInstance = { child, ip };
 
   logger.info('Mdns', `mDNS publisher start requested - Platform: ${isWindows ? 'Windows' : 'Linux'}`);
@@ -93,11 +93,11 @@ function publish() {
 function unpublish() {
   if (!currentInstance) return { running: false };
   if (currentInstance.child) {
-    try {
-      currentInstance.child.kill('SIGTERM');
-      logger.info('Mdns', `mDNS child process kill signal sent - PID: ${currentInstance.child.pid}`);
-    } catch (e) {
-      logger.warn('Mdns', `mDNS child process kill failed - Error: ${e?.message || e}`);
+    try { 
+      currentInstance.child.kill('SIGTERM'); 
+      logger.info('Mdns', `mDNS child process kill signal sent - PID: ${currentInstance.child.pid}`); 
+    } catch (e) { 
+      logger.warn('Mdns', `mDNS child process kill failed - Error: ${e?.message || e}`); 
     }
   }
   currentInstance = null;
@@ -107,10 +107,10 @@ function unpublish() {
 
 function status() {
   if (!currentInstance) return { running: false };
-  return {
-    pid: currentInstance.child?.pid,
+  return { 
+    pid: currentInstance.child?.pid, 
     ip: currentInstance.ip || '',
-    running: !!(currentInstance.child && !currentInstance.child.killed)
+    running: !!(currentInstance.child && !currentInstance.child.killed) 
   };
 }
 

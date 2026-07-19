@@ -3,10 +3,18 @@ const config = require('../config');
 const cooldown = require('../cooldownManager');
 const deviceRegistry = require('../deviceRegistry');
 const { resolveTarget } = require('../targetResolver');
+const { requireSideEffectAccess } = require('../safetyConsent');
+const outputScheduler = require('../outputScheduler');
 
 const { requireControlAccess } = require('../auth');
+
+function transportOf(result) {
+    return result?.transport || result?.result?.transport || null;
+}
+
 async function handleTestPulse(req, res) {
     if (!requireControlAccess(req, res)) return;
+    if (!requireSideEffectAccess(config, res)) return;
     const body = req.body || {};
     if (body.confirm !== true) {
         return res.status(400).json({ ok: false, error: 'confirm=true required for test pulse' });
@@ -47,39 +55,54 @@ async function handleTestPulse(req, res) {
 
     try {
         if (strengthBinding?.mode === 'capability') {
-            await gatewayClient.invokeCapabilityAction(
+            const result = await gatewayClient.invokeCapabilityAction(
                 deviceId,
                 strengthBinding.capability,
                 strengthBinding.action,
                 { [strengthBinding.valueKey]: value },
+                { durationMs },
             );
-            setTimeout(() => {
-                gatewayClient.invokeCapabilityAction(
+            outputScheduler.scheduleStop({
+                deviceId,
+                channel: strengthBinding.capability,
+                durationMs,
+                stop: () => gatewayClient.invokeCapabilityAction(
                     deviceId,
                     strengthBinding.capability,
                     strengthBinding.stopAction,
                     {},
-                ).catch(() => {});
-            }, durationMs);
+                ),
+                audit: { source: 'test-pulse', controlPath: `${strengthBinding.capability}.${strengthBinding.stopAction}` },
+            });
             return res.json({
                 ok: true,
                 deviceId,
                 deviceType,
                 resolution: target.resolution,
                 controlPath: `${strengthBinding.capability}.${strengthBinding.action}`,
+                transport: transportOf(result),
                 value,
                 durationMs,
                 capped: true,
             });
         }
 
-        await gatewayClient.sendCommand(deviceId, devConfig.operation, { [devConfig.paramKey]: value });
-        setTimeout(() => {
-            gatewayClient.sendCommand(deviceId, devConfig.stopOperation).catch(() => {});
-        }, durationMs);
-        res.json({ ok: true, deviceId, deviceType, resolution: target.resolution, controlPath: `operation.${devConfig.operation}`, value, durationMs, capped: true });
+        const result = await gatewayClient.sendCommand(
+            deviceId,
+            devConfig.operation,
+            { [devConfig.paramKey]: value },
+            { durationMs },
+        );
+        outputScheduler.scheduleStop({
+            deviceId,
+            channel: devConfig.operation,
+            durationMs,
+            stop: () => gatewayClient.sendCommand(deviceId, devConfig.stopOperation),
+            audit: { source: 'test-pulse', controlPath: devConfig.stopOperation },
+        });
+        res.json({ ok: true, deviceId, deviceType, resolution: target.resolution, controlPath: `operation.${devConfig.operation}`, transport: transportOf(result), value, durationMs, capped: true });
     } catch (err) {
-        res.status(502).json({ ok: false, error: 'Gateway unreachable' });
+        res.status(err.statusCode || 502).json({ ok: false, error: err.message || 'Gateway unreachable' });
     }
 }
 

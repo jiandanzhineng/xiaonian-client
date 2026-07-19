@@ -57,8 +57,8 @@
 
     <!-- 悬浮日志组件 -->
     <div class="floating-log">
-      <RealTimeLog
-        :module-filter="['emqx', 'mqtt', 'mdns']"
+      <RealTimeLog 
+        :module-filter="['emqx', 'mqtt', 'mdns']" 
         height="120px"
         :compact="true"
       />

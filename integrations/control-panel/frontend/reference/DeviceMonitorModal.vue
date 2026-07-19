@@ -5,7 +5,7 @@
         <h3>设备监控 - {{ deviceInfo.type }} ({{ deviceInfo.id }})</h3>
         <button @click="closeModal" class="close-btn">×</button>
       </div>
-
+      
       <div class="modal-body">
         <div class="charts-container">
           <div v-for="property in availableProperties" :key="property" class="chart-item">
@@ -84,7 +84,7 @@ const getPropertyUnit = (property) => {
 // 开始监控所有属性
 const startAllMonitoring = async () => {
   if (!props.deviceInfo || !props.deviceInfo.id) return
-
+  
   try {
     // 设置设备高频率上报 (100ms)
     const topic = `/drecv/${props.deviceInfo.id}`
@@ -97,7 +97,7 @@ const startAllMonitoring = async () => {
   } catch (error) {
     console.error('设置设备高频率上报失败:', error)
   }
-
+  
   currentSessionIds.value = []
   availableProperties.value.forEach(property => {
     const sessionId = monitoringStore.startMonitoring(props.deviceInfo.id, property)
@@ -115,7 +115,7 @@ const stopAllMonitoring = async () => {
   })
   currentSessionIds.value = []
   isMonitoring.value = false
-
+  
   // 只有在设备信息存在时才发送恢复频率的消息
   if (props.deviceInfo && props.deviceInfo.id) {
     try {

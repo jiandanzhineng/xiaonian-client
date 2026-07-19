@@ -2,6 +2,8 @@
 const { GameRunner, GAME_TYPES } = require('../gameEngine');
 const config = require('../config');
 const reportingManager = require('../reportingManager');
+const { requireSideEffectAccess } = require('../safetyConsent');
+const { flushPendingStops } = require('../outputScheduler');
 
 const runner = new GameRunner();
 
@@ -19,9 +21,7 @@ function interpretState(state) {
 
 const { requireControlAccess } = require('../auth');
 function requireEnabled(res) {
-    if (config.enabled) return true;
-    res.status(403).json({ ok: false, error: 'Bridge disabled' });
-    return false;
+    return requireSideEffectAccess(config, res);
 }
 
 async function handleGameStart(req, res) {
@@ -39,8 +39,9 @@ async function handleGameStart(req, res) {
 async function handleGameStop(req, res) {
     if (!requireControlAccess(req, res)) return;
     runner.stop();
+    const stopped = await flushPendingStops('game-stop');
     reportingManager.setSessionPinnedFast(false);
-    res.json({ ok: true, message: 'Game stopped' });
+    res.json({ ok: stopped.every((item) => item.ok), message: 'Game stopped', stopped });
 }
 
 async function handleGameState(req, res) {

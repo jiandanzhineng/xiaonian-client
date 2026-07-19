@@ -1,7 +1,7 @@
 {
   "name": "undersilicon",
   "private": true,
-  "version": "1.0.32",
+  "version": "1.0.34",
   "main": "electron/main.js",
   "scripts": {
     "dev:all": "concurrently \"npm --prefix backend run dev\" \"npm --prefix frontend run dev\"",
@@ -9,6 +9,7 @@
     "dev:frontend": "npm --prefix frontend run dev",
     "test:device-cli": "npm --prefix device-cli run test",
     "test:device-cli:mock": "npm --prefix device-cli run test:mock",
+    "setup:runtime": "node tools/setup-runtime.js",
     "build:frontend": "npm --prefix frontend run build",
     "electron:prod": "electron electron/main.js",
     "electron:dev": "node tools/electron-dev.js",
@@ -88,17 +89,27 @@
     }
   },
   "devDependencies": {
+    "concurrently": "^10.0.3",
     "electron": "^39.0.0",
     "electron-builder": "26.0.14"
   },
   "dependencies": {
-    "concurrently": "^9.2.1",
     "cors": "^2.8.5",
-    "eventsource": "^4.0.0",
-    "express": "^5.1.0",
-    "http-proxy-middleware": "^3.0.5",
     "electron-updater": "^6.3.9",
-    "mqtt": "^5.14.1",
-    "multer": "^1.4.5-lts.1"
+    "eventsource": "^4.0.0",
+    "express": "^5.2.1",
+    "http-proxy-middleware": "^3.0.7",
+    "mqtt": "^5.15.2",
+    "multer": "^2.2.0"
+  },
+  "overrides": {
+    "path-to-regexp": "^8.4.2",
+    "ip-address": "^10.2.0",
+    "ws": "^8.21.1",
+    "body-parser": "^2.2.1",
+    "qs": "^6.15.3",
+    "follow-redirects": "^1.16.0",
+    "js-yaml": "^4.3.0",
+    "picomatch": "^2.3.2"
   }
 }

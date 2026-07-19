@@ -1,4 +1,3 @@
-const mqttClient = require('./mqttClientService');
 const logService = require('./logService');
 
 const FIRMWARE_BASE_URL = (process.env.FIRMWARE_BASE_URL || 'http://firmware.undersilicon.cn').replace(/\/+$/, '');
@@ -157,9 +156,9 @@ async function updateDeviceToLatest(device, options = {}) {
 
 async function updateDevicesToLatest(devices = [], options = {}) {
   const manifest = await fetchLatestManifest();
-  const results = devices.map((device) => {
+  const results = await Promise.all(devices.map(async (device) => {
     try {
-      const result = updateDeviceToLatestFromManifest(device, manifest, options);
+      const result = await updateDeviceToLatestFromManifest(device, manifest, options);
       return {
         deviceId: device.id,
         ok: true,
@@ -183,7 +182,7 @@ async function updateDevicesToLatest(devices = [], options = {}) {
         },
       };
     }
-  });
+  }));
 
   return {
     ok: true,
@@ -262,7 +261,21 @@ function makeBlinkSkippedResult(deviceId, code, message) {
   };
 }
 
-function updateDeviceToLatestFromManifest(device, manifest, options = {}) {
+async function publishOtaMessage(device, message, options = {}) {
+  if (typeof options.publisher === 'function') {
+    return options.publisher(device.id, message);
+  }
+
+  const bleService = require('./cunzhiBleService');
+  if (bleService.canHandleDevice(device.id)) {
+    await bleService.prepareDeviceForWifiOta(device.id);
+  }
+
+  const deviceService = require('./deviceService');
+  return deviceService.publishDeviceMessage(device.id, message);
+}
+
+async function updateDeviceToLatestFromManifest(device, manifest, options = {}) {
   if (!device.connected) {
     throw createServiceError('DEVICE_OFFLINE', '设备离线，无法下发 OTA 指令', 409);
   }
@@ -276,35 +289,39 @@ function updateDeviceToLatestFromManifest(device, manifest, options = {}) {
     throw createServiceError('ALREADY_LATEST', '当前设备已是最新固件版本', 409);
   }
 
-  const topic = `/drecv/${device.id}`;
   const message = {
     method: 'ota_update',
     url: latest.firmware.url,
   };
 
   try {
-    mqttClient.publish(topic, message);
+    const delivery = await publishOtaMessage(device, message, options);
+    const transport = delivery?.transport || 'mqtt';
+
+    const status = recordOtaStatus(device.id, {
+      status: 'requested',
+      progress: 0,
+      msg: transport === 'ble' ? '已通过 BLE 下发 OTA，设备正在连接 Wi-Fi 下载固件' : 'OTA 指令已下发',
+    }, {
+      firmwareVersion: latest.latestVersion,
+      filename: latest.firmware.filename,
+      url: latest.firmware.url,
+    });
+
+    return {
+      ok: true,
+      topic: delivery?.topic || `/drecv/${device.id}`,
+      message,
+      transport,
+      firmware: latest.firmware,
+      status,
+    };
   } catch (error) {
-    throw createServiceError('OTA_MQTT_PUBLISH_FAILED', error?.message || 'OTA 指令下发失败', 500);
+    const code = device?.data?.transport === 'ble' || device?.data?.connection_source === 'local-ble'
+      ? 'OTA_BLE_DELIVERY_FAILED'
+      : 'OTA_MQTT_PUBLISH_FAILED';
+    throw createServiceError(code, error?.message || 'OTA 指令下发失败', error?.status || 500);
   }
-
-  const status = recordOtaStatus(device.id, {
-    status: 'requested',
-    progress: 0,
-    msg: 'OTA 指令已下发',
-  }, {
-    firmwareVersion: latest.latestVersion,
-    filename: latest.firmware.filename,
-    url: latest.firmware.url,
-  });
-
-  return {
-    ok: true,
-    topic,
-    message,
-    firmware: latest.firmware,
-    status,
-  };
 }
 
 function isSkippableUpdateError(error) {

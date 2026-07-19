@@ -9,15 +9,15 @@
     <div v-if="loading" v-loading="loading" class="loading-container">
       <p>正在加载监控数据...</p>
     </div>
-
+    
     <div v-else-if="error" class="error-container">
       <el-alert :title="error" type="error" show-icon />
     </div>
-
+    
     <div v-else-if="!hasMonitorData" class="no-data-container">
       <el-empty description="该设备不支持监控数据" />
     </div>
-
+    
     <div v-else class="monitor-content">
       <div class="monitor-status">
         <el-tag :type="connected ? 'success' : 'danger'" size="small">
@@ -27,11 +27,11 @@
           最后更新: {{ lastUpdateTime || '暂无数据' }}
         </span>
       </div>
-
+      
       <div class="charts-container">
-        <div
-          v-for="(config, key) in monitorConfig"
-          :key="key"
+        <div 
+          v-for="(config, key) in monitorConfig" 
+          :key="key" 
           class="chart-item"
         >
           <div class="chart-header">
@@ -41,7 +41,7 @@
             </span>
           </div>
           <div class="chart-wrapper">
-            <SimpleChart
+            <SimpleChart 
               :data="chartData[key] || []"
               :unit="config.unit"
               :height="200"
@@ -49,12 +49,12 @@
           </div>
         </div>
       </div>
-
+      
       <div v-if="Object.keys(monitorConfig).length === 0" class="no-charts">
         <el-empty description="暂无监控数据配置" />
       </div>
     </div>
-
+    
     <template #footer>
       <el-button @click="$emit('close')">关闭</el-button>
     </template>
@@ -95,22 +95,22 @@ function formatValue(value, unit) {
 
 async function loadMonitorData() {
   if (!props.deviceInfo) return
-
+  
   loading.value = true
   error.value = ''
-
+  
   try {
     const configResponse = await fetch(`/api/device-types/${props.deviceInfo.type}/config`)
     if (!configResponse.ok) {
       throw new Error('获取设备类型配置失败')
     }
-
+    
     const configData = await configResponse.json()
     const monitorDataArray = configData.monitorData || []
-
+    
     monitorConfig.value = {}
     chartData.value = {}
-
+    
     monitorDataArray.forEach(item => {
       monitorConfig.value[item.key] = {
         name: item.name,
@@ -118,16 +118,16 @@ async function loadMonitorData() {
       }
       chartData.value[item.key] = []
     })
-
+    
     const dataResponse = await fetch(`/api/devices/${props.deviceInfo.id}/monitor-data`)
     if (dataResponse.ok) {
       const data = await dataResponse.json()
       currentData.value = data.data || {}
       lastUpdateTime.value = data.timestamp ? new Date(data.timestamp).toLocaleString() : ''
     }
-
+    
     setupSSEConnection()
-
+    
   } catch (err) {
     error.value = err.message
     ElMessage.error(err.message)
@@ -141,20 +141,20 @@ function setupSSEConnection() {
     console.error('setupSSEConnection: deviceInfo为空')
     return
   }
-
+  
   console.log('设置SSE连接，设备信息:', props.deviceInfo)
-
+  
   closeConnection()
-
+  
   const url = `/api/devices/${props.deviceInfo.id}/monitor-stream`
-
+  
   try {
     eventSource.value = new EventSource(url)
-
+    
     eventSource.value.onopen = () => {
       connected.value = true
     }
-
+    
     eventSource.value.addEventListener('history', (event) => {
       try {
         const data = JSON.parse(event.data)
@@ -181,12 +181,12 @@ function setupSSEConnection() {
         console.error('解析默认消息数据失败:', err)
       }
     }
-
+    
     eventSource.value.onerror = () => {
       connected.value = false
       ElMessage.warning('实时数据连接断开')
     }
-
+    
   } catch (error) {
     console.error('创建EventSource失败:', error)
   }
@@ -194,41 +194,41 @@ function setupSSEConnection() {
 
 function handleRealtimeData(data) {
   if (!data || !data.data) return
-
+  
   const timestamp = data.timestamp || new Date().toISOString()
-
+  
   // 累积待更新的数据
   Object.assign(pendingUpdates.value, data.data)
-
+  
   // 防抖处理，200ms 内只执行最后一次更新
   if (updateTimer.value) {
     clearTimeout(updateTimer.value)
   }
-
+  
   updateTimer.value = setTimeout(() => {
     // 批量更新当前数据
     currentData.value = { ...currentData.value, ...pendingUpdates.value }
     lastUpdateTime.value = new Date(timestamp).toLocaleString()
-
+    
     // 批量更新图表数据
     for (const [key, value] of Object.entries(pendingUpdates.value)) {
       if (monitorConfig.value[key] && typeof value === 'number') {
         if (!chartData.value[key]) {
           chartData.value[key] = []
         }
-
+        
         chartData.value[key].push({
           time: new Date(timestamp).toLocaleTimeString(),
           value: value
         })
-
+        
         // 保持最多50个数据点
         if (chartData.value[key].length > 50) {
           chartData.value[key].shift()
         }
       }
     }
-
+    
     // 清空待更新数据
     pendingUpdates.value = {}
     updateTimer.value = null
@@ -240,12 +240,12 @@ function closeConnection() {
     eventSource.value.close()
     eventSource.value = null
   }
-
+  
   if (updateTimer.value) {
     clearTimeout(updateTimer.value)
     updateTimer.value = null
   }
-
+  
   connected.value = false
   pendingUpdates.value = {}
 }

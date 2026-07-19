@@ -2,7 +2,11 @@ const config = require('./config');
 const deviceRegistry = require('./deviceRegistry');
 
 function isOnline(device) {
-    return device && device.online !== false;
+    if (!device) return false;
+    if (typeof device.connected === 'boolean') return device.connected;
+    if (typeof device.online === 'boolean') return device.online;
+    if (typeof device.data?.ble_connected === 'boolean') return device.data.ble_connected;
+    return true;
 }
 
 function findById(devices, deviceId) {

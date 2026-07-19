@@ -155,10 +155,56 @@ describe('cunzhiBleService', () => {
     expect(blinkResult).toMatchObject({ ok: true, transport: 'ble', command: 'device_message' });
     expect(chunks.join('')).toContain('"message":{"method":"action","action":"blink"}');
 
-    expect(() => bleService.publishDeviceMessage('CUNZHI01', {
+    const gameUpdate = bleService.publishDeviceMessage('CUNZHI01', {
       method: 'update',
       game_mode: 1,
-    })).toThrow(/暂不支持字段/);
+      game_duration: 60,
+    });
+    expect(gameUpdate).toMatchObject({ ok: true, transport: 'ble', command: 'device_message' });
+    expect(chunks.join('')).toContain('"message":{"method":"update","game_mode":1,"game_duration":60}');
+  });
+
+  it('waits for BLE acknowledgement before preparing Wi-Fi OTA', async () => {
+    bleService.start();
+    const child = cp.__mockChildren[0];
+    child.stdout.write(`${JSON.stringify({
+      type: 'report',
+      device_id: 'CUNZHI01',
+      device_type: 'CUNZHI01',
+      ble_name: 'BLUFI_DEVICE',
+      ble_address: 'AA-BB',
+      connected: true,
+      report_delay_ms: 250,
+      characteristics: { ff1a: 'fa000000' },
+    })}\n`);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    const chunks = [];
+    child.stdin.on('data', (chunk) => chunks.push(String(chunk)));
+    const preparation = bleService.prepareDeviceForWifiOta('CUNZHI01', { waitMs: 0 });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+
+    const command = JSON.parse(chunks.join('').trim());
+    expect(command).toMatchObject({
+      type: 'set_mode',
+      device_id: 'CUNZHI01',
+      mode: 0,
+    });
+
+    child.stdout.write(`${JSON.stringify({
+      type: 'write_ack',
+      device_id: 'CUNZHI01',
+      command: 'set_mode',
+      request_id: command.request_id,
+      mode: 0,
+    })}\n`);
+
+    await expect(preparation).resolves.toMatchObject({
+      ok: true,
+      command: 'set_mode',
+      mode: 'wifi',
+      waitMs: 1500,
+    });
   });
 
   it('only claims BLE ownership while the live bridge is connected', async () => {

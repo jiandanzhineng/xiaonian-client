@@ -138,7 +138,7 @@ function publish(topic, message, options = { qos: 0, retain: false }) {
     error.code = 'MQTT_CLIENT_NOT_INITIALIZED';
     throw error;
   }
-
+  
   if (!state.connected) {
     const error = new Error('MQTT client not connected');
     error.code = 'MQTT_CLIENT_NOT_CONNECTED';
@@ -153,7 +153,7 @@ function publish(topic, message, options = { qos: 0, retain: false }) {
   const publishOptions = normalizePublishOptions(options);
   const payload = serializePayload(message);
   const auditContext = formatOutboundLog(topic, payload, publishOptions);
-
+  
   // 使用同步方式检查发布状态
   try {
     state.client.publish(topic, payload, publishOptions, (err) => {
@@ -162,14 +162,14 @@ function publish(topic, message, options = { qos: 0, retain: false }) {
       }
     });
     logService.info('mqttClient', `MQTT outbound queued - ${auditContext}`);
-
+    
     // 立即检查客户端状态
     if (!state.client.connected) {
       const error = new Error('MQTT client disconnected during publish');
       error.code = 'MQTT_CLIENT_DISCONNECTED';
       throw error;
     }
-
+    
   } catch (syncError) {
     logService.error('mqttClient', `MQTT outbound failed (sync) - ${auditContext}, error: ${syncError.message}, connected: ${state.connected}, clientConnected: ${state.client?.connected}`);
     throw syncError;

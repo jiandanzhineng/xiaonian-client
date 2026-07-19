@@ -1,0 +1,54 @@
+name: Quality
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+        cache: 'npm'
+        cache-dependency-path: |
+          package-lock.json
+          integrations/control-panel/backend/package-lock.json
+          integrations/control-panel/frontend/package-lock.json
+
+    - name: Install bridge dependencies
+      run: npm ci
+
+    - name: Run smoke and installer tests
+      run: npm test
+
+    - name: Install control backend dependencies
+      run: npm ci --prefix integrations/control-panel/backend
+
+    - name: Test control backend
+      run: npm --prefix integrations/control-panel/backend test -- --runInBand
+
+    - name: Check BLE and BLUFI scripts
+      run: python3 -m py_compile integrations/control-panel/backend/inner-tools/cunzhi01_ble_bridge.py integrations/control-panel/backend/inner-tools/cunzhi01_blufi_provision.py
+
+    - name: Install control frontend dependencies
+      run: npm ci --prefix integrations/control-panel/frontend
+
+    - name: Build control frontend
+      run: npm --prefix integrations/control-panel/frontend run build
+
+    - name: Audit production dependencies
+      run: |
+        npm audit --omit=dev
+        npm audit --omit=dev --prefix integrations/control-panel
+        npm audit --omit=dev --prefix integrations/control-panel/backend
+        npm audit --omit=dev --prefix integrations/control-panel/frontend

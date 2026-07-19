@@ -5,6 +5,10 @@ const { getCapabilityDefinition } = require('../devices/capabilities');
 const logService = require('./logService');
 const virtualDeviceService = require('./virtualDeviceService');
 const { BRIDGE_INTERNAL_HEADER } = require('../constants/bridgeAccess');
+const outputSafetyService = require('./outputSafetyService');
+
+const BRIDGE_MAX_VALUE = 50;
+const BRIDGE_MAX_DURATION_MS = 5000;
 
 let wss = null;
 const sessions = new Map();
@@ -35,8 +39,6 @@ class GameSession {
     this.lastAction = 'init';
     this.lastShockAt = 0;
     this.shockCount = 0;
-    this.shockStopTimer = null;
-    this.shockStopTargets = new Set();
   }
 
   send(data) {
@@ -63,10 +65,6 @@ class GameSession {
       this.pendingCloseTimer = null;
     }
     this.pendingCloseAt = 0;
-    if (this.shockStopTimer) {
-      clearTimeout(this.shockStopTimer);
-      this.shockStopTimer = null;
-    }
     this.subscriptions.clear();
     this.propertySubscriptions.clear();
     this.messageSubscriptions.clear();
@@ -431,7 +429,7 @@ function invokeForSession(session, msg) {
     } else {
       deviceService.invokeDeviceCapability(physId, msg.capability, msg.actionName, safeParams);
     }
-    scheduleShockAutoStop(session, physId, msg.capability, msg.actionName);
+    scheduleCapabilityAutoStop(session, physId, msg.capability, msg.actionName, safeParams);
   }
   return { ok: true };
 }
@@ -440,10 +438,12 @@ function writePropsForSession(session, msg) {
   const physIds = requirePhysicalIds(session, msg.deviceId);
   if (!physIds.length) return null;
   for (const physId of physIds) {
+    const props = sanitizeRawProps(msg.props || {});
     if (virtualDeviceService.isVirtualDevice(physId)) {
-      virtualDeviceService.interceptCommand(physId, { action: 'writeProps', props: msg.props });
+      virtualDeviceService.interceptCommand(physId, { action: 'writeProps', props });
     } else {
-      deviceService.publishDeviceMessage(physId, { method: 'update', ...msg.props });
+      deviceService.publishDeviceMessage(physId, { method: 'update', ...props });
+      scheduleRawPropsAutoStop(session, physId, props);
     }
   }
   return { ok: true };
@@ -454,6 +454,7 @@ function operateForSession(session, msg) {
   if (!physIds.length) return null;
   for (const physId of physIds) {
     deviceService.executeDeviceOperation(physId, msg.operationKey, msg.params || {});
+    scheduleOperationAutoStop(session, physId, msg.operationKey);
   }
   return { ok: true };
 }
@@ -462,10 +463,14 @@ function sendMessageForSession(session, msg) {
   const physIds = requirePhysicalIds(session, msg.deviceId);
   if (!physIds.length) return null;
   for (const physId of physIds) {
+    const payload = msg.msg?.method === 'update'
+      ? { ...msg.msg, ...sanitizeRawProps(msg.msg) }
+      : msg.msg;
     if (virtualDeviceService.isVirtualDevice(physId)) {
-      virtualDeviceService.interceptCommand(physId, { action: 'sendMessage', msg: msg.msg });
+      virtualDeviceService.interceptCommand(physId, { action: 'sendMessage', msg: payload });
     } else {
-      deviceService.publishDeviceMessage(physId, msg.msg);
+      deviceService.publishDeviceMessage(physId, payload);
+      if (payload?.method === 'update') scheduleRawPropsAutoStop(session, physId, payload);
     }
   }
   return { ok: true };
@@ -558,6 +563,7 @@ function resetSessionDevices(session) {
 }
 
 function resetPhysicalDevice(session, logicalId, physId) {
+  outputSafetyService.cancelDevice(physId);
   const manifestCapabilities = [];
   if (logicalId === 'shock') manifestCapabilities.push('shock');
   if (logicalId === 'vibrator') manifestCapabilities.push('strength');
@@ -702,52 +708,99 @@ function sanitizeCapabilityInput(capability, actionName, params = {}) {
   if (capability === 'shock' && actionName === 'start') {
     return {
       ...params,
-      voltage: Math.min(100, Math.max(0, Number(params.voltage) || 0)),
+      voltage: Math.min(BRIDGE_MAX_VALUE, Math.max(0, Number(params.voltage) || 0)),
     };
   }
   if (capability === 'strength' && actionName === 'set') {
     return {
       ...params,
-      value: Math.min(255, Math.max(0, Number(params.value) || 0)),
+      value: Math.min(BRIDGE_MAX_VALUE, Math.max(0, Number(params.value) || 0)),
     };
   }
   return params;
 }
 
-// 电击触发已改为无次数上限、无冷却延时。连续触发时以“最新一次触发”
-// 为准重新计算结束时间（见 scheduleShockAutoStop 的重排逻辑），因此这里
-// 不再做任何拦截，恒定放行。保留函数便于将来需要时再加安全阀。
+function sanitizeRawProps(props = {}) {
+  const safe = { ...props };
+  if (safe.voltage !== undefined) safe.voltage = Math.min(BRIDGE_MAX_VALUE, Math.max(0, Number(safe.voltage) || 0));
+  if (safe.power !== undefined) safe.power = Math.min(BRIDGE_MAX_VALUE, Math.max(0, Number(safe.power) || 0));
+  return safe;
+}
+
+function sessionDurationMs(session) {
+  const seconds = Number(session.params?.shockDuration);
+  const requested = Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : BRIDGE_MAX_DURATION_MS;
+  return Math.max(50, Math.min(BRIDGE_MAX_DURATION_MS, Math.round(requested)));
+}
+
+// 玩法会话不额外施加次数限制；统一输出调度器仍强制限幅、限时和自动停止。
 function checkShockSafetyGate() {
   return { ok: true };
 }
 
-// 单会话只维护一个自动停止定时器。每次 start 都取消上一个定时器并按
-// 最新触发时间重新排期，使得连续触发时电击结束时间 = 最后一次触发 + 时长，
-// 而不会被更早那次触发的定时器提前 stop 打断。
-function scheduleShockAutoStop(session, physId, capability, actionName) {
-  if (capability !== 'shock' || actionName !== 'start') return;
-  const duration = Math.min(10, Math.max(1, Number(session.params?.shockDuration) || 10));
-  if (session.shockStopTimer) {
-    clearTimeout(session.shockStopTimer);
-    session.shockStopTimer = null;
+// 同一设备通道只保留最新的停止期限，避免旧计时器误停新动作。
+function scheduleCapabilityAutoStop(session, physId, capability, actionName, params) {
+  if (capability === 'shock' && actionName === 'stop') {
+    outputSafetyService.cancel(physId, 'shock');
+    return;
   }
-  session.shockStopTargets = session.shockStopTargets || new Set();
-  session.shockStopTargets.add(physId);
-  session.shockStopTimer = setTimeout(() => {
-    session.shockStopTimer = null;
-    if (!session.active) return;
-    const targets = Array.from(session.shockStopTargets || []);
-    session.shockStopTargets = new Set();
-    for (const target of targets) {
-      try {
-        if (virtualDeviceService.isVirtualDevice(target)) {
-          virtualDeviceService.interceptCommand(target, { action: 'invoke', capability: 'shock', actionName: 'stop', params: {} });
-        } else {
-          deviceService.invokeDeviceCapability(target, 'shock', 'stop', {});
-        }
-      } catch (_) {}
-    }
-  }, duration * 1000);
+  if (capability === 'strength' && (actionName === 'stop' || (actionName === 'set' && Number(params.value) <= 0))) {
+    outputSafetyService.cancel(physId, 'strength');
+    return;
+  }
+
+  const isShockStart = capability === 'shock' && actionName === 'start';
+  const isStrengthStart = capability === 'strength' && actionName === 'set' && Number(params.value) > 0;
+  if (!isShockStart && !isStrengthStart) return;
+  const channel = isShockStart ? 'shock' : 'strength';
+  outputSafetyService.schedule({
+    deviceId: physId,
+    channel,
+    durationMs: sessionDurationMs(session),
+    ownerClientId: `bridge:${session.id}`,
+    stop: () => deviceService.invokeDeviceCapability(physId, channel, 'stop', {}),
+  });
+}
+
+function scheduleOperationAutoStop(session, physId, operationKey) {
+  if (operationKey === 'stop' || operationKey === 'unlock') {
+    outputSafetyService.cancelDevice(physId);
+    return;
+  }
+  if (operationKey !== 'start' && operationKey !== 'lock') return;
+  outputSafetyService.schedule({
+    deviceId: physId,
+    channel: operationKey === 'lock' ? 'lock' : 'device-output',
+    durationMs: sessionDurationMs(session),
+    ownerClientId: `bridge:${session.id}`,
+    stop: () => deviceService.executeDeviceOperation(physId, operationKey === 'lock' ? 'unlock' : 'stop', {}),
+  });
+}
+
+function scheduleRawPropsAutoStop(session, physId, props) {
+  if (Number(props.shock) > 0) {
+    outputSafetyService.schedule({
+      deviceId: physId,
+      channel: 'shock',
+      durationMs: sessionDurationMs(session),
+      ownerClientId: `bridge:${session.id}`,
+      stop: () => deviceService.publishDeviceMessage(physId, { method: 'update', shock: 0, voltage: 0 }),
+    });
+  } else if (props.shock !== undefined) {
+    outputSafetyService.cancel(physId, 'shock');
+  }
+
+  if (Number(props.power) > 0) {
+    outputSafetyService.schedule({
+      deviceId: physId,
+      channel: 'strength',
+      durationMs: sessionDurationMs(session),
+      ownerClientId: `bridge:${session.id}`,
+      stop: () => deviceService.publishDeviceMessage(physId, { method: 'update', power: 0 }),
+    });
+  } else if (props.power !== undefined) {
+    outputSafetyService.cancel(physId, 'strength');
+  }
 }
 
 function emitSystemLog(session, level, message, meta) {

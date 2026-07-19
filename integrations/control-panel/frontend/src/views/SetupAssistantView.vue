@@ -361,7 +361,7 @@ const currentGuide = computed(() => {
         ? `现在还没有检测到可用设备。请前往首次配网，把蓝灯设备接入${currentWifi.value ? `当前 Wi‑Fi（${currentWifi.value}）` : '当前 Wi‑Fi'}，接入成功后再回来继续。`
         : '当前这台电脑无法直接完成蓝牙首配，请先在支持 BLE 的环境完成接入，或确认设备已经通过 MQTT 上线。',
       primaryLabel: '开始首次接入',
-      primaryAction: 'focus-device-access',
+      primaryAction: 'goto-provision',
       secondaryLabel: '刷新状态',
       secondaryAction: 'refresh',
     }
@@ -593,14 +593,15 @@ async function initializeLiquidGlass() {
   }
 }
 
-async function run(key: string, fn: () => Promise<any>, okMsg: string) {
+async function run(key: string, fn: () => Promise<any>, okMsg: string | ((result: any) => string)) {
   busy.value = key
   notice.value = { text: '', type: 'info' }
   pageError.value = ''
   try {
-    await fn()
-    setNotice(okMsg, 'success')
-    ElMessage.success(okMsg)
+    const result = await fn()
+    const message = typeof okMsg === 'function' ? okMsg(result) : okMsg
+    setNotice(message, 'success')
+    ElMessage.success(message)
     await refreshAll(true)
   } catch (e: any) {
     setNotice(e?.message || '失败', 'error')
@@ -617,7 +618,18 @@ const applyBridge = (enabled: boolean) => run(
   () => apiPost('/api/onboarding/bridge/apply', { deviceId: recommendedDevice.value?.id || '', enabled }),
   enabled ? '桥接设置已写入并启用。' : '桥接设置已写入。',
 )
-const testPulse = () => run('test-pulse', () => apiPost('/api/onboarding/bridge/test-pulse', { deviceId: recommendedDevice.value?.id || '' }), '测试指令已发出，请留意设备反应。')
+function formatDispatchTransport(result: any) {
+  const transport = String(result?.transport || result?.result?.transport || '').toLowerCase()
+  if (transport === 'mqtt') return 'MQTT'
+  if (transport === 'ble') return 'BLE'
+  return transport ? transport.toUpperCase() : '未确认链路'
+}
+
+const testPulse = () => run(
+  'test-pulse',
+  () => apiPost('/api/onboarding/bridge/test-pulse', { deviceId: recommendedDevice.value?.id || '' }),
+  (result) => `低风险测试已发出，实际链路：${formatDispatchTransport(result)}。`,
+)
 const stopAll = () => run('stop', () => apiPost('/api/onboarding/bridge/stop', { deviceId: recommendedDevice.value?.id || '' }), '停止指令已发出。')
 
 async function saveAiConfig() {

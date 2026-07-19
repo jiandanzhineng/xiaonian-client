@@ -9,6 +9,7 @@ const {
   isManagedReportDelay,
   resolveSillyTavernOrigin,
   requestBridgeJson,
+  saveSillyTavernAiConfig,
 } = require('../services/onboardingService');
 
 describe('onboardingService', () => {
@@ -59,17 +60,23 @@ describe('onboardingService', () => {
     expect(unchanged.changed).toBe(false);
   });
 
-  it('builds document-aligned recommended bridge settings', () => {
+  it('preserves existing safety settings when aligning the bridge target', () => {
     expect(buildRecommendedBridgeSettings({
       gatewayUrl: 'http://127.0.0.1:5278',
       deviceId: 'dcda0cfa2734',
+      currentSettings: {
+        maxValue: 20,
+        maxDurationMs: 800,
+        minDurationMs: 200,
+        cooldownMs: 1500,
+      },
     })).toEqual({
       gatewayUrl: 'http://127.0.0.1:5278',
       defaultDeviceId: 'dcda0cfa2734',
-      maxValue: 50,
-      maxDurationMs: 5000,
+      maxValue: 20,
+      maxDurationMs: 800,
       minDurationMs: 200,
-      cooldownMs: 3000,
+      cooldownMs: 1500,
       enabled: false,
     });
   });
@@ -187,5 +194,50 @@ describe('onboardingService', () => {
     expect(secondCall[1].headers.get('X-CSRF-Token')).toBe('csrf-token-1');
     expect(secondCall[1].headers.get('Cookie')).toBe('session=abc123');
     expect(secondCall[1].headers.get('Content-Type')).toBe('application/json');
+  });
+
+  it('turns off visible thoughts when saving a story model configuration', async () => {
+    const savedSettings = [];
+    const currentSettings = {
+      main_api: 'openai',
+      oai_settings: {
+        chat_completion_source: 'custom',
+        custom_model: 'old-model',
+        show_thoughts: true,
+        tool_reasoning_mode: 'auto',
+      },
+    };
+    const response = (body) => ({
+      ok: true,
+      status: 200,
+      headers: {},
+      text: async () => JSON.stringify(body),
+    });
+
+    global.fetch = jest.fn().mockImplementation(async (url, init = {}) => {
+      if (String(url).endsWith('/csrf-token')) return response({ token: 'csrf-token' });
+      if (String(url).endsWith('/api/settings/get')) return response({ settings: currentSettings });
+      if (String(url).endsWith('/api/secrets/read')) return response({ api_key_deepseek: ['saved'] });
+      if (String(url).endsWith('/api/settings/save')) {
+        savedSettings.push(JSON.parse(init.body));
+        return response({ ok: true });
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    });
+
+    const result = await saveSillyTavernAiConfig({
+      provider: 'deepseek',
+      model: 'deepseek-v4-flash',
+    });
+
+    expect(result.ok).toBe(true);
+    expect(savedSettings).toHaveLength(1);
+    expect(savedSettings[0].oai_settings).toMatchObject({
+      function_calling: true,
+      show_thoughts: false,
+      tool_reasoning_mode: 'disabled',
+      openai_max_tokens: 512,
+      deepseek_model: 'deepseek-v4-flash',
+    });
   });
 });

@@ -1,6 +1,6 @@
 # ST IoT Bridge
 
-`v1.1.3` | 本地真机控制、控制终端与 SillyTavern 剧情联动的一体化交付。
+`v1.1.8` | 本地真机控制、控制终端与 SillyTavern 剧情联动的一体化交付。
 
 本项目让 SillyTavern 中的角色通过 function calling 调用本机已连接的真实设备。真实控制不会直接暴露给浏览器或模型：设备接入、控制权协调、上限钳制、自动停止、急停和审计都由本地控制终端与酒馆服务端插件处理。
 
@@ -10,6 +10,7 @@
 - `integrations/sillytavern/`：可独立安装的 SillyTavern 服务端插件和 UI 扩展源码。
 - 根目录：用于直接安装酒馆插件的同一份插件源码、安装脚本、冒烟测试和诊断工具。
 - `docs/REQUIREMENTS.md`：产品边界和验收基线。
+- `docs/INSTALL.md`：面向 macOS 与 Windows 的新手安装说明。
 - `docs/RELEASE_NOTES.md`：版本功能说明、验证记录与已知后续事项。
 
 运行期的 Wi-Fi 信息、模型 API 密钥、设备数据、日志、构建产物和 `node_modules` 不会提交到仓库。
@@ -87,14 +88,20 @@ npm run electron:dev
 
 ### 5. 安装酒馆插件
 
-从仓库根目录执行：
+下载完整项目文件夹后，根据系统运行对应安装器：
+
+| 系统 | 一键入口 |
+|---|---|
+| macOS | 双击 `install-macos.command`；首次被拦截时右键选择“打开” |
+| Windows | 双击 `install-windows.cmd` |
+
+安装器会自动查找常见的 SillyTavern 目录；找不到时可直接粘贴目录。完整仓库安装时，它会同时部署服务端插件与 UI 扩展、准备控制终端依赖和 BLE 隔离运行时、启用 SillyTavern 的服务端插件开关，并保留真实输出默认关闭。重启 SillyTavern 后，在主聊天页完成安全确认；日常使用真机 HUD，无需依赖单独的后台页面。完整步骤见[新手安装指南](docs/INSTALL.md)。
+
+需要指定目录时，可运行：
 
 ```bash
-npm install
-SILLYTAVERN_DIR=/absolute/path/to/SillyTavern npm run install-plugin
+node scripts/install-plugin.js --sillytavern-dir "/你的/SillyTavern/目录"
 ```
-
-安装脚本会部署服务端插件和 UI 扩展，并启用 SillyTavern 的服务端插件开关。重启 SillyTavern 后，在主聊天页完成安全确认；日常使用真机 HUD，无需依赖单独的后台页面。
 
 ### 6. 开始剧情使用
 
@@ -142,11 +149,12 @@ npm --prefix integrations/control-panel/backend test -- --runInBand
 npm --prefix integrations/control-panel/frontend run build
 ```
 
-`v1.1.3` 已验证酒馆插件冒烟与安装检查、控制终端后端 116 项测试和前端生产构建。所有运行时生产依赖均通过 `npm audit --omit=dev`。详情见 [发布说明](docs/RELEASE_NOTES.md)。
+`v1.1.8` 增加服务端安全确认、双层硬停止、设备级控制权互斥、可信交付审计、受限本机监听和完整桌面运行时准备；本次变更的验证记录见 [发布说明](docs/RELEASE_NOTES.md)。所有运行时生产依赖均通过 `npm audit --omit=dev`。
 
 ## 相关文档
 
 - [产品要求与验收基线](docs/REQUIREMENTS.md)
+- [macOS 与 Windows 新手安装指南](docs/INSTALL.md)
 - [发布说明与验证记录](docs/RELEASE_NOTES.md)
 - [控制终端架构](integrations/control-panel/docs/architecture/ARCHITECTURE.md)
 - [设备能力与映射](integrations/control-panel/docs/device/capabilities.md)

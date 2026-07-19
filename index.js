@@ -45,6 +45,10 @@ async function init(router) {
 }
 
 async function exit() {
+    const { flushPendingStops } = require('./src/outputScheduler');
+    const { runner } = require('./src/routes/game');
+    runner.stop();
+    await flushPendingStops('plugin-exit');
     console.log('[st-iot-bridge] Plugin exiting');
 }
 

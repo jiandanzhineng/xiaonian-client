@@ -12,6 +12,8 @@ function errorStatus(error) {
       return 400;
     case 'PROVISION_SESSION_NOT_FOUND':
       return 404;
+    case 'PROVISION_FIRMWARE_BROKER_CONFIG_REQUIRED':
+      return 409;
     case 'PROVISION_PLATFORM_NOT_SUPPORTED':
     case 'BLE_SCAN_NOT_SUPPORTED':
       return 501;
@@ -72,11 +74,27 @@ router.get('/sessions/:sessionId', (req, res) => {
   }
 });
 
+router.post('/check-mqtt', async (req, res) => {
+  try {
+    res.json(await provisionService.checkMqttForDevice(req.body || {}));
+  } catch (error) {
+    sendError(res, error?.code || 'PROVISION_MQTT_CHECK_FAILED', error?.message || String(error), errorStatus(error));
+  }
+});
+
 router.post('/sessions/:sessionId/wifi', (req, res) => {
   try {
     res.json(provisionService.updateWifi(req.params.sessionId, req.body || {}));
   } catch (error) {
     sendError(res, error?.code || 'PROVISION_WIFI_UPDATE_FAILED', error?.message || String(error), errorStatus(error));
+  }
+});
+
+router.post('/sessions/:sessionId/connect', async (req, res) => {
+  try {
+    res.json(await provisionService.connectWifiAndWaitForMqtt(req.params.sessionId, req.body || {}));
+  } catch (error) {
+    sendError(res, error?.code || 'PROVISION_CONNECT_FAILED', error?.message || String(error), errorStatus(error));
   }
 });
 
@@ -93,6 +111,14 @@ router.post('/sessions/:sessionId/apply', async (req, res) => {
     res.json(await provisionService.applySession(req.params.sessionId));
   } catch (error) {
     sendError(res, error?.code || 'PROVISION_APPLY_FAILED', error?.message || String(error), errorStatus(error));
+  }
+});
+
+router.post('/sessions/:sessionId/check-mqtt', async (req, res) => {
+  try {
+    res.json(await provisionService.checkMqttOnline(req.params.sessionId));
+  } catch (error) {
+    sendError(res, error?.code || 'PROVISION_MQTT_CHECK_FAILED', error?.message || String(error), errorStatus(error));
   }
 });
 

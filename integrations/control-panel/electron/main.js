@@ -389,7 +389,7 @@ function createWindow() {
 
   const devUrl = process.env.VITE_DEV_SERVER_URL;
   const frontendUrl = process.env.FRONTEND_URL;
-
+  
   if (devUrl) {
     win.loadURL(devUrl);
   } else if (frontendUrl) {
@@ -397,7 +397,7 @@ function createWindow() {
   } else {
     const appPath = app.isPackaged ? app.getAppPath() : path.join(__dirname, '..');
     const indexPath = path.join(appPath, 'frontend', 'dist', 'index.html');
-
+    
     console.log(`[electron] Loading index.html from: ${indexPath}`);
     if (fs.existsSync(indexPath)) {
       win.loadFile(indexPath);
@@ -523,15 +523,15 @@ function startFrontendServer(callback) {
   const frontendApp = express();
   const appPath = app.isPackaged ? app.getAppPath() : path.join(__dirname, '..');
   const distPath = path.join(appPath, 'frontend', 'dist');
-
+  
   console.log(`[electron] Frontend dist path: ${distPath}`);
-
+  
   if (!fs.existsSync(distPath)) {
     console.error(`[electron] Frontend dist directory not found: ${distPath}`);
     callback();
     return;
   }
-
+  
   // API转发中间件：将/api/*请求转发到后端
   frontendApp.use('/api', createProxyMiddleware({
     target: process.env.BACKEND_URL || 'http://127.0.0.1:5278',
@@ -576,12 +576,12 @@ function startFrontendServer(callback) {
     },
   });
   frontendApp.use('/bridge', bridgeWsProxy);
-
+  
   frontendApp.use(express.static(distPath));
   frontendApp.get('/*path', (req, res) => {
     res.sendFile(path.join(distPath, 'index.html'));
   });
-
+  
   const FRONTEND_PORT = 5277;
   frontendServer = frontendApp.listen(FRONTEND_PORT, () => {
     process.env.FRONTEND_URL = `http://127.0.0.1:${FRONTEND_PORT}`;
@@ -603,15 +603,15 @@ function startBackendThenWindow() {
     const userDataDir = app.getPath('userData');
     process.env.BACKEND_DATA_DIR = path.join(userDataDir, 'data');
     process.env.ACTIVE_PLUGIN_PATH = path.join(process.env.BACKEND_DATA_DIR, 'active-plugin.json');
-
+    
     console.log(`[electron] Backend path: ${backendPath}`);
-
+    
     if (!fs.existsSync(backendPath)) {
       console.error(`[electron] Backend file not found: ${backendPath}`);
       createWindow(); // 即使后端启动失败也创建窗口
       return;
     }
-
+    
     const logService = require(path.join(appPath, 'backend', 'services', 'logService.js'));
     logService.cleanOldLogs();
     const expressApp = require(backendPath);
@@ -622,7 +622,7 @@ function startBackendThenWindow() {
     server = backendServer.listen(BACKEND_PORT, () => {
       process.env.BACKEND_URL = `http://127.0.0.1:${BACKEND_PORT}`;
       console.log(`[electron] backend started: ${process.env.BACKEND_URL}`);
-
+      
       // 如果不是开发模式，启动前端服务器
       console.log(`[electron] VITE_DEV_SERVER_URL: ${process.env.VITE_DEV_SERVER_URL}`);
       if (!process.env.VITE_DEV_SERVER_URL) {
@@ -633,7 +633,7 @@ function startBackendThenWindow() {
         createWindow();
       }
     });
-
+    
     server.on('error', (err) => {
       console.error('[electron] Backend server error:', err);
       createWindow(); // 后端启动失败时仍然创建窗口
@@ -652,10 +652,10 @@ app.whenReady().then(() => {
   startBackendThenWindow();
   initAutoUpdate();
 });
-app.on('before-quit', () => {
-  try {
-    server && server.close();
+app.on('before-quit', () => { 
+  try { 
+    server && server.close(); 
     frontendServer && frontendServer.close();
-  } catch {}
+  } catch {} 
 });
 app.on('window-all-closed', () => { app.quit(); });

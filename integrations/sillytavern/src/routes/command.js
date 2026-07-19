@@ -7,13 +7,13 @@ const config = require('../config');
 const { resolveTarget } = require('../targetResolver');
 const { appendAuditLog } = require('../auditLog');
 const reportingManager = require('../reportingManager');
+const { requireSideEffectAccess } = require('../safetyConsent');
+const outputScheduler = require('../outputScheduler');
 
 const { requireControlAccess } = require('../auth');
 async function handleCommand(req, res) {
     if (!requireControlAccess(req, res)) return;
-    if (!config.enabled) {
-        return res.status(403).json({ ok: false, error: 'Bridge disabled' });
-    }
+    if (!requireSideEffectAccess(config, res)) return;
 
     const cd = cooldown.checkCooldown();
     if (!cd.allowed) {
@@ -49,27 +49,34 @@ async function handleCommand(req, res) {
                 targetId,
                 binding.capability,
                 binding.action,
-                { [binding.valueKey]: validated.value }
+                { [binding.valueKey]: validated.value },
+                { durationMs: validated.durationMs },
             );
         } else {
             result = await gatewayClient.sendCommand(
                 targetId,
                 binding.operation,
-                { [binding.valueKey]: validated.value }
+                { [binding.valueKey]: validated.value },
+                { durationMs: validated.durationMs },
             );
         }
 
         if (validated.durationMs > 0 && (binding.stopAction || binding.stopOperation)) {
-            const stopId = targetId;
-            const stopAction = binding.stopAction;
-            const stopOp = binding.stopOperation;
-            setTimeout(() => {
-                if (stopAction && binding.mode === 'capability') {
-                    gatewayClient.invokeCapabilityAction(stopId, binding.capability, stopAction, {}).catch(() => {});
-                    return;
-                }
-                gatewayClient.sendCommand(stopId, stopOp).catch(() => {});
-            }, validated.durationMs);
+            const channel = binding.mode === 'capability' ? binding.capability : binding.operation;
+            outputScheduler.scheduleStop({
+                deviceId: targetId,
+                channel,
+                durationMs: validated.durationMs,
+                stop: () => binding.mode === 'capability'
+                    ? gatewayClient.invokeCapabilityAction(targetId, binding.capability, binding.stopAction, {})
+                    : gatewayClient.sendCommand(targetId, binding.stopOperation),
+                audit: {
+                    source: req.headers['x-st-source'] || 'api',
+                    controlPath: binding.mode === 'capability'
+                        ? `${binding.capability}.${binding.stopAction}`
+                        : binding.stopOperation,
+                },
+            });
         }
 
         cooldown.recordTrigger();
@@ -90,6 +97,7 @@ async function handleCommand(req, res) {
             wasClamped: validated.wasClamped,
             source: req.headers['x-st-source'] || 'api',
             resolution: target.resolution,
+            transport: result?.transport || result?.result?.transport || null,
             controlPath: binding.mode === 'capability'
                 ? `${binding.capability}.${binding.action}`
                 : binding.operation,
@@ -108,6 +116,7 @@ async function handleCommand(req, res) {
             value: validated.value,
             durationMs: validated.durationMs,
             wasClamped: validated.wasClamped,
+            transport: result?.transport || result?.result?.transport || null,
         });
     } catch (err) {
         appendAuditLog({
@@ -120,7 +129,7 @@ async function handleCommand(req, res) {
             source: req.headers['x-st-source'] || 'api',
             error: err?.message || 'Gateway unreachable',
         });
-        res.status(502).json({ ok: false, error: 'Gateway unreachable' });
+        res.status(err.statusCode || 502).json({ ok: false, error: err.message || 'Gateway unreachable' });
     }
 }
 

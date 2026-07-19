@@ -19,6 +19,7 @@ jest.mock('../services/deviceService', () => ({
 jest.mock('../services/mqttService', () => ({
   start: jest.fn(async () => ({ running: false })),
   stop: jest.fn(async () => {}),
+  getAutoStartConfig: jest.fn(() => null),
 }));
 
 jest.mock('../services/mdnsService', () => ({

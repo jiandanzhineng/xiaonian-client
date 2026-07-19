@@ -33,6 +33,7 @@ router.post('/release', (req, res) => {
       clientId: req.body?.clientId,
       channel: req.body?.channel,
       label: req.body?.label,
+      deviceId: req.body?.deviceId,
     });
     res.json({ ok: true, ...result, status: controllerHubService.getStatus(req) });
   } catch (error) {

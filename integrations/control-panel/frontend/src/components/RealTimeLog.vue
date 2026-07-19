@@ -6,11 +6,11 @@
         <button @click="clearLogs">清空</button>
       </div>
     </div>
-
+    
     <div class="log-container" ref="logContainer" :style="{ maxHeight: height }">
-      <div
-        v-for="log in filteredLogs"
-        :key="log.id"
+      <div 
+        v-for="log in filteredLogs" 
+        :key="log.id" 
         :class="['log-entry', `level-${log.level.toLowerCase()}`, { compact: compact }]"
       >
         <span class="timestamp">{{ formatTime(log.timestamp) }}</span>
@@ -57,10 +57,10 @@ const filteredLogs = computed(() => {
   if (!props.moduleFilter || props.moduleFilter.length === 0) {
     return logs.value
   }
-
+  
   return logs.value.filter(log => {
     const moduleText = log.module.toLowerCase()
-    return props.moduleFilter.some(filter =>
+    return props.moduleFilter.some(filter => 
       moduleText.includes(filter.toLowerCase())
     )
   })
@@ -72,18 +72,18 @@ const connectToLogStream = () => {
   }
 
   eventSource.value = new EventSource('/api/logs/current')
-
+  
   eventSource.value.onmessage = (event) => {
     const logData = JSON.parse(event.data)
     logs.value.push({
       id: ++logIdCounter,
       ...logData
     })
-
+    
     if (logs.value.length > 1000) {
       logs.value = logs.value.slice(-500)
     }
-
+    
     nextTick(() => {
       scrollToBottom()
     })
@@ -111,11 +111,11 @@ const formatTime = (timestamp: string) => {
   const date = new Date(timestamp)
   if (props.compact) {
     // 紧凑模式：只显示时:分:秒
-    return date.toLocaleTimeString('zh-CN', {
-      hour12: false,
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit'
+    return date.toLocaleTimeString('zh-CN', { 
+      hour12: false, 
+      hour: '2-digit', 
+      minute: '2-digit', 
+      second: '2-digit' 
     })
   }
   return date.toLocaleTimeString()
@@ -126,7 +126,7 @@ const formatLevel = (level: string) => {
     // 紧凑模式：使用单字符标识符
     const levelMap: { [key: string]: string } = {
       'INFO': 'I',
-      'WARN': 'W',
+      'WARN': 'W', 
       'ERROR': 'E',
       'DEBUG': 'D',
       'TRACE': 'T'

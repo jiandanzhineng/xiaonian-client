@@ -3,9 +3,48 @@ const gatewayClient = require('../gatewayClient');
 const deviceRegistry = require('../deviceRegistry');
 const { readRecentAuditLogs } = require('../auditLog');
 const { requireControlAccess } = require('../auth');
+const { isSafetyConsentAccepted } = require('../safetyConsent');
+
+const AUDIT_FRESHNESS_MS = 10 * 60 * 1000;
 
 function check(name, ok, details) {
     return { name, ok: Boolean(ok), details };
+}
+
+function isFreshEntry(entry, nowMs = Date.now()) {
+    const timestamp = new Date(entry?.ts || 0).getTime();
+    return Number.isFinite(timestamp)
+        && timestamp >= nowMs - AUDIT_FRESHNESS_MS
+        && timestamp <= nowMs + 60 * 1000;
+}
+
+function entryTargetsDevice(entry, deviceId) {
+    if (entry?.deviceId === deviceId) return true;
+    return Array.isArray(entry?.stopped)
+        && entry.stopped.some((item) => item?.deviceId === deviceId && item?.ok);
+}
+
+function isPhysicalOutputEntry(entry) {
+    if (entry.kind === 'command' || entry.kind === 'game-output') return true;
+    if (entry.kind !== 'capability') return false;
+    if (entry.capability === 'strength' && entry.action === 'set') return true;
+    if (entry.capability === 'shock' && entry.action === 'start') return true;
+    return entry.capability === 'lock'
+        && entry.action === 'setOpen'
+        && entry.input?.open === false;
+}
+
+function evaluateEvidence(entries, deviceId, nowMs = Date.now()) {
+    const targetEntries = (Array.isArray(entries) ? entries : [])
+        .filter((entry) => entry?.ok && isFreshEntry(entry, nowMs) && entryTargetsDevice(entry, deviceId));
+    const hasControlEvidence = targetEntries.some(isPhysicalOutputEntry);
+    const hasStopEvidence = targetEntries.some((entry) => (
+        entry.kind === 'auto-stop'
+        || entry.kind === 'stop'
+        || (entry.kind === 'capability' && entry.action === 'stop')
+        || (entry.kind === 'capability' && entry.capability === 'lock' && entry.action === 'setOpen' && entry.input?.open === true)
+    ));
+    return { hasControlEvidence, hasStopEvidence };
 }
 
 async function handleAudit(req, res) {
@@ -13,6 +52,7 @@ async function handleAudit(req, res) {
 
     const checks = [
         check('bridge enabled', config.enabled, config.enabled ? 'IOT_ENABLED=true' : 'IOT_ENABLED is not enabled'),
+        check('safety consent accepted', isSafetyConsentAccepted(config), isSafetyConsentAccepted(config) ? 'current safety notice accepted' : 'current safety notice has not been accepted'),
         check('default device configured', Boolean(config.defaultDeviceId), config.defaultDeviceId || 'IOT_DEVICE_ID is empty'),
     ];
 
@@ -25,20 +65,14 @@ async function handleAudit(req, res) {
         const capabilities = deviceRegistry.capabilitiesOf(target || {});
         const hasActuator = capabilities.includes('strength') || capabilities.includes('shock') || capabilities.includes('lock');
         const entries = readRecentAuditLogs(80);
-        const targetEntries = entries.filter((entry) => entry?.ok && entry.deviceId === config.defaultDeviceId);
-        const hasControlEvidence = targetEntries.some((entry) => entry.kind === 'command' || entry.kind === 'capability');
-        const hasStopEvidence = targetEntries.some((entry) => (
-            entry.kind === 'stop'
-            || (entry.kind === 'capability' && entry.action === 'stop')
-            || entry.autoStopAction === 'stop'
-        ));
+        const { hasControlEvidence, hasStopEvidence } = evaluateEvidence(entries, config.defaultDeviceId);
 
         checks.push(
             check('gateway reachable', true, `${Array.isArray(devices) ? devices.length : 0} device(s) returned`),
             check('default device online', targetOnline, target ? (targetOnline ? config.defaultDeviceId : `${config.defaultDeviceId} is offline`) : 'default device not found'),
             check('actuator capability mapped', hasActuator, capabilities.length ? capabilities.join(', ') : 'no capabilities mapped'),
-            check('recent controlled output', hasControlEvidence, hasControlEvidence ? 'successful bridge command recorded' : 'run a low-risk bridge test before delivery'),
-            check('recent stop evidence', hasStopEvidence, hasStopEvidence ? 'successful stop recorded' : 'send and verify a stop command before delivery'),
+            check('recent controlled output', hasControlEvidence, hasControlEvidence ? 'successful output recorded within 10 minutes' : 'run a low-risk bridge test within 10 minutes before delivery'),
+            check('recent stop evidence', hasStopEvidence, hasStopEvidence ? 'successful physical stop recorded within 10 minutes' : 'send and verify a physical stop within 10 minutes before delivery'),
         );
     } catch (error) {
         checks.push(check('gateway reachable', false, error?.message || 'Gateway unreachable'));
@@ -49,3 +83,7 @@ async function handleAudit(req, res) {
 }
 
 module.exports = handleAudit;
+module.exports.evaluateEvidence = evaluateEvidence;
+module.exports.isPhysicalOutputEntry = isPhysicalOutputEntry;
+module.exports.isFreshEntry = isFreshEntry;
+module.exports.AUDIT_FRESHNESS_MS = AUDIT_FRESHNESS_MS;

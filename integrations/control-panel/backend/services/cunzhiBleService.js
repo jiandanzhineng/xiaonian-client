@@ -8,7 +8,6 @@ const logger = require('./logService');
 const DEFAULT_DEVICE_ID = process.env.CUNZHI_BLE_DEVICE_ID || 'CUNZHI01';
 const DEFAULT_DEVICE_TYPE = 'CUNZHI01';
 const DEFAULT_REPORT_DELAY_MS = 5000;
-const SAFE_UPDATE_KEYS = new Set(['power', 'voltage', 'shock']);
 const SAFE_ACTIONS = new Set(['blink']);
 
 const state = {
@@ -25,12 +24,15 @@ const state = {
   lastEventAt: 0,
   lastReportAt: 0,
   lastCommand: null,
+  pendingCommands: new Map(),
+  commandSequence: 0,
   devices: new Map(),
 };
 
 function pickPythonBin() {
   if (process.env.CUNZHI_BLE_PYTHON_BIN) return process.env.CUNZHI_BLE_PYTHON_BIN;
   const candidates = [
+    path.resolve(__dirname, '..', '..', '.venv-ble', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python3'),
     path.resolve(__dirname, '..', '..', '.venv-mdns', 'bin', 'python3'),
     '/opt/homebrew/bin/python3',
     '/usr/bin/python3',
@@ -98,6 +100,34 @@ function resetRuntimeState() {
   }
   state.child = null;
   state.running = false;
+  for (const pending of state.pendingCommands.values()) {
+    clearTimeout(pending.timer);
+    const error = new Error('BLE 桥接已停止，命令未完成');
+    error.code = 'BLE_BRIDGE_STOPPED';
+    error.status = 503;
+    pending.reject(error);
+  }
+  state.pendingCommands.clear();
+}
+
+function settlePendingCommand(event) {
+  const requestId = event.request_id;
+  if (!requestId) return;
+
+  const pending = state.pendingCommands.get(requestId);
+  if (!pending) return;
+
+  clearTimeout(pending.timer);
+  state.pendingCommands.delete(requestId);
+  if (event.type === 'write_ack') {
+    pending.resolve({ ok: true, transport: 'ble', ...event });
+    return;
+  }
+
+  const error = new Error(event.message || 'BLE 写入失败');
+  error.code = 'BLE_WRITE_FAILED';
+  error.status = 502;
+  pending.reject(error);
 }
 
 function trackDevice(event = {}) {
@@ -176,6 +206,9 @@ function markDisconnected(event = {}) {
 
 function handleBridgeEvent(event) {
   state.lastEventAt = Date.now();
+  if (event.type === 'write_ack' || event.type === 'write_error') {
+    settlePendingCommand(event);
+  }
 
   switch (event.type) {
     case 'ready':
@@ -369,10 +402,93 @@ function sendCommand(command) {
   };
 }
 
+function sendCommandAndWait(command, timeoutMs = 5000) {
+  if (!isBridgeReady()) {
+    const error = new Error('BLE 设备当前未连接');
+    error.code = 'BLE_DEVICE_OFFLINE';
+    error.status = 503;
+    throw error;
+  }
+
+  const requestId = `ble-${Date.now()}-${++state.commandSequence}`;
+  const commandWithRequestId = { ...command, request_id: requestId };
+  const safeTimeout = Math.max(1000, Math.min(15000, Number(timeoutMs) || 5000));
+
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      state.pendingCommands.delete(requestId);
+      const error = new Error('等待 BLE 写入确认超时');
+      error.code = 'BLE_WRITE_TIMEOUT';
+      error.status = 504;
+      reject(error);
+    }, safeTimeout);
+
+    state.pendingCommands.set(requestId, { resolve, reject, timer });
+    try {
+      sendCommand(commandWithRequestId);
+    } catch (error) {
+      clearTimeout(timer);
+      state.pendingCommands.delete(requestId);
+      reject(error);
+    }
+  });
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function getOtaWifiWaitMs() {
+  const configured = Number(process.env.CUNZHI_BLE_OTA_WIFI_WAIT_MS);
+  return Math.round(Math.max(1500, Math.min(20000, Number.isFinite(configured) ? configured : 6500)));
+}
+
+async function prepareDeviceForWifiOta(deviceId, options = {}) {
+  if (!canHandleDevice(deviceId)) {
+    const error = new Error('BLE 设备当前未连接，无法为 OTA 切换到 Wi-Fi');
+    error.code = 'BLE_DEVICE_OFFLINE';
+    error.status = 503;
+    throw error;
+  }
+
+  const ack = await sendCommandAndWait({
+    type: 'set_mode',
+    device_id: String(deviceId),
+    mode: 0,
+  });
+  const waitMs = Math.round(Math.max(1500, Math.min(20000,
+    Number.isFinite(options.waitMs) ? options.waitMs : getOtaWifiWaitMs())));
+  await sleep(waitMs);
+  return { ...ack, mode: 'wifi', waitMs };
+}
+
 function publishDeviceMessage(deviceId, message = {}) {
   if (!canHandleDevice(deviceId)) return null;
 
   const safeMessage = message || {};
+  if (safeMessage.method === 'ota_update') {
+    let url;
+    try {
+      url = new URL(String(safeMessage.url || ''));
+    } catch (_) {
+      url = null;
+    }
+    if (!url || !['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
+      const error = new Error('OTA 固件地址必须是无认证信息的 HTTP 或 HTTPS 地址');
+      error.code = 'BLE_OTA_URL_INVALID';
+      error.status = 400;
+      throw error;
+    }
+    return sendCommand({
+      type: 'device_message',
+      device_id: String(deviceId),
+      message: {
+        method: 'ota_update',
+        url: url.toString(),
+      },
+    });
+  }
+
   if (safeMessage.method === 'update') {
     const patch = { ...safeMessage };
     delete patch.method;
@@ -392,32 +508,20 @@ function publishDeviceMessage(deviceId, message = {}) {
       });
     }
 
-    const controlPatch = {};
+    const controlPatch = { ...patch };
     if (patch.report_delay_ms !== undefined) {
       const ms = Math.round(Math.max(0, Math.min(99999, Number(patch.report_delay_ms) || 0)));
       controlPatch.report_delay_ms = ms;
-      delete patch.report_delay_ms;
     }
 
-    for (const key of Object.keys(patch)) {
-      if (!SAFE_UPDATE_KEYS.has(key)) {
-        const error = new Error(`CUNZHI01 的 BLE 指令暂不支持字段: ${key}`);
-        error.code = 'BLE_WRITE_NOT_IMPLEMENTED';
-        error.status = 501;
-        throw error;
-      }
+    if (patch.power !== undefined) {
+      controlPatch.power = Math.round(Math.max(0, Math.min(255, Number(patch.power) || 0)));
     }
-
-    if (Object.keys(patch).length > 0) {
-      if (patch.power !== undefined) {
-        controlPatch.power = Math.round(Math.max(0, Math.min(255, Number(patch.power) || 0)));
-      }
-      if (patch.voltage !== undefined) {
-        controlPatch.voltage = Math.round(Math.max(0, Math.min(100, Number(patch.voltage) || 0)));
-      }
-      if (patch.shock !== undefined) {
-        controlPatch.shock = patch.shock ? 1 : 0;
-      }
+    if (patch.voltage !== undefined) {
+      controlPatch.voltage = Math.round(Math.max(0, Math.min(100, Number(patch.voltage) || 0)));
+    }
+    if (patch.shock !== undefined) {
+      controlPatch.shock = patch.shock ? 1 : 0;
     }
 
     if (Object.keys(controlPatch).length === 0) {
@@ -473,6 +577,7 @@ module.exports = {
   stop,
   status,
   canHandleDevice,
+  prepareDeviceForWifiOta,
   publishDeviceMessage,
   getBridgeRuntimeConfig,
 };

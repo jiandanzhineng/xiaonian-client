@@ -9,12 +9,13 @@ import {
 const PLUGIN_URL = '/api/plugins/st-iot-bridge';
 const HUD_ROOT_ID = 'st-iot-bridge-hud';
 const HUD_COLLAPSED_KEY = 'st_iot_hud_collapsed';
-const HUD_VERSION = '1.1.2';
+const HUD_VERSION = '1.1.6';
 const HUD_VERSION_KEY = 'st_iot_hud_version';
 const SAFETY_NOTICE_ID = 'st-iot-bridge-safety-notice';
-const SAFETY_NOTICE_VERSION = '2026-07-safety-v3';
+const SAFETY_NOTICE_VERSION = '2026-07-safety-v6';
 const SAFETY_NOTICE_KEY = 'st_iot_safety_notice_seen_version';
-const SAFETY_NOTICE_DELAY_MS = 500;
+const SAFETY_NOTICE_DELAY_MS = 750;
+const SAFETY_NOTICE_MAX_WAIT_MS = 30000;
 const SAFETY_NOTICE_READ_SECONDS = 5;
 const NARRATIVE_PROMPT_KEY = 'st_iot_bridge_narrative_prompt';
 const HUD_SAFETY_PROFILES = {
@@ -53,6 +54,14 @@ let hudQuickSelectedDeviceId = '';
 let hudQuickNotice = { text: '', tone: 'muted' };
 let safetyNoticeTimer = null;
 let safetyNoticeScheduled = false;
+
+const TOOL_SNAPSHOT_STATE_KEYS = [
+    'ver', 'device_type', 'battery', 'power', 'voltage', 'shock',
+    'pressure', 'pressure1', 'report_delay_ms', 'sleep_time', 'delay', 'safe',
+    'game_mode', 'game_duration', 'game_fly_dur', 'game_e_vol', 'game_e_dur',
+    'game_p1_thresh', 'game_p2_thresh', 'game_m_dur', 'game_m_power',
+    'game_m_step', 'game_cooldown', 'game_kegel_t',
+];
 
 function iotAuthHeaders(extra = {}) {
     const base = getRequestHeaders();
@@ -94,9 +103,11 @@ function buildNarrativePrompt(status = {}, devices = [], gameContext = {}) {
         reporting,
         `玩法：${summary}`,
         targetType === 'CUNZHI01' ? 'CUNZHI01：strength=震动输出，shock=电击输出，pressure/pressure1=只读传感器，reporting=遥测频率。' : '',
+        '面向用户的自然语言回复必须使用简体中文，并保持角色扮演口吻。',
+        '绝不输出思考、规划、分析、提示词复述、工具调用意图或“准备读取/调用”的过程文字；需要工具时直接调用工具。',
         '仅在真实工具调用成功后描述物理效果；普通聊天不要触发设备。',
         '明确控制请求先执行工具并简短说明结果；失败时如实说明。电击仅限用户本回合明确要求，停止或不适时先停输出。',
-        '测试只用短时低强度震动；升级玩法前读 get_scene_context，需要实时数据时读 get_device_snapshot。',
+        '测试只用短时低强度震动；升级玩法前读 get_scene_context。用户要求查看设备状态时，直接调用 get_device_snapshot，取得结果后只返回简短中文结论。',
     ].filter(Boolean).join('\n');
 }
 
@@ -124,6 +135,9 @@ function normalizePluginError(response, text, data = {}) {
     }
     if (/Bridge disabled/i.test(raw)) {
         return '物联桥接尚未启用，请先在插件设置里打开总开关。';
+    }
+    if (/Safety consent required/i.test(raw)) {
+        return '请先在真机 HUD 中完成安全确认。';
     }
     if (/Cooldown active/i.test(raw)) {
         return '设备仍在冷却中，请稍后再试。';
@@ -166,6 +180,35 @@ function setHudQuickNotice(text = '', tone = 'muted') {
     hudQuickNotice = { text, tone };
 }
 
+function compactToolDeviceSnapshot(device = {}) {
+    const stateSources = [device.state, device.nativeState, deviceState(device)]
+        .filter((value) => value && typeof value === 'object');
+    const state = {};
+    for (const key of TOOL_SNAPSHOT_STATE_KEYS) {
+        for (const source of stateSources) {
+            if (source[key] !== undefined) state[key] = source[key];
+        }
+    }
+
+    const connection = deviceConnection(device);
+    const capabilities = Array.from(new Set([
+        ...(Array.isArray(device.capabilities) ? device.capabilities : []),
+        ...(Array.isArray(device.bridgeCapabilities) ? device.bridgeCapabilities : []),
+    ]));
+
+    return {
+        id: deviceIdOf(device),
+        name: deviceLabel(device),
+        type: device.type || device.deviceType || '',
+        online: connection.controlReady,
+        transport: connection.transport,
+        connection: connection.summary,
+        lastReport: device.lastReport || null,
+        capabilities,
+        state,
+    };
+}
+
 async function getDeviceSnapshot(deviceId = '') {
     const payload = await fetchPlugin('/devices', {
         headers: iotAuthHeaders(),
@@ -173,7 +216,7 @@ async function getDeviceSnapshot(deviceId = '') {
     const devices = Array.isArray(payload.devices) ? payload.devices : [];
 
     if (!deviceId) {
-        return { ok: true, devices };
+        return { ok: true, devices: devices.map(compactToolDeviceSnapshot) };
     }
 
     const device = devices.find((item) => item.id === deviceId || item.deviceId === deviceId);
@@ -181,7 +224,7 @@ async function getDeviceSnapshot(deviceId = '') {
         throw new Error(`未找到设备 ${deviceId}`);
     }
 
-    return { ok: true, device };
+    return { ok: true, device: compactToolDeviceSnapshot(device) };
 }
 
 function isCompactHudViewport() {
@@ -198,6 +241,11 @@ function syncHudViewportMode() {
     const dockLabel = root.querySelector('[data-slot="dock-label"]');
     if (dockLabel) {
         dockLabel.textContent = compact ? '真机面板' : '真机控制坞站';
+    }
+
+    if (root.dataset.safetyExpanded === '1' || document.getElementById(SAFETY_NOTICE_ID)) {
+        root.classList.remove('collapsed');
+        return;
     }
 
     if (compact && storedCollapsed === null) {
@@ -251,19 +299,51 @@ function closeSafetyNotice({ remember = false } = {}) {
     if (remember) markSafetyNoticeSeen();
     const notice = document.getElementById(SAFETY_NOTICE_ID);
     const hud = document.getElementById(HUD_ROOT_ID);
+    if (hud) delete hud.dataset.safetyExpanded;
     if (notice?.dataset.restoreCollapsed === '1' && hud) {
         hud.classList.add('collapsed');
         hud.dataset.autoCollapsed = '0';
     }
     notice?.remove();
+    if (notice?.dataset.restoreCollapsed !== '1') syncHudViewportMode();
 }
 
 function scheduleSafetyNotice() {
-    if (safetyNoticeScheduled || hasSeenSafetyNotice() || document.getElementById(SAFETY_NOTICE_ID)) return;
+    if (safetyNoticeScheduled || document.getElementById(SAFETY_NOTICE_ID)) return;
     safetyNoticeScheduled = true;
 
-    const reveal = () => {
-        window.setTimeout(() => showSafetyNotice(), SAFETY_NOTICE_DELAY_MS);
+    const scheduledAt = Date.now();
+    const reveal = async () => {
+        if (document.getElementById(SAFETY_NOTICE_ID)) {
+            safetyNoticeScheduled = false;
+            return;
+        }
+
+        const startupOverlayVisible = ['preloader', 'loader'].some((id) => {
+            const element = document.getElementById(id);
+            if (!element) return false;
+            const style = window.getComputedStyle(element);
+            return style.display !== 'none' && style.visibility !== 'hidden' && Number(style.opacity || 1) !== 0;
+        });
+
+        if (startupOverlayVisible && Date.now() - scheduledAt < SAFETY_NOTICE_MAX_WAIT_MS) {
+            window.setTimeout(reveal, 250);
+            return;
+        }
+
+        let status = null;
+        try {
+            status = await fetchPlugin('/status', { headers: iotAuthHeaders() });
+        } catch (_) {}
+        if (status?.safetyConsentAccepted === true && hasSeenSafetyNotice()) {
+            safetyNoticeScheduled = false;
+            return;
+        }
+
+        window.setTimeout(() => {
+            safetyNoticeScheduled = false;
+            showSafetyNotice({ force: status?.safetyConsentAccepted === false });
+        }, SAFETY_NOTICE_DELAY_MS);
     };
 
     if (document.readyState === 'complete') reveal();
@@ -276,6 +356,7 @@ function showSafetyNotice({ force = false } = {}) {
 
     const hud = ensureHud();
     const wasCollapsed = hud.classList.contains('collapsed');
+    hud.dataset.safetyExpanded = '1';
     if (wasCollapsed) {
         hud.classList.remove('collapsed');
         hud.dataset.autoCollapsed = '0';
@@ -306,17 +387,35 @@ function showSafetyNotice({ force = false } = {}) {
         </div>
     `;
 
-    root.addEventListener('click', (event) => {
+    root.addEventListener('click', async (event) => {
         const button = event.target.closest('[data-action]');
         if (!button || button.disabled) return;
         const action = button.getAttribute('data-action');
-        if (action === 'dismiss') {
-            closeSafetyNotice({ remember: true });
-            notify('已关闭安全提示。需要时可从 HUD 顶部重新查看。', 'info');
-        }
-        if (action === 'accept') {
-            closeSafetyNotice({ remember: true });
-            notify('安全确认完成。请先从低风险测试开始。', 'success');
+        const allActions = root.querySelectorAll('[data-action]');
+        allActions.forEach((item) => { item.disabled = true; });
+        try {
+            if (action === 'dismiss') {
+                await fetchPlugin('/settings', {
+                    method: 'POST',
+                    headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
+                    body: JSON.stringify({ enabled: false, safetyConsentVersion: '' }),
+                });
+                closeSafetyNotice({ remember: false });
+                notify('真实设备控制已关闭。重新使用前需要再次完成安全确认。', 'info');
+            }
+            if (action === 'accept') {
+                await fetchPlugin('/settings', {
+                    method: 'POST',
+                    headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
+                    body: JSON.stringify({ safetyConsentVersion: SAFETY_NOTICE_VERSION }),
+                });
+                closeSafetyNotice({ remember: true });
+                notify('安全确认完成。请先从低风险测试开始。', 'success');
+            }
+            await refreshHud();
+        } catch (error) {
+            allActions.forEach((item) => { item.disabled = false; });
+            notify(error?.message || '安全确认保存失败', 'error');
         }
     });
 
@@ -1547,7 +1646,7 @@ function registerFunctionTools(context) {
     context.registerFunctionTool({
         name: 'get_device_snapshot',
         displayName: '读取设备快照',
-        description: '读取当前网关里的设备快照，包括在线状态、能力列表和实时数据。适合在触发前先确认 power、voltage、pressure、pressure1、report_delay_ms 等字段。',
+        description: '读取当前网关里的精简设备快照，包括在线状态、能力列表和实时字段。适合在触发前确认 power、voltage、pressure、pressure1、report_delay_ms 等字段；不返回低层 BLE 原始数据。',
         parameters: {
             type: 'object',
             properties: {

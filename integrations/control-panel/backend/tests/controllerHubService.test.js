@@ -89,4 +89,18 @@ describe('controllerHubService', () => {
     });
     expect(status.viewerOwnsControl).toBe(false);
   });
+
+  it('enforces a device lease until the owner releases it', () => {
+    const service = loadControllerHubService(null);
+    const tavern = makeReq({ 'X-Control-Client': 'sillytavern-bridge' });
+    const hud = makeReq({ 'X-Control-Client': 'control-panel-hud' });
+
+    expect(service.acquireControl(tavern, { deviceId: 'dev-exclusive', action: 'start' }).ok).toBe(true);
+    const conflict = service.acquireControl(hud, { deviceId: 'dev-exclusive', action: 'start' });
+    expect(conflict.ok).toBe(false);
+    expect(conflict.conflict.clientId).toBe('sillytavern-bridge');
+
+    service.releaseDevice('dev-exclusive');
+    expect(service.acquireControl(hud, { deviceId: 'dev-exclusive', action: 'start' }).ok).toBe(true);
+  });
 });

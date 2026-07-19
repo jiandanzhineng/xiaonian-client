@@ -440,10 +440,11 @@ const shockTestValue = computed(() => Math.max(0, Math.min(5, Number(safetySetti
 const testDurationMs = computed(() => Math.max(100, Math.min(200, Number(safetySettings.value.maxDurationMs) || 100)))
 
 const transportText = computed(() => {
-  const transport = selectedDeviceState.value.transport
+  const transport = selectedDeviceState.value.transport || selectedDevice.value?.data?.transport
   if (transport === 'ble') return 'BLE 本地直连'
   if (transport === 'mqtt') return 'MQTT 网关链路'
   if (transport) return String(transport).toUpperCase()
+  if (selectedDevice.value?.connected && !isLocalBleShadowDevice(selectedDevice.value)) return 'MQTT 网关链路'
   return '链路待识别'
 })
 
@@ -888,7 +889,7 @@ async function postCapability(capability: string, action: string, input: Record<
   if (!device) {
     throw new Error('当前没有可控设备')
   }
-  await fetchJson(`/api/devices/${encodeURIComponent(device.id)}/capabilities/${capability}/actions/${action}`, {
+  return fetchJson<any>(`/api/devices/${encodeURIComponent(device.id)}/capabilities/${capability}/actions/${action}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ input }),
@@ -900,11 +901,18 @@ async function postOperation(operationKey: string, params: Record<string, any>) 
   if (!device) {
     throw new Error('当前没有可控设备')
   }
-  await fetchJson(`/api/devices/${encodeURIComponent(device.id)}/operations/${operationKey}`, {
+  return fetchJson<any>(`/api/devices/${encodeURIComponent(device.id)}/operations/${operationKey}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ params }),
   })
+}
+
+function formatDispatchTransport(result: any) {
+  const transport = String(result?.transport || result?.result?.transport || '').toLowerCase()
+  if (transport === 'mqtt') return 'MQTT'
+  if (transport === 'ble') return 'BLE'
+  return transport ? transport.toUpperCase() : '未确认链路'
 }
 
 async function claimControl() {
@@ -1009,8 +1017,8 @@ async function runHardStopOutput() {
 async function testStrength() {
   if (!supportsStrength.value) return
   await withCommandBusy(async () => {
-    await postCapability('strength', 'set', { value: strengthTestValue.value })
-    pushActionLog('轻震测试', `固定强度 ${strengthTestValue.value}，自动保持 ${testDurationMs.value}ms`)
+    const startResult = await postCapability('strength', 'set', { value: strengthTestValue.value })
+    pushActionLog('轻震测试', `固定强度 ${strengthTestValue.value}，经 ${formatDispatchTransport(startResult)} 下发，自动保持 ${testDurationMs.value}ms`)
     await wait(testDurationMs.value)
     await postCapability('strength', 'stop', {})
     liveState.value = {
@@ -1047,8 +1055,8 @@ async function stopStrength() {
 async function testShock() {
   if (!supportsShock.value) return
   await withCommandBusy(async () => {
-    await postCapability('shock', 'start', { voltage: shockTestValue.value })
-    pushActionLog('低电击测试', `固定 ${shockTestValue.value}V / ${testDurationMs.value}ms`)
+    const startResult = await postCapability('shock', 'start', { voltage: shockTestValue.value })
+    pushActionLog('低电击测试', `固定 ${shockTestValue.value}V / ${testDurationMs.value}ms，经 ${formatDispatchTransport(startResult)} 下发`)
     await wait(testDurationMs.value)
     await runHardStopOutput()
     ElMessage.success('低电击测试已完成')

@@ -13,6 +13,7 @@ const ENV_KEYS = [
     'IOT_COOLDOWN_MS',
     'IOT_ENABLED',
     'IOT_CONTROL_TOKEN',
+    'IOT_SAFETY_CONSENT_VERSION',
 ];
 
 const FIELD_TO_ENV = {
@@ -24,6 +25,7 @@ const FIELD_TO_ENV = {
     cooldownMs: 'IOT_COOLDOWN_MS',
     enabled: 'IOT_ENABLED',
     controlToken: 'IOT_CONTROL_TOKEN',
+    safetyConsentVersion: 'IOT_SAFETY_CONSENT_VERSION',
 };
 
 function envPath() {
@@ -40,6 +42,7 @@ function currentSettings() {
         cooldownMs: config.cooldownMs,
         enabled: config.enabled,
         controlTokenConfigured: Boolean(config.controlToken),
+        safetyConsentVersion: config.safetyConsentVersion,
     };
 }
 
@@ -47,12 +50,15 @@ function normalizeSettings(input) {
     const next = {};
     if (input.gatewayUrl !== undefined) next.gatewayUrl = normalizeUrl(input.gatewayUrl);
     if (input.defaultDeviceId !== undefined) next.defaultDeviceId = normalizeEnvValue(input.defaultDeviceId, 'defaultDeviceId');
-    if (input.maxValue !== undefined) next.maxValue = clampInt(input.maxValue, 0, 255, 100);
+    if (input.maxValue !== undefined) next.maxValue = clampInt(input.maxValue, 0, 255, 50);
     if (input.maxDurationMs !== undefined) next.maxDurationMs = clampInt(input.maxDurationMs, 100, 30000, 5000);
     if (input.minDurationMs !== undefined) next.minDurationMs = clampInt(input.minDurationMs, 50, 30000, 200);
     if (input.cooldownMs !== undefined) next.cooldownMs = clampInt(input.cooldownMs, 0, 60000, 3000);
     if (input.enabled !== undefined) next.enabled = input.enabled === true || input.enabled === 'true';
     if (input.controlToken !== undefined) next.controlToken = normalizeEnvValue(input.controlToken, 'controlToken');
+    if (input.safetyConsentVersion !== undefined) {
+        next.safetyConsentVersion = normalizeEnvValue(input.safetyConsentVersion, 'safetyConsentVersion');
+    }
     if (next.minDurationMs !== undefined && next.maxDurationMs !== undefined && next.minDurationMs > next.maxDurationMs) {
         next.minDurationMs = next.maxDurationMs;
     }

@@ -5,6 +5,7 @@ import contextlib
 import json
 import sys
 import time
+from urllib.parse import urlsplit
 
 from bleak import BleakClient
 
@@ -32,6 +33,7 @@ DATA_STA_PASSWORD = 0x03
 DATA_WIFI_STATUS = 0x0F
 DATA_VERSION = 0x10
 DATA_ERROR = 0x12
+DATA_CUSTOM = 0x13
 
 WIFI_STATUS_SUCCESS = 0x00
 WIFI_STATUS_FAIL = 0x01
@@ -66,6 +68,7 @@ ERROR_NAMES = {
 }
 
 MAX_CHUNK_SIZE = 12
+MAX_BROKER_URI_BYTES = 127
 
 
 def emit(payload):
@@ -89,6 +92,34 @@ def build_error(message, code="BLUFI_PROVISION_FAILED", status=1, details=None):
     if details is not None:
         payload["details"] = details
     return payload
+
+
+def normalize_broker_uri(value):
+    uri = str(value or "").strip()
+    if not uri or len(uri.encode("utf-8")) > MAX_BROKER_URI_BYTES:
+        raise ValueError("MQTT 地址为空或过长")
+
+    parsed = urlsplit(uri)
+    if (
+        parsed.scheme != "mqtt"
+        or not parsed.hostname
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.path
+        or parsed.query
+        or parsed.fragment
+        or any(char.isspace() for char in uri)
+    ):
+        raise ValueError("MQTT 地址必须是无账号的 mqtt://主机:端口 格式")
+
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError("MQTT 端口无效") from exc
+
+    if port is not None and not (1 <= port <= 65535):
+        raise ValueError("MQTT 端口无效")
+    return uri
 
 
 def parse_ip(payload):
@@ -213,11 +244,12 @@ class NotificationParser:
 
 
 class BlufiProvisioner:
-    def __init__(self, address, name, ssid, password, connect_timeout, poll_interval, verbose=False):
+    def __init__(self, address, name, ssid, password, broker_uri, connect_timeout, poll_interval, verbose=False):
         self.address = address
         self.name = name or ""
         self.ssid = ssid
         self.password = password
+        self.broker_uri = broker_uri
         self.connect_timeout = connect_timeout
         self.poll_interval = poll_interval
         self.verbose = verbose
@@ -339,6 +371,19 @@ class BlufiProvisioner:
                 "error_name": short_error(code),
             }
 
+        if frame["frame_type"] == FRAME_TYPE_DATA and frame["subtype"] == DATA_CUSTOM:
+            text = payload.decode("utf-8", errors="replace")
+            try:
+                response = json.loads(text)
+            except json.JSONDecodeError:
+                response = None
+            return {
+                "kind": "custom_data",
+                "seq": frame["seq"],
+                "text": text,
+                "response": response,
+            }
+
         return {
             "kind": "frame",
             "seq": frame["seq"],
@@ -377,6 +422,36 @@ class BlufiProvisioner:
             raise RuntimeError(f"BLUFI status request failed: {decoded['error_name']}")
         return decoded
 
+    async def send_broker_uri(self):
+        if not self.broker_uri:
+            return {"requested": False, "acknowledged": False}
+
+        await self.drain_queue()
+        await self.send_data(DATA_CUSTOM, self.broker_uri.encode("utf-8"))
+        emit({
+            "type": "status",
+            "state": "mqtt_endpoint_sent",
+            "message": "MQTT endpoint sent through BLUFI custom data",
+        })
+
+        try:
+            response = await self.wait_for(
+                lambda item: item["kind"] in {"custom_data", "error"},
+                1.5,
+            )
+        except asyncio.TimeoutError:
+            return {"requested": True, "acknowledged": False, "reason": "no_firmware_ack"}
+
+        if response["kind"] == "error":
+            return {"requested": True, "acknowledged": False, "reason": response["error_name"]}
+
+        saved = response.get("response", {}).get("mqtt_config") == "saved"
+        return {
+            "requested": True,
+            "acknowledged": saved,
+            "reason": None if saved else "firmware_rejected_endpoint",
+        }
+
     async def provision(self):
         baseline_status = await self.safe_get_status()
         if baseline_status:
@@ -386,6 +461,7 @@ class BlufiProvisioner:
         await self.send_control(CONTROL_SET_OP_MODE, b"\x01")
         await self.send_data(DATA_STA_SSID, self.ssid.encode("utf-8"))
         await self.send_data(DATA_STA_PASSWORD, self.password.encode("utf-8"))
+        broker_config = await self.send_broker_uri()
         await self.send_control(CONTROL_CONNECT_WIFI)
 
         emit({
@@ -420,6 +496,7 @@ class BlufiProvisioner:
                 return {
                     "baseline_status": baseline_status,
                     "wifi_status": status,
+                    "broker_config": broker_config,
                 }
 
             if state == WIFI_STATUS_FAIL:
@@ -437,11 +514,16 @@ class BlufiProvisioner:
 
 
 async def run(args):
+    password = args.password
+    if args.password_stdin:
+        password = sys.stdin.readline().rstrip("\r\n")
+
     provisioner = BlufiProvisioner(
         address=args.ble_address,
         name=args.ble_name,
         ssid=args.ssid,
-        password=args.password,
+        password=password,
+        broker_uri=args.broker_uri,
         connect_timeout=args.connect_timeout,
         poll_interval=args.poll_interval,
         verbose=args.verbose,
@@ -483,6 +565,8 @@ def parse_args():
     parser.add_argument("--ble-name", default="", help="Human-readable BLE name")
     parser.add_argument("--ssid", required=True, help="Wi-Fi SSID")
     parser.add_argument("--password", default="", help="Wi-Fi password")
+    parser.add_argument("--password-stdin", action="store_true", help="Read Wi-Fi password from stdin")
+    parser.add_argument("--broker-uri", default="", help="Optional MQTT endpoint for firmware that supports BLUFI custom data")
     parser.add_argument("--connect-timeout", type=float, default=45.0, help="Seconds to wait for Wi-Fi success")
     parser.add_argument("--poll-interval", type=float, default=2.5, help="Polling interval for BLUFI status")
     parser.add_argument("--verbose", action="store_true", help="Emit tx/rx trace frames")
@@ -497,6 +581,12 @@ def main():
     if not args.ssid:
         emit(build_error("缺少 Wi-Fi SSID", code="BLUFI_INVALID_INPUT"))
         return 1
+    if args.broker_uri:
+        try:
+            args.broker_uri = normalize_broker_uri(args.broker_uri)
+        except ValueError as exc:
+            emit(build_error(str(exc), code="BLUFI_INVALID_INPUT"))
+            return 1
     return asyncio.run(run(args))
 
 

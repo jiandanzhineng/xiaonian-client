@@ -8,8 +8,11 @@ jest.mock('../services/provisionService', () => ({
   listSessions: jest.fn(),
   getSession: jest.fn(),
   updateWifi: jest.fn(),
+  connectWifiAndWaitForMqtt: jest.fn(),
   updateBroker: jest.fn(),
   applySession: jest.fn(),
+  checkMqttOnline: jest.fn(),
+  checkMqttForDevice: jest.fn(),
   removeSession: jest.fn(),
 }));
 
@@ -30,7 +33,7 @@ describe('provision routes', () => {
   it('returns context payload', async () => {
     provisionService.getContext.mockResolvedValue({
       transport: {
-        acceptancePath: 'mqtt',
+        acceptancePath: 'ble_or_mqtt',
         onboardingPath: 'ble',
       },
     });
@@ -38,7 +41,7 @@ describe('provision routes', () => {
     const res = await request(createApp()).get('/api/provision/context');
 
     expect(res.status).toBe(200);
-    expect(res.body.transport.acceptancePath).toBe('mqtt');
+    expect(res.body.transport.acceptancePath).toBe('ble_or_mqtt');
   });
 
   it('forwards scan query params to service', async () => {
@@ -93,5 +96,63 @@ describe('provision routes', () => {
       code: 'PROVISION_MQTT_NOT_OBSERVED',
       message: 'Wi-Fi 已写入设备，但在 45 秒内未观察到设备通过 MQTT 上线',
     });
+  });
+
+  it('writes Wi-Fi and waits for MQTT through one connect request', async () => {
+    provisionService.connectWifiAndWaitForMqtt.mockResolvedValue({
+      ok: true,
+      mqtt: { observed: true },
+    });
+
+    const res = await request(createApp())
+      .post('/api/provision/sessions/s1/connect')
+      .send({ ssid: 'HomeWiFi', password: 'secret123' });
+
+    expect(res.status).toBe(200);
+    expect(provisionService.connectWifiAndWaitForMqtt).toHaveBeenCalledWith('s1', {
+      ssid: 'HomeWiFi',
+      password: 'secret123',
+    });
+    expect(res.body.mqtt.observed).toBe(true);
+  });
+
+  it('maps firmware endpoint support requirement to 409', async () => {
+    const error = new Error('设备固件未确认 MQTT 地址配置');
+    error.code = 'PROVISION_FIRMWARE_BROKER_CONFIG_REQUIRED';
+    error.status = 409;
+    provisionService.applySession.mockRejectedValue(error);
+
+    const res = await request(createApp())
+      .post('/api/provision/sessions/s1/apply')
+      .send({});
+
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('PROVISION_FIRMWARE_BROKER_CONFIG_REQUIRED');
+  });
+
+  it('checks MQTT return without applying Wi-Fi again', async () => {
+    provisionService.checkMqttOnline.mockResolvedValue({
+      ok: true,
+      mqtt: { observed: false },
+    });
+
+    const res = await request(createApp())
+      .post('/api/provision/sessions/s1/check-mqtt')
+      .send({});
+
+    expect(res.status).toBe(200);
+    expect(provisionService.checkMqttOnline).toHaveBeenCalledWith('s1');
+    expect(res.body.mqtt.observed).toBe(false);
+  });
+
+  it('checks a known device MQTT return without requiring a provisioning session', async () => {
+    provisionService.checkMqttForDevice.mockResolvedValue({ ok: true, mqtt: { observed: false } });
+
+    const res = await request(createApp())
+      .post('/api/provision/check-mqtt')
+      .send({ deviceId: 'CUNZHI01', deviceType: 'CUNZHI01' });
+
+    expect(res.status).toBe(200);
+    expect(provisionService.checkMqttForDevice).toHaveBeenCalledWith({ deviceId: 'CUNZHI01', deviceType: 'CUNZHI01' });
   });
 });
