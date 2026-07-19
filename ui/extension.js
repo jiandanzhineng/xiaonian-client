@@ -9,7 +9,7 @@ import {
 const PLUGIN_URL = '/api/plugins/st-iot-bridge';
 const HUD_ROOT_ID = 'st-iot-bridge-hud';
 const HUD_COLLAPSED_KEY = 'st_iot_hud_collapsed';
-const HUD_VERSION = '1.0.23';
+const HUD_VERSION = '1.1.2';
 const HUD_VERSION_KEY = 'st_iot_hud_version';
 const SAFETY_NOTICE_ID = 'st-iot-bridge-safety-notice';
 const SAFETY_NOTICE_VERSION = '2026-07-safety-v3';
@@ -64,6 +64,11 @@ function activeTargetForNarrative(status = {}, devices = []) {
     return resolveHudTarget(status, devices);
 }
 
+function compactNarrativeText(value, maxLength = 320) {
+    const text = String(value || '').replace(/\s+/g, ' ').trim();
+    return text.length > maxLength ? `${text.slice(0, maxLength - 1)}...` : text;
+}
+
 function buildNarrativePrompt(status = {}, devices = [], gameContext = {}) {
     const target = activeTargetForNarrative(status, devices);
     const connection = deviceConnection(target);
@@ -78,32 +83,20 @@ function buildNarrativePrompt(status = {}, devices = [], gameContext = {}) {
             ...(Array.isArray(target.bridgeCapabilities) ? target.bridgeCapabilities : []),
         ])).join(', ')
         : '无';
-    const summary = gameContext?.summary || '当前没有活动挑战。';
+    const summary = compactNarrativeText(gameContext?.summary, 240) || '当前没有活动挑战。';
     const safety = `安全硬限制：最大强度/电压 ${status.maxValue ?? '—'}，最大持续 ${status.maxDurationMs ?? '—'}ms，冷却 ${status.cooldownMs ?? '—'}ms。`;
     const reporting = state?.report_delay_ms !== undefined ? `设备字段 report_delay_ms=${state.report_delay_ms}ms。` : '';
 
     return [
-        '你正在扮演剧情角色，同时还能调用真实设备控制工具。',
-        `桥接状态：${bridgeEnabled ? '已启用' : '未启用'}；当前目标：${targetId} / ${targetType}；当前是否可控：${online ? '是' : '否'}；能力：${caps}。`,
+        '真机桥接实时摘要。',
+        `桥接${bridgeEnabled ? '已启用' : '未启用'}；目标：${targetId} / ${targetType}；可控：${online ? '是' : '否'}；能力：${caps}。`,
         safety,
         reporting,
-        `当前剧情/玩法摘要：${summary}`,
-        targetType === 'CUNZHI01' ? 'CUNZHI01 通道约定：strength 是震动/强度输出；shock 是电击输出；sphincterPressure（pressure）和 tiptoePressure（pressure1）是只读传感器，不得当作输出控制；reporting 只调整遥测频率，不会产生刺激。' : '',
-        '不要假装真实刺激已经发生。只有当你在本回合真实成功调用了工具后，才可以把震动、电击、停止等物理效果写进回复。',
-        '如果只是普通聊天、安抚、铺垫或世界观描写，不要为了炫技而乱调工具。',
-        '当用户明确要求测试、开始、继续、停止、奖励、惩罚、加强、减弱，或当前玩法状态明显需要物理反馈时，你应该主动调用工具，不要只做口头回应。',
-        '对于简单直接的控制请求，不要先追问、不要只说“好的”或“我会”，而是先执行工具，再用一句简短中文说明结果。',
-        '如果用户已经佩戴设备并明确要求来一点刺激、继续、轻一点、重一点、停下、测试连接、验证真机、同步剧情，请优先把这些话映射成真实工具调用。',
-        '需要震动或强度时，优先使用 set_device_strength；需要电击或电脉冲时，优先使用 trigger_shock；停止电击用 stop_shock；停止震动/强度用 stop_device_strength。',
-        '电击只在用户本回合明确提出电击、电脉冲或等价明确指令时才可调用；不得把“继续”“加强”自动解释为电击。',
-        '开始或升级玩法前先调用 get_scene_context；需要真实状态时先调用 get_device_snapshot。用户提出停止、安全中断或不适时，先停止当前输出和玩法，再回复。',
-        '低风险联调与剧情玩法必须区分：联调只使用短时、低强度震动和停止；不要把联调当作剧情惩罚，也不要在未明确同意时测试电击。',
-        '用户询问设备状态、通道含义、连接、上报频率或安全限制时，必须先用简洁中文逐项给出可核验的事实答案，再选择是否继续角色叙事；不得用世界观、动作描写或泛泛安慰替代答案。',
-        '对于 CUNZHI01 的通道说明，必须明确写出：pressure 是括约压力传感器、pressure1 是踮脚压力传感器、strength 是震动输出、shock 是电击输出；其中前两个只读。',
-        '如果用户要“试一下是否连上”“给一点反馈”“确认真机在动”，优先做最低风险测试：先用低强度、短时长工具调用验证，再汇报。',
-        '如果用户说“继续”“加大一点”“再来”“保持”，默认这是对当前玩法链路的继续控制信号，应结合当前场景主动调用对应工具。',
-        '当你不确定设备是否在线、当前状态是否允许继续输出，或需要让剧情和真机状态对齐时，先调用 get_scene_context 或 get_device_snapshot，再决定是否触发。',
-        '工具调用完成后，用简短中文把工具结果和剧情表现对齐；如果调用失败，就直接说明失败原因，不要编造设备已经执行。',
+        `玩法：${summary}`,
+        targetType === 'CUNZHI01' ? 'CUNZHI01：strength=震动输出，shock=电击输出，pressure/pressure1=只读传感器，reporting=遥测频率。' : '',
+        '仅在真实工具调用成功后描述物理效果；普通聊天不要触发设备。',
+        '明确控制请求先执行工具并简短说明结果；失败时如实说明。电击仅限用户本回合明确要求，停止或不适时先停输出。',
+        '测试只用短时低强度震动；升级玩法前读 get_scene_context，需要实时数据时读 get_device_snapshot。',
     ].filter(Boolean).join('\n');
 }
 
