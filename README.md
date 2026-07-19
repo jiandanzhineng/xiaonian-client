@@ -1,141 +1,153 @@
-# SillyTavern IoT Bridge
+# ST IoT Bridge
 
-Server plugin + UI extension for letting SillyTavern characters control a local IoT gateway with safe defaults, persistent settings, emergency stop, and narrative-aware game tools. The primary commission-compatible path is now the shock control trio: `trigger_shock`, `stop_shock`, and `/shock-off`.
+`v1.1.1` | 本地真机控制、控制终端与 SillyTavern 剧情联动的一体化交付。
 
-Author: 孤灯独酌
+本项目让 SillyTavern 中的角色通过 function calling 调用本机已连接的真实设备。真实控制不会直接暴露给浏览器或模型：设备接入、控制权协调、上限钳制、自动停止、急停和审计都由本地控制终端与酒馆服务端插件处理。
 
-## What it does
+## 本次交付包含什么
 
-- Registers SillyTavern function tools: `trigger_shock`, `stop_shock`, `trigger_device`, `stop_device`, `start_game`, `stop_game`, `check_game_state`, `get_scene_context`, `adjust_game`, `trigger_game_event`.
-- Proxies tool calls to a local gateway (`IOT_GATEWAY_URL`, default `http://127.0.0.1:5278`).
-- Enforces server-side safety caps on direct commands and game output.
-- Persists settings through `/settings` instead of pretending gameplay config is global config.
-- Provides protected `/doctor` for install/gateway/device diagnostics.
-- Provides `/test-pulse` for a capped onboarding pulse before real use.
-- Provides protected `/logs` audit output and a live settings panel with gateway health, current target, device detail, and recent actions.
-- Adds a live in-chat device dock on the main SillyTavern page so the real device, recent actions, and emergency stop stay visible directly inside SillyTavern.
-- Keeps any standalone debug page as an internal fallback only, not a required user-facing workflow.
+- `integrations/control-panel/`：完整控制终端源码，包含前端、后端、桌面端入口、BLE 直连、BLUFI 配网、MQTT、本地网关、设备能力、实时 HUD、玩法运行时、测试与文档。
+- `integrations/sillytavern/`：可独立安装的 SillyTavern 服务端插件和 UI 扩展源码。
+- 根目录：用于直接安装酒馆插件的同一份插件源码、安装脚本、冒烟测试和诊断工具。
+- `docs/REQUIREMENTS.md`：产品边界和验收基线。
+- `docs/RELEASE_NOTES.md`：版本功能说明、验证记录与已知后续事项。
 
-## Included control terminal source
+运行期的 Wi-Fi 信息、模型 API 密钥、设备数据、日志、构建产物和 `node_modules` 不会提交到仓库。
 
-The complete control terminal source used for this integration is included in `integrations/control-panel/`. It contains the device backend, frontend, desktop entry point, BLE provisioning flow, MQTT services, shared controller arbitration, tests, and supporting documentation. Runtime credentials, local device data, logs, and build outputs are intentionally excluded.
+## 整体工作方式
 
-See `docs/RELEASE_NOTES.md` for the 1.1.0 feature summary and verification record.
+```text
+真实设备
+  -> BLE 直连 或 Wi-Fi/MQTT
+  -> 本地控制终端
+  -> 共享控制中心与安全限制
+  -> SillyTavern 服务端插件
+  -> 支持 function calling 的剧情模型
+  -> 酒馆内真机 HUD、角色对话与急停
+```
 
-## Install
+控制端和酒馆插件共享同一个本地设备控制入口。无论来自控制端联调、酒馆 HUD、剧情工具还是浏览器桥接，控制权都会被统一记录和协调，避免多个页面同时抢占同一台设备。
+
+## 连接方式
+
+| 方式 | 适用场景 | 是否需要 Wi-Fi 配网 |
+|---|---|---|
+| BLE | 设备直接连接当前电脑，适合首次接入和本机使用 | 不需要 |
+| MQTT | 设备通过局域网与本机 broker/网关通信，适合已完成配网后的使用 | 需要一次 |
+
+BLE 与 MQTT 是任选其一的设备接入路径，不要求同一设备同时连接两者。选择 MQTT 时，才需要在控制端中为设备完成首次 Wi-Fi 与 broker 配置；选择 BLE 时，设备出现在线状态后即可进行本机控制。
+
+## 设备与实时能力
+
+控制端以能力而不是设备名称做适配。已接入设备会公开其可用能力，酒馆工具和 HUD 会据此解析目标。
+
+| 能力 | 用途 |
+|---|---|
+| `strength` | 震动、马达或强度输出，支持定时停止 |
+| `shock` | 电刺激启动与停止，支持电压/强度限制和自动停止 |
+| `reporting` | 设置设备上报频率，用于快速刷新状态 |
+| `pressure` / `weight` / `distance` / `buttonInput` | 实时传感器状态与剧情判断输入 |
+| `lock` | 受控开合状态 |
+
+例如 `CUNZHI01` 会以 `strength`、`shock`、`pressure` 和 `reporting` 能力进入统一设备注册表。HUD 显示的是真机连接、上报、最近动作和控制归属，而不是模拟数据。
+
+## 从首次部署到剧情联动
+
+### 1. 启动控制终端
+
+桌面使用推荐从控制终端目录启动：
+
+```bash
+cd integrations/control-panel
+npm install
+npm --prefix backend install
+npm --prefix frontend install
+npm run electron:dev
+```
+
+桌面端启动后会提供本机控制接口，默认地址为 `http://127.0.0.1:5278`。开发时也可以运行 `npm run dev:all`，此时前后端使用开发端口。
+
+### 2. 接入真机
+
+在控制终端的“设备接入”页面选择路径：
+
+1. 使用 BLE 时，扫描并连接设备，确认设备卡片显示在线，再进行低风险通道测试。
+2. 使用 MQTT 时，先完成 BLUFI 首次配网，写入当前网络和 broker 信息，等待设备通过 MQTT 上报为在线。
+3. 在当前真机区域确认设备 ID、能力、上报状态与默认剧情目标。
+
+只有 MQTT 路径需要设备 Wi-Fi 信息。手机和电脑都可以各自通过 BLE 完成直接配对，但只有当前运行控制终端的电脑会成为酒馆剧情控制的本地网关。
+
+### 3. 完成安全联调
+
+在“真机联调”中先逐个测试已公开的能力，再保存剧情桥接的默认设备和安全限制。控制端可提供低风险测试与停止入口；真实输出前请确认急停正常可用。
+
+### 4. 配置剧情模型
+
+在控制终端的“剧情模型”区域选择服务商、填写模型名称和 API Key 后保存。该配置会写入酒馆所需的连接配置，界面只显示“已保存”状态，不回显密钥。模型必须支持 function calling，否则角色只能生成文字，不能主动调用真机工具。
+
+### 5. 安装酒馆插件
+
+从仓库根目录执行：
 
 ```bash
 npm install
-SILLYTAVERN_DIR=/path/to/SillyTavern-release npm run install-plugin
+SILLYTAVERN_DIR=/absolute/path/to/SillyTavern npm run install-plugin
 ```
 
-`install.sh` will create `config.yaml` from `default/config.yaml` if needed and enable `enableServerPlugins: true` automatically. Then restart SillyTavern.
+安装脚本会部署服务端插件和 UI 扩展，并启用 SillyTavern 的服务端插件开关。重启 SillyTavern 后，在主聊天页完成安全确认；日常使用真机 HUD，无需依赖单独的后台页面。
 
-## First-run checklist
+### 6. 开始剧情使用
 
-1. Start the local IoT gateway and confirm devices are online.
-2. Open the plugin settings page in SillyTavern once, then return to the main chat page where the in-chat dock handles day-to-day use.
-3. Optionally select a default device. If the gateway exposes exactly one usable online device, or a unique match by type, the bridge can resolve it without a preconfigured ID.
-4. Keep `IOT_ENABLED=false` while testing setup.
-5. Run a capped Test Pulse.
-6. Run diagnostics:
+在酒馆插件设置中确认本机网关、默认设备、输出上限、单次时长和冷却。先执行 Test Pulse 与 `npm run doctor`，确认急停和设备状态正常后，才开启全局控制开关。
 
-```bash
-npm run doctor
-```
+角色需要使用支持工具调用的模型。插件会把当前设备能力、连接状态、限制和场景摘要提供给模型；是否触发仍由角色剧情与模型工具调用决定，不会仅因为普通文字关键词而执行真机输出。
 
-7. Set `IOT_ENABLED=true` only when the device, stop button, and limits are verified.
-8. Add `SYSTEM_PROMPT.md` content to the target character.
+## 酒馆工具与 HUD
 
-## Commission-compatible shock path
+| 工具 | 用途 |
+|---|---|
+| `trigger_shock` / `stop_shock` | 首选电刺激启动与立即停止 |
+| `set_device_strength` / `stop_device_strength` | 强度或震动通道的定时控制与停止 |
+| `set_device_reporting` | 调整状态上报频率 |
+| `get_device_snapshot` | 读取在线状态、能力和实时数据 |
+| `invoke_device_capability` | 调用完整能力接口，如 `strength`、`shock`、`reporting`、`lock` |
+| `start_game` / `adjust_game` / `trigger_game_event` / `stop_game` | 管理内置剧情玩法流程 |
+| `get_scene_context` / `check_game_state` | 让角色先读取场景和设备状态再决定下一步 |
 
-The narrow acceptance path from `委托说明.md` is supported directly:
+聊天页面内的 HUD 会持续展示当前目标、状态流、最近动作、安全上限与急停。窄窗口会折叠为入口，不会因为窗口变窄而消失。`/shock-off` 可立即停止电刺激，`/stop-all` 可停止全部可控输出。
 
-- `trigger_shock(intensity, durationMs, deviceId?)` posts to `/shock`, resolves an online shock-capable target such as `DIANJI` or `CUNZHI01`, clamps intensity and duration, and auto-stops.
-- `stop_shock()` stops the configured or uniquely resolved shock-capable device.
-- `/shock-off` is a manual emergency stop slash command for the shock device.
-- `/stop-all` remains available as a broader emergency stop for every controllable online device.
+## 安全边界
 
-## Settings
+- 控制默认关闭；任何真实输出都受服务端的强度、时长、冷却和自动停止限制。
+- 停止操作在禁用状态下仍可使用，且本机访问不需要额外令牌。
+- 非本机控制请求必须提供 `X-ST-IOT-Token`；不要把本机控制接口暴露到公网。
+- Test Pulse 使用比常规控制更保守的上限，适合验证链路而不是替代实际体验验收。
+- 安全确认、实时状态、急停和最近动作始终在酒馆 HUD 中可见。
 
-Settings are persisted to the plugin `.env` and reflected at runtime:
+本项目不能替代设备制造商的安全说明、医疗建议或使用者的现场判断。硬件接入、四通道能力、急停和 MQTT 在线状态均应在实际设备与目标网络中再次验证。
 
-| Variable | Default | Purpose |
-|---|---:|---|
-| `IOT_GATEWAY_URL` | `http://127.0.0.1:5278` | Local gateway URL |
-| `IOT_DEVICE_ID` | empty | Optional preferred output device; leave empty when BLE/MQTT discovery will expose a unique usable device at runtime |
-| `IOT_MAX_VALUE` | `100` | Hard output cap |
-| `IOT_MAX_DURATION_MS` | `5000` | Hard duration cap |
-| `IOT_MIN_DURATION_MS` | `200` | Minimum direct command duration |
-| `IOT_COOLDOWN_MS` | `3000` | Direct command cooldown |
-| `IOT_ENABLED` | `false` | Global side-effect gate |
-| `IOT_CONTROL_TOKEN` | empty | Optional remote-control token for non-localhost access; localhost is allowed |
-
-## API contract
-
-| Method | Path | Purpose |
-|---|---|---|
-| GET | `/api/plugins/st-iot-bridge/status` | Lightweight status |
-| GET | `/api/plugins/st-iot-bridge/settings` | Current settings |
-| POST | `/api/plugins/st-iot-bridge/settings` | Persist settings |
-| GET | `/api/plugins/st-iot-bridge/doctor` | Install/device diagnostics |
-| GET | `/api/plugins/st-iot-bridge/logs` | Recent audit log entries |
-| POST | `/api/plugins/st-iot-bridge/test-pulse` | Capped onboarding pulse (`confirm=true`) |
-| POST | `/api/plugins/st-iot-bridge/shock` | Commission-compatible shock trigger |
-| POST | `/api/plugins/st-iot-bridge/command` | Direct device trigger |
-| POST | `/api/plugins/st-iot-bridge/stop` | Emergency stop |
-| GET | `/api/plugins/st-iot-bridge/devices` | Gateway device list |
-| POST | `/api/plugins/st-iot-bridge/game/start` | Start game; requires enabled bridge |
-| POST | `/api/plugins/st-iot-bridge/game/adjust` | Adjust active game; requires enabled bridge |
-| POST | `/api/plugins/st-iot-bridge/game/trigger` | Trigger active game event; requires enabled bridge |
-| POST | `/api/plugins/st-iot-bridge/game/stop` | Stop game; allowed while disabled; requires control access |
-| GET | `/api/plugins/st-iot-bridge/game/state` | Raw game state |
-| GET | `/api/plugins/st-iot-bridge/game/context` | Narrative-safe state summary |
-
-## Safety model
-
-- Disabled by default.
-- `status` and narrative `game/context` stay readable when disabled. Sensitive read/control endpoints require localhost or `X-ST-IOT-Token`.
-- Side-effect paths (`command`, `game/start`, `game/adjust`, `game/trigger`) are gated.
-- Direct commands and game output are capped by server-side values.
-- Test pulse is extra conservative: capped to max 10 and max 500ms.
-
-## Gameplay
-
-Built-in games:
-
-- `edging`: pressure-aware control loop.
-- `hold`: posture/weight endurance challenge.
-- `obedience`: instruction/strike loop.
-- `endurance`: gradual intensity climb.
-- `roulette`: random capped output.
-- `timer`: deadline/consequence loop.
-- `tease`: unpredictable bursts.
-- `program`: staged training sequence.
-
-The innovative path is not just random output. Use `get_scene_context` before escalating: the character can read a narrative summary of phase, sensors, safety limits, and suggested dialogue direction.
-
-## End-to-end demo
-
-This is the acceptance path to keep in `integrations/sillytavern/README.md` and verify in a live setup:
-
-1. Start CP or the local gateway on `127.0.0.1:5278`, and make sure the shock device is online through BLE or MQTT.
-2. Install the plugin into the real SillyTavern `release` tree and open the ST IoT Bridge settings.
-3. Choose the shock device ID or leave it blank if only one online shock-capable device can be auto-resolved.
-4. Set `Max Output / Voltage Cap` to `50`, `Max Duration` to `5000`, `Cooldown` to `3000`, then enable the bridge.
-5. Let the NPC call `trigger_shock(intensity=40, durationMs=2000)`.
-6. Verify the real device activates for about 2 seconds and then auto-stops.
-7. Enter `/shock-off` in the SillyTavern chat box and verify the device stops immediately.
-8. Trigger `trigger_shock(intensity=99, durationMs=99999)` again and verify clamp, cooldown, and audit logging.
-
-## Requirements and acceptance criteria
-
-See `docs/REQUIREMENTS.md` for the real product contract, user journey, safety requirements, and gameplay acceptance matrix.
-
-## Verification
+## 验证与维护
 
 ```bash
+# 酒馆插件功能冒烟与安装检查
 npm test
+
+# 酒馆安装、网关和设备诊断
 npm run doctor
-npm audit --audit-level=high
+
+# 控制终端后端测试
+npm --prefix integrations/control-panel/backend test -- --runInBand
+
+# 控制终端前端生产构建
+npm --prefix integrations/control-panel/frontend run build
 ```
+
+`v1.1.1` 已验证酒馆插件冒烟与安装检查、控制终端后端 116 项测试和前端生产构建。所有运行时生产依赖均通过 `npm audit --omit=dev`。详情见 [发布说明](docs/RELEASE_NOTES.md)。
+
+## 相关文档
+
+- [产品要求与验收基线](docs/REQUIREMENTS.md)
+- [发布说明与验证记录](docs/RELEASE_NOTES.md)
+- [控制终端架构](integrations/control-panel/docs/architecture/ARCHITECTURE.md)
+- [设备能力与映射](integrations/control-panel/docs/device/capabilities.md)
+- [酒馆插件独立说明](integrations/sillytavern/README.md)
