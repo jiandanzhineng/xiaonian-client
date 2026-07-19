@@ -1,5 +1,5 @@
 <template>
-  <div ref="setupPageRef" class="setup-page">
+  <div ref="setupPageRef" class="setup-page" :data-external-theme="effectiveTheme">
     <svg class="liquid-glass-filter" aria-hidden="true" focusable="false">
       <defs>
         <filter id="setup-liquid-glass-edge" x="-8%" y="-8%" width="116%" height="116%" color-interpolation-filters="sRGB">
@@ -46,7 +46,13 @@
     </section>
 
     <section v-if="provisionExpanded" id="provision-flow" class="setup-provision">
-      <ProvisionWizardView embedded @collapse="closeProvision" @provisioned="handleProvisioned" @return-to-access="handleProvisioned" />
+      <ProvisionWizardView
+        embedded
+        :theme="effectiveTheme"
+        @collapse="closeProvision"
+        @provisioned="handleProvisioned"
+        @return-to-access="handleProvisioned"
+      />
     </section>
 
     <main class="console-grid">
@@ -190,8 +196,13 @@ const notice = ref<{ text: string; type: 'success' | 'warning' | 'info' | 'error
 const setupPageRef = ref<HTMLElement | null>(null)
 const heroRef = ref<HTMLElement | null>(null)
 const provisionExpanded = ref(false)
+type ThemeMode = 'light' | 'dark'
+const systemThemeMedia = window.matchMedia('(prefers-color-scheme: dark)')
+const effectiveTheme = ref<ThemeMode>(systemThemeMedia.matches ? 'dark' : 'light')
 
 let timer: number | null = null
+let liquidGlassRebuildTimer: number | null = null
+let liquidGlassRequest = 0
 let liquidGlassInstances: Array<{ destroy: () => void }> = []
 let themeObserver: MutationObserver | null = null
 
@@ -568,6 +579,10 @@ function liquidGlassConfig(options: Record<string, number>) {
 }
 
 async function initializeLiquidGlass() {
+  const request = ++liquidGlassRequest
+  liquidGlassInstances.forEach((instance) => instance.destroy())
+  liquidGlassInstances = []
+  setupPageRef.value?.classList.remove('webgl-glass-active')
   await nextTick()
 
   const page = setupPageRef.value
@@ -584,6 +599,10 @@ async function initializeLiquidGlass() {
 
   try {
     const heroGlass = await LiquidGlass.init({ root: page, glassElements: [hero] })
+    if (request !== liquidGlassRequest) {
+      heroGlass.destroy()
+      return
+    }
     liquidGlassInstances = [heroGlass]
     page.classList.add('webgl-glass-active')
   } catch (error) {
@@ -763,37 +782,64 @@ async function fixAll() {
   await refreshAll(true, true)
 }
 
-function syncExternalTheme() {
+function normalizeTheme(value: string): ThemeMode | '' {
+  const normalized = value.trim().toLowerCase()
+  if (['dark', 'dark-mode', 'theme-dark', 'dark-theme'].includes(normalized)) return 'dark'
+  if (['light', 'light-mode', 'theme-light', 'light-theme'].includes(normalized)) return 'light'
+  return ''
+}
+
+function detectEffectiveTheme(): ThemeMode {
+  const roots = [document.documentElement, document.body].filter(Boolean)
+  for (const node of roots) {
+    for (const attribute of EXTERNAL_THEME_ATTRIBUTES) {
+      const theme = normalizeTheme(node.getAttribute(attribute) || '')
+      if (theme) return theme
+    }
+    for (const className of node.classList) {
+      const theme = normalizeTheme(className)
+      if (theme) return theme
+    }
+  }
+
+  for (const node of roots) {
+    const theme = normalizeTheme(window.getComputedStyle(node).colorScheme || '')
+    if (theme) return theme
+  }
+  return systemThemeMedia.matches ? 'dark' : 'light'
+}
+
+function scheduleLiquidGlassRebuild() {
+  if (!setupPageRef.value) return
+  if (liquidGlassRebuildTimer) window.clearTimeout(liquidGlassRebuildTimer)
+  liquidGlassRebuildTimer = window.setTimeout(() => {
+    liquidGlassRebuildTimer = null
+    void initializeLiquidGlass()
+  }, 100)
+}
+
+function syncExternalTheme(rebuildGlass = true) {
   const page = setupPageRef.value
   if (!page) return
-  const roots = [document.documentElement, document.body]
-  const scheme = roots
-    .flatMap((node) => {
-      if (!node) return []
-      const attributes = EXTERNAL_THEME_ATTRIBUTES.map((attribute) => node.getAttribute(attribute) || '')
-      const classes = Array.from(node.classList)
-      const computed = window.getComputedStyle(node).colorScheme || ''
-      return [...attributes, ...classes, computed]
-    })
-    .map((value) => value.trim().toLowerCase())
-    .map((value) => {
-      if (['dark', 'dark-mode', 'theme-dark', 'dark-theme'].includes(value)) return 'dark'
-      if (['light', 'light-mode', 'theme-light', 'light-theme'].includes(value)) return 'light'
-      return ''
-    })
-    .find(Boolean) || ''
-  if (scheme) page.dataset.externalTheme = scheme
-  else delete page.dataset.externalTheme
+  const nextTheme = detectEffectiveTheme()
+  if (nextTheme === effectiveTheme.value) return
+  effectiveTheme.value = nextTheme
+  if (rebuildGlass) scheduleLiquidGlassRebuild()
+}
+
+function handleSystemThemeChange() {
+  syncExternalTheme()
 }
 
 onMounted(async () => {
-  await refreshAll(false, true)
-  await initializeLiquidGlass()
-  syncExternalTheme()
-  themeObserver = new MutationObserver(syncExternalTheme)
+  syncExternalTheme(false)
+  themeObserver = new MutationObserver(() => syncExternalTheme())
   const observerOptions = { attributes: true, attributeFilter: [...EXTERNAL_THEME_ATTRIBUTES, 'class', 'style'] }
   themeObserver.observe(document.documentElement, observerOptions)
   themeObserver.observe(document.body, observerOptions)
+  systemThemeMedia.addEventListener('change', handleSystemThemeChange)
+  await refreshAll(false, true)
+  await initializeLiquidGlass()
   if (route.query.step === 'provision') await openProvision()
   timer = window.setInterval(() => refreshAll(true), 5000)
 })
@@ -804,8 +850,11 @@ watch(() => route.query.step, async (step) => {
 
 onUnmounted(() => {
   if (timer) { window.clearInterval(timer); timer = null }
+  if (liquidGlassRebuildTimer) { window.clearTimeout(liquidGlassRebuildTimer); liquidGlassRebuildTimer = null }
+  systemThemeMedia.removeEventListener('change', handleSystemThemeChange)
   themeObserver?.disconnect()
   themeObserver = null
+  liquidGlassRequest += 1
   liquidGlassInstances.forEach((instance) => instance.destroy())
   liquidGlassInstances = []
 })
@@ -1214,90 +1263,6 @@ onUnmounted(() => {
   .console-hero::before { animation:none; }
 }
 
-@media (prefers-color-scheme: dark) {
-  .setup-page {
-    --ink: #effaf8;
-    --muted: #a7c2bd;
-    --line: rgba(196, 255, 244, .25);
-    --paper: rgba(8, 33, 39, .48);
-    --soft: rgba(25, 74, 76, .36);
-    --accent: #7ae7d2;
-    background:linear-gradient(145deg, #0d1619 0%, #132023 47%, #171a29 100%);
-    border-color:rgba(207, 255, 247, .22);
-  }
-
-  .setup-page::before,
-  .setup-page::after { display:none; }
-
-  .liquid-scene--page {
-    background:
-      linear-gradient(118deg, rgba(126,242,218,.045) 0 15%, transparent 42%),
-      linear-gradient(38deg, rgba(30,98,106,.08) 0 26%, transparent 50%),
-      linear-gradient(145deg, #0d1619, #132023 47%, #171a29);
-  }
-
-  .setup-page.webgl-glass-active .console-hero__guide p { color:#d4eeea; }
-  .setup-page.webgl-glass-active .metric-tile { border-color:rgba(209,255,247,.18); }
-  .setup-page.webgl-glass-active .console-hero { background:rgba(5,45,52,.28) !important; border-color:rgba(217,255,249,.76) !important; box-shadow:0 0 0 1px rgba(126,250,228,.16), 0 0 34px rgba(62,226,203,.18), 0 24px 52px rgba(0,0,0,.38), inset 0 1px rgba(250,255,254,.68), inset 0 -1px rgba(8,61,73,.38) !important; }
-  .setup-page.webgl-glass-active .console-hero__headline h2,
-  .setup-page.webgl-glass-active .metric-tile strong { color:#f4fffd; text-shadow:0 1px rgba(0,0,0,.42); }
-  .setup-page.webgl-glass-active .console-hero__guide p { color:#d4eeea; }
-  :deep(.setup-page.webgl-glass-active .console-hero > canvas) {
-    filter:brightness(.5) saturate(1.48) hue-rotate(8deg) !important;
-    opacity:.8 !important;
-  }
-  .console-header { background:rgba(7,25,32,.36); border-color:rgba(206,255,245,.28); backdrop-filter:blur(28px) saturate(1.52); -webkit-backdrop-filter:blur(28px) saturate(1.52); box-shadow:0 10px 28px rgba(0,0,0,.32), inset 0 1px rgba(226,255,250,.24), 0 0 22px rgba(66,223,204,.08); }
-  .console-header__eyebrow, .console-hero__kicker { color:#98d5ca; }
-  .setup-page :deep(.el-button) { color:#d8fffa; background:rgba(191,255,241,.08); border-color:rgba(208,255,248,.28); box-shadow:inset 0 1px rgba(225,255,250,.2), inset 0 -1px rgba(0,0,0,.26), 0 5px 14px rgba(0,0,0,.22); }
-  .setup-page :deep(.el-button:hover) { color:#f4fffd; background:rgba(194,255,244,.18); border-color:rgba(218,255,250,.62); }
-  .setup-page :deep(.el-button--primary) { border-color:rgba(175,255,237,.54); background:linear-gradient(135deg, rgba(14,191,166,.96), rgba(22,99,157,.92)); color:#fff; box-shadow:0 0 0 1px rgba(158,255,237,.13), 0 0 24px rgba(56,226,201,.2), inset 0 1px rgba(238,255,252,.38), inset 0 -1px rgba(0,25,37,.35); }
-  .setup-page :deep(.el-button--primary:hover) { color:#fff; background:linear-gradient(135deg, rgba(18,205,179,.98), rgba(22,111,168,.94)); }
-
-  .console-hero { background:rgba(10,57,62,.12); border-color:rgba(225,255,251,.7); color:var(--ink); backdrop-filter:blur(24px) saturate(2.05) contrast(1.14) brightness(1.14); -webkit-backdrop-filter:blur(24px) saturate(2.05) contrast(1.14) brightness(1.14); box-shadow:0 0 0 1px rgba(126,250,228,.14), 0 0 28px rgba(62,226,203,.2), 0 24px 52px rgba(0,0,0,.36), inset 0 1px rgba(250,255,254,.62), inset 0 -1px rgba(8,61,73,.34), inset 1px 0 rgba(225,255,251,.18); }
-  .console-hero::before { inset:0; background:linear-gradient(106deg, transparent 40%, rgba(226,255,251,.05) 44%, rgba(218,255,249,.24) 46.5%, rgba(248,255,253,.72) 48.7%, rgba(107,255,220,.32) 50.5%, rgba(142,191,255,.25) 52.5%, rgba(220,255,251,.05) 55%, transparent 59%), linear-gradient(106deg, transparent 47.5%, rgba(255,255,255,.5) 49%, rgba(130,235,255,.22) 50%, transparent 51.5%); background-size:auto; transform:translateX(-100%); animation:glass-reflection 7.5s cubic-bezier(.35,.06,.2,1) infinite; filter:blur(.35px) saturate(1.18); }
-  .console-hero::after { padding:1px; background:linear-gradient(128deg, rgba(250,255,253,.98), rgba(105,255,226,.72) 28%, rgba(255,255,255,.2) 49%, rgba(130,189,255,.74) 77%, rgba(249,252,255,.94)); opacity:1; }
-  .console-hero__guide { background:rgba(225,255,251,.035); }
-  .console-hero__guide p { color:#c4ded9; }
-  .console-hero :deep(.el-tag) { background:rgba(190,255,243,.1); border-color:rgba(201,255,247,.42); }
-  .console-hero__metrics { border-color:rgba(204,255,247,.2); }
-  .metric-tile { border-color:rgba(204,255,247,.14); background:rgba(202,255,246,.045); }
-  .metric-tile span { color:#abd2ca; }
-  .metric-tile strong { color:#f4fffd; }
-  .metric-tile[data-tone='ok'] { background:rgba(44,194,162,.15); }
-  .metric-tile[data-tone='warn'] { background:rgba(229,164,61,.14); }
-  .metric-tile[data-tone='neutral'] { background:rgba(100,146,235,.14); }
-
-  .console-card { background:var(--paper); border-color:rgba(202,255,246,.22); box-shadow:0 16px 34px rgba(0,0,0,.3), inset 0 1px rgba(225,255,250,.14); }
-  .setup-provision { border-color:rgba(202,255,246,.25); background:rgba(3,31,40,.12); box-shadow:0 0 0 1px rgba(125,255,231,.03), 0 20px 44px rgba(0,0,0,.22), inset 0 1px rgba(238,255,252,.14); }
-  .console-card--device-session {
-    background:rgba(3,32,40,.42);
-    border-color:rgba(202,255,246,.46);
-    backdrop-filter:blur(28px) saturate(1.72) contrast(1.08) brightness(1.04);
-    -webkit-backdrop-filter:blur(28px) saturate(1.72) contrast(1.08) brightness(1.04);
-    box-shadow:0 0 0 1px rgba(125,255,231,.08), 0 0 17px rgba(61,229,204,.11), 0 24px 48px rgba(0,0,0,.38), inset 0 1px rgba(244,255,253,.38), inset 0 -1px rgba(5,54,68,.52), inset 1px 0 rgba(197,255,244,.13);
-  }
-  .console-card--device-session::before { opacity:.84; }
-  .console-card--device-session::after { padding:1px; background:linear-gradient(126deg, rgba(246,255,253,.86), rgba(94,255,222,.54) 27%, rgba(255,255,255,.12) 46%, rgba(118,178,255,.52) 76%, rgba(247,249,255,.8)); opacity:.9; }
-  .console-card--bridge {
-    background:rgba(3,30,40,.4);
-    border-color:rgba(202,255,246,.42);
-    backdrop-filter:blur(28px) saturate(1.68) contrast(1.07) brightness(1.035);
-    -webkit-backdrop-filter:blur(28px) saturate(1.68) contrast(1.07) brightness(1.035);
-    box-shadow:0 0 0 1px rgba(125,255,231,.07), 0 0 15px rgba(61,229,204,.09), 0 24px 48px rgba(0,0,0,.37), inset 0 1px rgba(244,255,253,.34), inset 0 -1px rgba(5,54,68,.48), inset 1px 0 rgba(197,255,244,.11);
-  }
-  .console-card--bridge::before { opacity:.74; }
-  .console-card--bridge::after { background:linear-gradient(128deg, rgba(244,255,252,.8), rgba(92,255,222,.45) 28%, rgba(255,255,255,.1) 48%, rgba(121,180,255,.44) 77%, rgba(246,249,255,.72)); opacity:.85; }
-  .console-card__eyebrow { color:#7cf0d6; }
-  .device-identity, .device-session__test, .bridge-facts div, .bridge-model { border-color:rgba(201,255,246,.14); }
-  .device-identity .mono, .device-identity__type, .device-stat-row, .device-session__test p, .model-footer, .console-details { color: var(--muted); }
-  .device-stat-row span { border-color: rgba(255,255,255,.14); }
-  .device-stat-row strong, .bridge-facts strong, .detail-item strong { color: var(--ink); }
-  .empty-state { background:rgba(255,255,255,.04); border-color:rgba(255,255,255,.13); }
-  .model-form :deep(.el-input__wrapper), .model-form :deep(.el-select__wrapper) { color:var(--ink); background:rgba(0,0,0,.22); box-shadow:0 0 0 1px rgba(255,255,255,.16) inset, 0 3px 10px rgba(0,0,0,.16); }
-  .console-details { border-color:rgba(255,255,255,.14); }
-  .detail-item { border-color:rgba(255,255,255,.1); }
-}
-
 @media (max-width: 1040px) {
   .console-hero { grid-template-columns:1fr; }
   .console-hero__metrics { border-left:0; border-top:1px solid rgba(255,255,255,.62); }
@@ -1322,7 +1287,7 @@ onUnmounted(() => {
   .device-identity { align-items:flex-start; flex-direction:column; }
 }
 
-/* Best-effort adaptation for browser themes that expose DOM attributes, classes, or color-scheme. */
+/* A single effective theme drives the page, embedded wizard, and WebGL material. */
 .setup-page[data-external-theme='dark'] {
   --ink: #effaf8;
   --muted: #a7c2bd;
@@ -1336,7 +1301,7 @@ onUnmounted(() => {
 .setup-page[data-external-theme='dark']::before,
 .setup-page[data-external-theme='dark']::after { display:none; }
 .setup-page[data-external-theme='dark'] .liquid-scene--page { background:linear-gradient(118deg, rgba(126,242,218,.045) 0 15%, transparent 42%), linear-gradient(38deg, rgba(30,98,106,.08) 0 26%, transparent 50%), linear-gradient(145deg, #0d1619, #132023 47%, #171a29); }
-.setup-page[data-external-theme='dark'] .console-header { background:rgba(7,25,32,.36); border-color:rgba(206,255,245,.28); box-shadow:0 10px 28px rgba(0,0,0,.32), inset 0 1px rgba(226,255,250,.24), 0 0 22px rgba(66,223,204,.08); }
+.setup-page[data-external-theme='dark'] .console-header { background:rgba(7,25,32,.36); border-color:rgba(206,255,245,.28); backdrop-filter:blur(28px) saturate(1.52); -webkit-backdrop-filter:blur(28px) saturate(1.52); box-shadow:0 10px 28px rgba(0,0,0,.32), inset 0 1px rgba(226,255,250,.24), 0 0 22px rgba(66,223,204,.08); }
 .setup-page[data-external-theme='dark'] :deep(.el-button) { color:#d8fffa; background:rgba(191,255,241,.08); border-color:rgba(208,255,248,.28); box-shadow:inset 0 1px rgba(225,255,250,.2), inset 0 -1px rgba(0,0,0,.26), 0 5px 14px rgba(0,0,0,.22); }
 .setup-page[data-external-theme='dark'] :deep(.el-button:hover) { color:#f4fffd; background:rgba(194,255,244,.18); border-color:rgba(218,255,250,.62); }
 .setup-page[data-external-theme='dark'] :deep(.el-button--primary) { border-color:rgba(175,255,237,.54); background:linear-gradient(135deg, rgba(14,191,166,.96), rgba(22,99,157,.92)); color:#fff; }
@@ -1347,8 +1312,8 @@ onUnmounted(() => {
 .setup-page[data-external-theme='dark'] .console-hero__guide p { color:#d4eeea !important; }
 .setup-page[data-external-theme='dark'] .console-card,
 .setup-page[data-external-theme='dark'] .setup-provision { background:rgba(8,33,39,.48); border-color:rgba(202,255,246,.22); box-shadow:0 16px 34px rgba(0,0,0,.3), inset 0 1px rgba(225,255,250,.14); }
-.setup-page[data-external-theme='dark'] .console-card--device-session { background:rgba(3,32,40,.42); border-color:rgba(202,255,246,.46); }
-.setup-page[data-external-theme='dark'] .console-card--bridge { background:rgba(3,30,40,.4); border-color:rgba(202,255,246,.42); }
+.setup-page[data-external-theme='dark'] .console-card--device-session { background:rgba(3,32,40,.42); border-color:rgba(202,255,246,.46); box-shadow:0 0 0 1px rgba(125,255,231,.08), 0 0 17px rgba(61,229,204,.11), 0 24px 48px rgba(0,0,0,.38), inset 0 1px rgba(244,255,253,.38), inset 0 -1px rgba(5,54,68,.52), inset 1px 0 rgba(197,255,244,.13); }
+.setup-page[data-external-theme='dark'] .console-card--bridge { background:rgba(3,30,40,.4); border-color:rgba(202,255,246,.42); box-shadow:0 0 0 1px rgba(125,255,231,.07), 0 0 15px rgba(61,229,204,.09), 0 24px 48px rgba(0,0,0,.37), inset 0 1px rgba(244,255,253,.34), inset 0 -1px rgba(5,54,68,.48), inset 1px 0 rgba(197,255,244,.11); }
 .setup-page[data-external-theme='dark'] .console-card__eyebrow { color:#7cf0d6; }
 .setup-page[data-external-theme='dark'] .device-identity .mono,
 .setup-page[data-external-theme='dark'] .device-identity__type,
@@ -1361,6 +1326,36 @@ onUnmounted(() => {
 .setup-page[data-external-theme='dark'] .detail-item strong { color:var(--ink); }
 .setup-page[data-external-theme='dark'] .model-form :deep(.el-input__wrapper),
 .setup-page[data-external-theme='dark'] .model-form :deep(.el-select__wrapper) { color:var(--ink); background:rgba(0,0,0,.22); box-shadow:0 0 0 1px rgba(255,255,255,.16) inset, 0 3px 10px rgba(0,0,0,.16); }
+.setup-page[data-external-theme='dark'] .console-header__eyebrow,
+.setup-page[data-external-theme='dark'] .console-hero__kicker { color:#98d5ca; }
+.setup-page[data-external-theme='dark'] :deep(.el-button--primary) { box-shadow:0 0 0 1px rgba(158,255,237,.13), 0 0 24px rgba(56,226,201,.2), inset 0 1px rgba(238,255,252,.38), inset 0 -1px rgba(0,25,37,.35); }
+.setup-page[data-external-theme='dark'] :deep(.el-button--primary:hover) { color:#fff; background:linear-gradient(135deg, rgba(18,205,179,.98), rgba(22,111,168,.94)); }
+.setup-page[data-external-theme='dark'] .console-hero::before { inset:0; background:linear-gradient(106deg, transparent 40%, rgba(226,255,251,.05) 44%, rgba(218,255,249,.24) 46.5%, rgba(248,255,253,.72) 48.7%, rgba(107,255,220,.32) 50.5%, rgba(142,191,255,.25) 52.5%, rgba(220,255,251,.05) 55%, transparent 59%), linear-gradient(106deg, transparent 47.5%, rgba(255,255,255,.5) 49%, rgba(130,235,255,.22) 50%, transparent 51.5%); background-size:auto; transform:translateX(-100%); animation:glass-reflection 7.5s cubic-bezier(.35,.06,.2,1) infinite; filter:blur(.35px) saturate(1.18); }
+.setup-page[data-external-theme='dark'] .console-hero::after { padding:1px; background:linear-gradient(128deg, rgba(250,255,253,.98), rgba(105,255,226,.72) 28%, rgba(255,255,255,.2) 49%, rgba(130,189,255,.74) 77%, rgba(249,252,255,.94)); opacity:1; }
+.setup-page[data-external-theme='dark'] .console-hero__guide { background:rgba(225,255,251,.035); }
+.setup-page[data-external-theme='dark'] .console-hero :deep(.el-tag) { background:rgba(190,255,243,.1); border-color:rgba(201,255,247,.42); }
+.setup-page[data-external-theme='dark'] .console-hero__metrics { border-color:rgba(204,255,247,.2); }
+.setup-page[data-external-theme='dark'] .metric-tile { border-color:rgba(204,255,247,.14); background:rgba(202,255,246,.045); }
+.setup-page[data-external-theme='dark'] .metric-tile span { color:#abd2ca; }
+.setup-page[data-external-theme='dark'] .metric-tile[data-tone='ok'] { background:rgba(44,194,162,.15); }
+.setup-page[data-external-theme='dark'] .metric-tile[data-tone='warn'] { background:rgba(229,164,61,.14); }
+.setup-page[data-external-theme='dark'] .metric-tile[data-tone='neutral'] { background:rgba(100,146,235,.14); }
+.setup-page[data-external-theme='dark'] .setup-provision { background:rgba(3,31,40,.12); border-color:rgba(202,255,246,.25); box-shadow:0 0 0 1px rgba(125,255,231,.03), 0 20px 44px rgba(0,0,0,.22), inset 0 1px rgba(238,255,252,.14); }
+.setup-page[data-external-theme='dark'] .console-card--device-session,
+.setup-page[data-external-theme='dark'] .console-card--bridge { backdrop-filter:blur(28px) saturate(1.7) contrast(1.08) brightness(1.04); -webkit-backdrop-filter:blur(28px) saturate(1.7) contrast(1.08) brightness(1.04); }
+.setup-page[data-external-theme='dark'] .console-card--device-session::before { opacity:.84; }
+.setup-page[data-external-theme='dark'] .console-card--device-session::after { padding:1px; background:linear-gradient(126deg, rgba(246,255,253,.86), rgba(94,255,222,.54) 27%, rgba(255,255,255,.12) 46%, rgba(118,178,255,.52) 76%, rgba(247,249,255,.8)); opacity:.9; }
+.setup-page[data-external-theme='dark'] .console-card--bridge::before { opacity:.74; }
+.setup-page[data-external-theme='dark'] .console-card--bridge::after { background:linear-gradient(128deg, rgba(244,255,252,.8), rgba(92,255,222,.45) 28%, rgba(255,255,255,.1) 48%, rgba(121,180,255,.44) 77%, rgba(246,249,255,.72)); opacity:.85; }
+.setup-page[data-external-theme='dark'] .device-identity,
+.setup-page[data-external-theme='dark'] .device-session__test,
+.setup-page[data-external-theme='dark'] .bridge-facts div,
+.setup-page[data-external-theme='dark'] .bridge-model { border-color:rgba(201,255,246,.14); }
+.setup-page[data-external-theme='dark'] .device-stat-row span { border-color:rgba(255,255,255,.14); }
+.setup-page[data-external-theme='dark'] .empty-state { background:rgba(255,255,255,.04); border-color:rgba(255,255,255,.13); }
+.setup-page[data-external-theme='dark'] .console-details { border-color:rgba(255,255,255,.14); }
+.setup-page[data-external-theme='dark'] .detail-item { border-color:rgba(255,255,255,.1); }
+:deep(.setup-page[data-external-theme='dark'].webgl-glass-active .console-hero > canvas) { filter:brightness(.5) saturate(1.48) hue-rotate(8deg) !important; opacity:.8 !important; }
 
 .setup-page[data-external-theme='light'] {
   --ink: #17313b;

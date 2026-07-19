@@ -1,5 +1,9 @@
 <template>
-  <div class="provision-page" :class="{ 'provision-page--embedded': embedded }">
+  <div
+    class="provision-page"
+    :class="{ 'provision-page--embedded': embedded }"
+    :data-effective-theme="theme"
+  >
     <el-card v-if="!embedded" shadow="never" class="hero-card">
       <div class="hero-header">
         <div>
@@ -292,8 +296,10 @@ import { Monitor, Refresh, Search } from '@element-plus/icons-vue'
 
 const props = withDefaults(defineProps<{
   embedded?: boolean
+  theme?: 'light' | 'dark'
 }>(), {
   embedded: false,
+  theme: 'light',
 })
 
 const emit = defineEmits<{
@@ -1102,8 +1108,7 @@ onUnmounted(() => {
 
 }
 
-@media (prefers-color-scheme: dark) {
-  .provision-page--embedded {
+.provision-page--embedded[data-effective-theme='dark'] {
     --el-card-bg-color: rgba(3, 31, 40, .4);
     --el-card-border-color: rgba(202, 255, 246, .24);
     --el-border-color-lighter: rgba(202, 255, 246, .14);
@@ -1135,106 +1140,105 @@ onUnmounted(() => {
     --el-empty-fill-color-8: rgba(135, 231, 214, .42);
     --el-empty-fill-color-9: rgba(135, 231, 214, .46);
     color: #effaf8;
-  }
+}
 
-  .provision-page--embedded :deep(.el-card) {
+.provision-page--embedded[data-effective-theme='dark'] :deep(.el-card) {
     backdrop-filter: blur(22px) saturate(1.4);
     -webkit-backdrop-filter: blur(22px) saturate(1.4);
     box-shadow: inset 0 1px rgba(236, 255, 251, .18), 0 12px 30px rgba(0, 0, 0, .18);
   }
 
-  .provision-page--embedded :deep(.el-descriptions__body),
-  .provision-page--embedded :deep(.el-descriptions__table),
-  .provision-page--embedded :deep(.el-descriptions__cell) {
+.provision-page--embedded[data-effective-theme='dark'] :deep(.el-descriptions__body),
+.provision-page--embedded[data-effective-theme='dark'] :deep(.el-descriptions__table),
+.provision-page--embedded[data-effective-theme='dark'] :deep(.el-descriptions__cell) {
     border-color: rgba(202, 255, 246, .14) !important;
   }
 
-  .provision-page--embedded :deep(.el-descriptions__label.el-descriptions__cell.is-bordered-label) {
+.provision-page--embedded[data-effective-theme='dark'] :deep(.el-descriptions__label.el-descriptions__cell.is-bordered-label) {
     background: rgba(101, 179, 169, .13) !important;
     color: #a7d8ce !important;
   }
 
-  .provision-page--embedded :deep(.el-descriptions__content.el-descriptions__cell.is-bordered-content) {
+.provision-page--embedded[data-effective-theme='dark'] :deep(.el-descriptions__content.el-descriptions__cell.is-bordered-content) {
     background: rgba(3, 31, 40, .18) !important;
     color: #dff5f0 !important;
   }
 
-  .provision-page--embedded :deep(.el-table),
-  .provision-page--embedded :deep(.el-table__inner-wrapper),
-  .provision-page--embedded :deep(.el-table tr),
-  .provision-page--embedded :deep(.el-table th.el-table__cell),
-  .provision-page--embedded :deep(.el-table td.el-table__cell) {
+.provision-page--embedded[data-effective-theme='dark'] :deep(.el-table),
+.provision-page--embedded[data-effective-theme='dark'] :deep(.el-table__inner-wrapper),
+.provision-page--embedded[data-effective-theme='dark'] :deep(.el-table tr),
+.provision-page--embedded[data-effective-theme='dark'] :deep(.el-table th.el-table__cell),
+.provision-page--embedded[data-effective-theme='dark'] :deep(.el-table td.el-table__cell) {
     background: transparent !important;
     color: inherit;
   }
 
-  .provision-page--embedded :deep(.el-table__inner-wrapper::before) {
+.provision-page--embedded[data-effective-theme='dark'] :deep(.el-table__inner-wrapper::before) {
     background-color: rgba(202, 255, 246, .14);
   }
 
-  .provision-page--embedded :deep(.el-table th.el-table__cell) {
+.provision-page--embedded[data-effective-theme='dark'] :deep(.el-table th.el-table__cell) {
     background: rgba(101, 179, 169, .13) !important;
     color: #a7d8ce !important;
   }
 
-  .provision-page--embedded :deep(.el-table td.el-table__cell) {
+.provision-page--embedded[data-effective-theme='dark'] :deep(.el-table td.el-table__cell) {
     background: rgba(3, 31, 40, .18) !important;
     color: #dff5f0 !important;
   }
 
-  .provision-page--embedded :deep(.el-input__wrapper),
-  .provision-page--embedded :deep(.el-select__wrapper),
-  .provision-page--embedded :deep(.el-input-number) {
+.provision-page--embedded[data-effective-theme='dark'] :deep(.el-input__wrapper),
+.provision-page--embedded[data-effective-theme='dark'] :deep(.el-select__wrapper),
+.provision-page--embedded[data-effective-theme='dark'] :deep(.el-input-number) {
     background: rgba(2, 24, 32, .5) !important;
     box-shadow: 0 0 0 1px rgba(202, 255, 246, .2) inset !important;
   }
 
-  .provision-page--embedded :deep(.el-input__inner),
-  .provision-page--embedded :deep(.el-select__selected-item),
-  .provision-page--embedded :deep(.el-input-number__decrease),
-  .provision-page--embedded :deep(.el-input-number__increase) {
+.provision-page--embedded[data-effective-theme='dark'] :deep(.el-input__inner),
+.provision-page--embedded[data-effective-theme='dark'] :deep(.el-select__selected-item),
+.provision-page--embedded[data-effective-theme='dark'] :deep(.el-input-number__decrease),
+.provision-page--embedded[data-effective-theme='dark'] :deep(.el-input-number__increase) {
     color: #effaf8 !important;
   }
 
-  .provision-page--embedded :deep(.el-step__title),
-  .provision-page--embedded :deep(.el-step__description) {
+.provision-page--embedded[data-effective-theme='dark'] :deep(.el-step__title),
+.provision-page--embedded[data-effective-theme='dark'] :deep(.el-step__description) {
     color: #bdded8 !important;
   }
 
-  .provision-page--embedded :deep(.el-step__line) {
+.provision-page--embedded[data-effective-theme='dark'] :deep(.el-step__line) {
     background-color: rgba(202, 255, 246, .26);
   }
 
-  .provision-page--embedded .embedded-toolbar {
+.provision-page--embedded[data-effective-theme='dark'] .embedded-toolbar {
     border-color: rgba(202, 255, 246, .3);
     background: rgba(3, 31, 40, .3);
     box-shadow: inset 0 1px rgba(236, 255, 251, .26);
   }
 
-  .provision-page--embedded .embedded-toolbar__eyebrow { color: #7cf0d6; }
-  .provision-page--embedded .embedded-toolbar h3 { color: #effaf8; }
-  .provision-page--embedded .embedded-toolbar p,
-  .provision-page--embedded .inline-note,
-  .provision-page--embedded .muted,
-  .provision-page--embedded .form-help { color: #a7c2bd; }
-  .provision-page--embedded .limitations { background: rgba(255, 255, 255, .04); }
-  .provision-page--embedded .limitations-title,
-  .provision-page--embedded .form-section-title { color: #effaf8; }
-  .provision-page--embedded .limitations ul { color: #a7c2bd; }
-  .provision-page--embedded .form-section { border-color: rgba(202, 255, 246, .14); }
-  .provision-page--embedded .wizard-form-card { border-color: rgba(202, 255, 246, .16); }
-  .provision-page--embedded .session-prompt { color: #a7c2bd; }
-  .provision-page--embedded :deep(.el-form-item__label),
-  .provision-page--embedded :deep(.el-empty__description p),
-  .provision-page--embedded :deep(.el-collapse-item__header),
-  .provision-page--embedded :deep(.el-collapse-item__content) { color: #bdded8 !important; }
-  .provision-page--embedded :deep(.el-step__head.is-wait .el-step__icon),
-  .provision-page--embedded :deep(.el-step__head.is-process .el-step__icon) {
+.provision-page--embedded[data-effective-theme='dark'] .embedded-toolbar__eyebrow { color: #7cf0d6; }
+.provision-page--embedded[data-effective-theme='dark'] .embedded-toolbar h3 { color: #effaf8; }
+.provision-page--embedded[data-effective-theme='dark'] .embedded-toolbar p,
+.provision-page--embedded[data-effective-theme='dark'] .inline-note,
+.provision-page--embedded[data-effective-theme='dark'] .muted,
+.provision-page--embedded[data-effective-theme='dark'] .form-help { color: #a7c2bd; }
+.provision-page--embedded[data-effective-theme='dark'] .limitations { background: rgba(255, 255, 255, .04); }
+.provision-page--embedded[data-effective-theme='dark'] .limitations-title,
+.provision-page--embedded[data-effective-theme='dark'] .form-section-title { color: #effaf8; }
+.provision-page--embedded[data-effective-theme='dark'] .limitations ul { color: #a7c2bd; }
+.provision-page--embedded[data-effective-theme='dark'] .form-section { border-color: rgba(202, 255, 246, .14); }
+.provision-page--embedded[data-effective-theme='dark'] .wizard-form-card { border-color: rgba(202, 255, 246, .16); }
+.provision-page--embedded[data-effective-theme='dark'] .session-prompt { color: #a7c2bd; }
+.provision-page--embedded[data-effective-theme='dark'] :deep(.el-form-item__label),
+.provision-page--embedded[data-effective-theme='dark'] :deep(.el-empty__description p),
+.provision-page--embedded[data-effective-theme='dark'] :deep(.el-collapse-item__header),
+.provision-page--embedded[data-effective-theme='dark'] :deep(.el-collapse-item__content) { color: #bdded8 !important; }
+.provision-page--embedded[data-effective-theme='dark'] :deep(.el-step__head.is-wait .el-step__icon),
+.provision-page--embedded[data-effective-theme='dark'] :deep(.el-step__head.is-process .el-step__icon) {
     border-color: rgba(202, 255, 246, .48);
     background: rgba(3, 31, 40, .72);
     color: #dff5f0;
   }
-  .provision-page--embedded :deep(.el-step__head.is-wait .el-step__line-inner),
-  .provision-page--embedded :deep(.el-step__head.is-process .el-step__line-inner) { border-color: #70ead4; }
-}
+.provision-page--embedded[data-effective-theme='dark'] :deep(.el-step__head.is-wait .el-step__line-inner),
+.provision-page--embedded[data-effective-theme='dark'] :deep(.el-step__head.is-process .el-step__line-inner) { border-color: #70ead4; }
 </style>

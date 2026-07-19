@@ -1,6 +1,6 @@
 # ST IoT Bridge
 
-`v1.1.8` | 本地真机控制、控制终端与 SillyTavern 剧情联动的一体化交付。
+`v1.1.9` | 本地真机控制、控制终端与 SillyTavern 剧情联动的一体化交付。
 
 本项目让 SillyTavern 中的角色通过 function calling 调用本机已连接的真实设备。真实控制不会直接暴露给浏览器或模型：设备接入、控制权协调、上限钳制、自动停止、急停和审计都由本地控制终端与酒馆服务端插件处理。
 
@@ -149,7 +149,7 @@ npm --prefix integrations/control-panel/backend test -- --runInBand
 npm --prefix integrations/control-panel/frontend run build
 ```
 
-`v1.1.8` 增加服务端安全确认、双层硬停止、设备级控制权互斥、可信交付审计、受限本机监听和完整桌面运行时准备；本次变更的验证记录见 [发布说明](docs/RELEASE_NOTES.md)。所有运行时生产依赖均通过 `npm audit --omit=dev`。
+`v1.1.9` 修复系统主题与网页主题不一致时的控制终端显示问题；完整验证记录见 [发布说明](docs/RELEASE_NOTES.md)。所有运行时生产依赖均通过 `npm audit --omit=dev`。
 
 ## 相关文档
 
