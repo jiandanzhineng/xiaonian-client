@@ -9,7 +9,6 @@
         </filter>
       </defs>
     </svg>
-    <div class="liquid-scene liquid-scene--page" aria-hidden="true"></div>
     <header class="console-header">
       <div>
         <div class="console-header__eyebrow">DEVICE ACCESS</div>
@@ -24,26 +23,34 @@
     <el-alert v-if="pageError" :title="pageError" type="error" :closable="false" show-icon class="page-alert" />
     <el-alert v-if="notice.text" :title="notice.text" :type="notice.type" :closable="false" show-icon class="page-alert" />
 
-    <section ref="heroRef" class="console-hero">
-      <div class="console-hero__guide">
-        <div class="console-hero__kicker">当前状态</div>
-        <div class="console-hero__headline">
-          <h2>{{ currentGuide.title }}</h2>
-          <el-tag :type="currentGuide.tone" effect="plain" round>{{ currentGuide.status }}</el-tag>
+    <div ref="heroGlassRootRef" class="hero-glass-stage">
+      <div class="liquid-scene liquid-scene--hero" aria-hidden="true"></div>
+      <section
+        ref="heroRef"
+        class="console-hero"
+        @pointermove="handleHeroPointerMove"
+        @pointerleave="resetHeroPointer"
+      >
+        <div class="console-hero__guide">
+          <div class="console-hero__kicker">当前状态</div>
+          <div class="console-hero__headline">
+            <h2>{{ currentGuide.title }}</h2>
+            <el-tag :type="currentGuide.tone" effect="plain" round>{{ currentGuide.status }}</el-tag>
+          </div>
+          <p>{{ currentGuide.description }}</p>
+          <div class="console-actions">
+            <el-button type="primary" :loading="guideBusy" @click="runCurrentGuideAction">{{ currentGuide.primaryLabel }}</el-button>
+            <el-button v-if="currentGuide.secondaryLabel" @click="runCurrentGuideSecondaryAction">{{ currentGuide.secondaryLabel }}</el-button>
+          </div>
         </div>
-        <p>{{ currentGuide.description }}</p>
-        <div class="console-actions">
-          <el-button type="primary" :loading="guideBusy" @click="runCurrentGuideAction">{{ currentGuide.primaryLabel }}</el-button>
-          <el-button v-if="currentGuide.secondaryLabel" @click="runCurrentGuideSecondaryAction">{{ currentGuide.secondaryLabel }}</el-button>
+        <div class="console-hero__metrics">
+          <div v-for="item in heroMetrics" :key="item.label" class="metric-tile" :data-tone="item.tone">
+            <span>{{ item.label }}</span>
+            <strong>{{ item.value }}</strong>
+          </div>
         </div>
-      </div>
-      <div class="console-hero__metrics">
-        <div v-for="item in heroMetrics" :key="item.label" class="metric-tile" :data-tone="item.tone">
-          <span>{{ item.label }}</span>
-          <strong>{{ item.value }}</strong>
-        </div>
-      </div>
-    </section>
+      </section>
+    </div>
 
     <section v-if="provisionExpanded" id="provision-flow" class="setup-provision">
       <ProvisionWizardView
@@ -194,6 +201,7 @@ const busy = ref('')
 const pageError = ref('')
 const notice = ref<{ text: string; type: 'success' | 'warning' | 'info' | 'error' }>({ text: '', type: 'info' })
 const setupPageRef = ref<HTMLElement | null>(null)
+const heroGlassRootRef = ref<HTMLElement | null>(null)
 const heroRef = ref<HTMLElement | null>(null)
 const provisionExpanded = ref(false)
 type ThemeMode = 'light' | 'dark'
@@ -203,6 +211,8 @@ const effectiveTheme = ref<ThemeMode>(systemThemeMedia.matches ? 'dark' : 'light
 let timer: number | null = null
 let liquidGlassRebuildTimer: number | null = null
 let liquidGlassRequest = 0
+let heroPointerFrame: number | null = null
+let pendingHeroPointer: { x: number; y: number } | null = null
 let liquidGlassInstances: Array<{ destroy: () => void }> = []
 let themeObserver: MutationObserver | null = null
 
@@ -558,24 +568,51 @@ async function refreshAll(silent = false, forceAiSync = false) {
 
 function liquidGlassConfig(options: Record<string, number>) {
   return JSON.stringify({
-    blurAmount: 0.28,
-    refraction: 0.42,
-    chromAberration: 0.075,
-    edgeHighlight: 0.26,
-    specular: 0.4,
-    fresnel: 0.82,
-    distortion: 0.018,
+    blurAmount: 0.04,
+    refraction: 0.9,
+    chromAberration: 0.045,
+    edgeHighlight: 0.62,
+    specular: 0.68,
+    fresnel: 0.98,
+    distortion: 0.004,
     cornerRadius: 8,
-    zRadius: 12,
-    opacity: 0.94,
-    saturation: 0.18,
-    tintStrength: 0.12,
-    brightness: 0.03,
-    shadowOpacity: 0.18,
-    shadowSpread: 12,
+    zRadius: 22,
+    opacity: 0.98,
+    saturation: 0.12,
+    tintStrength: 0.06,
+    brightness: 0.06,
+    shadowOpacity: 0.36,
+    shadowSpread: 18,
     shadowOffsetY: 8,
     ...options,
   })
+}
+
+function handleHeroPointerMove(event: PointerEvent) {
+  const hero = heroRef.value
+  if (!hero) return
+  const rect = hero.getBoundingClientRect()
+  pendingHeroPointer = {
+    x: ((event.clientX - rect.left) / rect.width) * 100,
+    y: ((event.clientY - rect.top) / rect.height) * 100,
+  }
+  if (heroPointerFrame !== null) return
+  heroPointerFrame = window.requestAnimationFrame(() => {
+    heroPointerFrame = null
+    if (!pendingHeroPointer || !heroRef.value) return
+    heroRef.value.style.setProperty('--glass-light-x', `${pendingHeroPointer.x.toFixed(1)}%`)
+    heroRef.value.style.setProperty('--glass-light-y', `${pendingHeroPointer.y.toFixed(1)}%`)
+    heroRef.value.style.setProperty('--glass-light-opacity', '1')
+  })
+}
+
+function resetHeroPointer() {
+  pendingHeroPointer = null
+  if (heroPointerFrame !== null) {
+    window.cancelAnimationFrame(heroPointerFrame)
+    heroPointerFrame = null
+  }
+  heroRef.value?.style.setProperty('--glass-light-opacity', '.42')
 }
 
 async function initializeLiquidGlass() {
@@ -586,19 +623,34 @@ async function initializeLiquidGlass() {
   await nextTick()
 
   const page = setupPageRef.value
+  const glassRoot = heroGlassRootRef.value
   const hero = heroRef.value
-  if (!page || !hero || !window.WebGLRenderingContext) return
+  if (!page || !glassRoot || !hero || !window.WebGLRenderingContext) return
 
-  hero.dataset.config = liquidGlassConfig({
-    refraction: 0.5,
-    specular: 0.48,
-    zRadius: 14,
-    tintStrength: 0.24,
-    brightness: -0.1,
-  })
+  const darkTheme = effectiveTheme.value === 'dark'
+  hero.dataset.config = liquidGlassConfig(darkTheme
+    ? {
+        blurAmount: 0.03,
+        refraction: 1.02,
+        chromAberration: 0.055,
+        edgeHighlight: 0.78,
+        specular: 0.84,
+        fresnel: 1,
+        saturation: 0.24,
+        brightness: 0.16,
+        shadowOpacity: 0.5,
+      }
+    : {
+        blurAmount: 0.05,
+        refraction: 0.9,
+        edgeHighlight: 0.64,
+        specular: 0.7,
+        saturation: 0.1,
+        brightness: 0.04,
+      })
 
   try {
-    const heroGlass = await LiquidGlass.init({ root: page, glassElements: [hero] })
+    const heroGlass = await LiquidGlass.init({ root: glassRoot, glassElements: [hero] })
     if (request !== liquidGlassRequest) {
       heroGlass.destroy()
       return
@@ -851,6 +903,7 @@ watch(() => route.query.step, async (step) => {
 onUnmounted(() => {
   if (timer) { window.clearInterval(timer); timer = null }
   if (liquidGlassRebuildTimer) { window.clearTimeout(liquidGlassRebuildTimer); liquidGlassRebuildTimer = null }
+  if (heroPointerFrame !== null) { window.cancelAnimationFrame(heroPointerFrame); heroPointerFrame = null }
   systemThemeMedia.removeEventListener('change', handleSystemThemeChange)
   themeObserver?.disconnect()
   themeObserver = null
@@ -915,16 +968,22 @@ onUnmounted(() => {
 .liquid-glass-filter { position: absolute; width: 0; height: 0; overflow: hidden; }
 .liquid-scene { display:none; pointer-events:none; }
 
+.hero-glass-stage {
+  position:relative;
+  isolation:isolate;
+}
+
 .setup-page.webgl-glass-active {
   isolation:isolate;
 }
 
-.setup-page.webgl-glass-active > .liquid-scene {
+.setup-page.webgl-glass-active .hero-glass-stage > .liquid-scene {
   display:block;
   position:absolute;
-  inset:0;
+  inset:-10px;
   z-index:0;
   overflow:hidden;
+  border-radius:12px;
 }
 
 .setup-page.webgl-glass-active > :not(.liquid-scene):not(.liquid-glass-filter) {
@@ -932,29 +991,39 @@ onUnmounted(() => {
   z-index:1;
 }
 
-.liquid-scene--page {
+.setup-page.webgl-glass-active .hero-glass-stage > .console-hero {
+  position:relative;
+  z-index:1;
+}
+
+.liquid-scene--hero {
   background:
-    linear-gradient(118deg, rgba(255,255,255,.92) 0 16%, transparent 43%),
-    linear-gradient(40deg, rgba(126,196,182,.24) 0 24%, transparent 48%),
-    linear-gradient(145deg, #e8f1f5, #f8fbfc 46%, #e7eaf8);
+    repeating-linear-gradient(90deg, transparent 0 92px, rgba(57,112,122,.16) 93px 94px),
+    repeating-linear-gradient(0deg, transparent 0 76px, rgba(82,119,142,.12) 77px 78px),
+    linear-gradient(90deg, rgba(40,177,151,.18), transparent 34%, rgba(83,111,192,.16) 70%, rgba(185,98,159,.08)),
+    linear-gradient(145deg, #dbe9e8, #eef4f4 46%, #e4e8f3);
 }
 
 .setup-page.webgl-glass-active .console-hero {
-  background:rgba(255, 255, 255, .34) !important;
-  border-color:rgba(255, 255, 255, .94) !important;
-  backdrop-filter:blur(30px) saturate(1.5) contrast(1.05) !important;
-  -webkit-backdrop-filter:blur(30px) saturate(1.5) contrast(1.05) !important;
-  box-shadow:0 24px 52px rgba(45, 69, 84, .16), inset 0 1px rgba(255,255,255,.96), inset 0 -1px rgba(72,106,119,.12) !important;
+  isolation:isolate;
+  overflow:visible !important;
+  background:transparent !important;
+  border-color:transparent !important;
+  backdrop-filter:none !important;
+  -webkit-backdrop-filter:none !important;
+  box-shadow:none !important;
 }
 
 .setup-page.webgl-glass-active .console-hero::after {
   display:block;
-  opacity:.92;
+  opacity:.64;
 }
 
 .setup-page.webgl-glass-active .console-hero__guide,
 .setup-page.webgl-glass-active .metric-tile {
-  background:rgba(255,255,255,.14);
+  background:rgba(255,255,255,.07);
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
 }
 
 .setup-page.webgl-glass-active .console-hero__headline h2,
@@ -1046,6 +1115,9 @@ onUnmounted(() => {
 .page-alert :deep(.el-alert) { border-radius: 6px; }
 
 .console-hero {
+  --glass-light-x: 28%;
+  --glass-light-y: 12%;
+  --glass-light-opacity: .42;
   display: grid;
   grid-template-columns: minmax(0, 1.2fr) minmax(390px, 0.8fr);
   position: relative;
@@ -1064,19 +1136,18 @@ onUnmounted(() => {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background:
-    linear-gradient(180deg, rgba(255,255,255,.2), transparent 32%),
-    linear-gradient(90deg, transparent 14%, rgba(255,255,255,.5) 50%, transparent 86%);
-  background-size: 100% 100%, 100% 1px;
-  background-repeat: no-repeat;
-  z-index: 0;
+  background:radial-gradient(260px circle at var(--glass-light-x) var(--glass-light-y), rgba(255,255,255,.52), rgba(184,240,235,.2) 28%, transparent 68%);
+  opacity:var(--glass-light-opacity);
+  mix-blend-mode:screen;
+  transition:opacity .18s ease;
+  z-index:1;
 }
 
 .console-hero::after {
   content: '';
   position: absolute;
   inset: 0;
-  z-index: 0;
+  z-index: 3;
   pointer-events: none;
   padding: 1px;
   border-radius: inherit;
@@ -1088,7 +1159,8 @@ onUnmounted(() => {
   filter: url("#setup-liquid-glass-edge");
 }
 
-.console-hero > * { position: relative; z-index: 1; }
+.console-hero > .console-hero__guide,
+.console-hero > .console-hero__metrics { position:relative; z-index:2; }
 
 .console-hero__guide { padding: 24px 26px; background: rgba(255, 255, 255, 0.12); }
 .console-hero__kicker { color: #52777a; }
@@ -1252,17 +1324,6 @@ onUnmounted(() => {
 .setup-anchor { scroll-margin-top:84px; }
 .mono { font-family:Menlo, Monaco, Consolas, monospace; word-break:break-all; }
 
-@keyframes glass-reflection {
-  0%, 12% { transform:translateX(-100%); opacity:0; }
-  27% { opacity:.96; }
-  50% { transform:translateX(100%); opacity:.64; }
-  60%, 100% { transform:translateX(100%); opacity:0; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .console-hero::before { animation:none; }
-}
-
 @media (max-width: 1040px) {
   .console-hero { grid-template-columns:1fr; }
   .console-hero__metrics { border-left:0; border-top:1px solid rgba(255,255,255,.62); }
@@ -1300,13 +1361,13 @@ onUnmounted(() => {
 }
 .setup-page[data-external-theme='dark']::before,
 .setup-page[data-external-theme='dark']::after { display:none; }
-.setup-page[data-external-theme='dark'] .liquid-scene--page { background:linear-gradient(118deg, rgba(77,218,190,.1) 0 16%, transparent 43%), linear-gradient(38deg, rgba(65,113,180,.11) 0 27%, transparent 52%), linear-gradient(145deg, #0a1518, #102427 47%, #171a29); }
+.setup-page[data-external-theme='dark'] .liquid-scene--hero { background:repeating-linear-gradient(90deg, transparent 0 92px, rgba(99,224,202,.14) 93px 94px), repeating-linear-gradient(0deg, transparent 0 76px, rgba(103,151,211,.12) 77px 78px), linear-gradient(90deg, rgba(30,171,145,.2), transparent 34%, rgba(67,96,181,.2) 70%, rgba(180,82,146,.1)), linear-gradient(145deg, #061517, #0a2828 47%, #17192d); }
 .setup-page[data-external-theme='dark'] .console-header { background:rgba(7,25,32,.36); border-color:rgba(206,255,245,.28); backdrop-filter:blur(28px) saturate(1.52); -webkit-backdrop-filter:blur(28px) saturate(1.52); box-shadow:0 10px 28px rgba(0,0,0,.32), inset 0 1px rgba(226,255,250,.24), 0 0 22px rgba(66,223,204,.08); }
 .setup-page[data-external-theme='dark'] :deep(.el-button) { color:#d8fffa; background:rgba(191,255,241,.08); border-color:rgba(208,255,248,.28); box-shadow:inset 0 1px rgba(225,255,250,.2), inset 0 -1px rgba(0,0,0,.26), 0 5px 14px rgba(0,0,0,.22); }
 .setup-page[data-external-theme='dark'] :deep(.el-button:hover) { color:#f4fffd; background:rgba(194,255,244,.18); border-color:rgba(218,255,250,.62); }
 .setup-page[data-external-theme='dark'] :deep(.el-button--primary) { border-color:rgba(175,255,237,.54); background:linear-gradient(135deg, rgba(14,191,166,.96), rgba(22,99,157,.92)); color:#fff; }
-.setup-page[data-external-theme='dark'] .console-hero,
-.setup-page[data-external-theme='dark'].webgl-glass-active .console-hero { background:linear-gradient(132deg, rgba(7,55,61,.48), rgba(8,31,43,.44)) !important; border-color:rgba(217,255,249,.8) !important; box-shadow:0 0 0 1px rgba(126,250,228,.2), 0 0 38px rgba(62,226,203,.2), 0 24px 52px rgba(0,0,0,.38), inset 0 1px rgba(250,255,254,.72), inset 0 -1px rgba(8,61,73,.4) !important; }
+.setup-page[data-external-theme='dark'] .console-hero { background:linear-gradient(132deg, rgba(7,55,61,.48), rgba(8,31,43,.44)) !important; border-color:rgba(217,255,249,.8) !important; box-shadow:0 0 0 1px rgba(126,250,228,.2), 0 0 38px rgba(62,226,203,.2), 0 24px 52px rgba(0,0,0,.38), inset 0 1px rgba(250,255,254,.72), inset 0 -1px rgba(8,61,73,.4) !important; }
+.setup-page[data-external-theme='dark'].webgl-glass-active .console-hero { background:transparent !important; border-color:transparent !important; box-shadow:none !important; }
 .setup-page[data-external-theme='dark'] .console-hero__headline h2,
 .setup-page[data-external-theme='dark'] .metric-tile strong { color:#f8fffe !important; text-shadow:0 1px 2px rgba(0,0,0,.72); }
 .setup-page[data-external-theme='dark'] .console-hero__guide p { color:#dcf2ee !important; text-shadow:0 1px 2px rgba(0,0,0,.5); }
@@ -1330,9 +1391,11 @@ onUnmounted(() => {
 .setup-page[data-external-theme='dark'] .console-hero__kicker { color:#98d5ca; }
 .setup-page[data-external-theme='dark'] :deep(.el-button--primary) { box-shadow:0 0 0 1px rgba(158,255,237,.13), 0 0 24px rgba(56,226,201,.2), inset 0 1px rgba(238,255,252,.38), inset 0 -1px rgba(0,25,37,.35); }
 .setup-page[data-external-theme='dark'] :deep(.el-button--primary:hover) { color:#fff; background:linear-gradient(135deg, rgba(18,205,179,.98), rgba(22,111,168,.94)); }
-.setup-page[data-external-theme='dark'] .console-hero::before { inset:0; background:linear-gradient(106deg, transparent 40%, rgba(202,255,247,.03) 44%, rgba(163,255,238,.16) 46.5%, rgba(241,255,252,.42) 48.7%, rgba(74,238,205,.22) 50.5%, rgba(109,169,245,.18) 52.5%, rgba(190,255,246,.03) 55%, transparent 59%), linear-gradient(106deg, transparent 47.5%, rgba(255,255,255,.3) 49%, rgba(101,218,240,.16) 50%, transparent 51.5%); background-size:auto; transform:translateX(-100%); animation:glass-reflection 7.5s cubic-bezier(.35,.06,.2,1) infinite; filter:blur(.45px) saturate(1.28); }
+.setup-page[data-external-theme='dark'] .console-hero::before { background:radial-gradient(280px circle at var(--glass-light-x) var(--glass-light-y), rgba(194,255,244,.38), rgba(75,229,206,.16) 30%, transparent 70%); }
 .setup-page[data-external-theme='dark'] .console-hero::after { padding:1px; background:linear-gradient(128deg, rgba(250,255,253,.98), rgba(105,255,226,.72) 28%, rgba(255,255,255,.2) 49%, rgba(130,189,255,.74) 77%, rgba(249,252,255,.94)); opacity:1; }
+.setup-page[data-external-theme='dark'].webgl-glass-active .console-hero::after { opacity:.58; }
 .setup-page[data-external-theme='dark'] .console-hero__guide { background:linear-gradient(105deg, rgba(2,30,38,.74), rgba(5,42,49,.54)); backdrop-filter:blur(11px) saturate(1.22); -webkit-backdrop-filter:blur(11px) saturate(1.22); }
+.setup-page[data-external-theme='dark'].webgl-glass-active .console-hero__guide { background:linear-gradient(105deg, rgba(2,30,38,.2), rgba(5,42,49,.08)); backdrop-filter:none; -webkit-backdrop-filter:none; }
 .setup-page[data-external-theme='dark'] .console-hero :deep(.el-tag) { background:rgba(190,255,243,.1); border-color:rgba(201,255,247,.42); }
 .setup-page[data-external-theme='dark'] .console-hero__metrics { border-color:rgba(204,255,247,.2); }
 .setup-page[data-external-theme='dark'] .metric-tile { border-color:rgba(204,255,247,.18); background:rgba(7,43,51,.4); }
@@ -1340,6 +1403,10 @@ onUnmounted(() => {
 .setup-page[data-external-theme='dark'] .metric-tile[data-tone='ok'] { background:rgba(23,136,112,.3); }
 .setup-page[data-external-theme='dark'] .metric-tile[data-tone='warn'] { background:rgba(159,108,32,.28); }
 .setup-page[data-external-theme='dark'] .metric-tile[data-tone='neutral'] { background:rgba(52,91,157,.28); }
+.setup-page[data-external-theme='dark'].webgl-glass-active .metric-tile { background:rgba(7,43,51,.12); }
+.setup-page[data-external-theme='dark'].webgl-glass-active .metric-tile[data-tone='ok'] { background:rgba(23,136,112,.14); }
+.setup-page[data-external-theme='dark'].webgl-glass-active .metric-tile[data-tone='warn'] { background:rgba(159,108,32,.13); }
+.setup-page[data-external-theme='dark'].webgl-glass-active .metric-tile[data-tone='neutral'] { background:rgba(52,91,157,.13); }
 .setup-page[data-external-theme='dark'] .setup-provision { background:rgba(3,31,40,.12); border-color:rgba(202,255,246,.25); box-shadow:0 0 0 1px rgba(125,255,231,.03), 0 20px 44px rgba(0,0,0,.22), inset 0 1px rgba(238,255,252,.14); }
 .setup-page[data-external-theme='dark'] .console-card--device-session,
 .setup-page[data-external-theme='dark'] .console-card--bridge { backdrop-filter:blur(28px) saturate(1.7) contrast(1.08) brightness(1.04); -webkit-backdrop-filter:blur(28px) saturate(1.7) contrast(1.08) brightness(1.04); }
@@ -1374,10 +1441,12 @@ onUnmounted(() => {
 .setup-page[data-external-theme='light']::after { display:block; }
 .setup-page[data-external-theme='light'] .console-header { background:rgba(255,255,255,.42); border-color:rgba(255,255,255,.86); box-shadow:0 10px 24px rgba(50,82,94,.1), inset 0 1px rgba(255,255,255,.86); }
 .setup-page[data-external-theme='light'] :deep(.el-button) { color:#294954; background:rgba(255,255,255,.44); border-color:rgba(255,255,255,.9); }
-.setup-page[data-external-theme='light'] .console-hero,
-.setup-page[data-external-theme='light'].webgl-glass-active .console-hero { background:rgba(255,255,255,.42) !important; border-color:rgba(255,255,255,.94) !important; box-shadow:0 24px 52px rgba(45,69,84,.16), inset 0 1px rgba(255,255,255,.96), inset 0 -1px rgba(72,106,119,.12) !important; }
+.setup-page[data-external-theme='light'] .console-hero { background:rgba(255,255,255,.42) !important; border-color:rgba(255,255,255,.94) !important; box-shadow:0 24px 52px rgba(45,69,84,.16), inset 0 1px rgba(255,255,255,.96), inset 0 -1px rgba(72,106,119,.12) !important; }
+.setup-page[data-external-theme='light'].webgl-glass-active .console-hero { background:transparent !important; border-color:transparent !important; box-shadow:none !important; }
 .setup-page[data-external-theme='light'] .console-hero__guide,
 .setup-page[data-external-theme='light'] .metric-tile { background:rgba(255,255,255,.14); }
+.setup-page[data-external-theme='light'].webgl-glass-active .console-hero__guide,
+.setup-page[data-external-theme='light'].webgl-glass-active .metric-tile { background:rgba(255,255,255,.07); }
 .setup-page[data-external-theme='light'] .console-hero__headline h2,
 .setup-page[data-external-theme='light'] .metric-tile strong { color:#17313b !important; text-shadow:0 1px rgba(255,255,255,.68); }
 .setup-page[data-external-theme='light'] .console-hero__guide p { color:#365560 !important; }
