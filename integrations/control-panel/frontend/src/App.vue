@@ -36,11 +36,6 @@
             <template #title>设备接入</template>
           </el-menu-item>
 
-          <el-menu-item index="/guide">
-            <el-icon><Reading /></el-icon>
-            <template #title>使用指南</template>
-          </el-menu-item>
-
           <el-menu-item index="/devices">
 	            <el-icon><Monitor /></el-icon>
 	            <template #title>设备管理</template>

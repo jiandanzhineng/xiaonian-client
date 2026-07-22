@@ -1,5 +1,15 @@
 # 发布说明
 
+## 1.1.10
+
+设备接入页的液态玻璃材质按 Apple Liquid Glass 行为目标重新校准。给 `@ybouane/liquidglass` 的着色器打了 patch-package 补丁（已写入 `patches/@ybouane+liquidglass+1.0.3.patch`，并通过新增的 `postinstall: patch-package` 在安装时自动应用），把原本的四光源 Blinn-Phong 收敛为单一高位主光斑加尾部辉光与微弱底部补光，菲涅尔改为顶部偏置以避免在中心出现白雾式混色；边缘 lensing 强度提升约 1.8 倍，并把色散与暗角集中到 bevel 环上，让中心保持清澈；增加底部冷色 veil 与向下的边缘暗化，让玻璃呈现物理重量。状态模块的 spec/rim overlay 同步收窄为点缀，让 shader 主导高光。配合这些目标重新调参：主折射推到 1.18，specular 升到 1.9，fresnel 拉到 1.1，edge highlight 与 zRadius 显著增大，blur 与 saturation 几乎归零，让 WebGL 着色器成为唯一高光来源。
+
+WebGL 渲染域从整页背景收敛为 hero 区域。新增 `.hero-glass-stage` 容器承载 `.liquid-scene--hero` 并启用 `isolation: isolate`，原先覆盖整页的 `.liquid-scene--page` 与对应选择器删除；hero 卡片在 WebGL 激活时改为透明背景、无 border、无 box-shadow，玻璃感全部由着色器承担。Hero 区域接入了指针追踪：pointermove 时通过 `requestAnimationFrame` 合并的回调把指针位置写入 `--glass-light-x` / `--glass-light-y` / `--glass-light-opacity` 三个 CSS 变量，hero `::before` 的高光圈随之局部移动，pointerleave 时把 opacity 平滑回到默认 0.16。WebGL 初始化改为与首屏数据并行启动，CSS 回退材质只显示一两帧而非先出 CSS 再被 WebGL 覆盖，避免出现层叠闪烁。
+
+深色与浅色主题现在使用两套独立的 WebGL 参数。暗主题折射推到 1.55、specular 推到 4.6、edge highlight 拉到 3.0，shadow opacity 与 spread 同步放大以匹配冷色调；亮主题保持中等折射与略高亮度但 shadow 更轻。CSS 回退也按主题分别校准，WebGL 不可用时回退样式的对比与高光层次与 shader 主导效果对齐。修正了原先对同一组选择器（`.setup-page.webgl-glass-active .console-hero__guide, .setup-page.webgl-glass-active .metric-tile`）重复三次仅切换颜色的写法，整合为单条规则并显式覆盖深浅主题。`html-to-image` 也提升为直接依赖以匹配 `@ybouane/liquidglass` 内部的截图缓存需要。
+
+设备接入页的排版重做。按"先看状态、再看旅程、最后看细节"三段式：顶部 hero 玻璃区负责告诉用户当前到哪一步，第二个 5 步流程卡（`SetupFlowCard`）对应「启动 → 接入 → 联调 → 模型 → 剧情」的用户旅程并高亮当前步骤，第三个真实设备与剧情桥接卡负责实际动作，第四段以「选择接入方式 / 安装酒馆插件」两张并列的玻璃卡 + 折叠式「常见问题」收口信息。原独立的「使用指南」页面已并入此页，侧边栏导航也同步取消；外链或书签仍可访问 `/guide`，路由自动重定向到 `/setup`。所有新插入的分块沿用同一套 `console-card` 玻璃风格、同一套深浅主题变量与同一组 hero 玻璃参数，状态模块的 spec/rim 不再压过 shader。
+
 ## 1.1.9
 
 控制终端设备接入页改为使用唯一的有效主题：网页或浏览器明确指定的主题优先，否则跟随系统。顶层玻璃、主卡片、模型输入和嵌入式首配流程现在始终采用同一主题，主题切换时会同步重建玻璃渲染，修复系统深色但网页浅色时出现的深浅样式混用与文字对比异常。

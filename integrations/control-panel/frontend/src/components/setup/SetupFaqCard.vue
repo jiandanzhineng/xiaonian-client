@@ -1,0 +1,79 @@
+<template>
+  <section class="console-card console-card--faq">
+    <div class="console-card__head">
+      <div>
+        <div class="console-card__eyebrow">FAQ</div>
+        <h2>常见问题</h2>
+      </div>
+      <el-tag effect="plain" round>展开</el-tag>
+    </div>
+    <el-collapse v-model="activeNames" class="setup-faq">
+      <el-collapse-item v-for="item in faqs" :key="item.name" :title="item.title" :name="item.name">
+        <div v-html="item.body" />
+      </el-collapse-item>
+    </el-collapse>
+  </section>
+</template>
+
+<script setup lang="ts">
+import { ref } from 'vue'
+
+const activeNames = ref<string[]>([])
+
+const faqs = [
+  {
+    name: 'missing-st',
+    title: '安装器找不到 SillyTavern',
+    body: '确认 SillyTavern 已解压或安装完成。再次运行安装器后，粘贴包含 <code>config.yaml</code> 或 <code>default/config.yaml</code> 的 SillyTavern 根目录。',
+  },
+  {
+    name: 'model',
+    title: '设备在线但角色没有控制真机',
+    body: '模型必须支持 function calling。请在「剧情模型」区域保存自己的 API Key 和模型名称，并确认设备已通过低风险测试与停止测试。',
+  },
+  {
+    name: 'prompt',
+    title: '提示"必要的提示词超过了上限大小"',
+    body: '提高模型连接的上下文长度，或新建聊天后减少角色卡、世界书和旧聊天记录。设备工具会按实时状态压缩上下文，但模型本身仍需要足够的可用上下文。',
+  },
+  {
+    name: 'stop',
+    title: '需要立即停止输出',
+    body: '优先使用聊天页 HUD 或控制终端中的"停止全部"入口。停止指令不依赖模型生成，会直接由本地控制端处理。',
+  },
+]
+</script>
+
+<style scoped>
+.console-card--faq { padding: 24px 26px 22px; }
+.setup-faq {
+  margin-top: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.78);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.28);
+  backdrop-filter: blur(14px) saturate(1.25);
+  -webkit-backdrop-filter: blur(14px) saturate(1.25);
+  padding: 0 18px;
+}
+.setup-faq :deep(.el-collapse-item__header) {
+  font-size: 14px;
+  font-weight: 600;
+  color: #1c343d;
+  border-bottom: 1px solid rgba(107, 133, 140, 0.12);
+}
+.setup-faq :deep(.el-collapse-item__content) {
+  color: #4d626a;
+  font-size: 13px;
+  line-height: 1.75;
+}
+.setup-faq :deep(.el-collapse-item__wrap) { border-bottom: 1px solid rgba(107, 133, 140, 0.12); }
+.setup-faq :deep(.el-collapse-item:last-child .el-collapse-item__wrap) { border-bottom: 0; }
+.setup-faq code {
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: rgba(237, 245, 244, 0.85);
+  color: #15675d;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.92em;
+}
+</style>

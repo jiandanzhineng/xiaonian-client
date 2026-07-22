@@ -12,13 +12,12 @@ import LogManagement from '../views/LogManagement.vue';
 import AutoTest from '../views/AutoTest.vue';
 import FirmwareBatchUpgrade from '../views/FirmwareBatchUpgrade.vue';
 import SetupAssistantView from '../views/SetupAssistantView.vue';
-import UserGuideView from '../views/UserGuideView.vue';
 
 const routes: RouteRecordRaw[] = [
   { path: '/', redirect: '/home' },
   { path: '/home', name: 'home', component: HomeView, meta: { title: '首页' } },
   { path: '/setup', name: 'setup', component: SetupAssistantView, meta: { title: '设备接入' } },
-  { path: '/guide', name: 'guide', component: UserGuideView, meta: { title: '使用指南' } },
+  { path: '/guide', redirect: '/setup' },
   { path: '/provision', redirect: { path: '/setup', query: { step: 'provision' } } },
   { path: '/devices', name: 'devices', component: DevicesView, meta: { title: '设备管理' } },
   { path: '/devices/firmware-batch', name: 'firmware_batch', component: FirmwareBatchUpgrade, meta: { title: '批量固件升级' } },

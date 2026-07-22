@@ -52,6 +52,8 @@
       </section>
     </div>
 
+    <SetupFlowCard :current-step="currentFlowStep" class="setup-flow" />
+
     <section v-if="provisionExpanded" id="provision-flow" class="setup-provision">
       <ProvisionWizardView
         embedded
@@ -166,6 +168,13 @@
       </section>
     </main>
 
+    <div class="setup-info-grid">
+      <SetupTransportCard />
+      <SetupInstallCard />
+    </div>
+
+    <SetupFaqCard class="setup-faq" />
+
     <details class="console-details">
       <summary>运行细节与安装检查</summary>
       <div class="details-grid">
@@ -189,6 +198,10 @@ import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from
 import { ElMessage } from 'element-plus'
 import { useRoute, useRouter } from 'vue-router'
 import ProvisionWizardView from './ProvisionWizardView.vue'
+import SetupFlowCard from '../components/setup/SetupFlowCard.vue'
+import SetupTransportCard from '../components/setup/SetupTransportCard.vue'
+import SetupInstallCard from '../components/setup/SetupInstallCard.vue'
+import SetupFaqCard from '../components/setup/SetupFaqCard.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -277,6 +290,15 @@ const aiConfigStatusText = computed(() => aiConfigReady.value ? '已保存' : '�
 const aiConfigTagType = computed(() => aiConfigReady.value ? 'success' : 'warning')
 const overallReadyText = computed(() => readiness.value.installReadyWithoutModel ? '基本就绪' : '还差几步')
 const overallReadyTone = computed(() => readiness.value.installReadyWithoutModel ? 'success' : 'warning')
+const currentFlowStep = computed(() => {
+  if (!readiness.value.deviceReady) return 0
+  if (!readiness.value.gatewayReady) return 1
+  if (!readiness.value.bridgeConfigured || !readiness.value.bridgeEnabled) return 2
+  if (!readiness.value.strictAuditPass) return 3
+  if (!aiConfigReady.value) return 4
+  return 5
+})
+
 const heroMetrics = computed(() => [
   {
     label: '在线设备',
@@ -1322,6 +1344,42 @@ onUnmounted(() => {
 .detail-item strong { color:var(--ink); min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:right; }
 .checks-row { padding:4px 0 16px; }
 .setup-anchor { scroll-margin-top:84px; }
+
+.setup-flow { margin-top: 16px; }
+.setup-info-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 14px; }
+.setup-faq { margin-top: 14px; }
+@media (max-width: 920px) { .setup-info-grid { grid-template-columns: 1fr; } }
+
+/* Dark theme — 新插入分块在 WebGL/CSS 回退下保持一致对比 */
+.setup-page[data-external-theme='dark'] .setup-flow .flow-step,
+.setup-page[data-external-theme='dark'] .console-card--install .install-card,
+.setup-page[data-external-theme='dark'] .console-card--transport,
+.setup-page[data-external-theme='dark'] .console-card--faq,
+.setup-page[data-external-theme='dark'] .console-card--faq .setup-faq {
+  background: rgba(8, 33, 39, 0.42);
+  border-color: rgba(202, 255, 246, 0.22);
+  box-shadow: 0 0 0 1px rgba(125, 255, 231, 0.04), 0 14px 30px rgba(0, 0, 0, 0.28), inset 0 1px rgba(225, 255, 250, 0.12);
+  color: var(--ink);
+}
+.setup-page[data-external-theme='dark'] .console-card--install .install-card__title,
+.setup-page[data-external-theme='dark'] .flow-step__body h3,
+.setup-page[data-external-theme='dark'] .console-card--transport .transport-row strong,
+.setup-page[data-external-theme='dark'] .console-card--faq :deep(.el-collapse-item__header) { color: #effaf8; }
+.setup-page[data-external-theme='dark'] .flow-step__body p,
+.setup-page[data-external-theme='dark'] .console-card--install .install-card ol,
+.setup-page[data-external-theme='dark'] .console-card--install .install-note,
+.setup-page[data-external-theme='dark'] .console-card--transport .transport-row,
+.setup-page[data-external-theme='dark'] .console-card--transport .transport-note,
+.setup-page[data-external-theme='dark'] .console-card--faq :deep(.el-collapse-item__content) { color: #b8d0cb; }
+.setup-page[data-external-theme='dark'] .flow-step[data-state='active'] {
+  background: linear-gradient(150deg, rgba(18, 191, 166, 0.22), rgba(22, 99, 157, 0.16));
+  border-color: rgba(125, 255, 231, 0.55);
+}
+.setup-page[data-external-theme='dark'] .setup-faq :deep(.el-collapse-item__header) { border-bottom-color: rgba(202, 255, 246, 0.12); }
+.setup-page[data-external-theme='dark'] .console-card--install .install-card code,
+.setup-page[data-external-theme='dark'] .console-card--faq .setup-faq code,
+.setup-page[data-external-theme='dark'] .console-card--install .install-note code { background: rgba(8, 33, 39, 0.6); color: #98e0d2; }
+
 .mono { font-family:Menlo, Monaco, Consolas, monospace; word-break:break-all; }
 
 @media (max-width: 1040px) {
