@@ -163,7 +163,6 @@
             <el-button type="primary" @click="openProvision">开始配对</el-button>
           </div>
         </div>
-        <p class="transport-hint">首次配对使用蓝牙，验证通过后切换至局域网。两种连接方式共享同一组安全设置，您所做的任何更改都会实时同步到设备。</p>
       </section>
 
       <section id="bridge-config-card" class="console-card console-card--bridge">
@@ -1411,7 +1410,6 @@ onUnmounted(() => {
 .console-card--bridge > .bridge-section:last-of-type .model-form { flex:1 1 auto; }
 
 .transport-hint { margin: var(--s-4) 0 0; color:var(--muted); font-size: var(--t-caption); line-height: var(--lh-body); }
-
 /* Slot content for SetupInstallCard — the install verification tags
    that the parent injects via the #advanced slot. */
 
@@ -1586,7 +1584,6 @@ onUnmounted(() => {
 .setup-page[data-external-theme='dark'] .console-card--model { backdrop-filter:blur(28px) saturate(1.7) contrast(1.08) brightness(1.04); -webkit-backdrop-filter:blur(28px) saturate(1.7) contrast(1.08) brightness(1.04); }
 .setup-page[data-external-theme='dark'] .transport-hint { color:#9eb6b1; }
 
-.setup-page[data-external-theme='light'] {
   /* Same glass-style vocabulary as the base, just a touch warmer and crisper
      so an external "light" theme still reads as a brighter plane. */
   --ink: #17313b;
