@@ -205,6 +205,39 @@
           </div>
         </div>
 
+        <div class="bridge-divider" aria-hidden="true"></div>
+
+        <div class="bridge-section" id="safety-config-card">
+          <h3 class="bridge-section__title">输出安全</h3>
+          <p class="bridge-section__hint">模型输出在到达设备前都会被这些上限钳制。修改即时生效。</p>
+          <div class="model-form safety-form">
+            <div class="safety-field">
+              <span class="safety-field__label">输出上限</span>
+              <el-input-number v-model="safetyForm.maxValue" :min="1" :max="255" :step="1" size="small" controls-position="right" />
+              <span class="safety-field__unit">0–255</span>
+            </div>
+            <div class="safety-field">
+              <span class="safety-field__label">最短持续</span>
+              <el-input-number v-model="safetyForm.minDurationMs" :min="0" :max="30000" :step="100" size="small" controls-position="right" />
+              <span class="safety-field__unit">毫秒</span>
+            </div>
+            <div class="safety-field">
+              <span class="safety-field__label">最长持续</span>
+              <el-input-number v-model="safetyForm.maxDurationMs" :min="100" :max="30000" :step="100" size="small" controls-position="right" />
+              <span class="safety-field__unit">毫秒</span>
+            </div>
+            <div class="safety-field">
+              <span class="safety-field__label">冷却时间</span>
+              <el-input-number v-model="safetyForm.cooldownMs" :min="0" :max="60000" :step="100" size="small" controls-position="right" />
+              <span class="safety-field__unit">毫秒</span>
+            </div>
+          </div>
+          <div class="bridge-section__actions bridge-section__actions--row">
+            <span class="bridge-section__hint">{{ safetyLoaded ? '当前值已与酒馆对齐' : '酒馆未响应，安全上限为只读' }}</span>
+            <el-button type="primary" :loading="busy === 'save-safety'" :disabled="!safetyLoaded" @click="saveSafety">保存安全上限</el-button>
+          </div>
+        </div>
+
         <div class="bridge-card__footer">
           <el-button type="primary" :loading="busy === 'apply-bridge-enabled'" @click="applyBridge(true)">应用全部设置</el-button>
         </div>
@@ -452,6 +485,7 @@ async function refreshAll(silent = false, forceAiSync = false) {
   try {
     summary.value = await fetchJson('/api/onboarding/summary')
     syncAiFormFromSummary(forceAiSync)
+    await loadSafety()
     if (!silent) setNotice('状态已更新。', 'success')
   } catch (e: any) {
     pageError.value = e?.message || '加载失败'
@@ -629,6 +663,50 @@ async function saveAiConfig() {
   } catch (e: any) {
     setNotice(e?.message || '保存失败', 'error')
     ElMessage.error(e?.message || '保存失败')
+  } finally {
+    busy.value = ''
+  }
+}
+
+// 输出安全：与酒馆 bridge /settings 实时对齐
+const safetyForm = reactive({
+  maxValue: 20,
+  minDurationMs: 200,
+  maxDurationMs: 800,
+  cooldownMs: 1500,
+})
+const safetyLoaded = ref(false)
+
+async function loadSafety() {
+  try {
+    const res: any = await fetchJson('/api/onboarding/bridge/safety')
+    const s = res?.settings || {}
+    if (Number.isFinite(Number(s.maxValue))) safetyForm.maxValue = Number(s.maxValue)
+    if (Number.isFinite(Number(s.minDurationMs))) safetyForm.minDurationMs = Number(s.minDurationMs)
+    if (Number.isFinite(Number(s.maxDurationMs))) safetyForm.maxDurationMs = Number(s.maxDurationMs)
+    if (Number.isFinite(Number(s.cooldownMs))) safetyForm.cooldownMs = Number(s.cooldownMs)
+    safetyLoaded.value = true
+  } catch (_) {
+    safetyLoaded.value = false
+  }
+}
+
+async function saveSafety() {
+  busy.value = 'save-safety'
+  notice.value = { text: '', type: 'info' }
+  try {
+    await apiPost('/api/onboarding/bridge/safety', {
+      maxValue: safetyForm.maxValue,
+      minDurationMs: safetyForm.minDurationMs,
+      maxDurationMs: safetyForm.maxDurationMs,
+      cooldownMs: safetyForm.cooldownMs,
+    })
+    ElMessage.success('输出安全上限已同步到酒馆。')
+    setNotice('输出安全上限已同步到酒馆。', 'success')
+    await loadSafety()
+  } catch (e: any) {
+    ElMessage.error(e?.message || '保存失败')
+    setNotice(e?.message || '保存失败', 'error')
   } finally {
     busy.value = ''
   }
@@ -1345,6 +1423,16 @@ onUnmounted(() => {
 .bridge-facts span { color:var(--muted); white-space:nowrap; font-size: var(--t-caption); }
 .bridge-facts strong { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:right; font-weight: var(--fw-title); color: var(--ink); font-size: var(--t-body-sm); }
 
+/* 输出安全表单：2x2 数值栅格，与剧情模型同节奏 */
+.safety-form { display:grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); margin-top: var(--s-3); }
+.safety-field { display:flex; align-items:center; gap: var(--s-2); padding: var(--s-2) var(--s-3); border: 1px solid var(--line); border-radius: 12px; background: var(--soft); }
+.safety-field__label { font-size: var(--t-eyebrow); font-weight: var(--fw-title); color: var(--muted); white-space: nowrap; }
+.safety-field__unit { font-size: var(--t-eyebrow); color: var(--muted); }
+.safety-field :deep(.el-input-number) { flex: 1; min-width: 0; }
+.safety-field :deep(.el-input-number .el-input__wrapper) { padding: 1px 6px; background: rgba(255, 255, 255, 0.5); }
+@media (max-width: 720px) { .safety-form { grid-template-columns: 1fr; } }
+.setup-page[data-external-theme='dark'] .safety-field { background: rgba(0, 30, 40, 0.3); border-color: rgba(202, 255, 246, 0.18); }
+
 
 .model-form { display:grid; grid-template-columns:1fr; gap: var(--s-2); margin-top: var(--s-1); }
 .model-form :deep(.el-select) { width:100%; }
@@ -1584,6 +1672,7 @@ onUnmounted(() => {
 .setup-page[data-external-theme='dark'] .console-card--model { backdrop-filter:blur(28px) saturate(1.7) contrast(1.08) brightness(1.04); -webkit-backdrop-filter:blur(28px) saturate(1.7) contrast(1.08) brightness(1.04); }
 .setup-page[data-external-theme='dark'] .transport-hint { color:#9eb6b1; }
 
+.setup-page[data-external-theme='light'] {
   /* Same glass-style vocabulary as the base, just a touch warmer and crisper
      so an external "light" theme still reads as a brighter plane. */
   --ink: #17313b;
