@@ -45,11 +45,6 @@
               </el-button>
               <el-button :disabled="!recommendedDevice" :loading="busy === 'test-pulse'" @click="testPulse">发送试运行</el-button>
             </div>
-            <div class="hero-meta">
-              <span>连接 <strong>{{ recommendedDevice?.transport || 'BLE' }}</strong></span>
-              <span>上报 <strong>{{ recommendedDevice?.preview?.report_delay_ms ?? '—' }} ms</strong></span>
-              <span>在线 <strong>{{ onlineCount }} 台</strong></span>
-            </div>
           </div>
           <div class="hero-metrics" aria-label="状态概览">
             <div class="metric-tile" :data-state="metricTone(0)">
@@ -133,11 +128,6 @@
               <span class="mono">{{ recommendedDevice.id }}</span>
             </div>
             <span class="device-identity__type">{{ recommendedDevice.type || '未知型号' }}</span>
-          </div>
-          <div class="device-stat-row">
-            <span>连接 <strong>{{ recommendedDevice.transport || 'MQTT' }}</strong></span>
-            <span>上报 <strong>{{ recommendedDevice.preview?.report_delay_ms ?? '—' }} ms</strong></span>
-            <span>在线 <strong>{{ onlineCount }} 台</strong></span>
           </div>
           <div class="device-mode-row">
             <span class="device-mode-chip" :data-state="recommendedDevice.connected ? 'on' : 'off'">
@@ -880,7 +870,6 @@ onUnmounted(() => {
 .console-card__head,
 .model-footer,
 .device-identity,
-.device-stat-row,
 .checks-row {
   display: flex;
   align-items: center;
@@ -1082,20 +1071,6 @@ onUnmounted(() => {
 }
 .hero-guide p { margin: var(--s-1) 0 var(--s-1); color: #516b77; font-size: var(--t-body-sm); line-height: var(--lh-body); max-width: 460px; }
 .hero-actions { display: flex; gap: var(--s-2); flex-wrap: wrap; margin-top: var(--s-2); }
-.hero-meta {
-  display: flex;
-  gap: 0;
-  flex-wrap: wrap;
-  margin-top: var(--s-5);
-  padding-top: var(--s-4);
-  border-top: 1px solid rgba(120,140,160,.22);
-  font-size: var(--t-caption);
-  color: #617983;
-}
-.hero-meta span { padding: 0 var(--s-4); border-right: 1px solid rgba(120,140,160,.18); }
-.hero-meta span:first-child { padding-left: 0; }
-.hero-meta span:last-child { border-right: 0; padding-right: 0; }
-.hero-meta strong { color: var(--ink); margin-left: 4px; font-weight: var(--fw-display); }
 
 /* 2x2 metrics grid, separated by hairlines, the way the demo does it. */
 .hero-metrics {
@@ -1331,10 +1306,6 @@ onUnmounted(() => {
   color: #0b5e54;
   border: 1px solid rgba(120, 218, 208, .34);
 }
-.device-stat-row { gap: var(--s-3); flex-wrap:wrap; padding-top: var(--s-3); color:var(--muted); font-size: var(--t-caption); }
-.device-stat-row span { padding-right:12px; border-right:1px solid rgba(107,133,140,.18); }
-.device-stat-row span:last-child { border-right:0; }
-.device-stat-row strong { margin-left: var(--s-1); color:var(--ink); font-weight: var(--fw-display); }
 
 .device-mode-row { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-4); }
 .device-mode-chip {
@@ -1439,9 +1410,6 @@ onUnmounted(() => {
 .bridge-section .bridge-facts { margin-top:0; }
 .console-card--bridge > .bridge-section:last-of-type .model-form { flex:1 1 auto; }
 
-/* A one-line footer hint inside the device card. The device-stat-row
-   already shows the current transport, so this only mentions the
-   alternative (replaces the old SetupTransportCard). */
 .transport-hint { margin: var(--s-4) 0 0; color:var(--muted); font-size: var(--t-caption); line-height: var(--lh-body); }
 
 /* Slot content for SetupInstallCard — the install verification tags
@@ -1559,8 +1527,6 @@ onUnmounted(() => {
 .setup-page[data-external-theme='dark'] .hero-guide h2 { color: #f4fffd; text-shadow: 0 1px 2px rgba(0,0,0,.5); }
 .setup-page[data-external-theme='dark'] .hero-tag { background: rgba(120,225,155,.18); color: #9ff4bf; border-color: rgba(120,225,155,.34); }
 .setup-page[data-external-theme='dark'] .hero-guide p { color: #b6d3cd; }
-.setup-page[data-external-theme='dark'] .hero-meta { color: #a7c2bd; border-top-color: rgba(204,255,247,.18); }
-.setup-page[data-external-theme='dark'] .hero-meta strong { color: #f4fffd; }
 .setup-page[data-external-theme='dark'] .hero-metrics { border-left-color: rgba(204,255,247,.18); }
 .setup-page[data-external-theme='dark'] .metric-tile { border-color: rgba(204,255,247,.16); }
 .setup-page[data-external-theme='dark'] .metric-tile span { color: #98c7bd; }
@@ -1579,10 +1545,8 @@ onUnmounted(() => {
 .setup-page[data-external-theme='dark'] .console-card__eyebrow { color:#7cf0d6; }
 .setup-page[data-external-theme='dark'] .device-identity .mono,
 .setup-page[data-external-theme='dark'] .device-identity__type,
-.setup-page[data-external-theme='dark'] .device-stat-row,
 .setup-page[data-external-theme='dark'] .device-session__test p,
 .setup-page[data-external-theme='dark'] .bridge-section__hint,
-.setup-page[data-external-theme='dark'] .device-stat-row strong,
 .setup-page[data-external-theme='dark'] .bridge-facts strong { color:var(--ink); }
 .setup-page[data-external-theme='dark'] .model-form :deep(.el-input__wrapper),
 .setup-page[data-external-theme='dark'] .model-form :deep(.el-select__wrapper) { color:var(--ink); background:rgba(0,0,0,.22); box-shadow:0 0 0 1px rgba(255,255,255,.16) inset, 0 3px 10px rgba(0,0,0,.16); }
@@ -1608,7 +1572,6 @@ onUnmounted(() => {
 .setup-page[data-external-theme='dark'] .device-identity,
 .setup-page[data-external-theme='dark'] .device-session__test,
 .setup-page[data-external-theme='dark'] .bridge-facts div,
-.setup-page[data-external-theme='dark'] .device-stat-row span { border-color:rgba(255,255,255,.14); }
 .setup-page[data-external-theme='dark'] .empty-state { background:rgba(255,255,255,.04); border-color:rgba(255,255,255,.13); }
 .setup-page[data-external-theme='dark'] .device-identity__type { background: rgba(120, 218, 208, .14); color: #6ee7b9; border-color: rgba(120, 218, 208, .32); }
 .setup-page[data-external-theme='dark'] .device-mode-chip { background: rgba(255, 255, 255, .05); color: #c4dad4; border-color: rgba(204, 255, 247, .18); }
@@ -1654,8 +1617,6 @@ onUnmounted(() => {
 .setup-page[data-external-theme='light'] .console-hero__head p { color:#365560; }
 .setup-page[data-external-theme='light'] .hero-guide h2 { color: #17313b; }
 .setup-page[data-external-theme='light'] .hero-guide p { color: #365560; }
-.setup-page[data-external-theme='light'] .hero-meta { color: #4a626a; border-top-color: rgba(118,138,148,.22); }
-.setup-page[data-external-theme='light'] .hero-meta strong { color: #17313b; }
 .setup-page[data-external-theme='light'] .hero-metrics { border-left-color: rgba(118,138,148,.22); }
 .setup-page[data-external-theme='light'] .metric-tile { border-color: rgba(118,138,148,.22); }
 .setup-page[data-external-theme='light'] .metric-tile span { color: #4a626a; }
