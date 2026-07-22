@@ -31,28 +31,66 @@
         @pointermove="handleHeroPointerMove"
         @pointerleave="resetHeroPointer"
       >
-        <div class="console-hero__guide">
-          <div class="console-hero__kicker">当前状态</div>
-          <div class="console-hero__headline">
-            <h2>{{ currentGuide.title }}</h2>
-            <el-tag :type="currentGuide.tone" effect="plain" round>{{ currentGuide.status }}</el-tag>
+        <div class="hero-band" aria-hidden="true"></div>
+        <div class="hero-specular" aria-hidden="true"></div>
+        <div class="hero-rim" aria-hidden="true"></div>
+        <div class="hero-host">
+          <div class="hero-guide">
+            <div class="hero-guide__kicker">SETUP FLOW</div>
+            <h2>将设备接入本机<span class="hero-tag">{{ heroTagText }}</span></h2>
+            <p>请使用蓝牙完成首次配对。配对成功后，设备将自动切换至局域网以保持稳定连接。安全设置将随配置一并保存，确保您的剧情联动始终安全可控。</p>
+            <div class="hero-actions">
+              <el-button type="primary" @click="openProvision">
+                {{ recommendedDevice ? '重新配网' : '开始首次接入' }}
+              </el-button>
+              <el-button :disabled="!recommendedDevice" :loading="busy === 'test-pulse'" @click="testPulse">发送试运行</el-button>
+            </div>
+            <div class="hero-meta">
+              <span>连接 <strong>{{ recommendedDevice?.transport || 'BLE' }}</strong></span>
+              <span>上报 <strong>{{ recommendedDevice?.preview?.report_delay_ms ?? '—' }} ms</strong></span>
+              <span>在线 <strong>{{ onlineCount }} 台</strong></span>
+            </div>
           </div>
-          <p>{{ currentGuide.description }}</p>
-          <div class="console-actions">
-            <el-button type="primary" :loading="guideBusy" @click="runCurrentGuideAction">{{ currentGuide.primaryLabel }}</el-button>
-            <el-button v-if="currentGuide.secondaryLabel" @click="runCurrentGuideSecondaryAction">{{ currentGuide.secondaryLabel }}</el-button>
+          <div class="hero-metrics" aria-label="状态概览">
+            <div class="metric-tile" :data-state="metricTone(0)">
+              <span>在线设备</span>
+              <strong>{{ onlineCount }} 台</strong>
+              <em>{{ metricHint(0) }}</em>
+            </div>
+            <div class="metric-tile" :data-state="metricTone(1)">
+              <span>桥接状态</span>
+              <strong>{{ bridgeStatus.enabled ? '可用' : '待启用' }}</strong>
+              <em>{{ metricHint(1) }}</em>
+            </div>
+            <div class="metric-tile" :data-state="metricTone(2)">
+              <span>真机验证</span>
+              <strong>{{ readiness.strictAuditPass ? '通过' : '待验证' }}</strong>
+              <em>{{ metricHint(2) }}</em>
+            </div>
+            <div class="metric-tile" :data-state="metricTone(3)">
+              <span>剧情模型</span>
+              <strong>{{ aiConfigReady ? '已配置' : '待配置' }}</strong>
+              <em>{{ metricHint(3) }}</em>
+            </div>
           </div>
         </div>
-        <div class="console-hero__metrics">
-          <div v-for="item in heroMetrics" :key="item.label" class="metric-tile" :data-tone="item.tone">
-            <span>{{ item.label }}</span>
-            <strong>{{ item.value }}</strong>
-          </div>
-        </div>
+
+        <ol class="hero-stepper" :aria-label="`当前进度 ${currentFlowStep + 1} / ${heroFlowSteps.length}`">
+          <li
+            v-for="(step, idx) in heroFlowSteps"
+            :key="step.title"
+            class="hero-stepper__item"
+            :data-state="stepState(idx)"
+          >
+            <span class="hero-stepper__dot" aria-hidden="true">
+              <el-icon v-if="stepState(idx) === 'done'" :size="11"><component :is="step.icon" /></el-icon>
+            </span>
+            <span class="hero-stepper__label">{{ step.title }}</span>
+            <span v-if="idx < heroFlowSteps.length - 1" class="hero-stepper__rail" aria-hidden="true" />
+          </li>
+        </ol>
       </section>
     </div>
-
-    <SetupFlowCard :current-step="currentFlowStep" class="setup-flow" />
 
     <section v-if="provisionExpanded" id="provision-flow" class="setup-provision">
       <ProvisionWizardView
@@ -65,7 +103,6 @@
     </section>
 
     <main class="console-grid">
-      <div class="liquid-scene liquid-scene--grid" aria-hidden="true"></div>
       <section id="device-check-card" class="console-card console-card--device-session">
         <div class="console-card__head">
           <div>
@@ -79,7 +116,7 @@
 
         <template v-if="recommendedDevice">
           <div class="device-identity">
-            <div>
+            <div class="device-identity__main">
               <strong>{{ recommendedDevice.name }}</strong>
               <span class="mono">{{ recommendedDevice.id }}</span>
             </div>
@@ -90,65 +127,71 @@
             <span>上报 <strong>{{ recommendedDevice.preview?.report_delay_ms ?? '—' }} ms</strong></span>
             <span>在线 <strong>{{ onlineCount }} 台</strong></span>
           </div>
+          <div class="device-mode-row">
+            <span class="device-mode-chip" :data-state="recommendedDevice.connected ? 'on' : 'off'">
+              <span class="device-mode-chip__dot" aria-hidden="true"></span>
+              {{ recommendedDevice.connected ? '在线 · 实时' : '离线 · 待机' }}
+            </span>
+            <span class="device-mode-chip" data-state="info">
+              <el-icon :size="12"><Connection /></el-icon>
+              {{ recommendedDevice.transport || 'MQTT' }} 通道
+            </span>
+          </div>
 
           <div class="device-session__test">
             <div>
               <div class="console-card__eyebrow">DEVICE CHECK</div>
-              <h3>真机联调</h3>
-              <p>低风险短脉冲会自动回停；停止指令可单独验证。</p>
+              <h3>真机验证</h3>
+              <p>低风险测试脉冲将于 200 毫秒内自动回停并写入日志。急停指令可单独执行，用于验证回退链路是否完整。</p>
             </div>
             <div class="console-actions">
-              <el-button type="primary" :loading="busy === 'test-pulse'" @click="testPulse">低风险测试</el-button>
+              <el-button type="primary" :loading="busy === 'test-pulse'" @click="testPulse">发送试运行</el-button>
               <el-button type="danger" plain :loading="busy === 'stop'" @click="stopAll">立即停止</el-button>
             </div>
           </div>
 
           <div class="console-actions console-actions--bottom">
             <el-button @click="openProvision">重新配网</el-button>
-            <el-button @click="router.push('/devices')">设备管理</el-button>
           </div>
         </template>
         <div v-else class="empty-state empty-state--onboarding">
-          <strong>还没有可控真机</strong>
-          <p>新设备先在本页完成首次接入。设备上线后会自动回到这里，继续真机联调和剧情桥接。</p>
+          <strong>尚无设备接入</strong>
+          <p>设备首次接入请使用 BLE 通道。设备上线后，本页面将自动引导至真机联调与剧情桥接配置。</p>
           <div class="console-actions">
-            <el-button type="primary" @click="openProvision">开始首次接入</el-button>
-            <el-button :loading="loading" @click="refreshAll">刷新状态</el-button>
+            <el-button type="primary" @click="openProvision">开始配对</el-button>
           </div>
         </div>
+        <p class="transport-hint">首次配对使用蓝牙，验证通过后切换至局域网。两种连接方式共享同一组安全设置，您所做的任何更改都会实时同步到设备。</p>
       </section>
 
       <section id="bridge-config-card" class="console-card console-card--bridge">
         <div class="console-card__head">
           <div>
             <div class="console-card__eyebrow">SILLYTAVERN BRIDGE</div>
-            <h2>剧情桥接与模型</h2>
+            <h2>剧情桥接</h2>
           </div>
           <el-tag :type="readiness.bridgeConfigured && readiness.bridgeEnabled ? 'success' : 'warning'" effect="plain" round>
             {{ readiness.bridgeConfigured && readiness.bridgeEnabled ? '已对齐' : '待配置' }}
           </el-tag>
         </div>
 
-        <div class="bridge-facts">
-          <div><span>桥接</span><strong>{{ bridgeStatus.enabled ? '已启用' : '未启用' }}</strong></div>
-          <div><span>控制目标</span><strong class="mono">{{ bridgeSettings.defaultDeviceId || '—' }}</strong></div>
-          <div><span>网关</span><strong :class="{ mono: true }">{{ bridgeSettings.gatewayUrl || '—' }}</strong></div>
-          <div><span>插件</span><strong>{{ bridgeDoctor.ok ? '检查通过' : '需要处理' }}</strong></div>
-        </div>
-
-        <div class="console-actions console-actions--bottom">
-          <el-button v-if="!readiness.serverPluginsEnabled" :loading="busy === 'enable-plugins'" @click="enableServerPlugins">启用插件</el-button>
-          <el-button type="primary" :disabled="!recommendedDevice" :loading="busy === 'apply-bridge-enabled'" @click="applyBridge(true)">写入并启用</el-button>
-        </div>
-
-        <section class="bridge-model setup-anchor" id="ai-config-card">
-          <div class="bridge-model__head">
-            <div>
-              <div class="console-card__eyebrow">STORY MODEL</div>
-              <h3>剧情模型</h3>
-            </div>
-            <el-tag :type="aiConfigTagType" effect="plain" round>{{ aiConfigStatusText }}</el-tag>
+        <div class="bridge-section">
+          <h3 class="bridge-section__title">桥接设置</h3>
+          <div class="bridge-facts">
+            <div><span>桥接</span><strong>{{ bridgeStatus.enabled ? '已启用' : '尚未启用' }}</strong></div>
+            <div><span>控制目标</span><strong class="mono">{{ bridgeSettings.defaultDeviceId || '—' }}</strong></div>
+            <div><span>网关</span><strong :class="{ mono: true }">{{ bridgeSettings.gatewayUrl || '—' }}</strong></div>
+            <div><span>插件</span><strong>{{ bridgeDoctor.ok ? '自检通过' : '请处理异常' }}</strong></div>
           </div>
+          <div class="bridge-section__actions">
+            <el-button type="primary" :disabled="!recommendedDevice" :loading="busy === 'apply-bridge-enabled'" @click="applyBridge(true)">保存并启用</el-button>
+          </div>
+        </div>
+
+        <div class="bridge-divider" aria-hidden="true"></div>
+
+        <div class="bridge-section" id="ai-config-card">
+          <h3 class="bridge-section__title">剧情模型</h3>
           <div class="model-form">
             <el-select v-model="aiForm.provider" aria-label="模型服务" @change="onAiProviderChange">
               <el-option v-for="item in aiProviderOptions" :key="item.id" :label="item.label" :value="item.id" />
@@ -157,38 +200,23 @@
             <el-input v-model="aiForm.apiKey" type="password" show-password placeholder="API Key" @input="markAiDirty" />
             <el-input v-if="selectedAiProvider.baseUrlField" v-model="aiForm.baseUrl" placeholder="兼容接口地址" @input="markAiDirty" />
           </div>
-          <div class="model-footer">
-            <span>{{ aiConfig.apiKeySaved ? '密钥已安全保存' : '填写密钥后保存' }}</span>
-            <div class="console-actions">
-              <el-button type="primary" :loading="busy === 'save-ai'" @click="saveAiConfig">保存配置</el-button>
-              <el-button @click="syncAiFormFromSummary(true)">读取</el-button>
-            </div>
+          <div class="bridge-section__actions bridge-section__actions--row">
+            <span class="bridge-section__hint">{{ aiConfig.apiKeySaved ? '密钥已安全保存' : '请填写您的 API Key 后保存' }}</span>
+            <el-button type="primary" :loading="busy === 'save-ai'" @click="saveAiConfig">保存配置</el-button>
           </div>
-        </section>
+        </div>
       </section>
     </main>
 
     <div class="setup-info-grid">
-      <SetupTransportCard />
       <SetupInstallCard />
+      <SetupFaqCard class="setup-faq" />
     </div>
 
-    <SetupFaqCard class="setup-faq" />
-
-    <details class="console-details">
-      <summary>运行细节与安装检查</summary>
-      <div class="details-grid">
-        <div v-for="item in gatewayFacts" :key="item.label" class="detail-item">
-          <span>{{ item.label }}</span><strong :class="{ mono: item.mono }">{{ item.value }}</strong>
-        </div>
-        <div v-for="item in bridgeInstallFacts" :key="item.label" class="detail-item">
-          <span>{{ item.label }}</span><strong :class="{ mono: item.mono }">{{ item.value }}</strong>
-        </div>
-      </div>
-      <div v-if="bridgeDoctor.checks?.length" class="checks-row">
-        <el-tag v-for="c in bridgeDoctor.checks" :key="c.name" size="small" :type="c.ok ? 'success' : 'danger'" effect="plain" round>{{ c.name }}</el-tag>
-      </div>
-    </details>
+    <p class="setup-footer-tag">
+      <span class="setup-footer-tag__dot" aria-hidden="true"></span>
+      v{{ __APP_VERSION__ }} · Apple Liquid Glass calibration
+    </p>
   </div>
 </template>
 
@@ -196,10 +224,9 @@
 import { LiquidGlass } from '@ybouane/liquidglass'
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
+import { Monitor, Connection, Operation, Reading, VideoPlay } from '@element-plus/icons-vue'
 import { useRoute, useRouter } from 'vue-router'
 import ProvisionWizardView from './ProvisionWizardView.vue'
-import SetupFlowCard from '../components/setup/SetupFlowCard.vue'
-import SetupTransportCard from '../components/setup/SetupTransportCard.vue'
 import SetupInstallCard from '../components/setup/SetupInstallCard.vue'
 import SetupFaqCard from '../components/setup/SetupFaqCard.vue'
 
@@ -208,8 +235,6 @@ const route = useRoute()
 
 const summary = ref<any>(null)
 const loading = ref(false)
-const fixLoading = ref(false)
-const guideBusy = ref(false)
 const busy = ref('')
 const pageError = ref('')
 const notice = ref<{ text: string; type: 'success' | 'warning' | 'info' | 'error' }>({ text: '', type: 'info' })
@@ -255,11 +280,7 @@ const bridge = computed(() => summary.value?.bridge || {})
 const bridgeSettings = computed(() => bridge.value?.settings?.settings || {})
 const bridgeStatus = computed(() => bridge.value?.status || {})
 const bridgeDoctor = computed(() => bridge.value?.doctor || {})
-const auditPass = computed(() => String(bridge.value?.audit?.overall || '').toLowerCase() === 'pass')
-const ctx = computed(() => summary.value?.context || {})
 const aiConfig = computed(() => summary.value?.aiConfig || {})
-const currentWifi = computed(() => ctx.value?.network?.currentWifi?.ssid || '')
-const bleProvisionAvailable = computed(() => !!ctx.value?.ble?.enabled)
 const aiProviderOptions = computed(() => {
   const providers = aiConfig.value?.providers
   return Array.isArray(providers) && providers.length ? providers : AI_PROVIDER_FALLBACKS
@@ -274,7 +295,6 @@ const aiFormDirty = ref(false)
 const selectedAiProvider = computed(() =>
   aiProviderOptions.value.find((item: any) => item.id === aiForm.provider) || aiProviderOptions.value[0] || AI_PROVIDER_FALLBACKS[0],
 )
-const aiCurrentProviderLabel = computed(() => String(aiConfig.value?.providerLabel || selectedAiProvider.value?.label || 'OpenAI'))
 const aiConfigReady = computed(() => {
   const provider = String(aiConfig.value?.provider || '')
   const hasModel = String(aiConfig.value?.model || '').trim().length > 0
@@ -299,193 +319,43 @@ const currentFlowStep = computed(() => {
   return 5
 })
 
-const heroMetrics = computed(() => [
-  {
-    label: '在线设备',
-    value: `${onlineCount.value} 台`,
-    tone: onlineCount.value > 0 ? 'ok' : 'warn',
-  },
-  {
-    label: '桥接状态',
-    value: readiness.value.bridgeReachable ? '可用' : '待完成',
-    tone: readiness.value.bridgeReachable ? 'ok' : 'warn',
-  },
-  {
-    label: '真机验证',
-    value: readiness.value.strictAuditPass ? '通过' : '待验证',
-    tone: readiness.value.strictAuditPass ? 'ok' : 'warn',
-  },
-  {
-    label: '剧情模型',
-    value: aiConfigReady.value ? '已配置' : '待填写',
-    tone: aiConfigReady.value ? 'ok' : 'neutral',
-  },
-])
-const heroContextItems = computed(() => [
-  { label: '当前 Wi-Fi', value: currentWifi.value || '未识别', mono: false },
-  { label: '网关地址', value: summary.value?.gatewayBaseUrl || '—', mono: true },
-  { label: '默认设备', value: recommendedDevice.value?.id || '待选择', mono: true },
-])
-const gatewayFacts = computed(() => [
-  {
-    label: 'MQTT 服务',
-    value: ctx.value?.mqtt?.broker?.running
-      ? '本机托管'
-      : (ctx.value?.mqtt?.client?.connected ? '已连接' : '未连接'),
-    mono: false,
-  },
-  { label: '局域网发现', value: ctx.value?.mdns?.running ? '已发布' : '未发布', mono: false },
-  { label: '当前 Wi-Fi', value: currentWifi.value || '—', mono: false },
-  { label: '网关地址', value: summary.value?.gatewayBaseUrl || '—', mono: true },
-])
-const bridgeOverviewItems = computed(() => [
-  {
-    label: '桥接状态',
-    value: bridgeStatus.value.enabled === true ? '已启用' : '未启用',
-    tone: bridgeStatus.value.enabled === true ? 'ok' : 'warn',
-    mono: false,
-  },
-  {
-    label: '默认设备',
-    value: bridgeSettings.value.defaultDeviceId || '—',
-    tone: bridgeSettings.value.defaultDeviceId ? 'neutral' : 'warn',
-    mono: true,
-  },
-  {
-    label: '剧情模型',
-    value: aiConfigStatusText.value,
-    tone: aiConfigReady.value ? 'ok' : 'warn',
-    mono: false,
-  },
-  {
-    label: '交付检查',
-    value: auditPass.value ? '通过' : '未通过',
-    tone: auditPass.value ? 'ok' : 'warn',
-    mono: false,
-  },
-])
-const bridgeInstallFacts = computed(() => [
-  { label: 'SillyTavern 目录', value: bridge.value?.sillyTavern?.dir || '未检测到', mono: true },
-  { label: '服务端插件支持', value: bridge.value?.sillyTavern?.serverPlugins?.enabled ? '已开启' : '未开启', mono: false },
-  { label: '桥接服务文件', value: bridge.value?.sillyTavern?.pluginFiles?.server ? '已就位' : '未找到', mono: false },
-  { label: '界面扩展文件', value: bridge.value?.sillyTavern?.pluginFiles?.ui ? '已就位' : '未找到', mono: false },
-  { label: '桥接接口', value: bridge.value?.bridgeBaseUrl || '—', mono: true },
-])
-const bridgeRuntimeFacts = computed(() => [
-  { label: '网关地址', value: bridgeSettings.value.gatewayUrl || '未写入', mono: true },
-  { label: '默认设备', value: bridgeSettings.value.defaultDeviceId || '—', mono: true },
-  { label: '桥接状态', value: bridgeStatus.value.enabled === true ? '启用' : '关闭', mono: false },
-  { label: '剧情模型', value: aiConfigReady.value ? '已保存，可直接联动' : '待填写，可在下方直接配置', mono: false },
-  { label: '安装检查', value: bridgeDoctor.value.ok ? '通过' : '未通过', mono: false },
-  { label: '交付检查', value: auditPass.value ? '通过' : '未通过', mono: false },
-])
+const heroFlowSteps = [
+  { title: '启动终端', desc: '本服务已就绪',     icon: Monitor },
+  { title: '接入真机', desc: '设备在线',         icon: Connection },
+  { title: '真机验证', desc: '发送试运行',         icon: Operation },
+  { title: '剧情模型', desc: 'API Key & 模型名', icon: Reading },
+  { title: '开始剧情', desc: '打开酒馆',         icon: VideoPlay },
+]
 
-const dashboardSummary = computed(() => {
-  if (readiness.value.installReadyWithoutModel) {
-    return aiConfigReady.value
-      ? '设备接入、桥接、真机测试和剧情模型配置均已就绪，可以直接开始剧情联动。'
-      : '设备接入、桥接和真机测试已经准备完成，下一步补充剧情模型连接信息即可。'
-  }
-  const p: string[] = []
-  if (readiness.value.gatewayReady) p.push('网关已准备')
-  if (readiness.value.deviceReady) p.push(`真机 ×${onlineCount.value}`)
-  if (readiness.value.bridgeReachable) p.push('桥接可用')
-  if (p.length) return `${p.join(' · ')}，继续按下方提示完成剩余步骤。`
-  return '从这里完成设备接入、桥接配置和真机测试；如果还没有在线设备，请先做首次配网。'
+const heroTagText = computed(() => {
+  if (recommendedDevice.value?.connected) return '已连接'
+  if (readiness.value.deviceReady) return '待配对'
+  return '待接入'
 })
 
-const currentGuide = computed(() => {
-  if (!readiness.value.deviceReady) {
-    return {
-      tone: bleProvisionAvailable.value ? 'warning' : 'danger',
-      status: bleProvisionAvailable.value ? '需要接入设备' : '需要一台在线设备',
-      title: bleProvisionAvailable.value ? '先把设备接入到当前电脑' : '先让设备出现在设备列表里',
-      description: bleProvisionAvailable.value
-        ? `现在还没有检测到可用设备。请前往首次配网，把蓝灯设备接入${currentWifi.value ? `当前 Wi‑Fi（${currentWifi.value}）` : '当前 Wi‑Fi'}，接入成功后再回来继续。`
-        : '当前这台电脑无法直接完成蓝牙首配，请先在支持 BLE 的环境完成接入，或确认设备已经通过 MQTT 上线。',
-      primaryLabel: '开始首次接入',
-      primaryAction: 'goto-provision',
-      secondaryLabel: '刷新状态',
-      secondaryAction: 'refresh',
-    }
-  }
+function metricTone(idx: number): 'ok' | 'warn' | 'idle' {
+  if (idx === 0) return onlineCount.value > 0 ? 'ok' : 'idle'
+  if (idx === 1) return bridgeStatus.value?.enabled ? 'ok' : 'warn'
+  if (idx === 2) return readiness.value.strictAuditPass ? 'ok' : 'warn'
+  if (idx === 3) return aiConfigReady.value ? 'ok' : 'warn'
+  return 'idle'
+}
 
-  if (!readiness.value.gatewayReady) {
-    return {
-      tone: 'warning',
-      status: '需要准备网关',
-      title: '先把电脑端网关准备好',
-      description: '设备已经在线，接下来只要把本机的 MQTT 与局域网发现服务准备好，酒馆桥接就能继续。',
-      primaryLabel: '准备网关服务',
-      primaryAction: 'prepare-gateway',
-      secondaryLabel: '打开网络设置',
-      secondaryAction: 'goto-network',
-    }
-  }
+function metricHint(idx: number): string {
+  if (idx === 0) return onlineCount.value > 0 ? '设备已上线' : '请先接入设备'
+  if (idx === 1) return bridgeStatus.value?.enabled ? '桥接已启用' : '请启用桥接'
+  if (idx === 2) return readiness.value.strictAuditPass ? '已通过试运行' : '请完成真机验证'
+  if (idx === 3) return aiConfigReady.value ? '模型与密钥已保存' : '请填写您的模型与密钥'
+  return ''
+}
 
-  if (!readiness.value.serverPluginsEnabled) {
-    return {
-      tone: 'warning',
-      status: '需要开启插件支持',
-      title: '先开启酒馆的服务端插件支持',
-      description: '桥接文件已经放到位，但酒馆还没有打开服务端插件支持。开启后就能继续写入桥接配置。',
-      primaryLabel: '查看剧情桥接',
-      primaryAction: 'focus-bridge-config',
-      secondaryLabel: '刷新状态',
-      secondaryAction: 'refresh',
-    }
-  }
+function stepState(idx: number): 'done' | 'active' | 'pending' {
+  if (currentFlowStep.value < 0) return 'pending'
+  if (idx < currentFlowStep.value) return 'done'
+  if (idx === currentFlowStep.value) return 'active'
+  return 'pending'
+}
 
-  if (!readiness.value.bridgeConfigured || !readiness.value.bridgeEnabled || !readiness.value.reportingReady) {
-    return {
-      tone: 'warning',
-      status: '需要写入桥接',
-      title: '把当前设备设为酒馆默认控制目标',
-      description: '现在需要把网关地址、默认设备和自动上报策略一起写入，让剧情控制可以直接落到这台真机上。',
-      primaryLabel: '查看剧情桥接',
-      primaryAction: 'focus-bridge-config',
-      secondaryLabel: '刷新状态',
-      secondaryAction: 'refresh',
-    }
-  }
-
-  if (!readiness.value.strictAuditPass) {
-    return {
-      tone: 'warning',
-      status: '待完成验证',
-      title: '真机联调尚未完成',
-      description: '在下方联调区执行一次低风险测试，并单独确认停止指令生效。',
-      primaryLabel: '查看真机联调',
-      primaryAction: 'focus-device-check',
-      secondaryLabel: '刷新状态',
-      secondaryAction: 'refresh',
-    }
-  }
-
-  if (!aiConfigReady.value) {
-    return {
-      tone: 'warning',
-      status: '需要配置剧情模型',
-      title: '补充剧情模型连接信息',
-      description: '设备链路已经就绪。请在下方填写模型服务、模型名称和 API Key，保存后会自动同步到酒馆。',
-      primaryLabel: '填写 AI 配置',
-      primaryAction: 'focus-ai-config',
-      secondaryLabel: '打开酒馆高级设置',
-      secondaryAction: 'open-sillytavern',
-    }
-  }
-
-  return {
-    tone: 'success',
-    status: '可以开始剧情联动',
-    title: '设备与剧情模型都已就绪',
-    description: '现在可以直接打开酒馆开始对话。如需微调预设或高级参数，再到酒馆里继续调整即可。',
-    primaryLabel: '打开酒馆',
-    primaryAction: 'open-sillytavern',
-    secondaryLabel: '刷新状态',
-    secondaryAction: 'refresh',
-  }
-})
 
 function setNotice(msg: string, type: 'success' | 'warning' | 'info' | 'error' = 'info') {
   notice.value = { text: msg, type }
@@ -540,14 +410,6 @@ function onAiProviderChange(providerId: string) {
   markAiDirty()
 }
 
-function scrollToAiConfig() {
-  document.getElementById('ai-config-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-}
-
-function scrollToDeviceCheck() {
-  document.getElementById('device-check-card')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-}
-
 function scrollToSection(id: string) {
   document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
 }
@@ -589,27 +451,34 @@ async function refreshAll(silent = false, forceAiSync = false) {
 }
 
 function liquidGlassConfig(options: Record<string, number>) {
+  // Apple Liquid Glass: a single dominant light from above, a calm centre,
+  // and only the slightest refraction. Too much specular / chroma makes the
+  // panel read as plastic, not glass — keep the values quiet.
   return JSON.stringify({
     blurAmount: 0.04,
-    refraction: 0.9,
-    chromAberration: 0.045,
-    edgeHighlight: 0.62,
-    specular: 0.68,
-    fresnel: 0.98,
-    distortion: 0.004,
-    cornerRadius: 8,
+    refraction: 0.62,
+    chromAberration: 0.022,
+    edgeHighlight: 0.28,
+    specular: 0.58,
+    fresnel: 0.78,
+    distortion: 0.0018,
+    cornerRadius: 22,
     zRadius: 22,
-    opacity: 0.98,
-    saturation: 0.12,
-    tintStrength: 0.06,
-    brightness: 0.06,
-    shadowOpacity: 0.36,
-    shadowSpread: 18,
-    shadowOffsetY: 8,
+    opacity: 0.94,
+    saturation: 0.06,
+    tintStrength: 0.04,
+    brightness: 0.04,
+    shadowOpacity: 0.22,
+    shadowSpread: 22,
+    shadowOffsetY: 10,
     ...options,
   })
 }
 
+// CSS-side pointer glow — eased so the highlight glides instead of snapping.
+// The WebGL LiquidGlass material already follows the pointer for refraction;
+// this only drives the soft `::before` halo on top of the hero, so the two
+// systems reinforce each other instead of fighting.
 function handleHeroPointerMove(event: PointerEvent) {
   const hero = heroRef.value
   if (!hero) return
@@ -622,9 +491,14 @@ function handleHeroPointerMove(event: PointerEvent) {
   heroPointerFrame = window.requestAnimationFrame(() => {
     heroPointerFrame = null
     if (!pendingHeroPointer || !heroRef.value) return
-    heroRef.value.style.setProperty('--glass-light-x', `${pendingHeroPointer.x.toFixed(1)}%`)
-    heroRef.value.style.setProperty('--glass-light-y', `${pendingHeroPointer.y.toFixed(1)}%`)
-    heroRef.value.style.setProperty('--glass-light-opacity', '1')
+    const heroEl = heroRef.value
+    const currentX = parseFloat(heroEl.style.getPropertyValue('--glass-light-x')) || 50
+    const currentY = parseFloat(heroEl.style.getPropertyValue('--glass-light-y')) || 30
+    const nextX = currentX + (pendingHeroPointer.x - currentX) * 0.35
+    const nextY = currentY + (pendingHeroPointer.y - currentY) * 0.35
+    heroEl.style.setProperty('--glass-light-x', `${nextX.toFixed(1)}%`)
+    heroEl.style.setProperty('--glass-light-y', `${nextY.toFixed(1)}%`)
+    heroEl.style.setProperty('--glass-light-opacity', '.95')
   })
 }
 
@@ -634,7 +508,7 @@ function resetHeroPointer() {
     window.cancelAnimationFrame(heroPointerFrame)
     heroPointerFrame = null
   }
-  heroRef.value?.style.setProperty('--glass-light-opacity', '.42')
+  heroRef.value?.style.setProperty('--glass-light-opacity', '.28')
 }
 
 async function initializeLiquidGlass() {
@@ -652,23 +526,26 @@ async function initializeLiquidGlass() {
   const darkTheme = effectiveTheme.value === 'dark'
   hero.dataset.config = liquidGlassConfig(darkTheme
     ? {
-        blurAmount: 0.03,
-        refraction: 1.02,
-        chromAberration: 0.055,
-        edgeHighlight: 0.78,
-        specular: 0.84,
-        fresnel: 1,
-        saturation: 0.24,
-        brightness: 0.16,
-        shadowOpacity: 0.5,
+        // Dark: a touch more refraction so the panel feels like it sits above a
+        // deep plate, but the edge stays calm — no rainbow ring.
+        blurAmount: 0.04,
+        refraction: 0.68,
+        chromAberration: 0.026,
+        edgeHighlight: 0.32,
+        specular: 0.66,
+        fresnel: 0.82,
+        saturation: 0.12,
+        brightness: 0.08,
+        shadowOpacity: 0.32,
       }
     : {
+        // Light: even calmer — the panel should look like it floats on white.
         blurAmount: 0.05,
-        refraction: 0.9,
-        edgeHighlight: 0.64,
-        specular: 0.7,
-        saturation: 0.1,
-        brightness: 0.04,
+        refraction: 0.55,
+        edgeHighlight: 0.24,
+        specular: 0.52,
+        saturation: 0.04,
+        brightness: 0.02,
       })
 
   try {
@@ -704,8 +581,6 @@ async function run(key: string, fn: () => Promise<any>, okMsg: string | ((result
   }
 }
 
-const prepareGateway = () => run('prepare-gateway', () => apiPost('/api/onboarding/prepare-gateway', {}), '网关服务已准备完成。')
-const enableServerPlugins = () => run('enable-plugins', () => apiPost('/api/onboarding/enable-server-plugins', {}), '酒馆的服务端插件支持已开启。')
 const applyBridge = (enabled: boolean) => run(
   enabled ? 'apply-bridge-enabled' : 'apply-bridge-disabled',
   () => apiPost('/api/onboarding/bridge/apply', { deviceId: recommendedDevice.value?.id || '', enabled }),
@@ -747,113 +622,6 @@ async function saveAiConfig() {
   } finally {
     busy.value = ''
   }
-}
-
-async function dispatchGuideAction(action: string) {
-  switch (action) {
-    case 'goto-provision':
-      await openProvision()
-      return
-    case 'goto-devices':
-      await router.push('/devices')
-      return
-    case 'goto-network':
-      await router.push('/network')
-      return
-    case 'prepare-gateway':
-      await prepareGateway()
-      return
-    case 'enable-plugins':
-      await enableServerPlugins()
-      return
-    case 'apply-bridge-enabled':
-      await applyBridge(true)
-      return
-    case 'apply-bridge-disabled':
-      await applyBridge(false)
-      return
-    case 'test-pulse':
-      await testPulse()
-      return
-    case 'stop':
-      await stopAll()
-      return
-    case 'focus-ai-config':
-      scrollToAiConfig()
-      return
-    case 'focus-device-check':
-      scrollToDeviceCheck()
-      return
-    case 'focus-device-access':
-      if (recommendedDevice.value) scrollToSection('device-check-card')
-      else await openProvision()
-      return
-    case 'focus-bridge-config':
-      scrollToSection('bridge-config-card')
-      return
-    case 'open-sillytavern':
-      window.open('http://127.0.0.1:8001/', '_blank', 'noopener')
-      return
-    case 'refresh':
-    default:
-      await refreshAll()
-  }
-}
-
-function openSillyTavern() {
-  return dispatchGuideAction('open-sillytavern')
-}
-
-async function runCurrentGuideAction() {
-  guideBusy.value = true
-  try {
-    await dispatchGuideAction(currentGuide.value.primaryAction)
-  } finally {
-    guideBusy.value = false
-  }
-}
-
-async function runCurrentGuideSecondaryAction() {
-  if (!currentGuide.value.secondaryAction) return
-  guideBusy.value = true
-  try {
-    await dispatchGuideAction(currentGuide.value.secondaryAction)
-  } finally {
-    guideBusy.value = false
-  }
-}
-
-/** 一键修复：按顺序执行 准备网关 → 应用桥接设置 → 低风险测试 */
-async function fixAll() {
-  fixLoading.value = true
-  pageError.value = ''
-  notice.value = { text: '', type: 'info' }
-
-  const steps = [
-    { label: '准备网关',  fn: () => apiPost('/api/onboarding/prepare-gateway', {}) },
-    { label: '写入桥接',   fn: () => apiPost('/api/onboarding/bridge/apply', { deviceId: recommendedDevice.value?.id || '', enabled: true }) },
-    { label: '低风险测试', fn: () => apiPost('/api/onboarding/bridge/test-pulse', { deviceId: recommendedDevice.value?.id || '' }) },
-  ]
-
-  const fails: string[] = []
-  for (const step of steps) {
-    try {
-      await step.fn()
-    } catch (e: any) {
-      fails.push(`${step.label}: ${e?.message || '失败'}`)
-    }
-  }
-
-  fixLoading.value = false
-
-  if (fails.length) {
-    setNotice(fails.join('；'), 'error')
-  } else {
-    setNotice('基础接入已经处理完成。接下来可在下方补充剧情模型连接信息，或打开酒馆继续细调。', 'success')
-    ElMessage.success('基础接入已经处理完成。')
-  }
-
-  await refreshAll(true, true)
 }
 
 function normalizeTheme(value: string): ThemeMode | '' {
@@ -939,7 +707,7 @@ onUnmounted(() => {
 .setup-page {
   --ink: #17313b;
   --muted: #5e7580;
-  --line: rgba(255, 255, 255, 0.82);
+  --line: rgba(255, 255, 255, .5);
   --paper: rgba(255, 255, 255, 0.56);
   --soft: rgba(239, 247, 248, 0.66);
   --accent: #087b75;
@@ -953,12 +721,26 @@ onUnmounted(() => {
   position: relative;
   isolation: isolate;
   overflow: hidden;
+  /* Hybrid page tint — Apple glass on top, Honor halos underneath.
+     Four soft color washes at the corners (peach, mint, lavender,
+     amber) provide the ambient light source for the cards; a near-
+     neutral base gradient keeps the page readable. The previous
+     all-neutral version felt cold, so this is the deliberate
+     Apple + Honor blend the design called for. */
   background:
-    linear-gradient(118deg, rgba(255,255,255,.82) 0 17%, transparent 43%),
-    linear-gradient(42deg, rgba(157,218,211,.16) 0 26%, transparent 50%),
-    linear-gradient(145deg, #e8f1f5 0%, #f8fbfc 46%, #e7eaf8 100%);
-  border: 1px solid rgba(255, 255, 255, 0.86);
-  border-radius: 12px;
+    /* Honor-style colored halos at the four corners act as the ambient
+       light source. The glass cards (Apple vocabulary) sit on top and
+       the corner colors diffuse through their transparency — that is
+       what the all-neutral version was missing. No neon halos, no
+       conic rings on this page. */
+    radial-gradient(60% 50% at 4% 6%, rgba(255, 188, 165, .44) 0%, rgba(255, 188, 165, 0) 62%),
+    radial-gradient(56% 50% at 96% 4%, rgba(140, 218, 208, .42) 0%, rgba(140, 218, 208, 0) 62%),
+    radial-gradient(52% 48% at 6% 96%, rgba(192, 178, 232, .34) 0%, rgba(192, 178, 232, 0) 62%),
+    radial-gradient(60% 54% at 96% 96%, rgba(255, 210, 145, .36) 0%, rgba(255, 210, 145, 0) 62%),
+    linear-gradient(180deg, #f1f4f9 0%, #eceff4 45%, #e3e7ee 100%);
+  border: 1px solid rgba(255, 255, 255, .42);
+  border-radius: 28px;
+  box-shadow: 0 1px 0 rgba(255,255,255,.35) inset, 0 30px 60px -30px rgba(31,57,68,.18);
 }
 
 .setup-page::before,
@@ -969,22 +751,22 @@ onUnmounted(() => {
   z-index: -1;
 }
 
+/* A very subtle top vignette to anchor the hero card visually. The corner
+   color halos above do the heavy lifting; this only adds a soft white
+   wash that gently tints the very top edge. */
 .setup-page::before {
-  inset:0;
-  opacity:.16;
-  background:
-    repeating-linear-gradient(90deg, transparent 0 74px, rgba(255,255,255,.17) 75px 76px),
-    repeating-linear-gradient(0deg, transparent 0 74px, rgba(255,255,255,.13) 75px 76px);
+  inset: 0;
+  background: radial-gradient(48% 22% at 50% 0%, rgba(255,255,255,.42) 0%, rgba(255,255,255,0) 70%);
+  opacity: .42;
 }
 
+/* ::after is intentionally empty in light mode. The colored corner halos
+   already provide all the ambient color the cards need to feel "lit". */
 .setup-page::after {
-  width:62%;
-  height:100%;
-  top:-44%;
-  right:-18%;
-  transform:rotate(24deg);
-  background:linear-gradient(90deg, transparent, rgba(255,255,255,.62), transparent);
-  filter:blur(22px);
+  inset: 0;
+  background: transparent;
+  filter: none;
+  opacity: 0;
 }
 
 .liquid-glass-filter { position: absolute; width: 0; height: 0; overflow: hidden; }
@@ -1020,6 +802,13 @@ onUnmounted(() => {
 
 .liquid-scene--hero {
   background:
+    /* Honor halos sit on top of the WebGL grid; the WebGL material
+       refracts the colored washes so the glass picks up the ambient
+       light instead of looking flat. */
+    radial-gradient(70% 55% at 4% 8%, rgba(255, 188, 165, .55) 0%, rgba(255, 188, 165, 0) 60%),
+    radial-gradient(65% 55% at 96% 6%, rgba(140, 218, 208, .5) 0%, rgba(140, 218, 208, 0) 60%),
+    radial-gradient(60% 55% at 6% 96%, rgba(192, 178, 232, .42) 0%, rgba(192, 178, 232, 0) 60%),
+    radial-gradient(70% 60% at 96% 96%, rgba(255, 210, 145, .46) 0%, rgba(255, 210, 145, 0) 60%),
     repeating-linear-gradient(90deg, transparent 0 92px, rgba(57,112,122,.16) 93px 94px),
     repeating-linear-gradient(0deg, transparent 0 76px, rgba(82,119,142,.12) 77px 78px),
     linear-gradient(90deg, rgba(40,177,151,.18), transparent 34%, rgba(83,111,192,.16) 70%, rgba(185,98,159,.08)),
@@ -1036,20 +825,8 @@ onUnmounted(() => {
   box-shadow:none !important;
 }
 
-.setup-page.webgl-glass-active .console-hero::after {
-  display:block;
-  opacity:.64;
-}
-
 .setup-page.webgl-glass-active .console-hero__guide,
-.setup-page.webgl-glass-active .metric-tile {
-  background:rgba(255,255,255,.07);
-  backdrop-filter:none;
-  -webkit-backdrop-filter:none;
-}
 
-.setup-page.webgl-glass-active .console-hero__headline h2,
-.setup-page.webgl-glass-active .metric-tile strong { color:#17313b; text-shadow:0 1px rgba(255,255,255,.68); }
 .setup-page.webgl-glass-active .console-hero__guide p { color:#365560; }
 
 .console-header,
@@ -1092,9 +869,10 @@ onUnmounted(() => {
 
 .console-header h1 {
   margin: 2px 0 0;
-  font-size: 23px;
-  line-height: 1.1;
+  font-size: 26px;
+  line-height: 1.15;
   font-weight: 650;
+  letter-spacing: -.01em;
 }
 
 .console-header__actions,
@@ -1106,12 +884,12 @@ onUnmounted(() => {
 
 .setup-page :deep(.el-button) {
   min-height: 34px;
-  border-color: rgba(255, 255, 255, 0.9);
+  border-color: rgba(255, 255, 255, 0.5);
   background: rgba(255, 255, 255, 0.44);
   color: #294954;
   backdrop-filter: blur(16px) saturate(1.3);
   -webkit-backdrop-filter: blur(16px) saturate(1.3);
-  box-shadow: inset 0 1px rgba(255,255,255,.82), inset 0 -1px rgba(48, 79, 86, .07), 0 5px 14px rgba(39,68,75,.08);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.35), inset 0 -1px rgba(48, 79, 86, .07), 0 5px 14px rgba(39,68,75,.08);
 }
 
 .setup-page :deep(.el-button:hover) {
@@ -1124,7 +902,7 @@ onUnmounted(() => {
   border-color: rgba(255,255,255,.42);
   background: linear-gradient(135deg, rgba(12, 136, 120, .94), rgba(7, 103, 98, .88));
   color: #fff;
-  box-shadow: 0 10px 18px rgba(8, 105, 99, 0.26), inset 0 1px rgba(255,255,255,.32), inset 0 -1px rgba(3,59,55,.15);
+  box-shadow: 0 10px 18px rgba(8, 105, 99, 0.26), inset 0 1px 0 rgba(255,255,255,.32), inset 0 -1px rgba(3,59,55,.15);
 }
 
 .setup-page :deep(.el-button--primary:hover) {
@@ -1139,18 +917,19 @@ onUnmounted(() => {
 .console-hero {
   --glass-light-x: 28%;
   --glass-light-y: 12%;
-  --glass-light-opacity: .42;
+  --glass-light-opacity: .28;
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(390px, 0.8fr);
+  grid-template-columns: 1fr;
+  grid-template-rows: auto auto;
   position: relative;
   border: 1px solid rgba(255, 255, 255, 0.88);
   background: rgba(255, 255, 255, 0.5);
   backdrop-filter: blur(28px) saturate(1.45) contrast(1.03) brightness(1.05);
   -webkit-backdrop-filter: blur(28px) saturate(1.45) contrast(1.03) brightness(1.05);
   color: var(--ink);
-  border-radius: 8px;
+  border-radius: 22px;
   overflow: hidden;
-  box-shadow: 0 24px 52px rgba(45, 69, 84, 0.14), inset 0 1px rgba(255, 255, 255, 0.94), inset 0 -1px rgba(89, 121, 132, .1);
+  box-shadow: 0 24px 52px rgba(45, 69, 84, 0.14), inset 0 0 0 1px rgba(255, 255, 255, .22), inset 0 1px 0 rgba(255, 255, 255, .35), inset 0 -1px rgba(89, 121, 132, .12);
 }
 
 .console-hero::before {
@@ -1165,65 +944,257 @@ onUnmounted(() => {
   z-index:1;
 }
 
-.console-hero::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  pointer-events: none;
-  padding: 1px;
-  border-radius: inherit;
-  background: conic-gradient(from 205deg at 50% 50%, rgba(255, 232, 209, .72), rgba(185, 219, 255, .58) 15%, rgba(205, 255, 232, .58) 31%, rgba(255, 255, 247, .68) 48%, rgba(249, 206, 239, .52) 66%, rgba(181, 209, 255, .7) 83%, rgba(255, 232, 209, .72));
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  opacity: .72;
-  filter: url("#setup-liquid-glass-edge");
+/* Apple Liquid Glass hero — three thin layers on top of the
+   colored halo. .hero-band is the slow-moving colored band
+   (refracted light), .hero-specular is the top edge highlight,
+   .hero-rim is the rim line that traces the glass edge. */
+.hero-band {
+  position:absolute;
+  inset:-12px;
+  z-index:0;
+  pointer-events:none;
+  border-radius:24px;
+  background:
+    linear-gradient(108deg,
+      rgba(255,255,255,0) 0%,
+      rgba(255,255,255,.42) 28%,
+      rgba(168,206,244,.22) 46%,
+      rgba(76,134,206,.18) 58%,
+      rgba(255,255,255,.36) 78%,
+      rgba(255,255,255,0) 100%),
+    radial-gradient(48% 70% at 50% 118%, rgba(36,82,148,.32), transparent 72%);
+  mix-blend-mode:screen;
+  opacity:.74;
+  filter:blur(.5px);
+}
+.hero-specular {
+  position:absolute;
+  inset:0;
+  z-index:3;
+  pointer-events:none;
+  border-radius:inherit;
+  background:
+    radial-gradient(72% 14% at 50% -6%, rgba(255,255,255,.86) 0%, rgba(255,255,255,.32) 26%, rgba(255,255,255,0) 58%),
+    radial-gradient(28% 12% at 26% 0%, rgba(255,255,255,.42), rgba(255,255,255,0) 62%);
+  mix-blend-mode:screen;
+  opacity:.9;
+}
+.hero-rim {
+  position:absolute;
+  inset:0;
+  z-index:4;
+  pointer-events:none;
+  border-radius:inherit;
+  padding:1px;
+  background:linear-gradient(145deg,
+    rgba(255,255,255,.78) 0%,
+    rgba(196,224,246,.46) 22%,
+    rgba(166,196,228,.18) 50%,
+    rgba(206,226,244,.38) 76%,
+    rgba(255,255,255,.74) 100%);
+  -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite:xor;
+          mask-composite:exclude;
+  opacity:.72;
 }
 
-.console-hero > .console-hero__guide,
-.console-hero > .console-hero__metrics { position:relative; z-index:2; }
+.console-hero > .console-hero__guide { position:relative; z-index:2; }
 
-.console-hero__guide { padding: 24px 26px; background: rgba(255, 255, 255, 0.12); }
-.console-hero__kicker { color: #52777a; }
-.console-hero__headline { gap: 10px; margin-top: 6px; }
-.console-hero__headline h2 { margin: 0; font-size: 20px; line-height: 1.3; font-weight: 650; }
-.console-hero__guide p { max-width: 650px; margin: 9px 0 16px; color: #516b77; font-size: 13px; line-height: 1.65; }
 .console-hero :deep(.el-tag) { background: rgba(255,255,255,.52); border-color: rgba(255,255,255,.9); backdrop-filter:blur(12px); }
 
-.console-hero__metrics {
+/* Two-column hero host — guide on the left, 2x2 metrics on the right,
+   matching the Liquid Glass demo's visual rhythm. */
+.hero-host {
+  position: relative;
+  z-index: 2;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  border-left: 1px solid rgba(255,255,255,.62);
+  grid-template-columns: 1.2fr .8fr;
+  gap: 22px;
+  padding: 28px 30px 22px;
+  border-bottom: 1px solid rgba(255,255,255,.5);
 }
+.hero-guide { display: flex; flex-direction: column; gap: 10px; padding: 4px 6px 4px 0; }
+.hero-guide__kicker { color:#52777a; font-size:11px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; }
+.hero-guide h2 {
+  margin: 0;
+  font-size: 23px;
+  line-height: 1.3;
+  font-weight: 650;
+  letter-spacing: -.005em;
+  color: var(--ink);
+}
+.hero-tag {
+  display: inline-block;
+  margin-left: 10px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(120,225,155,.22);
+  color: #0c5a3a;
+  border: 1px solid rgba(120,225,155,.34);
+  vertical-align: middle;
+  letter-spacing: .02em;
+}
+.hero-guide p { margin: 4px 0 4px; color: #516b77; font-size: 13.5px; line-height: 1.65; max-width: 460px; }
+.hero-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+.hero-meta {
+  display: flex;
+  gap: 0;
+  flex-wrap: wrap;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(120,140,160,.22);
+  font-size: 12px;
+  color: #617983;
+}
+.hero-meta span { padding: 0 14px; border-right: 1px solid rgba(120,140,160,.18); }
+.hero-meta span:first-child { padding-left: 0; }
+.hero-meta span:last-child { border-right: 0; padding-right: 0; }
+.hero-meta strong { color: var(--ink); margin-left: 4px; font-weight: 650; }
 
-.metric-tile { min-height: 80px; padding: 18px; border-bottom: 1px solid rgba(255,255,255,.68); border-right: 1px solid rgba(255,255,255,.68); background:rgba(255,255,255,.16); backdrop-filter:blur(10px); }
+/* 2x2 metrics grid, separated by hairlines, the way the demo does it. */
+.hero-metrics {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-left: 1px solid rgba(120,140,160,.22);
+  align-self: stretch;
+}
+.metric-tile {
+  padding: 14px 16px 16px;
+  border-bottom: 1px solid rgba(120,140,160,.22);
+  border-right: 1px solid rgba(120,140,160,.22);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  transition: background .18s ease;
+}
+.metric-tile:hover { background: rgba(255,255,255,.18); }
+.setup-page[data-external-theme='dark'] .metric-tile:hover { background: rgba(255,255,255,.04); }
 .metric-tile:nth-child(2n) { border-right: 0; }
 .metric-tile:nth-last-child(-n+2) { border-bottom: 0; }
-.metric-tile span { display:block; color:#617983; font-size:12px; }
-.metric-tile strong { display:block; margin-top:8px; color:var(--ink); font-size:17px; font-weight:650; }
-.metric-tile[data-tone='ok'] { background:rgba(184, 237, 223, .38); }
-.metric-tile[data-tone='warn'] { background:rgba(252, 227, 179, .36); }
-.metric-tile[data-tone='neutral'] { background:rgba(200, 219, 247, .36); }
+.metric-tile span { font-size: 11px; font-weight: 600; letter-spacing: .04em; color: #617983; text-transform: uppercase; }
+.metric-tile strong { font-size: 17px; font-weight: 650; color: var(--ink); line-height: 1.2; }
+.metric-tile em { font-style: normal; font-size: 11.5px; line-height: 1.5; color: #7d939a; }
+.metric-tile[data-state='ok'] span { color: #0c6a52; }
+.metric-tile[data-state='warn'] span { color: #8a5a18; }
+.metric-tile[data-state='ok'] strong { color: #0b6b53; }
+.metric-tile[data-state='warn'] strong { color: #8a5a18; }
+.metric-tile[data-state='ok']::before,
+.metric-tile[data-state='warn']::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 6px; vertical-align: middle; transform: translateY(-1px); }
+.metric-tile[data-state='ok']::before { background: #34c79a; box-shadow: 0 0 6px rgba(52,199,154,.55); }
+.metric-tile[data-state='warn']::before { background: #e6a13a; box-shadow: 0 0 6px rgba(230,161,58,.45); }
 
-.console-grid { display:grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items:stretch; gap:14px; margin-top:14px; }
+
+/* Hero-bottom stepper: a single thin progress ribbon across the full
+   width of the panel. */
+.hero-stepper {
+  grid-column: 1 / -1;
+  list-style: none;
+  margin: 0;
+  padding: 14px 26px 18px;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  position: relative;
+  border-top: 1px solid rgba(255,255,255,.55);
+  background: linear-gradient(180deg, rgba(255,255,255,.18), rgba(255,255,255,.06) 60%, rgba(255,255,255,0));
+  backdrop-filter: blur(8px) saturate(1.15);
+  -webkit-backdrop-filter: blur(8px) saturate(1.15);
+}
+.hero-stepper__item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+  text-align: center;
+  min-width: 0;
+}
+.hero-stepper__dot {
+  position: relative;
+  z-index: 1;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255,255,255,.55);
+  border: 1px solid rgba(255,255,255,.85);
+  box-shadow: inset 0 1px rgba(255,255,255,.9), 0 1px 4px rgba(45,69,84,.08);
+  color: #1c8a7e;
+  transition: background .25s ease, border-color .25s ease, transform .25s ease, box-shadow .25s ease;
+}
+.hero-stepper__item[data-state='done'] .hero-stepper__dot {
+  background: linear-gradient(150deg, rgba(15,150,131,.95), rgba(7,103,98,.9));
+  border-color: rgba(255,255,255,.65);
+  color: #fff;
+  box-shadow: 0 4px 10px rgba(8,105,99,.22), inset 0 1px rgba(255,255,255,.4);
+}
+.hero-stepper__item[data-state='active'] .hero-stepper__dot {
+  background: linear-gradient(150deg, #fff, #e9f5f3);
+  border-color: rgba(15,150,131,.85);
+  transform: scale(1.15);
+  box-shadow: 0 0 0 3px rgba(15,150,131,.18), 0 6px 14px rgba(8,105,99,.22), inset 0 1px rgba(255,255,255,.95);
+}
+.hero-stepper__item[data-state='active'] { color: var(--ink); font-weight: 600; }
+.hero-stepper__item[data-state='pending'] .hero-stepper__dot { color: #9bb1b7; }
+.hero-stepper__label { letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.hero-stepper__rail {
+  position: absolute;
+  top: 25px; /* dot center */
+  left: calc(50% + 14px);
+  right: calc(-50% + 14px);
+  height: 1.5px;
+  background: linear-gradient(90deg, rgba(15,150,131,.5), rgba(15,150,131,.18));
+  z-index: 0;
+}
+.hero-stepper__item[data-state='pending'] + .hero-stepper__item .hero-stepper__rail,
+.hero-stepper__item:not([data-state='done']) .hero-stepper__rail { background: linear-gradient(90deg, rgba(107,133,140,.3), rgba(107,133,140,.12)); }
+.hero-stepper__item:last-child .hero-stepper__rail { display: none; }
+
+
+.console-grid {
+  display:grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items:stretch;
+  gap:20px;
+  margin-top:20px;
+}
 .setup-provision {
   position:relative;
   z-index:1;
   margin-top:14px;
   padding:20px;
-  border:1px solid rgba(255,255,255,.88);
-  border-radius:8px;
+  border:1px solid rgba(255,255,255,.52);
+  border-radius:20px;
   background:rgba(255,255,255,.52);
   backdrop-filter:blur(24px) saturate(1.4);
   -webkit-backdrop-filter:blur(24px) saturate(1.4);
-  box-shadow:0 18px 42px rgba(42,68,76,.1), inset 0 1px rgba(255,255,255,.9);
+  box-shadow:0 18px 42px rgba(42,68,76,.1), inset 0 0 0 1px rgba(255,255,255,.2), inset 0 1px 0 rgba(255,255,255,.38);
 }
-.console-card { border:1px solid var(--line); border-radius:8px; background:var(--paper); backdrop-filter:blur(22px) saturate(1.28) contrast(1.03); -webkit-backdrop-filter:blur(22px) saturate(1.28) contrast(1.03); padding:20px; box-shadow:0 16px 34px rgba(52, 79, 88, .1), inset 0 1px rgba(255,255,255,.76); }
-.console-card__head,
-.bridge-model__head { justify-content:space-between; gap:16px; }
-.console-card h2 { margin:3px 0 0; font-size:16px; line-height:1.25; font-weight:650; }
-.console-card h3 { margin:3px 0 0; font-size:15px; line-height:1.25; font-weight:650; }
+.console-card { border:1px solid var(--line); border-radius:18px; background:var(--paper); backdrop-filter:blur(22px) saturate(1.28) contrast(1.03); -webkit-backdrop-filter:blur(22px) saturate(1.28) contrast(1.03); padding:24px 24px 22px; box-shadow:0 16px 34px rgba(52, 79, 88, .1), inset 0 0 0 1px rgba(255,255,255,.2), inset 0 1px 0 rgba(255,255,255,.4), inset 0 -1px rgba(73,109,116,.1); transition: transform .25s ease, box-shadow .25s ease; }
+.console-card:hover { transform: translateY(-1px); box-shadow:0 22px 42px rgba(52, 79, 88, .14), inset 0 0 0 1px rgba(255,255,255,.24), inset 0 1px 0 rgba(255,255,255,.45), inset 0 -1px rgba(73,109,116,.1); }
+.console-card__head { justify-content:space-between; gap:14px; align-items:flex-start; }
+.console-card h2 {
+  margin:2px 0 0;
+  font-size:17px;
+  line-height:1.3;
+  font-weight:600;
+  letter-spacing:-.01em;
+  color:var(--ink);
+}
+.console-card h3 {
+  margin:3px 0 0;
+  font-size:14px;
+  line-height:1.3;
+  font-weight:600;
+  color:var(--ink);
+}
 .console-card__eyebrow { color:var(--accent); }
 
 /* The physical-device session is the primary interactive glass layer. */
@@ -1235,7 +1206,7 @@ onUnmounted(() => {
   background:
     linear-gradient(116deg, rgba(255,255,255,.25) 0%, rgba(255,255,255,.06) 24%, transparent 53%),
     var(--paper);
-  box-shadow:0 20px 42px rgba(52,79,88,.13), inset 0 1px rgba(255,255,255,.85), inset 0 -1px rgba(73,109,116,.12), inset 1px 0 rgba(255,255,255,.12);
+  box-shadow:0 20px 42px rgba(52,79,88,.13), inset 0 0 0 1px rgba(255,255,255,.22), inset 0 1px 0 rgba(255,255,255,.4), inset 0 -1px rgba(73,109,116,.14);
 }
 
 .console-card--device-session::before,
@@ -1248,21 +1219,9 @@ onUnmounted(() => {
 .console-card--device-session::before {
   inset:0;
   z-index:0;
-  background:linear-gradient(180deg, rgba(255,255,255,.2), transparent 34%);
+  background:linear-gradient(160deg, rgba(255,255,255,.22) 0%, rgba(255,255,255,.05) 38%, transparent 70%);
   background-repeat:no-repeat;
-  opacity:.66;
-}
-
-.console-card--device-session::after {
-  inset:0;
-  z-index:0;
-  padding:1px;
-  border-radius:inherit;
-  background:conic-gradient(from 205deg at 50% 50%, rgba(255,232,209,.62), rgba(185,219,255,.52) 15%, rgba(205,255,232,.52) 31%, rgba(255,255,247,.62) 48%, rgba(249,206,239,.46) 66%, rgba(181,209,255,.64) 83%, rgba(255,232,209,.62));
-  -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite:xor;
-  mask-composite:exclude;
-  filter:none;
+  opacity:.9;
 }
 
 .console-card--device-session > * { position:relative; z-index:1; }
@@ -1274,7 +1233,7 @@ onUnmounted(() => {
   background:
     linear-gradient(142deg, rgba(255,255,255,.14), transparent 42%),
     var(--paper);
-  box-shadow:0 18px 40px rgba(52,79,88,.12), inset 0 1px rgba(255,255,255,.76), inset 1px 0 rgba(255,255,255,.1);
+  box-shadow:0 18px 40px rgba(52,79,88,.12), inset 0 0 0 1px rgba(255,255,255,.22), inset 0 1px 0 rgba(255,255,255,.4), inset 0 -1px rgba(73,109,116,.14);
 }
 
 .console-card--bridge::before,
@@ -1287,73 +1246,147 @@ onUnmounted(() => {
 .console-card--bridge::before {
   inset:0;
   z-index:0;
-  background:linear-gradient(180deg, rgba(255,255,255,.16), transparent 30%);
+  background:linear-gradient(160deg, rgba(255,255,255,.2) 0%, rgba(255,255,255,.04) 38%, transparent 70%);
   background-repeat:no-repeat;
-  opacity:.58;
-}
-
-.console-card--bridge::after {
-  inset:0;
-  z-index:0;
-  padding:1px;
-  border-radius:inherit;
-  background:linear-gradient(128deg, rgba(255,255,255,.82), rgba(147,255,229,.35) 28%, transparent 50%, rgba(134,187,255,.34) 76%, rgba(255,255,255,.66));
-  -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite:xor;
-  mask-composite:exclude;
-  filter:none;
+  opacity:.85;
 }
 
 .console-card--bridge > * { position:relative; z-index:1; }
 
-.device-identity { justify-content:space-between; gap:16px; margin-top:22px; padding:0 0 14px; border-bottom:1px solid rgba(107,133,140,.16); }
+.device-identity { justify-content:space-between; gap:16px; margin-top:22px; padding:0 0 14px; border-bottom:1px solid rgba(107,133,140,.16); align-items:flex-start; }
+.device-identity__main { min-width: 0; }
 .device-identity strong, .device-identity span { display:block; }
-.device-identity strong { font-size:17px; line-height:1.3; }
-.device-identity .mono { margin-top:6px; font-size:12px; color:var(--muted); }
-.device-identity__type { color:var(--muted); font-size:12px; }
+.device-identity strong { font-size:18px; line-height:1.3; letter-spacing: -.005em; }
+.device-identity .mono { margin-top:6px; font-size:11.5px; color:var(--muted); }
+.device-identity__type {
+  flex-shrink: 0;
+  align-self: flex-start;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px !important;
+  font-weight: 600;
+  letter-spacing: .02em;
+  background: rgba(120, 218, 208, .22);
+  color: #0b5e54;
+  border: 1px solid rgba(120, 218, 208, .34);
+}
 .device-stat-row { gap:12px; flex-wrap:wrap; padding-top:13px; color:var(--muted); font-size:12px; }
 .device-stat-row span { padding-right:12px; border-right:1px solid rgba(107,133,140,.18); }
 .device-stat-row span:last-child { border-right:0; }
 .device-stat-row strong { margin-left:3px; color:var(--ink); font-weight:650; }
+
+.device-mode-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.device-mode-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: .02em;
+  background: rgba(255, 255, 255, .45);
+  color: #2f4855;
+  border: 1px solid rgba(120, 140, 160, .22);
+  backdrop-filter: blur(10px) saturate(1.2);
+  -webkit-backdrop-filter: blur(10px) saturate(1.2);
+}
+.device-mode-chip__dot { width: 6px; height: 6px; border-radius: 50%; background: #9bb1b7; box-shadow: 0 0 4px rgba(155, 177, 183, .45); }
+.device-mode-chip[data-state='on'] { background: rgba(120, 225, 155, .22); color: #0b5e3a; border-color: rgba(120, 225, 155, .38); }
+.device-mode-chip[data-state='on'] .device-mode-chip__dot { background: #34c79a; box-shadow: 0 0 6px rgba(52, 199, 154, .6); }
+.device-mode-chip[data-state='off'] { background: rgba(255, 255, 255, .4); color: #6a8086; }
+.device-mode-chip[data-state='info'] { background: rgba(174, 198, 240, .18); color: #1f4d7a; border-color: rgba(120, 158, 200, .28); }
 .empty-state { margin-top:22px; padding:18px; color:var(--muted); background:var(--soft); border:1px solid rgba(255,255,255,.7); border-radius:6px; }
 .empty-state--onboarding { display:flex; align-items:flex-start; flex-direction:column; gap:10px; }
 .empty-state--onboarding strong { color:var(--ink); font-size:15px; }
-.empty-state--onboarding p { max-width:430px; margin:0; font-size:12px; line-height:1.6; }
+.empty-state--onboarding p { max-width:430px; margin:0; font-size:12.5px; line-height:1.6; }
 .device-session__test { display:flex; align-items:flex-end; justify-content:space-between; gap:16px; margin-top:18px; padding:15px 0 0; border-top:1px solid rgba(107,133,140,.16); }
-.device-session__test p { margin:5px 0 0; color:var(--muted); font-size:12px; line-height:1.55; }
+.device-session__test p { margin:5px 0 0; color:var(--muted); font-size:12.5px; line-height:1.6; }
 .console-actions--bottom { margin-top:20px; }
-.console-card--device-session .console-actions--bottom { margin-top:auto; padding-top:20px; }
+.console-card--device-session .console-actions--bottom,
+.console-card--bridge .console-actions--bottom { margin-top:auto; padding-top:20px; }
+
 
 .bridge-facts { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:0 18px; margin-top:16px; }
-.bridge-facts div { display:flex; justify-content:space-between; gap:12px; min-width:0; padding:10px 0; border-bottom:1px solid rgba(107,133,140,.16); font-size:12px; }
-.bridge-facts span { color:var(--muted); white-space:nowrap; }
-.bridge-facts strong { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:right; font-weight:600; }
+.bridge-facts div { display:flex; justify-content:space-between; gap:12px; min-width:0; padding:10px 0; border-bottom:1px solid rgba(107,133,140,.14); font-size:13px; align-items: center; }
+.bridge-facts div:last-child { border-bottom: 0; }
+.bridge-facts span { color:var(--muted); white-space:nowrap; font-size: 12.5px; }
+.bridge-facts strong { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:right; font-weight:600; color: var(--ink); font-size: 13.5px; }
 
-.bridge-model { margin-top:18px; padding-top:16px; border-top:1px solid rgba(107,133,140,.16); }
-.bridge-model__head { display:flex; align-items:center; }
 
-.model-form { display:grid; grid-template-columns:1fr 1.2fr 1.4fr; gap:8px; margin-top:16px; }
+.model-form { display:grid; grid-template-columns:1fr; gap:8px; margin-top:2px; }
 .model-form :deep(.el-select) { width:100%; }
 .model-form :deep(.el-input__wrapper), .model-form :deep(.el-select__wrapper) { min-height:34px; border-radius:5px; background:rgba(255,255,255,.56); box-shadow:0 0 0 1px rgba(255,255,255,.78) inset, 0 2px 8px rgba(44,73,80,.04); }
-.model-footer { justify-content:space-between; gap:12px; margin-top:12px; color:var(--muted); font-size:12px; }
+/* .model-footer is no longer used */
 
-.console-details { margin-top:14px; border-top:1px solid rgba(107,133,140,.2); color:var(--muted); }
-.console-details summary { cursor:pointer; padding:15px 2px; font-size:13px; font-weight:600; }
-.details-grid { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:0 18px; padding:0 0 12px; }
-.detail-item { display:flex; justify-content:space-between; gap:10px; padding:7px 0; border-bottom:1px solid rgba(255,255,255,.58); font-size:12px; }
-.detail-item strong { color:var(--ink); min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:right; }
-.checks-row { padding:4px 0 16px; }
-.setup-anchor { scroll-margin-top:84px; }
 
-.setup-flow { margin-top: 16px; }
-.setup-info-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 14px; }
-.setup-faq { margin-top: 14px; }
+
+.setup-info-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; margin-top: 20px; }
 @media (max-width: 920px) { .setup-info-grid { grid-template-columns: 1fr; } }
 
-/* Dark theme — 新插入分块在 WebGL/CSS 回退下保持一致对比 */
-.setup-page[data-external-theme='dark'] .setup-flow .flow-step,
+
+/* The bridge card is a single glass surface that now contains both
+   the bridge facts AND the model form (the model card is gone).
+   The two sections are split by a hairline divider; each section
+   has its own title and primary action. */
+.console-card--bridge { display:flex; flex-direction:column; }
+.bridge-section { display:flex; flex-direction:column; gap:10px; }
+.bridge-section__title {
+  margin:0 0 2px;
+  font-size:11px;
+  line-height:1.3;
+  font-weight:600;
+  letter-spacing:.08em;
+  text-transform:uppercase;
+  color:var(--muted);
+}
+.bridge-divider {
+  position: relative;
+  height: 1px;
+  margin: 22px -2px 20px;
+  background: linear-gradient(90deg, transparent, rgba(107,133,140,.26) 12%, rgba(107,133,140,.26) 88%, transparent);
+}
+.bridge-divider::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -3px;
+  transform: translateX(-50%);
+  width: 36px;
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, rgba(120, 218, 208, .55), rgba(80, 158, 200, .45));
+  opacity: .55;
+  filter: blur(.2px);
+}
+.bridge-section__actions {
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  gap:10px;
+  margin-top:2px;
+}
+.bridge-section__actions--row {
+  justify-content:space-between;
+  margin-top:6px;
+}
+.bridge-section__hint {
+  color:var(--muted);
+  font-size:12px;
+}
+.bridge-section .bridge-facts { margin-top:0; }
+.console-card--bridge > .bridge-section:last-of-type .model-form { flex:1 1 auto; }
+
+/* A one-line footer hint inside the device card. The device-stat-row
+   already shows the current transport, so this only mentions the
+   alternative (replaces the old SetupTransportCard). */
+.transport-hint { margin:16px 0 0; color:var(--muted); font-size:12px; line-height:1.6; }
+
+/* Slot content for SetupInstallCard — the install verification tags
+   that the parent injects via the #advanced slot. */
+
+/* Dark theme — 暗色下的内嵌卡片在 WebGL/CSS 回退下保持一致对比 */
 .setup-page[data-external-theme='dark'] .console-card--install .install-card,
-.setup-page[data-external-theme='dark'] .console-card--transport,
 .setup-page[data-external-theme='dark'] .console-card--faq,
 .setup-page[data-external-theme='dark'] .console-card--faq .setup-faq {
   background: rgba(8, 33, 39, 0.42);
@@ -1362,19 +1395,10 @@ onUnmounted(() => {
   color: var(--ink);
 }
 .setup-page[data-external-theme='dark'] .console-card--install .install-card__title,
-.setup-page[data-external-theme='dark'] .flow-step__body h3,
-.setup-page[data-external-theme='dark'] .console-card--transport .transport-row strong,
 .setup-page[data-external-theme='dark'] .console-card--faq :deep(.el-collapse-item__header) { color: #effaf8; }
-.setup-page[data-external-theme='dark'] .flow-step__body p,
 .setup-page[data-external-theme='dark'] .console-card--install .install-card ol,
 .setup-page[data-external-theme='dark'] .console-card--install .install-note,
-.setup-page[data-external-theme='dark'] .console-card--transport .transport-row,
-.setup-page[data-external-theme='dark'] .console-card--transport .transport-note,
 .setup-page[data-external-theme='dark'] .console-card--faq :deep(.el-collapse-item__content) { color: #b8d0cb; }
-.setup-page[data-external-theme='dark'] .flow-step[data-state='active'] {
-  background: linear-gradient(150deg, rgba(18, 191, 166, 0.22), rgba(22, 99, 157, 0.16));
-  border-color: rgba(125, 255, 231, 0.55);
-}
 .setup-page[data-external-theme='dark'] .setup-faq :deep(.el-collapse-item__header) { border-bottom-color: rgba(202, 255, 246, 0.12); }
 .setup-page[data-external-theme='dark'] .console-card--install .install-card code,
 .setup-page[data-external-theme='dark'] .console-card--faq .setup-faq code,
@@ -1382,28 +1406,58 @@ onUnmounted(() => {
 
 .mono { font-family:Menlo, Monaco, Consolas, monospace; word-break:break-all; }
 
+.setup-footer-tag {
+  margin: 26px 4px 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  letter-spacing: .02em;
+  color: var(--muted);
+  opacity: .8;
+}
+.setup-footer-tag__dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: linear-gradient(135deg, #34c79a, #0c8a7e);
+  box-shadow: 0 0 6px rgba(52,199,154,.55);
+}
+.setup-page[data-external-theme='dark'] .setup-footer-tag { color: #8fb0aa; }
+.setup-page[data-external-theme='dark'] .setup-footer-tag__dot { background: linear-gradient(135deg, #6ee7b9, #0fae94); box-shadow: 0 0 6px rgba(110,231,185,.6); }
+
 @media (max-width: 1040px) {
   .console-hero { grid-template-columns:1fr; }
-  .console-hero__metrics { border-left:0; border-top:1px solid rgba(255,255,255,.62); }
+  .console-grid { grid-template-columns: 1fr; }
+  .hero-host { grid-template-columns: 1fr; gap: 14px; padding: 22px 22px 18px; }
+  .hero-metrics { border-left: 0; border-top: 1px solid rgba(120,140,160,.22); }
+  .metric-tile { border-right: 0; }
+  .hero-band { opacity: .5; }
 }
 
 @media (max-width: 760px) {
   .setup-page { padding:16px 14px 120px; }
   .setup-provision { padding:16px; }
+  .console-hero { grid-template-columns:1fr; }
   .console-hero__guide, .console-card { padding:16px; }
   .console-header { align-items:flex-start; }
   .console-grid { grid-template-columns:1fr; }
-  .bridge-facts, .details-grid { grid-template-columns:1fr; }
-  .model-form { grid-template-columns:1fr; }
+  .bridge-facts { grid-template-columns:1fr; }
   .model-footer { align-items:flex-start; flex-direction:column; }
   .device-session__test { align-items:flex-start; flex-direction:column; }
+  /* Tighten the hero stepper: smaller dots and labels, but keep the rail
+     continuous so the 5-step story still reads. */
+  .hero-stepper { padding:12px 14px 14px; gap:4px; }
+  .hero-stepper__dot { width:18px; height:18px; }
+  .hero-stepper__rail { top:21px; }
+  .hero-stepper__label { font-size:11px; line-height:1.2; }
 }
 
 @media (max-width: 500px) {
   .console-header__actions { justify-content:flex-end; }
-  .console-hero__metrics { grid-template-columns:1fr 1fr; }
-  .metric-tile { min-height:68px; padding:14px; }
   .device-identity { align-items:flex-start; flex-direction:column; }
+  /* On very narrow screens the 5 labels get cramped; show only the
+     active step's label so the rail still tells the story. */
+  .hero-stepper__item:not([data-state='active']) .hero-stepper__label { visibility:hidden; }
+  .hero-stepper__item[data-state='active'] .hero-stepper__label { visibility:visible; }
 }
 
 /* A single effective theme drives the page, embedded wizard, and WebGL material. */
@@ -1414,102 +1468,139 @@ onUnmounted(() => {
   --paper: rgba(8, 33, 39, .48);
   --soft: rgba(25, 74, 76, .36);
   --accent: #7ae7d2;
-  background:linear-gradient(145deg, #0d1619 0%, #132023 47%, #171a29 100%) !important;
+  /* Dark variant of the same Honor halos — lower opacity so the deep
+     base still reads as night. The glass cards on top refract the
+     same colored light, just dimmer. */
+  background:
+    radial-gradient(60% 50% at 4% 6%, rgba(255, 130, 100, .18) 0%, rgba(255, 130, 100, 0) 62%),
+    radial-gradient(56% 50% at 96% 4%, rgba(80, 200, 180, .22) 0%, rgba(80, 200, 180, 0) 62%),
+    radial-gradient(52% 48% at 6% 96%, rgba(150, 130, 220, .2) 0%, rgba(150, 130, 220, 0) 62%),
+    radial-gradient(60% 54% at 96% 96%, rgba(230, 170, 90, .18) 0%, rgba(230, 170, 90, 0) 62%),
+    linear-gradient(145deg, #0d1619 0%, #132023 47%, #171a29 100%) !important;
   border-color:rgba(207, 255, 247, .22) !important;
 }
 .setup-page[data-external-theme='dark']::before,
 .setup-page[data-external-theme='dark']::after { display:none; }
-.setup-page[data-external-theme='dark'] .liquid-scene--hero { background:repeating-linear-gradient(90deg, transparent 0 92px, rgba(99,224,202,.14) 93px 94px), repeating-linear-gradient(0deg, transparent 0 76px, rgba(103,151,211,.12) 77px 78px), linear-gradient(90deg, rgba(30,171,145,.2), transparent 34%, rgba(67,96,181,.2) 70%, rgba(180,82,146,.1)), linear-gradient(145deg, #061517, #0a2828 47%, #17192d); }
-.setup-page[data-external-theme='dark'] .console-header { background:rgba(7,25,32,.36); border-color:rgba(206,255,245,.28); backdrop-filter:blur(28px) saturate(1.52); -webkit-backdrop-filter:blur(28px) saturate(1.52); box-shadow:0 10px 28px rgba(0,0,0,.32), inset 0 1px rgba(226,255,250,.24), 0 0 22px rgba(66,223,204,.08); }
-.setup-page[data-external-theme='dark'] :deep(.el-button) { color:#d8fffa; background:rgba(191,255,241,.08); border-color:rgba(208,255,248,.28); box-shadow:inset 0 1px rgba(225,255,250,.2), inset 0 -1px rgba(0,0,0,.26), 0 5px 14px rgba(0,0,0,.22); }
+.setup-page[data-external-theme='dark'] .liquid-scene--hero { background:radial-gradient(70% 55% at 4% 8%, rgba(255, 130, 100, .26) 0%, rgba(255, 130, 100, 0) 60%), radial-gradient(65% 55% at 96% 6%, rgba(80, 200, 180, .3) 0%, rgba(80, 200, 180, 0) 60%), radial-gradient(60% 55% at 6% 96%, rgba(150, 130, 220, .24) 0%, rgba(150, 130, 220, 0) 60%), radial-gradient(70% 60% at 96% 96%, rgba(230, 170, 90, .24) 0%, rgba(230, 170, 90, 0) 60%), repeating-linear-gradient(90deg, transparent 0 92px, rgba(99,224,202,.14) 93px 94px), repeating-linear-gradient(0deg, transparent 0 76px, rgba(103,151,211,.12) 77px 78px), linear-gradient(90deg, rgba(30,171,145,.2), transparent 34%, rgba(67,96,181,.2) 70%, rgba(180,82,146,.1)), linear-gradient(145deg, #061517, #0a2828 47%, #17192d); }
+.setup-page[data-external-theme='dark'] .console-header { background:rgba(7,25,32,.36); border-color:rgba(206,255,245,.18); backdrop-filter:blur(28px) saturate(1.45); -webkit-backdrop-filter:blur(28px) saturate(1.45); box-shadow:0 10px 28px rgba(0,0,0,.32), inset 0 1px 0 rgba(226,255,250,.16), inset 0 0 0 1px rgba(220,250,245,.1); }
+.setup-page[data-external-theme='dark'] :deep(.el-button) { color:#d8fffa; background:rgba(191,255,241,.08); border-color:rgba(208,255,248,.22); box-shadow:inset 0 1px 0 rgba(225,255,250,.18), inset 0 -1px rgba(0,0,0,.26), 0 5px 14px rgba(0,0,0,.22); }
 .setup-page[data-external-theme='dark'] :deep(.el-button:hover) { color:#f4fffd; background:rgba(194,255,244,.18); border-color:rgba(218,255,250,.62); }
 .setup-page[data-external-theme='dark'] :deep(.el-button--primary) { border-color:rgba(175,255,237,.54); background:linear-gradient(135deg, rgba(14,191,166,.96), rgba(22,99,157,.92)); color:#fff; }
-.setup-page[data-external-theme='dark'] .console-hero { background:linear-gradient(132deg, rgba(7,55,61,.48), rgba(8,31,43,.44)) !important; border-color:rgba(217,255,249,.8) !important; box-shadow:0 0 0 1px rgba(126,250,228,.2), 0 0 38px rgba(62,226,203,.2), 0 24px 52px rgba(0,0,0,.38), inset 0 1px rgba(250,255,254,.72), inset 0 -1px rgba(8,61,73,.4) !important; }
+.setup-page[data-external-theme='dark'] .console-hero { background:linear-gradient(132deg, rgba(7,55,61,.5), rgba(8,31,43,.46)) !important; border-color:rgba(217,255,249,.22) !important; box-shadow:0 0 0 1px rgba(126,250,228,.03), 0 28px 56px rgba(0,0,0,.55), inset 0 0 0 1px rgba(220,250,245,.12), inset 0 1px 0 rgba(220,250,245,.2), inset 0 -1px rgba(8,61,73,.4) !important; }
+.setup-page[data-external-theme='dark'] .hero-band { background: linear-gradient(108deg, rgba(8,30,52,0) 0%, rgba(160,242,236,.36) 28%, rgba(78,176,250,.22) 48%, rgba(40,108,200,.2) 60%, rgba(150,232,242,.28) 80%, rgba(8,30,52,0) 100%), radial-gradient(48% 70% at 50% 118%, rgba(20,68,146,.34), transparent 72%); opacity:.7; }
+.setup-page[data-external-theme='dark'] .hero-specular { background: radial-gradient(78% 18% at 50% -8%, rgba(232,255,251,.62) 0%, rgba(178,238,230,.18) 28%, rgba(255,255,255,0) 60%), radial-gradient(36% 14% at 24% 0%, rgba(198,244,236,.32), rgba(255,255,255,0) 64%); opacity:.6; }
+.setup-page[data-external-theme='dark'] .hero-rim { background: linear-gradient(145deg, rgba(232,255,251,.62) 0%, rgba(120,216,206,.42) 22%, rgba(98,158,212,.22) 50%, rgba(186,212,232,.38) 76%, rgba(240,255,253,.6) 100%); opacity:.66; }
 .setup-page[data-external-theme='dark'].webgl-glass-active .console-hero { background:transparent !important; border-color:transparent !important; box-shadow:none !important; }
-.setup-page[data-external-theme='dark'] .console-hero__headline h2,
-.setup-page[data-external-theme='dark'] .metric-tile strong { color:#f8fffe !important; text-shadow:0 1px 2px rgba(0,0,0,.72); }
-.setup-page[data-external-theme='dark'] .console-hero__guide p { color:#dcf2ee !important; text-shadow:0 1px 2px rgba(0,0,0,.5); }
+.setup-page[data-external-theme='dark'] .console-hero__intro h2,
+.setup-page[data-external-theme='dark'] .console-hero__head p { color:#dcf2ee !important; text-shadow:0 1px 2px rgba(0,0,0,.5); }
+.setup-page[data-external-theme='dark'] .hero-guide__kicker { color: #98d5ca; }
+.setup-page[data-external-theme='dark'] .hero-guide h2 { color: #f4fffd; text-shadow: 0 1px 2px rgba(0,0,0,.5); }
+.setup-page[data-external-theme='dark'] .hero-tag { background: rgba(120,225,155,.18); color: #9ff4bf; border-color: rgba(120,225,155,.34); }
+.setup-page[data-external-theme='dark'] .hero-guide p { color: #b6d3cd; }
+.setup-page[data-external-theme='dark'] .hero-meta { color: #a7c2bd; border-top-color: rgba(204,255,247,.18); }
+.setup-page[data-external-theme='dark'] .hero-meta strong { color: #f4fffd; }
+.setup-page[data-external-theme='dark'] .hero-metrics { border-left-color: rgba(204,255,247,.18); }
+.setup-page[data-external-theme='dark'] .metric-tile { border-color: rgba(204,255,247,.16); }
+.setup-page[data-external-theme='dark'] .metric-tile span { color: #98c7bd; }
+.setup-page[data-external-theme='dark'] .metric-tile strong { color: #f4fffd; }
+.setup-page[data-external-theme='dark'] .metric-tile em { color: #8fb0aa; }
+.setup-page[data-external-theme='dark'] .metric-tile[data-state='ok'] span,
+.setup-page[data-external-theme='dark'] .metric-tile[data-state='ok'] strong { color: #9ff4bf; }
+.setup-page[data-external-theme='dark'] .metric-tile[data-state='warn'] span,
+.setup-page[data-external-theme='dark'] .metric-tile[data-state='warn'] strong { color: #ffd591; }
+.setup-page[data-external-theme='dark'] .metric-tile[data-state='ok']::before { background: #6ee7b9; box-shadow: 0 0 6px rgba(110,231,185,.5); }
+.setup-page[data-external-theme='dark'] .metric-tile[data-state='warn']::before { background: #f3b65c; box-shadow: 0 0 6px rgba(243,182,92,.5); }
 .setup-page[data-external-theme='dark'] .console-card,
 .setup-page[data-external-theme='dark'] .setup-provision { background:rgba(8,33,39,.48); border-color:rgba(202,255,246,.22); box-shadow:0 16px 34px rgba(0,0,0,.3), inset 0 1px rgba(225,255,250,.14); }
-.setup-page[data-external-theme='dark'] .console-card--device-session { background:rgba(3,32,40,.42); border-color:rgba(202,255,246,.46); box-shadow:0 0 0 1px rgba(125,255,231,.08), 0 0 17px rgba(61,229,204,.11), 0 24px 48px rgba(0,0,0,.38), inset 0 1px rgba(244,255,253,.38), inset 0 -1px rgba(5,54,68,.52), inset 1px 0 rgba(197,255,244,.13); }
-.setup-page[data-external-theme='dark'] .console-card--bridge { background:rgba(3,30,40,.4); border-color:rgba(202,255,246,.42); box-shadow:0 0 0 1px rgba(125,255,231,.07), 0 0 15px rgba(61,229,204,.09), 0 24px 48px rgba(0,0,0,.37), inset 0 1px rgba(244,255,253,.34), inset 0 -1px rgba(5,54,68,.48), inset 1px 0 rgba(197,255,244,.11); }
+.setup-page[data-external-theme='dark'] .console-card--device-session { background:rgba(3,32,40,.48); border-color:rgba(202,255,246,.18); box-shadow:0 0 0 1px rgba(125,255,231,.03), 0 24px 48px rgba(0,0,0,.5), inset 0 0 0 1px rgba(220,250,245,.12), inset 0 1px 0 rgba(220,250,245,.18), inset 0 -1px rgba(5,54,68,.5); }
+.setup-page[data-external-theme='dark'] .console-card--bridge { background:rgba(3,30,40,.46); border-color:rgba(202,255,246,.16); box-shadow:0 0 0 1px rgba(125,255,231,.03), 0 24px 48px rgba(0,0,0,.48), inset 0 0 0 1px rgba(220,250,245,.12), inset 0 1px 0 rgba(220,250,245,.18), inset 0 -1px rgba(5,54,68,.48); }
 .setup-page[data-external-theme='dark'] .console-card__eyebrow { color:#7cf0d6; }
 .setup-page[data-external-theme='dark'] .device-identity .mono,
 .setup-page[data-external-theme='dark'] .device-identity__type,
 .setup-page[data-external-theme='dark'] .device-stat-row,
 .setup-page[data-external-theme='dark'] .device-session__test p,
-.setup-page[data-external-theme='dark'] .model-footer,
-.setup-page[data-external-theme='dark'] .console-details { color:var(--muted); }
+.setup-page[data-external-theme='dark'] .bridge-section__hint,
 .setup-page[data-external-theme='dark'] .device-stat-row strong,
-.setup-page[data-external-theme='dark'] .bridge-facts strong,
-.setup-page[data-external-theme='dark'] .detail-item strong { color:var(--ink); }
+.setup-page[data-external-theme='dark'] .bridge-facts strong { color:var(--ink); }
 .setup-page[data-external-theme='dark'] .model-form :deep(.el-input__wrapper),
 .setup-page[data-external-theme='dark'] .model-form :deep(.el-select__wrapper) { color:var(--ink); background:rgba(0,0,0,.22); box-shadow:0 0 0 1px rgba(255,255,255,.16) inset, 0 3px 10px rgba(0,0,0,.16); }
+
+.setup-page[data-external-theme='dark'] .bridge-section__title { color:#9ed5ca; }
+.setup-page[data-external-theme='dark'] .bridge-section__hint { color:#a7c2bd; }
+.setup-page[data-external-theme='dark'] .bridge-divider { background:linear-gradient(90deg, transparent, rgba(202,255,246,.18) 14%, rgba(202,255,246,.18) 86%, transparent); }
+.setup-page[data-external-theme='dark'] .bridge-section__actions--row { border-top-color:rgba(202,255,246,.14); }
 .setup-page[data-external-theme='dark'] .console-header__eyebrow,
 .setup-page[data-external-theme='dark'] .console-hero__kicker { color:#98d5ca; }
-.setup-page[data-external-theme='dark'] :deep(.el-button--primary) { box-shadow:0 0 0 1px rgba(158,255,237,.13), 0 0 24px rgba(56,226,201,.2), inset 0 1px rgba(238,255,252,.38), inset 0 -1px rgba(0,25,37,.35); }
+.setup-page[data-external-theme='dark'] :deep(.el-button--primary) { box-shadow:0 0 0 1px rgba(158,255,237,.12), 0 10px 20px rgba(0,0,0,.3), inset 0 1px 0 rgba(238,255,252,.32), inset 0 -1px rgba(0,25,37,.35); }
 .setup-page[data-external-theme='dark'] :deep(.el-button--primary:hover) { color:#fff; background:linear-gradient(135deg, rgba(18,205,179,.98), rgba(22,111,168,.94)); }
 .setup-page[data-external-theme='dark'] .console-hero::before { background:radial-gradient(280px circle at var(--glass-light-x) var(--glass-light-y), rgba(194,255,244,.38), rgba(75,229,206,.16) 30%, transparent 70%); }
-.setup-page[data-external-theme='dark'] .console-hero::after { padding:1px; background:linear-gradient(128deg, rgba(250,255,253,.98), rgba(105,255,226,.72) 28%, rgba(255,255,255,.2) 49%, rgba(130,189,255,.74) 77%, rgba(249,252,255,.94)); opacity:1; }
-.setup-page[data-external-theme='dark'].webgl-glass-active .console-hero::after { opacity:.58; }
+
 .setup-page[data-external-theme='dark'] .console-hero__guide { background:linear-gradient(105deg, rgba(2,30,38,.74), rgba(5,42,49,.54)); backdrop-filter:blur(11px) saturate(1.22); -webkit-backdrop-filter:blur(11px) saturate(1.22); }
 .setup-page[data-external-theme='dark'].webgl-glass-active .console-hero__guide { background:linear-gradient(105deg, rgba(2,30,38,.2), rgba(5,42,49,.08)); backdrop-filter:none; -webkit-backdrop-filter:none; }
 .setup-page[data-external-theme='dark'] .console-hero :deep(.el-tag) { background:rgba(190,255,243,.1); border-color:rgba(201,255,247,.42); }
-.setup-page[data-external-theme='dark'] .console-hero__metrics { border-color:rgba(204,255,247,.2); }
-.setup-page[data-external-theme='dark'] .metric-tile { border-color:rgba(204,255,247,.18); background:rgba(7,43,51,.4); }
-.setup-page[data-external-theme='dark'] .metric-tile span { color:#c4dfda; text-shadow:0 1px 2px rgba(0,0,0,.44); }
-.setup-page[data-external-theme='dark'] .metric-tile[data-tone='ok'] { background:rgba(23,136,112,.3); }
-.setup-page[data-external-theme='dark'] .metric-tile[data-tone='warn'] { background:rgba(159,108,32,.28); }
-.setup-page[data-external-theme='dark'] .metric-tile[data-tone='neutral'] { background:rgba(52,91,157,.28); }
-.setup-page[data-external-theme='dark'].webgl-glass-active .metric-tile { background:rgba(7,43,51,.12); }
-.setup-page[data-external-theme='dark'].webgl-glass-active .metric-tile[data-tone='ok'] { background:rgba(23,136,112,.14); }
-.setup-page[data-external-theme='dark'].webgl-glass-active .metric-tile[data-tone='warn'] { background:rgba(159,108,32,.13); }
-.setup-page[data-external-theme='dark'].webgl-glass-active .metric-tile[data-tone='neutral'] { background:rgba(52,91,157,.13); }
-.setup-page[data-external-theme='dark'] .setup-provision { background:rgba(3,31,40,.12); border-color:rgba(202,255,246,.25); box-shadow:0 0 0 1px rgba(125,255,231,.03), 0 20px 44px rgba(0,0,0,.22), inset 0 1px rgba(238,255,252,.14); }
+.setup-page[data-external-theme='dark'] .setup-provision { background:rgba(3,31,40,.12); border-color:rgba(202,255,246,.16); box-shadow:0 0 0 1px rgba(125,255,231,.03), 0 20px 44px rgba(0,0,0,.4), inset 0 0 0 1px rgba(220,250,245,.1), inset 0 1px 0 rgba(238,255,252,.16); }
 .setup-page[data-external-theme='dark'] .console-card--device-session,
 .setup-page[data-external-theme='dark'] .console-card--bridge { backdrop-filter:blur(28px) saturate(1.7) contrast(1.08) brightness(1.04); -webkit-backdrop-filter:blur(28px) saturate(1.7) contrast(1.08) brightness(1.04); }
 .setup-page[data-external-theme='dark'] .console-card--device-session::before { opacity:.84; }
-.setup-page[data-external-theme='dark'] .console-card--device-session::after { padding:1px; background:linear-gradient(126deg, rgba(246,255,253,.86), rgba(94,255,222,.54) 27%, rgba(255,255,255,.12) 46%, rgba(118,178,255,.52) 76%, rgba(247,249,255,.8)); opacity:.9; }
 .setup-page[data-external-theme='dark'] .console-card--bridge::before { opacity:.74; }
-.setup-page[data-external-theme='dark'] .console-card--bridge::after { background:linear-gradient(128deg, rgba(244,255,252,.8), rgba(92,255,222,.45) 28%, rgba(255,255,255,.1) 48%, rgba(121,180,255,.44) 77%, rgba(246,249,255,.72)); opacity:.85; }
 .setup-page[data-external-theme='dark'] .device-identity,
 .setup-page[data-external-theme='dark'] .device-session__test,
 .setup-page[data-external-theme='dark'] .bridge-facts div,
-.setup-page[data-external-theme='dark'] .bridge-model { border-color:rgba(201,255,246,.14); }
 .setup-page[data-external-theme='dark'] .device-stat-row span { border-color:rgba(255,255,255,.14); }
 .setup-page[data-external-theme='dark'] .empty-state { background:rgba(255,255,255,.04); border-color:rgba(255,255,255,.13); }
-.setup-page[data-external-theme='dark'] .console-details { border-color:rgba(255,255,255,.14); }
-.setup-page[data-external-theme='dark'] .detail-item { border-color:rgba(255,255,255,.1); }
+.setup-page[data-external-theme='dark'] .device-identity__type { background: rgba(120, 218, 208, .14); color: #6ee7b9; border-color: rgba(120, 218, 208, .32); }
+.setup-page[data-external-theme='dark'] .device-mode-chip { background: rgba(255, 255, 255, .05); color: #c4dad4; border-color: rgba(204, 255, 247, .18); }
+.setup-page[data-external-theme='dark'] .device-mode-chip[data-state='on'] { background: rgba(120, 225, 155, .16); color: #9ff4bf; border-color: rgba(120, 225, 155, .36); }
+.setup-page[data-external-theme='dark'] .device-mode-chip[data-state='info'] { background: rgba(120, 158, 200, .16); color: #b5d2f1; border-color: rgba(120, 158, 200, .32); }
+
+/* Dark theme equivalents for the new layout pieces. */
+.setup-page[data-external-theme='dark'] .console-card--model { background:rgba(3,30,40,.46) !important; border-color:rgba(202,255,246,.16); box-shadow:0 0 0 1px rgba(125,255,231,.03), 0 24px 48px rgba(0,0,0,.48), inset 0 0 0 1px rgba(220,250,245,.12), inset 0 1px 0 rgba(220,250,245,.18), inset 0 -1px rgba(5,54,68,.48); }
+.setup-page[data-external-theme='dark'] .console-card--model::before { opacity:.74; }
+.setup-page[data-external-theme='dark'] .console-card--device-session,
+.setup-page[data-external-theme='dark'] .console-card--bridge,
+.setup-page[data-external-theme='dark'] .console-card--model { backdrop-filter:blur(28px) saturate(1.7) contrast(1.08) brightness(1.04); -webkit-backdrop-filter:blur(28px) saturate(1.7) contrast(1.08) brightness(1.04); }
+.setup-page[data-external-theme='dark'] .transport-hint { color:#9eb6b1; }
+
 .setup-page[data-external-theme='light'] {
+  /* Same Apple-style vocabulary as the base, just a touch warmer and crisper
+     so an external "light" theme still reads as a brighter plane. */
   --ink: #17313b;
   --muted: #5e7580;
-  --line: rgba(255, 255, 255, .82);
-  --paper: rgba(255, 255, 255, .56);
-  --soft: rgba(239, 247, 248, .66);
+  --line: rgba(255, 255, 255, .5);
+  --paper: rgba(255, 255, 255, .62);
+  --soft: rgba(239, 247, 248, .72);
   --accent: #087b75;
   color: var(--ink);
   background:
-    linear-gradient(118deg, rgba(255,255,255,.82) 0 17%, transparent 43%),
-    linear-gradient(42deg, rgba(157,218,211,.16) 0 26%, transparent 50%),
-    linear-gradient(145deg, #e8f1f5 0%, #f8fbfc 46%, #e7eaf8 100%) !important;
-  border-color: rgba(255,255,255,.86) !important;
+    radial-gradient(60% 50% at 4% 6%, rgba(255, 188, 165, .44) 0%, rgba(255, 188, 165, 0) 62%),
+    radial-gradient(56% 50% at 96% 4%, rgba(140, 218, 208, .42) 0%, rgba(140, 218, 208, 0) 62%),
+    radial-gradient(52% 48% at 6% 96%, rgba(192, 178, 232, .34) 0%, rgba(192, 178, 232, 0) 62%),
+    radial-gradient(60% 54% at 96% 96%, rgba(255, 210, 145, .36) 0%, rgba(255, 210, 145, 0) 62%),
+    linear-gradient(180deg, #f1f4f9 0%, #eceff4 45%, #e3e7ee 100%);
+  border-color: rgba(255,255,255,.5);
 }
 
 .setup-page[data-external-theme='light']::before,
 .setup-page[data-external-theme='light']::after { display:block; }
-.setup-page[data-external-theme='light'] .console-header { background:rgba(255,255,255,.42); border-color:rgba(255,255,255,.86); box-shadow:0 10px 24px rgba(50,82,94,.1), inset 0 1px rgba(255,255,255,.86); }
-.setup-page[data-external-theme='light'] :deep(.el-button) { color:#294954; background:rgba(255,255,255,.44); border-color:rgba(255,255,255,.9); }
-.setup-page[data-external-theme='light'] .console-hero { background:rgba(255,255,255,.42) !important; border-color:rgba(255,255,255,.94) !important; box-shadow:0 24px 52px rgba(45,69,84,.16), inset 0 1px rgba(255,255,255,.96), inset 0 -1px rgba(72,106,119,.12) !important; }
-.setup-page[data-external-theme='light'].webgl-glass-active .console-hero { background:transparent !important; border-color:transparent !important; box-shadow:none !important; }
-.setup-page[data-external-theme='light'] .console-hero__guide,
-.setup-page[data-external-theme='light'] .metric-tile { background:rgba(255,255,255,.14); }
-.setup-page[data-external-theme='light'].webgl-glass-active .console-hero__guide,
-.setup-page[data-external-theme='light'].webgl-glass-active .metric-tile { background:rgba(255,255,255,.07); }
-.setup-page[data-external-theme='light'] .console-hero__headline h2,
-.setup-page[data-external-theme='light'] .metric-tile strong { color:#17313b !important; text-shadow:0 1px rgba(255,255,255,.68); }
-.setup-page[data-external-theme='light'] .console-hero__guide p { color:#365560 !important; }
+.setup-page[data-external-theme='light'] .console-header { background:rgba(255,255,255,.48); border-color:rgba(255,255,255,.52); box-shadow:0 10px 24px rgba(50,82,94,.1), inset 0 0 0 1px rgba(255,255,255,.22), inset 0 1px 0 rgba(255,255,255,.38); }
+.setup-page[data-external-theme='light'] :deep(.el-button) { color:#294954; background:rgba(255,255,255,.48); border-color:rgba(255,255,255,.92); }
+.setup-page[data-external-theme='light'] .console-hero { background:rgba(255,255,255,.48); border-color:rgba(255,255,255,.48); box-shadow:0 24px 52px rgba(45,69,84,.16), inset 0 0 0 1px rgba(255,255,255,.26), inset 0 1px 0 rgba(255,255,255,.4), inset 0 -1px rgba(72,106,119,.12); }
+.setup-page[data-external-theme='light'].webgl-glass-active .console-hero { background:transparent; border-color:transparent; box-shadow:none; }
+.setup-page[data-external-theme='light'] .console-hero__guide { background:rgba(255,255,255,.18); }
+.setup-page[data-external-theme='light'].webgl-glass-active .console-hero__guide { background:rgba(255,255,255,.07); }
+.setup-page[data-external-theme='light'] .console-hero__intro h2 { color:#17313b; text-shadow:0 1px rgba(255,255,255,.68); }
+.setup-page[data-external-theme='light'] .console-hero__head p { color:#365560; }
+.setup-page[data-external-theme='light'] .hero-guide h2 { color: #17313b; }
+.setup-page[data-external-theme='light'] .hero-guide p { color: #365560; }
+.setup-page[data-external-theme='light'] .hero-meta { color: #4a626a; border-top-color: rgba(118,138,148,.22); }
+.setup-page[data-external-theme='light'] .hero-meta strong { color: #17313b; }
+.setup-page[data-external-theme='light'] .hero-metrics { border-left-color: rgba(118,138,148,.22); }
+.setup-page[data-external-theme='light'] .metric-tile { border-color: rgba(118,138,148,.22); }
+.setup-page[data-external-theme='light'] .metric-tile span { color: #4a626a; }
+.setup-page[data-external-theme='light'] .metric-tile strong { color: #17313b; }
+.setup-page[data-external-theme='light'] .metric-tile em { color: #5e7580; }
 .setup-page[data-external-theme='light'] .console-card,
-.setup-page[data-external-theme='light'] .setup-provision { background:rgba(255,255,255,.56); border-color:rgba(255,255,255,.82); box-shadow:0 16px 34px rgba(52,79,88,.1), inset 0 1px rgba(255,255,255,.76); }
+.setup-page[data-external-theme='light'] .setup-provision { background:rgba(255,255,255,.6); border-color:rgba(255,255,255,.5); box-shadow:0 16px 34px rgba(52,79,88,.1), inset 0 0 0 1px rgba(255,255,255,.22), inset 0 1px 0 rgba(255,255,255,.4); }
 .setup-page[data-external-theme='light'] .console-card--device-session,
-.setup-page[data-external-theme='light'] .console-card--bridge { background:linear-gradient(142deg, rgba(255,255,255,.22), transparent 42%), rgba(255,255,255,.56); }
+.setup-page[data-external-theme='light'] .console-card--bridge { background:linear-gradient(142deg, rgba(255,255,255,.26), transparent 42%), rgba(255,255,255,.6); }
 </style>

@@ -23,23 +23,23 @@ const activeNames = ref<string[]>([])
 const faqs = [
   {
     name: 'missing-st',
-    title: '安装器找不到 SillyTavern',
-    body: '确认 SillyTavern 已解压或安装完成。再次运行安装器后，粘贴包含 <code>config.yaml</code> 或 <code>default/config.yaml</code> 的 SillyTavern 根目录。',
+    title: '安装器找不到 SillyTavern 怎么办',
+    body: '请确认 SillyTavern 已解压或安装完成。再次运行安装器后，粘贴包含 <code>config.yaml</code> 或 <code>default/config.yaml</code> 的 SillyTavern 根目录即可继续。',
   },
   {
     name: 'model',
-    title: '设备在线但角色没有控制真机',
-    body: '模型必须支持 function calling。请在「剧情模型」区域保存自己的 API Key 和模型名称，并确认设备已通过低风险测试与停止测试。',
+    title: '设备已上线，但角色没有动作',
+    body: '请确认您使用的模型支持 function calling。在「剧情模型」区域填写并保存您的 API Key 与模型名称，并确认设备已通过试运行与急停测试。',
   },
   {
     name: 'prompt',
-    title: '提示"必要的提示词超过了上限大小"',
-    body: '提高模型连接的上下文长度，或新建聊天后减少角色卡、世界书和旧聊天记录。设备工具会按实时状态压缩上下文，但模型本身仍需要足够的可用上下文。',
+    title: '提示词超出模型上限怎么办',
+    body: '请提高模型的上下文长度，或新建聊天后精简角色卡、世界书与历史记录。设备工具会按实时状态压缩上下文，但模型本身仍需具备足够的可用上下文。',
   },
   {
     name: 'stop',
-    title: '需要立即停止输出',
-    body: '优先使用聊天页 HUD 或控制终端中的"停止全部"入口。停止指令不依赖模型生成，会直接由本地控制端处理。',
+    title: '如何立即停止设备输出',
+    body: '请优先使用聊天页 HUD 或控制终端中的「���止全部」入口。停止指令不依赖模型生成，将由本地控制端直接下发到设备。',
   },
 ]
 </script>
