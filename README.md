@@ -86,29 +86,38 @@ npm run electron:dev
 
 在控制终端的“剧情模型”区域选择服务商、填写模型名称和 API Key 后保存。该配置会写入酒馆所需的连接配置，界面只显示“已保存”状态，不回显密钥。模型必须支持 function calling，否则角色只能生成文字，不能主动调用真机工具。
 
-### 5. 安装酒馆插件
+### 5. 一键集成安装（推荐）
 
-下载完整项目文件夹后，根据系统运行对应安装器：
+下载完整项目文件夹后，按系统双击对应入口。**一次装完酒馆插件 + 本机控制终端**，装好之后启动控制终端就能用。
 
-| 系统 | 一键入口 |
-|---|---|
-| macOS | 双击 `install-macos.command`；首次被拦截时右键选择“打开” |
-| Windows | 双击 `install-windows.cmd` |
+| 系统 | 集成安装入口 | 用途 |
+|---|---|---|
+| macOS | 双击 `install-integrated.sh` | 装酒馆插件 + 装控制终端依赖 + 构建前端 + 准备 BLE 运行时 |
+| Windows | 双击 `install-integrated.cmd` | 同上 |
+| 命令行 | `bash install-integrated.sh --sillytavern-dir "/path/to/SillyTavern"` | 同上，跳过交互 |
 
-安装器会自动查找常见的 SillyTavern 目录；找不到时可直接粘贴目录。完整仓库安装时，它会同时部署服务端插件与 UI 扩展、准备控制终端依赖和 BLE 隔离运行时、启用 SillyTavern 的服务端插件开关，并保留真实输出默认关闭。重启 SillyTavern 后，在主聊天页完成安全确认；日常使用真机 HUD，无需依赖单独的后台页面。完整步骤见[新手安装指南](docs/INSTALL.md)。
-
-需要指定目录时，可运行：
+找不到酒馆目录时，集成安装会提示粘贴；可直接关窗，之后再补装。装好后按终端提示：
 
 ```bash
-node scripts/install-plugin.js --sillytavern-dir "/你的/SillyTavern/目录"
+cd integrations/control-panel
+npm run electron:dev        # 推荐：启动桌面控制终端
+# 或
+npm run dev:all             # 浏览器开发模式
 ```
 
-### 6. 开始剧情使用
+控制终端启动后默认地址是 `http://127.0.0.1:5278`。在「设备接入」完成 BLE 或 MQTT 配对与低风险联调，然后正常启动 SillyTavern 就能在主聊天页看到真机 HUD。日常使用不再依赖单独的后台页面。完整步骤见 [新手安装指南](docs/INSTALL.md)。
 
-在酒馆插件设置中确认本机网关、默认设备、输出上限、单次时长和冷却。先执行 Test Pulse 与 `npm run doctor`，确认急停和设备状态正常后，才开启全局控制开关。
+### 6. 仅装酒馆插件（备选，不装控制终端）
 
-角色需要使用支持工具调用的模型。插件会把当前设备能力、连接状态、限制和场景摘要提供给模型；是否触发仍由角色剧情与模型工具调用决定，不会仅因为普通文字关键词而执行真机输出。
+适合已经有 SillyTavern 部署、只想要把现有真机接入剧情的用户。装好之后没有控制终端桌面，只能从酒馆 HUD 操控。
 
+| 系统 | 入口 | 备注 |
+|---|---|---|
+| macOS | 双击 `install-macos.command` | 仅把插件和 UI 扩展复制到酒馆目录 |
+| Windows | 双击 `install-windows.cmd` | 同上 |
+| 命令行 | `node scripts/install-plugin.js --sillytavern-dir <path>` | 同上 |
+
+需要直接指定目录时，把 `--sillytavern-dir` 后跟酒馆根目录的绝对路径即可。
 ## 酒馆工具与 HUD
 
 | 工具 | 用途 |

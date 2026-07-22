@@ -53,22 +53,34 @@
           </div>
           <div class="hero-metrics" aria-label="状态概览">
             <div class="metric-tile" :data-state="metricTone(0)">
-              <span>在线设备</span>
+              <div class="metric-tile__head">
+                <span class="metric-tile__label">在线设备</span>
+                <span class="metric-tile__status">{{ metricLabel(0) }}</span>
+              </div>
               <strong>{{ onlineCount }} 台</strong>
               <em>{{ metricHint(0) }}</em>
             </div>
             <div class="metric-tile" :data-state="metricTone(1)">
-              <span>桥接状态</span>
+              <div class="metric-tile__head">
+                <span class="metric-tile__label">桥接状态</span>
+                <span class="metric-tile__status">{{ metricLabel(1) }}</span>
+              </div>
               <strong>{{ bridgeStatus.enabled ? '可用' : '待启用' }}</strong>
               <em>{{ metricHint(1) }}</em>
             </div>
             <div class="metric-tile" :data-state="metricTone(2)">
-              <span>真机验证</span>
+              <div class="metric-tile__head">
+                <span class="metric-tile__label">真机验证</span>
+                <span class="metric-tile__status">{{ metricLabel(2) }}</span>
+              </div>
               <strong>{{ readiness.strictAuditPass ? '通过' : '待验证' }}</strong>
               <em>{{ metricHint(2) }}</em>
             </div>
             <div class="metric-tile" :data-state="metricTone(3)">
-              <span>剧情模型</span>
+              <div class="metric-tile__head">
+                <span class="metric-tile__label">剧情模型</span>
+                <span class="metric-tile__status">{{ metricLabel(3) }}</span>
+              </div>
               <strong>{{ aiConfigReady ? '已配置' : '待配置' }}</strong>
               <em>{{ metricHint(3) }}</em>
             </div>
@@ -183,9 +195,7 @@
             <div><span>网关</span><strong :class="{ mono: true }">{{ bridgeSettings.gatewayUrl || '—' }}</strong></div>
             <div><span>插件</span><strong>{{ bridgeDoctor.ok ? '自检通过' : '请处理异常' }}</strong></div>
           </div>
-          <div class="bridge-section__actions">
-            <el-button type="primary" :disabled="!recommendedDevice" :loading="busy === 'apply-bridge-enabled'" @click="applyBridge(true)">保存并启用</el-button>
-          </div>
+          <p class="bridge-section__hint">以上状态会随设备与模型配置的修改自动同步，无需手动保存。</p>
         </div>
 
         <div class="bridge-divider" aria-hidden="true"></div>
@@ -205,6 +215,10 @@
             <el-button type="primary" :loading="busy === 'save-ai'" @click="saveAiConfig">保存配置</el-button>
           </div>
         </div>
+
+        <div class="bridge-card__footer">
+          <el-button type="primary" :loading="busy === 'apply-bridge-enabled'" @click="applyBridge(true)">应用全部设置</el-button>
+        </div>
       </section>
     </main>
 
@@ -215,7 +229,7 @@
 
     <p class="setup-footer-tag">
       <span class="setup-footer-tag__dot" aria-hidden="true"></span>
-      v{{ __APP_VERSION__ }} · Apple Liquid Glass calibration
+      v{{ __APP_VERSION__ }} · Liquid Glass calibration
     </p>
   </div>
 </template>
@@ -349,6 +363,13 @@ function metricHint(idx: number): string {
   return ''
 }
 
+function metricLabel(idx: number): string {
+  const tone = metricTone(idx)
+  if (tone === 'ok') return '已就绪'
+  if (tone === 'warn') return '待处理'
+  return '未启用'
+}
+
 function stepState(idx: number): 'done' | 'active' | 'pending' {
   if (currentFlowStep.value < 0) return 'pending'
   if (idx < currentFlowStep.value) return 'done'
@@ -451,7 +472,7 @@ async function refreshAll(silent = false, forceAiSync = false) {
 }
 
 function liquidGlassConfig(options: Record<string, number>) {
-  // Apple Liquid Glass: a single dominant light from above, a calm centre,
+  // Liquid Glass: a single dominant light from above, a calm centre,
   // and only the slightest refraction. Too much specular / chroma makes the
   // panel read as plastic, not glass — keep the values quiet.
   return JSON.stringify({
@@ -711,25 +732,48 @@ onUnmounted(() => {
   --paper: rgba(255, 255, 255, 0.56);
   --soft: rgba(239, 247, 248, 0.66);
   --accent: #087b75;
+  /* Type scale — 8 steps, 3 line-heights, 3 weights. glass-style. */
+  --t-eyebrow: 11px;
+  --t-caption: 12px;
+  --t-body-sm: 13px;
+  --t-body: 14px;
+  --t-title-sm: 15px;
+  --t-title: 17px;
+  --t-display: 22px;
+  --t-page: 28px;
+  --lh-tight: 1.25;
+  --lh-snug: 1.35;
+  --lh-body: 1.55;
+  --fw-eyebrow: 700;
+  --fw-title: 600;
+  --fw-display: 650;
+  /* Spacing scale — 4px base. */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-7: 32px;
   width: 100%;
   max-width: 1240px;
   margin: 0 auto;
-  padding: 22px 24px 132px;
+  padding: var(--s-5) var(--s-6) 132px;
   box-sizing: border-box;
   color: var(--ink);
   font-family: 'Source Han Sans SC', 'PingFang SC', 'Helvetica Neue', sans-serif;
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  /* Hybrid page tint — Apple glass on top, Honor halos underneath.
+  /* Hybrid page tint — frosted glass on top, Honor halos underneath.
      Four soft color washes at the corners (peach, mint, lavender,
      amber) provide the ambient light source for the cards; a near-
      neutral base gradient keeps the page readable. The previous
      all-neutral version felt cold, so this is the deliberate
-     Apple + Honor blend the design called for. */
+     frosted + halo blend the design called for. */
   background:
     /* Honor-style colored halos at the four corners act as the ambient
-       light source. The glass cards (Apple vocabulary) sit on top and
+       light source. The glass cards (glass vocabulary) sit on top and
        the corner colors diffuse through their transparency — that is
        what the all-neutral version was missing. No neon halos, no
        conic rings on this page. */
@@ -845,11 +889,11 @@ onUnmounted(() => {
 .console-header {
   justify-content: space-between;
   min-height: 44px;
-  margin-bottom: 16px;
+  margin-bottom: var(--s-4);
   position: sticky;
   top: 0;
   z-index: 3;
-  padding: 10px 12px;
+  padding: var(--s-2) var(--s-3);
   border: 1px solid rgba(255,255,255,.86);
   border-radius: 8px;
   background: rgba(255, 255, 255, .42);
@@ -862,23 +906,23 @@ onUnmounted(() => {
 .console-card__eyebrow,
 .console-hero__kicker {
   color: var(--muted);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0;
+  font-size: var(--t-eyebrow);
+  font-weight: var(--fw-eyebrow);
+  letter-spacing: .12em;
 }
 
 .console-header h1 {
   margin: 2px 0 0;
-  font-size: 26px;
-  line-height: 1.15;
-  font-weight: 650;
+  font-size: var(--t-page);
+  line-height: var(--lh-tight);
+  font-weight: var(--fw-display);
   letter-spacing: -.01em;
 }
 
 .console-header__actions,
 .console-actions,
 .checks-row {
-  gap: 8px;
+  gap: var(--s-2);
   flex-wrap: wrap;
 }
 
@@ -944,7 +988,7 @@ onUnmounted(() => {
   z-index:1;
 }
 
-/* Apple Liquid Glass hero — three thin layers on top of the
+/* Liquid Glass hero — three thin layers on top of the
    colored halo. .hero-band is the slow-moving colored band
    (refracted light), .hero-specular is the top edge highlight,
    .hero-rim is the rim line that traces the glass edge. */
@@ -985,7 +1029,7 @@ onUnmounted(() => {
   z-index:4;
   pointer-events:none;
   border-radius:inherit;
-  padding:1px;
+  padding: 1px;
   background:linear-gradient(145deg,
     rgba(255,255,255,.78) 0%,
     rgba(196,224,246,.46) 22%,
@@ -1009,49 +1053,49 @@ onUnmounted(() => {
   z-index: 2;
   display: grid;
   grid-template-columns: 1.2fr .8fr;
-  gap: 22px;
-  padding: 28px 30px 22px;
+  gap: var(--s-5);
+  padding: var(--s-6);
   border-bottom: 1px solid rgba(255,255,255,.5);
 }
-.hero-guide { display: flex; flex-direction: column; gap: 10px; padding: 4px 6px 4px 0; }
-.hero-guide__kicker { color:#52777a; font-size:11px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; }
+.hero-guide { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-1) var(--s-2) var(--s-1) 0; }
+.hero-guide__kicker { color:#52777a; font-size: var(--t-eyebrow); font-weight: var(--fw-eyebrow); letter-spacing:.12em; text-transform:uppercase; }
 .hero-guide h2 {
   margin: 0;
-  font-size: 23px;
-  line-height: 1.3;
-  font-weight: 650;
+  font-size: var(--t-display);
+  line-height: var(--lh-snug);
+  font-weight: var(--fw-display);
   letter-spacing: -.005em;
   color: var(--ink);
 }
 .hero-tag {
   display: inline-block;
-  margin-left: 10px;
-  padding: 3px 10px;
+  margin-left: var(--s-2);
+  padding: var(--s-1) var(--s-2);
   border-radius: 999px;
-  font-size: 11px;
-  font-weight: 700;
+  font-size: var(--t-eyebrow);
+  font-weight: var(--fw-eyebrow);
   background: rgba(120,225,155,.22);
   color: #0c5a3a;
   border: 1px solid rgba(120,225,155,.34);
   vertical-align: middle;
-  letter-spacing: .02em;
+  letter-spacing: .12em;
 }
-.hero-guide p { margin: 4px 0 4px; color: #516b77; font-size: 13.5px; line-height: 1.65; max-width: 460px; }
-.hero-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+.hero-guide p { margin: var(--s-1) 0 var(--s-1); color: #516b77; font-size: var(--t-body-sm); line-height: var(--lh-body); max-width: 460px; }
+.hero-actions { display: flex; gap: var(--s-2); flex-wrap: wrap; margin-top: var(--s-2); }
 .hero-meta {
   display: flex;
   gap: 0;
   flex-wrap: wrap;
-  margin-top: 18px;
-  padding-top: 14px;
+  margin-top: var(--s-5);
+  padding-top: var(--s-4);
   border-top: 1px solid rgba(120,140,160,.22);
-  font-size: 12px;
+  font-size: var(--t-caption);
   color: #617983;
 }
-.hero-meta span { padding: 0 14px; border-right: 1px solid rgba(120,140,160,.18); }
+.hero-meta span { padding: 0 var(--s-4); border-right: 1px solid rgba(120,140,160,.18); }
 .hero-meta span:first-child { padding-left: 0; }
 .hero-meta span:last-child { border-right: 0; padding-right: 0; }
-.hero-meta strong { color: var(--ink); margin-left: 4px; font-weight: 650; }
+.hero-meta strong { color: var(--ink); margin-left: 4px; font-weight: var(--fw-display); }
 
 /* 2x2 metrics grid, separated by hairlines, the way the demo does it. */
 .hero-metrics {
@@ -1061,30 +1105,47 @@ onUnmounted(() => {
   align-self: stretch;
 }
 .metric-tile {
-  padding: 14px 16px 16px;
+  padding: var(--s-4);
   border-bottom: 1px solid rgba(120,140,160,.22);
   border-right: 1px solid rgba(120,140,160,.22);
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--s-2);
   min-width: 0;
+  min-height: 116px;
   transition: background .18s ease;
+}
+.metric-tile__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+}
+.metric-tile__label { font-size: var(--t-eyebrow); font-weight: var(--fw-title); letter-spacing: .04em; color: #617983; text-transform: uppercase; }
+.metric-tile__status {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: .02em;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(155, 177, 183, .18);
+  color: #5e7580;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .metric-tile:hover { background: rgba(255,255,255,.18); }
 .setup-page[data-external-theme='dark'] .metric-tile:hover { background: rgba(255,255,255,.04); }
 .metric-tile:nth-child(2n) { border-right: 0; }
 .metric-tile:nth-last-child(-n+2) { border-bottom: 0; }
-.metric-tile span { font-size: 11px; font-weight: 600; letter-spacing: .04em; color: #617983; text-transform: uppercase; }
-.metric-tile strong { font-size: 17px; font-weight: 650; color: var(--ink); line-height: 1.2; }
-.metric-tile em { font-style: normal; font-size: 11.5px; line-height: 1.5; color: #7d939a; }
-.metric-tile[data-state='ok'] span { color: #0c6a52; }
-.metric-tile[data-state='warn'] span { color: #8a5a18; }
+
+.metric-tile strong { font-size: var(--t-title); font-weight: var(--fw-display); color: var(--ink); line-height: var(--lh-tight); }
+.metric-tile em { font-style: normal; font-size: var(--t-eyebrow); line-height: var(--lh-body); color: #7d939a; }
+.metric-tile[data-state='ok'] .metric-tile__label { color: #0c6a52; }
+.metric-tile[data-state='warn'] .metric-tile__label { color: #8a5a18; }
 .metric-tile[data-state='ok'] strong { color: #0b6b53; }
 .metric-tile[data-state='warn'] strong { color: #8a5a18; }
-.metric-tile[data-state='ok']::before,
-.metric-tile[data-state='warn']::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 6px; vertical-align: middle; transform: translateY(-1px); }
-.metric-tile[data-state='ok']::before { background: #34c79a; box-shadow: 0 0 6px rgba(52,199,154,.55); }
-.metric-tile[data-state='warn']::before { background: #e6a13a; box-shadow: 0 0 6px rgba(230,161,58,.45); }
+.metric-tile[data-state='ok'] .metric-tile__status { background: rgba(52, 199, 154, .18); color: #0b6b53; }
+.metric-tile[data-state='warn'] .metric-tile__status { background: rgba(230, 161, 58, .18); color: #8a5a18; }
 
 
 /* Hero-bottom stepper: a single thin progress ribbon across the full
@@ -1093,10 +1154,10 @@ onUnmounted(() => {
   grid-column: 1 / -1;
   list-style: none;
   margin: 0;
-  padding: 14px 26px 18px;
+  padding: var(--s-4) var(--s-6) var(--s-5);
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 8px;
+  gap: var(--s-2);
   position: relative;
   border-top: 1px solid rgba(255,255,255,.55);
   background: linear-gradient(180deg, rgba(255,255,255,.18), rgba(255,255,255,.06) 60%, rgba(255,255,255,0));
@@ -1108,8 +1169,8 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  font-size: 12px;
+  gap: var(--s-2);
+  font-size: var(--t-caption);
   color: var(--muted);
   text-align: center;
   min-width: 0;
@@ -1141,9 +1202,9 @@ onUnmounted(() => {
   transform: scale(1.15);
   box-shadow: 0 0 0 3px rgba(15,150,131,.18), 0 6px 14px rgba(8,105,99,.22), inset 0 1px rgba(255,255,255,.95);
 }
-.hero-stepper__item[data-state='active'] { color: var(--ink); font-weight: 600; }
+.hero-stepper__item[data-state='active'] { color: var(--ink); font-weight: var(--fw-title); }
 .hero-stepper__item[data-state='pending'] .hero-stepper__dot { color: #9bb1b7; }
-.hero-stepper__label { letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.hero-stepper__label { letter-spacing: .12em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .hero-stepper__rail {
   position: absolute;
   top: 25px; /* dot center */
@@ -1162,14 +1223,14 @@ onUnmounted(() => {
   display:grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   align-items:stretch;
-  gap:20px;
-  margin-top:20px;
+  gap: var(--s-5);
+  margin-top: var(--s-5);
 }
 .setup-provision {
   position:relative;
   z-index:1;
-  margin-top:14px;
-  padding:20px;
+  margin-top: var(--s-4);
+  padding: var(--s-5);
   border:1px solid rgba(255,255,255,.52);
   border-radius:20px;
   background:rgba(255,255,255,.52);
@@ -1177,22 +1238,22 @@ onUnmounted(() => {
   -webkit-backdrop-filter:blur(24px) saturate(1.4);
   box-shadow:0 18px 42px rgba(42,68,76,.1), inset 0 0 0 1px rgba(255,255,255,.2), inset 0 1px 0 rgba(255,255,255,.38);
 }
-.console-card { border:1px solid var(--line); border-radius:18px; background:var(--paper); backdrop-filter:blur(22px) saturate(1.28) contrast(1.03); -webkit-backdrop-filter:blur(22px) saturate(1.28) contrast(1.03); padding:24px 24px 22px; box-shadow:0 16px 34px rgba(52, 79, 88, .1), inset 0 0 0 1px rgba(255,255,255,.2), inset 0 1px 0 rgba(255,255,255,.4), inset 0 -1px rgba(73,109,116,.1); transition: transform .25s ease, box-shadow .25s ease; }
+.console-card { border:1px solid var(--line); border-radius:18px; background:var(--paper); backdrop-filter:blur(22px) saturate(1.28) contrast(1.03); -webkit-backdrop-filter:blur(22px) saturate(1.28) contrast(1.03); padding: var(--s-6); box-shadow:0 16px 34px rgba(52, 79, 88, .1), inset 0 0 0 1px rgba(255,255,255,.2), inset 0 1px 0 rgba(255,255,255,.4), inset 0 -1px rgba(73,109,116,.1); transition: transform .25s ease, box-shadow .25s ease; }
 .console-card:hover { transform: translateY(-1px); box-shadow:0 22px 42px rgba(52, 79, 88, .14), inset 0 0 0 1px rgba(255,255,255,.24), inset 0 1px 0 rgba(255,255,255,.45), inset 0 -1px rgba(73,109,116,.1); }
-.console-card__head { justify-content:space-between; gap:14px; align-items:flex-start; }
+.console-card__head { justify-content:space-between; gap: var(--s-4); align-items:flex-start; }
 .console-card h2 {
   margin:2px 0 0;
-  font-size:17px;
-  line-height:1.3;
-  font-weight:600;
+  font-size: var(--t-title);
+  line-height: var(--lh-snug);
+  font-weight: var(--fw-title);
   letter-spacing:-.01em;
   color:var(--ink);
 }
 .console-card h3 {
   margin:3px 0 0;
-  font-size:14px;
-  line-height:1.3;
-  font-weight:600;
+  font-size: var(--t-title-sm);
+  line-height: var(--lh-snug);
+  font-weight: var(--fw-title);
   color:var(--ink);
 }
 .console-card__eyebrow { color:var(--accent); }
@@ -1253,38 +1314,38 @@ onUnmounted(() => {
 
 .console-card--bridge > * { position:relative; z-index:1; }
 
-.device-identity { justify-content:space-between; gap:16px; margin-top:22px; padding:0 0 14px; border-bottom:1px solid rgba(107,133,140,.16); align-items:flex-start; }
+.device-identity { justify-content:space-between; gap: var(--s-4); margin-top: var(--s-5); padding: 0 0 var(--s-4); border-bottom:1px solid rgba(107,133,140,.16); align-items:flex-start; }
 .device-identity__main { min-width: 0; }
 .device-identity strong, .device-identity span { display:block; }
-.device-identity strong { font-size:18px; line-height:1.3; letter-spacing: -.005em; }
-.device-identity .mono { margin-top:6px; font-size:11.5px; color:var(--muted); }
+.device-identity strong { font-size: var(--t-title); line-height: var(--lh-snug); letter-spacing: -.005em; }
+.device-identity .mono { margin-top: var(--s-2); font-size: var(--t-eyebrow); color:var(--muted); }
 .device-identity__type {
   flex-shrink: 0;
   align-self: flex-start;
-  padding: 4px 10px;
+  padding: var(--s-1) var(--s-2);
   border-radius: 999px;
-  font-size: 11px !important;
-  font-weight: 600;
-  letter-spacing: .02em;
+  font-size: var(--t-eyebrow) !important;
+  font-weight: var(--fw-title);
+  letter-spacing: .12em;
   background: rgba(120, 218, 208, .22);
   color: #0b5e54;
   border: 1px solid rgba(120, 218, 208, .34);
 }
-.device-stat-row { gap:12px; flex-wrap:wrap; padding-top:13px; color:var(--muted); font-size:12px; }
+.device-stat-row { gap: var(--s-3); flex-wrap:wrap; padding-top: var(--s-3); color:var(--muted); font-size: var(--t-caption); }
 .device-stat-row span { padding-right:12px; border-right:1px solid rgba(107,133,140,.18); }
 .device-stat-row span:last-child { border-right:0; }
-.device-stat-row strong { margin-left:3px; color:var(--ink); font-weight:650; }
+.device-stat-row strong { margin-left: var(--s-1); color:var(--ink); font-weight: var(--fw-display); }
 
-.device-mode-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.device-mode-row { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-4); }
 .device-mode-chip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
+  gap: var(--s-2);
+  padding: var(--s-1) var(--s-2);
   border-radius: 999px;
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: .02em;
+  font-size: var(--t-eyebrow);
+  font-weight: var(--fw-title);
+  letter-spacing: .12em;
   background: rgba(255, 255, 255, .45);
   color: #2f4855;
   border: 1px solid rgba(120, 140, 160, .22);
@@ -1296,32 +1357,33 @@ onUnmounted(() => {
 .device-mode-chip[data-state='on'] .device-mode-chip__dot { background: #34c79a; box-shadow: 0 0 6px rgba(52, 199, 154, .6); }
 .device-mode-chip[data-state='off'] { background: rgba(255, 255, 255, .4); color: #6a8086; }
 .device-mode-chip[data-state='info'] { background: rgba(174, 198, 240, .18); color: #1f4d7a; border-color: rgba(120, 158, 200, .28); }
-.empty-state { margin-top:22px; padding:18px; color:var(--muted); background:var(--soft); border:1px solid rgba(255,255,255,.7); border-radius:6px; }
-.empty-state--onboarding { display:flex; align-items:flex-start; flex-direction:column; gap:10px; }
-.empty-state--onboarding strong { color:var(--ink); font-size:15px; }
-.empty-state--onboarding p { max-width:430px; margin:0; font-size:12.5px; line-height:1.6; }
-.device-session__test { display:flex; align-items:flex-end; justify-content:space-between; gap:16px; margin-top:18px; padding:15px 0 0; border-top:1px solid rgba(107,133,140,.16); }
-.device-session__test p { margin:5px 0 0; color:var(--muted); font-size:12.5px; line-height:1.6; }
-.console-actions--bottom { margin-top:20px; }
+.empty-state { margin-top: var(--s-5); padding: var(--s-5); color:var(--muted); background:var(--soft); border:1px solid rgba(255,255,255,.7); border-radius:6px; }
+.empty-state--onboarding { display:flex; align-items:flex-start; flex-direction:column; gap: var(--s-2); }
+.empty-state--onboarding strong { color:var(--ink); font-size: var(--t-title-sm); }
+.empty-state--onboarding p { max-width:430px; margin:0; font-size: var(--t-caption); line-height: var(--lh-body); }
+.device-session__test { display:flex; align-items:flex-end; justify-content:space-between; gap: var(--s-4); margin-top: var(--s-5); padding: var(--s-4) 0 0; border-top:1px solid rgba(107,133,140,.16); }
+.device-session__test p { margin:5px 0 0; color:var(--muted); font-size: var(--t-caption); line-height: var(--lh-body); }
+.console-actions--bottom { margin-top: var(--s-5); }
 .console-card--device-session .console-actions--bottom,
-.console-card--bridge .console-actions--bottom { margin-top:auto; padding-top:20px; }
+.console-card--bridge .console-actions--bottom { margin-top:auto; padding-top:var(--s-5); border-top: 1px solid rgba(107, 133, 140, .14); }
+.bridge-card__footer { justify-content: flex-end; gap: var(--s-2); }
 
 
-.bridge-facts { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:0 18px; margin-top:16px; }
-.bridge-facts div { display:flex; justify-content:space-between; gap:12px; min-width:0; padding:10px 0; border-bottom:1px solid rgba(107,133,140,.14); font-size:13px; align-items: center; }
+.bridge-facts { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap: 0 var(--s-5); margin-top: var(--s-4); }
+.bridge-facts div { display:flex; justify-content:space-between; gap: var(--s-3); min-width:0; padding: var(--s-2) 0; border-bottom:1px solid rgba(107,133,140,.14); font-size: var(--t-body-sm); align-items: center; }
 .bridge-facts div:last-child { border-bottom: 0; }
-.bridge-facts span { color:var(--muted); white-space:nowrap; font-size: 12.5px; }
-.bridge-facts strong { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:right; font-weight:600; color: var(--ink); font-size: 13.5px; }
+.bridge-facts span { color:var(--muted); white-space:nowrap; font-size: var(--t-caption); }
+.bridge-facts strong { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:right; font-weight: var(--fw-title); color: var(--ink); font-size: var(--t-body-sm); }
 
 
-.model-form { display:grid; grid-template-columns:1fr; gap:8px; margin-top:2px; }
+.model-form { display:grid; grid-template-columns:1fr; gap: var(--s-2); margin-top: var(--s-1); }
 .model-form :deep(.el-select) { width:100%; }
 .model-form :deep(.el-input__wrapper), .model-form :deep(.el-select__wrapper) { min-height:34px; border-radius:5px; background:rgba(255,255,255,.56); box-shadow:0 0 0 1px rgba(255,255,255,.78) inset, 0 2px 8px rgba(44,73,80,.04); }
 /* .model-footer is no longer used */
 
 
 
-.setup-info-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; margin-top: 20px; }
+.setup-info-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-5); margin-top: var(--s-5); }
 @media (max-width: 920px) { .setup-info-grid { grid-template-columns: 1fr; } }
 
 
@@ -1330,12 +1392,12 @@ onUnmounted(() => {
    The two sections are split by a hairline divider; each section
    has its own title and primary action. */
 .console-card--bridge { display:flex; flex-direction:column; }
-.bridge-section { display:flex; flex-direction:column; gap:10px; }
+.bridge-section { display:flex; flex-direction:column; gap: var(--s-2); }
 .bridge-section__title {
   margin:0 0 2px;
-  font-size:11px;
-  line-height:1.3;
-  font-weight:600;
+  font-size: var(--t-eyebrow);
+  line-height: var(--lh-snug);
+  font-weight: var(--fw-title);
   letter-spacing:.08em;
   text-transform:uppercase;
   color:var(--muted);
@@ -1343,7 +1405,7 @@ onUnmounted(() => {
 .bridge-divider {
   position: relative;
   height: 1px;
-  margin: 22px -2px 20px;
+  margin: var(--s-5) 0 var(--s-5);
   background: linear-gradient(90deg, transparent, rgba(107,133,140,.26) 12%, rgba(107,133,140,.26) 88%, transparent);
 }
 .bridge-divider::after {
@@ -1363,16 +1425,16 @@ onUnmounted(() => {
   display:flex;
   align-items:center;
   justify-content:flex-end;
-  gap:10px;
-  margin-top:2px;
+  gap: var(--s-2);
+  margin-top: var(--s-1);
 }
 .bridge-section__actions--row {
   justify-content:space-between;
-  margin-top:6px;
+  margin-top: var(--s-2);
 }
 .bridge-section__hint {
   color:var(--muted);
-  font-size:12px;
+  font-size: var(--t-caption);
 }
 .bridge-section .bridge-facts { margin-top:0; }
 .console-card--bridge > .bridge-section:last-of-type .model-form { flex:1 1 auto; }
@@ -1380,7 +1442,7 @@ onUnmounted(() => {
 /* A one-line footer hint inside the device card. The device-stat-row
    already shows the current transport, so this only mentions the
    alternative (replaces the old SetupTransportCard). */
-.transport-hint { margin:16px 0 0; color:var(--muted); font-size:12px; line-height:1.6; }
+.transport-hint { margin: var(--s-4) 0 0; color:var(--muted); font-size: var(--t-caption); line-height: var(--lh-body); }
 
 /* Slot content for SetupInstallCard — the install verification tags
    that the parent injects via the #advanced slot. */
@@ -1407,12 +1469,12 @@ onUnmounted(() => {
 .mono { font-family:Menlo, Monaco, Consolas, monospace; word-break:break-all; }
 
 .setup-footer-tag {
-  margin: 26px 4px 8px;
+  margin: var(--s-6) var(--s-1) var(--s-2);
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 11.5px;
-  letter-spacing: .02em;
+  gap: var(--s-2);
+  font-size: var(--t-eyebrow);
+  letter-spacing: .12em;
   color: var(--muted);
   opacity: .8;
 }
@@ -1427,17 +1489,17 @@ onUnmounted(() => {
 @media (max-width: 1040px) {
   .console-hero { grid-template-columns:1fr; }
   .console-grid { grid-template-columns: 1fr; }
-  .hero-host { grid-template-columns: 1fr; gap: 14px; padding: 22px 22px 18px; }
+  .hero-host { grid-template-columns: 1fr; gap: var(--s-4); padding: var(--s-5); }
   .hero-metrics { border-left: 0; border-top: 1px solid rgba(120,140,160,.22); }
   .metric-tile { border-right: 0; }
   .hero-band { opacity: .5; }
 }
 
 @media (max-width: 760px) {
-  .setup-page { padding:16px 14px 120px; }
-  .setup-provision { padding:16px; }
+  .setup-page { padding: var(--s-4) var(--s-3) 120px; }
+  .setup-provision { padding: var(--s-4); }
   .console-hero { grid-template-columns:1fr; }
-  .console-hero__guide, .console-card { padding:16px; }
+  .console-hero__guide, .console-card { padding: var(--s-4); }
   .console-header { align-items:flex-start; }
   .console-grid { grid-template-columns:1fr; }
   .bridge-facts { grid-template-columns:1fr; }
@@ -1445,10 +1507,10 @@ onUnmounted(() => {
   .device-session__test { align-items:flex-start; flex-direction:column; }
   /* Tighten the hero stepper: smaller dots and labels, but keep the rail
      continuous so the 5-step story still reads. */
-  .hero-stepper { padding:12px 14px 14px; gap:4px; }
+  .hero-stepper { padding: var(--s-3) var(--s-4) var(--s-4); gap: var(--s-1); }
   .hero-stepper__dot { width:18px; height:18px; }
-  .hero-stepper__rail { top:21px; }
-  .hero-stepper__label { font-size:11px; line-height:1.2; }
+  .hero-stepper__rail { top: 21px; }
+  .hero-stepper__label { font-size: var(--t-eyebrow); line-height: var(--lh-tight);; }
 }
 
 @media (max-width: 500px) {
@@ -1562,7 +1624,7 @@ onUnmounted(() => {
 .setup-page[data-external-theme='dark'] .transport-hint { color:#9eb6b1; }
 
 .setup-page[data-external-theme='light'] {
-  /* Same Apple-style vocabulary as the base, just a touch warmer and crisper
+  /* Same glass-style vocabulary as the base, just a touch warmer and crisper
      so an external "light" theme still reads as a brighter plane. */
   --ink: #17313b;
   --muted: #5e7580;

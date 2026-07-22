@@ -45,7 +45,15 @@ const faqs = [
 </script>
 
 <style scoped>
-.console-card--faq { padding: 24px 26px 22px; }
+.console-card--faq { padding: var(--s-6); }
+.console-card--faq h2 {
+  margin: var(--s-1) 0 0;
+  font-size: var(--t-title);
+  line-height: var(--lh-snug);
+  font-weight: var(--fw-title);
+  letter-spacing: -.01em;
+  color: var(--ink);
+}
 .setup-faq {
   margin-top: 14px;
   border: 1px solid rgba(255, 255, 255, 0.78);
@@ -56,15 +64,15 @@ const faqs = [
   padding: 0 18px;
 }
 .setup-faq :deep(.el-collapse-item__header) {
-  font-size: 14px;
-  font-weight: 600;
+  font-size: var(--t-title-sm);
+  font-weight: var(--fw-title);
   color: #1c343d;
   border-bottom: 1px solid rgba(107, 133, 140, 0.12);
 }
 .setup-faq :deep(.el-collapse-item__content) {
   color: #4d626a;
-  font-size: 13px;
-  line-height: 1.75;
+  font-size: var(--t-body-sm);
+  line-height: var(--lh-body);
 }
 .setup-faq :deep(.el-collapse-item__wrap) { border-bottom: 1px solid rgba(107, 133, 140, 0.12); }
 .setup-faq :deep(.el-collapse-item:last-child .el-collapse-item__wrap) { border-bottom: 0; }
