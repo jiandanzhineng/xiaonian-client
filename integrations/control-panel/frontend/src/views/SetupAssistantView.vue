@@ -242,6 +242,8 @@
           <el-button type="primary" :loading="busy === 'apply-bridge-enabled'" @click="applyBridge(true)">应用全部设置</el-button>
         </div>
       </section>
+
+      <SetupChatCard :ai-config-ready="aiConfigReady" session-id="setup" />
     </main>
 
     <div class="setup-info-grid">
@@ -265,6 +267,7 @@ import { useRoute, useRouter } from 'vue-router'
 import ProvisionWizardView from './ProvisionWizardView.vue'
 import SetupInstallCard from '../components/setup/SetupInstallCard.vue'
 import SetupFaqCard from '../components/setup/SetupFaqCard.vue'
+import SetupChatCard from '../components/setup/SetupChatCard.vue'
 
 const router = useRouter()
 const route = useRoute()
