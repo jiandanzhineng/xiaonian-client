@@ -1,5 +1,5 @@
 diff --git a/node_modules/@ybouane/liquidglass/dist/shaders.js b/node_modules/@ybouane/liquidglass/dist/shaders.js
-index 3f559f1..77caab9 100644
+index 3f559f1..13bf8b9 100644
 --- a/node_modules/@ybouane/liquidglass/dist/shaders.js
 +++ b/node_modules/@ybouane/liquidglass/dist/shaders.js
 @@ -75,15 +75,13 @@ void main() {
@@ -15,7 +15,7 @@ index 3f559f1..77caab9 100644
 -//   • Cool glass tint, saturation, brightness
 -//   • Drop shadow with offset
 -//   • Anti-aliased panel mask
-+// Apple Liquid Glass behavioural targets (v1.1.10 calibration):
++// Liquid Glass behavioural targets (v1.1.10 calibration):
 +//   • Strong single overhead specular (not diffuse multi-light)
 +//   • Visible lensing near the bevel, calm centre
 +//   • Frosting only at the true edge ring, centre stays sharp
@@ -63,7 +63,7 @@ index 3f559f1..77caab9 100644
  
 -	// ── Refraction ──
 +	// ── Refraction: strong lensing near bevel, calm centre ──
-+	// Apple's glass has a distinct "lens ring" — content visibly
++	// The signature "lens ring" — content visibly
 +	// magnifies and shifts near the edge, while the flat centre
 +	// stays relatively stable. This requires roughly 1.8x the
 +	// displacement of the original shader.
@@ -83,7 +83,7 @@ index 3f559f1..77caab9 100644
  		vec2 centerDir = -v_localPx / max(half_, vec2(1.0));
 -		refrPx += centerDir * u_refract * 4.0 * depth;
 +		refrPx += centerDir * u_refract * 5.0 * depth;
-+		// Edge lensing — strongest contribution. Apple pushes the bevel
++		// Edge lensing — strongest contribution. Push the bevel
 +		// ring to ~45% of the panel radius so the lens "snaps" before
 +		// the calm centre, instead of smearing the whole panel.
 +		refrPx += hGrad * refrPow * u_refract * 44.0 * edge;
@@ -98,7 +98,7 @@ index 3f559f1..77caab9 100644
  
  	// ── Chromatic aberration ──
 -	float caS = u_chroma * 18.0 * (edge * 0.7 + 0.3) * 2.0;
-+	// Apple pushes the dispersion to the bevel ring only; the centre
++	// Dispersion is confined to the bevel ring only; the centre
 +	// reads sharp.
 +	float caS = u_chroma * 22.0 * (edge * 0.82 + 0.18);
  	vec2 caD = N.xy * caS * pxToUV;
@@ -112,7 +112,7 @@ index 3f559f1..77caab9 100644
 -	float frostVar = (1.0 - edge * 0.15);
 +
 +	// ── Frosting: edge-only, centre stays sharp ──
-+	// Apple's glass is NOT uniformly frosted. The centre is
++	// The glass is NOT uniformly frosted. The centre is
 +	// effectively clear (you read text through it). Frosting
 +	// only appears at the bevel edge where the glass curves.
 +	// Slightly lower cap so very large panels do not look hazy.
@@ -141,7 +141,7 @@ index 3f559f1..77caab9 100644
  
 -	// ── Specular highlights (multi-light Blinn-Phong) ──
 +	// ── Specular: single dominant overhead light ──
-+	// Apple uses one crisp pinpoint highlight aimed almost straight
++	// Use one crisp pinpoint highlight aimed almost straight
 +	// down with a small tilt so the crest sits on the upper half of
 +	// the panel. A faint tail adds the soft glow that surrounds it.
  	vec3 V = vec3(0.0, 0.0, 1.0);
@@ -175,9 +175,9 @@ index 3f559f1..77caab9 100644
 -	innerStroke *= (0.4 + 0.6 * topBias);
 +	innerStroke *= (0.32 + 0.68 * topBias);
 +
-+	// ── Edge rim (Apple lens ring) ──
++	// ── Edge rim (lens ring) ──
 +	// A short, very bright ring right at the bevel. Combined with
-+	// the inner stroke above it gives Apple-style "double edge".
++	// the inner stroke above it gives a "double edge" finish.
 +	float rim = edge * u_edgeHL * 0.42;
 +	float innerGlow = smoothstep(5.0, 0.0, -sdf) * u_edgeHL * 0.14;
  
@@ -191,7 +191,7 @@ index 3f559f1..77caab9 100644
 -	float envRefl = (N.y * 0.5 + 0.5) * fres * 0.08;
 +	// ── Edge darkening (bottom/sides, not top) ──
 +	float bottomBias = 1.0 - topBias;
-+	// Apple adds a subtle dark contour to the lower half of the
++	// A subtle dark contour is added to the lower half of the
 +	// bevel so the lens reads as having physical weight.
 +	float edgeDark = edge * (0.24 + 0.6 * bottomBias) * u_edgeHL;
  
@@ -206,7 +206,7 @@ index 3f559f1..77caab9 100644
 +	fin *= 1.0 - edgeDark * 0.36;
 +	// Fresnel contribution: subtle, top-biased — not a white wash
 +	fin = mix(fin, vec3(1.0), fres * 0.06 * topBias);
-+	// Apple-style bottom veil: a soft cool darken on the lower half
++	// Bottom veil: a soft cool darken on the lower half
 +	// gives the panel a subtle "ground" without darkening text.
 +	float bottomVeil = smoothstep(0.0, 0.55, -v_localPx.y / half_.y);
 +	fin *= 1.0 - 0.06 * bottomVeil;
