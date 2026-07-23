@@ -30,6 +30,86 @@ function ensureHistoryDir() {
   try { fs.mkdirSync(HISTORY_DIR, { recursive: true }); } catch (_) {}
 }
 
+// === 玩法会话状态机 ===
+// 点击「玩一玩」芯片不再是「一发脉冲 + 一段话就结束」，而是开一个多阶段会话：
+// 小念按本地游戏的阶段（平静→中期→边缘→冷却）一轮推一段，强度由 sensor + 阶段动态决定，
+// 每轮只推当前阶段、调一次 set_output、收一句撩拨，然后把球抛回用户——不一次性长篇大论。
+const playSessions = new Map(); // sid -> session
+
+// 阶段计划：key = playId 或 pattern。每阶段给「语气/强度方向/sensor 联动」提示。
+const PHASE_PLANS = {
+  'pressure-edging': [
+    { name: '平静', hint: '轻嗡试探，气压开始爬。慢推，不许急。', vDir: '+10' },
+    { name: '中期', hint: '气压过中段，开始反向收：气压越高强度越低，吊着不让到。', vDir: '随气压反调' },
+    { name: '边缘', hint: '气压接近临界——立刻停一下（寸止），只留一句挑逗。', vDir: '停' },
+    { name: '冷却', hint: '气压降回来，喘口气，下一轮再从平静开始。', vDir: '-15' },
+  ],
+  'pressure-lock': [
+    { name: '锁紧', hint: '皮圈往里吃，一秒紧一寸，数到五不许松。', vDir: '+15' },
+    { name: '喘息', hint: '半秒松一档，让他吸一口气。', vDir: '-20' },
+    { name: '更紧', hint: '比刚才更紧，锁到边缘档。', vDir: '+25' },
+    { name: '收尾', hint: '夹着它比它夹你更紧，谁先求饶。', vDir: '维持' },
+  ],
+};
+const DEFAULT_PHASE_PLAN = [
+  { name: '开场', hint: '把场景和小念的动作铺开，轻推一下试探。', vDir: '+10' },
+  { name: '深入', hint: '加强禁锢/挑逗，强度根据 sensor 往上抬。', vDir: '+20' },
+  { name: '高潮', hint: '推到档位上限边缘，卡住不放。', vDir: '+15' },
+  { name: '收尾', hint: '松一档，一句撩拨把球抛回去。', vDir: '-15' },
+];
+
+function phasePlanFor(play) {
+  if (!play) return DEFAULT_PHASE_PLAN;
+  if (PHASE_PLANS[play.id]) return PHASE_PLANS[play.id];
+  if (play.id === 'pressure-edging-v2' || play.id === 'pressure-edge-3stage' || play.id === 'pressure-pulse') return PHASE_PLANS['pressure-edging'];
+  return DEFAULT_PHASE_PLAN;
+}
+
+function startPlaySession(sid, play) {
+  if (!play || !play.id) return null;
+  const plan = phasePlanFor(play);
+  const session = {
+    sid, playId: play.id, title: play.title || play.id,
+    capability: (play.deviceMap && play.deviceMap.capability) || 'strength',
+    intensityRange: (play.deviceMap && play.deviceMap.intensityRange) || [20, 60],
+    plan, phase: 0, phaseTurns: 0, startedAt: Date.now(),
+  };
+  playSessions.set(sid, session);
+  return session;
+}
+function getPlaySession(sid) { return playSessions.get(sid) || null; }
+// 每轮推进：用户/sensor 来一轮就进一步，到末尾就停（不再循环，交给用户喊"再来"重开）。
+function advancePlayPhase(sid, sensorHigh) {
+  const sess = playSessions.get(sid);
+  if (!sess) return null;
+  // sensor 压力高 → 跳到下一阶段；末尾不自动循环
+  sess.phaseTurns += 1;
+  if (sensorHigh || sess.phaseTurns >= 2) {
+    if (sess.phase < sess.plan.length - 1) sess.phase += 1;
+    sess.phaseTurns = 0;
+  }
+  return sess;
+}
+function endPlaySession(sid) { playSessions.delete(sid); }
+
+function buildPlaySessionContext(sid) {
+  const sess = getPlaySession(sid);
+  if (!sess) return '';
+  const phase = sess.plan[sess.phase] || sess.plan[0];
+  const [v0, v1] = sess.intensityRange;
+  return [
+    '\n\n【当前玩法会话·多阶段（按本地游戏规则）】',
+    `玩法：「${sess.title}」(id=${sess.playId}) · capability=${sess.capability} · 强度档 ${v0}-${v1}`,
+    `阶段 ${sess.phase + 1}/${sess.plan.length}：${phase.name} —— ${phase.hint}`,
+    '【会话铁律】',
+    '- 这一轮**只演当前阶段**，不要把后续阶段一次说完。',
+    '- 强度由你根据「当前气压/踮脚读数 + 本阶段」决定，**不要固定一个数**：sensor 高就' + phase.vDir + '，sensor 低就维持或稍降。',
+    `- 调一次 set_output（capability=${sess.capability}，value 在 ${v0}-${v1} 之间按阶段/sensor 取值，durationMs 300-900），别一次连发。`,
+    '- 写 2-4 句、有段落断行、带强制感词 + 感官细节，结尾一句撩拨/质问把球抛回用户，**等用户回应再进下一阶段**。',
+    '- 到末尾阶段后停在这个阶段，直到用户喊「再来 / 重开」才重置。',
+  ].join('\n');
+}
+
 function historyFile(sessionId) {
   ensureHistoryDir();
   return path.join(HISTORY_DIR, `${sessionId}.json`);
@@ -465,6 +545,50 @@ function safeSessionId(raw) {
   return String(raw || 'default').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || 'default';
 }
 
+router.post('/start-play', async (req, res) => {
+  try {
+    const { sessionId, playId } = req.body || {};
+    if (!playId || typeof playId !== 'string') return sendError(res, 'PLAY_ID_REQUIRED', 'playId 不能为空', 400);
+    const sid = safeSessionId(sessionId);
+    const all = deviceSpiritService.listResolvedPlays();
+    const play = all.find((p) => p && p.id === playId) || { id: playId, title: playId, deviceMap: { capability: 'strength', intensityRange: [20, 60] } };
+    const sess = startPlaySession(sid, play);
+    if (!sess) return sendError(res, 'PLAY_SESSION_FAILED', '玩法会话启动失败', 500);
+    // 开场轻推一下（强度按「第一阶段」档位取，不是固定死数字）：让真机立刻有反应，
+    // 后续强度由小念按 sensor + 阶段在对话里动态调 set_output。
+    const phase = sess.plan[sess.phase] || sess.plan[0];
+    const [v0, v1] = sess.intensityRange;
+    const nudgeV = Math.round(v0 + (v1 - v0) * 0.3); // 平静档 = 区间 30%，轻推
+    let nudge = null;
+    try {
+      nudge = await deviceSpiritService.runTestPulse({
+        value: Math.max(1, Math.min(100, nudgeV)),
+        durationMs: 400,
+        source: 'manual',
+        capability: sess.capability,
+      });
+    } catch (e) { nudge = { ok: false, error: { message: e?.message || String(e) } }; }
+    res.json({
+      ok: true,
+      sessionId: sid,
+      play: { id: sess.playId, title: sess.title, capability: sess.capability, intensityRange: sess.intensityRange },
+      phase,
+      totalPhases: sess.plan.length,
+      nudge: nudge ? { ok: !!nudge.ok, value: nudge.value, durationMs: nudge.durationMs, transport: nudge.transport, error: nudge.error } : null,
+    });
+  } catch (e) {
+    sendError(res, 'PLAY_START_FAILED', e?.message || String(e), 500);
+  }
+});
+
+router.post('/end-play', (req, res) => {
+  try {
+    const sid = safeSessionId((req.body || {}).sessionId);
+    endPlaySession(sid);
+    res.json({ ok: true });
+  } catch (_) { res.json({ ok: true }); }
+});
+
 router.post('/send', async (req, res) => {
   try {
     const { message, sessionId, systemReminder } = req.body || {};
@@ -542,6 +666,17 @@ router.post('/send', async (req, res) => {
     if (summaryText) llmMessages.push({ role: 'system', content: `【历史摘要】\n${summaryText}` });
     llmMessages.push(...history);
 
+    // 玩法会话上下文（多阶段）：若本会话开了玩法，把当前阶段拼进 system prompt。
+    const _playCtx = buildPlaySessionContext(sid);
+    if (_playCtx && llmMessages[0]) llmMessages[0].content += _playCtx;
+
+    // 阶段推进：本轮结束后进下一阶段（sensor 高则立刻进，否则累计 2 轮进）。
+    try {
+      const _snap = require('../services/sensorStreamService').getSnapshot();
+      const _high = (_snap.devices || []).some((d) => (d.sphincterPressure || 0) > 55 || (d.tiptoePressure || 0) > 55);
+      advancePlayPhase(sid, _high);
+    } catch (_) { advancePlayPhase(sid, false); }
+
     // systemReminder 注入：拼到 system prompt 末尾（不是 user 消息，也不是独立 system 消息）。
     // LLM 注意力在 system prompt，拼到 user 消息末尾会被忽略；独立 system 消息会被某些 provider 报 invalid tool_call_id。
     // 拼到 system prompt 末尾 = 既显眼又不会破消息链。
@@ -564,7 +699,8 @@ router.post('/send', async (req, res) => {
           '- 上面是用户身体状态的客观读数变化，不是用户说的话。\n' +
           '- 你必须根据这个客观变化**主动**写剧情 + **主动调 set_output**（capability=strength，value 取该 sensor 玩法 intensityRange 中段）。\n' +
           '- 握紧/踮脚压力升高 → 推强档（v+=15~25）；压力突降 → 维持原档或稍降；长时间维持 → 推强档+1 段。\n' +
-          '- 剧情里直接写「你里面……」「你脚……」「你的身体……」对应 sensor 变化，**禁止**把 sensor 名字直接说出来（不要出现「肛塞」「传感器」等字眼）。';
+          '- 剧情里直接写「你里面……」「你脚……」「你的身体……」对应 sensor 变化，**禁止**把 sensor 名字直接说出来（不要出现「肛塞」「传感器」等字眼）。\n' +
+          '【密度铁律】**这一轮必须**：至少 4 句、**双换行段落断行**、强制感词 ≥2、五感维度 ≥3、小念身体语言 ≥1。① 过程铺垫（锁住/禁锢/挑逗限位）② **必须调 set_output**（capability=strength，value 档位随 sensor 升减）③ 1 句带具体动作的撩拨/质问收尾。**严禁**跳到结果、只给选择、一句话打发。';
       }
     } catch (_) { /* best-effort */ }
     if (sensorContext && llmMessages[0]) {

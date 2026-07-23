@@ -746,8 +746,8 @@ async function loadBasePlays() {
   }
 }
 
-// 玩法 chip 点击：真触发 + 强推剧情。
-// 链路：POST /api/device-spirit/play/:id（真发脉冲） → 在 chat 流注入 systemReminder 强制 LLM 主动调 set_output
+// 玩法 chip 点击：开一个多阶段玩法会话（按本地游戏规则），小念一轮推一段，强度由 sensor 动态定。
+// 不再「一发脉冲 + 一长段就结束」：真机强度交给小念按阶段 + sensor 调 set_output，分多轮推进。
 async function triggerPlay(play: any) {
   if (!play || !play.id) return
   if (!aiConfigReady.value) {
@@ -762,25 +762,26 @@ async function triggerPlay(play: any) {
   busy.value = 'play-' + play.id
   playBusyId.value = play.id
   try {
-    const r: any = await apiPost('/api/device-spirit/play/' + encodeURIComponent(play.id), {})
-    if (!r?.ok) throw new Error('玩法触发失败')
-    const v = Number(r.value) || 0
-    const dur = Number(r.durationMs) || 0
-    const v100 = Math.round((v / 255) * 100)
-    const cap = String(r.play?.capability || 'shock')
-    const transport = String(r.transport || 'unknown')
+    const r: any = await apiPost('/api/chat/start-play', { playId: play.id, sessionId: CHAT_SESSION_ID })
+    if (!r?.ok) throw new Error('玩法会话启动失败')
+    const title = r.play?.title || play.title
+    const phase = r.phase?.name || '开场'
+    const total = r.totalPhases || 4
+    const nudge = r.nudge
+    const nudgeLine = (nudge && nudge.ok)
+      ? `开场已轻推（${phase}档）·链路 ${String(nudge.transport || '').toLowerCase() || 'unknown'}。`
+      : (nudge && nudge.error ? `开场轻推失败：${nudge.error.message || nudge.error.code || '未知'}。` : '')
     chatMessages.value.push({
       role: 'system',
-      content: `⚡ 触发玩法「${r.play?.title || play.title}」→ 真机 ${v100}/100 电压 / ${dur}ms（链路 ${transport}）`,
+      content: `🎮 启动玩法「${title}」（${total} 阶段·按本地游戏规则）· 当前：${phase}。${nudgeLine} 小念一轮推一段，强度看你的传感器读数；回她一句就进下一段。`,
     })
-    // systemReminder 强信号：让 LLM 必须真调 set_output + 推剧情
-    const capLabel = cap === 'strength' ? 'strength（气压/振动脉冲/收紧皮圈）' : (cap === 'shock' ? 'shock（电击/电流/啪地一响）' : cap)
-    const sensoryHint = cap === 'strength' ? '用「皮圈收紧/脉动/嗡地一震/夹住」这类 strength 物理词；**禁用**「电流/啪地一响/电一下」这类电击词' : '用「电流/啪地一响/电一下」这类电击词'
-    const sysReminder = `[剧情信号] 玩家触发了玩法「${r.play?.title || play.title}」(${r.play?.tag || ''})。真机刚刚以强度 ${v}/255（折合 ${v100}/100 电压）持续 ${dur}ms 触发了 ${capLabel}，链路 ${transport}。你（小念）必须：① **立刻调用 set_output**（capability=${cap}，value 取 ${Math.max(1, Math.round(v*0.5))}–${Math.min(255, Math.round(v*1.2))} 之间，durationMs 400–${Math.max(400, dur)}），推一波力；② 用你的风格接 1–2 句撩拨或剧情推进，**${sensoryHint}**；③ 等用户反应。`
     const res2: any = await fetchJson('/api/chat/send', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message: '[系统] 玩法「' + (r.play?.title || play.title) + '」已触发', sessionId: CHAT_SESSION_ID, systemReminder: sysReminder }),
+      body: JSON.stringify({
+        message: '[系统] 玩法「' + title + '」开始，从「' + phase + '」阶段演起',
+        sessionId: CHAT_SESSION_ID,
+      }),
     })
     if (res2?.reply) {
       chatMessages.value.push({ role: 'assistant', content: res2.reply })
@@ -788,8 +789,6 @@ async function triggerPlay(play: any) {
     if (Array.isArray(res2?.commands) && res2.commands.length > 0) {
       await loadDeviceCommands()
     }
-    // 必跑：每个玩法触发后，强制感落地段 + 真机再推一次（不论 LLM 是否到位）
-    await ensureNarrativeFallback(play, r, res2)
     chatScrollBottom()
   } catch (e: any) {
     chatMessages.value.push({ role: 'assistant', content: '没成：' + (e?.message || String(e)) })

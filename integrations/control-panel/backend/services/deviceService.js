@@ -124,6 +124,25 @@ function updateDeviceData(deviceId, data) {
   }
   saveDevices();
 
+  // sensor hook：真机每条 report 更新时，把压力读数同步到 sensorStreamService
+  // （registerDevice 只在首次注册时跑一次；这里覆盖 report 周期）
+  try {
+    if (incoming && typeof incoming === 'object') {
+      const map = {
+        pressure: 'sphincterPressure',
+        sphincterPressure: 'sphincterPressure',
+        pressure1: 'tiptoePressure',
+        tiptoePressure: 'tiptoePressure',
+      };
+      for (const [rawKey, kind] of Object.entries(map)) {
+        const v = Number(incoming[rawKey]);
+        if (Number.isFinite(v) && Object.prototype.hasOwnProperty.call(changes, rawKey)) {
+          sensorStreamService.recordReading({ deviceId: device.id, kind, value: v, source: 'device' });
+        }
+      }
+    }
+  } catch (_) { /* best-effort */ }
+
   // 若有差异则触发回调
   if (changed && state.dataChangeHandlers.length) {
     try {
