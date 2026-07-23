@@ -38,12 +38,12 @@
           <div class="hero-guide">
             <div class="hero-guide__kicker">SETUP FLOW</div>
             <h2>将设备接入本机<span class="hero-tag">{{ heroTagText }}</span></h2>
-            <p>请使用蓝牙完成首次配对。配对成功后，设备将自动切换至局域网以保持稳定连接。安全设置将随配置一并保存，确保您的剧情联动始终安全可控。</p>
+            <p>首次接入请使用蓝牙完成配对。配对完成后设备自动切换至局域网，以维持稳定连接；安全设置随配置同步生效，全程受控。</p>
             <div class="hero-actions">
               <el-button type="primary" @click="openProvision">
                 {{ recommendedDevice ? '重新配网' : '开始首次接入' }}
               </el-button>
-              <el-button :disabled="!recommendedDevice" :loading="busy === 'test-pulse'" @click="testPulse">发送试运行</el-button>
+              <el-button :disabled="!recommendedDevice?.connected" :loading="busy === 'test-pulse'" @click="testPulse">发送试运行</el-button>
             </div>
           </div>
           <div class="hero-metrics" aria-label="状态概览">
@@ -109,58 +109,117 @@
       />
     </section>
 
-    <main class="console-grid">
-      <section id="device-check-card" class="console-card console-card--device-session">
+    <main class="console-grid console-grid--chat-first">
+      <section id="setup-chat-card" class="console-card console-card--chat">
         <div class="console-card__head">
           <div>
-            <div class="console-card__eyebrow">REAL DEVICE</div>
-            <h2>当前真机</h2>
+            <div class="console-card__eyebrow">DEVICE COMPANION</div>
+            <h2>设备精灵</h2>
           </div>
-          <el-tag :type="recommendedDevice?.connected ? 'success' : 'warning'" effect="plain" round>
-            {{ recommendedDevice?.connected ? '在线' : '未接入' }}
+          <el-tag :type="aiConfigReady ? 'success' : 'warning'" effect="plain" round>
+            {{ aiConfigReady ? '在线 · 就绪' : '请先保存模型' }}
           </el-tag>
         </div>
+        <p class="chat-context">设备精灵是面向真机的 AI 角色扮演助手，剧情推进中可直接调用 set_output / stop_output 控制真机设备。下方为真机状态条与近期指令轨迹。</p>
 
-        <template v-if="recommendedDevice">
-          <div class="device-identity">
-            <div class="device-identity__main">
-              <strong>{{ recommendedDevice.name }}</strong>
-              <span class="mono">{{ recommendedDevice.id }}</span>
+        <div class="device-rail" role="status" aria-label="当前真机状态">
+          <template v-if="recommendedDevice">
+            <div class="device-rail__main">
+              <span class="device-rail__title">{{ recommendedDevice.name }}</span>
+              <span class="mono device-rail__id">{{ recommendedDevice.id }}</span>
             </div>
-            <span class="device-identity__type">{{ recommendedDevice.type || '未知型号' }}</span>
+            <div class="device-rail__meta">
+              <span class="device-mode-chip" :data-state="recommendedDevice.connected ? 'on' : 'off'">
+                <span class="device-mode-chip__dot" aria-hidden="true"></span>
+                {{ recommendedDevice.connected ? '在线 · 实时' : '离线 · 待机' }}
+              </span>
+              <span class="device-mode-chip" data-state="info">
+                <el-icon :size="12"><Connection /></el-icon>
+                {{ recommendedDevice.transport || 'MQTT' }} 通道
+              </span>
+              <span class="device-mode-chip" data-state="info">
+                {{ recommendedDevice.type || '未知型号' }}
+              </span>
+            </div>
+            <div class="device-rail__actions">
+              <el-button size="small" type="primary" plain :loading="busy === 'test-pulse'" :disabled="!recommendedDevice.connected" @click="testPulse">试运行</el-button>
+              <el-button size="small" type="danger" plain :loading="busy === 'stop'" @click="stopAll">急停</el-button>
+            </div>
+          </template>
+          <div v-else class="device-rail__empty">
+            <span>尚无真机接入</span>
+            <el-button size="small" type="primary" plain @click="openProvision">开始配对</el-button>
           </div>
-          <div class="device-mode-row">
-            <span class="device-mode-chip" :data-state="recommendedDevice.connected ? 'on' : 'off'">
-              <span class="device-mode-chip__dot" aria-hidden="true"></span>
-              {{ recommendedDevice.connected ? '在线 · 实时' : '离线 · 待机' }}
-            </span>
-            <span class="device-mode-chip" data-state="info">
-              <el-icon :size="12"><Connection /></el-icon>
-              {{ recommendedDevice.transport || 'MQTT' }} 通道
-            </span>
-          </div>
+        </div>
 
-          <div class="device-session__test">
-            <div>
-              <div class="console-card__eyebrow">DEVICE CHECK</div>
-              <h3>真机验证</h3>
-              <p>低风险测试脉冲将于 200 毫秒内自动回停并写入日志。急停指令可单独执行，用于验证回退链路是否完整。</p>
-            </div>
-            <div class="console-actions">
-              <el-button type="primary" :loading="busy === 'test-pulse'" @click="testPulse">发送试运行</el-button>
-              <el-button type="danger" plain :loading="busy === 'stop'" @click="stopAll">立即停止</el-button>
-            </div>
+        <div class="command-timeline" aria-label="近期控制指令">
+          <div class="command-timeline__head">
+            <span class="command-timeline__label">近期指令</span>
+            <span class="command-timeline__count">{{ deviceCommands.length }} 条</span>
+            <span class="command-timeline__hint" v-if="deviceCommands.length === 0">对话或试运行触发后，指令会按时间倒序出现于此。</span>
           </div>
+          <ul v-if="deviceCommands.length > 0" class="command-timeline__list">
+            <li v-for="cmd in deviceCommands" :key="cmd.id" class="command-row" :data-source="cmd.source" :data-status="cmd.status">
+              <span class="command-row__time">{{ formatCommandTime(cmd.timestamp) }}</span>
+              <span class="command-row__source">{{ commandSourceLabel(cmd.source) }}</span>
+              <span class="command-row__action">{{ cmd.action }}</span>
+              <span class="command-row__param">{{ commandParamLabel(cmd) }}</span>
+              <span class="command-row__status" :data-state="cmd.status === 'failed' ? 'fail' : 'ok'">
+                {{ cmd.status === 'failed' ? '失败' : cmd.transport.toUpperCase() }}
+              </span>
+            </li>
+          </ul>
+        </div>
 
-          <div class="console-actions console-actions--bottom">
-            <el-button @click="openProvision">重新配网</el-button>
+        <div class="chat-chips" aria-label="推荐动作">
+          <span class="chat-chips__label">动作</span>
+          <el-button round size="small" :disabled="!recommendedDevice?.connected || chatSending || busy === 'test-pulse'" :loading="busy === 'test-pulse'" @click="quickChip('帮我发一次试运行')">试运行</el-button>
+          <el-button round size="small" type="danger" plain :disabled="!recommendedDevice?.connected || chatSending || busy === 'stop'" :loading="busy === 'stop'" @click="quickChip('立刻停')">立刻停</el-button>
+          <el-button round size="small" :disabled="!aiConfigReady" @click="quickChip('在线几台？')">在线设备</el-button>
+          <el-button round size="small" :disabled="!aiConfigReady" @click="quickChip('当前设备电量多少？')">设备电量</el-button>
+          <el-button round size="small" :disabled="!aiConfigReady" @click="quickChip('说下当前状态')">当前状态</el-button>
+        </div>
+
+        <div class="chat-chips chat-chips--games" aria-label="本地玩法">
+          <span class="chat-chips__label">玩法</span>
+          <el-button round size="small" plain :disabled="!aiConfigReady" @click="quickChip('玩气压寸止')">气压寸止</el-button>
+          <el-button round size="small" plain :disabled="!aiConfigReady" @click="quickChip('玩气压寸止3阶段')">寸止 3 阶段</el-button>
+          <el-button round size="small" plain :disabled="!aiConfigReady" @click="quickChip('玩提肛训练')">提肛训练</el-button>
+          <el-button round size="small" plain :disabled="!aiConfigReady" @click="quickChip('玩喝水解锁')">喝水解锁</el-button>
+          <el-button round size="small" plain :disabled="!aiConfigReady" @click="quickChip('玩女仆惩罚')">女仆惩罚</el-button>
+          <el-button round size="small" plain :disabled="!aiConfigReady" @click="quickChip('玩俯卧撑')">俯卧撑</el-button>
+        </div>
+
+        <div class="chat-thread" ref="chatThreadRef">
+          <p v-if="chatMessages.length === 0" class="chat-empty">暂无对话。点击上方操作或玩法，或在输入框内开始。</p>
+          <div
+            v-for="(msg, idx) in chatMessages"
+            :key="idx"
+            class="chat-bubble"
+            :data-role="msg.role"
+          >
+            <span class="chat-bubble__role">{{ msg.role === 'user' ? '我' : '精灵' }}</span>
+            <span class="chat-bubble__text">{{ msg.content }}</span>
           </div>
-        </template>
-        <div v-else class="empty-state empty-state--onboarding">
-          <strong>尚无设备接入</strong>
-          <p>设备首次接入请使用 BLE 通道。设备上线后，本页面将自动引导至真机联调与剧情桥接配置。</p>
-          <div class="console-actions">
-            <el-button type="primary" @click="openProvision">开始配对</el-button>
+          <p v-if="chatSending" class="chat-bubble chat-bubble--pending" data-role="assistant">
+            <span class="chat-bubble__role">精灵</span>
+            <span class="chat-bubble__text">正在生成</span>
+          </p>
+        </div>
+
+        <div class="chat-input-row">
+          <el-input
+            v-model="chatDraft"
+            type="textarea"
+            :rows="2"
+            :autosize="{ minRows: 2, maxRows: 5 }"
+            placeholder="输入指令。例如：让精灵把输出拉到 80。"
+            :disabled="!aiConfigReady || chatSending"
+            @keydown.enter.exact.prevent="chatSend"
+          />
+          <div class="chat-actions">
+            <el-button :disabled="chatMessages.length === 0 || chatSending" @click="chatClear">清空对话</el-button>
+            <el-button type="primary" :loading="chatSending" :disabled="!aiConfigReady || !chatDraft.trim()" @click="chatSend">发送</el-button>
           </div>
         </div>
       </section>
@@ -168,8 +227,8 @@
       <section id="bridge-config-card" class="console-card console-card--bridge">
         <div class="console-card__head">
           <div>
-            <div class="console-card__eyebrow">SILLYTAVERN BRIDGE</div>
-            <h2>剧情桥接</h2>
+            <div class="console-card__eyebrow">STORY BRIDGE</div>
+            <h2>酒馆桥接</h2>
           </div>
           <el-tag :type="readiness.bridgeConfigured && readiness.bridgeEnabled ? 'success' : 'warning'" effect="plain" round>
             {{ readiness.bridgeConfigured && readiness.bridgeEnabled ? '已对齐' : '待配置' }}
@@ -177,20 +236,22 @@
         </div>
 
         <div class="bridge-section">
-          <h3 class="bridge-section__title">桥接设置</h3>
+          <h3 class="bridge-section__title">桥接状态</h3>
           <div class="bridge-facts">
+            <div><span>插件</span><strong>{{ bridge?.reachable ? '在线' : '离线' }}</strong></div>
             <div><span>桥接</span><strong>{{ bridgeStatus.enabled ? '已启用' : '尚未启用' }}</strong></div>
             <div><span>控制目标</span><strong class="mono">{{ bridgeSettings.defaultDeviceId || '—' }}</strong></div>
             <div><span>网关</span><strong :class="{ mono: true }">{{ bridgeSettings.gatewayUrl || '—' }}</strong></div>
-            <div><span>插件</span><strong>{{ bridgeDoctor.ok ? '自检通过' : '请处理异常' }}</strong></div>
           </div>
-          <p class="bridge-section__hint">以上状态会随设备与模型配置的修改自动同步，无需手动保存。</p>
+          <p class="bridge-section__hint" v-if="!bridge?.reachable">酒馆未启动。设备精灵与真机控制不受影响，可在「设备精灵」卡中正常对话与试运行。</p>
+          <p class="bridge-section__hint" v-else>酒馆桥接插件在线；此面板为参考控制台，主控制流仍在酒馆内进行。</p>
         </div>
 
         <div class="bridge-divider" aria-hidden="true"></div>
 
         <div class="bridge-section" id="ai-config-card">
-          <h3 class="bridge-section__title">剧情模型</h3>
+          <h3 class="bridge-section__title">剧情模型（设备精灵）</h3>
+          <p class="bridge-section__hint">设备精灵使用您自己的 API Key，与酒馆配置相互独立。</p>
           <div class="model-form">
             <el-select v-model="aiForm.provider" aria-label="模型服务" @change="onAiProviderChange">
               <el-option v-for="item in aiProviderOptions" :key="item.id" :label="item.label" :value="item.id" />
@@ -200,7 +261,7 @@
             <el-input v-if="selectedAiProvider.baseUrlField" v-model="aiForm.baseUrl" placeholder="兼容接口地址" @input="markAiDirty" />
           </div>
           <div class="bridge-section__actions bridge-section__actions--row">
-            <span class="bridge-section__hint">{{ aiConfig.apiKeySaved ? '密钥已安全保存' : '请填写您的 API Key 后保存' }}</span>
+            <span class="bridge-section__hint">{{ aiConfig.apiKeySaved ? 'API Key 已安全保存' : '请填写 API Key 后保存' }}</span>
             <el-button type="primary" :loading="busy === 'save-ai'" @click="saveAiConfig">保存配置</el-button>
           </div>
         </div>
@@ -208,8 +269,8 @@
         <div class="bridge-divider" aria-hidden="true"></div>
 
         <div class="bridge-section" id="safety-config-card">
-          <h3 class="bridge-section__title">输出安全</h3>
-          <p class="bridge-section__hint">模型输出在到达设备前都会被这些上限钳制。修改即时生效。</p>
+          <h3 class="bridge-section__title">输出安全（酒馆侧）</h3>
+          <p class="bridge-section__hint">酒馆插件通过此组上限对输出做钳制；设备精灵侧的钳制由「剧情模型」保存时同步生效。</p>
           <div class="model-form safety-form">
             <div class="safety-field">
               <span class="safety-field__label">输出上限</span>
@@ -237,13 +298,9 @@
             <el-button type="primary" :loading="busy === 'save-safety'" :disabled="!safetyLoaded" @click="saveSafety">保存安全上限</el-button>
           </div>
         </div>
-
-        <div class="bridge-card__footer">
-          <el-button type="primary" :loading="busy === 'apply-bridge-enabled'" @click="applyBridge(true)">应用全部设置</el-button>
-        </div>
       </section>
 
-      <SetupChatCard :ai-config-ready="aiConfigReady" session-id="setup" />
+
     </main>
 
     <div class="setup-info-grid">
@@ -262,15 +319,58 @@
 import { LiquidGlass } from '@ybouane/liquidglass'
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-import { Monitor, Connection, Operation, Reading, VideoPlay } from '@element-plus/icons-vue'
+import { Check, Monitor, Connection, Operation, Reading, VideoPlay } from '@element-plus/icons-vue'
 import { useRoute, useRouter } from 'vue-router'
 import ProvisionWizardView from './ProvisionWizardView.vue'
 import SetupInstallCard from '../components/setup/SetupInstallCard.vue'
 import SetupFaqCard from '../components/setup/SetupFaqCard.vue'
-import SetupChatCard from '../components/setup/SetupChatCard.vue'
 
 const router = useRouter()
 const route = useRoute()
+
+// 设备精灵 · 剧本对话状态
+const CHAT_SESSION_ID = 'setup'
+const checkIcon = Check
+const chatDraft = ref('')
+const chatSending = ref(false)
+const chatMessages = ref<Array<{ role: 'user' | 'assistant'; content: string }>>([])
+const chatThreadRef = ref<HTMLElement | null>(null)
+const deviceCommands = ref<Array<{ id: string; timestamp: string; source: string; deviceId: string; action: string; params: Record<string, any>; transport: string; status: string; note?: string }>>([])
+
+function commandSourceLabel(source: string) {
+  if (source === 'ai') return 'AI 角色'
+  if (source === 'manual') return '手动'
+  if (source === 'system') return '系统'
+  if (source === 'bridge') return '酒馆'
+  return source || '未知'
+}
+
+function commandParamLabel(cmd: any) {
+  const params = cmd?.params || {}
+  const value = params.value ?? params.capability?.value
+  const duration = params.durationMs
+  const cap = cmd?.action?.split('.')?.[0] || params.capability || ''
+  if (value !== undefined && duration !== undefined) return `${cap} · ${value} / ${duration}ms`
+  if (value !== undefined) return `${cap} · ${value}`
+  return cap || '—'
+}
+
+function formatCommandTime(ts: string) {
+  if (!ts) return ''
+  const d = new Date(ts)
+  if (Number.isNaN(d.getTime())) return ts
+  const hh = String(d.getHours()).padStart(2, '0')
+  const mm = String(d.getMinutes()).padStart(2, '0')
+  const ss = String(d.getSeconds()).padStart(2, '0')
+  return `${hh}:${mm}:${ss}`
+}
+
+async function loadDeviceCommands() {
+  try {
+    const res: any = await fetchJson('/api/device-spirit/commands?limit=20')
+    if (Array.isArray(res?.commands)) deviceCommands.value = res.commands
+  } catch (_) { /* best-effort */ }
+}
 
 const summary = ref<any>(null)
 const loading = ref(false)
@@ -374,7 +474,7 @@ const heroTagText = computed(() => {
 
 function metricTone(idx: number): 'ok' | 'warn' | 'idle' {
   if (idx === 0) return onlineCount.value > 0 ? 'ok' : 'idle'
-  if (idx === 1) return bridgeStatus.value?.enabled ? 'ok' : 'warn'
+  if (idx === 1) return bridge.value?.reachable ? (bridgeStatus.value?.enabled ? 'ok' : 'warn') : 'idle'
   if (idx === 2) return readiness.value.strictAuditPass ? 'ok' : 'warn'
   if (idx === 3) return aiConfigReady.value ? 'ok' : 'warn'
   return 'idle'
@@ -479,7 +579,7 @@ async function closeProvision() {
 
 async function handleProvisioned() {
   await refreshAll(true, true)
-  scrollToSection('device-check-card')
+  scrollToSection('setup-chat-card')
 }
 
 async function refreshAll(silent = false, forceAiSync = false) {
@@ -497,6 +597,77 @@ async function refreshAll(silent = false, forceAiSync = false) {
   }
 }
 
+// 设备精灵 · 后端 chat.js 已注入当前真机 + 6 个本地玩法 + CUNZHI01 能力，
+// 这里只负责发消息、清空、滚动 + 芯片触发。
+async function chatLoadHistory() {
+  try {
+    const res = await fetch(`/api/chat/history?sessionId=${encodeURIComponent(CHAT_SESSION_ID)}`)
+    if (!res.ok) return
+    const data = await res.json()
+    if (Array.isArray(data?.history)) {
+      chatMessages.value = data.history
+      chatScrollBottom()
+    }
+  } catch (_) { /* best-effort */ }
+}
+
+function chatScrollBottom() {
+  nextTick(() => {
+    const el = chatThreadRef.value
+    if (el) el.scrollTop = el.scrollHeight
+  })
+}
+
+async function chatSend() {
+  const text = chatDraft.value.trim()
+  if (!text || chatSending.value) return
+  if (!aiConfigReady.value) {
+    ElMessage.warning('请先在「剧情模型」保存 API Key 后再发起对话')
+    return
+  }
+  chatMessages.value.push({ role: 'user', content: text })
+  chatDraft.value = ''
+  chatSending.value = true
+  chatScrollBottom()
+  try {
+    const res = await fetch('/api/chat/send', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: text, sessionId: CHAT_SESSION_ID }),
+    })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data?.error?.message || data?.message || `HTTP ${res.status}`)
+    chatMessages.value.push({ role: 'assistant', content: data.reply || '(无回复)' })
+    if (Array.isArray(data?.commands) && data.commands.length > 0) {
+      await loadDeviceCommands()
+    }
+  } catch (e: any) {
+    chatMessages.value.push({ role: 'assistant', content: `没成：${e?.message || e}` })
+  } finally {
+    chatSending.value = false
+    chatScrollBottom()
+  }
+}
+
+async function chatClear() {
+  try {
+    await fetch(`/api/chat/history?sessionId=${encodeURIComponent(CHAT_SESSION_ID)}`, { method: 'DELETE' })
+  } catch (_) { /* best-effort */ }
+  chatMessages.value = []
+}
+
+// 芯片触发：试运行 / 立刻停直接调底层，其他填入输入框后由模型回答。
+function quickChip(prompt: string) {
+  if (!aiConfigReady.value) {
+    ElMessage.warning('请先在「剧情模型」保存 API Key 后再发起对话')
+    return
+  }
+  if (prompt === '帮我发一次试运行') { void testPulse(); return }
+  if (prompt === '立刻停') { void stopAll(); return }
+  chatDraft.value = prompt
+  void chatSend()
+}
+
 function liquidGlassConfig(options: Record<string, number>) {
   // Liquid Glass: a single dominant light from above, a calm centre,
   // and only the slightest refraction. Too much specular / chroma makes the
@@ -505,7 +676,7 @@ function liquidGlassConfig(options: Record<string, number>) {
     blurAmount: 0.04,
     refraction: 0.62,
     chromAberration: 0.022,
-    edgeHighlight: 0.28,
+    edgeHighlight: 0.16,
     specular: 0.58,
     fresnel: 0.78,
     distortion: 0.0018,
@@ -578,7 +749,7 @@ async function initializeLiquidGlass() {
         blurAmount: 0.04,
         refraction: 0.68,
         chromAberration: 0.026,
-        edgeHighlight: 0.32,
+        edgeHighlight: 0.20,
         specular: 0.66,
         fresnel: 0.82,
         saturation: 0.12,
@@ -589,7 +760,7 @@ async function initializeLiquidGlass() {
         // Light: even calmer — the panel should look like it floats on white.
         blurAmount: 0.05,
         refraction: 0.55,
-        edgeHighlight: 0.24,
+        edgeHighlight: 0.14,
         specular: 0.52,
         saturation: 0.04,
         brightness: 0.02,
@@ -610,7 +781,7 @@ async function initializeLiquidGlass() {
   }
 }
 
-async function run(key: string, fn: () => Promise<any>, okMsg: string | ((result: any) => string)) {
+async function run(key: string, fn: () => Promise<any>, okMsg: string | ((result: any) => string), opts: { skipRefresh?: boolean } = {}) {
   busy.value = key
   notice.value = { text: '', type: 'info' }
   pageError.value = ''
@@ -619,7 +790,8 @@ async function run(key: string, fn: () => Promise<any>, okMsg: string | ((result
     const message = typeof okMsg === 'function' ? okMsg(result) : okMsg
     setNotice(message, 'success')
     ElMessage.success(message)
-    await refreshAll(true)
+    if (!opts.skipRefresh) await refreshAll(true)
+    if (key === 'test-pulse' || key === 'stop') await loadDeviceCommands()
   } catch (e: any) {
     setNotice(e?.message || '失败', 'error')
     ElMessage.error(e?.message || '失败')
@@ -642,10 +814,14 @@ function formatDispatchTransport(result: any) {
 
 const testPulse = () => run(
   'test-pulse',
-  () => apiPost('/api/onboarding/bridge/test-pulse', { deviceId: recommendedDevice.value?.id || '' }),
-  (result) => `低风险测试已发出，实际链路：${formatDispatchTransport(result)}。`,
+  () => apiPost('/api/device-spirit/test-pulse', { deviceId: recommendedDevice.value?.id || '' }),
+  (result) => `试运行已发出，链路：${formatDispatchTransport(result)}。`,
 )
-const stopAll = () => run('stop', () => apiPost('/api/onboarding/bridge/stop', { deviceId: recommendedDevice.value?.id || '' }), '停止指令已发出。')
+const stopAll = () => run(
+  'stop',
+  () => apiPost('/api/device-spirit/stop', { deviceId: recommendedDevice.value?.id || '' }),
+  (result) => result?.transport === 'noop' ? '当前无真机在线，急停已记为 noop。' : `停止指令已发出，链路：${formatDispatchTransport(result)}。`,
+)
 
 async function saveAiConfig() {
   busy.value = 'save-ai'
@@ -772,9 +948,11 @@ onMounted(async () => {
   themeObserver.observe(document.body, observerOptions)
   systemThemeMedia.addEventListener('change', handleSystemThemeChange)
   await refreshAll(false, true)
+  await loadDeviceCommands()
   await initializeLiquidGlass()
+  if (aiConfigReady.value) await chatLoadHistory()
   if (route.query.step === 'provision') await openProvision()
-  timer = window.setInterval(() => refreshAll(true), 5000)
+  timer = window.setInterval(() => { void refreshAll(true); void loadDeviceCommands() }, 5000)
 })
 
 watch(() => route.query.step, async (step) => {
@@ -852,8 +1030,8 @@ onUnmounted(() => {
     radial-gradient(52% 48% at 6% 96%, rgba(192, 178, 232, .34) 0%, rgba(192, 178, 232, 0) 62%),
     radial-gradient(60% 54% at 96% 96%, rgba(255, 210, 145, .36) 0%, rgba(255, 210, 145, 0) 62%),
     linear-gradient(180deg, #f1f4f9 0%, #eceff4 45%, #e3e7ee 100%);
-  border: 1px solid rgba(255, 255, 255, .42);
-  border-radius: 28px;
+  border: 1px solid rgba(255, 255, 255, .28);
+  border-radius: 24px;
   box-shadow: 0 1px 0 rgba(255,255,255,.35) inset, 0 30px 60px -30px rgba(31,57,68,.18);
 }
 
@@ -949,7 +1127,6 @@ onUnmounted(() => {
 .console-actions,
 .console-card__head,
 .model-footer,
-.device-identity,
 .checks-row {
   display: flex;
   align-items: center;
@@ -1108,7 +1285,7 @@ onUnmounted(() => {
   -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite:xor;
           mask-composite:exclude;
-  opacity:.72;
+  opacity:.42;
 }
 
 .console-hero > .console-hero__guide { position:relative; z-index:2; }
@@ -1281,6 +1458,16 @@ onUnmounted(() => {
   gap: var(--s-5);
   margin-top: var(--s-5);
 }
+/* chat-first layout: 顶部是 chat 大卡（跨两列），下面是 bridge 紧凑小卡。设备状态条已合并进 chat 卡。 */
+.console-grid--chat-first {
+  grid-template-areas:
+    "chat chat"
+    "bridge bridge";
+  grid-template-rows: minmax(560px, auto) auto;
+  row-gap: var(--s-4);
+}
+.console-grid--chat-first > .console-card--chat { grid-area: chat; }
+.console-grid--chat-first > .console-card--bridge { grid-area: bridge; }
 .setup-provision {
   position:relative;
   z-index:1;
@@ -1313,34 +1500,86 @@ onUnmounted(() => {
 }
 .console-card__eyebrow { color:var(--accent); }
 
-/* The physical-device session is the primary interactive glass layer. */
-.console-card--device-session {
-  position:relative;
-  display:flex;
-  flex-direction:column;
-  overflow:hidden;
+/* Chat card — primary interactive surface, full-width on top.
+   The chat takes the full first row so the conversational companion
+   is the visual anchor of the page; the device + bridge cards below
+   are compact "status" cards next to each other. */
+.console-card--chat { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-5) var(--s-6); }
+.console-card--chat .chat-context { margin: 0; color: var(--muted); font-size: var(--t-caption); line-height: var(--lh-body); max-width: 720px; }
+.console-card--chat .chat-chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.console-card--chat .chat-chips__label { font-size: var(--t-eyebrow); font-weight: var(--fw-title); letter-spacing: .12em; color: var(--accent); margin-right: var(--s-2); text-transform: uppercase; }
+.console-card--chat .chat-thread {
+  flex: 1 1 auto;
+  min-height: 280px;
+  max-height: 420px;
+  overflow-y: auto;
+  border: 1px solid rgba(120, 140, 160, .22);
+  background: rgba(255, 255, 255, .42);
+  border-radius: 14px;
+  padding: var(--s-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  backdrop-filter: blur(12px) saturate(1.18);
+  -webkit-backdrop-filter: blur(12px) saturate(1.18);
+}
+.setup-page[data-external-theme='dark'] .console-card--chat .chat-thread { background: rgba(8, 24, 30, .42); border-color: rgba(202, 255, 246, .18); }
+.console-card--chat .chat-empty { color: var(--muted); font-size: var(--t-caption); text-align: center; margin: auto 0; padding: var(--s-4) 0; }
+.console-card--chat .chat-bubble { display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; border-radius: 14px; max-width: 78%; line-height: var(--lh-body); }
+.console-card--chat .chat-bubble[data-role='user'] { align-self: flex-end; background: linear-gradient(135deg, rgba(8, 123, 117, .22), rgba(34, 96, 164, .18)); color: #17313b; }
+.console-card--chat .chat-bubble[data-role='assistant'], .console-card--chat .chat-bubble--pending { align-self: flex-start; background: rgba(255, 255, 255, .58); color: var(--ink); }
+.setup-page[data-external-theme='dark'] .console-card--chat .chat-bubble[data-role='user'] { background: linear-gradient(135deg, rgba(14, 191, 166, .28), rgba(22, 99, 157, .22)); color: #f4fffd; }
+.setup-page[data-external-theme='dark'] .console-card--chat .chat-bubble[data-role='assistant'], .setup-page[data-external-theme='dark'] .console-card--chat .chat-bubble--pending { background: rgba(255, 255, 255, .06); color: var(--ink); }
+.console-card--chat .chat-bubble__role { font-size: 10px; letter-spacing: .12em; text-transform: uppercase; opacity: .7; }
+.console-card--chat .chat-bubble__text { white-space: pre-wrap; word-break: break-word; font-size: var(--t-body); }
+.console-card--chat .chat-input-row { display: flex; flex-direction: column; gap: var(--s-2); }
+.console-card--chat .chat-actions { display: flex; justify-content: flex-end; gap: var(--s-2); }
+
+/* Compact mode for the bridge card when chat-first layout is active. */
+.console-grid--chat-first .console-card--bridge { padding: var(--s-4) var(--s-5); }
+
+/* Device status rail — sits inside the chat card. */
+.device-rail {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.6fr) auto;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-3) var(--s-4);
+  border: 1px solid rgba(120, 140, 160, .22);
+  border-radius: 14px;
   background:
-    linear-gradient(116deg, rgba(255,255,255,.25) 0%, rgba(255,255,255,.06) 24%, transparent 53%),
-    var(--paper);
-  box-shadow:0 20px 42px rgba(52,79,88,.13), inset 0 0 0 1px rgba(255,255,255,.22), inset 0 1px 0 rgba(255,255,255,.4), inset 0 -1px rgba(73,109,116,.14);
+    linear-gradient(118deg, rgba(120, 218, 208, .12), rgba(255, 255, 255, .34) 50%, rgba(34, 96, 164, .08)),
+    rgba(255, 255, 255, .48);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .34), 0 6px 16px rgba(45, 69, 84, .08);
 }
+.device-rail__main { display: flex; flex-direction: column; min-width: 0; }
+.device-rail__title { font-size: var(--t-title-sm); font-weight: var(--fw-title); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.device-rail__id { font-size: var(--t-eyebrow); color: var(--muted); margin-top: 2px; }
+.device-rail__meta { display: flex; flex-wrap: wrap; gap: var(--s-2); min-width: 0; }
+.device-rail__actions { display: flex; gap: var(--s-2); flex-shrink: 0; }
+.device-rail__empty { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); grid-column: 1 / -1; color: var(--muted); font-size: var(--t-caption); }
+.setup-page[data-external-theme='dark'] .device-rail { background: linear-gradient(118deg, rgba(52, 199, 154, .12), rgba(8, 24, 30, .42) 50%, rgba(34, 96, 164, .12)), rgba(8, 24, 30, .42); border-color: rgba(202, 255, 246, .18); box-shadow: inset 0 0 0 1px rgba(202, 255, 246, .12), 0 6px 16px rgba(0, 0, 0, .28); }
 
-.console-card--device-session::before,
-.console-card--device-session::after {
-  content:'';
-  position:absolute;
-  pointer-events:none;
-}
-
-.console-card--device-session::before {
-  inset:0;
-  z-index:0;
-  background:linear-gradient(160deg, rgba(255,255,255,.22) 0%, rgba(255,255,255,.05) 38%, transparent 70%);
-  background-repeat:no-repeat;
-  opacity:.9;
-}
-
-.console-card--device-session > * { position:relative; z-index:1; }
+/* Recent command timeline — also inside the chat card. */
+.command-timeline { display: flex; flex-direction: column; gap: var(--s-2); }
+.command-timeline__head { display: flex; align-items: baseline; gap: var(--s-3); }
+.command-timeline__label { font-size: var(--t-eyebrow); font-weight: var(--fw-title); letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
+.command-timeline__count { font-size: var(--t-eyebrow); color: var(--muted); }
+.command-timeline__hint { font-size: var(--t-caption); color: var(--muted); }
+.command-timeline__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-1); max-height: 168px; overflow-y: auto; }
+.command-row { display: grid; grid-template-columns: 84px 60px 1fr 1fr 56px; align-items: center; gap: var(--s-2); padding: 6px 10px; border-radius: 8px; background: rgba(255, 255, 255, .42); border: 1px solid rgba(120, 140, 160, .14); font-size: var(--t-caption); }
+.command-row__time { font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
+.command-row__source { font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
+.command-row[data-source='ai'] .command-row__source { color: #6c4ec9; }
+.command-row[data-source='system'] .command-row__source { color: #8a5a18; }
+.command-row__action { font-family: Menlo, Monaco, Consolas, monospace; color: var(--ink); font-weight: var(--fw-title); }
+.command-row__param { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.command-row__status { text-align: center; font-size: 10px; letter-spacing: .08em; padding: 2px 6px; border-radius: 999px; background: rgba(52, 199, 154, .18); color: #0b6b53; }
+.command-row__status[data-state='fail'] { background: rgba(230, 90, 90, .18); color: #9b2a2a; }
+.setup-page[data-external-theme='dark'] .command-row { background: rgba(8, 24, 30, .42); border-color: rgba(202, 255, 246, .12); }
+.setup-page[data-external-theme='dark'] .command-row__action { color: #f4fffd; }
+.setup-page[data-external-theme='dark'] .command-row__status { background: rgba(52, 199, 154, .22); color: #9ff4bf; }
+.setup-page[data-external-theme='dark'] .command-row__status[data-state='fail'] { background: rgba(230, 90, 90, .24); color: #f6a5a5; }
 
 /* Bridge and model form one continuous story-control surface. */
 .console-card--bridge {
@@ -1369,23 +1608,6 @@ onUnmounted(() => {
 
 .console-card--bridge > * { position:relative; z-index:1; }
 
-.device-identity { justify-content:space-between; gap: var(--s-4); margin-top: var(--s-5); padding: 0 0 var(--s-4); border-bottom:1px solid rgba(107,133,140,.16); align-items:flex-start; }
-.device-identity__main { min-width: 0; }
-.device-identity strong, .device-identity span { display:block; }
-.device-identity strong { font-size: var(--t-title); line-height: var(--lh-snug); letter-spacing: -.005em; }
-.device-identity .mono { margin-top: var(--s-2); font-size: var(--t-eyebrow); color:var(--muted); }
-.device-identity__type {
-  flex-shrink: 0;
-  align-self: flex-start;
-  padding: var(--s-1) var(--s-2);
-  border-radius: 999px;
-  font-size: var(--t-eyebrow) !important;
-  font-weight: var(--fw-title);
-  letter-spacing: .12em;
-  background: rgba(120, 218, 208, .22);
-  color: #0b5e54;
-  border: 1px solid rgba(120, 218, 208, .34);
-}
 
 .device-mode-row { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-4); }
 .device-mode-chip {
@@ -1409,11 +1631,10 @@ onUnmounted(() => {
 .device-mode-chip[data-state='off'] { background: rgba(255, 255, 255, .4); color: #6a8086; }
 .device-mode-chip[data-state='info'] { background: rgba(174, 198, 240, .18); color: #1f4d7a; border-color: rgba(120, 158, 200, .28); }
 .empty-state { margin-top: var(--s-5); padding: var(--s-5); color:var(--muted); background:var(--soft); border:1px solid rgba(255,255,255,.7); border-radius:6px; }
-.empty-state--onboarding { display:flex; align-items:flex-start; flex-direction:column; gap: var(--s-2); }
-.empty-state--onboarding strong { color:var(--ink); font-size: var(--t-title-sm); }
-.empty-state--onboarding p { max-width:430px; margin:0; font-size: var(--t-caption); line-height: var(--lh-body); }
-.device-session__test { display:flex; align-items:flex-end; justify-content:space-between; gap: var(--s-4); margin-top: var(--s-5); padding: var(--s-4) 0 0; border-top:1px solid rgba(107,133,140,.16); }
-.device-session__test p { margin:5px 0 0; color:var(--muted); font-size: var(--t-caption); line-height: var(--lh-body); }
+/* Next-step rail: appears the moment strictAuditPass flips true. */
+.setup-page[data-external-theme='dark'] 
+/* Next-step rail: appears the moment strictAuditPass flips true. */
+.setup-page[data-external-theme='dark'] 
 .console-actions--bottom { margin-top: var(--s-5); }
 .console-card--device-session .console-actions--bottom,
 .console-card--bridge .console-actions--bottom { margin-top:auto; padding-top:var(--s-5); border-top: 1px solid rgba(107, 133, 140, .14); }
@@ -1561,7 +1782,6 @@ onUnmounted(() => {
   .console-grid { grid-template-columns:1fr; }
   .bridge-facts { grid-template-columns:1fr; }
   .model-footer { align-items:flex-start; flex-direction:column; }
-  .device-session__test { align-items:flex-start; flex-direction:column; }
   /* Tighten the hero stepper: smaller dots and labels, but keep the rail
      continuous so the 5-step story still reads. */
   .hero-stepper { padding: var(--s-3) var(--s-4) var(--s-4); gap: var(--s-1); }
@@ -1572,7 +1792,6 @@ onUnmounted(() => {
 
 @media (max-width: 500px) {
   .console-header__actions { justify-content:flex-end; }
-  .device-identity { align-items:flex-start; flex-direction:column; }
   /* On very narrow screens the 5 labels get cramped; show only the
      active step's label so the rail still tells the story. */
   .hero-stepper__item:not([data-state='active']) .hero-stepper__label { visibility:hidden; }
@@ -1633,10 +1852,6 @@ onUnmounted(() => {
 .setup-page[data-external-theme='dark'] .console-card--bridge { background:rgba(3,30,40,.46); border-color:rgba(202,255,246,.16); box-shadow:0 0 0 1px rgba(125,255,231,.03), 0 24px 48px rgba(0,0,0,.48), inset 0 0 0 1px rgba(220,250,245,.12), inset 0 1px 0 rgba(220,250,245,.18), inset 0 -1px rgba(5,54,68,.48); }
 .setup-page[data-external-theme='dark'] .console-card__eyebrow { color:#7cf0d6; }
 .setup-page[data-external-theme='dark'] .device-identity .mono,
-.setup-page[data-external-theme='dark'] .device-identity__type,
-.setup-page[data-external-theme='dark'] .device-session__test p,
-.setup-page[data-external-theme='dark'] .bridge-section__hint,
-.setup-page[data-external-theme='dark'] .bridge-facts strong { color:var(--ink); }
 .setup-page[data-external-theme='dark'] .model-form :deep(.el-input__wrapper),
 .setup-page[data-external-theme='dark'] .model-form :deep(.el-select__wrapper) { color:var(--ink); background:rgba(0,0,0,.22); box-shadow:0 0 0 1px rgba(255,255,255,.16) inset, 0 3px 10px rgba(0,0,0,.16); }
 
@@ -1658,11 +1873,6 @@ onUnmounted(() => {
 .setup-page[data-external-theme='dark'] .console-card--bridge { backdrop-filter:blur(28px) saturate(1.7) contrast(1.08) brightness(1.04); -webkit-backdrop-filter:blur(28px) saturate(1.7) contrast(1.08) brightness(1.04); }
 .setup-page[data-external-theme='dark'] .console-card--device-session::before { opacity:.84; }
 .setup-page[data-external-theme='dark'] .console-card--bridge::before { opacity:.74; }
-.setup-page[data-external-theme='dark'] .device-identity,
-.setup-page[data-external-theme='dark'] .device-session__test,
-.setup-page[data-external-theme='dark'] .bridge-facts div,
-.setup-page[data-external-theme='dark'] .empty-state { background:rgba(255,255,255,.04); border-color:rgba(255,255,255,.13); }
-.setup-page[data-external-theme='dark'] .device-identity__type { background: rgba(120, 218, 208, .14); color: #6ee7b9; border-color: rgba(120, 218, 208, .32); }
 .setup-page[data-external-theme='dark'] .device-mode-chip { background: rgba(255, 255, 255, .05); color: #c4dad4; border-color: rgba(204, 255, 247, .18); }
 .setup-page[data-external-theme='dark'] .device-mode-chip[data-state='on'] { background: rgba(120, 225, 155, .16); color: #9ff4bf; border-color: rgba(120, 225, 155, .36); }
 .setup-page[data-external-theme='dark'] .device-mode-chip[data-state='info'] { background: rgba(120, 158, 200, .16); color: #b5d2f1; border-color: rgba(120, 158, 200, .32); }
@@ -1670,7 +1880,6 @@ onUnmounted(() => {
 /* Dark theme equivalents for the new layout pieces. */
 .setup-page[data-external-theme='dark'] .console-card--model { background:rgba(3,30,40,.46) !important; border-color:rgba(202,255,246,.16); box-shadow:0 0 0 1px rgba(125,255,231,.03), 0 24px 48px rgba(0,0,0,.48), inset 0 0 0 1px rgba(220,250,245,.12), inset 0 1px 0 rgba(220,250,245,.18), inset 0 -1px rgba(5,54,68,.48); }
 .setup-page[data-external-theme='dark'] .console-card--model::before { opacity:.74; }
-.setup-page[data-external-theme='dark'] .console-card--device-session,
 .setup-page[data-external-theme='dark'] .console-card--bridge,
 .setup-page[data-external-theme='dark'] .console-card--model { backdrop-filter:blur(28px) saturate(1.7) contrast(1.08) brightness(1.04); -webkit-backdrop-filter:blur(28px) saturate(1.7) contrast(1.08) brightness(1.04); }
 .setup-page[data-external-theme='dark'] .transport-hint { color:#9eb6b1; }
@@ -1713,6 +1922,5 @@ onUnmounted(() => {
 .setup-page[data-external-theme='light'] .metric-tile em { color: #5e7580; }
 .setup-page[data-external-theme='light'] .console-card,
 .setup-page[data-external-theme='light'] .setup-provision { background:rgba(255,255,255,.6); border-color:rgba(255,255,255,.5); box-shadow:0 16px 34px rgba(52,79,88,.1), inset 0 0 0 1px rgba(255,255,255,.22), inset 0 1px 0 rgba(255,255,255,.4); }
-.setup-page[data-external-theme='light'] .console-card--device-session,
 .setup-page[data-external-theme='light'] .console-card--bridge { background:linear-gradient(142deg, rgba(255,255,255,.26), transparent 42%), rgba(255,255,255,.6); }
 </style>

@@ -98,6 +98,7 @@ app.use('/api/ble', require('./routes/ble'));
 app.use('/api/provision', require('./routes/provision'));
 app.use('/api/onboarding', require('./routes/onboarding'));
 app.use('/api/chat', require('./routes/chat'));
+app.use('/api/device-spirit', require('./routes/deviceSpirit'));
 app.use('/api/mqtt-client', require('./routes/mqttClient'));
 app.use('/api/controller-hub', require('./routes/controllerHub'));
 app.use('/api/devices', require('./routes/devices'));
