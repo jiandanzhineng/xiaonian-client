@@ -1032,6 +1032,17 @@ function computeReadiness({ context, devices, bridge, recommendedDevice }) {
   const gatewayVisibleDevice = onlineActuators.find((device) => !isBleShadowDevice(device)) || onlineActuators[0] || null;
   const pluginDoctorOk = !!bridge?.doctor?.ok;
   const pluginAuditPass = String(bridge?.audit?.overall || '').toLowerCase() === 'pass';
+  // 酒馆未在线时,放行近 10 分钟内本机任意真机的低风险试运行审计,
+  // 这样无酒馆环境也能从「接入本机」走到「下一步」。
+  const spirit = ensureDeviceSpiritService();
+  const localUserPulseFresh = !!(
+    spirit
+    && typeof spirit.hasFreshUserPulseAudit === 'function'
+    && spirit.hasFreshUserPulseAudit(recommendedDevice?.id || '', 10 * 60 * 1000)
+  );
+  const strictAuditSource = pluginAuditPass
+    ? 'plugin'
+    : (localUserPulseFresh ? 'user-pulse' : 'none');
   const bridgeSettings = bridge?.settings?.settings || {};
   const bridgeStatus = bridge?.status || {};
   const expectedDeviceId = recommendedDevice?.id || '';
@@ -1059,7 +1070,8 @@ function computeReadiness({ context, devices, bridge, recommendedDevice }) {
     bridgeEnabled: bridgeStatus.enabled === true,
     serverPluginsEnabled: !!bridge?.sillyTavern?.serverPlugins?.enabled,
     bridgeDoctorOk: pluginDoctorOk,
-    strictAuditPass: pluginAuditPass,
+    strictAuditPass: pluginAuditPass || localUserPulseFresh,
+    strictAuditSource,
     reportingReady,
     installReadyWithoutModel:
       gatewayReady

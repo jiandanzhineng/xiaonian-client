@@ -43,7 +43,7 @@
               <el-button type="primary" @click="openProvision">
                 {{ recommendedDevice ? '重新配网' : '开始首次接入' }}
               </el-button>
-              <el-button :disabled="!recommendedDevice?.connected" :loading="busy === 'test-pulse'" @click="testPulse">发送试运行</el-button>
+
             </div>
           </div>
           <div class="hero-metrics" aria-label="状态概览">
@@ -93,6 +93,7 @@
               <el-icon v-if="stepState(idx) === 'done'" :size="11"><component :is="step.icon" /></el-icon>
             </span>
             <span class="hero-stepper__label">{{ step.title }}</span>
+            <span v-if="idx === currentFlowStep" class="hero-stepper__hint">{{ stepDesc(idx) }}</span>
             <span v-if="idx < heroFlowSteps.length - 1" class="hero-stepper__rail" aria-hidden="true" />
           </li>
         </ol>
@@ -178,22 +179,53 @@
         </div>
 
         <div class="chat-chips" aria-label="推荐动作">
-          <span class="chat-chips__label">动作</span>
-          <el-button round size="small" :disabled="!recommendedDevice?.connected || chatSending || busy === 'test-pulse'" :loading="busy === 'test-pulse'" @click="quickChip('帮我发一次试运行')">试运行</el-button>
-          <el-button round size="small" type="danger" plain :disabled="!recommendedDevice?.connected || chatSending || busy === 'stop'" :loading="busy === 'stop'" @click="quickChip('立刻停')">立刻停</el-button>
+          <span class="chat-chips__label">快捷</span>
           <el-button round size="small" :disabled="!aiConfigReady" @click="quickChip('在线几台？')">在线设备</el-button>
-          <el-button round size="small" :disabled="!aiConfigReady" @click="quickChip('当前设备电量多少？')">设备电量</el-button>
+          <el-tag
+              v-if="recommendedDevice"
+              :type="recommendedDevice.connected ? (recommendedDevice.data?.battery <= 20 ? 'danger' : 'success') : 'info'"
+              effect="plain"
+              round
+              class="device-battery-pill"
+            >
+              🔋 {{ recommendedDevice.data?.battery ?? '--' }}% · {{ (recommendedDevice.data?.transport || 'mqtt').toUpperCase() }}
+              <span v-if="recommendedDevice.connected" class="device-battery-pill__dot device-battery-pill__dot--on">·</span>
+              <span v-else class="device-battery-pill__dot device-battery-pill__dot--off">·</span>
+              <span class="device-battery-pill__state">{{ recommendedDevice.connected ? '在线' : '离线' }}</span>
+            </el-tag>
+            <el-tag v-else type="info" effect="plain" round class="device-battery-pill">
+              🔋 -- · 无真机
+            </el-tag>
           <el-button round size="small" :disabled="!aiConfigReady" @click="quickChip('说下当前状态')">当前状态</el-button>
         </div>
 
+        <div class="chat-chips chat-chips--sensors" aria-label="传感器仿真 + 实时读数">
+          <span class="chat-chips__label">传感器</span>
+          <el-button round size="small" :loading="sensorBusy === 'sp-up'" :disabled="!recommendedDevice?.connected || sensorBusy !== ''" @click="simulateSensor('sphincterPressure', 75)">握紧塞子（肛塞 75）</el-button>
+          <el-button round size="small" :loading="sensorBusy === 'sp-relax'" :disabled="!recommendedDevice?.connected || sensorBusy !== ''" @click="simulateSensor('sphincterPressure', 8)">松开（肛塞 8）</el-button>
+          <el-button round size="small" :loading="sensorBusy === 'tt-up'" :disabled="!recommendedDevice?.connected || sensorBusy !== ''" @click="simulateSensor('tiptoePressure', 72)">踮脚（踮脚 72）</el-button>
+          <el-button round size="small" :loading="sensorBusy === 'tt-down'" :disabled="!recommendedDevice?.connected || sensorBusy !== ''" @click="simulateSensor('tiptoePressure', 5)">放下脚（踮脚 5）</el-button>
+          <el-button round size="small" :loading="sensorBusy === 'dual'" :disabled="!recommendedDevice?.connected || sensorBusy !== ''" @click="simulateSensor('both', 80)">双感沉浸（两路 80）</el-button>
+          <el-button link size="small" :disabled="sensorBusy !== ''" @click="resetSensor">清空读数</el-button>
+          <el-tag v-if="sensorSnapshot" :type="sensorSnapshot.tiptoePressure > 50 || sensorSnapshot.sphincterPressure > 50 ? 'danger' : 'info'" effect="plain" round class="sensor-readout" :title="'最近 30s 读数'">
+            🟢 肛塞 {{ sensorSnapshot.sphincterPressure }}/100 · 踮脚 {{ sensorSnapshot.tiptoePressure }}/100
+          </el-tag>
+          <el-tag v-else type="info" effect="plain" round class="sensor-readout">🟢 肛塞 -- · 踮脚 --</el-tag>
+        </div>
+
         <div class="chat-chips chat-chips--games" aria-label="本地玩法">
-          <span class="chat-chips__label">玩法</span>
-          <el-button round size="small" plain :disabled="!aiConfigReady" @click="quickChip('玩气压寸止')">气压寸止</el-button>
-          <el-button round size="small" plain :disabled="!aiConfigReady" @click="quickChip('玩气压寸止3阶段')">寸止 3 阶段</el-button>
-          <el-button round size="small" plain :disabled="!aiConfigReady" @click="quickChip('玩提肛训练')">提肛训练</el-button>
-          <el-button round size="small" plain :disabled="!aiConfigReady" @click="quickChip('玩喝水解锁')">喝水解锁</el-button>
-          <el-button round size="small" plain :disabled="!aiConfigReady" @click="quickChip('玩女仆惩罚')">女仆惩罚</el-button>
-          <el-button round size="small" plain :disabled="!aiConfigReady" @click="quickChip('玩俯卧撑')">俯卧撑</el-button>
+          <span class="chat-chips__label">玩一玩</span>
+          <el-button
+              v-for="p in basePlays"
+              :key="p.id"
+              round
+              size="small"
+              plain
+              :loading="busy === 'play-' + p.id"
+              :disabled="!aiConfigReady || !recommendedDevice?.connected || chatSending"
+              @click="triggerPlay(p)"
+              :title="p.summary"
+            >{{ p.title }}</el-button>
         </div>
 
         <div class="chat-thread" ref="chatThreadRef">
@@ -213,13 +245,19 @@
           </p>
         </div>
 
+        <div class="chat-input-hint" aria-label="斜杠指令">
+          <span class="chat-input-hint__label">斜杠：</span>
+          <el-button link size="small" :disabled="!aiConfigReady || chatSending" @click="quickChip('/shock-off 我受不了了')">/shock-off 急停</el-button>
+          <el-button link size="small" :disabled="!aiConfigReady || chatSending" @click="quickChip('/stop-all')">/stop-all 全停</el-button>
+          <span class="chat-input-hint__note">输入框直接敲 /shock-off 也行（小念会立刻收手）。</span>
+        </div>
         <div class="chat-input-row">
           <el-input
             v-model="chatDraft"
             type="textarea"
             :rows="2"
             :autosize="{ minRows: 2, maxRows: 5 }"
-            placeholder="输入指令。例如：让精灵把输出拉到 80。"
+            placeholder="跟小念随便聊——撩她、调侃、聊剧情。她会自己看着办。也可以敲 /shock-off 急停。"
             :disabled="!aiConfigReady || chatSending"
             @keydown.enter.exact.prevent="chatSend"
           />
@@ -282,38 +320,6 @@
           </div>
         </div>
 
-        <div class="bridge-divider" aria-hidden="true"></div>
-
-        <div class="bridge-section" id="safety-config-card">
-          <h3 class="bridge-section__title">输出安全（酒馆侧）</h3>
-          <p class="bridge-section__hint">酒馆插件通过此组上限对输出做钳制；设备精灵侧的钳制由「剧情模型」保存时同步生效。</p>
-          <div class="model-form safety-form">
-            <div class="safety-field">
-              <span class="safety-field__label">输出上限</span>
-              <el-input-number v-model="safetyForm.maxValue" :min="1" :max="255" :step="1" size="small" controls-position="right" />
-              <span class="safety-field__unit">0–255</span>
-            </div>
-            <div class="safety-field">
-              <span class="safety-field__label">最短持续</span>
-              <el-input-number v-model="safetyForm.minDurationMs" :min="0" :max="30000" :step="100" size="small" controls-position="right" />
-              <span class="safety-field__unit">毫秒</span>
-            </div>
-            <div class="safety-field">
-              <span class="safety-field__label">最长持续</span>
-              <el-input-number v-model="safetyForm.maxDurationMs" :min="100" :max="30000" :step="100" size="small" controls-position="right" />
-              <span class="safety-field__unit">毫秒</span>
-            </div>
-            <div class="safety-field">
-              <span class="safety-field__label">冷却时间</span>
-              <el-input-number v-model="safetyForm.cooldownMs" :min="0" :max="60000" :step="100" size="small" controls-position="right" />
-              <span class="safety-field__unit">毫秒</span>
-            </div>
-          </div>
-          <div class="bridge-section__actions bridge-section__actions--row">
-            <span class="bridge-section__hint">{{ safetyLoaded ? '当前值已与酒馆对齐' : '酒馆未响应，安全上限为只读' }}</span>
-            <el-button type="primary" :loading="busy === 'save-safety'" :disabled="!safetyLoaded" @click="saveSafety">保存安全上限</el-button>
-          </div>
-        </div>
       </section>
 
 
@@ -349,7 +355,13 @@ const CHAT_SESSION_ID = 'setup'
 const checkIcon = Check
 const chatDraft = ref('')
 const chatSending = ref(false)
-const chatMessages = ref<Array<{ role: 'user' | 'assistant'; content: string }>>([])
+const chatMessages = ref<Array<{ role: 'user' | 'assistant' | 'system'; content: string }>>([])
+const basePlays = ref<Array<{ id: string; title: string; tag?: string; summary?: string; deviceMap?: any }>>([])
+const sensorBusy = ref<string>('')
+const sensorSnapshot = ref<{ sphincterPressure: number; tiptoePressure: number; lastUpdateAt: number } | null>(null)
+let sensorPollTimer: number | null = null
+
+const playBusyId = ref('')
 const chatThreadRef = ref<HTMLElement | null>(null)
 const deviceCommands = ref<Array<{ id: string; timestamp: string; source: string; deviceId: string; action: string; params: Record<string, any>; transport: string; status: string; note?: string }>>([])
 
@@ -476,12 +488,19 @@ const currentFlowStep = computed(() => {
 })
 
 const heroFlowSteps = [
-  { title: '启动终端', desc: '本服务已就绪',     icon: Monitor },
-  { title: '接入真机', desc: '设备在线',         icon: Connection },
-  { title: '真机验证', desc: '发送试运行',         icon: Operation },
-  { title: '剧情模型', desc: 'API Key & 模型名', icon: Reading },
-  { title: '开始剧情', desc: '打开酒馆',         icon: VideoPlay },
+  { title: '启动终端', desc: '本服务已就绪',         icon: Monitor },
+  { title: '接入真机', desc: '设备在线',             icon: Connection },
+  { title: '真机验证', desc: '试运行 / 接入酒馆',       icon: Operation },
+  { title: '剧情模型', desc: 'API Key & 模型名',     icon: Reading },
+  { title: '开始剧情', desc: '打开酒馆',             icon: VideoPlay },
 ]
+
+function stepDesc(idx: number): string {
+  if (idx === 2) {
+    return bridge.value?.reachable ? '发送试运行' : '试运行 / 接入酒馆'
+  }
+  return heroFlowSteps[idx]?.desc || ''
+}
 
 const heroTagText = computed(() => {
   if (recommendedDevice.value?.connected) return '已连接'
@@ -609,7 +628,7 @@ async function refreshAll(silent = false, forceAiSync = false) {
   try {
     summary.value = await fetchJson('/api/onboarding/summary')
     syncAiFormFromSummary(forceAiSync)
-    await loadSafety()
+    await loadBasePlays()
     if (!silent) setNotice('状态已更新。', 'success')
   } catch (e: any) {
     pageError.value = e?.message || '加载失败'
@@ -669,6 +688,290 @@ async function chatSend() {
     chatScrollBottom()
   }
 }
+
+async function loadSensorSnapshot() {
+  try {
+    const r: any = await fetchJson('/api/sensors/snapshot')
+    const devs = Array.isArray(r?.devices) ? r.devices : []
+    if (devs.length === 0) { sensorSnapshot.value = null; return }
+    // 取本设备（或第一台在线真机）的最新读数
+    const me = devs.find((d: any) => recommendedDevice.value && d.deviceId === recommendedDevice.value.id) || devs[0]
+    sensorSnapshot.value = { sphincterPressure: Number(me.sphincterPressure) || 0, tiptoePressure: Number(me.tiptoePressure) || 0, lastUpdateAt: Number(me.lastUpdateAt) || 0 }
+  } catch (_) { /* best-effort */ }
+}
+
+async function simulateSensor(kind: 'sphincterPressure' | 'tiptoePressure' | 'both', value: number) {
+  if (!recommendedDevice.value?.connected) { ElMessage.warning('真机未在线'); return }
+  if (sensorBusy.value) return
+  sensorBusy.value = kind === 'both' ? 'dual' : (kind === 'sphincterPressure' ? (value > 50 ? 'sp-up' : 'sp-relax') : (value > 50 ? 'tt-up' : 'tt-down'))
+  try {
+    if (kind === 'both') {
+      await apiPost('/api/sensors/event', { deviceId: recommendedDevice.value.id, kind: 'sphincterPressure', value, source: 'simulator' })
+      await apiPost('/api/sensors/event', { deviceId: recommendedDevice.value.id, kind: 'tiptoePressure', value, source: 'simulator' })
+    } else {
+      await apiPost('/api/sensors/event', { deviceId: recommendedDevice.value.id, kind, value, source: 'simulator' })
+    }
+    await loadSensorSnapshot()
+    // 触发一次空消息（不动剧情，只让 LLM 看 sensor 状态写一段 + 调 set_output）
+    chatDraft.value = '（sensor 读数刚变了）'
+    void chatSend()
+  } catch (e: any) {
+    ElMessage.error(e?.message || 'sensor 注入失败')
+  } finally {
+    sensorBusy.value = ''
+  }
+}
+
+async function resetSensor() {
+  if (sensorBusy.value) return
+  sensorBusy.value = 'reset'
+  try {
+    await apiPost('/api/sensors/reset', {})
+    sensorSnapshot.value = null
+    ElMessage.success('传感器读数已清空')
+  } catch (e: any) {
+    ElMessage.error(e?.message || '清空失败')
+  } finally {
+    sensorBusy.value = ''
+  }
+}
+
+async function loadBasePlays() {
+  try {
+    const res: any = await fetchJson('/api/device-spirit/plays')
+    const all = Array.isArray(res?.plays) ? res.plays : []
+    basePlays.value = all.filter((p: any) => p && p.id && !String(p.id).startsWith('custom-'))
+  } catch (e) {
+    // 拉不到就保留空数组，不阻断主流程
+  }
+}
+
+// 玩法 chip 点击：真触发 + 强推剧情。
+// 链路：POST /api/device-spirit/play/:id（真发脉冲） → 在 chat 流注入 systemReminder 强制 LLM 主动调 set_output
+async function triggerPlay(play: any) {
+  if (!play || !play.id) return
+  if (!aiConfigReady.value) {
+    ElMessage.warning('请先在「剧情模型」保存 API Key')
+    return
+  }
+  if (!recommendedDevice.value?.connected) {
+    ElMessage.warning('真机未在线，无法触发玩法')
+    return
+  }
+  if (busy.value) return
+  busy.value = 'play-' + play.id
+  playBusyId.value = play.id
+  try {
+    const r: any = await apiPost('/api/device-spirit/play/' + encodeURIComponent(play.id), {})
+    if (!r?.ok) throw new Error('玩法触发失败')
+    const v = Number(r.value) || 0
+    const dur = Number(r.durationMs) || 0
+    const v100 = Math.round((v / 255) * 100)
+    const cap = String(r.play?.capability || 'shock')
+    const transport = String(r.transport || 'unknown')
+    chatMessages.value.push({
+      role: 'system',
+      content: `⚡ 触发玩法「${r.play?.title || play.title}」→ 真机 ${v100}/100 电压 / ${dur}ms（链路 ${transport}）`,
+    })
+    // systemReminder 强信号：让 LLM 必须真调 set_output + 推剧情
+    const capLabel = cap === 'strength' ? 'strength（气压/振动脉冲/收紧皮圈）' : (cap === 'shock' ? 'shock（电击/电流/啪地一响）' : cap)
+    const sensoryHint = cap === 'strength' ? '用「皮圈收紧/脉动/嗡地一震/夹住」这类 strength 物理词；**禁用**「电流/啪地一响/电一下」这类电击词' : '用「电流/啪地一响/电一下」这类电击词'
+    const sysReminder = `[剧情信号] 玩家触发了玩法「${r.play?.title || play.title}」(${r.play?.tag || ''})。真机刚刚以强度 ${v}/255（折合 ${v100}/100 电压）持续 ${dur}ms 触发了 ${capLabel}，链路 ${transport}。你（小念）必须：① **立刻调用 set_output**（capability=${cap}，value 取 ${Math.max(1, Math.round(v*0.5))}–${Math.min(255, Math.round(v*1.2))} 之间，durationMs 400–${Math.max(400, dur)}），推一波力；② 用你的风格接 1–2 句撩拨或剧情推进，**${sensoryHint}**；③ 等用户反应。`
+    const res2: any = await fetchJson('/api/chat/send', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: '[系统] 玩法「' + (r.play?.title || play.title) + '」已触发', sessionId: CHAT_SESSION_ID, systemReminder: sysReminder }),
+    })
+    if (res2?.reply) {
+      chatMessages.value.push({ role: 'assistant', content: res2.reply })
+    }
+    if (Array.isArray(res2?.commands) && res2.commands.length > 0) {
+      await loadDeviceCommands()
+    }
+    // 必跑：每个玩法触发后，强制感落地段 + 真机再推一次（不论 LLM 是否到位）
+    await ensureNarrativeFallback(play, r, res2)
+    chatScrollBottom()
+  } catch (e: any) {
+    chatMessages.value.push({ role: 'assistant', content: '没成：' + (e?.message || String(e)) })
+    chatScrollBottom()
+  } finally {
+    busy.value = ''
+    playBusyId.value = ''
+  }
+}
+
+// 强制感落地段：每个玩法触发后**必跑一次**。
+// 不论 LLM 写得怎么样，前端硬编码一段「过程 + 禁锢 + 感官」+ 真机再推一次。
+// 关键：① 强制感词密度拉满  ② 禁锢/锁住细节  ③ 至少 3 个感官维度
+// 词库按 capability 切：strength 玩法（pressure-edging / pressure-edging-v2）→ 收紧/脉动/皮圈，不用电流；shock 玩法（maid / pushup / drink / pelvic）→ 电流/啪地一响。
+// LLM systemReminder 里也会把 capability 标出来让 LLM 跟着切。
+const FALLBACK_NARRATIVE = {
+  'pressure-edging': [
+    '（我绕到你身后，一只手按住你后颈）',
+    '别动。',
+    '（指尖贴在你后腰）绷住。',
+    '嗯……要到了？',
+    '你跑不掉的。我什么时候让你到，你才到。',
+    '（一下收紧——你腰猛地弓起来，肌肉绷出线条；下一秒我立刻松）',
+    '这才刚开始。',
+    '（皮圈嗡地脉动一下，呼吸从你耳边漏出来）',
+    '下一轮什么时候来，你说了不算。',
+  ],
+  'pressure-edging-v2': [
+    '（我绕到你身后，贴在你耳边）',
+    '先别急。',
+    '（按一下你后腰）绷住。',
+    '你感觉到了吧——现在到顶，就一秒。',
+    '（猛地收紧，你腰弓起，牙咬住下唇——立刻松）',
+    '这叫"快到又没到"。',
+    '再来。',
+    '（我盯着你下腹，盯了三秒——你腿根开始发颤）',
+    '想求饶？不行。',
+  ],
+  'pressure-lock': [
+    '（我把皮圈拧紧到边缘）',
+    '别动。',
+    '（指腹贴在你腰侧，感受你肌肉的颤抖）',
+    '我数到五——每一秒，皮圈往里吃一寸。',
+    '一。',
+    '（嗡——皮圈收紧）',
+    '二。',
+    '（再紧——你腰侧线条绷出）',
+    '三。',
+    '（你咽口水的声音我听得见）',
+    '四。',
+    '（你腿根开始抖）',
+    '五——',
+    '（一秒。半口气。再锁）',
+    '好了。现在你夹着它，比它夹你更紧。',
+    '谁先求饶？',
+  ],
+  'pressure-pulse': [
+    '（我贴近你耳边）',
+    '听。',
+    '嗡——',
+    '嗡——',
+    '嗡——',
+    '（皮圈像心跳一样连着三下，你小腹跟着节拍在缩）',
+    '第四下我偏不给。',
+    '第五下也偏不给。',
+    '（我盯着你下腹，盯了两秒）',
+    '你想要的时候，叫我。',
+    '（第六下——嗡——比前五下都重）',
+    '哈……你看，嘴上不要，身体倒诚实。',
+  ],
+  'pressure-edge-3stage': [
+    '（我坐在你身边，慢慢搭上你的后腰）',
+    '【第一阶段·平静】',
+    '（皮圈轻嗡一下，像午后睡醒伸的懒腰）',
+    '放松。',
+    '（我数三下，每下嗡一点点）',
+    '一。',
+    '（你后腰微微一热）',
+    '二。',
+    '（你的呼吸慢了一拍）',
+    '三。',
+    '【第二阶段·中期收紧】',
+    '（皮圈嗡地一下收紧——不重，但你腰腹立刻绷住了）',
+    '嗯……开始紧了。',
+    '（我贴近你耳边）撑住——别出声。',
+    '一、二、三——',
+    '（你的小腹在抖）',
+    '【第三阶段·边缘锁住】',
+    '（嗡——嗡——皮圈直接锁到边缘档）',
+    '（你牙咬住下唇，眼角泛红）',
+    '我数到三就停。',
+    '一。',
+    '（你腰猛地弓起）',
+    '二。',
+    '（腿根开始抖）',
+    '三——',
+    '（我立刻松）',
+    '哈……差一点吧？',
+  ],
+  'maid-punishment': [
+    '跪好。',
+    '（我居高临下盯着你，下巴朝下一点）',
+    '手放身后。腰挺直。眼睛看我。',
+    '（蹲下来，跟你平视）刚才的账，自己数一遍。',
+    '（啪——电流咬上来，你大腿一抖）',
+    '一。',
+    '（贴近你耳边）声音呢？再大点。',
+    '（又一下，更重——你牙咬住下唇，呼吸从鼻腔里挤出来）',
+    '不老实。今晚奖励——没了。',
+    '（我捏住你下巴，抬起来）想清楚再开口。',
+  ],
+  'pushup-detection': [
+    '趴下去。',
+    '（我坐在旁边，看着你）',
+    '腰塌了，重来。手肘贴着身。',
+    '（我按一下你后腰）这里绷住。',
+    '一——',
+    '（我贴近你耳边）动一下试试。',
+    '（电流从腰窜上来，你手臂抖了一下——但你撑住了）',
+    '嗯……不错。',
+    '（我拍一下你后腰）再给你一次机会。',
+    '撑到我喊停。数到十。',
+    '十、九、八——你腿根在抖。',
+  ],
+  'drink-pee-unlock': [
+    '渴了吧？',
+    '（我把杯子推到你唇边）',
+    '张开。',
+    '（我捏住你下巴，不让你低下去）先把这杯喝了——乖。',
+    '（电流轻轻一推，你腰一颤，水洒了一点）',
+    '（我盯着你下腹）嗯……感觉到了吧？',
+    '膀胱里那点存货，开始压你了。',
+    '（贴近你耳边）不喝的话——',
+    '下一个小时，每隔十分钟推一次。强度递增。',
+    '（我掐住你后颈）自己选。',
+  ],
+  'pelvic-training': [
+    '夹紧——别松。',
+    '（我盯着你下腹，盯了三秒）',
+    '一。',
+    '（��贴近你耳边）呼吸给我控住。',
+    '二。',
+    '（手指压一下你小腹）别漏气。',
+    '三——',
+    '（一秒放）',
+    '（我盯着你）再来。',
+    '（贴近你耳边）偷松一次，加 5 秒。',
+    '（电流从腰窜上来，你腿根开始抖）',
+    '看看是你嘴硬，还是身体先投降。',
+  ],
+}
+function pickFallbackLines(play) {
+  return (FALLBACK_NARRATIVE[play?.id] || FALLBACK_NARRATIVE['pressure-edging'])
+}
+async function ensureNarrativeFallback(play, playResult, llmRes) {
+  try {
+    const lines = pickFallbackLines(play)
+    const baseV = Number(playResult?.value) || 30
+    const baseD = Number(playResult?.durationMs) || 600
+    const fallbackV = Math.min(255, Math.max(1, baseV + 10))
+    const fallbackD = Math.min(5000, Math.max(200, baseD - 100))
+    chatMessages.value.push({ role: 'system', content: '🎬 小念（强制感落地段）' })
+    chatMessages.value.push({ role: 'assistant', content: lines.join('\n') })
+    const fb2 = await apiPost('/api/device-spirit/test-pulse', {
+      deviceId: playResult?.deviceId,
+      value: fallbackV,
+      durationMs: fallbackD,
+      source: 'manual',
+    }).catch(() => null)
+    if (fb2 && fb2.ok) {
+      chatMessages.value.push({ role: 'system', content: '⚡ 落地：真机以 ' + fallbackV + '/255 推 ' + fallbackD + 'ms（链路 ' + fb2.transport + '）' })
+    } else if (fb2 && fb2.error) {
+      chatMessages.value.push({ role: 'system', content: '⚠️ 真机落地失败：' + (fb2.error.message || fb2.error.code || '未知') })
+    }
+  } catch (e) {
+    console.warn('ensureNarrativeFallback failed', e?.message || e)
+  }
+}
+
+// === 强制感落地段：每个玩法触发后**必跑一次** ===
+// 不论 LLM 写得怎么样，前端硬编码一段「过程 + 禁锢 + 感官」+ 真机再推一次。
+// 关键：① 强制感词密度拉满  ② 禁锢/锁住细节  ③ 至少 3 个感官维度
 
 async function chatClear() {
   try {
@@ -889,49 +1192,6 @@ async function saveAiConfig() {
   }
 }
 
-// 输出安全：与酒馆 bridge /settings 实时对齐
-const safetyForm = reactive({
-  maxValue: 20,
-  minDurationMs: 200,
-  maxDurationMs: 800,
-  cooldownMs: 1500,
-})
-const safetyLoaded = ref(false)
-
-async function loadSafety() {
-  try {
-    const res: any = await fetchJson('/api/onboarding/bridge/safety')
-    const s = res?.settings || {}
-    if (Number.isFinite(Number(s.maxValue))) safetyForm.maxValue = Number(s.maxValue)
-    if (Number.isFinite(Number(s.minDurationMs))) safetyForm.minDurationMs = Number(s.minDurationMs)
-    if (Number.isFinite(Number(s.maxDurationMs))) safetyForm.maxDurationMs = Number(s.maxDurationMs)
-    if (Number.isFinite(Number(s.cooldownMs))) safetyForm.cooldownMs = Number(s.cooldownMs)
-    safetyLoaded.value = true
-  } catch (_) {
-    safetyLoaded.value = false
-  }
-}
-
-async function saveSafety() {
-  busy.value = 'save-safety'
-  notice.value = { text: '', type: 'info' }
-  try {
-    await apiPost('/api/onboarding/bridge/safety', {
-      maxValue: safetyForm.maxValue,
-      minDurationMs: safetyForm.minDurationMs,
-      maxDurationMs: safetyForm.maxDurationMs,
-      cooldownMs: safetyForm.cooldownMs,
-    })
-    ElMessage.success('输出安全上限已同步到酒馆。')
-    setNotice('输出安全上限已同步到酒馆。', 'success')
-    await loadSafety()
-  } catch (e: any) {
-    ElMessage.error(e?.message || '保存失败')
-    setNotice(e?.message || '保存失败', 'error')
-  } finally {
-    busy.value = ''
-  }
-}
 
 function normalizeTheme(value: string): ThemeMode | '' {
   const normalized = value.trim().toLowerCase()
@@ -995,6 +1255,8 @@ onMounted(async () => {
   if (aiConfigReady.value) await chatLoadHistory()
   if (route.query.step === 'provision') await openProvision()
   timer = window.setInterval(() => { void refreshAll(true); void loadDeviceCommands() }, 5000)
+  await loadSensorSnapshot()
+  sensorPollTimer = window.setInterval(() => { void loadSensorSnapshot() }, 2000)
 })
 
 watch(() => route.query.step, async (step) => {
@@ -1003,6 +1265,7 @@ watch(() => route.query.step, async (step) => {
 
 onUnmounted(() => {
   if (timer) { window.clearInterval(timer); timer = null }
+  if (sensorPollTimer) { window.clearInterval(sensorPollTimer); sensorPollTimer = null }
   if (liquidGlassRebuildTimer) { window.clearTimeout(liquidGlassRebuildTimer); liquidGlassRebuildTimer = null }
   if (heroPointerFrame !== null) { window.cancelAnimationFrame(heroPointerFrame); heroPointerFrame = null }
   systemThemeMedia.removeEventListener('change', handleSystemThemeChange)
@@ -1479,6 +1742,17 @@ onUnmounted(() => {
 .hero-stepper__item[data-state='active'] { color: var(--ink); font-weight: var(--fw-title); }
 .hero-stepper__item[data-state='pending'] .hero-stepper__dot { color: #9bb1b7; }
 .hero-stepper__label { letter-spacing: .12em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.hero-stepper__hint {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--t-caption);
+  letter-spacing: .04em;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
 .hero-stepper__rail {
   position: absolute;
   top: 25px; /* dot center */
@@ -1579,6 +1853,9 @@ onUnmounted(() => {
 .console-card--chat .chat-bubble__role { font-size: 10px; letter-spacing: .12em; text-transform: uppercase; opacity: .7; }
 .console-card--chat .chat-bubble__text { white-space: pre-wrap; word-break: break-word; font-size: var(--t-body); }
 .console-card--chat .chat-input-row { display: flex; flex-direction: column; gap: var(--s-2); }
+.console-card--chat .chat-input-hint { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; font-size: var(--t-caption); color: var(--muted); padding: 4px 2px 0; }
+.console-card--chat .chat-input-hint__label { font-weight: var(--fw-title); letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
+.console-card--chat .chat-input-hint__note { color: var(--muted); font-size: var(--t-caption); }
 .console-card--chat .chat-actions { display: flex; justify-content: flex-end; gap: var(--s-2); }
 
 /* Compact mode for the bridge card when chat-first layout is active. */
@@ -1694,14 +1971,6 @@ onUnmounted(() => {
 .bridge-facts strong { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:right; font-weight: var(--fw-title); color: var(--ink); font-size: var(--t-body-sm); }
 
 /* 输出安全表单：2x2 数值栅格，与剧情模型同节奏 */
-.safety-form { display:grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); margin-top: var(--s-3); }
-.safety-field { display:flex; align-items:center; gap: var(--s-2); padding: var(--s-2) var(--s-3); border: 1px solid var(--line); border-radius: 12px; background: var(--soft); }
-.safety-field__label { font-size: var(--t-eyebrow); font-weight: var(--fw-title); color: var(--muted); white-space: nowrap; }
-.safety-field__unit { font-size: var(--t-eyebrow); color: var(--muted); }
-.safety-field :deep(.el-input-number) { flex: 1; min-width: 0; }
-.safety-field :deep(.el-input-number .el-input__wrapper) { padding: 1px 6px; background: rgba(255, 255, 255, 0.5); }
-@media (max-width: 720px) { .safety-form { grid-template-columns: 1fr; } }
-.setup-page[data-external-theme='dark'] .safety-field { background: rgba(0, 30, 40, 0.3); border-color: rgba(202, 255, 246, 0.18); }
 
 
 .model-form { display:grid; grid-template-columns:1fr; gap: var(--s-2); margin-top: var(--s-1); }

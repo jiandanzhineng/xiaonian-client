@@ -50,6 +50,44 @@ router.post('/propose-play', async (req, res) => {
   }
 });
 
+
+// 按玩法 id 触发一次真机脉冲：取 deviceMap 中段档位 → runTestPulse → 写 audit。
+// 注意：source=manual 不走 AI 冷却，但仍走 safety 钳制。
+router.post('/play/:id', async (req, res) => {
+  try {
+    const id = String(req.params.id || '').trim();
+    const override = req.body && typeof req.body === 'object' ? req.body : {};
+    const all = deviceSpiritService.listResolvedPlays();
+    const play = all.find((p) => p && p.id === id);
+    if (!play) return sendError(res, 'PLAY_NOT_FOUND', `未找到玩法：${id}`, 404);
+    const dm = play.deviceMap || {};
+    const [i0, i1] = Array.isArray(dm.intensityRange) && dm.intensityRange.length === 2 ? dm.intensityRange : [20, 60];
+    const [d0, d1] = Array.isArray(dm.durationRange) && dm.durationRange.length === 2 ? dm.durationRange : [500, 1500];
+    // 取强度中段（如果用户传了 override.intensity / override.durationMs 优先用）
+    const intensity = Number.isFinite(override.intensity) ? Number(override.intensity) : Math.round((i0 + i1) / 2);
+    const durationMs = Number.isFinite(override.durationMs) ? Number(override.durationMs) : Math.round((d0 + d1) / 2);
+    const capability = ['shock', 'strength'].includes(override.capability) ? override.capability : (dm.capability || 'shock');
+    // value 入参是 0-100（与 runTestPulse 入参一致）；前端 / LLM 都用这个口径
+    const result = await deviceSpiritService.runTestPulse({
+      value: Math.max(0, Math.min(100, intensity)),
+      durationMs: Math.max(50, Math.min(5000, durationMs)),
+      source: 'manual',
+      capability,
+    });
+    res.json({
+      ok: true,
+      play: { id, title: play.title, tag: play.tag, summary: play.summary, capability },
+      deviceId: result.deviceId,
+      value: result.value,
+      durationMs: result.durationMs,
+      transport: result.transport,
+      startedAt: result.startedAt,
+    });
+  } catch (error) {
+    sendError(res, error?.code || 'DEVICE_SPIRIT_PLAY_TRIGGER_FAILED', error?.message || String(error), statusOf(error));
+  }
+});
+
 router.get('/plays', (req, res) => {
   try {
     res.json({ ok: true, plays: deviceSpiritService.listResolvedPlays() });

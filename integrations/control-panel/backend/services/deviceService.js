@@ -11,6 +11,7 @@ const logger = require('./logService');
 const mqttClient = require('./mqttClientService');
 const nicknameService = require('./nicknameService');
 const firmwareOtaService = require('./firmwareOtaService');
+const sensorStreamService = require('./sensorStreamService');
 
 const state = {
   devices: [],
@@ -66,6 +67,18 @@ function addDevice(deviceData) {
 
   state.devices.push(newDevice);
   saveDevices();
+
+  // sensor hook: 把 sphincterPressure / tiptoePressure 同步到 sensorStreamService
+  try {
+    if (incoming && typeof incoming === 'object') {
+      if (Number.isFinite(Number(incoming.pressure))) {
+        sensorStreamService.recordReading({ deviceId: device.id, kind: 'sphincterPressure', value: Number(incoming.pressure), source: 'device' });
+      }
+      if (Number.isFinite(Number(incoming.pressure1))) {
+        sensorStreamService.recordReading({ deviceId: device.id, kind: 'tiptoePressure', value: Number(incoming.pressure1), source: 'device' });
+      }
+    }
+  } catch (_) { /* best-effort */ }
 }
 
 function removeDevice(deviceId) {

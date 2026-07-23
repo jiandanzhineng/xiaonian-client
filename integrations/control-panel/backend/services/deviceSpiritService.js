@@ -8,6 +8,7 @@ const deviceService = require('./deviceService');
 const virtualDeviceService = require('./virtualDeviceService');
 const playRegistryService = require('./playRegistryService');
 const logger = require('./logService');
+const safetyService = require('./safetyService');
 
 const ACTUATOR_KEYS = ['shock', 'strength'];
 const MAX_VALUE = 255;
@@ -17,11 +18,12 @@ const MAX_DURATION_MS = 5000;
 const CACHE_DIR = path.join(os.homedir(), '.cache', 'control-panel');
 const CACHE_FILE = path.join(CACHE_DIR, 'device-spirit.json');
 const PULSE_LOG_FILE = path.join(CACHE_DIR, 'device-spirit-pulses.log');
+const PULSE_AUDIT_FILE = path.join(CACHE_DIR, 'device-spirit-audit.json');
 
 const AI_PROVIDER_CATALOG = [
   { id: 'openai', label: 'OpenAI', chatSource: 'openai', defaultModel: 'gpt-4-turbo', models: ['gpt-4-turbo', 'gpt-4o', 'gpt-4o-mini', 'gpt-3.5-turbo'], baseUrlField: '', keyOptional: false },
   { id: 'openrouter', label: 'OpenRouter', chatSource: 'openrouter', defaultModel: 'openrouter/auto', models: ['openrouter/auto', 'anthropic/claude-3.5-sonnet', 'meta-llama/llama-3.1-405b-instruct', 'google/gemini-2.0-flash-exp:free'], baseUrlField: '', keyOptional: false },
-  { id: 'deepseek', label: 'DeepSeek', chatSource: 'deepseek', defaultModel: 'deepseek-v4-flash', models: ['deepseek-v4-flash', 'deepseek-chat', 'deepseek-reasoner'], baseUrlField: '', keyOptional: false },
+  { id: 'deepseek', label: 'DeepSeek', chatSource: 'deepseek', defaultModel: 'deepseek-chat', models: ['deepseek-chat', 'deepseek-v4-flash', 'deepseek-reasoner'], baseUrlField: '', keyOptional: false },
   { id: 'siliconflow', label: 'SiliconFlow', chatSource: 'siliconflow', defaultModel: 'deepseek-ai/DeepSeek-V3', models: ['deepseek-ai/DeepSeek-V3', 'deepseek-ai/DeepSeek-V3-Flash', 'deepseek-ai/DeepSeek-R1', 'deepseek-ai/DeepSeek-V2.5', 'Qwen/Qwen2.5-72B-Instruct', 'Qwen/Qwen2.5-32B-Instruct'], baseUrlField: '', keyOptional: false },
   { id: 'aimlapi', label: 'AIMLAPI', chatSource: 'aimlapi', defaultModel: 'chatgpt-4o-latest', models: ['chatgpt-4o-latest', 'gpt-4o', 'claude-3-5-sonnet-latest', 'gemini-2.0-flash'], baseUrlField: '', keyOptional: false },
   { id: 'xai', label: 'xAI', chatSource: 'xai', defaultModel: 'grok-3-beta', models: ['grok-3-beta', 'grok-2', 'grok-2-mini'], baseUrlField: '', keyOptional: false },
@@ -351,6 +353,51 @@ function appendPulseLog(line) {
   }
 }
 
+function readUserPulseAudit() {
+  try {
+    if (!fs.existsSync(PULSE_AUDIT_FILE)) return null;
+    const raw = fs.readFileSync(PULSE_AUDIT_FILE, 'utf8');
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return null;
+    return {
+      at: typeof parsed.at === 'string' ? parsed.at : '',
+      deviceId: String(parsed.deviceId || ''),
+      transport: String(parsed.transport || 'unknown'),
+      source: String(parsed.source || 'user-pulse'),
+    };
+  } catch (e) {
+    logger.warn('device-spirit', `user pulse audit read failed: ${e?.message || e}`);
+    return null;
+  }
+}
+
+function recordUserPulseAudit(entry) {
+  ensureCacheDir();
+  const record = {
+    at: new Date().toISOString(),
+    deviceId: String(entry?.deviceId || ''),
+    transport: String(entry?.transport || 'unknown'),
+    source: 'user-pulse',
+  };
+  try {
+    fs.writeFileSync(PULSE_AUDIT_FILE, JSON.stringify(record, null, 2), 'utf8');
+  } catch (e) {
+    logger.warn('device-spirit', `user pulse audit write failed: ${e?.message || e}`);
+  }
+  return record;
+}
+
+function hasFreshUserPulseAudit(expectedDeviceId = '', maxAgeMs = 10 * 60 * 1000) {
+  const record = readUserPulseAudit();
+  if (!record || !record.at) return false;
+  const ts = new Date(record.at).getTime();
+  if (!Number.isFinite(ts)) return false;
+  if (Date.now() - ts > maxAgeMs) return false;
+  if (expectedDeviceId && record.deviceId && record.deviceId !== expectedDeviceId) return false;
+  return true;
+}
+
+
 const COMMAND_LOG_FILE = path.join(CACHE_DIR, 'device-spirit-commands.json');
 const COMMAND_LOG_MAX = 100;
 
@@ -414,8 +461,40 @@ async function runTestPulse(options = {}) {
     error.status = 412;
     throw error;
   }
-  const value = clampNumber(options.value, 1, MAX_VALUE, 10);
-  const durationMs = clampNumber(options.durationMs, MIN_DURATION_MS, MAX_DURATION_MS, 200);
+  // 安全护栏：电压值 0-100 模型（capability value 0-255），durationMs 50-60000。
+  // 把入参（手动试运行/AI 调 set_output 两条路径）都过一道 safetyService。
+  const safetyCfg = safetyService.getConfig();
+  const safeSource = String(options?.source || 'manual');
+  const cooldown = safetyService.checkCooldown();
+  if (safetyCfg.enabled && safeSource === 'ai' && !cooldown.allowed) {
+    safetyService.recordAudit({
+      source: safeSource,
+      deviceId: device.id,
+      action: 'cooldown-block',
+      capability: safetyCfg.capability || 'shock',
+      voltage: null,
+      durationMs: null,
+      rawVoltage: Number(options.value),
+      rawDurationMs: Number(options.durationMs),
+      clampReason: 'cooldown',
+      cooldownRemainingMs: cooldown.remainingMs,
+      status: 'cooldown',
+      note: `冷却中，还剩 ${cooldown.remainingMs}ms`,
+    });
+    const err = new Error(`冷却中，请等待 ${cooldown.remainingMs}ms`);
+    err.code = 'SAFETY_COOLDOWN';
+    err.status = 429;
+    err.remainingMs = cooldown.remainingMs;
+    throw err;
+  }
+  // 把 0-255 入参先折算到 0-100 电压口径送进 safety；safety 再夹回 0-100；再线性放大到 capability value
+  const requested0to255 = clampNumber(options.value, 1, MAX_VALUE, 10);
+  const requested0to100 = Math.max(0, Math.min(100, Math.round((requested0to255 / 255) * 100)));
+  const requestedDuration = clampNumber(options.durationMs, MIN_DURATION_MS, MAX_DURATION_MS, 200);
+  const clamped = safetyService.clamp(requested0to100, requestedDuration);
+  // 把 0-100 电压转回 0-255 capability value
+  const value = Math.max(1, Math.min(MAX_VALUE, Math.round((clamped.voltage / 100) * 255)));
+  const durationMs = clamped.durationMs;
   const startedAt = Date.now();
 
   const capabilityResults = [];
@@ -438,15 +517,37 @@ async function runTestPulse(options = {}) {
 
   const transport = detectTransport(device, capabilityResults);
   appendPulseLog(`pulse device=${device.id} value=${value} durationMs=${durationMs} transport=${transport}`);
+  const anyOk = capabilityResults.some((r) => r && r.ok);
+  if (anyOk) recordUserPulseAudit({ deviceId: device.id, transport });
+  if (safetyCfg.enabled) {
+    // 无论设备是否在线，都记录钳制决策，让审计能反映 AI 是否越界。
+    safetyService.setLastTriggerAt(Date.now());
+    safetyService.recordAudit({
+      source: safeSource,
+      deviceId: device.id,
+      action: 'set',
+      capability: safetyCfg.capability || 'shock',
+      voltage: clamped.voltage,
+      durationMs: clamped.durationMs,
+      rawVoltage: requested0to100,
+      rawDurationMs: requestedDuration,
+      clampReason: clamped.reason,
+      cooldownRemainingMs: 0,
+      status: clamped.clamped ? 'clamped' : (anyOk ? 'ok' : 'rejected'),
+      note: clamped.clamped
+        ? `钳制 ${clamped.reason}: ${requested0to100}→${clamped.voltage} / ${requestedDuration}→${clamped.durationMs}ms`
+        : (anyOk ? '通过' : '真机离线，未实际下发'),
+    });
+  }
   for (const cap of ACTUATOR_KEYS) {
     recordCommand({
-      source: 'manual',
+      source: safeSource,
       deviceId: device.id,
       action: `${cap}.set`,
-      params: { value, durationMs },
+      params: { value, durationMs, requestedVoltage: requested0to100, requestedDurationMs: requestedDuration, clampReason: clamped.reason },
       transport,
-      status: 'ok',
-      note: '低风险试运行',
+      status: anyOk ? 'ok' : 'failed',
+      note: clamped.clamped ? `钳制 ${clamped.reason}` : (anyOk ? '低风险试运行' : '真机离线'),
     });
   }
 
@@ -484,6 +585,16 @@ async function stopOutput(options = {}) {
   const device = pickDevice(options);
   if (!device) {
     appendPulseLog('stop called with no online device');
+    if (options?.recordAudit) {
+      safetyService.recordAudit({
+        source: String(options.source || 'manual'),
+        deviceId: String(options.deviceId || ''),
+        action: 'stop',
+        capability: '',
+        status: 'ok',
+        note: '本地无真机在线，急停记为 noop',
+      });
+    }
     return { ok: true, stoppedAt: Date.now(), transport: 'noop', note: '本地无真机在线，急停记为 noop' };
   }
   const stoppedAt = Date.now();
@@ -500,13 +611,31 @@ async function stopOutput(options = {}) {
   appendPulseLog(`manual-stop device=${device.id} transport=${transport}`);
   for (const cap of ACTUATOR_KEYS) {
     recordCommand({
-      source: 'manual',
+      source: String(options?.source || 'manual'),
       deviceId: device.id,
       action: `${cap}.stop`,
       params: {},
       transport,
       status: 'ok',
-      note: '用户急停',
+      note: options?.note ? String(options.note).slice(0, 96) : '用户急停',
+    });
+  }
+  if (options?.recordAudit) {
+    // 急停意味着重置冷却，让 AI/用户在 stop 之后能立刻再触发。
+    try { safetyService.setLastTriggerAt(0); } catch (_) {}
+    safetyService.recordAudit({
+      source: String(options.source || 'manual'),
+      deviceId: device.id,
+      action: 'stop',
+      capability: '',
+      voltage: null,
+      durationMs: null,
+      rawVoltage: null,
+      rawDurationMs: null,
+      clampReason: 'ok',
+      cooldownRemainingMs: 0,
+      status: 'ok',
+      note: String(options?.note || '急停').slice(0, 160),
     });
   }
   return {
@@ -536,4 +665,7 @@ module.exports = {
   normalizeCustomPlays,
   proposeCustomPlay,
   deleteCustomPlay,
+  recordUserPulseAudit,
+  readUserPulseAudit,
+  hasFreshUserPulseAudit,
 };

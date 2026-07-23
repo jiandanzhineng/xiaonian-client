@@ -6,3 +6,12 @@ dist/
 
 # Local Claude tooling (launch configs, caches)
 .claude/
+
+# Local backup files (chat.js.bak etc.)
+*.bak
+*.bak2
+*.swp
+
+# Local cache (dev logs, AI config snapshots)
+.cache/
+integrations/.cache/

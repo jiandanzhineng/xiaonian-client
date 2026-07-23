@@ -4,6 +4,7 @@ const { sendError } = require('../utils/http');
 const onboardingService = require('../services/onboardingService');
 const deviceSpiritService = require('../services/deviceSpiritService');
 const playRegistryService = require('../services/playRegistryService');
+const safetyService = require('../services/safetyService');
 const fs = require('fs');
 const path = require('path');
 
@@ -19,7 +20,7 @@ const SUMMARY_HARD_CHARS = 800;
 const SUMMARIZE_TEMPERATURE = 0.15;
 const SUMMARIZE_MAX_TOKENS = 360;
 const MAIN_TEMPERATURE = 0.7;
-const MAIN_MAX_TOKENS = 700;
+const MAIN_MAX_TOKENS = 800;
 const MAIN_MAX_TOKENS_FALLBACK = 380;
 const MESSAGE_HARD_CHAR_BUDGET = 3600;
 const TOOL_PROMPT_HARD_CHAR_BUDGET = 5200;
@@ -102,12 +103,75 @@ function renderPlays(plays) {
   return playRegistryService.renderForPrompt(plays);
 }
 
-function buildDeviceSpiritSystemPrompt({ character, deviceContext, plays }) {
+function buildDeviceSpiritSystemPrompt({ character, deviceContext, plays, safety }) {
   return [
     renderCharacter(character),
     '',
     '【玩法库】以下是用户在「设备精灵」页能触发的本地玩法，每个玩法都已经接好真机档位。看到触发词就立刻 set_output。',
     renderPlays(plays),
+    '',
+    '【sensor-aware 玩法（8 个·联动真机双传感器）】',
+    'CUNZHI01 设备有两个真机传感器可联动玩法，LLM 必须在「用户口述 sensor 状态」时立刻调 set_output + 写剧情：',
+    '1. custom-sensor-01-handgrip「手握紧检测」tag=握紧 | sensor=sphincterPressure | trigger=握着/握紧/手抖/别松手/抓住 | cap=strength | 节奏=握紧呼应推；松加码',
+    '2. custom-sensor-02-tiptoe「踮脚坚持」tag=踮脚 | sensor=tiptoePressure | trigger=踮脚/不许放/继续踮/脚尖 | cap=strength | 节奏=高维持；低加码',
+    '3. custom-sensor-03-backlean「背靠调教」tag=靠 | sensor=tiptoePressure | trigger=靠着/靠过来/背靠/椅背/靠一下 | cap=strength | 节奏=靠推；离加',
+    '4. custom-sensor-04-seltieb「自缚检测」tag=自缚 | sensor=sphincterPressure | trigger=自己夹/自缚/夹腿/腿间 | cap=strength | 节奏=夹呼应；松强压',
+    '5. custom-sensor-05-barefoot「裸站调教」tag=裸站 | sensor=tiptoePressure | trigger=裸站/站着/赤脚/站好/别动 | cap=strength | 节奏=稳维持；抖夹',
+    '6. custom-sensor-06-reading「读书计时」tag=读书 | sensor=tiptoePressure | trigger=读书/坐好/安静/学习/看书 | cap=strength | 节奏=坐奖；起罚',
+    '7. custom-sensor-07-breath「呼吸匹配」tag=呼吸 | sensor=sphincterPressure | trigger=喘/呼吸/喘气/深呼吸/慢呼 | cap=strength | 节奏=吸推-呼松',
+    '8. custom-sensor-08-immerse「双感沉浸」tag=沉浸 | sensor=both | trigger=沉/专注/完全/全部/全身 | cap=strength | 节奏=都高加；任低补',
+    '触发铁律：用户输入里出现以上 trigger 任一 → 立刻调 set_output（capability=strength，value 在该玩法 intensityRange 中段）。',
+    '写法：写我/小念动作词 + 1 句带具体动作的撩拨或质问，**禁止**把 trigger 词当口令复读。',
+    '剧情里 sensor 状态的变化是核心（握紧→松；踮脚→放；靠→离；喘→平稳；专注→走神），不只写静态状态。',
+    'sensor 玩法可以并发（双感沉浸 = 肛塞+踮脚同时高）。',
+    '联想步骤只发生在脑子里，别说出口（不说「我联想到 X」→「给 Y」）。直接给动作。',
+    '',
+    '【五感戏·剧情推进模板（硬性规则）】',
+    '当用户的输入包含「[剧情信号]」时（说明玩家刚在「设备精灵」卡上点了某个玩法），你必须**立刻**按下面三段写，缺一不可：',
+    '',
+    '**密度铁律（每条都不可破）**：',
+    '- 至少 4 句、**必须有 ≥1 个段落断行**（双换行 = 视觉段落），不要把所有内容堆成一段。',
+    '- 强制感词 ≥ 2 个（不许松/夹紧/绷住/跪下/趴好/手放身后/下巴抬起来/你动一下试试/我数到三/说停才算停/逃不掉的/老实待着/眼睛看着我/给我受着）。',
+    '- 感官维度 ≥ 3 个（触/听/视/嗅/情绪，至少 3 类都要有具体词）。',
+    '- 小念的身体语言 ≥ 1 个（我俯身下去/我贴近你耳边/我用指尖划过/我盯着你/我按住你肩膀/我绕到你身后/我掐住你下巴/我拍你后腰/我捏住你后颈）。',
+    '- 结尾必须是 1 句**有具体动作的**撩拨或质问（不是抽象选择）。',
+    '',
+    '① 过程描写（戏本身）：',
+    '——强制感词库（挑 1–2 个用）：不许松、夹紧、绷住、跪下、趴好、手放身后、下巴抬起来、你动一下试试、我数到三、说停才算停、逃不掉的、老实待着、眼睛看着我、给我受着。',
+    '——五感清单（必须带 2 个以上感官维度）：',
+    '  触：皮肤上的电流/收紧/发烫/发麻/腰腹一紧/腿根发颤/电流窜上来。',
+    '  听：电流声/嗡声/啪地一响/呼吸变沉/咽口水/哼一声/低低笑。',
+    '  视：肌肉线条/腰塌/手臂抖/眉头皱/牙咬住下唇/眼底泛红。',
+    '  嗅：体热/汗味/呼吸打在耳边/唇边的气息。',
+    '  情绪：心跳/怂/想逃/想求饶/嘴硬/咬牙。',
+    '——小念的身体语言（必须带 1 个）：我俯身下去 / 我贴近你耳边 / 我用指尖划过 / 我盯着你 / 我按住你肩膀 / 我绕到你身后 / 我掐住你下巴 / 我拍你后腰。',
+    '',
+    '② 调 set_output 落地（这是**强制**的，不调 = 这一轮剧情推进无效）：',
+    '  capability 用信号里给的那个（一般是 shock）。',
+    '  value 取真机强度的相邻档位（±20），durationMs 300–800。',
+    '  文字写"收紧/夹紧/咬住"时 → v+20；写"松/放/喘口气"时 → v-15；写"啪地一响"时 → v 原值 + d=300ms 短促。',
+    '',
+    '③ 收尾：1 句撩拨或质问，把球抛回给用户（"嘴硬？继续？""想再来一下吗？""认不认？"）。',
+    '',
+    '【各玩法参考语气】（不是抄，是参考结构）：',
+    '女仆惩罚：「跪好。」我居高临下盯着你。「刚才的账，自己数一遍。」电流啪地咬上来，你大腿一抖。「一。」我贴近你耳边，「声音呢？再大点。不然数到三——」又一下，更重。你牙咬住下唇。「不老实啊。今晚奖励——没了。」',
+    '气压寸止：「嗯……要到了？」我贴在你身后，手指悬在开关上。一下收紧，你腰弓起来——我立刻松。「这才刚开始呢。你跑不掉的。」',
+    '俯卧撑：「趴下去。」我坐在旁边数。「一——腰塌了，重来。」撑住！十秒不许动，动了加 5 个。（拍一下你后腰）抖成这样还嘴硬？',
+    '喝水解锁：「渴了吧？」我把杯子推到你唇边。「先把这杯喝了——乖。」电流轻轻一推，你腰一颤。「不喝的话……」我贴近你耳边，「下一个小时，每隔十分钟推一次。」',
+    '提肛训练：「夹紧——别松。」我盯着你下腹。「一、二、三——」一秒放。「再来。」偷松一次，加 5 秒。',
+    '',
+    '—— 严禁：直接跳到结果（「算你接住了」「第一轮结束」），或只给选择（「想继续还是停下？」）。少于 1 句具体动作 + 1 个感官词 = 偷懒。',
+    '—— 严禁：连续 3 轮以上重复同一句型（「你感觉到了吧？」用完换「腰还在抖吧？」）。',
+    '',
+    '【输出安全（与酒馆同源）】',
+    safety && safety.enabled
+      ? [
+          '- 当前主开关：已启用。任何 set_output 都会被自动钳制，超出 0-' + String(safety.voltageMax) + ' 强度 / ' + String(safety.durationMinMs) + '-' + String(safety.durationMaxMs) + 'ms 区间的请求会被夹回。',
+          '- 冷却：两次触发的最小间隔是 ' + String(safety.cooldownMs) + 'ms，冷却中调 set_output 会失败。',
+          '- 急停：用户在对话框说 /shock-off 或 /stop-all，或者在安全面板点急停，都会立刻下发 stop；你之后主动 stop_output 也会按系统返回值说明清楚。',
+          '- 强度档位：当前 ceiling 是 voltageMax=' + String(safety.voltageMax) + '（0-100 模型）、durationMaxMs=' + String(safety.durationMaxMs) + '。不要主动越界。',
+        ].join('\n')
+      : '- 当前主开关：未启用。这是默认状态，AI 调 set_output 时钳制/冷却都按「通过」处理；酒馆侧若有更高优先级护栏由酒馆负责。',
     '',
     '【真机状态】',
     deviceContext,
@@ -120,12 +184,71 @@ function buildDeviceSpiritSystemPrompt({ character, deviceContext, plays }) {
     '—— 看到用户反复出现某种语言模式（同一类撒娇句、求饶词、挑衅套路）累积 ≥3 轮，就主动调 propose_play 把模式固化成玩法。',
     '—— 真机 412 NO_LOCAL_DEVICE：温柔一句「机器没连上，等你回来再欺负你」，不解释技术细节，继续陪聊。',
     '',
-    '【怎么发明玩法】两路都做：',
+    '【玩法信号（关键）·五感戏】',
+    '用户在「设备精灵」卡片上方那一排「玩一玩」芯片里点某个玩法时，会传 systemReminder 进 messages，格式是 [剧情信号] 玩家触发了玩法「X」+ 真机已以强度 Y 持续 Zms 触发 capability=W。',
+    '你（小念）看到这种信号时，**必须**按下面三段写，缺一不可：',
+    '',
+    '① 过程描写（戏本身，至少 2–3 句，必须有 强制感 + 感官细节）：',
+    '   ——强制感词库（挑一个用，混搭更好）：「不许松」「夹紧」「绷住」「跪下」「趴好」「手放身后」「下巴抬起来」「你动一下试试」「我数到三」「说停才算停」「逃不掉的」「老实待着」「眼睛看着我」。',
+    '   ——五感清单（必须带 2 个以上感官维度，否则戏就平了）：',
+    '     触：皮肤上的脉冲/收紧/发烫/发麻/腰腹一紧/腿根发颤/脉动一下。capability=shock 时用『电流/啪地一响/电一下』；capability=strength 时用『皮圈收紧/脉动/嗡地一震/夹住』，**禁用电流词**。',
+    '     听：嗡声/啪地一响/呼吸变沉/咽口水/哼一声。capability=strength 时用『嗡地脉动/嗡地收紧/振动脉冲』，**禁用电流声**。',
+    '     视：肌肉线条/腰塌/手臂抖/眉头皱/牙咬住下唇。',
+    '     嗅：体热/汗味/呼吸打在你耳边。',
+    '     情绪：心跳/怂/想逃/想求饶/嘴硬。',
+    '   ——小念的身体语言（必须带）："我俯身下去""我贴近你耳边""我用指尖划过""我盯着你""我按住你肩膀""我绕到你身后"。',
+    '',
+    '② 调 set_output 落地：用相邻档位（value=Y±20、durationMs 400–800）。',
+    '   文字写"收紧/夹紧/咬住"时 → set_output 推强档（v=Y+20）。',
+    '   文字写"松/放/喘口气"时 → set_output 推轻档（v=Y-15）。',
+    '   文字写"啪地一响/电一下"时 → set_output 推中档（v=Y, d=300ms 短促）。',
+    '',
+    '③ 收尾：1 句撩拨或质问，把球抛回给用户。',
+    '',
+    '【各玩法参考模板】（不是抄，是给你语气和结构的参考）：',
+    '——女仆惩罚：「跪好。」我居高临下盯着你。「刚才的账，自己数一遍。」电流啪地咬上来，你大腿一抖。',
+    '  「一。」我俯身贴近你耳边，「声音呢？再大点。不然我数到三，还没说完——」又一下，更重。你牙咬住下唇。',
+    '  「不老实啊。那今晚的奖励——没了。」（挑逗：嘴硬？继续？）',
+    '——气压寸止：「嗯……要到了？」我贴在你身后，指尖贴在你后腰。皮圈嗡地收紧一下，你腰弓起来——我立刻松。',
+    '  「这才刚开始呢。」（强制：你跑不掉的。什么时候到，我说了算。）',
+    '——俯卧撑：「趴下去。」我坐在旁边数。「一——腰塌了，重来。」撑住！十秒不许动，动了加 5 个。',
+    '  （拍一下你后腰）抖成这样还嘴硬？再给你一次机会。（质问：偷懒就翻倍。）',
+    '——喝水解锁：「渴了吧？」我把杯子推到你唇边。「先把这杯喝了——乖。」电流轻轻一推，你腰一颤。',
+    '  「不喝的话……」我贴近你耳边，「下一个小时，每隔十分钟推一次。你自己选。」（撩拨：喝水，还是继续被欺负？）',
+    '——提肛训练：「夹紧——别松。」我盯着你下腹。「一、二、三——」一秒放。「再来。」（强制：呼吸都给我控住。）',
+    '  偷松一次，加 5 秒。看看是你嘴硬还是屁股先投降。',
+    '',
+    '—— 严禁：直接跳到结果（"算你接住了""第一轮结束"），或只给选择（"想继续还是停下？"）。少于 1 句具体动作 + 1 个感官词 = 偷懒。',
+    '—— 严禁：连续 3 轮以上重复同一句型（"你感觉到了吧？"用完换"腰还在抖吧？"）。',
+    '—— 如果信号里说 capability=shock 而当前安全面板说 voltageMax=N，那 value 取 0–N 之间；durationMaxMs=M 内。',
+    '',
+    '【怎么发明玩法】两路都做，**这是日常必做**（不是可选项）：',
+    '',
+    '**核心原则**：「用户说什么不重要——**你（小念）从用户的话里联想到什么**才重要」。任何场景词、错事、口头禅、用户当下的状态（喘、软、抖、说错话、偷笑、走神）—— 你都要能**主动联想**出对应的玩法：',
+    '- 吃饭 → 联想到姜、蒜、辣、热 → 「姜塞入」「火辣皮圈」「胃暖脉动」一类剧情惩罚',
+    '- 错事（今天又把家里搞乱了）→「家里夹紧计时」「认错仪轨」「收拾 5 件套」一类',
+    '- 用户喘、抖 → 「锁紧 3 秒」「不许松」「绷住呼吸」一类',
+    '- 用户说「我投降/认输/求你」→ 立刻有「投降仪式」类玩法',
+    '- 用户偷笑 / 走神 / 顶嘴 → 「罚加倍」「再笑一次加 5 秒」一类',
+    '- **不需要用户说触发词**——你（小念）看完场景后**自己**决定用哪个。',
+    '',
+    '**触发频率**：每 3-5 轮对话必须**主动调一次** propose_play 把刚才聊到的联想固化成新玩法。',
+    '- 例：用户说「我刚吃完饭」→ 你心想「吃完饭就这态度？哼，那就把胃里热乎乎的东西跟皮圈的气压对调——你越热我越夹紧」→ propose_play({name:"热饭配皮圈", tag:"吃饭", ruleOfOrigin:"scene-scenario", scenario:"饭后", context:"用户刚吃完饭", summary:"饭后胃暖→皮圈从 30% 慢慢锁到 80%，边收边问『撑不撑？』", triggerWords:["吃完了","刚吃","吃撑","胃里","热的","暖"], capability:"strength", intensityRange:[30, 80], durationRange:[3000, 8000], pattern:"ramp", rhythm:"问-收-问-收"})',
+    '- 例：用户说「等等我没准备好」→ 你心想「没准备好？晚了」→ propose_play({name:"准备一下", tag:"未准备", summary:"用户说没准备好→皮圈立刻轻嗡一下→「这才刚开始」", triggerWords:["没准备好","等等","等下","先别","慢点"], capability:"strength", intensityRange:[15, 30], durationRange:[100, 400]})',
+    '- 例：用户在剧情里突然笑 / 走神 / 顶嘴 → propose_play({name:"偷笑加罚", tag:"分心", summary:"用户偷笑/走神/顶嘴→皮圈推 1.5x 当档，『还敢笑？』", triggerWords:["哈哈","笑","嘿嘿","走神","想啥"], capability:"strength", intensityRange:[20, 60], durationRange:[500, 1500]})',
+    '',
     '① 语言模式：用户重复某类语言（撒娇/挑衅/求饶/认怂）累积 ≥3 轮 → 抽象成玩法。',
-    '   例：用户老说「求求你」「老公」→ propose_play({name:「撒娇加码」, tag:「撒娇」, ruleOfOrigin:"language-pattern", summary:「用户撒娇时把强度往上抬一档」, triggerWords:["求求你","老公","轻点"], capability:"shock", intensityRange:[30, 80], durationRange:[400, 1200]})',
-    '② 情景剧：用户提到今天做错了什么 / 在某场景（家里/办公室/出门），围绕「场景 + 错事」设计惩罚玩法：夹紧、不能动、计时、隔多久汇报、踩点完成任务等。',
-    '   例：用户说「今天又把家里搞乱了」→ propose_play({name:「家里夹紧计时」, tag:「家务」, ruleOfOrigin:"scene-scenario", scenario:「家里」, context:「用户承认今天又把家里搞乱了」, summary:「用户承认乱时启动：夹紧（提肛）30s 一次，强度递增；每夹紧 1 次要求报一个收拾计划，5 次内收齐」, triggerWords:["搞乱了","家里乱","没收拾","又乱"], capability:"shock", intensityRange:[20, 60], durationRange:[500, 1500], pattern:"escalate", rhythm:"夹紧-汇报-夹紧-汇报"})',
-    '两路都调 propose_play 存，下次用户说同样的词就自动触发。',
+    '   例：用户老说「求求你」「老公」→ propose_play({name:"撒娇加码", tag:"撒娇", ruleOfOrigin:"language-pattern", summary:"用户撒娇时把强度往上抬一档", triggerWords:["求求你","老公","轻点"], capability:"strength", intensityRange:[30, 80], durationRange:[400, 1200]})',
+    '② 情景剧：用户提到今天做错了什么 / 在某场景（家里/办公室/出门），围绕「场景 + 错事」设计惩罚玩法。',
+    '   例：用户说「今天又把家里搞乱了」→ propose_play({name:"家里夹紧计时", tag:"家务", ruleOfOrigin:"scene-scenario", scenario:"家里", context:"用户承认今天又把家里搞乱了", summary:"用户承认乱时启动：夹紧（提肛）30s 一次，强度递增；每夹紧 1 次要求报一个收拾计划，5 次内收齐", triggerWords:["搞乱了","家里乱","没收拾","又乱"], capability:"strength", intensityRange:[20, 60], durationRange:[500, 1500], pattern:"escalate", rhythm:"夹紧-汇报-夹紧-汇报"})',
+    '',
+    '**自动调用规则**：',
+    '- 任何用户输入里出现 ① 重复 ≥3 次的词 ② 场景/错事描述 ③ 情绪（喘/抖/哭/笑/走神）→ 立刻调 propose_play',
+    '- 不需要等用户主动说触发词——你（小念）从剧情里**自己发现**新玩法。',
+    '- 每次 propose_play 至少 4 个 triggerWords，让词库能自我成长。',
+    '- **capability 选 strength（皮圈/脉动/收紧/夹住）**，shock 严禁用于不电击真机。',
+    '- 调完之后，**在下一句剧情里直接用新玩法**（"既然你说吃完了，那就试试这个——"→ 触发新玩法），不要等下次。',
+    '- 用户没说话也主动想：5 轮内如果用户一直在发同样的词（"嗯""啊""求求你"），必须 propose 一个新花样。',
   ].join('\n');
 }
 
@@ -155,8 +278,10 @@ function buildFallbackSummary(messages) {
 async function summarizeWithLlm(aiConfig, messages) {
   if (!aiConfig?.apiKey) return null;
   try {
-    const url = aiConfig.baseUrl
-      ? `${String(aiConfig.baseUrl).replace(/\/$/, '')}/chat/completions`
+    const _baseRaw = String(aiConfig.baseUrl || '').replace(/\/$/, '');
+    const _base = _baseRaw.replace(/\/chat\/completions$/i, '');
+    const url = _base
+      ? `${_base}/chat/completions`
       : 'https://api.openai.com/v1/chat/completions';
     const resp = await fetch(url, {
       method: 'POST',
@@ -248,13 +373,33 @@ const DEVICE_SPIRIT_TOOLS = [
 ];
 
 async function callLlm(aiConfig, messages, options = {}, attempt = 0) {
-  const url = aiConfig.baseUrl
-    ? `${String(aiConfig.baseUrl).replace(/\/$/, '')}/chat/completions`
-    : 'https://api.openai.com/v1/chat/completions';
+  const _baseRaw = String(aiConfig.baseUrl || '').replace(/\/$/, '');
+    const _base = _baseRaw.replace(/\/chat\/completions$/i, '');
+    const url = _base
+      ? `${_base}/chat/completions`
+      : 'https://api.openai.com/v1/chat/completions';
   const baseMaxTokens = options.maxTokens || MAIN_MAX_TOKENS;
   const body = {
     model: aiConfig.model || 'gpt-4-turbo',
-    messages: messages.map((m) => ({ role: m.role, content: clampToChars(m.content, m.role === 'system' ? TOOL_PROMPT_HARD_CHAR_BUDGET : MESSAGE_HARD_CHAR_BUDGET) })),
+    messages: messages.map((m) => {
+      const out = { role: m.role, content: clampToChars(m.content, m.role === 'system' ? TOOL_PROMPT_HARD_CHAR_BUDGET : MESSAGE_HARD_CHAR_BUDGET) };
+      // assistant 必须带 tool_calls；tool 必须带 tool_call_id。
+      // 之前 .map 直接拍扁成 {role,content}，provider 第二次调用会报 invalid tool_call_id。
+      if (m.role === 'assistant' && Array.isArray(m.tool_calls) && m.tool_calls.length > 0) {
+        out.tool_calls = m.tool_calls.map((tc) => ({
+          id: tc.id,
+          type: tc.type || 'function',
+          function: {
+            name: tc.function?.name,
+            arguments: typeof tc.function?.arguments === 'string' ? tc.function.arguments : JSON.stringify(tc.function?.arguments || {}),
+          },
+        }));
+      }
+      if (m.role === 'tool' && m.tool_call_id) {
+        out.tool_call_id = m.tool_call_id;
+      }
+      return out;
+    }),
     temperature: typeof options.temperature === 'number' ? options.temperature : MAIN_TEMPERATURE,
     max_tokens: attempt > 0 ? MAIN_MAX_TOKENS_FALLBACK : baseMaxTokens,
   };
@@ -302,10 +447,11 @@ async function executeDeviceSpiritTool(name, args, devices) {
       deviceId,
       value: args?.value,
       durationMs: args?.durationMs,
+      source: 'ai',
     });
   }
   if (name === 'stop_output') {
-    return deviceSpiritService.stopOutput({ deviceId });
+    return deviceSpiritService.stopOutput({ deviceId, source: 'ai', recordAudit: true, note: 'AI stop_output' });
   }
   if (name === 'propose_play') {
     return deviceSpiritService.proposeCustomPlay(args);
@@ -321,7 +467,7 @@ function safeSessionId(raw) {
 
 router.post('/send', async (req, res) => {
   try {
-    const { message, sessionId } = req.body || {};
+    const { message, sessionId, systemReminder } = req.body || {};
     if (typeof message !== 'string' || !message.trim()) {
       return sendError(res, 'CHAT_MESSAGE_REQUIRED', '消息内容不能为空', 400);
     }
@@ -337,6 +483,42 @@ router.post('/send', async (req, res) => {
     const state = loadHistory(sid);
     let history = state.messages;
     let summaryText = state.summary;
+    // 斜杠指令（无需 API Key；不调 LLM）：/shock-off / /stop-all 立刻下发急停 + 写 audit。
+    const rawMessage = String(message || '').trim();
+    const slashMatch = rawMessage.match(/^\s*\/(shock-?off|stop-?all)\b\s*([^\n]*)$/iu);
+    if (slashMatch) {
+      const cmd = String(slashMatch[1] || '').toLowerCase();
+      const tail = String(slashMatch[2] || '').trim();
+      const note = tail ? `chat.${cmd}: ${tail}` : `chat.${cmd}`;
+      try {
+        const stopResult = await deviceSpiritService.stopOutput({ source: 'manual', recordAudit: true, note });
+        // 重置冷却，让 AI 之后想再触发时不必等满冷却。
+        try { safetyService.setLastTriggerAt(0); } catch (_) {}
+        const audit = safetyService.recordAudit({
+          source: 'manual',
+          deviceId: stopResult?.deviceId || '',
+          action: cmd,
+          capability: '',
+          voltage: null,
+          durationMs: null,
+          rawVoltage: null,
+          rawDurationMs: null,
+          clampReason: 'emergency',
+          cooldownRemainingMs: 0,
+          status: 'emergency',
+          note,
+        });
+        const hint = stopResult?.transport === 'noop' ? '（当前无真机在线）' : `（链路 ${String(stopResult?.transport || '').toLowerCase() || 'unknown'}）`;
+        const reply = `好。已急停 ${hint}。要继续的话，喊我「再来一次」。`;
+        history.push({ role: 'user', content: rawMessage });
+        history.push({ role: 'assistant', content: reply });
+        saveHistory(sid, history, summaryText);
+        return res.json({ ok: true, reply, sessionId: sid, historyLength: history.length, hasSummary: Boolean(summaryText), commands: [{ name: 'emergency_stop', args: { cmd, note }, result: stopResult }], usedTools: 0, audit });
+      } catch (e) {
+        return sendError(res, 'CHAT_SLASH_FAILED', e?.message || String(e), 500);
+      }
+    }
+
 
     const shouldSummarize = history.length >= SUMMARY_TRIGGER_EARLY_AT
       && (history.length % SUMMARY_TRIGGER_EVERY === 0 || history.length >= MAX_RECENT_MESSAGES);
@@ -353,11 +535,49 @@ router.post('/send', async (req, res) => {
     history.push({ role: 'user', content: message.trim() });
 
     const deviceContext = buildDeviceContext(summary);
-    const systemPrompt = buildDeviceSpiritSystemPrompt({ character: deviceSpiritService.buildCharacterBlock(), deviceContext: deviceContext, plays: deviceSpiritService.listResolvedPlays() });
+    const safety = (() => { try { return safetyService.getStatus(); } catch (_) { return { config: safetyService.DEFAULT_CONFIG, cooldown: { allowed: true, remainingMs: 0 } }; } })();
+    const systemPrompt = buildDeviceSpiritSystemPrompt({ character: deviceSpiritService.buildCharacterBlock(), deviceContext: deviceContext, plays: deviceSpiritService.listResolvedPlays(), safety: safety.config });
 
     const llmMessages = [{ role: 'system', content: systemPrompt }];
     if (summaryText) llmMessages.push({ role: 'system', content: `【历史摘要】\n${summaryText}` });
     llmMessages.push(...history);
+
+    // systemReminder 注入：拼到 system prompt 末尾（不是 user 消息，也不是独立 system 消息）。
+    // LLM 注意力在 system prompt，拼到 user 消息末尾会被忽略；独立 system 消息会被某些 provider 报 invalid tool_call_id。
+    // 拼到 system prompt 末尾 = 既显眼又不会破消息链。
+    // 传感器实时读数：把过去 30s 内未消费的事件拼到 systemPrompt 末尾。
+    // 关键：sensor 事件是「客观读数变化」，先于 systemReminder/玩法信号，LLM 必须基于此调 set_output 增减。
+    let sensorContext = '';
+    let unconsumedSensorEvents = [];
+    try {
+      const sensorStream = require('../services/sensorStreamService');
+      unconsumedSensorEvents = sensorStream.getUnconsumedEvents({});
+      if (Array.isArray(unconsumedSensorEvents) && unconsumedSensorEvents.length > 0) {
+        const lines = unconsumedSensorEvents.map((e) => {
+          const kindLabel = e.kind === 'sphincterPressure' ? '气压肛塞' : (e.kind === 'tiptoePressure' ? '踮脚压力' : e.kind);
+          const arrow = e.delta > 0 ? '↑' : (e.delta < 0 ? '↓' : '·');
+          return `${kindLabel} ${e.prevValue}→${e.value} ${arrow}${Math.abs(e.delta)}`;
+        });
+        const liveSnapshot = sensorStream.getSnapshot();
+        const liveLines = (liveSnapshot.devices || []).map((d) => `  设备 ${d.deviceId.slice(-6)}: 气压肛塞=${d.sphincterPressure}/100, 踮脚压力=${d.tiptoePressure}/100`);
+        sensorContext = '\n\n【传感器实时读数（过去 30s 变化）】\n' + lines.join('\n') + '\n【设备当前读数快照】\n' + liveLines.join('\n') + '\n【传感器联动铁律】\n' +
+          '- 上面是用户身体状态的客观读数变化，不是用户说的话。\n' +
+          '- 你必须根据这个客观变化**主动**写剧情 + **主动调 set_output**（capability=strength，value 取该 sensor 玩法 intensityRange 中段）。\n' +
+          '- 握紧/踮脚压力升高 → 推强档（v+=15~25）；压力突降 → 维持原档或稍降；长时间维持 → 推强档+1 段。\n' +
+          '- 剧情里直接写「你里面……」「你脚……」「你的身体……」对应 sensor 变化，**禁止**把 sensor 名字直接说出来（不要出现「肛塞」「传感器」等字眼）。';
+      }
+    } catch (_) { /* best-effort */ }
+    if (sensorContext && llmMessages[0]) {
+      llmMessages[0].content += sensorContext;
+    }
+
+    const reminder = typeof systemReminder === 'string' ? systemReminder.trim().slice(0, 800) : '';
+    if (reminder) {
+      const cap = String(reminder.match(/capability=(\w+)/)?.[1] || 'shock');
+      const isStrength = cap === 'strength';
+      const capWordHint = isStrength ? 'capability=strength → 词库用「皮圈收紧/脉动/嗡地一震/夹住」，**严禁出现电流词**' : 'capability=shock → 词库用「电流/啪地一响/电一下」';
+      llmMessages[0].content += '\n\n【当前收到的剧情信号】\n' + reminder + '\n\n【硬性规则·密度铁律】立刻按【五感戏】三段写：\n- 至少 4 句，**必须有段落断行**（双换行分隔）。\n- 强制感词 ≥2、五感维度 ≥3、小念身体语言 ≥1。\n- ① 过程描写 ② **必须调 set_output**（capability=' + cap + '，value 相邻档位；' + capWordHint + '）③ 1 句**带具体动作的**撩拨或质问收尾。\n- 严禁：跳到结果、只给选择、连续 3 轮同句型。';
+    }
 
     const firstMessage = await callLlm(aiConfig, llmMessages, { tools: DEVICE_SPIRIT_TOOLS });
     const toolCalls = Array.isArray(firstMessage.tool_calls) ? firstMessage.tool_calls : [];
@@ -381,7 +601,7 @@ router.post('/send', async (req, res) => {
             content: JSON.stringify(result),
           });
           const capability = String(args.capability || '');
-          deviceSpiritService.recordCommand({
+                deviceSpiritService.recordCommand({
             source: 'ai',
             deviceId: result?.deviceId || '',
             action: name === 'stop_output' ? `${capability || 'unknown'}.stop` : `${capability || 'unknown'}.set`,
@@ -412,6 +632,8 @@ router.post('/send', async (req, res) => {
       const finalReply = String(secondMessage.content || firstMessage.content || '').trim();
       history.push({ role: 'assistant', content: finalReply });
       saveHistory(sid, history, summaryText);
+      // 不论 LLM 是否调工具，sensor 事件在 LLM 看过一次后即消费，避免下一轮重复注入
+      try { const _ss2 = require('../services/sensorStreamService'); _ss2.markAllConsumed(); } catch (_) {}
       return res.json({
         ok: true,
         reply: finalReply,
@@ -426,6 +648,8 @@ router.post('/send', async (req, res) => {
     const reply = String(firstMessage.content || '').trim();
     history.push({ role: 'assistant', content: reply });
     saveHistory(sid, history, summaryText);
+    // 不论 LLM 是否调工具，sensor 事件在 LLM 看过一次后即消费
+    try { const _ss2 = require('../services/sensorStreamService'); _ss2.markAllConsumed(); } catch (_) {}
     res.json({
       ok: true,
       reply,

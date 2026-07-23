@@ -22,7 +22,7 @@ const PLAY_DEFINITIONS = {
     tag: '寸止',
     summary: '在临界点反复挑逗又收回，先把输出拉到档位上限再突然停。',
     triggerWords: ['寸止', '临界', '快到了', '差一点', '忍住', 'edge', 'edging', 'hold'],
-    deviceMap: { capability: 'shock', intensityRange: [20, 60], durationRange: [200, 1200] },
+    deviceMap: { capability: 'strength', intensityRange: [20, 60], durationRange: [200, 1200] },
     pattern: 'ramp',
     rhythm: 'ramp-then-stop',
   },
@@ -32,7 +32,7 @@ const PLAY_DEFINITIONS = {
     tag: '三阶段寸止',
     summary: '平静→中期→边缘，状态机逐步推，每句话强度 +10，到临界前停。',
     triggerWords: ['三阶段', '3 阶段', '升级', 'v2', '深度寸止', '推进'],
-    deviceMap: { capability: 'shock', intensityRange: [30, 90], durationRange: [400, 1500] },
+    deviceMap: { capability: 'strength', intensityRange: [30, 90], durationRange: [400, 1500] },
     pattern: 'three-stage',
     rhythm: 'escalate-per-turn',
   },
@@ -75,6 +75,36 @@ const PLAY_DEFINITIONS = {
     deviceMap: { capability: 'shock', intensityRange: [20, 60], durationRange: [400, 1200] },
     pattern: 'count',
     rhythm: 'count-then-reward',
+  },
+  'pressure-lock': {
+    id: 'pressure-lock',
+    title: '气压锁紧',
+    tag: '锁紧',
+    summary: '长时间锁紧皮圈到边缘档不松，5 秒后给你 0.5 秒喘息，再锁更紧。',
+    triggerWords: ['锁紧', '锁住', '夹住不放', '别松', 'hold on', '不放', '持续'],
+    deviceMap: { capability: 'strength', intensityRange: [40, 90], durationRange: [1500, 4000] },
+    pattern: 'lock-cycle',
+    rhythm: 'lock-breathe-tighten',
+  },
+  'pressure-pulse': {
+    id: 'pressure-pulse',
+    title: '气压连击',
+    tag: '连击',
+    summary: '短促多次脉动，模拟心跳加速节奏，3-5 次一组。',
+    triggerWords: ['连击', '连打', '快打', '心跳', '脉动', '连一下', '连三下'],
+    deviceMap: { capability: 'strength', intensityRange: [30, 70], durationRange: [200, 500] },
+    pattern: 'burst',
+    rhythm: 'pulse-burst',
+  },
+  'pressure-edge-3stage': {
+    id: 'pressure-edge-3stage',
+    title: '气压三阶段',
+    tag: '三阶段',
+    summary: '平静→中期收紧→边缘锁住，每句话强度 +10，到临界前停。',
+    triggerWords: ['三阶段', '平静', '中期', '边缘', '升级', 'stage', '推进'],
+    deviceMap: { capability: 'strength', intensityRange: [25, 85], durationRange: [600, 2000] },
+    pattern: 'three-stage',
+    rhythm: 'calm-mid-edge',
   },
 };
 
@@ -181,20 +211,16 @@ function applyOverrides(plays, overrides) {
 }
 
 function renderForPrompt(plays) {
+  // 紧凑版：每个玩法压缩成 1 行（id + title + 3 个 trigger + cap + 1 句话 summary）。
+  // 强度档位不展开——LLM 通过 systemReminder 里真机返回的 v/d 来对齐。
   return plays.map((p) => {
     const cap = p.deviceMap?.capability || 'shock';
-    const [lo, hi] = p.deviceMap?.intensityRange || [10, 60];
-    const [dLo, dHi] = p.deviceMap?.durationRange || [200, 1200];
-    const triggers = (p.triggerWords || []).slice(0, 6).join('、');
-    const lines = [`- ${p.title}（${p.tag}）：${p.summary}`, `  触发词：${triggers || '（无）'}`, `  设备档位：${cap} 强度 ${lo}–${hi}，持续 ${dLo}–${dHi}ms`];
-    if (p.scenario) lines.push(`  适用场景：${p.scenario}${p.context ? '（' + p.context + '）' : ''}`);
-    if (p.ruleOfOrigin) {
-      const label = p.ruleOfOrigin === 'scene-scenario' ? '情景剧抽象' : p.ruleOfOrigin === 'language-pattern' ? '语言模式抽象' : p.ruleOfOrigin;
-      lines.push(`  来源：${label}`);
-    }
-    return lines.join('\n');
+    const triggers = (p.triggerWords || []).slice(0, 3).join('、');
+    const sum = p.summary ? String(p.summary).slice(0, 24) : '';
+    return `- ${p.id} | ${p.title || p.id} | [${triggers || '无'}] | cap=${cap}${sum ? ' | ' + sum : ''}`;
   }).join('\n');
 }
+
 
 module.exports = {
   PLAY_DEFINITIONS,

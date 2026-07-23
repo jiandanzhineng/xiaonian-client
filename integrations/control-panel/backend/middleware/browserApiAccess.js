@@ -10,7 +10,22 @@ const DEFAULT_TRUSTED_ORIGINS = [
   'http://localhost:5278',
   'http://127.0.0.1:5278',
   'http://[::1]:5278',
+  'http://localhost:3000',
+  'http://127.0.0.1:3000',
+  'http://[::1]:3000',
+  'http://localhost:4173',
+  'http://127.0.0.1:4173',
+  'http://[::1]:4173',
 ];
+
+function getSelfOrigin() {
+  const host = process.env.CONTROL_PANEL_HOST || '127.0.0.1';
+  if (!host || host === '0.0.0.0') return '';
+  if (host.includes(':') && !host.startsWith('[')) return '';
+  const port = process.env.PORT || '3000';
+  if (!/^\d+$/.test(String(port))) return '';
+  return `http://${host}:${port}`;
+}
 
 function normalizeOrigin(value) {
   try {
@@ -26,6 +41,7 @@ function getTrustedBrowserOrigins() {
   const envOrigins = [
     process.env.VITE_DEV_SERVER_URL,
     process.env.FRONTEND_URL,
+    getSelfOrigin(),
     ...(String(process.env.TRUSTED_BROWSER_API_ORIGINS || '')
       .split(',')
       .map((value) => value.trim())
