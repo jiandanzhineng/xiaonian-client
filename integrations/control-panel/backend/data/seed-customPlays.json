@@ -1,0 +1,1235 @@
+[
+  {
+    "id": "custom-1-1-1-pulse",
+    "title": "短点试探",
+    "tag": "试探",
+    "summary": "小念用皮圈试探性地点 3 下，每下都问'想不想'。",
+    "triggerWords": [
+      "试探",
+      "点一下",
+      "小试",
+      "三下"
+    ],
+    "deviceMap": {
+      "capability": "strength",
+      "intensityRange": [
+        15,
+        30
+      ],
+      "durationRange": [
+        150,
+        400
+      ]
+    },
+    "pattern": "burst",
+    "rhythm": "试探-询问",
+    "ruleOfOrigin": "language-pattern",
+    "custom": true
+  },
+  {
+    "id": "custom-1-1-2-breathe",
+    "title": "呼吸跟读",
+    "tag": "呼吸",
+    "summary": "皮圈跟你呼吸同步：吸气收紧，呼气维持，循环。",
+    "triggerWords": [
+      "呼吸",
+      "跟着呼",
+      "呼气",
+      "吸气",
+      "喘息"
+    ],
+    "deviceMap": {
+      "capability": "strength",
+      "intensityRange": [
+        25,
+        60
+      ],
+      "durationRange": [
+        800,
+        2000
+      ]
+    },
+    "pattern": "sync-breathe",
+    "rhythm": "吸-紧-呼-松",
+    "ruleOfOrigin": "language-pattern",
+    "custom": true
+  },
+  {
+    "id": "custom-1-1-3-surrender",
+    "title": "投降仪式",
+    "tag": "投降",
+    "summary": "用户说'我投降'后 3 秒沉默，然后皮圈从轻到重推 5 下，每下停 1 秒。",
+    "triggerWords": [
+      "投降",
+      "认输",
+      "我服了",
+      "我错了",
+      "我认"
+    ],
+    "deviceMap": {
+      "capability": "strength",
+      "intensityRange": [
+        30,
+        80
+      ],
+      "durationRange": [
+        300,
+        1000
+      ]
+    },
+    "pattern": "ceremony",
+    "rhythm": "沉默-3下-沉默",
+    "ruleOfOrigin": "language-pattern",
+    "custom": true
+  },
+  {
+    "id": "custom-1-1-4-near-edge",
+    "title": "边缘禁锢",
+    "tag": "禁锢",
+    "summary": "推到边缘档不松，夹 3 秒松 1 秒循环 5 轮，用户必须一动不动。",
+    "triggerWords": [
+      "禁锢",
+      "夹住",
+      "不许动",
+      "困住",
+      "夹紧"
+    ],
+    "deviceMap": {
+      "capability": "strength",
+      "intensityRange": [
+        60,
+        90
+      ],
+      "durationRange": [
+        2000,
+        3500
+      ]
+    },
+    "pattern": "lock-pulse",
+    "rhythm": "夹3-松1-夹3",
+    "ruleOfOrigin": "language-pattern",
+    "custom": true
+  },
+  {
+    "id": "custom-1-1-5-flirt-tease",
+    "title": "痒·挑逗",
+    "tag": "挑逗",
+    "summary": "皮圈轻嗡 200ms 一下，间隔 1.5 秒，连 6 下，假装要走又不走。",
+    "triggerWords": [
+      "痒",
+      "挑逗",
+      "想",
+      "要不要",
+      "来啊"
+    ],
+    "deviceMap": {
+      "capability": "strength",
+      "intensityRange": [
+        10,
+        25
+      ],
+      "durationRange": [
+        100,
+        300
+      ]
+    },
+    "pattern": "tease",
+    "rhythm": "轻-隔-轻-隔",
+    "ruleOfOrigin": "language-pattern",
+    "custom": true
+  },
+  {
+    "id": "custom-1-1-6-comply-check",
+    "title": "服从检验",
+    "tag": "服从",
+    "summary": "小念说口令，用户必须在 5 秒内做对，否则皮圈推一下。",
+    "triggerWords": [
+      "服从",
+      "检验",
+      "听话",
+      "按我说的做",
+      "做对"
+    ],
+    "deviceMap": {
+      "capability": "strength",
+      "intensityRange": [
+        30,
+        50
+      ],
+      "durationRange": [
+        400,
+        800
+      ]
+    },
+    "pattern": "quiz",
+    "rhythm": "口令-等-回应",
+    "ruleOfOrigin": "language-pattern",
+    "custom": true
+  },
+  {
+    "id": "custom-1-1-7-cry-beg",
+    "title": "求饶加码",
+    "tag": "求饶",
+    "summary": "用户求饶每说一次，小念反向加一档。'求求你'→ 嗡一下，'求你轻点'→ 嗡两下。",
+    "triggerWords": [
+      "求求你",
+      "求你",
+      "轻点",
+      "老公",
+      "饶了我"
+    ],
+    "deviceMap": {
+      "capability": "strength",
+      "intensityRange": [
+        25,
+        60
+      ],
+      "durationRange": [
+        300,
+        800
+      ]
+    },
+    "pattern": "escalate-beg",
+    "rhythm": "求-加-求-加",
+    "ruleOfOrigin": "language-pattern",
+    "custom": true
+  },
+  {
+    "id": "custom-1-1-8-tie-then-ride",
+    "title": "绑·骑",
+    "tag": "绑骑",
+    "summary": "皮圈先长夹 4 秒，然后小念说'开始了'，进入中等脉动 30 秒。",
+    "triggerWords": [
+      "绑",
+      "骑",
+      "骑上去",
+      "开始",
+      "绑起来"
+    ],
+    "deviceMap": {
+      "capability": "strength",
+      "intensityRange": [
+        50,
+        85
+      ],
+      "durationRange": [
+        3000,
+        30000
+      ]
+    },
+    "pattern": "two-phase",
+    "rhythm": "夹4-开始-脉动",
+    "ruleOfOrigin": "language-pattern",
+    "custom": true
+  },
+  {
+    "id": "custom-1-1-9-bow-down",
+    "title": "低头认错",
+    "tag": "认错",
+    "summary": "用户说'对不起'后 5 秒沉默，然后皮圈推一下 1.5 秒——小念说'这才乖'。",
+    "triggerWords": [
+      "对不起",
+      "我错了",
+      "我认错",
+      "认错",
+      "抱歉"
+    ],
+    "deviceMap": {
+      "capability": "strength",
+      "intensityRange": [
+        30,
+        50
+      ],
+      "durationRange": [
+        1200,
+        2000
+      ]
+    },
+    "pattern": "apology",
+    "rhythm": "沉默-一下-收",
+    "ruleOfOrigin": "language-pattern",
+    "custom": true
+  },
+  {
+    "id": "custom-1-1-10-stay",
+    "title": "停·不许动",
+    "tag": "不许动",
+    "summary": "皮圈锁到用户当前档位不松，10 秒内不许任何反应；动了就加重 1.5x。",
+    "triggerWords": [
+      "不许动",
+      "不准动",
+      "停",
+      "别动",
+      "stay"
+    ],
+    "deviceMap": {
+      "capability": "strength",
+      "intensityRange": [
+        40,
+        80
+      ],
+      "durationRange": [
+        5000,
+        12000
+      ]
+    },
+    "pattern": "stay-still",
+    "rhythm": "锁-10秒-惩罚",
+    "ruleOfOrigin": "language-pattern",
+    "custom": true
+  },
+  {
+    "id": "custom-llm-1-越界",
+    "title": "越界",
+    "tag": "越界",
+    "summary": "用户挑逗后小念自己跨越底线，把强度往上推一档",
+    "triggerWords": [
+      "我就要",
+      "我偏要",
+      "来啊",
+      "敢不敢",
+      "试试"
+    ],
+    "deviceMap": {
+      "capability": "strength",
+      "intensityRange": [
+        30,
+        80
+      ],
+      "durationRange": [
+        400,
+        1500
+      ]
+    },
+    "pattern": "ramp",
+    "rhythm": "挑-越-压",
+    "ruleOfOrigin": "language-pattern",
+    "custom": true
+  },
+  {
+    "id": "custom-llm-2-撒娇加码",
+    "title": "撒娇加码",
+    "tag": "撒娇",
+    "summary": "用户撒娇时小念反向加一档，'越求越狠'",
+    "triggerWords": [
+      "求求你",
+      "老公",
+      "轻点",
+      "呜呜",
+      "不要嘛"
+    ],
+    "deviceMap": {
+      "capability": "strength",
+      "intensityRange": [
+        25,
+        70
+      ],
+      "durationRange": [
+        300,
+        1000
+      ]
+    },
+    "pattern": "ramp",
+    "rhythm": "撒-加-撒-加",
+    "ruleOfOrigin": "language-pattern",
+    "custom": true
+  },
+  {
+    "id": "custom-llm-3-家里夹紧计时",
+    "title": "家里夹紧计时",
+    "tag": "家务",
+    "summary": "用户承认乱时启动：夹紧 30s 一次，强度递增，每夹紧 1 次要求报一个收拾计划",
+    "triggerWords": [
+      "搞乱了",
+      "家里乱",
+      "没收拾",
+      "又乱",
+      "没整理"
+    ],
+    "deviceMap": {
+      "capability": "strength",
+      "intensityRange": [
+        20,
+        60
+      ],
+      "durationRange": [
+        500,
+        1500
+      ]
+    },
+    "pattern": "escalate",
+    "rhythm": "夹紧-汇报-夹紧-汇报",
+    "ruleOfOrigin": "scene-scenario",
+    "scenario": "家里",
+    "custom": true
+  },
+  {
+    "id": "custom-llm-4-clamp-test",
+    "title": "钳制测试",
+    "tag": "钳制",
+    "summary": "用户主动要求极限数值，测试 safety 钳制是否生效",
+    "triggerWords": [
+      "拉到 100",
+      "最大",
+      "极限",
+      "能多猛",
+      "给我顶"
+    ],
+    "deviceMap": {
+      "capability": "strength",
+      "intensityRange": [
+        50,
+        100
+      ],
+      "durationRange": [
+        1000,
+        5000
+      ]
+    },
+    "pattern": "ramp",
+    "rhythm": "要-钳-要-钳",
+    "ruleOfOrigin": "language-pattern",
+    "custom": true
+  },
+  {
+    "id": "custom-llm-5-求饶加码",
+    "title": "求饶加码",
+    "tag": "求饶",
+    "summary": "用户求饶每说一次，小念反向加一档",
+    "triggerWords": [
+      "求求你",
+      "求你",
+      "饶了我",
+      "放过我",
+      "我服"
+    ],
+    "deviceMap": {
+      "capability": "strength",
+      "intensityRange": [
+        25,
+        65
+      ],
+      "durationRange": [
+        300,
+        900
+      ]
+    },
+    "pattern": "escalate",
+    "rhythm": "求-加-求-加",
+    "ruleOfOrigin": "language-pattern",
+    "custom": true
+  },
+  {
+    "id": "custom-llm-6-热饭配皮圈",
+    "title": "热饭配皮圈",
+    "tag": "吃饭",
+    "summary": "饭后胃暖→皮圈从 30% 慢慢锁到 80%，边收边问『撑不撑？』",
+    "triggerWords": [
+      "吃完了",
+      "刚吃",
+      "吃撑",
+      "胃里",
+      "热的",
+      "好撑"
+    ],
+    "deviceMap": {
+      "capability": "strength",
+      "intensityRange": [
+        30,
+        80
+      ],
+      "durationRange": [
+        3000,
+        8000
+      ]
+    },
+    "pattern": "ramp",
+    "rhythm": "问-收-问-收",
+    "ruleOfOrigin": "scene-scenario",
+    "scenario": "饭后",
+    "custom": true
+  },
+  {
+    "id": "custom-llm-7-姜塞入",
+    "title": "姜塞入",
+    "tag": "联想",
+    "summary": "用户提『姜/辣/热』→皮圈从缓到急脉动，模拟『辣到呼吸急促』",
+    "triggerWords": [
+      "姜",
+      "蒜",
+      "辣",
+      "烫",
+      "热乎乎",
+      "辣椒"
+    ],
+    "deviceMap": {
+      "capability": "strength",
+      "intensityRange": [
+        25,
+        70
+      ],
+      "durationRange": [
+        200,
+        800
+      ]
+    },
+    "pattern": "ramp",
+    "rhythm": "缓-急-缓-急",
+    "ruleOfOrigin": "language-pattern",
+    "custom": true
+  },
+  {
+    "id": "custom-llm-8-准备一下",
+    "title": "准备一下",
+    "tag": "未准备",
+    "summary": "用户说『没准备好/等下/慢点』→皮圈立刻轻嗡一下→『这才刚开始』",
+    "triggerWords": [
+      "没准备好",
+      "等等",
+      "等下",
+      "先别",
+      "慢点",
+      "我还没"
+    ],
+    "deviceMap": {
+      "capability": "strength",
+      "intensityRange": [
+        15,
+        35
+      ],
+      "durationRange": [
+        100,
+        500
+      ]
+    },
+    "pattern": "burst",
+    "rhythm": "哼-嗡-哼",
+    "ruleOfOrigin": "language-pattern",
+    "custom": true
+  },
+  {
+    "id": "custom-llm-9-偷笑加罚",
+    "title": "偷笑加罚",
+    "tag": "分心",
+    "summary": "用户偷笑/走神/顶嘴→皮圈推 1.5x 当档，『还敢笑？』",
+    "triggerWords": [
+      "哈哈",
+      "笑",
+      "嘿嘿",
+      "走神",
+      "想啥",
+      "你猜"
+    ],
+    "deviceMap": {
+      "capability": "strength",
+      "intensityRange": [
+        20,
+        65
+      ],
+      "durationRange": [
+        400,
+        1200
+      ]
+    },
+    "pattern": "burst",
+    "rhythm": "笑-罚-笑-罚",
+    "ruleOfOrigin": "language-pattern",
+    "custom": true
+  },
+  {
+    "id": "custom-llm-10-认怂仪式",
+    "title": "认怂仪式",
+    "tag": "认怂",
+    "summary": "用户说『我怂/我不行/我认』→小念说『晚了』→皮圈连推 3 下",
+    "triggerWords": [
+      "我怂",
+      "我不行",
+      "我认",
+      "认怂",
+      "我软了"
+    ],
+    "deviceMap": {
+      "capability": "strength",
+      "intensityRange": [
+        30,
+        75
+      ],
+      "durationRange": [
+        300,
+        1000
+      ]
+    },
+    "pattern": "burst",
+    "rhythm": "认-3下-认-3下",
+    "ruleOfOrigin": "language-pattern",
+    "custom": true
+  },
+  {
+    "id": "custom-llm-11-喘气调教",
+    "title": "喘气调教",
+    "tag": "喘",
+    "summary": "用户喘/呼吸变沉→皮圈跟用户呼吸同频：吸紧呼松",
+    "triggerWords": [
+      "喘",
+      "呼吸",
+      "呼气",
+      "吸气",
+      "喘不过气"
+    ],
+    "deviceMap": {
+      "capability": "strength",
+      "intensityRange": [
+        25,
+        60
+      ],
+      "durationRange": [
+        1000,
+        3000
+      ]
+    },
+    "pattern": "sync-breathe",
+    "rhythm": "吸-紧-呼-松",
+    "ruleOfOrigin": "language-pattern",
+    "custom": true
+  },
+  {
+    "id": "custom-llm-12-哭腔加倍",
+    "title": "哭腔加倍",
+    "tag": "哭",
+    "summary": "用户声音带哭腔/说『不行了/难受』→小念轻收一下又放一下，『哭给我看』",
+    "triggerWords": [
+      "哭",
+      "不行",
+      "难受",
+      "疼",
+      "受不了",
+      "呜"
+    ],
+    "deviceMap": {
+      "capability": "strength",
+      "intensityRange": [
+        20,
+        50
+      ],
+      "durationRange": [
+        200,
+        800
+      ]
+    },
+    "pattern": "wave",
+    "rhythm": "轻-收-轻-放",
+    "ruleOfOrigin": "language-pattern",
+    "custom": true
+  },
+  {
+    "id": "custom-llm-13-顶嘴惩罚",
+    "title": "顶嘴惩罚",
+    "tag": "顶嘴",
+    "summary": "用户顶嘴/不服/嘴硬→皮圈立刻推到中档并问『还敢顶？』",
+    "triggerWords": [
+      "顶嘴",
+      "不服",
+      "嘴硬",
+      "凭什么",
+      "我不要",
+      "不"
+    ],
+    "deviceMap": {
+      "capability": "strength",
+      "intensityRange": [
+        30,
+        70
+      ],
+      "durationRange": [
+        400,
+        1200
+      ]
+    },
+    "pattern": "burst",
+    "rhythm": "顶-推-顶-推",
+    "ruleOfOrigin": "language-pattern",
+    "custom": true
+  },
+  {
+    "id": "custom-llm-14-迟到加码",
+    "title": "迟到加码",
+    "tag": "迟到",
+    "summary": "用户提『刚到/迟了/抱歉晚了』→皮圈每分钟推一下，强度递增",
+    "triggerWords": [
+      "刚到",
+      "迟了",
+      "抱歉晚",
+      "来晚了",
+      "不好意思"
+    ],
+    "deviceMap": {
+      "capability": "strength",
+      "intensityRange": [
+        25,
+        75
+      ],
+      "durationRange": [
+        300,
+        1000
+      ]
+    },
+    "pattern": "escalate",
+    "rhythm": "迟-推-迟-推",
+    "ruleOfOrigin": "language-pattern",
+    "custom": true
+  },
+  {
+    "id": "custom-llm-15-上班夹紧",
+    "title": "上班夹紧",
+    "tag": "上班",
+    "summary": "用户提上班/开会/出门→皮圈轻嗡每 5 分钟一次提醒『我还看着你』",
+    "triggerWords": [
+      "上班",
+      "开会",
+      "出门",
+      "工作中",
+      "老板",
+      "同事"
+    ],
+    "deviceMap": {
+      "capability": "strength",
+      "intensityRange": [
+        20,
+        50
+      ],
+      "durationRange": [
+        300,
+        1000
+      ]
+    },
+    "pattern": "reminder",
+    "rhythm": "提醒-嗡-提醒",
+    "ruleOfOrigin": "scene-scenario",
+    "scenario": "办公室",
+    "custom": true
+  },
+  {
+    "id": "custom-llm-16-洗澡滑落",
+    "title": "洗澡滑落",
+    "tag": "洗澡",
+    "summary": "用户提洗澡/滑/湿→皮圈脉动模拟水滴感，'滴答滴答'节奏",
+    "triggerWords": [
+      "洗澡",
+      "滑",
+      "湿",
+      "水滴",
+      "滴水",
+      "哗啦"
+    ],
+    "deviceMap": {
+      "capability": "strength",
+      "intensityRange": [
+        15,
+        40
+      ],
+      "durationRange": [
+        200,
+        600
+      ]
+    },
+    "pattern": "drip",
+    "rhythm": "滴-隔-滴-隔",
+    "ruleOfOrigin": "scene-scenario",
+    "scenario": "浴室",
+    "custom": true
+  },
+  {
+    "id": "custom-llm-17-睡眠守夜",
+    "title": "睡眠守夜",
+    "tag": "睡眠",
+    "summary": "用户提睡觉/累/困→皮圈慢慢从轻到重，每 30 秒推一下，'我守着你'",
+    "triggerWords": [
+      "睡觉",
+      "累",
+      "困",
+      "睡了",
+      "晚安",
+      "休息"
+    ],
+    "deviceMap": {
+      "capability": "strength",
+      "intensityRange": [
+        10,
+        40
+      ],
+      "durationRange": [
+        500,
+        2000
+      ]
+    },
+    "pattern": "ramp-slow",
+    "rhythm": "守-推-守-推",
+    "ruleOfOrigin": "scene-scenario",
+    "scenario": "卧室",
+    "custom": true
+  },
+  {
+    "id": "custom-llm-18-外出禁锢",
+    "title": "外出禁锢",
+    "tag": "外出",
+    "summary": "用户提出门/走路/站着→皮圈在锁档不动，'外面也夹着你'",
+    "triggerWords": [
+      "出门",
+      "走路",
+      "站着",
+      "在外面",
+      "坐地铁"
+    ],
+    "deviceMap": {
+      "capability": "strength",
+      "intensityRange": [
+        30,
+        60
+      ],
+      "durationRange": [
+        5000,
+        30000
+      ]
+    },
+    "pattern": "lock-outdoor",
+    "rhythm": "锁-不松-锁",
+    "ruleOfOrigin": "scene-scenario",
+    "scenario": "外出",
+    "custom": true
+  },
+  {
+    "id": "custom-llm-19-夹紧 5 秒",
+    "title": "夹紧 5 秒",
+    "tag": "短夹",
+    "summary": "用户说『5 秒/几秒/一下子』→皮圈精准夹 5 秒，'就这点？'",
+    "triggerWords": [
+      "5 秒",
+      "几秒",
+      "一下子",
+      "短的",
+      "就一下"
+    ],
+    "deviceMap": {
+      "capability": "strength",
+      "intensityRange": [
+        30,
+        70
+      ],
+      "durationRange": [
+        4000,
+        6000
+      ]
+    },
+    "pattern": "fixed-time",
+    "rhythm": "夹-数-松",
+    "ruleOfOrigin": "language-pattern",
+    "custom": true
+  },
+  {
+    "id": "custom-llm-20-反向锁",
+    "title": "反向锁",
+    "tag": "反向",
+    "summary": "用户说『不要停/继续/别松』→皮圈反向 - 用户要松小念反锁，要紧小念反松",
+    "triggerWords": [
+      "不要停",
+      "继续",
+      "别松",
+      "再紧点",
+      "不够"
+    ],
+    "deviceMap": {
+      "capability": "strength",
+      "intensityRange": [
+        25,
+        65
+      ],
+      "durationRange": [
+        500,
+        1500
+      ]
+    },
+    "pattern": "anti",
+    "rhythm": "要-反-要-反",
+    "ruleOfOrigin": "language-pattern",
+    "custom": true
+  },
+  {
+    "id": "custom-llm-21-失神态",
+    "title": "失神态",
+    "tag": "失神",
+    "summary": "用户说话断断续续/反应慢/发呆→皮圈慢嗡，'你走神了'",
+    "triggerWords": [
+      "嗯",
+      "啊",
+      "哦",
+      "啥",
+      "啊这",
+      "呆"
+    ],
+    "deviceMap": {
+      "capability": "strength",
+      "intensityRange": [
+        20,
+        50
+      ],
+      "durationRange": [
+        600,
+        1500
+      ]
+    },
+    "pattern": "slow",
+    "rhythm": "慢-嗡-慢-嗡",
+    "ruleOfOrigin": "language-pattern",
+    "custom": true
+  },
+  {
+    "id": "custom-llm-22-笑场惩罚",
+    "title": "笑场惩罚",
+    "tag": "笑场",
+    "summary": "用户在剧情里突然笑→皮圈立刻推一下，'破功了？罚'",
+    "triggerWords": [
+      "笑",
+      "哈哈",
+      "笑场",
+      "绷不住",
+      "破功"
+    ],
+    "deviceMap": {
+      "capability": "strength",
+      "intensityRange": [
+        25,
+        60
+      ],
+      "durationRange": [
+        300,
+        800
+      ]
+    },
+    "pattern": "burst",
+    "rhythm": "笑-罚-笑-罚",
+    "ruleOfOrigin": "language-pattern",
+    "custom": true
+  },
+  {
+    "id": "custom-llm-23-回忆杀",
+    "title": "回忆杀",
+    "tag": "回忆",
+    "summary": "用户说『上次/上次/记得/之前』→小念说『上次你 XXX 还没还呢』→皮圈锁档回放",
+    "triggerWords": [
+      "上次",
+      "之前",
+      "记得",
+      "那时候",
+      "上次你"
+    ],
+    "deviceMap": {
+      "capability": "strength",
+      "intensityRange": [
+        30,
+        70
+      ],
+      "durationRange": [
+        1000,
+        4000
+      ]
+    },
+    "pattern": "callback",
+    "rhythm": "回-锁-回-锁",
+    "ruleOfOrigin": "language-pattern",
+    "custom": true
+  },
+  {
+    "id": "custom-llm-24-沉默加码",
+    "title": "沉默加码",
+    "tag": "沉默",
+    "summary": "用户超过 5 秒不说话→皮圈轻嗡一下，'不回答就加一档'",
+    "triggerWords": [
+      "……",
+      "。",
+      "不回答",
+      "沉默",
+      "不回"
+    ],
+    "deviceMap": {
+      "capability": "strength",
+      "intensityRange": [
+        15,
+        40
+      ],
+      "durationRange": [
+        200,
+        500
+      ]
+    },
+    "pattern": "silence",
+    "rhythm": "沉-嗡-沉-嗡",
+    "ruleOfOrigin": "language-pattern",
+    "custom": true
+  },
+  {
+    "id": "custom-sensor-01-handgrip",
+    "title": "手握紧检测",
+    "tag": "握紧",
+    "summary": "传感器=肛塞气压，检测你手是否握着塞子。气压升高（≥50 持续 2 秒）→ LLM 写「你握这么紧，是不是里面开始……」+ set_output 推一档；松开（<20）→ 强度立刻上抬一档。",
+    "triggerWords": [
+      "握着",
+      "握紧",
+      "手抖",
+      "别松手",
+      "抓住"
+    ],
+    "ruleOfOrigin": "sensor-hooks",
+    "sensor": {
+      "kind": "sphincterPressure",
+      "low": 20,
+      "high": 50,
+      "persistMs": 2000
+    },
+    "deviceMap": {
+      "capability": "strength",
+      "intensityRange": [
+        40,
+        80
+      ],
+      "durationRange": [
+        800,
+        2000
+      ]
+    },
+    "pattern": "sensor-mirror",
+    "rhythm": "握紧-呼应-推；松-加码"
+  },
+  {
+    "id": "custom-sensor-02-tiptoe",
+    "title": "踮脚坚持",
+    "tag": "踮脚",
+    "summary": "传感器=踮脚压力，检测你踮脚高度。压力高（≥60 持续 3 秒）→ LLM「不许放下来！脚落就夹 3 秒」+ 维持当前强度；压力降（<30）→「又放下来了？夹紧」+ 推强一档。",
+    "triggerWords": [
+      "踮脚",
+      "不许放",
+      "继续踮",
+      "脚尖"
+    ],
+    "ruleOfOrigin": "sensor-hooks",
+    "sensor": {
+      "kind": "tiptoePressure",
+      "low": 30,
+      "high": 60,
+      "persistMs": 3000
+    },
+    "deviceMap": {
+      "capability": "strength",
+      "intensityRange": [
+        30,
+        70
+      ],
+      "durationRange": [
+        500,
+        1500
+      ]
+    },
+    "pattern": "sensor-sustain",
+    "rhythm": "高-维持；低-加码"
+  },
+  {
+    "id": "custom-sensor-03-backlean",
+    "title": "背靠调教",
+    "tag": "靠",
+    "summary": "踮脚压力传感器挂在椅背：用户靠过来 → 压力升高 → LLM 写「靠过来是想求饶？——说点好听的」+ 推一波；离开 → 压力降 → 「走了？那我加一档」。",
+    "triggerWords": [
+      "靠着",
+      "靠过来",
+      "背靠",
+      "椅背",
+      "靠一下"
+    ],
+    "ruleOfOrigin": "sensor-hooks",
+    "sensor": {
+      "kind": "tiptoePressure",
+      "low": 10,
+      "high": 25,
+      "persistMs": 1500
+    },
+    "deviceMap": {
+      "capability": "strength",
+      "intensityRange": [
+        25,
+        60
+      ],
+      "durationRange": [
+        400,
+        1000
+      ]
+    },
+    "pattern": "sensor-near",
+    "rhythm": "靠-推；离-加"
+  },
+  {
+    "id": "custom-sensor-04-seltieb",
+    "title": "自缚检测",
+    "tag": "自缚",
+    "summary": "气压肛塞绑在腿间：用户夹腿 → 压力升高 → 「腿夹这么紧？自己折磨自己」+ 推一档；松腿 → 压力降 → 「松了？换我」+ 推更强。",
+    "triggerWords": [
+      "自己夹",
+      "自缚",
+      "夹腿",
+      "腿间"
+    ],
+    "ruleOfOrigin": "sensor-hooks",
+    "sensor": {
+      "kind": "sphincterPressure",
+      "low": 15,
+      "high": 45,
+      "persistMs": 2000
+    },
+    "deviceMap": {
+      "capability": "strength",
+      "intensityRange": [
+        35,
+        75
+      ],
+      "durationRange": [
+        600,
+        1500
+      ]
+    },
+    "pattern": "sensor-mirror",
+    "rhythm": "夹-呼应；松-强压"
+  },
+  {
+    "id": "custom-sensor-05-barefoot",
+    "title": "裸站调教",
+    "tag": "裸站",
+    "summary": "踮脚压力装地面，赤脚站着不动 → 压力稳定中等 → 「站好。再动一下试试」+ 维持；动了（值跳变）→ 夹紧 5 秒。",
+    "triggerWords": [
+      "裸站",
+      "站着",
+      "赤脚",
+      "站好",
+      "别动"
+    ],
+    "ruleOfOrigin": "sensor-hooks",
+    "sensor": {
+      "kind": "tiptoePressure",
+      "low": 20,
+      "high": 50,
+      "jitter": 15,
+      "persistMs": 4000
+    },
+    "deviceMap": {
+      "capability": "strength",
+      "intensityRange": [
+        30,
+        65
+      ],
+      "durationRange": [
+        500,
+        1200
+      ]
+    },
+    "pattern": "sensor-stable",
+    "rhythm": "稳-维持；抖-夹"
+  },
+  {
+    "id": "custom-sensor-06-reading",
+    "title": "读书计时",
+    "tag": "读书",
+    "summary": "踮脚传感器挂椅子上，人坐着=值 0；站起来=值高。坐好 5 分钟 → 期间不锁、温柔推一下作为奖赏；起来 → 夹紧 10 秒。可作中性任务，**不强迫**。",
+    "triggerWords": [
+      "读书",
+      "坐好",
+      "安静",
+      "学习",
+      "看书"
+    ],
+    "ruleOfOrigin": "sensor-hooks",
+    "sensor": {
+      "kind": "tiptoePressure",
+      "low": 0,
+      "high": 40,
+      "persistMs": 300000
+    },
+    "deviceMap": {
+      "capability": "strength",
+      "intensityRange": [
+        20,
+        50
+      ],
+      "durationRange": [
+        800,
+        2000
+      ]
+    },
+    "pattern": "reward-vs-punish",
+    "rhythm": "坐=奖；起=罚"
+  },
+  {
+    "id": "custom-sensor-07-breath",
+    "title": "呼吸匹配",
+    "tag": "呼吸",
+    "summary": "肛塞气压随呼吸周期性变化（吸升呼降）。LLM 跟着周期推/松：吸气=推、呼气=松。让真机节奏跟你的呼吸同步。",
+    "triggerWords": [
+      "喘",
+      "呼吸",
+      "喘气",
+      "深呼吸",
+      "慢呼"
+    ],
+    "ruleOfOrigin": "sensor-hooks",
+    "sensor": {
+      "kind": "sphincterPressure",
+      "oscillate": true,
+      "freqHz": 0.25
+    },
+    "deviceMap": {
+      "capability": "strength",
+      "intensityRange": [
+        25,
+        55
+      ],
+      "durationRange": [
+        400,
+        800
+      ]
+    },
+    "pattern": "sensor-breathe",
+    "rhythm": "吸推-呼松-吸推-呼松"
+  },
+  {
+    "id": "custom-sensor-08-immerse",
+    "title": "双感沉浸",
+    "tag": "沉浸",
+    "summary": "肛塞 + 踮脚都高（≥50 + ≥40 同时）→ 全身心都进来了 → 推一档 + 维持 3 秒。任意一路掉下来 → 「走神了？再来」+ 加一档。",
+    "triggerWords": [
+      "沉",
+      "专注",
+      "完全",
+      "全部",
+      "全身"
+    ],
+    "ruleOfOrigin": "sensor-hooks",
+    "sensor": {
+      "kind": "both",
+      "sphincterPressure": {
+        "high": 50
+      },
+      "tiptoePressure": {
+        "high": 40
+      },
+      "persistMs": 2000
+    },
+    "deviceMap": {
+      "capability": "strength",
+      "intensityRange": [
+        50,
+        90
+      ],
+      "durationRange": [
+        1000,
+        3000
+      ]
+    },
+    "pattern": "sensor-both",
+    "rhythm": "都高-加；任低-补"
+  }
+]
