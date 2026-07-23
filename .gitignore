@@ -15,3 +15,6 @@ dist/
 # Local cache (dev logs, AI config snapshots)
 .cache/
 integrations/.cache/
+
+# Allow seed files in backend/data/
+!integrations/control-panel/backend/data/seed-*.json
