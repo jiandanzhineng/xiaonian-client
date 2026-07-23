@@ -116,9 +116,15 @@
             <div class="console-card__eyebrow">DEVICE COMPANION</div>
             <h2>设备精灵</h2>
           </div>
-          <el-tag :type="aiConfigReady ? 'success' : 'warning'" effect="plain" round>
-            {{ aiConfigReady ? '在线 · 就绪' : '请先保存模型' }}
-          </el-tag>
+          <div class="head-actions">
+            <el-button size="small" plain :loading="busy === 'open-st'" @click="openSillyTavern">
+              <el-icon><Link /></el-icon>
+              <span>打开酒馆</span>
+            </el-button>
+            <el-tag :type="aiConfigReady ? 'success' : 'warning'" effect="plain" round>
+              {{ aiConfigReady ? '在线 · 就绪' : '请先保存模型' }}
+            </el-tag>
+          </div>
         </div>
         <p class="chat-context">设备精灵是面向真机的 AI 角色扮演助手，剧情推进中可直接调用 set_output / stop_output 控制真机设备。下方为真机状态条与近期指令轨迹。</p>
 
@@ -329,7 +335,7 @@
 import { LiquidGlass } from '@ybouane/liquidglass'
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-import { Check, Monitor, Connection, Operation, Reading, VideoPlay } from '@element-plus/icons-vue'
+import { Check, Monitor, Connection, Link, Operation, Reading, VideoPlay } from '@element-plus/icons-vue'
 import { useRoute, useRouter } from 'vue-router'
 import ProvisionWizardView from './ProvisionWizardView.vue'
 import SetupInstallCard from '../components/setup/SetupInstallCard.vue'
@@ -837,6 +843,27 @@ const stopAll = () => run(
   () => apiPost('/api/device-spirit/stop', { deviceId: recommendedDevice.value?.id || '' }),
   (result) => result?.transport === 'noop' ? '当前无真机在线，急停已记为 noop。' : `停止指令已发出，链路：${formatDispatchTransport(result)}。`,
 )
+
+async function openSillyTavern() {
+  busy.value = 'open-st'
+  try {
+    const res: any = await apiPost('/api/install/sillytavern/open', {})
+    if (res?.reachable) {
+      setNotice(`酒馆已打开：${res.url}`, 'success')
+      ElMessage.success(`酒馆已打开：${res.url}`)
+    } else {
+      const hint = res?.installDir
+        ? `未检测到酒馆运行；已为您打开安装目录 ${res.installDir}，请双击 Start 脚本后再点「打开酒馆」。`
+        : '未检测到酒馆运行，请先安装并启动 SillyTavern。'
+      setNotice(hint, 'warning')
+      ElMessage.warning(hint)
+    }
+  } catch (e: any) {
+    ElMessage.error(e?.message || '打开酒馆失败')
+  } finally {
+    busy.value = ''
+  }
+}
 
 async function saveAiConfig() {
   busy.value = 'save-ai'
@@ -1498,6 +1525,10 @@ onUnmounted(() => {
 .console-card { border:1px solid var(--line); border-radius:18px; background:var(--paper); backdrop-filter:blur(22px) saturate(1.28) contrast(1.03); -webkit-backdrop-filter:blur(22px) saturate(1.28) contrast(1.03); padding: var(--s-6); box-shadow:0 16px 34px rgba(52, 79, 88, .1), inset 0 0 0 1px rgba(255,255,255,.2), inset 0 1px 0 rgba(255,255,255,.4), inset 0 -1px rgba(73,109,116,.1); transition: transform .25s ease, box-shadow .25s ease; }
 .console-card:hover { transform: translateY(-1px); box-shadow:0 22px 42px rgba(52, 79, 88, .14), inset 0 0 0 1px rgba(255,255,255,.24), inset 0 1px 0 rgba(255,255,255,.45), inset 0 -1px rgba(73,109,116,.1); }
 .console-card__head { justify-content:space-between; gap: var(--s-4); align-items:flex-start; }
+.console-card__head .head-actions { display:flex; align-items:center; gap: var(--s-2); flex-shrink: 0; }
+.console-card__head .head-actions :deep(.el-button) { padding: 4px 10px; }
+.console-card__head .head-actions :deep(.el-button .el-icon) { margin-right: 4px; font-size: 14px; }
+
 .console-card h2 {
   margin:2px 0 0;
   font-size: var(--t-title);

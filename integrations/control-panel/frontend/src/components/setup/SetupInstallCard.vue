@@ -5,24 +5,53 @@
         <div class="console-card__eyebrow">PLUGIN INSTALL</div>
         <h2>安装酒馆插件</h2>
       </div>
-      <el-tag effect="plain" round>一次完成</el-tag>
+      <el-tag :type="stStatus?.reachable ? 'success' : 'warning'" effect="plain" round>
+        {{ stStatus?.reachable ? '酒馆在线' : '酒馆未启动' }}
+      </el-tag>
     </div>
-    <p class="install-lead">请按操作系统运行对应的安装脚本，安装器会自动部署酒馆插件和聊天页面，并保留您的所有现有设置。</p>
+    <p class="install-lead">一键把本终端的酒馆插件装到您的 SillyTavern 中。安装器自动定位酒馆目录并保留现有设置；安装完成后请重启酒馆使插件生效。</p>
+
+    <div class="install-quick">
+      <el-button
+        type="primary"
+        :loading="busy === 'install'"
+        :disabled="busy !== ''"
+        @click="runInstall"
+      >
+        <el-icon><Files /></el-icon>
+        <span>一键部署酒馆插件</span>
+      </el-button>
+      <el-button
+        plain
+        :loading="busy === 'open-st'"
+        :disabled="busy !== ''"
+        @click="openSillyTavern"
+      >
+        <el-icon><Link /></el-icon>
+        <span>打开酒馆</span>
+      </el-button>
+    </div>
+
+    <p v-if="installResult" class="install-result" :class="installResult.ok ? 'is-ok' : 'is-fail'">
+      <strong>{{ installResult.ok ? '部署完成' : '部署失败' }}</strong>
+      <span v-if="installResult.installDir">目标：{{ installResult.installDir }}</span>
+      <span v-if="installResult.stdout" class="install-stdout">{{ installResult.stdout }}</span>
+    </p>
+
     <el-tabs v-model="activeTab" class="install-tabs">
       <el-tab-pane label="macOS" name="mac">
         <ol class="install-steps">
           <li>请确认您的电脑已安装 Node.js 18 或更高版本以及 SillyTavern。</li>
-          <li>双击项目根目录的 <code>install-macos.command</code>。</li>
-          <li>若系统提示安全拦截，请在文件上右键后选择"打开"。</li>
-          <li>安装完成后，请重启 SillyTavern。</li>
+          <li>点击上方「一键部署酒馆插件」，安装器会自动定位 ~/SillyTavern-release。</li>
+          <li>若系统提示安全拦截，请在「系统设置 → 隐私与安全性」中放行。</li>
+          <li>部署完成后请重启酒馆，扩展会自动出现在「第三方扩展」列表中。</li>
         </ol>
       </el-tab-pane>
       <el-tab-pane label="Windows" name="win">
         <ol class="install-steps">
           <li>请确认您的电脑已安装 Node.js 18 或更高版本以及 SillyTavern。</li>
-          <li>双击项目根目录的 <code>install-windows.cmd</code>。</li>
-          <li>安装器会自动定位 SillyTavern；如未找到，请手动粘贴目录路径。</li>
-          <li>安装完成后，请重启 SillyTavern。</li>
+          <li>点击上方「一键部署酒馆插件」；如未自动找到酒馆目录，请在终端手工指定。</li>
+          <li>部署完成后请重启酒馆，扩展会自动出现在「第三方扩展」列表中。</li>
         </ol>
       </el-tab-pane>
     </el-tabs>
@@ -32,8 +61,74 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
+import { ElMessage } from 'element-plus'
+import { Files, Link } from '@element-plus/icons-vue'
+
 const activeTab = ref<'mac' | 'win'>('mac')
+const busy = ref<string>('')
+const stStatus = ref<{ reachable: boolean; url?: string; installDir?: string } | null>(null)
+const installResult = ref<{ ok: boolean; installDir?: string; stdout?: string } | null>(null)
+
+async function fetchJson<T = any>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, init)
+  const data = await res.json().catch(() => null)
+  if (!res.ok) {
+    const message = data?.error?.message || data?.message || data?.error || `HTTP ${res.status}`
+    throw new Error(message)
+  }
+  return data as T
+}
+
+async function refreshStatus() {
+  try {
+    stStatus.value = await fetchJson('/api/install/sillytavern/status')
+  } catch (_) {
+    stStatus.value = null
+  }
+}
+
+async function runInstall() {
+  busy.value = 'install'
+  installResult.value = null
+  try {
+    const res: any = await fetchJson('/api/install/install-plugin', { method: 'POST' })
+    installResult.value = { ok: !!res?.ok, installDir: res?.installDir, stdout: res?.stdout || res?.stderr }
+    if (res?.ok) {
+      ElMessage.success('酒馆插件部署完成，请重启酒馆使插件生效。')
+    } else {
+      ElMessage.error('部署未完成，请查看下方日志。')
+    }
+    await refreshStatus()
+  } catch (e: any) {
+    installResult.value = { ok: false, stdout: e?.message || '部署失败' }
+    ElMessage.error(e?.message || '部署失败')
+  } finally {
+    busy.value = ''
+  }
+}
+
+async function openSillyTavern() {
+  busy.value = 'open-st'
+  try {
+    const res: any = await fetchJson('/api/install/sillytavern/open', { method: 'POST' })
+    if (res?.reachable) {
+      ElMessage.success(`酒馆已打开：${res.url}`)
+    } else {
+      const hint = res?.installDir
+        ? `未检测到酒馆；已为您打开安装目录 ${res.installDir}，请双击 Start 脚本后再点「打开酒馆」。`
+        : '未检测到酒馆，请先安装并启动 SillyTavern。'
+      ElMessage.warning(hint)
+    }
+    await refreshStatus()
+  } catch (e: any) {
+    ElMessage.error(e?.message || '打开酒馆失败')
+  } finally {
+    busy.value = ''
+  }
+}
+
+onMounted(() => { void refreshStatus() })
 </script>
 
 <style scoped>
@@ -46,7 +141,23 @@ const activeTab = ref<'mac' | 'win'>('mac')
   letter-spacing: -.01em;
   color: var(--ink);
 }
-.install-lead { margin: 0 0 var(--s-5); color: #4d626a; font-size: var(--t-body-sm); line-height: var(--lh-body); }
+.install-lead { margin: 0 0 var(--s-4); color: #4d626a; font-size: var(--t-body-sm); line-height: var(--lh-body); }
+.install-quick { display: flex; gap: var(--s-2); flex-wrap: wrap; margin-bottom: var(--s-4); }
+.install-quick :deep(.el-button) { min-width: 140px; }
+.install-quick :deep(.el-button .el-icon) { margin-right: 6px; font-size: 15px; }
+.install-result {
+  margin: 0 0 var(--s-4);
+  padding: var(--s-3) var(--s-4);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .55);
+  border: 1px solid rgba(120, 140, 160, .22);
+  display: flex; flex-direction: column; gap: 4px;
+  font-size: var(--t-body-sm);
+  color: #17313b;
+}
+.install-result.is-ok { background: rgba(52, 199, 154, .12); border-color: rgba(52, 199, 154, .42); }
+.install-result.is-fail { background: rgba(230, 90, 90, .12); border-color: rgba(230, 90, 90, .42); }
+.install-stdout { white-space: pre-wrap; word-break: break-word; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: #294954; max-height: 160px; overflow: auto; }
 .install-tabs { margin-top: 2px; }
 .install-tabs :deep(.el-tabs__header) { margin-bottom: 10px; }
 .install-tabs :deep(.el-tabs__nav-wrap)::after { background: rgba(120, 140, 160, .18); }
@@ -73,9 +184,13 @@ const activeTab = ref<'mac' | 'win'>('mac')
 .setup-page[data-external-theme='dark'] .install-tabs :deep(.el-tabs__item.is-active),
 .setup-page[data-external-theme='dark'] .install-tabs :deep(.el-tabs__item:hover) { color: #6ee7b9; }
 .setup-page[data-external-theme='dark'] .install-tabs :deep(.el-tabs__nav-wrap)::after { background: rgba(204, 255, 247, .16); }
-.setup-page[data-external-theme='dark'] .install-tabs :deep(.el-tabs__active-bar) { background: linear-gradient(90deg, #6ee7b9, #0fae94); }
+.setup-page[data-external-theme='dark'] .install-tabs :deep(.el-tabs__active-bar) { background: linear-gradient(135deg, #6ee7b9, #0fae94); height: 2px; border-radius: 1px; }
 .setup-page[data-external-theme='dark'] .install-steps { color: #b8d0cb; }
 .setup-page[data-external-theme='dark'] .install-note { color: #98b4ae; }
 .setup-page[data-external-theme='dark'] .install-steps code,
 .setup-page[data-external-theme='dark'] .install-note code { background: rgba(8, 33, 39, .6); color: #98e0d2; }
+.setup-page[data-external-theme='dark'] .install-result { background: rgba(8, 33, 39, .55); border-color: rgba(202, 255, 246, .18); color: #effaf8; }
+.setup-page[data-external-theme='dark'] .install-result.is-ok { background: rgba(52, 199, 154, .18); border-color: rgba(52, 199, 154, .5); }
+.setup-page[data-external-theme='dark'] .install-result.is-fail { background: rgba(230, 90, 90, .18); border-color: rgba(230, 90, 90, .5); }
+.setup-page[data-external-theme='dark'] .install-stdout { color: #b8d0cb; }
 </style>

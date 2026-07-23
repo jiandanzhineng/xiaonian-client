@@ -8,6 +8,14 @@ const mdnsService = require('./mdnsService');
 const mqttService = require('./mqttService');
 const provisionService = require('./provisionService');
 const deviceRegistry = require('../devices/registry');
+// 设备精灵本地权威源 (chat.js 直接用、酒馆不通时也用) — 懒加载避免循环依赖
+let _deviceSpiritService = null;
+function ensureDeviceSpiritService() {
+  if (!_deviceSpiritService) {
+    try { _deviceSpiritService = require('./deviceSpiritService'); } catch (_) { _deviceSpiritService = null; }
+  }
+  return _deviceSpiritService;
+}
 
 const DEFAULT_BRIDGE_BASE_URLS = [
   process.env.ST_IOT_BRIDGE_URL,
@@ -40,7 +48,7 @@ const AI_PROVIDER_CATALOG = [
     modelField: 'openai_model',
     secretKey: 'api_key_openai',
     defaultModel: 'gpt-4-turbo',
-    models: ['gpt-4-turbo', 'gpt-4o', 'gpt-4o-mini', 'gpt-3.5-turbo'],,
+    models: ['gpt-4-turbo', 'gpt-4o', 'gpt-4o-mini', 'gpt-3.5-turbo'],
     baseUrlField: '',
     keyOptional: false,
   },
@@ -51,7 +59,7 @@ const AI_PROVIDER_CATALOG = [
     modelField: 'openrouter_model',
     secretKey: 'api_key_openrouter',
     defaultModel: 'openrouter/auto',
-    models: ['openrouter/auto', 'anthropic/claude-3.5-sonnet', 'meta-llama/llama-3.1-405b-instruct', 'google/gemini-2.0-flash-exp:free'],,
+    models: ['openrouter/auto', 'anthropic/claude-3.5-sonnet', 'meta-llama/llama-3.1-405b-instruct', 'google/gemini-2.0-flash-exp:free'],
     baseUrlField: '',
     keyOptional: false,
   },
@@ -62,7 +70,7 @@ const AI_PROVIDER_CATALOG = [
     modelField: 'deepseek_model',
     secretKey: 'api_key_deepseek',
     defaultModel: 'deepseek-v4-flash',
-    models: ['deepseek-v4-flash', 'deepseek-chat', 'deepseek-reasoner'],,
+    models: ['deepseek-v4-flash', 'deepseek-chat', 'deepseek-reasoner'],
     baseUrlField: '',
     keyOptional: false,
   },
@@ -73,7 +81,7 @@ const AI_PROVIDER_CATALOG = [
     modelField: 'siliconflow_model',
     secretKey: 'api_key_siliconflow',
     defaultModel: 'deepseek-ai/DeepSeek-V3',
-    models: ['deepseek-ai/DeepSeek-V3', 'deepseek-ai/DeepSeek-V3-Flash', 'deepseek-ai/DeepSeek-R1', 'deepseek-ai/DeepSeek-V2.5', 'Qwen/Qwen2.5-72B-Instruct', 'Qwen/Qwen2.5-32B-Instruct'],,
+    models: ['deepseek-ai/DeepSeek-V3', 'deepseek-ai/DeepSeek-V3-Flash', 'deepseek-ai/DeepSeek-R1', 'deepseek-ai/DeepSeek-V2.5', 'Qwen/Qwen2.5-72B-Instruct', 'Qwen/Qwen2.5-32B-Instruct'],
     baseUrlField: '',
     keyOptional: false,
   },
@@ -84,7 +92,7 @@ const AI_PROVIDER_CATALOG = [
     modelField: 'aimlapi_model',
     secretKey: 'api_key_aimlapi',
     defaultModel: 'chatgpt-4o-latest',
-    models: ['chatgpt-4o-latest', 'gpt-4o', 'claude-3-5-sonnet-latest', 'gemini-2.0-flash'],,
+    models: ['chatgpt-4o-latest', 'gpt-4o', 'claude-3-5-sonnet-latest', 'gemini-2.0-flash'],
     baseUrlField: '',
     keyOptional: false,
   },
@@ -95,7 +103,7 @@ const AI_PROVIDER_CATALOG = [
     modelField: 'xai_model',
     secretKey: 'api_key_xai',
     defaultModel: 'grok-3-beta',
-    models: ['grok-3-beta', 'grok-2', 'grok-2-mini'],,
+    models: ['grok-3-beta', 'grok-2', 'grok-2-mini'],
     baseUrlField: '',
     keyOptional: false,
   },
@@ -106,7 +114,7 @@ const AI_PROVIDER_CATALOG = [
     modelField: 'custom_model',
     secretKey: 'api_key_custom',
     defaultModel: '',
-    models: [],,
+    models: [],
     baseUrlField: 'custom_url',
     keyOptional: true,
   },
@@ -153,6 +161,26 @@ function sillyTavernOriginCandidates() {
     ...DEFAULT_SILLYTAVERN_ORIGINS,
     ...bridgeOrigins,
   ]);
+}
+
+
+// 读本地设备精灵配置（device-spirit.json）作为酒馆不通时的兜底源。
+function readLocalDeviceSpirit() {
+  const ds = ensureDeviceSpiritService();
+  if (!ds) return null;
+  try { return ds.getRawConfig() || null; } catch (_) { return null; }
+}
+
+// 把剧情模型配置写入本地 device-spirit.json（酒馆不通时使用）。
+async function writeLocalDeviceSpirit(input = {}) {
+  const ds = ensureDeviceSpiritService();
+  if (!ds || typeof ds.saveConfig !== 'function') {
+    const error = new Error('本地剧情模型配置服务不可用');
+    error.code = 'LOCAL_AI_CONFIG_UNAVAILABLE';
+    error.status = 500;
+    throw error;
+  }
+  return ds.saveConfig(input);
 }
 
 function getAiProviderConfig(providerId) {
@@ -568,19 +596,26 @@ function summarizeAiConfig(settingsPayload, secretState, sillyTavernOrigin, atte
 async function getSillyTavernAiConfig() {
   const probe = await resolveHealthySillyTavernOrigin();
   if (!probe.ok) {
+    // 酒馆不通：回退本地 device-spirit.json，避免前端「请先保存模型」永不亮起。
+    // 设备精灵 chat 链路本身就读这个本地文件，summary 与之对齐即可保持一致。
+    const ds = readLocalDeviceSpirit();
+    const provider = ds?.provider
+      ? (getAiProviderConfig(ds.provider) || AI_PROVIDER_CATALOG[0])
+      : AI_PROVIDER_CATALOG[0];
     return {
       reachable: false,
       origin: probe.origin,
       attempts: probe.attempts,
       mainApi: 'openai',
-      provider: 'openai',
-      providerLabel: 'OpenAI',
-      model: '',
-      baseUrl: '',
-      functionCalling: false,
-      apiKeySaved: false,
-      keyOptional: false,
+      provider: ds?.provider || 'openai',
+      providerLabel: ds?.providerLabel || provider.label,
+      model: String(ds?.model || ''),
+      baseUrl: String(ds?.baseUrl || ''),
+      functionCalling: ds?.functionCalling !== false,
+      apiKeySaved: !!ds?.apiKeySaved,
+      keyOptional: !!provider.keyOptional,
       providers: listAiProviderOptions(),
+      source: 'local',
     };
   }
 
@@ -604,10 +639,44 @@ async function saveSillyTavernAiConfig(options = {}) {
   const provider = getAiProviderConfig(options.provider || 'openai');
   const probe = await resolveHealthySillyTavernOrigin();
   if (!probe.ok) {
-    const error = new Error('未检测到可用的 SillyTavern，无法写入剧情模型配置');
-    error.code = 'SILLYTAVERN_UNREACHABLE';
-    error.status = 502;
-    throw error;
+    // 酒馆未启动：把剧情模型配置写入本地 device-spirit.json，让设备精灵可以直接使用；
+    // 启动酒馆后再次保存会同步到酒馆设置。
+    if (provider.id === 'custom') {
+      const baseUrl = normalizeUrl(options.baseUrl || '');
+      if (!baseUrl) {
+        const error = new Error('自定义兼容接口需要填写接口地址');
+        error.code = 'AI_BASE_URL_REQUIRED';
+        error.status = 400;
+        throw error;
+      }
+    }
+    let saved;
+    try {
+      saved = await writeLocalDeviceSpirit({
+        provider: provider.id,
+        model: options.model,
+        apiKey: options.apiKey,
+        baseUrl: options.baseUrl,
+      });
+    } catch (innerError) {
+      const error = new Error(`酒馆未启动且本地写入失败: ${innerError?.message || innerError}`);
+      error.code = 'LOCAL_AI_CONFIG_SAVE_FAILED';
+      error.status = 500;
+      error.cause = innerError;
+      throw error;
+    }
+    return {
+      ok: true,
+      origin: '',
+      source: 'local',
+      provider: provider.id,
+      providerLabel: provider.label,
+      model: String(saved?.model || provider.defaultModel || ''),
+      functionCalling: true,
+      apiKeyUpdated: !!options.apiKey,
+      notice: '酒馆未启动，剧情模型已写入本地缓存；启动酒馆后再次保存即可同步到酒馆。',
+      aiConfig: await getSillyTavernAiConfig(),
+    };
   }
 
   const settingsPayload = await requestSillyTavernJson(probe.origin, '/api/settings/get', {

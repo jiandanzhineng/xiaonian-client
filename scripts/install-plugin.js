@@ -19,6 +19,10 @@ function hasOption(name) {
     return process.argv.includes(name);
 }
 
+function isInteractive() {
+    return !hasOption('--no-tty') && process.env.CI !== '1' && Boolean(process.stdin.isTTY);
+}
+
 function uniquePaths(paths) {
     return Array.from(new Set(paths.filter(Boolean).map((item) => path.resolve(item))));
 }
@@ -29,7 +33,7 @@ function isSillyTavernDir(candidate) {
 }
 
 async function askForSillyTavernDir() {
-    if (!process.stdin.isTTY || !process.stdout.isTTY) return '';
+    if (!isInteractive()) return '';
 
     const readline = require('readline/promises');
     const prompt = readline.createInterface({ input: process.stdin, output: process.stdout });
