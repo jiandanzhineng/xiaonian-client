@@ -2,7 +2,7 @@
 
 ## 1.1.10
 
-设备接入页的液态玻璃材质按 Apple Liquid Glass 行为目标重新校准。给 `@ybouane/liquidglass` 的着色器打了 patch-package 补丁（已写入 `patches/@ybouane+liquidglass+1.0.3.patch`，并通过新增的 `postinstall: patch-package` 在安装时自动应用），把原本的四光源 Blinn-Phong 收敛为单一高位主光斑加尾部辉光与微弱底部补光，菲涅尔改为顶部偏置以避免在中心出现白雾式混色；边缘 lensing 强度提升约 1.8 倍，并把色散与暗角集中到 bevel 环上，让中心保持清澈；增加底部冷色 veil 与向下的边缘暗化，让玻璃呈现物理重量。状态模块的 spec/rim overlay 同步收窄为点缀，让 shader 主导高光。配合这些目标重新调参：主折射推到 1.18，specular 升到 1.9，fresnel 拉到 1.1，edge highlight 与 zRadius 显著增大，blur 与 saturation 几乎归零，让 WebGL 着色器成为唯一高光来源。
+设备接入页的液态玻璃材质按液态玻璃行为目标重新校准。给 `@ybouane/liquidglass` 的着色器打了 patch-package 补丁（已写入 `patches/@ybouane+liquidglass+1.0.3.patch`，并通过新增的 `postinstall: patch-package` 在安装时自动应用），把原本的四光源 Blinn-Phong 收敛为单一高位主光斑加尾部辉光与微弱底部补光，菲涅尔改为顶部偏置以避免在中心出现白雾式混色；边缘 lensing 强度提升约 1.8 倍，并把色散与暗角集中到 bevel 环上，让中心保持清澈；增加底部冷色 veil 与向下的边缘暗化，让玻璃呈现物理重量。状态模块的 spec/rim overlay 同步收窄为点缀，让 shader 主导高光。配合这些目标重新调参：主折射推到 1.18，specular 升到 1.9，fresnel 拉到 1.1，edge highlight 与 zRadius 显著增大，blur 与 saturation 几乎归零，让 WebGL 着色器成为唯一高光来源。
 
 WebGL 渲染域从整页背景收敛为 hero 区域。新增 `.hero-glass-stage` 容器承载 `.liquid-scene--hero` 并启用 `isolation: isolate`，原先覆盖整页的 `.liquid-scene--page` 与对应选择器删除；hero 卡片在 WebGL 激活时改为透明背景、无 border、无 box-shadow，玻璃感全部由着色器承担。Hero 区域接入了指针追踪：pointermove 时通过 `requestAnimationFrame` 合并的回调把指针位置写入 `--glass-light-x` / `--glass-light-y` / `--glass-light-opacity` 三个 CSS 变量，hero `::before` 的高光圈随之局部移动，pointerleave 时把 opacity 平滑回到默认 0.16。WebGL 初始化改为与首屏数据并行启动，CSS 回退材质只显示一两帧而非先出 CSS 再被 WebGL 覆盖，避免出现层叠闪烁。
 
