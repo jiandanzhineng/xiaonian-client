@@ -452,17 +452,19 @@ async function runTestPulse(options = {}) {
   setTimeout(() => {
     for (const cap of ACTUATOR_KEYS) {
       try { deviceService.invokeDeviceCapability(device.id, cap, 'stop', {}); } catch (_) {}
+      try {
+        recordCommand({
+          source: 'system',
+          deviceId: device.id,
+          action: `${cap}.stop`,
+          params: { durationMs },
+          transport,
+          status: 'ok',
+          note: '脉冲到达 durationMs 后自动回停',
+        });
+      } catch (_) {}
     }
     appendPulseLog(`auto-stop device=${device.id} value=${value} durationMs=${durationMs}`);
-    recordCommand({
-      source: 'system',
-      deviceId: device.id,
-      action: `${cap}.stop`,
-      params: { durationMs },
-      transport,
-      status: 'ok',
-      note: '脉冲到达 durationMs 后自动回停',
-    });
   }, durationMs);
 
   return {
