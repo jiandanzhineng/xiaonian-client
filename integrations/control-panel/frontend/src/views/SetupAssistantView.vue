@@ -257,6 +257,16 @@
               <el-option v-for="item in aiProviderOptions" :key="item.id" :label="item.label" :value="item.id" />
             </el-select>
             <el-input v-model="aiForm.model" :placeholder="selectedAiProvider.defaultModel || '模型名称'" @input="markAiDirty" />
+            <div v-if="selectedAiProviderModels.length" class="model-candidates" role="list" aria-label="可选模型">
+              <button
+                v-for="m in selectedAiProviderModels"
+                :key="m"
+                type="button"
+                class="model-chip"
+                :class="{ active: aiForm.model === m }"
+                @click="aiForm.model = m; markAiDirty()"
+              >{{ m }}</button>
+            </div>
             <el-input v-model="aiForm.apiKey" type="password" show-password placeholder="API Key" @input="markAiDirty" />
             <el-input v-if="selectedAiProvider.baseUrlField" v-model="aiForm.baseUrl" placeholder="兼容接口地址" @input="markAiDirty" />
           </div>
@@ -402,13 +412,13 @@ const EXTERNAL_THEME_ATTRIBUTES = [
 ]
 
 const AI_PROVIDER_FALLBACKS = [
-  { id: 'openai', label: 'OpenAI', defaultModel: 'gpt-4-turbo', baseUrlField: '', keyOptional: false },
-  { id: 'openrouter', label: 'OpenRouter', defaultModel: 'openrouter/auto', baseUrlField: '', keyOptional: false },
-  { id: 'deepseek', label: 'DeepSeek', defaultModel: 'deepseek-v4-flash', baseUrlField: '', keyOptional: false },
-  { id: 'siliconflow', label: 'SiliconFlow', defaultModel: 'deepseek-ai/DeepSeek-V3', baseUrlField: '', keyOptional: false },
-  { id: 'aimlapi', label: 'AIMLAPI', defaultModel: 'chatgpt-4o-latest', baseUrlField: '', keyOptional: false },
-  { id: 'xai', label: 'xAI', defaultModel: 'grok-3-beta', baseUrlField: '', keyOptional: false },
-  { id: 'custom', label: '自定义兼容接口', defaultModel: '', baseUrlField: 'custom_url', keyOptional: true },
+  { id: 'openai', label: 'OpenAI', defaultModel: 'gpt-4-turbo', models: ['gpt-4-turbo', 'gpt-4o', 'gpt-4o-mini', 'gpt-3.5-turbo'], baseUrlField: '', keyOptional: false },
+  { id: 'openrouter', label: 'OpenRouter', defaultModel: 'openrouter/auto', models: ['openrouter/auto', 'anthropic/claude-3.5-sonnet', 'meta-llama/llama-3.1-405b-instruct', 'google/gemini-2.0-flash-exp:free'], baseUrlField: '', keyOptional: false },
+  { id: 'deepseek', label: 'DeepSeek', defaultModel: 'deepseek-v4-flash', models: ['deepseek-v4-flash', 'deepseek-chat', 'deepseek-reasoner'], baseUrlField: '', keyOptional: false },
+  { id: 'siliconflow', label: 'SiliconFlow', defaultModel: 'deepseek-ai/DeepSeek-V3', models: ['deepseek-ai/DeepSeek-V3', 'deepseek-ai/DeepSeek-V3-Flash', 'deepseek-ai/DeepSeek-R1', 'deepseek-ai/DeepSeek-V2.5', 'Qwen/Qwen2.5-72B-Instruct', 'Qwen/Qwen2.5-32B-Instruct'], baseUrlField: '', keyOptional: false },
+  { id: 'aimlapi', label: 'AIMLAPI', defaultModel: 'chatgpt-4o-latest', models: ['chatgpt-4o-latest', 'gpt-4o', 'claude-3-5-sonnet-latest', 'gemini-2.0-flash'], baseUrlField: '', keyOptional: false },
+  { id: 'xai', label: 'xAI', defaultModel: 'grok-3-beta', models: ['grok-3-beta', 'grok-2', 'grok-2-mini'], baseUrlField: '', keyOptional: false },
+  { id: 'custom', label: '自定义兼容接口', defaultModel: '', models: [], baseUrlField: 'custom_url', keyOptional: true },
 ]
 
 const readiness = computed(() => summary.value?.readiness || {})
@@ -431,6 +441,7 @@ const aiForm = reactive({
   baseUrl: '',
 })
 const aiFormDirty = ref(false)
+const selectedAiProviderModels = computed(() => (Array.isArray(selectedAiProvider.value?.models) ? selectedAiProvider.value.models : []))
 const selectedAiProvider = computed(() =>
   aiProviderOptions.value.find((item: any) => item.id === aiForm.provider) || aiProviderOptions.value[0] || AI_PROVIDER_FALLBACKS[0],
 )
@@ -551,7 +562,11 @@ function markAiDirty() {
 function onAiProviderChange(providerId: string) {
   const providerMeta = aiProviderOptions.value.find((item: any) => item.id === providerId) || AI_PROVIDER_FALLBACKS[0]
   aiForm.provider = providerId
-  aiForm.model = String(providerMeta?.defaultModel || '')
+  const candidates = Array.isArray(providerMeta?.models) ? providerMeta.models : []
+  const currentModel = String(aiForm.model || '').trim()
+  aiForm.model = (candidates.length && currentModel && !candidates.includes(currentModel))
+    ? String(providerMeta?.defaultModel || candidates[0] || '')
+    : String(providerMeta?.defaultModel || currentModel || '')
   aiForm.baseUrl = providerMeta?.baseUrlField ? aiForm.baseUrl : ''
   markAiDirty()
 }
@@ -1854,6 +1869,24 @@ onUnmounted(() => {
 .setup-page[data-external-theme='dark'] .device-identity .mono,
 .setup-page[data-external-theme='dark'] .model-form :deep(.el-input__wrapper),
 .setup-page[data-external-theme='dark'] .model-form :deep(.el-select__wrapper) { color:var(--ink); background:rgba(0,0,0,.22); box-shadow:0 0 0 1px rgba(255,255,255,.16) inset, 0 3px 10px rgba(0,0,0,.16); }
+.model-candidates { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+.model-chip {
+  font-size: 12px;
+  line-height: 1;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255,255,255,.6);
+  background: rgba(255,255,255,.5);
+  color: var(--ink, #2c4950);
+  cursor: pointer;
+  transition: background .12s ease, border-color .12s ease, transform .12s ease;
+  font-family: inherit;
+}
+.model-chip:hover { background: rgba(255,255,255,.75); border-color: rgba(255,255,255,.85); }
+.model-chip.active { background: linear-gradient(180deg, rgba(58,141,184,.95), rgba(40,108,148,.95)); color: #fff; border-color: rgba(58,141,184,.6); }
+.setup-page[data-external-theme='dark'] .model-chip { background: rgba(255,255,255,.08); color: #e9eef2; border-color: rgba(255,255,255,.18); }
+.setup-page[data-external-theme='dark'] .model-chip:hover { background: rgba(255,255,255,.16); }
+
 
 .setup-page[data-external-theme='dark'] .bridge-section__title { color:#9ed5ca; }
 .setup-page[data-external-theme='dark'] .bridge-section__hint { color:#a7c2bd; }

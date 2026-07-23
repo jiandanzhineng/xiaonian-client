@@ -24,7 +24,7 @@ async function startMockGateway() {
 
     app.post('/api/devices/:id/operations/:op', (req, res) => {
         if (req.params.id === 'fail1') {
-            return res.status(500).json({ ok: false, error: 'Mock device failure' });
+            return res.status(502).json({ ok: false, error: 'Mock gateway failure' });
         }
         if (req.params.id === 'busy1') {
             return res.status(409).json({ error: { code: 'CONTROLLER_IN_USE', message: '设备正在由另一个控制端控制' } });
@@ -35,7 +35,7 @@ async function startMockGateway() {
 
     app.post('/api/devices/:id/capabilities/:capability/actions/:action', (req, res) => {
         if (req.params.id === 'fail1') {
-            return res.status(500).json({ ok: false, error: 'Mock device failure' });
+            return res.status(502).json({ ok: false, error: 'Mock gateway failure' });
         }
         if (req.params.id === 'busy1') {
             return res.status(409).json({ error: { code: 'CONTROLLER_IN_USE', message: '设备正在由另一个控制端控制' } });

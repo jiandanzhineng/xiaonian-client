@@ -19,13 +19,13 @@ const CACHE_FILE = path.join(CACHE_DIR, 'device-spirit.json');
 const PULSE_LOG_FILE = path.join(CACHE_DIR, 'device-spirit-pulses.log');
 
 const AI_PROVIDER_CATALOG = [
-  { id: 'openai', label: 'OpenAI', chatSource: 'openai', defaultModel: 'gpt-4-turbo', baseUrlField: '', keyOptional: false },
-  { id: 'openrouter', label: 'OpenRouter', chatSource: 'openrouter', defaultModel: 'openrouter/auto', baseUrlField: '', keyOptional: false },
-  { id: 'deepseek', label: 'DeepSeek', chatSource: 'deepseek', defaultModel: 'deepseek-v4-flash', baseUrlField: '', keyOptional: false },
-  { id: 'siliconflow', label: 'SiliconFlow', chatSource: 'siliconflow', defaultModel: 'deepseek-ai/DeepSeek-V3', baseUrlField: '', keyOptional: false },
-  { id: 'aimlapi', label: 'AIMLAPI', chatSource: 'aimlapi', defaultModel: 'chatgpt-4o-latest', baseUrlField: '', keyOptional: false },
-  { id: 'xai', label: 'xAI', chatSource: 'xai', defaultModel: 'grok-3-beta', baseUrlField: '', keyOptional: false },
-  { id: 'custom', label: '自定义兼容接口', chatSource: 'custom', defaultModel: '', baseUrlField: 'custom_url', keyOptional: true },
+  { id: 'openai', label: 'OpenAI', chatSource: 'openai', defaultModel: 'gpt-4-turbo', models: ['gpt-4-turbo', 'gpt-4o', 'gpt-4o-mini', 'gpt-3.5-turbo'], baseUrlField: '', keyOptional: false },
+  { id: 'openrouter', label: 'OpenRouter', chatSource: 'openrouter', defaultModel: 'openrouter/auto', models: ['openrouter/auto', 'anthropic/claude-3.5-sonnet', 'meta-llama/llama-3.1-405b-instruct', 'google/gemini-2.0-flash-exp:free'], baseUrlField: '', keyOptional: false },
+  { id: 'deepseek', label: 'DeepSeek', chatSource: 'deepseek', defaultModel: 'deepseek-v4-flash', models: ['deepseek-v4-flash', 'deepseek-chat', 'deepseek-reasoner'], baseUrlField: '', keyOptional: false },
+  { id: 'siliconflow', label: 'SiliconFlow', chatSource: 'siliconflow', defaultModel: 'deepseek-ai/DeepSeek-V3', models: ['deepseek-ai/DeepSeek-V3', 'deepseek-ai/DeepSeek-V3-Flash', 'deepseek-ai/DeepSeek-R1', 'deepseek-ai/DeepSeek-V2.5', 'Qwen/Qwen2.5-72B-Instruct', 'Qwen/Qwen2.5-32B-Instruct'], baseUrlField: '', keyOptional: false },
+  { id: 'aimlapi', label: 'AIMLAPI', chatSource: 'aimlapi', defaultModel: 'chatgpt-4o-latest', models: ['chatgpt-4o-latest', 'gpt-4o', 'claude-3-5-sonnet-latest', 'gemini-2.0-flash'], baseUrlField: '', keyOptional: false },
+  { id: 'xai', label: 'xAI', chatSource: 'xai', defaultModel: 'grok-3-beta', models: ['grok-3-beta', 'grok-2', 'grok-2-mini'], baseUrlField: '', keyOptional: false },
+  { id: 'custom', label: '自定义兼容接口', chatSource: 'custom', defaultModel: '', models: [], baseUrlField: 'custom_url', keyOptional: true },
 ];
 
 function ensureCacheDir() {
@@ -147,6 +147,7 @@ function listProviderOptions() {
     id: item.id,
     label: item.label,
     defaultModel: item.defaultModel,
+    models: Array.isArray(item.models) ? item.models : [],
     baseUrlField: item.baseUrlField,
     keyOptional: item.keyOptional,
   }));
