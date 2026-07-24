@@ -3,12 +3,25 @@
 const express = require('express');
 const safetyService = require('../services/safetyService');
 const deviceSpiritService = require('../services/deviceSpiritService');
+let playDriverRef = null; function playDriver() { if (!playDriverRef) { try { playDriverRef = require('../services/playDriverService'); } catch (_) {} } return playDriverRef; }
 const { sendError } = require('../utils/http');
 
 const router = express.Router();
 
 function statusOf(error, fallback = 500) {
   return error?.status || fallback;
+}
+
+function finiteNumber(value) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+function strengthCeiling255(config = {}) {
+  const strength = finiteNumber(config.strengthMax);
+  const voltage = finiteNumber(config.voltageMax);
+  const percent = strength !== null ? strength : (voltage !== null ? voltage : 0);
+  return Math.round((Math.max(0, Math.min(100, percent)) / 100) * 255);
 }
 
 router.get('/config', (req, res) => {
@@ -22,6 +35,8 @@ router.get('/config', (req, res) => {
 router.post('/config', (req, res) => {
   try {
     const next = safetyService.setConfig(req.body || {});
+    // 安全封顶变了 → 重钳所有运行中玩法的 intent，让上下两处控制同步
+    try { const pd = playDriver(); if (pd && typeof pd.reclampAll === 'function') pd.reclampAll(strengthCeiling255(next)); } catch (_) {}
     res.json({ ok: true, config: next });
   } catch (error) {
     sendError(res, error?.code || 'SAFETY_CONFIG_SAVE_FAILED', error?.message || String(error), statusOf(error));

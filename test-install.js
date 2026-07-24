@@ -16,7 +16,7 @@ try {
     fs.mkdirSync(legacyUiDir, { recursive: true });
     fs.writeFileSync(path.join(stDir, 'default', 'config.yaml'), 'enableServerPlugins: false\n');
 
-    const result = spawnSync(process.execPath, [path.join(rootDir, 'scripts', 'install-plugin.js'), '--sillytavern-dir', stDir, '--skip-npm-install', '--skip-control-panel'], {
+    const result = spawnSync(process.execPath, [path.join(rootDir, 'scripts', 'install-plugin.js'), '--sillytavern-dir', stDir, '--sillytavern-port', '8001', '--skip-npm-install', '--skip-control-panel'], {
         cwd: rootDir,
         env: {
             ...process.env,
@@ -27,10 +27,15 @@ try {
 
     assert.strictEqual(result.status, 0, result.stderr || result.stdout);
     assert.match(fs.readFileSync(path.join(stDir, 'config.yaml'), 'utf8'), /^enableServerPlugins: true$/m);
+    assert.match(fs.readFileSync(path.join(stDir, 'config.yaml'), 'utf8'), /^port: 8001$/m);
     assert.match(fs.readFileSync(path.join(pluginDir, '.env'), 'utf8'), /^IOT_ENABLED=false$/m);
     for (const file of ['install-macos.command', 'install-windows.cmd', 'install-windows.ps1', 'scripts/install-plugin.js']) {
         assert.strictEqual(fs.existsSync(path.join(pluginDir, file)), true, `installer should copy ${file}`);
     }
+    const copiedInstaller = fs.readFileSync(path.join(pluginDir, 'scripts', 'install-plugin.js'), 'utf8');
+    assert.match(copiedInstaller, /pluginDependenciesReady/);
+    assert.match(copiedInstaller, /--force-npm-install/);
+    assert.match(copiedInstaller, /--sillytavern-port/);
 
     for (const file of ['extension.js', 'manifest.json', 'settings.html', 'style.css']) {
         assert.strictEqual(
@@ -52,10 +57,19 @@ try {
     assert.match(manifest.css, new RegExp(`\\?v=${manifest.version.replace(/\\./g, '\\\\.')}$`));
     assert.match(extensionSource, /SAFETY_NOTICE_MAX_WAIT_MS/);
     assert.match(extensionSource, /\['preloader', 'loader'\]/);
+    assert.match(extensionSource, /HUD_VERSION = '1\.1\.10'/);
+    assert.match(extensionSource, /普通剧情对话由 AI NPC 自主导演/);
+    assert.match(extensionSource, /本地玩法引擎接管真机/);
+    assert.doesNotMatch(extensionSource, /普通聊天不要触发设备/);
+    assert.match(extensionSource, /function normalizeHudOutputState/);
+    assert.match(extensionSource, /state\.value, state\.intensity/);
+    assert.match(extensionSource, /function reflectHudCommandResult/);
+    assert.match(extensionSource, /fetchPluginReflect\('\/capability'/);
+    assert.match(extensionSource, /fetchPluginReflect\('\/shock'/);
 
     console.log(JSON.stringify({
         ok: true,
-        checked: ['safe env initialization', 'server plugin enablement', 'cross-platform installer files', 'new extension path', 'legacy extension compatibility', 'versioned UI cache refresh', 'post-initialization safety notice'],
+        checked: ['safe env initialization', 'server plugin enablement', 'port 8001 reservation', 'cross-platform installer files', 'lightweight redeploy guard', 'new extension path', 'legacy extension compatibility', 'versioned UI cache refresh', 'post-initialization safety notice', 'AI NPC director prompt', 'HUD output normalization', 'HUD command reflection'],
     }, null, 2));
 } finally {
     fs.rmSync(tempDir, { recursive: true, force: true });

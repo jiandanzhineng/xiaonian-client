@@ -17,7 +17,9 @@ const COOLDOWN_DEFAULTS = { min: 200, max: 60000 };
 const DEFAULT_CONFIG = {
   enabled: false,
   deviceId: '',
-  voltageMax: 50,        // 0-100 当作强度（capability.value 0-255；这里按 0-100 模型口径）
+  voltageMax: 50,        // 0-100 兜底上限（向后兼容）
+  strengthMax: 50,       // 0-100 震动/强度（capability=strength）专属上限
+  shockMax: 30,          // 0-100 电击（capability=shock）专属上限，默认更保守
   durationMaxMs: 5000,   // 单次最长持续
   durationMinMs: 200,    // 单次最短持续（避免「<」立即停没意义）
   cooldownMs: 3000,      // 距上次触发的最小间隔
@@ -62,6 +64,8 @@ function normalizeConfig(input) {
   c.enabled = Boolean(c.enabled);
   c.deviceId = typeof c.deviceId === 'string' ? c.deviceId.trim().slice(0, 96) : '';
   c.voltageMax = clampInt(c.voltageMax, 0, 100, DEFAULT_CONFIG.voltageMax);
+  c.strengthMax = clampInt(c.strengthMax, 0, 100, (Number.isFinite(Number(c.voltageMax)) ? c.voltageMax : DEFAULT_CONFIG.strengthMax));
+  c.shockMax = clampInt(c.shockMax, 0, 100, DEFAULT_CONFIG.shockMax);
   c.durationMaxMs = clampInt(c.durationMaxMs, 200, 30000, DEFAULT_CONFIG.durationMaxMs);
   c.durationMinMs = clampInt(c.durationMinMs, 50, c.durationMaxMs, DEFAULT_CONFIG.durationMinMs);
   c.cooldownMs = clampInt(c.cooldownMs, COOLDOWN_DEFAULTS.min, COOLDOWN_DEFAULTS.max, DEFAULT_CONFIG.cooldownMs);
@@ -96,11 +100,16 @@ function setConfig(input = {}) {
 // 钳制：把用户/AI 给的 voltage/duration 收到 [voltageMax, durationMin..durationMax] 区间
 // 返回 { voltage, durationMs, clamped, reason }
 // reason: 'ok' | 'clamped-voltage' | 'clamped-duration' | 'clamped-both'
-function clamp(value, durationMs) {
+function clamp(value, durationMs, capability) {
   const cfg = readConfig();
   const v = clampInt(value, 0, 100, 0);
   const d = clampInt(durationMs, 50, 60000, cfg.durationMinMs);
-  const cv = Math.min(v, cfg.voltageMax);
+  // 按能力选封顶：震动用电击的更保守，缺省回退到 voltageMax
+  const cap = String(capability || '');
+  const ceiling = cap === 'strength' ? (Number.isFinite(Number(cfg.strengthMax)) ? cfg.strengthMax : cfg.voltageMax)
+    : cap === 'shock' ? (Number.isFinite(Number(cfg.shockMax)) ? cfg.shockMax : cfg.voltageMax)
+    : cfg.voltageMax;
+  const cv = Math.min(v, ceiling);
   const cd = Math.min(Math.max(d, cfg.durationMinMs), cfg.durationMaxMs);
   let reason = 'ok';
   if (cv !== v && cd !== d) reason = 'clamped-both';
@@ -112,7 +121,8 @@ function clamp(value, durationMs) {
     clamped: cv !== v || cd !== d,
     reason,
     raw: { value: v, durationMs: d },
-    ceiling: { voltageMax: cfg.voltageMax, durationMaxMs: cfg.durationMaxMs, durationMinMs: cfg.durationMinMs },
+    usedCeiling: cap === 'strength' ? cfg.strengthMax : (cap === 'shock' ? cfg.shockMax : cfg.voltageMax),
+    ceiling: { voltageMax: cfg.voltageMax, strengthMax: cfg.strengthMax, shockMax: cfg.shockMax, durationMaxMs: cfg.durationMaxMs, durationMinMs: cfg.durationMinMs },
   };
 }
 

@@ -8,23 +8,29 @@
 
 ## 1. 架构总览
 
+当前分支的实际插件 ID 是 `st-iot-bridge`，酒馆侧 API 前缀是 `/api/plugins/st-iot-bridge`。早期文档里的 `under-silicon` 是原始草案名，只作为历史设计参考。
+
 ```
 酒馆浏览器 UI
-  └─ UI 扩展 (third-party/under-silicon)
-       ├─ registerFunctionTool('trigger_shock')   ← LLM 自主调用
-       ├─ registerFunctionTool('stop_shock')      ← LLM 可主动停
-       └─ 设置面板（设备ID/上限/冷却/总开关）
+  └─ UI 扩展 (third-party/st-iot-bridge)
+       ├─ function tools：set_device_strength / stop_device_strength / trigger_shock / stop_shock / device_capability
+       ├─ HUD：展示真机在线状态、目标设备、实时读数、输出状态、安全上限
+       └─ 设置面板与急停入口（设备ID/上限/冷却/总开关）
             │  fetch 同源，无 CORS
             ▼
 酒馆 Node 后端
-  └─ Server Plugin (server-plugins/under-silicon)
-       └─ POST /api/plugins/under-silicon/shock
-            ├─ 安全钳制（电压/时长/冷却）  ← 不可被 LLM 绕过
-            ├─ 调度 stop（REST 无自动停止，必须自己补）
-            └─ 转发 → http://127.0.0.1:5278/api/devices/:id/operations/start
+  └─ Server Plugin (plugins/st-iot-bridge)
+       └─ /api/plugins/st-iot-bridge/*
+            ├─ CSRF + cookie 保护（POST 先取 /csrf-token）
+            ├─ 安全钳制（强度/电压/时长/冷却）  ← 不可被 LLM 绕过
+            ├─ 调度 stop（瞬时输出到时自动 stop）
+            ├─ doctor/audit/status/logs 诊断
+            └─ 转发 → http://127.0.0.1:3000/api/device-spirit/* 或 CP capability route
                                         │
                                         ▼ MQTT /drecv/:id → 物理设备
 ```
+
+端口策略：控制面板裸跑 `3000`，酒馆固定 `8001`，`8000` 保留给用户自己的其他本地项目。打开酒馆前必须用 `/csrf-token` 探测确认目标站点是 SillyTavern；发现 `8000` 是其他网站时只提示冲突，不打开、不替换、不占用。
 
 ### 为什么分两层（UI 扩展 + server plugin）
 
@@ -109,6 +115,24 @@ functionTool 的 `description` 要写清楚，例如：
 3. 写 UI 扩展：functionTool 注册、设置面板、急停命令。
 4. 写 `integrations/sillytavern/README.md`：安装步骤、配置、安全说明。
 5. 可选：给 CP 后端 REST operations 加 auto-stop 兜底（对齐 bridge）。
+
+## 6.1 当前落地状态与剩余任务
+
+已完成并本地验收：
+
+- 插件 ID、UI 扩展、server plugin、安装脚本已迁移到 `st-iot-bridge`。
+- HUD 已作为酒馆插件主面板使用，能承接 CP 真机状态、目标设备、实时读数、输出状态、安全上限和最近命令。
+- AI NPC 自主导演模式已能通过工具调用控制 `strength`，模型原始输出会被后端安全上限钳制，HUD 与审计记录实际落点。
+- 手动本地玩法模式已由本地引擎接管设备，AI 只适配剧情；自动闭环检测到本地玩法运行时会让位。
+- 安装引导已能识别有效 SillyTavern 目录、固定端口 `8001`、保留 `8000`、提示 Node.js 18+ 与依赖安装失败。
+
+仍需补齐：
+
+- 建立自动化 E2E：启动 CP `3000`、SillyTavern `8001`、插件 `/status/doctor/audit`、CSRF POST、HUD DOM、真机/模拟设备输出回零。
+- 做更长时间的真机 soak：连续 sensor 事件、断线重连、冷却边界、多设备切换、酒馆多轮 function calling。
+- 把安装器升级成面向新手的零配置向导：类似 NapCat 的网页式步骤、平台选择、日志复制、失败复试；类似 AstrBot Launcher 的桌面端多平台发行包。
+- 输出正式桌面端：macOS DMG 签名/公证、Windows 安装包、Linux AppImage 或等价发行物。
+- 继续简化设备精灵页：本地玩法运行卡、实时读数、传感器上限/寸止阈值文案和滑块层级继续做信息减法。
 
 ## 7. 参考资料锚点
 

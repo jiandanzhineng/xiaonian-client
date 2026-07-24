@@ -1,17 +1,18 @@
 import { createRouter, createWebHashHistory } from 'vue-router';
 import type { RouteRecordRaw } from 'vue-router';
-import HomeView from '../views/HomeView.vue';
-import ServicesView from '../views/ServicesView.vue';
-import DevicesView from '../views/DevicesView.vue';
-import PlayLibraryView from '../views/PlayLibraryView.vue';
-import PlayConfigView from '../views/PlayConfigView.vue';
-import GameCurrentView from '../views/GameCurrentView.vue';
-import PluginRunView from '../views/PluginRunView.vue';
-import BrowserView from '../views/BrowserView.vue';
-import LogManagement from '../views/LogManagement.vue';
-import AutoTest from '../views/AutoTest.vue';
-import FirmwareBatchUpgrade from '../views/FirmwareBatchUpgrade.vue';
-import SetupAssistantView from '../views/SetupAssistantView.vue';
+
+const HomeView = () => import('../views/HomeView.vue');
+const ServicesView = () => import('../views/ServicesView.vue');
+const DevicesView = () => import('../views/DevicesView.vue');
+const PlayLibraryView = () => import('../views/PlayLibraryView.vue');
+const PlayConfigView = () => import('../views/PlayConfigView.vue');
+const GameCurrentView = () => import('../views/GameCurrentView.vue');
+const PluginRunView = () => import('../views/PluginRunView.vue');
+const BrowserView = () => import('../views/BrowserView.vue');
+const LogManagement = () => import('../views/LogManagement.vue');
+const AutoTest = () => import('../views/AutoTest.vue');
+const FirmwareBatchUpgrade = () => import('../views/FirmwareBatchUpgrade.vue');
+const SetupAssistantView = () => import('../views/SetupAssistantView.vue');
 
 const routes: RouteRecordRaw[] = [
   { path: '/', redirect: '/home' },

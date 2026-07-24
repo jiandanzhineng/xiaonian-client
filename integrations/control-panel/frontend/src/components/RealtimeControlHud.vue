@@ -11,7 +11,7 @@
       <button type="button" class="cp-realtime-control-hud__collapse" @click="toggleCollapsed">
         <span class="cp-realtime-control-hud__collapse-left">
           <span class="cp-realtime-control-hud__pulse"></span>
-          <span>{{ isCompactViewport ? '真机面板' : '真机控制 HUD' }}</span>
+          <span>{{ isCompactViewport ? '酒馆真机' : '酒馆真机状态' }}</span>
         </span>
         <span class="cp-realtime-control-hud__collapse-right">
           <span class="cp-realtime-control-hud__collapse-note">{{ selectedDeviceLabel }}</span>
@@ -22,8 +22,8 @@
       <div class="cp-realtime-control-hud__body">
         <div class="cp-realtime-control-hud__topbar">
           <div>
-            <div class="cp-realtime-control-hud__eyebrow">Device Session</div>
-            <div class="cp-realtime-control-hud__title">真机控制 HUD</div>
+            <div class="cp-realtime-control-hud__eyebrow">SillyTavern Bridge</div>
+            <div class="cp-realtime-control-hud__title">酒馆真机状态</div>
           </div>
           <div class="cp-realtime-control-hud__topbar-status">
             <span class="cp-realtime-control-hud__badge" :data-tone="gatewayTone">
@@ -39,7 +39,7 @@
               <div>
                 <div class="cp-realtime-control-hud__card-title">当前目标</div>
                 <div class="cp-realtime-control-hud__card-kicker">
-                  {{ selectedDevice ? '当前会话已聚焦到真实设备' : '等待真机接入' }}
+                  {{ selectedDevice ? '酒馆桥接正在跟踪这台真机' : '等待真机接入' }}
                 </div>
               </div>
               <span
@@ -100,7 +100,7 @@
           <section class="cp-realtime-control-hud__card">
             <div class="cp-realtime-control-hud__card-head">
               <div>
-                <div class="cp-realtime-control-hud__card-title">会话与刷新</div>
+                <div class="cp-realtime-control-hud__card-title">桥接会话</div>
                 <div class="cp-realtime-control-hud__card-kicker" :data-tone="inlineNoticeTone">
                   {{ inlineNotice }}
                 </div>
@@ -116,8 +116,8 @@
                   </button>
                 </div>
                 <div class="cp-realtime-control-hud__form-row">
-                  <select v-model="preferredDeviceId" class="cp-realtime-control-hud__select">
-                    <option value="">自动跟随最近在线设备</option>
+                  <select v-model="preferredDeviceId" class="cp-realtime-control-hud__select" @change="handleDevicePreferenceChange">
+                    <option value="">跟随共享控制焦点</option>
                     <option v-for="device in deviceOptions" :key="device.id" :value="device.id">
                       {{ formatDeviceOption(device) }}
                     </option>
@@ -128,6 +128,7 @@
                     锁定当前设备
                   </button>
                 </div>
+                <div class="cp-realtime-control-hud__panel-note">{{ deviceSelectionNote }}</div>
                 <div class="cp-realtime-control-hud__panel-foot">
                   <span class="cp-realtime-control-hud__panel-label">状态上报</span>
                   <div v-if="supportsReporting" class="cp-realtime-control-hud__rate-group">
@@ -158,6 +159,7 @@
                 <div class="cp-realtime-control-hud__owner-name">{{ controllerOwnerText }}</div>
                 <div class="cp-realtime-control-hud__owner-meta">{{ controllerOwnerMeta }}</div>
                 <div class="cp-realtime-control-hud__owner-note">{{ controllerOwnerNote }}</div>
+                <div class="cp-realtime-control-hud__panel-note">{{ controllerAlignmentText }}</div>
                 <div v-if="controllerHub?.activeBridgeSession" class="cp-realtime-control-hud__bridge-chip">
                   玩法桥接 · {{ controllerHub.activeBridgeSession.kind }} · {{ controllerHub.activeBridgeSession.lastAction || 'active' }}
                 </div>
@@ -187,29 +189,53 @@
           <section class="cp-realtime-control-hud__card">
             <div class="cp-realtime-control-hud__card-head">
               <div>
-                <div class="cp-realtime-control-hud__card-title">剧情控制上限</div>
+                <div class="cp-realtime-control-hud__card-title">桥接剧情上限</div>
                 <div class="cp-realtime-control-hud__card-kicker">
-                  这里的值会写入酒馆桥接，对剧情调用和共享控制同时生效。
+                  这里只写入酒馆桥接，对桥接剧情调用和共享控制生效；不影响本页本地 AI 的“小念安全上限”。
                 </div>
               </div>
             </div>
 
             <div class="cp-realtime-control-hud__limit-panel">
               <div class="cp-realtime-control-hud__slider-row">
-                <span>输出上限 {{ safetySettings.maxValue }} / 255</span>
-                <input v-model="safetySettings.maxValue" class="cp-realtime-control-hud__slider" type="range" min="0" max="255" />
+                <div class="cp-realtime-control-hud__slider-copy">
+                  <span>输出上限 {{ safetySettings.maxValue }} / 255</span>
+                  <small>桥接剧情再高也会被截到这里，不会直接冲满档。</small>
+                </div>
+                <input v-model="safetySettings.maxValue" class="cp-realtime-control-hud__slider" type="range" min="0" max="255" :style="rangeVisualStyle(safetySettings.maxValue, 0, 255, '#83a8ff', '#6cf0c2')" />
+                <div class="cp-realtime-control-hud__slider-scale">
+                  <span>柔和</span>
+                  <span>剧情调用封顶</span>
+                  <span>255</span>
+                </div>
               </div>
               <div class="cp-realtime-control-hud__slider-row">
-                <span>单次最长 {{ safetySettings.maxDurationMs }}ms</span>
-                <input v-model="safetySettings.maxDurationMs" class="cp-realtime-control-hud__slider" type="range" min="100" max="30000" step="100" />
+                <div class="cp-realtime-control-hud__slider-copy">
+                  <span>单次最长 {{ safetySettings.maxDurationMs }}ms</span>
+                  <small>限制一笔桥接输出最多持续多久，避免剧情卡住时长拉太长。</small>
+                </div>
+                <input v-model="safetySettings.maxDurationMs" class="cp-realtime-control-hud__slider" type="range" min="100" max="30000" step="100" :style="rangeVisualStyle(safetySettings.maxDurationMs, 100, 30000, '#41c4ff', '#8e7dff')" />
+                <div class="cp-realtime-control-hud__slider-scale">
+                  <span>100ms</span>
+                  <span>单次时长上限</span>
+                  <span>30000ms</span>
+                </div>
               </div>
               <div class="cp-realtime-control-hud__slider-row">
-                <span>冷却 {{ safetySettings.cooldownMs }}ms</span>
-                <input v-model="safetySettings.cooldownMs" class="cp-realtime-control-hud__slider" type="range" min="0" max="60000" step="100" />
+                <div class="cp-realtime-control-hud__slider-copy">
+                  <span>冷却 {{ safetySettings.cooldownMs }}ms</span>
+                  <small>两次桥接调用之间至少隔多久，越高越克制。</small>
+                </div>
+                <input v-model="safetySettings.cooldownMs" class="cp-realtime-control-hud__slider" type="range" min="0" max="60000" step="100" :style="rangeVisualStyle(safetySettings.cooldownMs, 0, 60000, '#ffb24b', '#ff668a')" />
+                <div class="cp-realtime-control-hud__slider-scale">
+                  <span>0ms</span>
+                  <span>两次触发最小间隔</span>
+                  <span>60000ms</span>
+                </div>
               </div>
               <div class="cp-realtime-control-hud__subactions">
                 <button type="button" class="cp-realtime-control-hud__btn" :disabled="safetySaving || anyBusy" @click="saveSafetySettings">
-                  {{ safetySaving ? '保存中' : '保存上限' }}
+                  {{ safetySaving ? '保存中' : '保存桥接上限' }}
                 </button>
                 <span class="cp-realtime-control-hud__panel-note">{{ safetySettingsNote }}</span>
               </div>
@@ -219,8 +245,8 @@
           <section class="cp-realtime-control-hud__card">
             <div class="cp-realtime-control-hud__card-head">
               <div>
-                <div class="cp-realtime-control-hud__card-title">真机测试</div>
-                <div class="cp-realtime-control-hud__card-kicker">测试固定为低风险短脉冲，不会跟随上限增大。</div>
+                <div class="cp-realtime-control-hud__card-title">低强度联调</div>
+                <div class="cp-realtime-control-hud__card-kicker">只用于酒馆桥接排障；固定短时低输出，不会跟随上限增大。</div>
               </div>
             </div>
             <div class="cp-realtime-control-hud__test-grid">
@@ -338,6 +364,9 @@ interface ActionLogEntry {
 
 const HUD_COLLAPSED_KEY = 'cp_realtime_hud_collapsed'
 const HUD_DEVICE_KEY = 'cp_realtime_hud_device_id'
+const HUD_DEVICE_LOCK_KEY = 'cp_realtime_hud_device_locked'
+const ACTIVE_DEVICE_SYNC_EVENT = 'cp:active-device-changed'
+const ACTIVE_DEVICE_SYNC_SOURCE = 'realtime-hud'
 const CONTROL_CLIENT_HEADERS = {
   'X-Control-Client': 'control-panel-hud',
   'X-Control-Channel': 'control-panel',
@@ -349,6 +378,7 @@ const route = useRoute()
 const devices = ref<DeviceItem[]>([])
 const deviceTypeConfigs = ref<Record<string, DeviceTypeConfig>>({})
 const preferredDeviceId = ref('')
+const hudDeviceLocked = ref(false)
 const isCollapsed = ref(false)
 const isCompactViewport = ref(false)
 const commandBusy = ref(false)
@@ -363,6 +393,7 @@ const streamPhase = ref<'idle' | 'connecting' | 'connected' | 'retrying'>('idle'
 const inlineNotice = ref('先选设备，再调刷新速度；这里不会改变震动或电击强度。')
 const inlineNoticeTone = ref<'ok' | 'warn' | 'danger' | 'muted'>('muted')
 const controllerHub = ref<any>(null)
+const hudManualOverride = ref(false)
 
 let refreshTimer: number | null = null
 let eventSource: EventSource | null = null
@@ -394,6 +425,7 @@ const selectedDevice = computed<DeviceItem | null>(() => {
   const preferred = preferredDeviceId.value
   if (preferred) {
     const matched = deviceOptions.value.find((device) => device.id === preferred)
+    if (matched && hudDeviceLocked.value) return matched
     if (matched?.connected) return matched
     if (matched && !deviceOptions.value.some((device) => device.connected && device.id !== matched.id)) {
       return matched
@@ -505,6 +537,30 @@ const footerText = computed(() => {
 
 const controllerOwner = computed(() => controllerHub.value?.owner || null)
 const viewerOwnsControl = computed(() => !!controllerHub.value?.viewerOwnsControl)
+const controllerOwnerDeviceIds = computed<string[]>(() => {
+  const many = Array.isArray(controllerOwner.value?.deviceIds)
+    ? controllerOwner.value.deviceIds.map((id: any) => String(id || '').trim()).filter(Boolean)
+    : []
+  if (many.length) return [...new Set(many)]
+  const single = String(controllerOwner.value?.deviceId || '').trim()
+  return single ? [single] : []
+})
+const controllerOwnerDevices = computed<DeviceItem[]>(() => controllerOwnerDeviceIds.value
+  .map((id) => devices.value.find((device) => device.id === id) || null)
+  .filter(Boolean) as DeviceItem[])
+const controllerOwnerDevice = computed<DeviceItem | null>(() => {
+  return controllerOwnerDevices.value[0] || null
+})
+const controllerOwnerDeviceLabel = computed(() => {
+  if (!controllerOwnerDeviceIds.value.length) return ''
+  if (controllerOwnerDeviceIds.value.length === 1) {
+    const device = controllerOwnerDevice.value
+    return String(device?.nickname || device?.name || controllerOwnerDeviceIds.value[0])
+  }
+  return controllerOwnerDevices.value
+    .map((device) => String(device.nickname || device.name || device.id))
+    .join(' / ')
+})
 const controllerOwnerTone = computed<'ok' | 'warn' | 'danger'>(() => {
   if (!controllerOwner.value) return 'ok'
   if (viewerOwnsControl.value) return 'ok'
@@ -524,7 +580,8 @@ const controllerOwnerText = computed(() => {
 const controllerOwnerMeta = computed(() => {
   if (!controllerOwner.value) return '当前可以从酒馆、控制端或网页玩法任一侧接管'
   const parts = [controllerOwner.value.channel || 'local-gateway']
-  if (controllerOwner.value.deviceId) parts.push(`设备 ${controllerOwner.value.deviceId}`)
+  if (controllerOwnerDeviceIds.value.length === 1) parts.push(`设备 ${controllerOwnerDeviceIds.value[0]}`)
+  if (controllerOwnerDeviceIds.value.length > 1) parts.push(`设备 ${controllerOwnerDeviceIds.value.join(' / ')}`)
   return parts.join(' · ')
 })
 const controllerOwnerNote = computed(() => {
@@ -535,6 +592,19 @@ const controllerOwnerNote = computed(() => {
     return `当前页面最近一次接管时间 ${when}，动作 ${action}。`
   }
   return `${controllerOwner.value.label || controllerOwner.value.clientId} 最近一次控制时间 ${when}，动作 ${action}。`
+})
+const controllerAlignmentText = computed(() => {
+  const ownerDeviceIds = controllerOwnerDeviceIds.value
+  const selectedDeviceId = String(selectedDevice.value?.id || '').trim()
+  if (!ownerDeviceIds.length) return '如果别的页面或玩法接管真机，这里会直接提示最新的目标设备。'
+  if (!selectedDeviceId) return `最近真实控制目标是 ${controllerOwnerDeviceLabel.value}。`
+  if (ownerDeviceIds.includes(selectedDeviceId)) return 'HUD 当前聚焦设备与最近真实控制目标一致。'
+  return `HUD 当前聚焦 ${selectedDeviceLabel.value}，但最近真实控制发生在 ${controllerOwnerDeviceLabel.value}。`
+})
+const deviceSelectionNote = computed(() => {
+  if (!selectedDevice.value) return '当前没有可跟踪设备。'
+  if (hudDeviceLocked.value) return `HUD 已固定到 ${selectedDeviceLabel.value}；如需跟随玩法或主页面切换，请把上方选择改回“跟随共享控制焦点”。`
+  return '未手动固定时，HUD 会优先跟随主页面/玩法广播的当前控制设备；没有共享焦点时，才回退到最近在线设备。'
 })
 
 function appendMetric(list: MetricItem[], label: string, value: string | null, tone: MetricItem['tone']) {
@@ -567,7 +637,18 @@ function formatCapabilityLabel(capability: string) {
 
 function formatUnitValue(value: any, unit: string) {
   if (value === undefined || value === null || value === '') return null
-  return `${value}${unit ? ` ${unit}` : ''}`
+  const numeric = Number(value)
+  const formatted = Number.isFinite(numeric)
+    ? formatMetricNumber(numeric, unit)
+    : String(value)
+  return `${formatted}${unit ? ` ${unit}` : ''}`
+}
+
+function formatMetricNumber(value: number, unit: string) {
+  if (unit === 'kPa') return value.toFixed(1)
+  if (unit === 'ms' || unit === 'V') return String(Math.round(value))
+  if (Number.isInteger(value)) return String(value)
+  return value.toFixed(Math.abs(value) < 10 ? 2 : 1)
 }
 
 function formatTime(value: number | string | Date) {
@@ -581,6 +662,19 @@ function formatDeviceOption(device: DeviceItem) {
   return `${device.nickname || device.name || device.id} · ${transport} · ${device.connected ? '在线' : '离线'}`
 }
 
+function rangeVisualStyle(value: number, min: number, max: number, accent: string, accentStrong: string) {
+  const lo = Number(min) || 0
+  const hi = Number(max) || 1
+  const span = Math.max(1e-6, hi - lo)
+  const safe = Math.max(lo, Math.min(hi, Number(value) || lo))
+  const fill = ((safe - lo) / span) * 100
+  return {
+    '--range-fill': `${fill.toFixed(2)}%`,
+    '--range-accent': accent,
+    '--range-accent-strong': accentStrong,
+  }
+}
+
 function setInlineNotice(message: string, tone: 'ok' | 'warn' | 'danger' | 'muted' = 'muted') {
   inlineNotice.value = message
   inlineNoticeTone.value = tone
@@ -588,16 +682,51 @@ function setInlineNotice(message: string, tone: 'ok' | 'warn' | 'danger' | 'mute
 
 function savePreferredDevice() {
   try {
-    localStorage.setItem(HUD_DEVICE_KEY, preferredDeviceId.value)
+    localStorage.setItem(HUD_DEVICE_LOCK_KEY, hudDeviceLocked.value ? '1' : '0')
+    localStorage.setItem(HUD_DEVICE_KEY, hudDeviceLocked.value ? preferredDeviceId.value : '')
   } catch {}
+}
+
+function broadcastPreferredDevice(deviceId: string, reason: string = 'selection') {
+  const nextId = String(deviceId || '').trim()
+  try {
+    window.dispatchEvent(new CustomEvent(ACTIVE_DEVICE_SYNC_EVENT, {
+      detail: {
+        deviceId: nextId,
+        source: ACTIVE_DEVICE_SYNC_SOURCE,
+        reason,
+      },
+    }))
+  } catch {}
+}
+
+function handleExternalActiveDevice(event: Event) {
+  if (hudDeviceLocked.value) return
+  const detail = (event as CustomEvent<any>)?.detail || {}
+  if (detail.source === ACTIVE_DEVICE_SYNC_SOURCE) return
+  const nextId = String(detail.deviceId || '').trim()
+  if (nextId === String(preferredDeviceId.value || '').trim()) return
+  if (nextId && !devices.value.some((device) => device.id === nextId)) return
+  preferredDeviceId.value = nextId
 }
 
 function restoreHudState() {
   try {
-    preferredDeviceId.value = localStorage.getItem(HUD_DEVICE_KEY) || ''
+    hudDeviceLocked.value = localStorage.getItem(HUD_DEVICE_LOCK_KEY) === '1'
+    preferredDeviceId.value = hudDeviceLocked.value ? (localStorage.getItem(HUD_DEVICE_KEY) || '') : ''
     const collapsed = localStorage.getItem(HUD_COLLAPSED_KEY)
     isCollapsed.value = collapsed === '1'
   } catch {}
+}
+
+function isSetupRoute() {
+  return route.path === '/setup' || route.path === '/guide' || route.path === '/provision'
+}
+
+function applyRouteDefaultCollapse() {
+  if (isSetupRoute() && !hudManualOverride.value) {
+    isCollapsed.value = true
+  }
 }
 
 function updateViewportMode() {
@@ -610,7 +739,18 @@ function updateViewportMode() {
   } catch {}
 }
 
+// 非设备精灵页保留自动展开；设备精灵页已内置真机输出/读数卡，HUD 默认不再抢首屏。
+function expandOnRealtimeActivity() {
+  if (isSetupRoute() && !hudManualOverride.value) {
+    isCollapsed.value = true
+    return
+  }
+  isCollapsed.value = false
+  try { localStorage.setItem(HUD_COLLAPSED_KEY, '0') } catch {}
+}
+
 function toggleCollapsed() {
+  hudManualOverride.value = true
   isCollapsed.value = !isCollapsed.value
   try {
     localStorage.setItem(HUD_COLLAPSED_KEY, isCollapsed.value ? '1' : '0')
@@ -786,13 +926,18 @@ async function loadDevices({ silent = false } = {}) {
       preferredDeviceId.value = pickBestDevice(deviceOptions.value)?.id || ''
     }
     if (preferredDeviceId.value && !devices.value.some((device) => device.id === preferredDeviceId.value)) {
+      const missingDeviceId = preferredDeviceId.value
       preferredDeviceId.value = ''
+      if (hudDeviceLocked.value) {
+        hudDeviceLocked.value = false
+        setInlineNotice(`原先固定的设备 ${missingDeviceId} 已不在当前列表，HUD 已切回跟随共享控制焦点。`, 'warn')
+      }
     }
     const preferred = preferredDeviceId.value
       ? devices.value.find((device) => device.id === preferredDeviceId.value)
       : null
     const best = pickBestDevice(deviceOptions.value)
-    if (preferred && !preferred.connected && best && best.id !== preferred.id) {
+    if (preferred && !preferred.connected && best && best.id !== preferred.id && !hudDeviceLocked.value) {
       preferredDeviceId.value = best.id
       setInlineNotice(
         `已自动避开离线设备 ${preferred.id}，当前改为跟随在线设备 ${best.id}。`,
@@ -877,10 +1022,24 @@ async function refreshAll() {
 
 function followCurrentDevice() {
   preferredDeviceId.value = selectedDevice.value?.id || ''
+  hudDeviceLocked.value = !!preferredDeviceId.value
   savePreferredDevice()
   setInlineNotice(
-    preferredDeviceId.value ? `已锁定当前设备 ${preferredDeviceId.value}。` : '当前没有可锁定设备。',
+    preferredDeviceId.value ? `HUD 已固定到当前设备 ${preferredDeviceId.value}。` : '当前没有可固定设备。',
     preferredDeviceId.value ? 'ok' : 'warn',
+  )
+}
+
+function handleDevicePreferenceChange(event: Event) {
+  const value = String((event.target as HTMLSelectElement | null)?.value || preferredDeviceId.value || '').trim()
+  preferredDeviceId.value = value
+  hudDeviceLocked.value = !!value
+  savePreferredDevice()
+  setInlineNotice(
+    hudDeviceLocked.value
+      ? `HUD 已手动固定到 ${selectedDeviceLabel.value}。`
+      : 'HUD 已切回跟随共享控制焦点。',
+    hudDeviceLocked.value ? 'ok' : 'muted',
   )
 }
 
@@ -1110,14 +1269,20 @@ watch(preferredDeviceId, () => {
   savePreferredDevice()
 })
 
+watch(hudDeviceLocked, () => {
+  savePreferredDevice()
+})
+
 watch(
   () => selectedDevice.value?.id,
   (deviceId) => {
     if (!deviceId) {
       closeMonitorStream()
+      if (hudDeviceLocked.value) broadcastPreferredDevice('', 'clear')
       return
     }
     openMonitorStream(deviceId)
+    if (hudDeviceLocked.value) broadcastPreferredDevice(deviceId, 'hud-focus')
   },
   { immediate: false },
 )
@@ -1125,6 +1290,8 @@ watch(
 watch(
   () => route.fullPath,
   () => {
+    hudManualOverride.value = false
+    applyRouteDefaultCollapse()
     if (selectedDevice.value?.id) {
       setInlineNotice(`当前已切到 ${currentPageTitle.value}，HUD 仍持续跟踪真机。`, 'muted')
     }
@@ -1133,6 +1300,11 @@ watch(
 
 onMounted(async () => {
   restoreHudState()
+  applyRouteDefaultCollapse()
+  window.addEventListener(ACTIVE_DEVICE_SYNC_EVENT, handleExternalActiveDevice as EventListener)
+  // 玩法/导演输出会让非设备精灵页自动展开；设备精灵页则交给页面内运行态卡展示，避免遮挡主任务。
+  window.addEventListener('cp:play-started', expandOnRealtimeActivity)
+  window.addEventListener('cp:device-active', expandOnRealtimeActivity)
   updateViewportMode()
   resizeHandler = () => updateViewportMode()
   window.addEventListener('resize', resizeHandler, { passive: true })
@@ -1152,6 +1324,9 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  window.removeEventListener(ACTIVE_DEVICE_SYNC_EVENT, handleExternalActiveDevice as EventListener)
+  window.removeEventListener('cp:play-started', expandOnRealtimeActivity)
+  window.removeEventListener('cp:device-active', expandOnRealtimeActivity)
   closeMonitorStream()
   if (refreshTimer) {
     window.clearInterval(refreshTimer)
@@ -1176,6 +1351,10 @@ onUnmounted(() => {
   pointer-events: none;
   color: #edf2ff;
   font-family: 'Avenir Next', 'PingFang SC', 'Helvetica Neue', sans-serif;
+}
+
+#cp-realtime-control-hud.collapsed {
+  width: min(340px, calc(100vw - 24px));
 }
 
 .cp-realtime-control-hud__shell {
@@ -1659,14 +1838,99 @@ onUnmounted(() => {
   margin-top: 10px;
 }
 
+.cp-realtime-control-hud__slider-copy {
+  display: grid;
+  gap: 4px;
+}
+
 .cp-realtime-control-hud__slider-row span {
   font-size: 12px;
   color: rgba(215, 223, 246, 0.82);
 }
 
+.cp-realtime-control-hud__slider-copy small {
+  font-size: 11px;
+  line-height: 1.45;
+  color: rgba(181, 195, 244, 0.72);
+}
+
 .cp-realtime-control-hud__slider {
+  --range-fill: 0%;
+  --range-accent: #83a8ff;
+  --range-accent-strong: #6cf0c2;
   width: 100%;
-  accent-color: #83a8ff;
+  appearance: none;
+  -webkit-appearance: none;
+  height: 24px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.cp-realtime-control-hud__slider::-webkit-slider-runnable-track {
+  height: 10px;
+  border-radius: 999px;
+  background:
+    linear-gradient(
+      90deg,
+      var(--range-accent) 0%,
+      var(--range-accent-strong) var(--range-fill),
+      rgba(255, 255, 255, 0.08) var(--range-fill),
+      rgba(255, 255, 255, 0.08) 100%
+    );
+  box-shadow: inset 0 1px 3px rgba(2, 8, 23, 0.42);
+}
+
+.cp-realtime-control-hud__slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 18px;
+  height: 18px;
+  margin-top: -4px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.92);
+  background: linear-gradient(180deg, rgba(255,255,255,.96), rgba(214,224,252,.92));
+  box-shadow: 0 4px 12px rgba(5, 10, 26, 0.42), 0 0 0 4px color-mix(in srgb, var(--range-accent) 18%, transparent);
+}
+
+.cp-realtime-control-hud__slider::-moz-range-track {
+  height: 10px;
+  border: 0;
+  border-radius: 999px;
+  background:
+    linear-gradient(
+      90deg,
+      var(--range-accent) 0%,
+      var(--range-accent-strong) var(--range-fill),
+      rgba(255, 255, 255, 0.08) var(--range-fill),
+      rgba(255, 255, 255, 0.08) 100%
+    );
+  box-shadow: inset 0 1px 3px rgba(2, 8, 23, 0.42);
+}
+
+.cp-realtime-control-hud__slider::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.92);
+  background: linear-gradient(180deg, rgba(255,255,255,.96), rgba(214,224,252,.92));
+  box-shadow: 0 4px 12px rgba(5, 10, 26, 0.42);
+}
+
+.cp-realtime-control-hud__slider-scale {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: rgba(181, 195, 244, 0.62);
+  text-transform: uppercase;
+}
+
+.cp-realtime-control-hud__slider-scale span:nth-child(2) {
+  flex: 1 1 auto;
+  text-align: center;
+  letter-spacing: 0.04em;
+  text-transform: none;
 }
 
 .cp-realtime-control-hud__section-note {

@@ -1,0 +1,327 @@
+jest.mock('fs', () => ({
+  existsSync: jest.fn(() => false),
+  mkdirSync: jest.fn(),
+  readFileSync: jest.fn(() => ''),
+  writeFileSync: jest.fn(),
+  appendFileSync: jest.fn(),
+}));
+
+jest.mock('../services/deviceService', () => ({
+  listDevicesForApi: jest.fn(() => [
+    { id: 'dev-1', connected: true, data: { transport: 'mqtt' } },
+  ]),
+  invokeDeviceCapability: jest.fn(() => ({ ok: true, transport: 'mqtt' })),
+}));
+
+jest.mock('../services/virtualDeviceService', () => ({
+  interceptCommand: jest.fn(),
+}));
+
+jest.mock('../services/playRegistryService', () => ({
+  PLAY_DEFINITIONS: {},
+  getPlay: jest.fn(() => null),
+}));
+
+jest.mock('../services/logService', () => ({
+  info: jest.fn(),
+  warn: jest.fn(),
+  error: jest.fn(),
+}));
+
+jest.mock('../services/safetyService', () => ({
+  getConfig: jest.fn(() => ({ enabled: false, capability: 'strength', cooldownMs: 3000 })),
+  checkCooldown: jest.fn(() => ({ allowed: true, remainingMs: 0 })),
+  clamp: jest.fn((value, durationMs) => ({
+    voltage: value,
+    durationMs,
+    clamped: false,
+    reason: 'ok',
+  })),
+  recordAudit: jest.fn(),
+  setLastTriggerAt: jest.fn(),
+}));
+
+const deviceSpiritService = require('../services/deviceSpiritService');
+const deviceService = require('../services/deviceService');
+const safetyService = require('../services/safetyService');
+const fs = require('fs');
+
+describe('deviceSpiritService AI safety behavior', () => {
+  let emergencyCalls = [];
+  let releaseEmergencyHook = null;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    emergencyCalls = [];
+    if (releaseEmergencyHook) {
+      releaseEmergencyHook();
+      releaseEmergencyHook = null;
+    }
+    releaseEmergencyHook = deviceSpiritService.onEmergencyStop((options) => {
+      emergencyCalls.push(options || {});
+    });
+    safetyService.getConfig.mockReturnValue({ enabled: false, capability: 'strength', cooldownMs: 3000 });
+    safetyService.checkCooldown.mockReturnValue({ allowed: true, remainingMs: 0 });
+    safetyService.clamp.mockImplementation((value, durationMs) => ({
+      voltage: value,
+      durationMs,
+      clamped: false,
+      reason: 'ok',
+    }));
+    deviceService.listDevicesForApi.mockReturnValue([
+      { id: 'dev-1', connected: true, data: { transport: 'mqtt' } },
+    ]);
+    deviceService.invokeDeviceCapability.mockReturnValue({ ok: true, transport: 'mqtt' });
+  });
+
+  afterEach(() => {
+    if (releaseEmergencyHook) {
+      releaseEmergencyHook();
+      releaseEmergencyHook = null;
+    }
+  });
+
+  it('enforces cooldown for AI pulses even when safety enabled is false', async () => {
+    safetyService.checkCooldown.mockReturnValue({ allowed: false, remainingMs: 1200 });
+
+    await expect(
+      deviceSpiritService.runTestPulse({
+        source: 'ai',
+        capability: 'strength',
+        value: 120,
+        durationMs: 500,
+      }),
+    ).rejects.toMatchObject({
+      code: 'SAFETY_COOLDOWN',
+      remainingMs: 1200,
+    });
+
+    expect(deviceService.invokeDeviceCapability).not.toHaveBeenCalled();
+    expect(safetyService.recordAudit).toHaveBeenCalledWith(expect.objectContaining({
+      action: 'cooldown-block',
+      capability: 'strength',
+      status: 'cooldown',
+    }));
+  });
+
+  it('records AI audit entries against the actual requested capability', async () => {
+    await deviceSpiritService.runTestPulse({
+      source: 'ai',
+      capability: 'shock',
+      value: 128,
+      durationMs: 600,
+      sustain: true,
+    });
+
+    expect(deviceService.invokeDeviceCapability).toHaveBeenCalledWith('dev-1', 'shock', 'set', expect.any(Object));
+    expect(safetyService.setLastTriggerAt).toHaveBeenCalledTimes(1);
+    expect(safetyService.recordAudit).toHaveBeenCalledWith(expect.objectContaining({
+      action: 'set',
+      capability: 'shock',
+      status: 'ok',
+    }));
+  });
+
+  it('records pulse route and sustained source in command telemetry', async () => {
+    await deviceSpiritService.runTestPulse({
+      source: 'system',
+      capability: 'strength',
+      value: 64,
+      durationMs: 1400,
+      sustain: true,
+      route: 'game',
+    });
+
+    const writtenPayloads = fs.writeFileSync.mock.calls.map((call) => String(call[1] || ''));
+    expect(writtenPayloads.some((body) => body.includes('本地玩法引擎持续保持'))).toBe(true);
+    expect(writtenPayloads.some((body) => body.includes('"route": "game"'))).toBe(true);
+    expect(writtenPayloads.some((body) => body.includes('"sustain": true'))).toBe(true);
+  });
+
+  it('summarizes legacy unrouted system output as an unknown sustained source', () => {
+    const now = Date.now();
+    const commands = Array.from({ length: 5 }, (_, idx) => ({
+      id: `legacy-${idx}`,
+      timestamp: new Date(now - idx * 900).toISOString(),
+      source: 'system',
+      deviceId: 'dev-1',
+      action: 'strength.set',
+      params: {
+        value: 20,
+        durationMs: 1400,
+        requestedVoltage: 8,
+        requestedDurationMs: 1400,
+        clampReason: 'ok',
+      },
+      transport: 'mqtt',
+      status: 'ok',
+      note: '低风险试运行',
+    }));
+
+    expect(deviceSpiritService.summarizeCommands(commands)).toMatchObject({
+      total: 5,
+      ok: 5,
+      fail: 0,
+      successRate: 100,
+      latestRoute: 'legacy-unrouted-system',
+      latestRouteLabel: '未知持续源',
+      legacyBurst: true,
+      routes: {
+        'legacy-unrouted-system': 5,
+      },
+    });
+  });
+
+  it('summarizes local play stop commands as game route instead of manual tests', () => {
+    const commands = [{
+      id: 'play-stop',
+      timestamp: new Date().toISOString(),
+      source: 'system',
+      deviceId: 'dev-1',
+      action: 'strength.stop',
+      params: {},
+      transport: 'mqtt',
+      status: 'ok',
+      note: '玩法寸止·空拍',
+    }];
+
+    expect(deviceSpiritService.summarizeCommands(commands)).toMatchObject({
+      latestRoute: 'game',
+      latestRouteLabel: '玩法引擎',
+      routes: { game: 1 },
+    });
+  });
+
+  it('rejects AI pulses when every real capability dispatch fails', async () => {
+    deviceService.invokeDeviceCapability.mockImplementation(() => {
+      throw new Error('设备类型不支持 strength');
+    });
+
+    await expect(
+      deviceSpiritService.runTestPulse({
+        source: 'ai',
+        capability: 'strength',
+        value: 128,
+        durationMs: 600,
+        sustain: true,
+      }),
+    ).rejects.toMatchObject({
+      code: 'DEVICE_CAPABILITY_DISPATCH_FAILED',
+      status: 502,
+      deviceId: 'dev-1',
+    });
+
+    expect(safetyService.setLastTriggerAt).not.toHaveBeenCalled();
+    expect(safetyService.recordAudit).toHaveBeenCalledWith(expect.objectContaining({
+      action: 'set',
+      capability: 'strength',
+      status: 'rejected',
+    }));
+  });
+
+  it('does not fall back to another online device when an explicit deviceId is missing', async () => {
+    deviceService.listDevicesForApi.mockReturnValue([
+      { id: 'dev-1', connected: true, data: { transport: 'mqtt' } },
+      { id: 'dev-2', connected: true, data: { transport: 'mqtt' } },
+    ]);
+
+    await expect(
+      deviceSpiritService.runTestPulse({
+        source: 'manual',
+        deviceId: 'missing-dev',
+        capability: 'strength',
+        value: 96,
+        durationMs: 400,
+      }),
+    ).rejects.toMatchObject({
+      code: 'DEVICE_NOT_FOUND',
+      status: 404,
+    });
+
+    expect(deviceService.invokeDeviceCapability).not.toHaveBeenCalled();
+  });
+
+  it('treats stopOutput on a missing explicit device as noop instead of stopping another device', async () => {
+    deviceService.listDevicesForApi.mockReturnValue([
+      { id: 'dev-1', connected: true, data: { transport: 'mqtt' } },
+      { id: 'dev-2', connected: true, data: { transport: 'mqtt' } },
+    ]);
+
+    const result = await deviceSpiritService.stopOutput({
+      source: 'manual',
+      deviceId: 'missing-dev',
+      recordAudit: true,
+    });
+
+    expect(result).toMatchObject({
+      ok: true,
+      deviceId: 'missing-dev',
+      transport: 'noop',
+    });
+    expect(deviceService.invokeDeviceCapability).not.toHaveBeenCalled();
+    expect(safetyService.recordAudit).toHaveBeenCalledWith(expect.objectContaining({
+      action: 'stop',
+      deviceId: 'missing-dev',
+      status: 'ok',
+    }));
+  });
+
+  it('does not run emergency hooks for internal system stopOutput calls', async () => {
+    await deviceSpiritService.stopOutput({
+      source: 'system',
+      deviceId: 'dev-1',
+      capability: 'strength',
+      recordAudit: false,
+      note: '玩法寸止·空拍',
+    });
+
+    expect(emergencyCalls).toEqual([]);
+    expect(deviceService.invokeDeviceCapability).toHaveBeenCalledWith('dev-1', 'strength', 'stop', {});
+  });
+
+  it('keeps ordinary chat defaults on sustained strength instead of local trigger matching', () => {
+    const character = deviceSpiritService.buildCharacterBlock();
+    expect(character.rules.join('\n')).toContain('普通对话里由你临场设计节奏');
+    expect(character.rules.join('\n')).not.toContain('匹配到就立刻 set_output');
+
+    const normalized = deviceSpiritService.normalizeCustomPlays([{
+      id: 'custom-free-director',
+      title: '自由导演',
+      triggerWords: ['自由'],
+      deviceMap: {},
+    }]);
+
+    expect(normalized[0].deviceMap.capability).toBe('strength');
+  });
+
+  it('keeps built-in play ids while cleaning narrative play text', () => {
+    const normalized = deviceSpiritService.normalizePlays([{
+      id: 'pressure-edging',
+      title: '皮圈寸止',
+      triggerWords: ['嗡嗡', '临界'],
+      deviceMap: { capability: 'strength' },
+    }]);
+
+    expect(normalized[0].id).toBe('pressure-edging');
+    expect(normalized[0].id).not.toContain('custom-');
+    expect(normalized[0].title).not.toContain('皮圈');
+    expect(normalized[0].triggerWords.join('\n')).not.toContain('嗡');
+  });
+
+  it('defaults proposed reusable plays to strength unless shock is explicit', async () => {
+    const proposed = await deviceSpiritService.proposeCustomPlay({
+      name: '临场节奏',
+      triggerWords: ['临场'],
+    });
+
+    expect(proposed.deviceMap.capability).toBe('strength');
+
+    const explicitShock = await deviceSpiritService.proposeCustomPlay({
+      name: '短促电感',
+      triggerWords: ['短促'],
+      capability: 'shock',
+    });
+
+    expect(explicitShock.deviceMap.capability).toBe('shock');
+  });
+});

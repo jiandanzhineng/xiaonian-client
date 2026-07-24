@@ -22,6 +22,16 @@ const activeNames = ref<string[]>([])
 
 const faqs = [
   {
+    name: 'open-st-order',
+    title: '为什么不能一上来就打开酒馆',
+    body: '首次使用要先把本地桥接插件部署到 SillyTavern，再启动或重启酒馆。只有插件在线后，酒馆聊天页 HUD 才能读取真机输出状态；否则“打开酒馆”只是打开普通网页，设备不会被桥接。',
+  },
+  {
+    name: 'two-modes',
+    title: '普通对话和「玩一玩」有什么区别',
+    body: '普通对话/自动闭环由 AI NPC 自主导演，模型可以临场决定规则和 strength 档位，并同步调用真机输出。手动点击「玩一玩」后，本地玩法引擎接管真机，AI 只根据阶段、体感信号和真实输出写剧情，不再改写本地玩法规则。',
+  },
+  {
     name: 'missing-st',
     title: '安装器找不到 SillyTavern 怎么办',
     body: '请确认 SillyTavern 已解压或安装完成。再次运行安装器后，粘贴包含 <code>config.yaml</code> 或 <code>default/config.yaml</code> 的 SillyTavern 根目录即可继续。',
@@ -39,7 +49,7 @@ const faqs = [
   {
     name: 'stop',
     title: '如何立即停止设备输出',
-    body: '请优先使用聊天页 HUD 或控制终端中的「���止全部」入口。停止指令不依赖模型生成，将由本地控制端直接下发到设备。',
+    body: '请优先使用聊天页 HUD 或控制终端中的「停止全部」入口。停止指令不依赖模型生成，将由本地控制端直接下发到设备。',
   },
 ]
 </script>

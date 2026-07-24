@@ -2,6 +2,7 @@
 
 const express = require('express');
 const sensorStream = require('../services/sensorStreamService');
+const reportingService = require('../services/reportingService');
 const { sendError } = require('../utils/http');
 
 const router = express.Router();
@@ -73,10 +74,84 @@ router.get('/snapshot', (req, res) => {
   }
 });
 
+// GET/POST /api/sensors/scale  传感器归一化上限（原始读数会按它折算到 0-100；上限越高越不容易触发寸止）
+router.get('/scale', (req, res) => {
+  try {
+    const deviceId = String(req.query.deviceId || '');
+    res.json({ ok: true, sphincterPressure: sensorStream.getMaxScale(deviceId, 'sphincterPressure'), tiptoePressure: sensorStream.getMaxScale(deviceId, 'tiptoePressure') });
+  } catch (e) { sendError(res, 'SENSOR_SCALE_FAILED', e?.message || String(e), 500); }
+});
+router.post('/scale', (req, res) => {
+  try {
+    const { deviceId, sphincterPressure, tiptoePressure } = req.body || {};
+    if (!String(deviceId || '').trim()) return sendError(res, 'SENSOR_DEVICE_REQUIRED', 'deviceId 必填', 400);
+    const out = {};
+    if (Number.isFinite(Number(sphincterPressure))) out.sphincterPressure = sensorStream.setMaxScale(String(deviceId || ''), 'sphincterPressure', sphincterPressure);
+    if (Number.isFinite(Number(tiptoePressure))) out.tiptoePressure = sensorStream.setMaxScale(String(deviceId || ''), 'tiptoePressure', tiptoePressure);
+    res.json({ ok: true, ...out });
+  } catch (e) { sendError(res, 'SENSOR_SCALE_FAILED', e?.message || String(e), 500); }
+});
+
+// GET /api/sensors/stream?deviceId=...  （SSE）：实时推送每一拍读数 + 设备读数快照，
+// 供前端「传感器实时仪表」做可视化跳动（真机 report 或前端仿真都会触发）。
+router.get('/stream', (req, res) => {
+  try {
+    const deviceId = String(req.query.deviceId || '').trim();
+    const reportingStrategy = typeof reportingService.getStrategy === 'function'
+      ? reportingService.getStrategy()
+      : null;
+    const liveReporting = deviceId ? reportingService.beginLiveMonitoring(deviceId) : false;
+
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-cache',
+      'Connection': 'keep-alive',
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Headers': 'Cache-Control',
+    });
+
+    // 连上先发一帧当前快照，避免界面空等。
+    const push = (type, payload) => {
+      try { res.write(`event: ${type}\n`); res.write(`data: ${JSON.stringify(payload)}\n\n`); } catch (_) {}
+    };
+    push('snapshot', {
+      at: Date.now(),
+      snapshot: sensorStream.getSnapshot(),
+      reporting: {
+        deviceId,
+        live: !!liveReporting,
+        targetDelayMs: reportingStrategy?.fastReportMs || null,
+      },
+    });
+    // 每 15s 一个心跳，防止代理掐空闲连接。
+    const heartbeat = setInterval(() => { try { res.write(': hb\n\n'); } catch (_) {} }, 15000);
+
+    const offReading = sensorStream.onReading((r) => push('reading', r));
+    const offScale = sensorStream.onScale((r) => push('scale', r));
+    const offReset = sensorStream.onReset((r) => push('reset', r));
+
+    let cleanedUp = false;
+    const cleanup = () => {
+      if (cleanedUp) return;
+      cleanedUp = true;
+      clearInterval(heartbeat);
+      offReading();
+      offScale();
+      offReset();
+      if (liveReporting && deviceId) reportingService.endLiveMonitoring(deviceId);
+    };
+    req.on('close', cleanup);
+    req.on('error', cleanup);
+    res.on('close', cleanup);
+  } catch (e) {
+    sendError(res, 'SENSOR_STREAM_FAILED', e?.message || String(e), 500);
+  }
+});
+
 // POST /api/sensors/reset
 router.post('/reset', (req, res) => {
   try {
-    res.json(sensorStream.reset());
+    res.json(sensorStream.reset(req.body?.deviceId));
   } catch (e) {
     sendError(res, 'SENSOR_RESET_FAILED', e?.message || String(e), 500);
   }

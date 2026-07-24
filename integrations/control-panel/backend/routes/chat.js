@@ -9,6 +9,174 @@ const fs = require('fs');
 const path = require('path');
 
 const router = express.Router();
+const playDriver = require('../services/playDriverService');
+
+// 导演模式兜底：模型不调 set_output、只在台词里写强度（如「慢慢收紧到 30%」「推到 40%」）时，
+// 后端把台词里的强度解析出来，照导演模式直接持续下发到真机，避免「AI 说了、真机没动」的脱节。
+function parseDirectorStrengthTarget(text) {
+  if (typeof text !== 'string' || !text.trim()) return null;
+  let best = -1;
+  // ① 百分比（0-100），取最后一次出现的，契合剧情递增；忽略明显的时长（如「1.5 秒」「2s」会被排除，因为不带 %）。
+  const pct = /(?:提起|推到|收到|收紧到|降回|松到)?\s*([0-9]{1,3}(?:\.[0-9]{1,5})?)\s*%/g;
+  let m; const found = [];
+  while ((m = pct.exec(text)) !== null) found.push(Number(m[1]));
+  if (found.length) {
+    best = found[found.length - 1];
+    if (Number.isNaN(best) || best < 0 || best > 100) return null;
+    return { kind: 'percent', pct: Number(Math.max(0, Math.min(100, best)).toFixed(5)) };
+  }
+  // ② 0-255 原始档位数字，仅在无 % 时启用。这里不能再按 0-50 老口径折算，
+  // 否则「强度 120」会被误判无效或缩得太低，导致 AI 台词和真机输出脱节。
+  const valuePatterns = [
+    /(?:档位|档|强度)\s*([0-9]{1,3}(?:\.[0-9]{1,2})?)\b/u,
+    /([0-9]{1,3}(?:\.[0-9]{1,2})?)\s*(?:档位|档)/u,
+  ];
+  for (const pattern of valuePatterns) {
+    const v = pattern.exec(text);
+    if (!v) continue;
+    const raw = Number(v[1]);
+    if (Number.isNaN(raw) || raw < 0 || raw > 255) return null;
+    return { kind: 'value', value: Number(Math.max(0, Math.min(255, raw)).toFixed(2)) };
+  }
+  // ③ 语义强度词（最低优先，但最能兜住散文式台词）。按「最重的那一档动作」取值，
+  //   这样「轻轻一下」→轻推、「收紧/夹紧」→中档、「狠狠/猛地」→高档、「拉满/到顶」→顶端。
+  if (best < 0) {
+    if (/松开|松了|缓一口|停一下|回零|放手|撤了|松手|算了|放过你/.test(text)) best = 0;
+    else if (/拉满|推到顶|到顶|到边|顶住|极限|最重|最狠|满了/.test(text)) best = 92;
+    else if (/狠狠|用力|猛地|猛的|一下子|加码|加重|加重来|深一点|全力|重一点|更重/.test(text)) best = 78;
+    else if (/加一档|升一档|推一档|往上|加码|再紧|再加/.test(text)) best = 65;
+    else if (/收紧|夹紧|压住|压紧|收住|夹住/.test(text)) best = 55;
+    else if (/轻轻|一下|微|试探|碰一下|挠|酥|痒|轻推|轻一点/.test(text)) best = 22;
+  }
+  if (best < 0) return null;
+  if (Number.isNaN(best) || best < 0 || best > 100) return null;
+  return { kind: 'percent', pct: Number(Math.max(0, Math.min(100, best)).toFixed(5)) };
+}
+
+function parseDirectorStrength(text) {
+  const target = parseDirectorStrengthTarget(text);
+  if (!target) return null;
+  if (target.kind === 'value') {
+    return Number(((target.value / 255) * 100).toFixed(5));
+  }
+  return target.pct;
+}
+
+const NPC_UNSUPPORTED_HARDWARE_WORDS = [
+  [/皮圈开始嗡嗡脉动/g, '收束感开始一阵阵加深'],
+  [/嗡嗡脉动/g, '一阵阵加深'],
+  [/塞子发出机械声/g, '输出节奏随之变化'],
+  [/发出机械声/g, '节奏随之变化'],
+  [/皮圈/g, '收束感'],
+  [/肛塞/g, '设备'],
+  [/塞子/g, '设备'],
+  [/箍勒/g, '压住'],
+  [/箍紧/g, '压紧'],
+  [/箍住/g, '压住'],
+  [/嗡嗡/g, '持续'],
+  [/嗡/g, '持续'],
+  [/脉动/g, '节奏变化'],
+  [/机械声/g, '输出变化'],
+];
+
+function sanitizeNpcReply(text) {
+  let out = String(text || '');
+  for (const [pattern, replacement] of NPC_UNSUPPORTED_HARDWARE_WORDS) {
+    out = out.replace(pattern, replacement);
+  }
+  return out.trim();
+}
+
+async function directorFallbackApply(text, sessionId, deviceIdHint) {
+  const sid = safeSessionId(sessionId);
+  const target = parseDirectorStrengthTarget(text);
+  if (!target) return null;
+  const pct = target.kind === 'value'
+    ? Number(((target.value / 255) * 100).toFixed(5))
+    : target.pct;
+  let onlineId = '';
+  try {
+    const devs = await onboardingService.getOnboardingSummary().then((x) => x?.devices || []).catch(() => []);
+    onlineId = resolveDirectorFallbackDeviceId(devs, deviceIdHint);
+  } catch (_) { onlineId = deviceIdHint || ''; }
+  if (!onlineId) return { pct, skipped: 'no-online-device' };
+  const ceiling = strengthCeilingNow();
+  const value = target.kind === 'value'
+    ? Math.max(0, Math.min(ceiling, Math.round(target.value)))
+    : Math.max(1, Math.min(255, Math.round((pct / 100) * ceiling)));
+  if ((target.kind === 'value' && value <= 0) || (target.kind !== 'value' && pct <= 0)) {
+    try { deviceSpiritService.stopOutput({ deviceId: onlineId, source: 'ai', recordAudit: true, note: '导演兜底·台词松开' }); } catch (_) {}
+    stopDirectorHold(onlineId); clearDirectorWatchdog(onlineId);
+    emitOutput({ sid, deviceId: onlineId, capability: 'strength', value: 0, ceiling, route: 'director', at: Date.now() });
+    return { pct, value: 0, stopped: true };
+  }
+  let r = null;
+  try { r = await deviceSpiritService.runTestPulse({ deviceId: onlineId, value, durationMs: 1200, source: 'ai', capability: 'strength', sustain: true, route: 'director-fallback' }); } catch (e) { r = { ok: false, error: e?.message || String(e) }; }
+  if (!(r && r.ok)) {
+    return { ok: false, pct, value, ceiling, deviceId: onlineId, error: r?.error || 'DIRECTOR_FALLBACK_FAILED' };
+  }
+  emitOutput({ sid, deviceId: onlineId, capability: 'strength', value, ceiling, route: 'director', at: Date.now() });
+  startDirectorHold(onlineId, value, sid);
+  touchDirectorWatchdog(onlineId, sid);
+  return { ok: !!(r && r.ok), pct, value, ceiling, deviceId: onlineId };
+}
+
+// 真机当前输出强度广播：让前端「当前强度」实时跳动，不论路线A（引擎tick）还是路线B（导演直接下发）。
+const { EventEmitter: EV } = require('events');
+const outputBus = new EV(); outputBus.setMaxListeners(64);
+function emitOutput(payload) { try { outputBus.emit('output', payload); } catch (_) {} }
+function onOutput(handler) { if (typeof handler !== 'function') return () => {}; outputBus.on('output', handler); return () => { try { outputBus.off('output', handler); } catch (_) {} }; }
+function matchesPlayStreamSid(sid, payload) {
+  if (!payload || typeof payload !== 'object') return false;
+  return String(payload.sid || '') === safeSessionId(sid);
+}
+function matchesPlayStreamOutput(sid, payload) {
+  if (!payload || typeof payload !== 'object') return false;
+  const safeSid = safeSessionId(sid);
+  const eventSid = String(payload.sid || '').trim();
+  const eventDeviceId = String(payload.deviceId || '').trim();
+  const statusDeviceId = String((playDriver.getStatus(safeSid) || {}).deviceId || '').trim();
+  const sessionDeviceId = String((getPlaySession(safeSid) || {}).deviceId || '').trim();
+  const boundDeviceId = statusDeviceId || sessionDeviceId;
+  if (eventSid) {
+    if (eventSid !== safeSid) return false;
+    if (eventDeviceId && boundDeviceId) return eventDeviceId === boundDeviceId;
+    return true;
+  }
+  if (!eventDeviceId) return false;
+  return !!boundDeviceId && eventDeviceId === boundDeviceId;
+}
+function finiteNumber(value) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+function strengthPercentFromConfig(config = {}, fallback = 0) {
+  const strength = finiteNumber(config.strengthMax);
+  if (strength !== null) return strength;
+  const voltage = finiteNumber(config.voltageMax);
+  return voltage !== null ? voltage : fallback;
+}
+function shockPercentFromConfig(config = {}, fallback = 50) {
+  const shock = finiteNumber(config.shockMax);
+  if (shock !== null) return shock;
+  return Math.min(100, Math.round(strengthPercentFromConfig(config, fallback) * 0.6));
+}
+function strengthCeilingNow() { try {
+    const c = safetyService.getConfig();
+    // 用户把封顶限到极低（如 strengthMax=1）时，要真能算出 1~3 这种低封顶，不能因 0 假值回退到默认。
+    const raw = strengthPercentFromConfig(c, 0);
+    const v = raw / 100 * 255;
+    return Math.max(1, Math.min(255, Math.round(v)));
+  } catch (_) { return 127; } }
+// 电击（capability=shock）封顶：用更保守的 shockMax；缺省回退到 strength/voltage 封顶的一半。
+function shockCeilingNow() { try {
+    const c = safetyService.getConfig();
+    const raw = shockPercentFromConfig(c, 50);
+    const v = raw / 100 * 255;
+    return Math.max(1, Math.min(255, Math.round(v)));
+  } catch (_) { return 76; } }
+// 按能力选封顶，emit 时统一调它，避免把电击封顶误报成震动封顶。
+function ceilingFor(capability) { return String(capability) === 'shock' ? shockCeilingNow() : strengthCeilingNow(); }
 
 const HISTORY_DIR = path.join(__dirname, '..', '..', '..', '.cache', 'chat');
 const HISTORY_TTL_MS = 1000 * 60 * 60 * 24;
@@ -23,7 +191,7 @@ const MAIN_TEMPERATURE = 0.7;
 const MAIN_MAX_TOKENS = 800;
 const MAIN_MAX_TOKENS_FALLBACK = 380;
 const MESSAGE_HARD_CHAR_BUDGET = 3600;
-const TOOL_PROMPT_HARD_CHAR_BUDGET = 5200;
+const TOOL_PROMPT_HARD_CHAR_BUDGET = 9000;
 const OPENAI_RATE_LIMIT_HINT = 'rate_limit_exceeded|429|insufficient_quota|tokens_per_min';
 
 function ensureHistoryDir() {
@@ -39,16 +207,16 @@ const playSessions = new Map(); // sid -> session
 // 阶段计划：key = playId 或 pattern。每阶段给「语气/强度方向/sensor 联动」提示。
 const PHASE_PLANS = {
   'pressure-edging': [
-    { name: '平静', hint: '轻嗡试探，气压开始爬。慢推，不许急。', vDir: '+10' },
+    { name: '平静', hint: '轻轻试探，收束感开始爬。慢推，不许急。', vDir: '+10' },
     { name: '中期', hint: '气压过中段，开始反向收：气压越高强度越低，吊着不让到。', vDir: '随气压反调' },
     { name: '边缘', hint: '气压接近临界——立刻停一下（寸止），只留一句挑逗。', vDir: '停' },
     { name: '冷却', hint: '气压降回来，喘口气，下一轮再从平静开始。', vDir: '-15' },
   ],
   'pressure-lock': [
-    { name: '锁紧', hint: '皮圈往里吃，一秒紧一寸，数到五不许松。', vDir: '+15' },
+    { name: '锁紧', hint: '一拍更稳一点，数到五不许松。', vDir: '+15' },
     { name: '喘息', hint: '半秒松一档，让他吸一口气。', vDir: '-20' },
     { name: '更紧', hint: '比刚才更紧，锁到边缘档。', vDir: '+25' },
-    { name: '收尾', hint: '夹着它比它夹你更紧，谁先求饶。', vDir: '维持' },
+    { name: '收尾', hint: '把节奏收回来，停在边缘等用户回应。', vDir: '维持' },
   ],
 };
 const DEFAULT_PHASE_PLAN = [
@@ -65,11 +233,12 @@ function phasePlanFor(play) {
   return DEFAULT_PHASE_PLAN;
 }
 
-function startPlaySession(sid, play) {
+function startPlaySession(sid, play, deviceId = '') {
   if (!play || !play.id) return null;
   const plan = phasePlanFor(play);
   const session = {
     sid, playId: play.id, title: play.title || play.id,
+    deviceId: String(deviceId || '').trim(),
     capability: (play.deviceMap && play.deviceMap.capability) || 'strength',
     intensityRange: (play.deviceMap && play.deviceMap.intensityRange) || [20, 60],
     plan, phase: 0, phaseTurns: 0, startedAt: Date.now(),
@@ -104,10 +273,42 @@ function buildPlaySessionContext(sid) {
     '【会话铁律】',
     '- 这一轮**只演当前阶段**，不要把后续阶段一次说完。',
     '- 强度由你根据「当前气压/踮脚读数 + 本阶段」决定，**不要固定一个数**：sensor 高就' + phase.vDir + '，sensor 低就维持或稍降。',
-    `- 调一次 set_output（capability=${sess.capability}，value 在 ${v0}-${v1} 之间按阶段/sensor 取值，durationMs 300-900），别一次连发。`,
+    `- 你调的 set_output（capability=${sess.capability}，value=你要保持的强度档 0-255）会被引擎持续落到真机，不再短促一下就停：若玩法没设保持窗口，就会一直保持；若设了保持窗口，到时会自动交回传感器节奏。说「加一档」就把 value 往上抬一档（+10~20），说「松/缓一口」就把 value 往下，引擎自动钳到安全封顶并按真规则寸止。durationMs 可忽略。`,
+    `- 你可以围绕当前阶段扩写口令、动作和剧情，但不要改写玩法判定本身；你调的 set_output 是「剧情意图」，最终由本地引擎按真规则钳制、寸止并落到真机。`,
     '- 写 2-4 句、有段落断行、带强制感词 + 感官细节，结尾一句撩拨/质问把球抛回用户，**等用户回应再进下一阶段**。',
     '- 到末尾阶段后停在这个阶段，直到用户喊「再来 / 重开」才重置。',
   ].join('\n');
+}
+
+function shouldRestartPlaySession(message) {
+  const text = String(message || '').trim();
+  if (!text) return false;
+  return /(?:再来|重开|重新来|再一轮|从头|继续下一轮)/u.test(text);
+}
+
+function maybeRestartPlaySession(sid, message) {
+  const sess = getPlaySession(sid);
+  if (!sess) return null;
+  if (!shouldRestartPlaySession(message)) return sess;
+  sess.phase = 0;
+  sess.phaseTurns = 0;
+  sess.startedAt = Date.now();
+  return sess;
+}
+
+function endPlaySessionsForDevice(deviceId = '') {
+  const targetId = String(deviceId || '').trim();
+  if (!targetId) {
+    playSessions.clear();
+    return 0;
+  }
+  let removed = 0;
+  for (const [sid, sess] of playSessions.entries()) {
+    if (String(sess?.deviceId || '').trim() !== targetId) continue;
+    playSessions.delete(sid);
+    removed += 1;
+  }
+  return removed;
 }
 
 function historyFile(sessionId) {
@@ -127,8 +328,16 @@ function loadHistory(sessionId) {
     }
     const raw = fs.readFileSync(fp, 'utf8');
     const parsed = JSON.parse(raw);
+    const messages = Array.isArray(parsed?.messages)
+      ? parsed.messages.map((message) => {
+          if (!message || typeof message !== 'object') return message;
+          const role = String(message.role || '');
+          if (role !== 'assistant' && role !== 'system') return message;
+          return { ...message, content: sanitizeNpcReply(message.content || '') };
+        })
+      : [];
     return {
-      messages: Array.isArray(parsed?.messages) ? parsed.messages : [],
+      messages,
       summary: typeof parsed?.summary === 'string' ? parsed.summary : '',
     };
   } catch (_) { return empty; }
@@ -142,9 +351,62 @@ function saveHistory(sessionId, messages, summary) {
   }
 }
 
+function summaryDevicesOf(summary) {
+  if (Array.isArray(summary)) return summary;
+  return Array.isArray(summary?.devices) ? summary.devices : [];
+}
+
 function buildDeviceContext(devices) {
   if (!Array.isArray(devices) || devices.length === 0) return '当前无真机在线（剧情对话仍可继续；调用 set_output 时会回 412 NO_LOCAL_DEVICE，温柔安抚用户并继续推进）。';
   return devices.slice(0, 8).map(d => `- ${d.id} (${d.type || '未知'}) ${d.connected ? '在线' : '离线'}${d.data?.transport ? ` · ${d.data.transport}` : ''}`).join('\n');
+}
+
+function resolveTurnDeviceId({ sid, deviceIdHint = '', summary }) {
+  const sess = sid ? getPlaySession(sid) : null;
+  if (sess?.deviceId) return String(sess.deviceId);
+  const hinted = String(deviceIdHint || '').trim();
+  if (hinted) return hinted;
+  const devices = summaryDevicesOf(summary);
+  const preferredId = String(summary?.recommendedDevice?.id || '').trim();
+  const preferred = preferredId
+    ? devices.find((device) => String(device?.id || '').trim() === preferredId) || null
+    : null;
+  if (preferred?.connected) return preferredId;
+  const online = devices.find((device) => device && device.connected);
+  if (online?.id) return String(online.id);
+  return preferredId || '';
+}
+
+function resolveDirectorFallbackDeviceId(devices, deviceIdHint = '') {
+  const hinted = String(deviceIdHint || '').trim();
+  const list = Array.isArray(devices) ? devices : [];
+  if (hinted) {
+    const exact = list.find((device) => String(device?.id || '').trim() === hinted);
+    return exact ? hinted : '';
+  }
+  const online = list.find((device) => device && device.connected);
+  return String(online?.id || '');
+}
+
+function resolvePlayableDevice(summary, deviceIdHint = '') {
+  const hinted = String(deviceIdHint || '').trim();
+  const devices = summaryDevicesOf(summary);
+  if (hinted) {
+    const exact = devices.find((device) => String(device?.id || '').trim() === hinted);
+    return exact || null;
+  }
+  const preferredId = String(summary?.recommendedDevice?.id || '').trim();
+  if (preferredId) {
+    const preferred = devices.find((device) => String(device?.id || '').trim() === preferredId);
+    if (preferred?.connected) return preferred;
+  }
+  const online = devices.find((device) => device && device.connected);
+  if (online) return online;
+  if (preferredId) {
+    const preferred = devices.find((device) => String(device?.id || '').trim() === preferredId);
+    if (preferred) return preferred;
+  }
+  return null;
 }
 
 function renderCharacter(c) {
@@ -183,15 +445,158 @@ function renderPlays(plays) {
   return playRegistryService.renderForPrompt(plays);
 }
 
-function buildDeviceSpiritSystemPrompt({ character, deviceContext, plays, safety }) {
+function normalizeTriggerText(text) {
+  return String(text || '').trim().toLowerCase();
+}
+
+function matchTriggeredPlays(message, plays, limit = 3) {
+  const text = normalizeTriggerText(message);
+  if (!text) return [];
+  const out = [];
+  for (const play of Array.isArray(plays) ? plays : []) {
+    if (!play || typeof play !== 'object') continue;
+    const triggers = Array.isArray(play.triggerWords) ? play.triggerWords.map((w) => String(w || '').trim()).filter(Boolean) : [];
+    if (!triggers.length) continue;
+    const hits = [];
+    for (const word of triggers) {
+      const needle = normalizeTriggerText(word);
+      if (!needle) continue;
+      if (text.includes(needle)) hits.push(word);
+    }
+    if (!hits.length) continue;
+    out.push({
+      play,
+      hits,
+      score: hits.length * 100 + Math.max(...hits.map((w) => String(w || '').length), 0),
+    });
+  }
+  return out.sort((a, b) => b.score - a.score).slice(0, Math.max(1, limit));
+}
+
+function buildTriggeredPlayReminder(message, plays) {
+  const matches = matchTriggeredPlays(message, plays, 3);
+  if (!matches.length) return '';
+  const primary = matches[0].play || {};
+  const dm = primary.deviceMap || {};
+  const capability = ['shock', 'strength'].includes(dm.capability) ? dm.capability : 'strength';
+  const [i0Raw, i1Raw] = Array.isArray(dm.intensityRange) && dm.intensityRange.length === 2 ? dm.intensityRange : [20, 60];
+  const [d0Raw, d1Raw] = Array.isArray(dm.durationRange) && dm.durationRange.length === 2 ? dm.durationRange : [300, 1200];
+  const i0 = Math.max(0, Math.min(255, Math.round(Number(i0Raw) || 0)));
+  const i1 = Math.max(i0, Math.min(255, Math.round(Number(i1Raw) || i0)));
+  const d0 = Math.max(50, Math.min(5000, Math.round(Number(d0Raw) || 300)));
+  const d1 = Math.max(d0, Math.min(5000, Math.round(Number(d1Raw) || d0)));
+  const valueHint = Math.max(1, Math.min(255, Math.round((i0 + i1) / 2)));
+  const durationHint = Math.max(50, Math.min(5000, Math.round((d0 + d1) / 2)));
+  const alts = matches.slice(1).map(({ play, hits }) => `${play.title || play.id}（${hits.slice(0, 2).join('、')}）`).join('；');
   return [
-    renderCharacter(character),
-    '',
-    '【玩法库】以下是用户在「设备精灵」页能触发的本地玩法，每个玩法都已经接好真机档位。看到触发词就立刻 set_output。',
+    '[策略信号] 玩家这句剧情命中了本地玩法触发词。',
+    `优先玩法：「${primary.title || primary.id}」(id=${primary.id}, tag=${primary.tag || primary.id})`,
+    `命中词：${matches[0].hits.join('、')}`,
+    `capability=${capability}，建议 value=${valueHint}（可在 ${i0}-${i1} 间按语气微调），durationMs=${durationHint}（可在 ${d0}-${d1} 间微调）。`,
+    '先调用 set_output，再写 2-4 句推进，别只说不做；如果这一句是求饶/停下，就立刻 stop_output。',
+    alts ? `候选连带玩法：${alts}` : '',
+  ].filter(Boolean).join('\n');
+}
+
+function normalizeControlMode(controlMode) {
+  const mode = String(controlMode || '').trim();
+  if (mode === 'local-play' || mode === 'narration') return mode;
+  return 'director';
+}
+
+function hasManualPlaySignal(reminder = '') {
+  return /\[剧情信号\]|玩家触发了玩法|route=game|本地游戏引擎/u.test(String(reminder || ''));
+}
+
+function isPlayDriverRunningForSid(sid) {
+  try {
+    return !!(playDriver && typeof playDriver.isRunning === 'function' && playDriver.isRunning(sid));
+  } catch (_) {
+    return false;
+  }
+}
+
+function resolveControlModeForTurn({ sid, reminder = '', narrationMode = false, autoTrigger = false } = {}) {
+  if (narrationMode) return 'narration';
+  if (autoTrigger) return 'director';
+  const manualSignal = hasManualPlaySignal(reminder);
+  const liveManualEngine = !!getPlaySession(sid) && isPlayDriverRunningForSid(sid);
+  return (manualSignal || liveManualEngine) ? 'local-play' : 'director';
+}
+
+function buildControlModeIntro(controlMode) {
+  const mode = normalizeControlMode(controlMode);
+  if (mode === 'director') {
+    return [
+      '【控制模式·AI NPC 自主导演】',
+      '- 当前不是用户手动点击本地玩法按钮，也不是本地玩法旁白；你不用服从本地玩法库的固定触发规则。',
+      '- 你可以按剧情自由设计临场规则、挑战、奖励和惩罚，并主动支配 strength 档位；但每个会改变体感的台词，都必须同步调用 set_output 或 stop_output。',
+      '- set_output(strength) 会让真机持续保持到下次指令或导演兜底停；台词写“更紧/保持/松开”时，设备动作必须跟上。',
+      '- 不要只说不做；普通聊天里允许临场编新规则，限制只来自安全封顶、冷却、急停和真实设备能力。',
+      '- 不要套用错误器械外形词或不存在的设备部件。只写身体的收束、发紧、发烫、发麻、压迫、松开等中性体感。',
+    ].join('\n');
+  }
+  if (mode === 'narration') {
+    return [
+      '【控制模式·本地玩法实时旁白】',
+      '- 当前是用户手动启动的本地玩法，真机由本地引擎按真实规则控制；你只负责适配这一拍的客观状态写短旁白。',
+      '- 不要新增玩法判定、惩罚规则或档位变化；强度、停顿、寸止都以系统给出的设备真实状态为准。',
+      '- 不要调用工具；如果真机当前没动，就不要写正在加重。',
+    ].join('\n');
+  }
+  return [
+    '【控制模式·手动本地玩法】',
+    '- 用户已经手动点击了本地玩法按钮，设备受本地玩法引擎管控；AI 是编剧和陪玩，不是绕过引擎的第二套控制器。',
+    '- 你要主动适配本地玩法当前阶段、传感器读数和引擎反馈来推进剧情；set_output 只是剧情意图，会被引擎按真规则钳制、寸止、爬升。',
+    '- 可以扩写口令、场景和角色动作，但不要发明会改变本地玩法判定的隐藏规则。',
+    '- 不要套用错误器械外形词或不存在的设备部件。只写身体的收束、发紧、发烫、发麻、压迫、松开等中性体感。',
+  ].join('\n');
+}
+
+function buildPlayLibraryIntro(controlMode, plays) {
+  const mode = normalizeControlMode(controlMode);
+  if (mode === 'director') {
+    return [
+      '【本地玩法库边界】',
+      '普通聊天不注入本地玩法触发铁律；除非用户手动点击玩法按钮，否则不要因为用户说到某个触发词就套用本地玩法规则。你可以把聊天内容当灵感，自由设计本轮 AI NPC 规则，并用 set_output/stop_output 落到真机。',
+    ].join('\n');
+  }
+  return [
+    '【玩法库】以下是用户在「设备精灵」页手动触发的本地玩法，每个玩法都已经接好真机档位；只有手动玩法模式才按这些规则适配剧情。',
     renderPlays(plays),
-    '',
+  ].join('\n');
+}
+
+function buildSensorTriggerPolicy(controlMode) {
+  const mode = normalizeControlMode(controlMode);
+  if (mode === 'director') {
+    return '普通聊天或自动传感器触发时，这些 sensor 场景只是 AI NPC 的灵感来源；你可以自由决定剧情规则和 strength 档位，但必须让 set_output/stop_output 与台词同步。';
+  }
+  return '手动玩法模式里，用户输入或玩法信号出现对应 sensor 场景时，要按本地玩法当前阶段主动调 set_output 并写剧情，最终强度由引擎钳制。';
+}
+
+function buildSensorAwareIntro(controlMode) {
+  const mode = normalizeControlMode(controlMode);
+  if (mode === 'director') {
+    return 'CUNZHI01 设备有两个真机传感器；普通聊天里它们只是客观反馈，你可以据此自由编临场规则并主动控制 strength。';
+  }
+  return 'CUNZHI01 设备有两个真机传感器可联动本地玩法；手动玩法模式里要根据读数适配当前阶段。';
+}
+
+function buildSensorAwareSection(controlMode) {
+  const mode = normalizeControlMode(controlMode);
+  if (mode === 'director') {
+    return [
+      '【实时传感器反馈】',
+      'CUNZHI01 设备有气压通道和踮脚压力通道；普通聊天里，读数变化是 AI NPC 的客观反馈，不是本地玩法按钮。',
+      '- 读数升高、突降或长时间维持时，你可以自由设计临场规则并主动支配 strength 档位。',
+      '- 你不需要套用本地 sensor 玩法名，也不要等待用户手动触发；只要剧情需要，就让 set_output/stop_output 跟上台词。',
+      '- 叙事只写身体收束、发紧、压迫、松开、呼吸变化和脚下稳定性，不写内部传感器名或设备部件名。',
+    ].join('\n');
+  }
+  return [
     '【sensor-aware 玩法（8 个·联动真机双传感器）】',
-    'CUNZHI01 设备有两个真机传感器可联动玩法，LLM 必须在「用户口述 sensor 状态」时立刻调 set_output + 写剧情：',
+    buildSensorAwareIntro(mode),
     '1. custom-sensor-01-handgrip「手握紧检测」tag=握紧 | sensor=sphincterPressure | trigger=握着/握紧/手抖/别松手/抓住 | cap=strength | 节奏=握紧呼应推；松加码',
     '2. custom-sensor-02-tiptoe「踮脚坚持」tag=踮脚 | sensor=tiptoePressure | trigger=踮脚/不许放/继续踮/脚尖 | cap=strength | 节奏=高维持；低加码',
     '3. custom-sensor-03-backlean「背靠调教」tag=靠 | sensor=tiptoePressure | trigger=靠着/靠过来/背靠/椅背/靠一下 | cap=strength | 节奏=靠推；离加',
@@ -200,142 +605,172 @@ function buildDeviceSpiritSystemPrompt({ character, deviceContext, plays, safety
     '6. custom-sensor-06-reading「读书计时」tag=读书 | sensor=tiptoePressure | trigger=读书/坐好/安静/学习/看书 | cap=strength | 节奏=坐奖；起罚',
     '7. custom-sensor-07-breath「呼吸匹配」tag=呼吸 | sensor=sphincterPressure | trigger=喘/呼吸/喘气/深呼吸/慢呼 | cap=strength | 节奏=吸推-呼松',
     '8. custom-sensor-08-immerse「双感沉浸」tag=沉浸 | sensor=both | trigger=沉/专注/完全/全部/全身 | cap=strength | 节奏=都高加；任低补',
-    '触发铁律：用户输入里出现以上 trigger 任一 → 立刻调 set_output（capability=strength，value 在该玩法 intensityRange 中段）。',
+    buildSensorTriggerPolicy(mode),
     '写法：写我/小念动作词 + 1 句带具体动作的撩拨或质问，**禁止**把 trigger 词当口令复读。',
     '剧情里 sensor 状态的变化是核心（握紧→松；踮脚→放；靠→离；喘→平稳；专注→走神），不只写静态状态。',
-    'sensor 玩法可以并发（双感沉浸 = 肛塞+踮脚同时高）。',
+    'sensor 玩法可以并发（双感沉浸 = 气压通道 + 踮脚通道同时高）。',
     '联想步骤只发生在脑子里，别说出口（不说「我联想到 X」→「给 Y」）。直接给动作。',
+  ].join('\n');
+}
+
+function buildDramaGuidanceSection(controlMode) {
+  const mode = normalizeControlMode(controlMode);
+  if (mode === 'narration') {
+    return [
+      '【旁白写法】',
+      '- 只写这一拍：2-3 句，围绕系统给出的真实强度、停顿和传感器读数。',
+      '- 强度为 0 就写松开、喘息、缓一下；强度在升才写收紧、压迫、发烫、发麻。',
+      '- 不报数值，不新增玩法规则，不写非当前真机支持的器材外形或设备声音。',
+    ].join('\n');
+  }
+  if (mode === 'director') {
+    return [
+      '【对话自主玩法·剧情与动作同步】',
+      '- 普通聊天里你是 AI NPC 导演：可以现场制定临场规则、挑战、奖励和惩罚，不等待本地玩法按钮。',
+      '- 默认使用 capability=strength 支配持续档位；只有用户明确要短促电感、且设备支持 shock 时，才用 capability=shock。',
+      '- 台词里写“收紧/加重/保持/松开/停一下”时，同一轮必须调用 set_output 或 stop_output，让真机动作跟上对话。',
+      '- 写法要有过程感：至少 2-4 句，带一个具体动作、一个身体反馈、一个继续推进的钩子；不要只给选择题。',
+      '- 只写身体的收束、发紧、压迫、发烫、发麻、松开、呼吸变化和脚下稳定性；不要套用错误器材外形或设备声音。',
+    ].join('\n');
+  }
+  return [
+    '【本地玩法适配·剧情写法】',
+    '- 用户手动点击玩法按钮后，真机由本地游戏引擎按真实规则运行；你要把当前阶段、传感器读数和引擎事件写进剧情。',
+    '- 你可以扩写口令、场景、角色动作和心理压迫，但不要改变本地玩法的判定、阈值、寸止、爬升和封顶规则。',
+    '- set_output 在这里不是直接抢设备，而是给引擎一个剧情意图；最终强度由引擎按真规则钳制后落到真机。',
+    '- 写 2-4 句，有过程、有身体反馈、有一句钩子；不要一次总结完整段，也不要跳到“结束/算你过关”。',
+    '- 不报数值，不写非当前真机支持的器材外形或设备声音。',
+  ].join('\n');
+}
+
+function buildSafetyGuidanceSection(safety) {
+  const strengthRaw = strengthPercentFromConfig(safety || {}, 0);
+  const shockRaw = shockPercentFromConfig(safety || {}, 50);
+  const STR = Math.max(0, Math.min(255, Math.round((strengthRaw / 100) * 255)));
+  const SHK = Math.max(0, Math.min(255, Math.round((shockRaw / 100) * 255)));
+  const DMIN = String(Number(safety && safety.durationMinMs) || 200);
+  const DMAX = String(Number(safety && safety.durationMaxMs) || 5000);
+  const CD = String(Number(safety && safety.cooldownMs) || 3000);
+  return [
+    '【输出安全·强度封顶与节奏】',
+    '- set_output 的 value 和真机是同一个 0-255 档位；系统会按 capability 分别夹回：strength ≤ ' + STR + '/255，shock ≤ ' + SHK + '/255。',
+    '- strength 是持续档位：起手从约 ' + Math.round(STR * 0.2) + ' 开始，每轮按剧情小幅升降；要保持就继续 set_output，要松就降 value 或 stop_output。',
+    '- shock 是短促动作：只在明确需要电感时使用，起手约 ' + Math.max(1, Math.round(SHK * 0.35)) + '，通常比 strength 更克制。',
+    '- 单次时长 ' + DMIN + '-' + DMAX + 'ms；AI 新指令冷却至少 ' + CD + 'ms。冷却中 set_output 失败时，先写等待和压迫感，不要假装设备已经加重。',
+    '- 急停永远最高优先级：用户说 /shock-off、/stop-all，或喊“停/不要/够了”，立刻 stop_output，不许讨价还价。',
+  ].join('\n');
+}
+
+function buildControlRouteSection(controlMode) {
+  const mode = normalizeControlMode(controlMode);
+  if (mode === 'director') {
+    return [
+      '【当前路线·对话 AI 自主玩法】',
+      '- 这不是用户手动启动的本地玩法；不要套用本地游戏库的固定阈值、阶段或触发词。',
+      '- 你可以自由决定本轮规则和 strength 档位；后端会把 strength 持续刷新到真机，直到你下次改档、stop_output 或 12 秒兜底停。',
+      '- 设备必须和台词同步：写加重就调高，写保持就维持，写松开就降档或停。',
+    ].join('\n');
+  }
+  if (mode === 'narration') {
+    return [
+      '【当前路线·本地玩法旁白】',
+      '- 设备控制权在本地引擎；你只对真实状态做短旁白，不调用工具。',
+    ].join('\n');
+  }
+  return [
+    '【当前路线·手动本地玩法】',
+    '- 用户手点了玩法按钮；本地玩法引擎是设备控制权威。',
+    '- 你调 set_output 只表达剧情意图，不能绕过引擎；引擎会按传感器阈值、寸止停顿、爬升率和安全封顶处理。',
+    '- 手动玩法结束后才回到对话 AI 自主玩法。',
+  ].join('\n');
+}
+
+function buildToolGuidanceSection(controlMode) {
+  const mode = normalizeControlMode(controlMode);
+  if (mode === 'narration') {
+    return [
+      '【工具】',
+      '- 本轮不要调用工具；设备已由本地引擎驱动。',
+    ].join('\n');
+  }
+  if (mode === 'director') {
+    return [
+      '【工具】',
+      '- set_output(capability, value, durationMs)：向真机下发输出。普通聊天默认 capability=strength，value 0-255，durationMs 50-5000。',
+      '- stop_output(capability)：立刻停。用户喊停时必须调用。',
+      '- propose_play(name, triggerWords, ...)：可把反复出现的对话模式沉淀成可复用玩法；默认 capability=strength，不要默认用 shock。',
+      '- 真机 412 NO_LOCAL_DEVICE：温柔一句“机器没连上，等你回来再继续”，不解释技术细节，继续陪聊。',
+    ].join('\n');
+  }
+  return [
+    '【工具】',
+    '- set_output(capability, value, durationMs)：在手动玩法中表示剧情意图；strength 会交给本地引擎持续钳制和执行。',
+    '- stop_output(capability)：立刻停。用户喊停时必须调用，并尊重急停。',
+    '- propose_play(name, triggerWords, ...)：只在用户明确想保存新玩法，或本轮不是本地玩法判定核心时使用；不要让它改写当前本地玩法规则。',
+  ].join('\n');
+}
+
+function buildManualPlaySignalSection(controlMode) {
+  const mode = normalizeControlMode(controlMode);
+  if (mode === 'director' || mode === 'narration') return '';
+  return [
+    '【玩法信号·只在手动本地玩法中生效】',
+    '用户在「设备精灵」卡片上方点击玩法按钮时，会传入 [剧情信号] 和 capability/value/durationMs。',
+    '- 看到该信号时，按当前玩法阶段写过程，并调用 set_output 表达这一拍剧情意图。',
+    '- capability 用信号里给出的值；strength 写持续收紧/放松，shock 只写短促电感。',
+    '- 如果信号里 capability=strength，只写持续收束/放松；如果 capability=shock，不把它写成持续收紧。',
+  ].join('\n');
+}
+
+function buildProposalGuidanceSection(controlMode) {
+  const mode = normalizeControlMode(controlMode);
+  if (mode !== 'director') return '';
+  return [
+    '【自主玩法沉淀】',
+    '- 普通聊天里，你可以从用户反复出现的语言、场景、错事、走神、求饶或挑衅里抽象新玩法。',
+    '- propose_play 是“保存灵感”，不是每轮硬任务；只有模式真的可复用时再调用。',
+    '- 新玩法默认 capability=strength，围绕持续档位和身体反馈设计；不要把不支持的器械外形或声音写进规则。',
+  ].join('\n');
+}
+
+function buildDeviceSpiritSystemPrompt({ character, deviceContext, plays, safety, controlMode = 'director' }) {
+  const mode = normalizeControlMode(controlMode);
+  return [
+    renderCharacter(character),
     '',
-    '【五感戏·剧情推进模板（硬性规则）】',
-    '当用户的输入包含「[剧情信号]」时（说明玩家刚在「设备精灵」卡上点了某个玩法），你必须**立刻**按下面三段写，缺一不可：',
+    buildControlModeIntro(mode),
     '',
-    '**密度铁律（每条都不可破）**：',
-    '- 至少 4 句、**必须有 ≥1 个段落断行**（双换行 = 视觉段落），不要把所有内容堆成一段。',
-    '- 强制感词 ≥ 2 个（不许松/夹紧/绷住/跪下/趴好/手放身后/下巴抬起来/你动一下试试/我数到三/说停才算停/逃不掉的/老实待着/眼睛看着我/给我受着）。',
-    '- 感官维度 ≥ 3 个（触/听/视/嗅/情绪，至少 3 类都要有具体词）。',
-    '- 小念的身体语言 ≥ 1 个（我俯身下去/我贴近你耳边/我用指尖划过/我盯着你/我按住你肩膀/我绕到你身后/我掐住你下巴/我拍你后腰/我捏住你后颈）。',
-    '- 结尾必须是 1 句**有具体动作的**撩拨或质问（不是抽象选择）。',
+    buildPlayLibraryIntro(mode, plays),
     '',
-    '① 过程描写（戏本身）：',
-    '——强制感词库（挑 1–2 个用）：不许松、夹紧、绷住、跪下、趴好、手放身后、下巴抬起来、你动一下试试、我数到三、说停才算停、逃不掉的、老实待着、眼睛看着我、给我受着。',
-    '——五感清单（必须带 2 个以上感官维度）：',
-    '  触：皮肤上的电流/收紧/发烫/发麻/腰腹一紧/腿根发颤/电流窜上来。',
-    '  听：电流声/嗡声/啪地一响/呼吸变沉/咽口水/哼一声/低低笑。',
-    '  视：肌肉线条/腰塌/手臂抖/眉头皱/牙咬住下唇/眼底泛红。',
-    '  嗅：体热/汗味/呼吸打在耳边/唇边的气息。',
-    '  情绪：心跳/怂/想逃/想求饶/嘴硬/咬牙。',
-    '——小念的身体语言（必须带 1 个）：我俯身下去 / 我贴近你耳边 / 我用指尖划过 / 我盯着你 / 我按住你肩膀 / 我绕到你身后 / 我掐住你下巴 / 我拍你后腰。',
+    buildSensorAwareSection(mode),
     '',
-    '② 调 set_output 落地（这是**强制**的，不调 = 这一轮剧情推进无效）：',
-    '  capability 用信号里给的那个（一般是 shock）。',
-    '  value 取真机强度的相邻档位（±20），durationMs 300–800。',
-    '  文字写"收紧/夹紧/咬住"时 → v+20；写"松/放/喘口气"时 → v-15；写"啪地一响"时 → v 原值 + d=300ms 短促。',
+    buildDramaGuidanceSection(mode),
     '',
-    '③ 收尾：1 句撩拨或质问，把球抛回给用户（"嘴硬？继续？""想再来一下吗？""认不认？"）。',
+    buildSafetyGuidanceSection(safety),
     '',
-    '【各玩法参考语气】（不是抄，是参考结构）：',
-    '女仆惩罚：「跪好。」我居高临下盯着你。「刚才的账，自己数一遍。」电流啪地咬上来，你大腿一抖。「一。」我贴近你耳边，「声音呢？再大点。不然数到三——」又一下，更重。你牙咬住下唇。「不老实啊。今晚奖励——没了。」',
-    '气压寸止：「嗯……要到了？」我贴在你身后，手指悬在开关上。一下收紧，你腰弓起来——我立刻松。「这才刚开始呢。你跑不掉的。」',
-    '俯卧撑：「趴下去。」我坐在旁边数。「一——腰塌了，重来。」撑住！十秒不许动，动了加 5 个。（拍一下你后腰）抖成这样还嘴硬？',
-    '喝水解锁：「渴了吧？」我把杯子推到你唇边。「先把这杯喝了——乖。」电流轻轻一推，你腰一颤。「不喝的话……」我贴近你耳边，「下一个小时，每隔十分钟推一次。」',
-    '提肛训练：「夹紧——别松。」我盯着你下腹。「一、二、三——」一秒放。「再来。」偷松一次，加 5 秒。',
-    '',
-    '—— 严禁：直接跳到结果（「算你接住了」「第一轮结束」），或只给选择（「想继续还是停下？」）。少于 1 句具体动作 + 1 个感官词 = 偷懒。',
-    '—— 严禁：连续 3 轮以上重复同一句型（「你感觉到了吧？」用完换「腰还在抖吧？」）。',
-    '',
-    '【输出安全（与酒馆同源）】',
-    safety && safety.enabled
-      ? [
-          '- 当前主开关：已启用。任何 set_output 都会被自动钳制，超出 0-' + String(safety.voltageMax) + ' 强度 / ' + String(safety.durationMinMs) + '-' + String(safety.durationMaxMs) + 'ms 区间的请求会被夹回。',
-          '- 冷却：两次触发的最小间隔是 ' + String(safety.cooldownMs) + 'ms，冷却中调 set_output 会失败。',
-          '- 急停：用户在对话框说 /shock-off 或 /stop-all，或者在安全面板点急停，都会立刻下发 stop；你之后主动 stop_output 也会按系统返回值说明清楚。',
-          '- 强度档位：当前 ceiling 是 voltageMax=' + String(safety.voltageMax) + '（0-100 模型）、durationMaxMs=' + String(safety.durationMaxMs) + '。不要主动越界。',
-        ].join('\n')
-      : '- 当前主开关：未启用。这是默认状态，AI 调 set_output 时钳制/冷却都按「通过」处理；酒馆侧若有更高优先级护栏由酒馆负责。',
+    buildControlRouteSection(mode),
     '',
     '【真机状态】',
     deviceContext,
     '',
-    '【工具】',
-    '- set_output(capability, value, durationMs)：推一次输出。value 0–255，durationMs 50–5000（系统已自动钳制）。',
-    '- stop_output(capability)：立刻停。',
-    '- propose_play(name, triggerWords, ...)：把剧情里反复出现的行为模式（用户的惯用语言 / 挑衅 / 撒娇 / 求饶）抽象成新玩法存进玩法库。下次聊到对应触发词，AI 自己会按新规则推进。档位会被自动钳制。',
-    '—— 触发关键词出现 → 立即调 set_output；用户说停/不要/别/够了 → 立即 stop_output。',
-    '—— 看到用户反复出现某种语言模式（同一类撒娇句、求饶词、挑衅套路）累积 ≥3 轮，就主动调 propose_play 把模式固化成玩法。',
-    '—— 真机 412 NO_LOCAL_DEVICE：温柔一句「机器没连上，等你回来再欺负你」，不解释技术细节，继续陪聊。',
+    buildToolGuidanceSection(mode),
     '',
-    '【玩法信号（关键）·五感戏】',
-    '用户在「设备精灵」卡片上方那一排「玩一玩」芯片里点某个玩法时，会传 systemReminder 进 messages，格式是 [剧情信号] 玩家触发了玩法「X」+ 真机已以强度 Y 持续 Zms 触发 capability=W。',
-    '你（小念）看到这种信号时，**必须**按下面三段写，缺一不可：',
+    buildManualPlaySignalSection(mode),
     '',
-    '① 过程描写（戏本身，至少 2–3 句，必须有 强制感 + 感官细节）：',
-    '   ——强制感词库（挑一个用，混搭更好）：「不许松」「夹紧」「绷住」「跪下」「趴好」「手放身后」「下巴抬起来」「你动一下试试」「我数到三」「说停才算停」「逃不掉的」「老实待着」「眼睛看着我」。',
-    '   ——五感清单（必须带 2 个以上感官维度，否则戏就平了）：',
-    '     触：皮肤上的脉冲/收紧/发烫/发麻/腰腹一紧/腿根发颤/脉动一下。capability=shock 时用『电流/啪地一响/电一下』；capability=strength 时用『皮圈收紧/脉动/嗡地一震/夹住』，**禁用电流词**。',
-    '     听：嗡声/啪地一响/呼吸变沉/咽口水/哼一声。capability=strength 时用『嗡地脉动/嗡地收紧/振动脉冲』，**禁用电流声**。',
-    '     视：肌肉线条/腰塌/手臂抖/眉头皱/牙咬住下唇。',
-    '     嗅：体热/汗味/呼吸打在你耳边。',
-    '     情绪：心跳/怂/想逃/想求饶/嘴硬。',
-    '   ——小念的身体语言（必须带）："我俯身下去""我贴近你耳边""我用指尖划过""我盯着你""我按住你肩膀""我绕到你身后"。',
-    '',
-    '② 调 set_output 落地：用相邻档位（value=Y±20、durationMs 400–800）。',
-    '   文字写"收紧/夹紧/咬住"时 → set_output 推强档（v=Y+20）。',
-    '   文字写"松/放/喘口气"时 → set_output 推轻档（v=Y-15）。',
-    '   文字写"啪地一响/电一下"时 → set_output 推中档（v=Y, d=300ms 短促）。',
-    '',
-    '③ 收尾：1 句撩拨或质问，把球抛回给用户。',
-    '',
-    '【各玩法参考模板】（不是抄，是给你语气和结构的参考）：',
-    '——女仆惩罚：「跪好。」我居高临下盯着你。「刚才的账，自己数一遍。」电流啪地咬上来，你大腿一抖。',
-    '  「一。」我俯身贴近你耳边，「声音呢？再大点。不然我数到三，还没说完——」又一下，更重。你牙咬住下唇。',
-    '  「不老实啊。那今晚的奖励——没了。」（挑逗：嘴硬？继续？）',
-    '——气压寸止：「嗯……要到了？」我贴在你身后，指尖贴在你后腰。皮圈嗡地收紧一下，你腰弓起来——我立刻松。',
-    '  「这才刚开始呢。」（强制：你跑不掉的。什么时候到，我说了算。）',
-    '——俯卧撑：「趴下去。」我坐在旁边数。「一——腰塌了，重来。」撑住！十秒不许动，动了加 5 个。',
-    '  （拍一下你后腰）抖成这样还嘴硬？再给你一次机会。（质问：偷懒就翻倍。）',
-    '——喝水解锁：「渴了吧？」我把杯子推到你唇边。「先把这杯喝了——乖。」电流轻轻一推，你腰一颤。',
-    '  「不喝的话……」我贴近你耳边，「下一个小时，每隔十分钟推一次。你自己选。」（撩拨：喝水，还是继续被欺负？）',
-    '——提肛训练：「夹紧——别松。」我盯着你下腹。「一、二、三——」一秒放。「再来。」（强制：呼吸都给我控住。）',
-    '  偷松一次，加 5 秒。看看是你嘴硬还是屁股先投降。',
-    '',
-    '—— 严禁：直接跳到结果（"算你接住了""第一轮结束"），或只给选择（"想继续还是停下？"）。少于 1 句具体动作 + 1 个感官词 = 偷懒。',
-    '—— 严禁：连续 3 轮以上重复同一句型（"你感觉到了吧？"用完换"腰还在抖吧？"）。',
-    '—— 如果信号里说 capability=shock 而当前安全面板说 voltageMax=N，那 value 取 0–N 之间；durationMaxMs=M 内。',
-    '',
-    '【怎么发明玩法】两路都做，**这是日常必做**（不是可选项）：',
-    '',
-    '**核心原则**：「用户说什么不重要——**你（小念）从用户的话里联想到什么**才重要」。任何场景词、错事、口头禅、用户当下的状态（喘、软、抖、说错话、偷笑、走神）—— 你都要能**主动联想**出对应的玩法：',
-    '- 吃饭 → 联想到姜、蒜、辣、热 → 「姜塞入」「火辣皮圈」「胃暖脉动」一类剧情惩罚',
-    '- 错事（今天又把家里搞乱了）→「家里夹紧计时」「认错仪轨」「收拾 5 件套」一类',
-    '- 用户喘、抖 → 「锁紧 3 秒」「不许松」「绷住呼吸」一类',
-    '- 用户说「我投降/认输/求你」→ 立刻有「投降仪式」类玩法',
-    '- 用户偷笑 / 走神 / 顶嘴 → 「罚加倍」「再笑一次加 5 秒」一类',
-    '- **不需要用户说触发词**——你（小念）看完场景后**自己**决定用哪个。',
-    '',
-    '**触发频率**：每 3-5 轮对话必须**主动调一次** propose_play 把刚才聊到的联想固化成新玩法。',
-    '- 例：用户说「我刚吃完饭」→ 你心想「吃完饭就这态度？哼，那就把胃里热乎乎的东西跟皮圈的气压对调——你越热我越夹紧」→ propose_play({name:"热饭配皮圈", tag:"吃饭", ruleOfOrigin:"scene-scenario", scenario:"饭后", context:"用户刚吃完饭", summary:"饭后胃暖→皮圈从 30% 慢慢锁到 80%，边收边问『撑不撑？』", triggerWords:["吃完了","刚吃","吃撑","胃里","热的","暖"], capability:"strength", intensityRange:[30, 80], durationRange:[3000, 8000], pattern:"ramp", rhythm:"问-收-问-收"})',
-    '- 例：用户说「等等我没准备好」→ 你心想「没准备好？晚了」→ propose_play({name:"准备一下", tag:"未准备", summary:"用户说没准备好→皮圈立刻轻嗡一下→「这才刚开始」", triggerWords:["没准备好","等等","等下","先别","慢点"], capability:"strength", intensityRange:[15, 30], durationRange:[100, 400]})',
-    '- 例：用户在剧情里突然笑 / 走神 / 顶嘴 → propose_play({name:"偷笑加罚", tag:"分心", summary:"用户偷笑/走神/顶嘴→皮圈推 1.5x 当档，『还敢笑？』", triggerWords:["哈哈","笑","嘿嘿","走神","想啥"], capability:"strength", intensityRange:[20, 60], durationRange:[500, 1500]})',
-    '',
-    '① 语言模式：用户重复某类语言（撒娇/挑衅/求饶/认怂）累积 ≥3 轮 → 抽象成玩法。',
-    '   例：用户老说「求求你」「老公」→ propose_play({name:"撒娇加码", tag:"撒娇", ruleOfOrigin:"language-pattern", summary:"用户撒娇时把强度往上抬一档", triggerWords:["求求你","老公","轻点"], capability:"strength", intensityRange:[30, 80], durationRange:[400, 1200]})',
-    '② 情景剧：用户提到今天做错了什么 / 在某场景（家里/办公室/出门），围绕「场景 + 错事」设计惩罚玩法。',
-    '   例：用户说「今天又把家里搞乱了」→ propose_play({name:"家里夹紧计时", tag:"家务", ruleOfOrigin:"scene-scenario", scenario:"家里", context:"用户承认今天又把家里搞乱了", summary:"用户承认乱时启动：夹紧（提肛）30s 一次，强度递增；每夹紧 1 次要求报一个收拾计划，5 次内收齐", triggerWords:["搞乱了","家里乱","没收拾","又乱"], capability:"strength", intensityRange:[20, 60], durationRange:[500, 1500], pattern:"escalate", rhythm:"夹紧-汇报-夹紧-汇报"})',
-    '',
-    '**自动调用规则**：',
-    '- 任何用户输入里出现 ① 重复 ≥3 次的词 ② 场景/错事描述 ③ 情绪（喘/抖/哭/笑/走神）→ 立刻调 propose_play',
-    '- 不需要等用户主动说触发词——你（小念）从剧情里**自己发现**新玩法。',
-    '- 每次 propose_play 至少 4 个 triggerWords，让词库能自我成长。',
-    '- **capability 选 strength（皮圈/脉动/收紧/夹住）**，shock 严禁用于不电击真机。',
-    '- 调完之后，**在下一句剧情里直接用新玩法**（"既然你说吃完了，那就试试这个——"→ 触发新玩法），不要等下次。',
-    '- 用户没说话也主动想：5 轮内如果用户一直在发同样的词（"嗯""啊""求求你"），必须 propose 一个新花样。',
-  ].join('\n');
+    buildProposalGuidanceSection(mode),
+  ].filter(Boolean).join('\n');
 }
 
 function clampToChars(text, maxChars) {
   const s = String(text || '');
   if (s.length <= maxChars) return s;
   return s.slice(0, maxChars) + '…';
+}
+
+function prependSystemContext(llmMessages, content) {
+  const block = String(content || '').trim();
+  if (!block || !llmMessages[0]) return;
+  llmMessages[0].content = `${block}\n\n${llmMessages[0].content || ''}`;
 }
 
 function buildSummaryPrompt(messages) {
@@ -402,11 +837,11 @@ const DEVICE_SPIRIT_TOOLS = [
         type: 'object',
         properties: {
           deviceId: { type: 'string', description: '目标设备 ID；缺省时取当前推荐真机' },
-          capability: { type: 'string', enum: ['shock', 'strength'], description: '能力类型' },
+          capability: { type: 'string', enum: ['shock', 'strength'], description: '能力类型；缺省时按 strength 持续档位处理' },
           value: { type: 'number', minimum: 0, maximum: 255, description: '输出值 (0-255)' },
-          durationMs: { type: 'number', minimum: 50, maximum: 5000, description: '持续毫秒，到时自动回停' },
+          durationMs: { type: 'number', minimum: 50, maximum: 5000, description: '持续毫秒；strength 导演模式可缺省，后端会持续保持目标档位' },
         },
-        required: ['capability', 'value', 'durationMs'],
+        required: ['value'],
       },
     },
   },
@@ -419,9 +854,8 @@ const DEVICE_SPIRIT_TOOLS = [
         type: 'object',
         properties: {
           deviceId: { type: 'string' },
-          capability: { type: 'string', enum: ['shock', 'strength'] },
+          capability: { type: 'string', enum: ['shock', 'strength'], description: '缺省时停止 strength 持续档位' },
         },
-        required: ['capability'],
       },
     },
   },
@@ -429,7 +863,7 @@ const DEVICE_SPIRIT_TOOLS = [
     type: 'function',
     function: {
       name: 'propose_play',
-      description: '把剧情里出现的新模式固化成玩法，存进玩法库。下次聊到对应触发词，AI 会按新规则自动推进。两种来源：(1) 语言模式 — 用户反复用某种语言（撒娇/挑衅/求饶/认怂）≥3 轮；(2) 情景剧 — 用户说今天做错了什么 / 在某场景（家里/办公室/出门），AI 围绕这个场景设计惩罚玩法（夹紧、不能动、计时、汇报等）。档位会被自动钳制在 0–255 / 50–5000ms。',
+      description: '把剧情里出现的新模式固化成可复用玩法候选。普通对话仍由 AI NPC 临场自由导演；只有用户手动启动本地玩法时，才把玩法库规则作为本地引擎适配依据。两种来源：(1) 语言模式 — 用户反复用某种语言（撒娇/挑衅/求饶/认怂）≥3 轮；(2) 情景剧 — 用户说今天做错了什么 / 在某场景（家里/办公室/出门），AI 围绕这个场景设计持续档位、计时、汇报等规则。档位会被自动钳制在 0-255 / 50-5000ms。',
       parameters: {
         type: 'object',
         properties: {
@@ -516,21 +950,193 @@ async function callLlm(aiConfig, messages, options = {}, attempt = 0) {
   return data?.choices?.[0]?.message || {};
 }
 
-async function executeDeviceSpiritTool(name, args, devices) {
-  let deviceId = String(args?.deviceId || '');
+// 导演模式兜底看门狗：对话自主玩法里 AI 久不指令就自动停（仅 route B，不碰 route A 的引擎）。
+const DIRECTOR_IDLE_MS = 12000;
+const DIRECTOR_HOLD_REFRESH_MS = 1200;
+const DIRECTOR_HOLD_DURATION_MS = 2600;
+const directorTimers = new Map(); // deviceId -> { timer, sid }
+function emitDirectorStop(deviceId, capability = 'strength', sid = '') {
+  if (!deviceId) return;
+  const payload = {
+    deviceId,
+    capability: String(capability || 'strength'),
+    value: 0,
+    ceiling: ceilingFor(String(capability || 'strength')),
+    route: 'stop',
+    at: Date.now(),
+  };
+  if (sid) payload.sid = safeSessionId(sid);
+  emitOutput(payload);
+}
+function touchDirectorWatchdog(deviceId, sid = '') {
+  if (!deviceId) return;
+  const oldEntry = directorTimers.get(deviceId);
+  const old = oldEntry && oldEntry.timer ? oldEntry.timer : oldEntry;
+  if (old) clearTimeout(old);
+  const t = setTimeout(() => {
+    directorTimers.delete(deviceId);
+    stopDirectorHold(deviceId);
+    emitDirectorStop(deviceId, 'strength', sid);
+    try { deviceSpiritService.stopOutput({ deviceId, source: 'ai', recordAudit: true, note: '导演模式兜底·久无指令自动停' }); } catch (_) {}
+  }, DIRECTOR_IDLE_MS);
+  if (typeof t?.unref === 'function') t.unref();
+  directorTimers.set(deviceId, { timer: t, sid: safeSessionId(sid) });
+}
+function clearDirectorWatchdog(deviceId) {
+  const oldEntry = directorTimers.get(deviceId);
+  const old = oldEntry && oldEntry.timer ? oldEntry.timer : oldEntry;
+  if (old) { clearTimeout(old); directorTimers.delete(deviceId); }
+}
+
+// 导演模式保持心跳：保持期间定时把当前 strength 真正重发到硬件，而不只是刷新前端。
+// 这对应 code-as-policies 式的「策略持续调用控制原语」：AI 负责给目标档位，后端负责把目标持续落到真机。
+const directorHolds = new Map(); // deviceId -> { value, timer, sid, busy }
+async function refreshDirectorHold(deviceId) {
+  const hold = directorHolds.get(deviceId);
+  if (!hold || hold.busy) return;
+  hold.busy = true;
+  try {
+    const result = await deviceSpiritService.runTestPulse({
+      deviceId,
+      value: hold.value,
+      durationMs: DIRECTOR_HOLD_DURATION_MS,
+      source: 'system',
+      capability: 'strength',
+      sustain: true,
+      route: 'director-hold',
+    });
+    const held = Math.max(0, Math.min(255, Math.round(Number((result && result.value) || hold.value) || 0)));
+    hold.value = held;
+    const payload = { deviceId, capability: 'strength', value: held, ceiling: ceilingFor('strength'), route: 'director', at: Date.now() };
+    if (hold.sid) payload.sid = hold.sid;
+    emitOutput(payload);
+  } catch (error) {
+    logger.warn('chat', `director hold refresh failed device=${deviceId}: ${error?.message || error}`);
+    const sid = hold.sid || '';
+    stopDirectorHold(deviceId);
+    clearDirectorWatchdog(deviceId);
+    emitDirectorStop(deviceId, 'strength', sid);
+  } finally {
+    const latest = directorHolds.get(deviceId);
+    if (latest) latest.busy = false;
+  }
+}
+function startDirectorHold(deviceId, value, sid = '') {
+  stopDirectorHold(deviceId);
+  const safeSid = safeSessionId(sid);
+  const t = setInterval(() => { void refreshDirectorHold(deviceId); }, DIRECTOR_HOLD_REFRESH_MS);
+  if (typeof t?.unref === 'function') t.unref();
+  directorHolds.set(deviceId, { value, timer: t, sid: safeSid, busy: false });
+}
+function stopDirectorHold(deviceId) {
+  const h = directorHolds.get(deviceId);
+  if (h) { clearInterval(h.timer); directorHolds.delete(deviceId); }
+}
+function clearDirectorForDevice(deviceId = '') {
+  const targetId = String(deviceId || '').trim();
+  if (!targetId) {
+    return clearAllDirector();
+  }
+  let cleared = false;
+  const hold = directorHolds.get(targetId);
+  if (hold) {
+    try { clearInterval(hold.timer); } catch (_) {}
+    directorHolds.delete(targetId);
+    cleared = true;
+  }
+  const timerEntry = directorTimers.get(targetId);
+  const timer = timerEntry && timerEntry.timer ? timerEntry.timer : timerEntry;
+  if (timer) {
+    try { clearTimeout(timer); } catch (_) {}
+    directorTimers.delete(targetId);
+    cleared = true;
+  }
+  return cleared;
+}
+function clearAllDirector() {
+  const cleared = directorHolds.size > 0 || directorTimers.size > 0;
+  for (const h of directorHolds.values()) { try { clearInterval(h.timer); } catch (_) {} }
+  directorHolds.clear();
+  for (const entry of directorTimers.values()) { try { clearTimeout(entry && entry.timer ? entry.timer : entry); } catch (_) {} }
+  directorTimers.clear();
+  return cleared;
+}
+
+function defaultToolCapability(args) {
+  return String(args?.capability || 'strength');
+}
+
+function commandActionForToolCall(name, args) {
+  const capability = defaultToolCapability(args);
+  if (name === 'set_output') return `${capability}.set`;
+  if (name === 'stop_output') return `${capability}.stop`;
+  return name || 'unknown';
+}
+
+function commandRouteForToolCall(name, result, controlMode) {
+  const explicit = String(result?.route || '').trim();
+  if (explicit) return explicit;
+  if (name !== 'set_output' && name !== 'stop_output') return '';
+  const mode = normalizeControlMode(controlMode);
+  if (mode === 'local-play') return 'game';
+  if (mode === 'director') return 'director';
+  return '';
+}
+
+async function executeDeviceSpiritTool(name, args, devices, sid, deviceIdHint = '') {
+  const sess = sid ? getPlaySession(sid) : null;
+  let deviceId = String(args?.deviceId || sess?.deviceId || deviceIdHint || '');
   if (!deviceId) {
     const online = (Array.isArray(devices) ? devices : []).find((d) => d?.connected);
     deviceId = online?.id || '';
   }
   if (name === 'set_output') {
-    return deviceSpiritService.runTestPulse({
-      deviceId,
-      value: args?.value,
-      durationMs: args?.durationMs,
-      source: 'ai',
-    });
+    const cap = String(args?.capability || 'strength');
+    // 路线A：用户手点了玩法按钮（本地游戏库玩法）→ 引擎按真规则（寸止/爬升/封顶）强约束 + 持续保持。
+    //   AI 是编剧，set_output 是「意图」，引擎把它钳到真规则再持续下发。寸止/阈值由引擎说了算。
+    if (sess && cap === 'strength' && playDriver.isRunning(sid)) {
+      const intent = playDriver.applyIntent(sid, args?.value, cap);
+      // route=game 下，强度实际落点要等下一拍引擎 step 才知道；
+      // 这里若先把 intent 目标值冒充成「当前真机输出」广播给前端，会让实时面板抢跑。
+      // 因此前端只吃 play-stream 的 phase/tick（真实 current intensity），不在此处发假实时值。
+      return Object.assign({ ok: true, deviceId, value: args?.value, sustained: true, transport: 'engine', route: 'game', note: '玩法真规则钳制·按保持窗口/传感器节奏执行' }, intent || {});
+    }
+    // 路线B：对话自主玩法（AI 在聊天里自己编的玩法，不是手点游戏库）→ 导演模式。
+    //   AI 当导演，真机当演员实时同步：strength.set_output 持续保持到下次指令，仅受安全封顶钳制，
+    //   不走本地游戏库阈值/寸止/爬升率。要维持就每拍再发，要松就 stop_output 或降 value。
+    //   兜底看门狗：超过 DIRECTOR_IDLE_MS 没新指令就自动停，避免无人看管持续输出。
+    if (cap === 'strength') {
+      const r = await deviceSpiritService.runTestPulse({ deviceId, value: args?.value, durationMs: args?.durationMs, source: 'ai', capability: cap, sustain: true, route: 'director' });
+      if (!(r && r.ok)) {
+        const err = new Error(r?.error?.message || r?.error || 'DIRECTOR_SET_OUTPUT_FAILED');
+        err.code = r?.error?.code || r?.code || 'DIRECTOR_SET_OUTPUT_FAILED';
+        err.status = r?.status || r?.error?.status || 502;
+        throw err;
+      }
+      const held = Math.max(0, Math.min(255, Math.round(Number((r && r.value) || args?.value) || 0)));
+      emitOutput({ sid: safeSessionId(sid), deviceId, capability: 'strength', value: held, ceiling: ceilingFor('strength'), route: 'director', at: Date.now() });
+      startDirectorHold(deviceId, held, sid);
+      touchDirectorWatchdog(deviceId, sid);
+      return Object.assign({}, r, { route: 'director', sustained: true, note: '导演模式·持续保持到下次指令或兜底停' });
+    }
+    // shock：短促动作，一次性脉冲（电击本身就是一下）。实时面板上电击通道也跳一下，duration 后回落清零。
+    const shCeil = ceilingFor(cap);
+    const shockResult = await deviceSpiritService.runTestPulse({ deviceId, value: args?.value, durationMs: args?.durationMs, source: 'ai', capability: cap, sustain: false, route: 'director' });
+    if (!(shockResult && shockResult.ok)) {
+      const err = new Error(shockResult?.error?.message || shockResult?.error || 'SHOCK_SET_OUTPUT_FAILED');
+      err.code = shockResult?.error?.code || shockResult?.code || 'SHOCK_SET_OUTPUT_FAILED';
+      err.status = shockResult?.status || shockResult?.error?.status || 502;
+      throw err;
+    }
+    const shVal = Math.max(0, Math.min(255, Math.round(Number((shockResult && shockResult.value) || args?.value) || 0)));
+    emitOutput({ sid: safeSessionId(sid), deviceId, capability: 'shock', value: shVal, ceiling: shCeil, route: 'director', at: Date.now() });
+    setTimeout(() => { try { emitOutput({ sid: safeSessionId(sid), deviceId, capability: 'shock', value: 0, ceiling: shCeil, route: 'director', at: Date.now() }); } catch (_) {} }, Math.max(200, Math.min(5000, Number((shockResult && shockResult.durationMs) || args?.durationMs) || 600)));
+    return shockResult;
   }
   if (name === 'stop_output') {
+    clearDirectorWatchdog(deviceId);
+    stopDirectorHold(deviceId);
+    emitDirectorStop(deviceId, String(args?.capability || 'strength'), sid);
     return deviceSpiritService.stopOutput({ deviceId, source: 'ai', recordAudit: true, note: 'AI stop_output' });
   }
   if (name === 'propose_play') {
@@ -547,33 +1153,57 @@ function safeSessionId(raw) {
 
 router.post('/start-play', async (req, res) => {
   try {
-    const { sessionId, playId } = req.body || {};
+    const { sessionId, playId, deviceId } = req.body || {};
     if (!playId || typeof playId !== 'string') return sendError(res, 'PLAY_ID_REQUIRED', 'playId 不能为空', 400);
     const sid = safeSessionId(sessionId);
+    const summary = await onboardingService.getOnboardingSummary().catch(() => ({ devices: [], recommendedDevice: null }));
+    const requestedDeviceId = String(deviceId || '').trim();
+    const targetDevice = resolvePlayableDevice(summary, requestedDeviceId);
+    if (requestedDeviceId && !targetDevice) {
+      return sendError(res, 'DEVICE_NOT_FOUND', `未找到指定真机 ${requestedDeviceId}`, 404);
+    }
+    if (!targetDevice) {
+      return sendError(res, 'NO_LOCAL_DEVICE', '当前没有可用于玩法的在线真机', 412);
+    }
+    if (!targetDevice.connected) {
+      return sendError(res, 'DEVICE_OFFLINE', `真机 ${targetDevice.id} 当前离线，无法启动玩法`, 412);
+    }
+    const boundDeviceId = String(targetDevice.id || '').trim();
     const all = deviceSpiritService.listResolvedPlays();
     const play = all.find((p) => p && p.id === playId) || { id: playId, title: playId, deviceMap: { capability: 'strength', intensityRange: [20, 60] } };
-    const sess = startPlaySession(sid, play);
-    if (!sess) return sendError(res, 'PLAY_SESSION_FAILED', '玩法会话启动失败', 500);
-    // 开场轻推一下（强度按「第一阶段」档位取，不是固定死数字）：让真机立刻有反应，
-    // 后续强度由小念按 sensor + 阶段在对话里动态调 set_output。
-    const phase = sess.plan[sess.phase] || sess.plan[0];
-    const [v0, v1] = sess.intensityRange;
-    const nudgeV = Math.round(v0 + (v1 - v0) * 0.3); // 平静档 = 区间 30%，轻推
-    let nudge = null;
     try {
-      nudge = await deviceSpiritService.runTestPulse({
-        value: Math.max(1, Math.min(100, nudgeV)),
-        durationMs: 400,
-        source: 'manual',
-        capability: sess.capability,
-      });
-    } catch (e) { nudge = { ok: false, error: { message: e?.message || String(e) } }; }
+      if (boundDeviceId && typeof playDriver.haltDevice === 'function') playDriver.haltDevice(boundDeviceId);
+      else playDriver.haltAll();
+    } catch (_) {}
+    // 清掉可能残留的路线B导演保持/看门狗，避免和即将启动的引擎抢方向盘导致强度在玩法/导演间来回闪。
+    let hadDirectorControl = false;
+    try {
+      hadDirectorControl = boundDeviceId ? clearDirectorForDevice(boundDeviceId) : clearAllDirector();
+    } catch (_) {}
+    if (boundDeviceId && hadDirectorControl) {
+      emitDirectorStop(boundDeviceId, 'strength', sid);
+      try {
+        await deviceSpiritService.stopOutput({
+          deviceId: boundDeviceId,
+          source: 'system',
+          recordAudit: false,
+          note: '玩法接管前清理导演保持',
+        });
+      } catch (_) {}
+    }
+    const sess = startPlaySession(sid, play, boundDeviceId);
+    if (!sess) return sendError(res, 'PLAY_SESSION_FAILED', '玩法会话启动失败', 500);
+    const phase = sess.plan[sess.phase] || sess.plan[0];
+    let nudge = null; // 旧的「400ms 轻推」已删除：设备起手由 playDriver 第一拍连续保持完成，不再短促一下就停。
+    // 启动持续游戏循环：气流寸止等玩法会按阶段+传感器持续驱动真机，不再「震一下就停」。
+    if (sess.capability === 'strength') try { playDriver.start(sid); } catch (_) {}
     res.json({
       ok: true,
       sessionId: sid,
-      play: { id: sess.playId, title: sess.title, capability: sess.capability, intensityRange: sess.intensityRange },
+      play: { id: sess.playId, title: sess.title, capability: sess.capability, intensityRange: sess.intensityRange, deviceId: sess.deviceId || '' },
       phase,
       totalPhases: sess.plan.length,
+      driven: playDriver.isRunning(sid),
       nudge: nudge ? { ok: !!nudge.ok, value: nudge.value, durationMs: nudge.durationMs, transport: nudge.transport, error: nudge.error } : null,
     });
   } catch (e) {
@@ -584,10 +1214,309 @@ router.post('/start-play', async (req, res) => {
 router.post('/end-play', (req, res) => {
   try {
     const sid = safeSessionId((req.body || {}).sessionId);
+    try { playDriver.stop(sid); } catch (_) {}
     endPlaySession(sid);
     res.json({ ok: true });
   } catch (_) { res.json({ ok: true }); }
 });
+
+// 玩法引擎参数：前端「看得见、调得动」。运行中热更新到正在跑的引擎实例，下一拍生效。
+router.get('/play-config', (req, res) => {
+  try {
+    const sid = safeSessionId(req.query.sessionId);
+    const cfg = playDriver.getCfg(sid);
+    if (!cfg) return res.json({ ok: true, running: false });
+    res.json({ ok: true, running: true, ...cfg });
+  } catch (e) { sendError(res, 'PLAY_CONFIG_FAILED', e?.message || String(e), 500); }
+});
+router.post('/play-config', (req, res) => {
+  try {
+    const sid = safeSessionId((req.body || {}).sessionId);
+    const patch = (req.body || {}).patch || req.body || {};
+    const result = playDriver.setCfg(sid, patch);
+    if (!result) return sendError(res, 'PLAY_NOT_RUNNING', '玩法未运行，无法调参', 409);
+    if (result && typeof result === 'object') return res.json({ ok: true, ...result });
+    res.json({ ok: true, applied: [], ignored: [], config: playDriver.getCfg(sid) || null });
+  } catch (e) { sendError(res, 'PLAY_CONFIG_FAILED', e?.message || String(e), 500); }
+});
+
+// GET /api/chat/play-stream （SSE）：玩法运行时的每一拍（强度/阶段/旁白）推给前端，
+// 让真机跳动、阶段进度、小念编剧同时可见，不再是「点一下就停」。
+router.get('/play-stream', (req, res) => {
+  try {
+    const sid = safeSessionId(req.query.sessionId);
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-cache',
+      'Connection': 'keep-alive',
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Headers': 'Cache-Control',
+    });
+    const write = (event, payload) => { try { res.write(`event: ${event}\n`); res.write(`data: ${JSON.stringify(payload)}\n\n`); } catch (_) {};
+    };
+    write('hello', { at: Date.now() });
+    const currentStatus = playDriver.getStatus(sid);
+    if (currentStatus) write('start', currentStatus);
+    const currentCfg = playDriver.getCfg(sid);
+    if (currentCfg) write('config', { sid, playId: String(currentStatus?.playId || '').trim(), ...currentCfg });
+    const heartbeat = setInterval(() => { try { res.write(': hb\n\n'); } catch (_) {} }, 15000);
+    const subs = [
+      playDriver.onStart((s) => { if (matchesPlayStreamSid(sid, s)) write('start', s); }),
+      playDriver.onPhase((s) => { if (matchesPlayStreamSid(sid, s)) write('phase', s); }),
+      playDriver.onTick((s) => { if (matchesPlayStreamSid(sid, s)) write('tick', s); }),
+      playDriver.onNarration((n) => { if (matchesPlayStreamSid(sid, n)) write('narration', n); }),
+      playDriver.onEnd((e) => { if (matchesPlayStreamSid(sid, e)) write('end', e); }),
+      onOutput((o) => { if (matchesPlayStreamOutput(sid, o)) write('device-output', o); }),
+      playDriver.onConfig((c) => { if (matchesPlayStreamSid(sid, c)) write('config', c); }),
+    ];
+    const cleanup = () => { clearInterval(heartbeat); subs.forEach((off) => { try { off(); } catch (_) {} }); };
+    req.on('close', cleanup);
+    req.on('error', cleanup);
+  } catch (e) {
+    sendError(res, 'PLAY_STREAM_FAILED', e?.message || String(e), 500);
+  }
+});
+
+// 通用「一轮」核心：传感器实时读数 / 双模式控制权 / 安全门 / LLM 工具调用全部在这里统一注入。
+// /send（人工消息）与 autoPilotTurn（传感器自动触发）共用这一份，避免两套 prompt 漂移。
+async function runTurnInternal({ sid, message, systemReminder = '', autoTrigger = false, aiConfig, summary, narrationMode = false, deviceIdHint = '' }) {
+  // 注意：history / summaryText 在此处本地加载（不与 /send 的 slash 分支共享实例）。
+  const state = loadHistory(sid);
+  let history = state.messages;
+  let summaryText = state.summary;
+    const shouldSummarize = history.length >= SUMMARY_TRIGGER_EARLY_AT
+      && (history.length % SUMMARY_TRIGGER_EVERY === 0 || history.length >= MAX_RECENT_MESSAGES);
+    if (shouldSummarize) {
+      const early = history.slice(0, history.length - Math.floor(MAX_RECENT_MESSAGES / 2));
+      let newSummary = await summarizeWithLlm(aiConfig, early);
+      if (!newSummary) newSummary = buildFallbackSummary(early);
+      if (newSummary) {
+        summaryText = summaryText ? `${summaryText}\n${clampToChars(newSummary, SUMMARY_HARD_CHARS)}` : clampToChars(newSummary, SUMMARY_HARD_CHARS);
+      }
+      history = history.slice(-Math.floor(MAX_RECENT_MESSAGES / 2));
+    }
+
+    history.push({ role: 'user', content: message.trim() });
+
+    const turnDeviceId = resolveTurnDeviceId({ sid, deviceIdHint, summary });
+    const deviceContext = buildDeviceContext(summaryDevicesOf(summary));
+    const safety = (() => { try { return safetyService.getStatus(); } catch (_) { return { config: safetyService.DEFAULT_CONFIG, cooldown: { allowed: true, remainingMs: 0 } }; } })();
+    const resolvedPlays = deviceSpiritService.listResolvedPlays();
+    const reminder = typeof systemReminder === 'string' ? systemReminder.trim().slice(0, 800) : '';
+    const controlMode = resolveControlModeForTurn({ sid, reminder, narrationMode, autoTrigger });
+    if (controlMode === 'local-play') maybeRestartPlaySession(sid, message);
+    const systemPrompt = buildDeviceSpiritSystemPrompt({ character: deviceSpiritService.buildCharacterBlock(), deviceContext: deviceContext, plays: resolvedPlays, safety: safety.config, controlMode });
+
+    const llmMessages = [{ role: 'system', content: systemPrompt }];
+    if (summaryText) llmMessages.push({ role: 'system', content: `【历史摘要】\n${summaryText}` });
+    llmMessages.push(...history);
+
+    // 玩法会话上下文（多阶段）：若本会话开了玩法，把当前阶段拼进 system prompt。
+    const _playCtx = buildPlaySessionContext(sid);
+    if (controlMode === 'local-play' && _playCtx && llmMessages[0]) prependSystemContext(llmMessages, _playCtx);
+
+    // 阶段推进：本轮结束后进下一阶段（sensor 高则立刻进，否则累计 2 轮进）。
+    if (controlMode === 'local-play') {
+      try {
+        const _ss = require('../services/sensorStreamService');
+        const _snap = _ss.getNormalizedSnapshot ? _ss.getNormalizedSnapshot() : _ss.getSnapshot();
+        const _phaseDevices = turnDeviceId ? (_snap.devices || []).filter((d) => d && d.deviceId === turnDeviceId) : (_snap.devices || []);
+        const _high = _phaseDevices.some((d) => (d.sphincterPressure || 0) > 55 || (d.tiptoePressure || 0) > 55);
+        advancePlayPhase(sid, _high);
+      } catch (_) { advancePlayPhase(sid, false); }
+    }
+
+    // systemReminder 注入：拼到 system prompt 末尾（不是 user 消息，也不是独立 system 消息）。
+    // LLM 注意力在 system prompt，拼到 user 消息末尾会被忽略；独立 system 消息会被某些 provider 报 invalid tool_call_id。
+    // 拼到 system prompt 末尾 = 既显眼又不会破消息链。
+    // 传感器实时读数：把过去 30s 内未消费的事件拼到 systemPrompt 末尾。
+    // 关键：sensor 事件是「客观读数变化」，先于 systemReminder/玩法信号，LLM 必须基于此调 set_output 增减。
+    let sensorContext = '';
+    let unconsumedSensorEvents = [];
+    try {
+      const sensorStream = require('../services/sensorStreamService');
+      unconsumedSensorEvents = sensorStream.getUnconsumedEvents(turnDeviceId ? { deviceId: turnDeviceId } : {});
+      if (Array.isArray(unconsumedSensorEvents) && unconsumedSensorEvents.length > 0) {
+        const lines = unconsumedSensorEvents.map((e) => {
+          const kindLabel = e.kind === 'sphincterPressure' ? '气压通道' : (e.kind === 'tiptoePressure' ? '踮脚压力' : e.kind);
+          const arrow = e.delta > 0 ? '↑' : (e.delta < 0 ? '↓' : '·');
+          return `${kindLabel} ${e.prevValue}→${e.value} ${arrow}${Math.abs(e.delta)}`;
+        });
+        const liveSnapshot = sensorStream.getNormalizedSnapshot ? sensorStream.getNormalizedSnapshot() : sensorStream.getSnapshot();
+        const liveDevices = turnDeviceId ? (liveSnapshot.devices || []).filter((d) => d && d.deviceId === turnDeviceId) : (liveSnapshot.devices || []);
+        const liveLines = liveDevices.map((d) => {
+          const rawSp = Number(d.rawSphincterPressure ?? d.sphincterPressure) || 0;
+          const rawTt = Number(d.rawTiptoePressure ?? d.tiptoePressure) || 0;
+          const maxSp = Number(d.maxSphincterPressure) || 100;
+          const maxTt = Number(d.maxTiptoePressure) || 100;
+          return `  设备 ${d.deviceId.slice(-6)}: 气压通道=${d.sphincterPressure}/100（原始 ${rawSp}/${maxSp}）, 踮脚压力=${d.tiptoePressure}/100（原始 ${rawTt}/${maxTt}）`;
+        });
+        const sensorControlRule = controlMode === 'director'
+          ? '- 你必须根据这个客观变化主动写剧情，并按你临场设定的规则主动调 set_output/stop_output；strength 的 value 由你按剧情自由决定，但必须遵守安全封顶。\n'
+          : '- 你必须根据这个客观变化主动写剧情 + 主动调 set_output（capability=strength，value 按当前本地玩法阶段与传感器读数微调）。\n';
+        sensorContext = '\n\n【传感器实时读数（过去 30s 变化）】\n' + lines.join('\n') + '\n【设备当前读数快照】\n' + liveLines.join('\n') + '\n【传感器联动铁律】\n' +
+          '- 上面是用户身体状态的客观读数变化，不是用户说的话。\n' +
+          '- 快照里的 `/100` 是按当前传感器上限折算后的归一化读数；上限越高，同一原始值折算后越低，越不容易触发寸止。\n' +
+          sensorControlRule +
+          '- 握紧/踮脚压力升高 → 推强档（v+=15~25）；压力突降 → 维持原档或稍降；长时间维持 → 推强档+1 段。\n' +
+          '- 剧情里直接写「你的身体……」「你脚下……」「呼吸和肌肉变化……」对应 sensor 变化，不要把内部传感器名或设备部件名直接说出来。\n' +
+          '【密度铁律】**这一轮必须**：至少 4 句、**双换行段落断行**、强制感词 ≥2、五感维度 ≥3、小念身体语言 ≥1。① 过程铺垫（锁住/禁锢/挑逗限位）② **必须调 set_output**（capability=strength，value 档位随 sensor 升减）③ 1 句带具体动作的撩拨/质问收尾。**严禁**跳到结果、只给选择、一句话打发。';
+      }
+    } catch (_) { /* best-effort */ }
+    if (sensorContext && llmMessages[0]) {
+      prependSystemContext(llmMessages, sensorContext);
+    }
+
+    const matchedReminder = (!narrationMode && controlMode !== 'director') ? buildTriggeredPlayReminder(message, resolvedPlays) : '';
+    if (matchedReminder && llmMessages[0]) {
+      prependSystemContext(llmMessages, '【策略匹配·剧情触发】\n' + matchedReminder);
+    }
+
+    if (reminder) {
+      const cap = String(reminder.match(/capability=(\w+)/)?.[1] || 'strength');
+      const isStrength = cap === 'strength';
+      if (controlMode === 'director') {
+        const capWordHint = isStrength ? 'capability=strength → 只写身体收束、发紧、压迫、放松和呼吸变化，不写非当前真机支持的器材外形或设备声音' : 'capability=shock → 用短促、明确、克制的电感体感';
+        prependSystemContext(llmMessages, '【当前系统背景】\n' + reminder + '\n\n【AI NPC 自主导演提示】这不是手动本地玩法信号；不要套用本地玩法库固定规则。你可以把背景当灵感自由推进，但台词里的体感变化必须用 set_output/stop_output 落地（capability=' + cap + '；' + capWordHint + '）。');
+      } else {
+        const capWordHint = isStrength ? 'capability=strength → 只写身体收束、发紧、压迫、放松和呼吸变化，不写非当前真机支持的器材外形或设备声音' : 'capability=shock → 用短促、明确、克制的电感体感';
+        prependSystemContext(llmMessages, '【当前收到的剧情信号】\n' + reminder + '\n\n【硬性规则·密度铁律】立刻按【五感戏】三段写：\n- 至少 4 句，**必须有段落断行**（双换行分隔）。\n- 强制感词 ≥2、五感维度 ≥3、小念身体语言 ≥1。\n- ① 过程描写 ② **必须调 set_output**（capability=' + cap + '，value 相邻档位；' + capWordHint + '）③ 1 句**带具体动作的**撩拨或质问收尾。\n- 严禁：跳到结果、只给选择、连续 3 轮同句型。');
+      }
+    }
+
+    // 旁白模式：玩法运行中由引擎按真规则驱动设备，AI 只负责「写此刻这一拍」——别一股脑把整段说完。
+    // 关 tools：设备节奏归引擎管，AI 不该在旁白里再争着 set_output 打架；要短（~150 token）；要留钩子。
+    if (narrationMode) {
+      prependSystemContext(llmMessages, '【旁白模式·只写这一拍】此刻真机正按你在主对话里发的 set_output 意图持续保持——强度就是上面【设备真实状态】里那个数，由引擎钳制+按真规则寸止。\n- 只写「此刻这一个瞬间」：2–3 句、≤60 字，照实描当前身体的紧/松/烫/麻，结尾 1 句钩子把球抛回（「还忍得住？」「想喘口气？」）。\n- 强度在升才写收紧加重；强度为 0 / 空拍才写松开缓一口——别凭空说「加一档」如果真机其实没动。\n- 这里是旁白，**不要**新发 set_output、不要 propose_play；改强度的动作留给主对话那一轮（你那时调 set_output 才会让真机变）。\n- 严禁总结、一次写完整段、报数值、非当前真机支持的器材外形或设备声音。');
+    }
+    const firstLLMOptions = narrationMode ? { maxTokens: 170, temperature: 0.8 } : { tools: DEVICE_SPIRIT_TOOLS };
+    const firstMessage = await callLlm(aiConfig, llmMessages, firstLLMOptions);
+    const toolCalls = Array.isArray(firstMessage.tool_calls) ? firstMessage.tool_calls : [];
+    const issuedCommands = [];
+
+    if (toolCalls.length > 0) {
+      llmMessages.push({
+        role: 'assistant',
+        content: firstMessage.content || '',
+        tool_calls: toolCalls,
+      });
+      for (const tc of toolCalls) {
+        const name = tc?.function?.name || '';
+        let args = {};
+        try { args = JSON.parse(tc.function?.arguments || '{}'); } catch (_) { args = {}; }
+        try {
+          const result = await executeDeviceSpiritTool(name, args, summaryDevicesOf(summary), sid, turnDeviceId);
+          const capability = defaultToolCapability(args);
+          const route = commandRouteForToolCall(name, result, controlMode);
+          llmMessages.push({
+            role: 'tool',
+            tool_call_id: tc.id,
+            content: JSON.stringify(result),
+          });
+          deviceSpiritService.recordCommand({
+            source: 'ai',
+            deviceId: result?.deviceId || '',
+            action: commandActionForToolCall(name, args),
+            params: {
+              value: result?.value ?? args.value,
+              durationMs: result?.durationMs ?? args.durationMs,
+              requestedValue: args.value,
+              requestedDurationMs: args.durationMs,
+              capability,
+              route,
+              sustained: !!result?.sustained,
+            },
+            transport: result?.transport || 'unknown',
+            status: 'ok',
+            note: result?.note || `AI: ${name}`,
+          });
+          issuedCommands.push({ name, args, result });
+        } catch (err) {
+          const capability = defaultToolCapability(args);
+          const route = commandRouteForToolCall(name, null, controlMode);
+          const toolError = {
+            ok: false,
+            error: {
+              code: err?.code || 'TOOL_CALL_FAILED',
+              message: err?.message || String(err),
+              status: err?.status || null,
+            },
+          };
+          llmMessages.push({
+            role: 'tool',
+            tool_call_id: tc.id,
+            content: JSON.stringify(toolError),
+          });
+          deviceSpiritService.recordCommand({
+            source: 'ai',
+            deviceId: '',
+            action: commandActionForToolCall(name, args),
+            params: { ...args, capability, route },
+            transport: 'unknown',
+            status: 'failed',
+            note: `AI 指令失败: ${err?.message || err}`,
+          });
+          issuedCommands.push({ name, args: { ...args, capability, route }, result: toolError });
+        }
+      }
+      const secondMessage = await callLlm(aiConfig, llmMessages, {});
+      const finalReply = sanitizeNpcReply(secondMessage.content || firstMessage.content || '');
+      history.push({ role: 'assistant', content: finalReply });
+      saveHistory(sid, history, summaryText);
+      // 不论 LLM 是否调工具，sensor 事件在 LLM 看过一次后即消费，避免下一轮重复注入
+      try { const _ss2 = require('../services/sensorStreamService'); _ss2.markAllConsumed(); } catch (_) {}
+      return {
+        ok: true,
+        reply: finalReply,
+        sessionId: sid,
+        historyLength: history.length,
+        hasSummary: Boolean(summaryText),
+        commands: issuedCommands,
+        usedTools: toolCalls.length,
+        autoTrigger,
+      };
+    }
+
+    const reply = sanitizeNpcReply(firstMessage.content || '');
+    history.push({ role: 'assistant', content: reply });
+    saveHistory(sid, history, summaryText);
+    // 模型没调 set_output 时，导演模式兜底：解析台词里的强度，照比例直接持续下发到真机，让设备和对话对得上号。
+    // 路线A（用户手点了玩法按钮、引擎运行中）时不走兜底——引擎按真规则持续驱动真机，
+    // 兜底会另起一道「导演保持」route=B 与引擎 route=A 互相抢方向盘，导致强度在「玩法真规则/导演同步」间来回闪、设备混乱。
+    // 只看「引擎此刻是否真的在转」——别用 getPlaySession 判：玩法结束/end-play 后
+    // playSessions 里那条记录可能没被清掉，会一直卡成 playActive=true，把导演兜底永久封掉，
+    // 表现为「聊天后 AI 不再主动控制设备」。引擎没转 = 路线B，兜底就该开。
+    const driverPlayActiveForFallback = !!(typeof playDriver !== 'undefined' && playDriver.isRunning && playDriver.isRunning(sid));
+    if (!narrationMode && !driverPlayActiveForFallback) {
+      try { const fb = await directorFallbackApply(reply, sid, turnDeviceId); if (fb) logger.info('chat', `director fallback sid=${sid} pct=${fb.pct} value=${fb.value} ok=${fb.ok||fb.stopped}`); } catch (e) { logger.warn('chat', `director fallback failed: ${e?.message || e}`); }
+    } else if (!narrationMode && driverPlayActiveForFallback) {
+      logger.info('chat', `director fallback skipped sid=${sid} (play running, engine is authority)`);
+    }
+    // 不论 LLM 是否调工具，sensor 事件在 LLM 看过一次后即消费
+    try { const _ss2 = require('../services/sensorStreamService'); _ss2.markAllConsumed(); } catch (_) {}
+    return {
+      ok: true,
+      reply,
+      sessionId: sid,
+      historyLength: history.length,
+      hasSummary: Boolean(summaryText),
+      commands: [],
+      usedTools: 0,
+      autoTrigger,
+    };
+
+}
+
+// 自动闭环：传感器读数变化触发的一轮，走 director 路线（AI NPC 自由导演），不套本地玩法阶段。
+// 由 autoPilotService 在「真机/仿真读数越过阈值 + 冷却通过 + AI 已配置」时调用。
+async function autoPilotTurn({ sid, message, systemReminder, narrationMode = false, deviceId = '' }) {
+  let aiConfig = {};
+  try { aiConfig = deviceSpiritService.getRawConfig() || {}; } catch (_) { aiConfig = {}; }
+  if (!aiConfig?.apiKeySaved || !aiConfig?.apiKey) return { ok: false, error: 'AI_NOT_CONFIGURED' };
+  const sum = await onboardingService.getOnboardingSummary().catch(() => ({ devices: [], recommendedDevice: null }));
+  const result = await runTurnInternal({ sid, message, systemReminder, autoTrigger: true, aiConfig, summary: sum, narrationMode, deviceIdHint: deviceId });
+  return { ok: true, ...result };
+}
 
 router.post('/send', async (req, res) => {
   try {
@@ -597,13 +1526,7 @@ router.post('/send', async (req, res) => {
     }
     const sid = safeSessionId(sessionId);
 
-    const summary = await onboardingService.getOnboardingSummary().then(s => s?.devices || []).catch(() => []);
-    let aiConfig = {};
-    try { aiConfig = deviceSpiritService.getRawConfig() || {}; } catch (_) { aiConfig = {}; }
-    if (!aiConfig?.apiKeySaved || !aiConfig?.apiKey) {
-      return sendError(res, 'CHAT_AI_NOT_CONFIGURED', '请先在「剧情模型」保存 API Key', 400);
-    }
-
+    const summary = await onboardingService.getOnboardingSummary().catch(() => ({ devices: [], recommendedDevice: null }));
     const state = loadHistory(sid);
     let history = state.messages;
     let summaryText = state.summary;
@@ -614,8 +1537,9 @@ router.post('/send', async (req, res) => {
       const cmd = String(slashMatch[1] || '').toLowerCase();
       const tail = String(slashMatch[2] || '').trim();
       const note = tail ? `chat.${cmd}: ${tail}` : `chat.${cmd}`;
+      const slashDeviceId = resolveTurnDeviceId({ sid, deviceIdHint: String((req.body || {}).deviceId || ''), summary });
       try {
-        const stopResult = await deviceSpiritService.stopOutput({ source: 'manual', recordAudit: true, note });
+        const stopResult = await deviceSpiritService.stopOutput({ source: 'manual', recordAudit: true, note, deviceId: slashDeviceId });
         // 重置冷却，让 AI 之后想再触发时不必等满冷却。
         try { safetyService.setLastTriggerAt(0); } catch (_) {}
         const audit = safetyService.recordAudit({
@@ -643,158 +1567,17 @@ router.post('/send', async (req, res) => {
       }
     }
 
-
-    const shouldSummarize = history.length >= SUMMARY_TRIGGER_EARLY_AT
-      && (history.length % SUMMARY_TRIGGER_EVERY === 0 || history.length >= MAX_RECENT_MESSAGES);
-    if (shouldSummarize) {
-      const early = history.slice(0, history.length - Math.floor(MAX_RECENT_MESSAGES / 2));
-      let newSummary = await summarizeWithLlm(aiConfig, early);
-      if (!newSummary) newSummary = buildFallbackSummary(early);
-      if (newSummary) {
-        summaryText = summaryText ? `${summaryText}\n${clampToChars(newSummary, SUMMARY_HARD_CHARS)}` : clampToChars(newSummary, SUMMARY_HARD_CHARS);
-      }
-      history = history.slice(-Math.floor(MAX_RECENT_MESSAGES / 2));
+    let aiConfig = {};
+    try { aiConfig = deviceSpiritService.getRawConfig() || {}; } catch (_) { aiConfig = {}; }
+    if (!aiConfig?.apiKeySaved || !aiConfig?.apiKey) {
+      return sendError(res, 'CHAT_AI_NOT_CONFIGURED', '请先在「剧情模型」保存 API Key', 400);
     }
 
-    history.push({ role: 'user', content: message.trim() });
-
-    const deviceContext = buildDeviceContext(summary);
-    const safety = (() => { try { return safetyService.getStatus(); } catch (_) { return { config: safetyService.DEFAULT_CONFIG, cooldown: { allowed: true, remainingMs: 0 } }; } })();
-    const systemPrompt = buildDeviceSpiritSystemPrompt({ character: deviceSpiritService.buildCharacterBlock(), deviceContext: deviceContext, plays: deviceSpiritService.listResolvedPlays(), safety: safety.config });
-
-    const llmMessages = [{ role: 'system', content: systemPrompt }];
-    if (summaryText) llmMessages.push({ role: 'system', content: `【历史摘要】\n${summaryText}` });
-    llmMessages.push(...history);
-
-    // 玩法会话上下文（多阶段）：若本会话开了玩法，把当前阶段拼进 system prompt。
-    const _playCtx = buildPlaySessionContext(sid);
-    if (_playCtx && llmMessages[0]) llmMessages[0].content += _playCtx;
-
-    // 阶段推进：本轮结束后进下一阶段（sensor 高则立刻进，否则累计 2 轮进）。
-    try {
-      const _snap = require('../services/sensorStreamService').getSnapshot();
-      const _high = (_snap.devices || []).some((d) => (d.sphincterPressure || 0) > 55 || (d.tiptoePressure || 0) > 55);
-      advancePlayPhase(sid, _high);
-    } catch (_) { advancePlayPhase(sid, false); }
-
-    // systemReminder 注入：拼到 system prompt 末尾（不是 user 消息，也不是独立 system 消息）。
-    // LLM 注意力在 system prompt，拼到 user 消息末尾会被忽略；独立 system 消息会被某些 provider 报 invalid tool_call_id。
-    // 拼到 system prompt 末尾 = 既显眼又不会破消息链。
-    // 传感器实时读数：把过去 30s 内未消费的事件拼到 systemPrompt 末尾。
-    // 关键：sensor 事件是「客观读数变化」，先于 systemReminder/玩法信号，LLM 必须基于此调 set_output 增减。
-    let sensorContext = '';
-    let unconsumedSensorEvents = [];
-    try {
-      const sensorStream = require('../services/sensorStreamService');
-      unconsumedSensorEvents = sensorStream.getUnconsumedEvents({});
-      if (Array.isArray(unconsumedSensorEvents) && unconsumedSensorEvents.length > 0) {
-        const lines = unconsumedSensorEvents.map((e) => {
-          const kindLabel = e.kind === 'sphincterPressure' ? '气压肛塞' : (e.kind === 'tiptoePressure' ? '踮脚压力' : e.kind);
-          const arrow = e.delta > 0 ? '↑' : (e.delta < 0 ? '↓' : '·');
-          return `${kindLabel} ${e.prevValue}→${e.value} ${arrow}${Math.abs(e.delta)}`;
-        });
-        const liveSnapshot = sensorStream.getSnapshot();
-        const liveLines = (liveSnapshot.devices || []).map((d) => `  设备 ${d.deviceId.slice(-6)}: 气压肛塞=${d.sphincterPressure}/100, 踮脚压力=${d.tiptoePressure}/100`);
-        sensorContext = '\n\n【传感器实时读数（过去 30s 变化）】\n' + lines.join('\n') + '\n【设备当前读数快照】\n' + liveLines.join('\n') + '\n【传感器联动铁律】\n' +
-          '- 上面是用户身体状态的客观读数变化，不是用户说的话。\n' +
-          '- 你必须根据这个客观变化**主动**写剧情 + **主动调 set_output**（capability=strength，value 取该 sensor 玩法 intensityRange 中段）。\n' +
-          '- 握紧/踮脚压力升高 → 推强档（v+=15~25）；压力突降 → 维持原档或稍降；长时间维持 → 推强档+1 段。\n' +
-          '- 剧情里直接写「你里面……」「你脚……」「你的身体……」对应 sensor 变化，**禁止**把 sensor 名字直接说出来（不要出现「肛塞」「传感器」等字眼）。\n' +
-          '【密度铁律】**这一轮必须**：至少 4 句、**双换行段落断行**、强制感词 ≥2、五感维度 ≥3、小念身体语言 ≥1。① 过程铺垫（锁住/禁锢/挑逗限位）② **必须调 set_output**（capability=strength，value 档位随 sensor 升减）③ 1 句带具体动作的撩拨/质问收尾。**严禁**跳到结果、只给选择、一句话打发。';
-      }
-    } catch (_) { /* best-effort */ }
-    if (sensorContext && llmMessages[0]) {
-      llmMessages[0].content += sensorContext;
-    }
-
-    const reminder = typeof systemReminder === 'string' ? systemReminder.trim().slice(0, 800) : '';
-    if (reminder) {
-      const cap = String(reminder.match(/capability=(\w+)/)?.[1] || 'shock');
-      const isStrength = cap === 'strength';
-      const capWordHint = isStrength ? 'capability=strength → 词库用「皮圈收紧/脉动/嗡地一震/夹住」，**严禁出现电流词**' : 'capability=shock → 词库用「电流/啪地一响/电一下」';
-      llmMessages[0].content += '\n\n【当前收到的剧情信号】\n' + reminder + '\n\n【硬性规则·密度铁律】立刻按【五感戏】三段写：\n- 至少 4 句，**必须有段落断行**（双换行分隔）。\n- 强制感词 ≥2、五感维度 ≥3、小念身体语言 ≥1。\n- ① 过程描写 ② **必须调 set_output**（capability=' + cap + '，value 相邻档位；' + capWordHint + '）③ 1 句**带具体动作的**撩拨或质问收尾。\n- 严禁：跳到结果、只给选择、连续 3 轮同句型。';
-    }
-
-    const firstMessage = await callLlm(aiConfig, llmMessages, { tools: DEVICE_SPIRIT_TOOLS });
-    const toolCalls = Array.isArray(firstMessage.tool_calls) ? firstMessage.tool_calls : [];
-    const issuedCommands = [];
-
-    if (toolCalls.length > 0) {
-      llmMessages.push({
-        role: 'assistant',
-        content: firstMessage.content || '',
-        tool_calls: toolCalls,
-      });
-      for (const tc of toolCalls) {
-        const name = tc?.function?.name || '';
-        let args = {};
-        try { args = JSON.parse(tc.function?.arguments || '{}'); } catch (_) { args = {}; }
-        try {
-          const result = await executeDeviceSpiritTool(name, args, summary);
-          llmMessages.push({
-            role: 'tool',
-            tool_call_id: tc.id,
-            content: JSON.stringify(result),
-          });
-          const capability = String(args.capability || '');
-                deviceSpiritService.recordCommand({
-            source: 'ai',
-            deviceId: result?.deviceId || '',
-            action: name === 'stop_output' ? `${capability || 'unknown'}.stop` : `${capability || 'unknown'}.set`,
-            params: { value: args.value, durationMs: args.durationMs, capability },
-            transport: result?.transport || 'unknown',
-            status: 'ok',
-            note: `AI: ${name}`,
-          });
-          issuedCommands.push({ name, args, result });
-        } catch (err) {
-          llmMessages.push({
-            role: 'tool',
-            tool_call_id: tc.id,
-            content: JSON.stringify({ error: err?.message || String(err) }),
-          });
-          deviceSpiritService.recordCommand({
-            source: 'ai',
-            deviceId: '',
-            action: name || 'unknown',
-            params: args,
-            transport: 'unknown',
-            status: 'failed',
-            note: `AI 指令失败: ${err?.message || err}`,
-          });
-        }
-      }
-      const secondMessage = await callLlm(aiConfig, llmMessages, { tools: DEVICE_SPIRIT_TOOLS });
-      const finalReply = String(secondMessage.content || firstMessage.content || '').trim();
-      history.push({ role: 'assistant', content: finalReply });
-      saveHistory(sid, history, summaryText);
-      // 不论 LLM 是否调工具，sensor 事件在 LLM 看过一次后即消费，避免下一轮重复注入
-      try { const _ss2 = require('../services/sensorStreamService'); _ss2.markAllConsumed(); } catch (_) {}
-      return res.json({
-        ok: true,
-        reply: finalReply,
-        sessionId: sid,
-        historyLength: history.length,
-        hasSummary: Boolean(summaryText),
-        commands: issuedCommands,
-        usedTools: toolCalls.length,
-      });
-    }
-
-    const reply = String(firstMessage.content || '').trim();
-    history.push({ role: 'assistant', content: reply });
-    saveHistory(sid, history, summaryText);
-    // 不论 LLM 是否调工具，sensor 事件在 LLM 看过一次后即消费
-    try { const _ss2 = require('../services/sensorStreamService'); _ss2.markAllConsumed(); } catch (_) {}
-    res.json({
-      ok: true,
-      reply,
-      sessionId: sid,
-      historyLength: history.length,
-      hasSummary: Boolean(summaryText),
-      commands: [],
-      usedTools: 0,
-    });
+    // 非斜杠消息统一走 runTurnInternal（传感器实时读数 / 双模式控制权 / 安全门在其内部注入）。
+    const result = await runTurnInternal({ sid, message, systemReminder, aiConfig, summary, deviceIdHint: String((req.body || {}).deviceId || '') });
+    const { autoTrigger: _at, ...resultRest } = result;
+    void _at;
+    return res.json({ ok: true, ...resultRest });
   } catch (error) {
     logger.warn('chat send failed', error?.message || error);
     sendError(res, 'CHAT_SEND_FAILED', error?.message || String(error), 500);
@@ -818,4 +1601,44 @@ router.delete('/history', (req, res) => {
   }
 });
 
+try {
+  deviceSpiritService.onEmergencyStop((options = {}) => {
+    clearDirectorForDevice(options.deviceId);
+    endPlaySessionsForDevice(options.deviceId);
+  });
+} catch (_) {}
+
 module.exports = router;
+module.exports.autoPilotTurn = autoPilotTurn;
+module.exports.runTurnInternal = runTurnInternal;
+module.exports.getPlaySession = getPlaySession;
+module.exports.__test = {
+  parseDirectorStrengthTarget,
+  parseDirectorStrength,
+  sanitizeNpcReply,
+  resolveTurnDeviceId,
+  resolveDirectorFallbackDeviceId,
+  matchesPlayStreamSid,
+  matchesPlayStreamOutput,
+  directorFallbackApply,
+  executeDeviceSpiritTool,
+  startPlaySession,
+  endPlaySessionsForDevice,
+  onOutput,
+  emitOutput,
+  clearDirectorForDevice,
+  clearAllDirector,
+  buildDeviceSpiritSystemPrompt,
+  normalizeControlMode,
+  resolveControlModeForTurn,
+  hasManualPlaySignal,
+  DIRECTOR_HOLD_REFRESH_MS,
+  DIRECTOR_HOLD_DURATION_MS,
+};
+module.exports.setPlayPhase = (sid, phase) => {
+  const sess = playSessions.get(sid);
+  if (sess && Number.isInteger(phase)) { sess.phase = Math.max(0, Math.min(sess.plan.length - 1, phase)); sess.phaseTurns = 0; }
+  return sess;
+};
+module.exports.endPlaySession = endPlaySession;
+module.exports.isEdgingPlayId = (id) => id === 'pressure-edging' || id === 'pressure-edging-v2' || id === 'pressure-edge-3stage' || id === 'pressure-pulse';

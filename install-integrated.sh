@@ -38,7 +38,16 @@ echo "  [1/3] 装酒馆插件"
 echo "  ─────────────────────────────────────"
 echo "  找不到 SillyTavern 目录时会提示粘贴。可跳过（按回车）后续再装。"
 echo ""
-node "$ROOT_DIR/scripts/install-plugin.js" "$@" || true
+PLUGIN_STATUS=0
+set +e
+node "$ROOT_DIR/scripts/install-plugin.js" "$@"
+PLUGIN_STATUS=$?
+set -e
+if [ "$PLUGIN_STATUS" -ne 0 ]; then
+  echo ""
+  echo "  ! 酒馆插件尚未部署完成。控制终端会继续安装，但最后不会再误报“插件已装好”。"
+  echo "    稍后可重新运行：./install-integrated.sh --sillytavern-dir <SillyTavern目录>"
+fi
 
 # ------------------------------------------------------------------
 # 2. 装控制终端：后端 + 前端
@@ -79,7 +88,7 @@ fi
 # ------------------------------------------------------------------
 cat <<'NEXT'
 
-  ✓ 集成安装完成
+  ✓ 控制终端安装流程完成
 
   启动控制终端
   ─────────────────────────────────────
@@ -93,8 +102,20 @@ cat <<'NEXT'
 
   启动酒馆
   ─────────────────────────────────────
+NEXT
+
+if [ "$PLUGIN_STATUS" -eq 0 ]; then
+cat <<'NEXT'
   正常启动 SillyTavern 即可。插件已装好，主聊天页会出现真机 HUD。
-  如果之前跳过了酒馆目录，运行 ./install-integrated.sh --sillytavern-dir <路径>
+NEXT
+else
+cat <<'NEXT'
+  酒馆插件尚未装好；请先指定正确 SillyTavern 目录重新部署。
+  命令：./install-integrated.sh --sillytavern-dir <路径>
+NEXT
+fi
+
+cat <<'NEXT'
 
   单独装插件（备选，不装控制终端）
   ─────────────────────────────────────
@@ -104,3 +125,4 @@ NEXT
 
 printf "\n  按回车键关闭..."
 read -r _
+exit "$PLUGIN_STATUS"

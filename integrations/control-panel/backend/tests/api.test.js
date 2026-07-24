@@ -1,4 +1,15 @@
+const fs = require('fs');
+const path = require('path');
 const request = require('supertest');
+
+const frontendDistDir = path.resolve(__dirname, '..', '..', 'frontend', 'dist');
+const frontendIndexPath = path.join(frontendDistDir, 'index.html');
+const frontendDistExisted = fs.existsSync(frontendDistDir);
+const frontendIndexExisted = fs.existsSync(frontendIndexPath);
+if (!frontendIndexExisted) {
+  fs.mkdirSync(frontendDistDir, { recursive: true });
+  fs.writeFileSync(frontendIndexPath, '<!doctype html><html><body><div id="app">test-shell</div></body></html>', 'utf8');
+}
 
 jest.mock('../services/mqttService', () => ({
   getAutoStartConfig: jest.fn(() => null),
@@ -32,6 +43,12 @@ const app = require('../index');
 afterAll(() => {
   require('../services/mqttClientService').disconnect();
   require('../services/deviceService').cleanup();
+  if (!frontendIndexExisted) {
+    try { fs.unlinkSync(frontendIndexPath); } catch (_) {}
+  }
+  if (!frontendDistExisted) {
+    try { fs.rmSync(frontendDistDir, { recursive: true, force: true }); } catch (_) {}
+  }
 });
 
 jest.setTimeout(20000);
@@ -46,6 +63,18 @@ describe('Backend API (Express)', () => {
     const res = await request(app).get('/api');
     expect(res.status).toBe(200);
     expect(typeof res.text).toBe('string');
+  });
+
+  it('GET /setup should serve the SPA shell', async () => {
+    const res = await request(app).get('/setup');
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toContain('text/html');
+    expect(res.text).toContain('<div id="app">');
+  });
+
+  it('missing frontend assets should stay 404 instead of falling back to the SPA shell', async () => {
+    const res = await request(app).get('/assets/definitely-missing.js');
+    expect(res.status).toBe(404);
   });
 
   it('MQTT status/start/stop should respond (skip running assertions when env missing)', async () => {

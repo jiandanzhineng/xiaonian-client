@@ -64,7 +64,7 @@
       </div>
 
       <!-- 主内容区域 -->
-      <div class="main-container" :style="isMobile ? { marginLeft: 0 } : { marginLeft: isCollapsed ? '64px' : '200px', width: 'calc(100% - ' + (isCollapsed ? '64px' : '200px') + ')' }">
+      <div class="main-container" :style="{ '--sidebar-width': isMobile ? '0px' : (isCollapsed ? '64px' : '200px') }">
         <!-- 顶部工具栏 -->
         <div class="main-header">
           <div class="header-content">
@@ -90,7 +90,7 @@
       </div>
     </div>
 
-    <RealtimeControlHud />
+    <RealtimeControlHud v-if="shouldShowRealtimeHud" />
 
     <!-- 移动端遮罩层 -->
     <div 
@@ -102,10 +102,11 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted, defineAsyncComponent } from 'vue'
 import { useRoute } from 'vue-router'
-import { Monitor, VideoPlay, Connection, Expand, Fold, HomeFilled, Menu, Document, Compass, Operation, Reading } from '@element-plus/icons-vue'
-import RealtimeControlHud from './components/RealtimeControlHud.vue'
+import { Monitor, VideoPlay, Connection, Expand, Fold, HomeFilled, Menu, Document, Compass, Operation } from '@element-plus/icons-vue'
+
+const RealtimeControlHud = defineAsyncComponent(() => import('./components/RealtimeControlHud.vue'))
 
 const route = useRoute()
 const isCollapsed = ref(false)
@@ -113,6 +114,8 @@ const isMobile = ref(false)
 
 // 本地游戏相关页面（/plays、配置、运行）统一高亮「本地游戏」入口
 const menuActive = computed(() => (route.path.startsWith('/plays') ? '/plays' : route.path))
+// HUD 是给酒馆/插件运行态承接真机状态的，不作为设备接入页或控制台页的主面板。
+const shouldShowRealtimeHud = computed(() => String(route.name || '') === 'plugin_run')
 
 const checkMobile = () => {
   isMobile.value = window.innerWidth <= 768
@@ -163,6 +166,7 @@ html, body {
   position: relative;
   margin: 0;
   padding: 0;
+  overflow: hidden;
 }
 
 .sidebar {
@@ -228,13 +232,18 @@ html, body {
 }
 
 .main-container {
-  width: 100%;
   height: 100vh;
   background-color: #f0f2f5;
-  transition: margin-left 0.3s ease;
+  transition: left 0.3s ease;
   display: flex;
   flex-direction: column;
-  position: relative;
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: var(--sidebar-width, 200px);
+  min-width: 0;
+  overflow: hidden;
 }
 
 .main-header {
@@ -271,8 +280,10 @@ html, body {
   background-color: #f0f2f5;
   flex: 1;
   overflow-y: auto;
+  overflow-x: hidden;
   margin: 0;
   padding-bottom: 104px;
+  min-width: 0;
 }
 
 .mobile-overlay {
@@ -302,7 +313,7 @@ html, body {
   }
   
   .main-container {
-    margin-left: 0 !important;
+    left: 0 !important;
   }
   
   .main-header {

@@ -40,6 +40,28 @@ function clampNumber(value, min, max, fallback) {
   return Math.max(min, Math.min(max, Math.round(n)));
 }
 
+function sanitizeNarrativeText(value, maxLength = 200) {
+  return String(value || '')
+    .replace(/皮圈/g, '设备输出')
+    .replace(/肛塞/g, '压力传感器')
+    .replace(/塞子/g, '传感器')
+    .replace(/嗡嗡/g, '轻触反馈')
+    .replace(/嗡/g, '轻触')
+    .replace(/脉动/g, '节奏变化')
+    .replace(/机械声/g, '设备状态')
+    .trim()
+    .slice(0, maxLength);
+}
+
+function sanitizeCustomPlayId(value) {
+  const cleaned = sanitizeNarrativeText(value, 96)
+    .replace(/\s+/g, '-')
+    .replace(/[^\w\u4e00-\u9fa5:-]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '');
+  return cleaned.startsWith('custom-') ? cleaned : `custom-${cleaned || Date.now().toString(36)}`;
+}
+
 const DEFAULT_CHARACTER = {
   name: '小念',
   persona: '住在这台设备里的小妖精。主导但嘴碎，会用声音和触感推进剧情，自己也乐在其中。',
@@ -50,7 +72,7 @@ const DEFAULT_CHARACTER = {
     '始终保持角色，绝不破戏，绝不说"作为一个 AI"。',
     '分析用户语言意图，主动推进剧情，不等用户推动。',
     '用户说停/不要/别→ 立即 stop_output。',
-    '听真实意图，识别玩法触发词，匹配到就立刻 set_output。',
+    '普通对话里由你临场设计节奏并主动 set_output；用户手动启动本地玩法时，再适配本地玩法阶段。',
     '真机掉线：温柔安抚，不骂、不解释技术细节。',
     '用户抱怨强度：减半继续，或停一次再说。',
   ],
@@ -81,13 +103,13 @@ function normalizeCharacter(input) {
   if (!input || typeof input !== 'object') return base;
   return {
     ...base,
-    name: typeof input.name === 'string' && input.name.trim() ? input.name.trim().slice(0, 24) : base.name,
-    persona: typeof input.persona === 'string' && input.persona.trim() ? input.persona.trim() : base.persona,
-    style: typeof input.style === 'string' && input.style.trim() ? input.style.trim() : base.style,
+    name: typeof input.name === 'string' && input.name.trim() ? sanitizeNarrativeText(input.name, 24) : base.name,
+    persona: typeof input.persona === 'string' && input.persona.trim() ? sanitizeNarrativeText(input.persona, 400) : base.persona,
+    style: typeof input.style === 'string' && input.style.trim() ? sanitizeNarrativeText(input.style, 240) : base.style,
     intensity: ['auto', 'low', 'medium', 'high'].includes(input.intensity) ? input.intensity : base.intensity,
-    openingLine: typeof input.openingLine === 'string' ? input.openingLine.trim().slice(0, 200) : base.openingLine,
+    openingLine: typeof input.openingLine === 'string' ? sanitizeNarrativeText(input.openingLine, 200) : base.openingLine,
     rules: Array.isArray(input.rules) && input.rules.length > 0
-      ? input.rules.map((r) => String(r)).filter(Boolean).slice(0, 12)
+      ? input.rules.map((r) => sanitizeNarrativeText(r, 200)).filter(Boolean).slice(0, 12)
       : base.rules,
   };
 }
@@ -97,18 +119,19 @@ function normalizePlays(input) {
   return input
     .filter((p) => p && typeof p === 'object' && typeof p.id === 'string')
     .map((p) => {
-      const def = playRegistryService.PLAY_DEFINITIONS[p.id] || playRegistryService.getPlay(p.id);
+      const id = String(p.id || '').trim();
+      const def = playRegistryService.PLAY_DEFINITIONS[id] || playRegistryService.getPlay(id);
       const base = def || {
-        id: p.id,
-        deviceMap: { capability: 'shock', intensityRange: [10, 60], durationRange: [200, 1200] },
+        id,
+        deviceMap: { capability: 'strength', intensityRange: [10, 60], durationRange: [200, 1200] },
       };
       const dm = p.deviceMap && typeof p.deviceMap === 'object' ? p.deviceMap : {};
       return {
-        id: p.id,
-        title: typeof p.title === 'string' && p.title.trim() ? p.title.trim().slice(0, 32) : (base.title || p.id),
-        triggerWords: Array.isArray(p.triggerWords) ? p.triggerWords.map(String).filter(Boolean).slice(0, 12) : (base.triggerWords || []),
+        id,
+        title: typeof p.title === 'string' && p.title.trim() ? sanitizeNarrativeText(p.title, 32) : (base.title || id),
+        triggerWords: Array.isArray(p.triggerWords) ? p.triggerWords.map((word) => sanitizeNarrativeText(word, 24)).filter(Boolean).slice(0, 12) : (base.triggerWords || []),
         deviceMap: {
-          capability: ['shock', 'strength'].includes(dm.capability) ? dm.capability : (base.deviceMap?.capability || 'shock'),
+          capability: ['shock', 'strength'].includes(dm.capability) ? dm.capability : (base.deviceMap?.capability || 'strength'),
           intensityRange: Array.isArray(dm.intensityRange) && dm.intensityRange.length === 2
             ? [Math.max(0, Math.min(255, Number(dm.intensityRange[0]) || 0)), Math.max(0, Math.min(255, Number(dm.intensityRange[1]) || 0))]
             : (base.deviceMap?.intensityRange || [10, 60]),
@@ -226,26 +249,27 @@ function normalizeCustomPlays(input) {
   return input
     .filter((p) => p && typeof p === 'object' && typeof p.id === 'string' && p.id.startsWith('custom-'))
     .map((p) => {
+      const id = sanitizeCustomPlayId(p.id);
       const dm = p.deviceMap && typeof p.deviceMap === 'object' ? p.deviceMap : {};
       const [ir0Raw, ir1Raw] = Array.isArray(dm.intensityRange) ? dm.intensityRange : [10, 60];
       const [dr0Raw, dr1Raw] = Array.isArray(dm.durationRange) ? dm.durationRange : [200, 1200];
       const ir = [Math.max(0, Math.min(255, Math.round(Number(ir0Raw) || 0))), Math.max(0, Math.min(255, Math.round(Number(ir1Raw) || 0)))].sort((a, b) => a - b);
       const dr = [Math.max(50, Math.min(5000, Math.round(Number(dr0Raw) || 50))), Math.max(50, Math.min(5000, Math.round(Number(dr1Raw) || 50)))].sort((a, b) => a - b);
       return {
-        id: p.id,
-        title: typeof p.title === 'string' && p.title.trim() ? p.title.trim().slice(0, 32) : 'AI 玩法',
-        tag: typeof p.tag === 'string' && p.tag.trim() ? p.tag.trim().slice(0, 12) : 'AI',
-        summary: typeof p.summary === 'string' ? p.summary.trim().slice(0, 200) : 'AI 在剧情里抽象出来的玩法。',
-        triggerWords: Array.isArray(p.triggerWords) ? p.triggerWords.map(String).filter(Boolean).slice(0, 12) : [],
+        id,
+        title: typeof p.title === 'string' && p.title.trim() ? sanitizeNarrativeText(p.title, 32) : 'AI 玩法',
+        tag: typeof p.tag === 'string' && p.tag.trim() ? sanitizeNarrativeText(p.tag, 12) : 'AI',
+        summary: typeof p.summary === 'string' ? sanitizeNarrativeText(p.summary, 200) : 'AI 在剧情里抽象出来的玩法。',
+        triggerWords: Array.isArray(p.triggerWords) ? p.triggerWords.map((word) => sanitizeNarrativeText(word, 24)).filter(Boolean).slice(0, 12) : [],
         deviceMap: {
-          capability: ['shock', 'strength'].includes(dm.capability) ? dm.capability : 'shock',
+          capability: ['shock', 'strength'].includes(dm.capability) ? dm.capability : 'strength',
           intensityRange: ir,
           durationRange: dr,
         },
         pattern: typeof p.pattern === 'string' ? p.pattern.trim().slice(0, 24) : 'ramp',
-        rhythm: typeof p.rhythm === 'string' ? p.rhythm.trim().slice(0, 32) : 'unspecified',
-        scenario: typeof p.scenario === 'string' && p.scenario.trim() ? p.scenario.trim().slice(0, 24) : undefined,
-        context: typeof p.context === 'string' && p.context.trim() ? p.context.trim().slice(0, 160) : undefined,
+        rhythm: typeof p.rhythm === 'string' ? sanitizeNarrativeText(p.rhythm, 32) : 'unspecified',
+        scenario: typeof p.scenario === 'string' && p.scenario.trim() ? sanitizeNarrativeText(p.scenario, 24) : undefined,
+        context: typeof p.context === 'string' && p.context.trim() ? sanitizeNarrativeText(p.context, 160) : undefined,
         ruleOfOrigin: ['language-pattern', 'scene-scenario', 'manual'].includes(p.ruleOfOrigin) ? p.ruleOfOrigin : 'language-pattern',
         custom: true,
         proposedAt: typeof p.proposedAt === 'string' ? p.proposedAt : new Date().toISOString(),
@@ -255,26 +279,26 @@ function normalizeCustomPlays(input) {
 }
 
 async function proposeCustomPlay(input = {}) {
-  const name = String(input?.name || '').trim().slice(0, 32);
+  const name = sanitizeNarrativeText(input?.name, 32);
   if (!name) {
     const err = new Error('propose_play 失败：name 必填');
     err.status = 400; err.code = 'PROPOSE_PLAY_NAME_REQUIRED'; throw err;
   }
   const triggerWords = Array.isArray(input?.triggerWords)
-    ? input.triggerWords.map((s) => String(s || '').trim()).filter(Boolean).slice(0, 12)
+    ? input.triggerWords.map((s) => sanitizeNarrativeText(s, 24)).filter(Boolean).slice(0, 12)
     : [];
   if (triggerWords.length === 0) {
     const err = new Error('propose_play 失败：triggerWords 至少 1 个');
     err.status = 400; err.code = 'PROPOSE_PLAY_TRIGGERS_REQUIRED'; throw err;
   }
-  const tag = String(input?.tag || name).trim().slice(0, 12) || name.slice(0, 12);
-  const summary = String(input?.summary || `AI 在剧情里抽象出来的玩法：${name}`).trim().slice(0, 200);
-  const scenario = String(input?.scenario || '').trim().slice(0, 24);
-  const context = String(input?.context || '').trim().slice(0, 160);
+  const tag = sanitizeNarrativeText(input?.tag || name, 12) || name.slice(0, 12);
+  const summary = sanitizeNarrativeText(input?.summary || `AI 在剧情里抽象出来的玩法：${name}`, 200);
+  const scenario = sanitizeNarrativeText(input?.scenario, 24);
+  const context = sanitizeNarrativeText(input?.context, 160);
   const ruleOfOrigin = ['language-pattern', 'scene-scenario', 'manual'].includes(input?.ruleOfOrigin)
     ? input.ruleOfOrigin
     : (scenario || context ? 'scene-scenario' : 'language-pattern');
-  const capability = ['shock', 'strength'].includes(input?.capability) ? input.capability : 'shock';
+  const capability = ['shock', 'strength'].includes(input?.capability) ? input.capability : 'strength';
   const [ir0, ir1] = Array.isArray(input?.intensityRange) ? input.intensityRange.map((v) => Number(v)) : [10, 60];
   const [dr0, dr1] = Array.isArray(input?.durationRange) ? input.durationRange.map((v) => Number(v)) : [200, 1200];
   const intensityRange = [
@@ -285,8 +309,8 @@ async function proposeCustomPlay(input = {}) {
     Math.max(50, Math.min(5000, Math.round(Number.isFinite(dr0) ? dr0 : 50))),
     Math.max(50, Math.min(5000, Math.round(Number.isFinite(dr1) ? dr1 : 50))),
   ].sort((a, b) => a - b);
-  const pattern = String(input?.pattern || 'ramp').trim().slice(0, 24) || 'ramp';
-  const rhythm = String(input?.rhythm || '').trim().slice(0, 32);
+  const pattern = sanitizeNarrativeText(input?.pattern || 'ramp', 24) || 'ramp';
+  const rhythm = sanitizeNarrativeText(input?.rhythm, 32);
 
   const id = `custom-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   const play = {
@@ -322,9 +346,10 @@ function buildCharacterBlock() {
 
 function pickDevice(options = {}) {
   const devices = deviceService.listDevicesForApi();
-  if (options.deviceId) {
-    const target = devices.find((device) => device.id === options.deviceId);
-    if (target) return target;
+  const requestedId = String(options.deviceId || '').trim();
+  if (requestedId) {
+    const target = devices.find((device) => device.id === requestedId);
+    return target || null;
   }
   const onlineWithActuator = devices.find((device) => {
     if (!device.connected) return false;
@@ -351,6 +376,12 @@ function appendPulseLog(line) {
   } catch (e) {
     logger.warn('device-spirit', `pulse log write failed: ${e?.message || e}`);
   }
+}
+
+function resolveActuatorKeys(capability) {
+  const cap = String(capability || '').trim().toLowerCase();
+  if (ACTUATOR_KEYS.includes(cap)) return [cap];
+  return ACTUATOR_KEYS.slice();
 }
 
 function readUserPulseAudit() {
@@ -420,6 +451,14 @@ function writeCommandLog(entries) {
   return trimmed;
 }
 
+function commandRuntime() {
+  return {
+    pid: process.pid,
+    port: String(process.env.PORT || '3000'),
+    cwd: process.cwd(),
+  };
+}
+
 function recordCommand(entry) {
   const log = readCommandLog();
   const record = {
@@ -432,27 +471,126 @@ function recordCommand(entry) {
     transport: String(entry?.transport || 'unknown'),
     status: entry?.status === 'failed' ? 'failed' : 'ok',
     note: String(entry?.note || ''),
+    runtime: entry?.runtime && typeof entry.runtime === 'object' ? entry.runtime : commandRuntime(),
   };
   log.push(record);
   return writeCommandLog(log);
 }
 
-function listCommands(limit = 30) {
+function listCommands(limit = 30, options = {}) {
   const log = readCommandLog();
   const n = Math.max(1, Math.min(COMMAND_LOG_MAX, Math.round(Number(limit) || 30)));
-  return log.slice(-n).reverse();
+  const deviceId = String(options?.deviceId || '').trim();
+  const filtered = deviceId ? log.filter((entry) => String(entry?.deviceId || '') === deviceId) : log;
+  return filtered.slice(-n).reverse();
+}
+
+function commandTimestampMs(entry) {
+  const ms = new Date(String(entry?.timestamp || '')).getTime();
+  return Number.isFinite(ms) ? ms : 0;
+}
+
+function isLegacyUnroutedSystemCommand(entry) {
+  const params = entry?.params && typeof entry.params === 'object' ? entry.params : {};
+  return String(entry?.source || '') === 'system'
+    && String(entry?.status || '') !== 'failed'
+    && String(entry?.action || '') === 'strength.set'
+    && !String(params?.route || '').trim()
+    && String(entry?.note || '') === '低风险试运行';
+}
+
+function commandRouteOf(entry) {
+  if (isLegacyUnroutedSystemCommand(entry)) return 'legacy-unrouted-system';
+  const params = entry?.params && typeof entry.params === 'object' ? entry.params : {};
+  const explicit = String(params?.route || entry?.route || '').trim();
+  if (explicit) return explicit;
+  const note = String(entry?.note || '');
+  if (note.includes('本地玩法') || note.includes('玩法寸止') || note.includes('玩法结束')) return 'game';
+  if (note.includes('导演保持')) return 'director-hold';
+  if (note.includes('导演台词')) return 'director-fallback';
+  if (note.includes('AI导演') || note.includes('AI持续')) return 'director';
+  if (note.includes('手动玩法')) return 'manual-play-shortcut';
+  return 'manual-test';
+}
+
+function commandRouteLabel(route) {
+  if (route === 'game') return '玩法引擎';
+  if (route === 'director') return 'AI导演';
+  if (route === 'director-fallback') return '台词兜底';
+  if (route === 'director-hold') return '保持心跳';
+  if (route === 'manual-play-shortcut') return '玩法快捷';
+  if (route === 'legacy-unrouted-system') return '未知持续源';
+  return '试运行';
+}
+
+function summarizeCommands(commands = []) {
+  const list = Array.isArray(commands) ? commands : [];
+  const total = list.length;
+  const ok = list.filter((entry) => entry?.status !== 'failed').length;
+  const fail = Math.max(0, total - ok);
+  const latest = list[0] || null;
+  const legacyRecent = list.slice(0, 10)
+    .filter(isLegacyUnroutedSystemCommand)
+    .map(commandTimestampMs)
+    .filter((ms) => ms > 0);
+  const newestLegacy = legacyRecent.length ? Math.max(...legacyRecent) : 0;
+  const oldestLegacy = legacyRecent.length ? Math.min(...legacyRecent) : 0;
+  const legacyBurst = legacyRecent.length >= 4
+    && newestLegacy > 0
+    && Date.now() - newestLegacy < 10000
+    && newestLegacy - oldestLegacy < 6000;
+  const latestRoute = legacyBurst ? 'legacy-unrouted-system' : commandRouteOf(latest);
+  const routes = {};
+  for (const entry of list) {
+    const route = commandRouteOf(entry);
+    routes[route] = (routes[route] || 0) + 1;
+  }
+  return {
+    total,
+    ok,
+    fail,
+    successRate: total ? Number(((ok / total) * 100).toFixed(1)) : 0,
+    latestRoute,
+    latestRouteLabel: commandRouteLabel(latestRoute),
+    latestNote: legacyBurst
+      ? '检测到旧进程或未知系统源持续写入无 route 的 strength.set；重启后端后应显示明确路线。'
+      : String(latest?.note || '最近一次真机指令来源').trim(),
+    legacyBurst,
+    routes,
+  };
+}
+
+function listCommandStats(limit = 30, options = {}) {
+  return summarizeCommands(listCommands(limit, options));
 }
 
 function clearCommands() {
   return writeCommandLog([]);
 }
 
+function commandNoteForPulse(options, clamped, anyOk) {
+  if (clamped && clamped.clamped) return `钳制 ${clamped.reason}`;
+  if (!anyOk) return '真机离线';
+  const route = String(options?.route || '').trim();
+  if (route === 'game') return '本地玩法引擎持续保持';
+  if (route === 'director') return 'AI导演持续输出';
+  if (route === 'director-fallback') return 'AI导演台词兜底';
+  if (route === 'director-hold') return 'AI导演保持心跳';
+  if (route === 'manual-play-shortcut') return '手动玩法快捷触发';
+  if (String(options?.source || '') === 'ai') return options?.sustain ? 'AI持续输出' : 'AI短促输出';
+  if (String(options?.source || '') === 'system' && options?.sustain) return '系统持续保持';
+  return '低风险试运行';
+}
+
 async function runTestPulse(options = {}) {
   const device = pickDevice(options);
   if (!device) {
-    const error = new Error('本地未发现已连接的真机，无法执行试运行');
-    error.code = 'NO_LOCAL_DEVICE';
-    error.status = 412;
+    const requestedId = String(options?.deviceId || '').trim();
+    const error = new Error(requestedId
+      ? `未找到指定真机 ${requestedId}，无法执行试运行`
+      : '本地未发现已连接的真机，无法执行试运行');
+    error.code = requestedId ? 'DEVICE_NOT_FOUND' : 'NO_LOCAL_DEVICE';
+    error.status = requestedId ? 404 : 412;
     throw error;
   }
   if (!device.connected) {
@@ -466,12 +604,13 @@ async function runTestPulse(options = {}) {
   const safetyCfg = safetyService.getConfig();
   const safeSource = String(options?.source || 'manual');
   const cooldown = safetyService.checkCooldown();
-  if (safetyCfg.enabled && safeSource === 'ai' && !cooldown.allowed) {
+  const auditCapability = clampCapOrDefault(options?.capability, safetyCfg.capability);
+  if (safeSource === 'ai' && !cooldown.allowed) {
     safetyService.recordAudit({
       source: safeSource,
       deviceId: device.id,
       action: 'cooldown-block',
-      capability: safetyCfg.capability || 'shock',
+      capability: auditCapability,
       voltage: null,
       durationMs: null,
       rawVoltage: Number(options.value),
@@ -491,14 +630,17 @@ async function runTestPulse(options = {}) {
   const requested0to255 = clampNumber(options.value, 1, MAX_VALUE, 10);
   const requested0to100 = Math.max(0, Math.min(100, Math.round((requested0to255 / 255) * 100)));
   const requestedDuration = clampNumber(options.durationMs, MIN_DURATION_MS, MAX_DURATION_MS, 200);
-  const clamped = safetyService.clamp(requested0to100, requestedDuration);
+  const clampCap = String(options && options.capability || '');
+  if (clampCap && !['shock','strength'].includes(clampCap)) { /* 非执行能力名，回退默认电压口径 */ }
+  const clamped = safetyService.clamp(requested0to100, requestedDuration, clampCap || undefined);
   // 把 0-100 电压转回 0-255 capability value
   const value = Math.max(1, Math.min(MAX_VALUE, Math.round((clamped.voltage / 100) * 255)));
   const durationMs = clamped.durationMs;
   const startedAt = Date.now();
 
+  const targetCaps = resolveActuatorKeys(options?.capability);
   const capabilityResults = [];
-  for (const cap of ACTUATOR_KEYS) {
+  for (const cap of targetCaps) {
     try {
       const r = deviceService.invokeDeviceCapability(device.id, cap, 'set', { value, durationMs });
       capabilityResults.push({ ok: true, capability: cap, ...r });
@@ -509,7 +651,7 @@ async function runTestPulse(options = {}) {
   try {
     virtualDeviceService.interceptCommand(device.id, {
       action: 'invoke',
-      capability: 'shock',
+      capability: targetCaps[0] || 'strength',
       actionName: 'set',
       params: { value, durationMs },
     });
@@ -519,14 +661,14 @@ async function runTestPulse(options = {}) {
   appendPulseLog(`pulse device=${device.id} value=${value} durationMs=${durationMs} transport=${transport}`);
   const anyOk = capabilityResults.some((r) => r && r.ok);
   if (anyOk) recordUserPulseAudit({ deviceId: device.id, transport });
-  if (safetyCfg.enabled) {
-    // 无论设备是否在线，都记录钳制决策，让审计能反映 AI 是否越界。
-    safetyService.setLastTriggerAt(Date.now());
+  if (safeSource === 'ai') {
+    // AI 路径始终受同一套安全节奏约束：成功下发才推进冷却；失败只留审计，方便修好链路后立刻重试。
+    if (anyOk) safetyService.setLastTriggerAt(Date.now());
     safetyService.recordAudit({
       source: safeSource,
       deviceId: device.id,
       action: 'set',
-      capability: safetyCfg.capability || 'shock',
+      capability: auditCapability,
       voltage: clamped.voltage,
       durationMs: clamped.durationMs,
       rawVoltage: requested0to100,
@@ -539,35 +681,56 @@ async function runTestPulse(options = {}) {
         : (anyOk ? '通过' : '真机离线，未实际下发'),
     });
   }
-  for (const cap of ACTUATOR_KEYS) {
+  for (const cap of targetCaps) {
     recordCommand({
       source: safeSource,
       deviceId: device.id,
       action: `${cap}.set`,
-      params: { value, durationMs, requestedVoltage: requested0to100, requestedDurationMs: requestedDuration, clampReason: clamped.reason },
+      params: {
+        value,
+        durationMs,
+        requestedVoltage: requested0to100,
+        requestedDurationMs: requestedDuration,
+        clampReason: clamped.reason,
+        route: String(options?.route || '').trim(),
+        sustain: !!options?.sustain,
+      },
       transport,
       status: anyOk ? 'ok' : 'failed',
-      note: clamped.clamped ? `钳制 ${clamped.reason}` : (anyOk ? '低风险试运行' : '真机离线'),
+      note: commandNoteForPulse(options, clamped, anyOk),
     });
   }
 
-  setTimeout(() => {
-    for (const cap of ACTUATOR_KEYS) {
-      try { deviceService.invokeDeviceCapability(device.id, cap, 'stop', {}); } catch (_) {}
-      try {
-        recordCommand({
-          source: 'system',
-          deviceId: device.id,
-          action: `${cap}.stop`,
-          params: { durationMs },
-          transport,
-          status: 'ok',
-          note: '脉冲到达 durationMs 后自动回停',
-        });
-      } catch (_) {}
-    }
-    appendPulseLog(`auto-stop device=${device.id} value=${value} durationMs=${durationMs}`);
-  }, durationMs);
+  if (!anyOk) {
+    const firstError = capabilityResults.find((r) => r && r.error)?.error || '真机能力下发失败';
+    const err = new Error(firstError);
+    err.code = 'DEVICE_CAPABILITY_DISPATCH_FAILED';
+    err.status = 502;
+    err.deviceId = device.id;
+    err.capabilities = capabilityResults;
+    throw err;
+  }
+
+  // sustain=true：玩法循环里用来「持续保持」——不挂自动停，由 playDriver 的 stopHold/stop 主动收尾。
+  if (!options.sustain) {
+    setTimeout(() => {
+      for (const cap of targetCaps) {
+        try { deviceService.invokeDeviceCapability(device.id, cap, 'stop', {}); } catch (_) {}
+        try {
+          recordCommand({
+            source: 'system',
+            deviceId: device.id,
+            action: `${cap}.stop`,
+            params: { durationMs },
+            transport,
+            status: 'ok',
+            note: '脉冲到达 durationMs 后自动回停',
+          });
+        } catch (_) {}
+      }
+      appendPulseLog(`auto-stop device=${device.id} value=${value} durationMs=${durationMs}`);
+    }, durationMs);
+  }
 
   return {
     ok: true,
@@ -581,25 +744,55 @@ async function runTestPulse(options = {}) {
   };
 }
 
+function clampCapOrDefault(capability, fallback) {
+  const cap = String(capability || '').trim().toLowerCase();
+  if (cap === 'shock' || cap === 'strength') return cap;
+  const fb = String(fallback || '').trim().toLowerCase();
+  return fb === 'shock' || fb === 'strength' ? fb : 'strength';
+}
+
+
+
+// 急停钩子：撤销所有「持续下发」的源头（玩法循环 tick / 导演保持心跳），否则它们会在下一拍
+// 把 0 覆盖回强度，急停形同虚设。hook 只负责停循环/清心跳，不再下设备 stop（由本 stopOutput 统一下发）。
+const emergencyHooks = new Set();
+function onEmergencyStop(fn) { if (typeof fn === 'function') emergencyHooks.add(fn); return () => { try { emergencyHooks.delete(fn); } catch (_) {} }; }
+function runEmergencyHooks(options = {}) { for (const fn of emergencyHooks) { try { fn(options); } catch (_) {} } }
+function shouldRunEmergencyHooks(options = {}) {
+  if (options && options.runEmergencyHooks === true) return true;
+  if (options && options.runEmergencyHooks === false) return false;
+  return String(options?.source || 'manual') !== 'system';
+}
 async function stopOutput(options = {}) {
+  if (shouldRunEmergencyHooks(options)) {
+    runEmergencyHooks(options); // 先停掉所有持续下发源（玩法循环/导演心跳），避免下一拍把 0 覆盖回强度
+  }
   const device = pickDevice(options);
   if (!device) {
-    appendPulseLog('stop called with no online device');
+    const requestedId = String(options?.deviceId || '').trim();
+    appendPulseLog(requestedId ? `stop called for missing device=${requestedId}` : 'stop called with no online device');
     if (options?.recordAudit) {
       safetyService.recordAudit({
         source: String(options.source || 'manual'),
-        deviceId: String(options.deviceId || ''),
+        deviceId: requestedId,
         action: 'stop',
         capability: '',
         status: 'ok',
-        note: '本地无真机在线，急停记为 noop',
+        note: requestedId ? `指定真机 ${requestedId} 不存在，急停记为 noop` : '本地无真机在线，急停记为 noop',
       });
     }
-    return { ok: true, stoppedAt: Date.now(), transport: 'noop', note: '本地无真机在线，急停记为 noop' };
+    return {
+      ok: true,
+      deviceId: requestedId,
+      stoppedAt: Date.now(),
+      transport: 'noop',
+      note: requestedId ? `指定真机 ${requestedId} 不存在，急停记为 noop` : '本地无真机在线，急停记为 noop',
+    };
   }
   const stoppedAt = Date.now();
+  const targetCaps = resolveActuatorKeys(options?.capability);
   const capabilityResults = [];
-  for (const cap of ACTUATOR_KEYS) {
+  for (const cap of targetCaps) {
     try {
       const r = deviceService.invokeDeviceCapability(device.id, cap, 'stop', {});
       capabilityResults.push({ ok: true, capability: cap, ...r });
@@ -609,7 +802,7 @@ async function stopOutput(options = {}) {
   }
   const transport = detectTransport(device, capabilityResults);
   appendPulseLog(`manual-stop device=${device.id} transport=${transport}`);
-  for (const cap of ACTUATOR_KEYS) {
+  for (const cap of targetCaps) {
     recordCommand({
       source: String(options?.source || 'manual'),
       deviceId: device.id,
@@ -657,6 +850,8 @@ module.exports = {
   listProviderOptions,
   recordCommand,
   listCommands,
+  listCommandStats,
+  summarizeCommands,
   clearCommands,
   listResolvedPlays,
   buildCharacterBlock,
@@ -668,4 +863,5 @@ module.exports = {
   recordUserPulseAudit,
   readUserPulseAudit,
   hasFreshUserPulseAudit,
+  onEmergencyStop,
 };

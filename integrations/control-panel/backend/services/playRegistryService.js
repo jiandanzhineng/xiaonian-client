@@ -80,7 +80,7 @@ const PLAY_DEFINITIONS = {
     id: 'pressure-lock',
     title: '气压锁紧',
     tag: '锁紧',
-    summary: '长时间锁紧皮圈到边缘档不松，5 秒后给你 0.5 秒喘息，再锁更紧。',
+    summary: '长时间保持气压锁紧到边缘档不松，5 秒后给你 0.5 秒喘息，再锁更紧。',
     triggerWords: ['锁紧', '锁住', '夹住不放', '别松', 'hold on', '不放', '持续'],
     deviceMap: { capability: 'strength', intensityRange: [40, 90], durationRange: [1500, 4000] },
     pattern: 'lock-cycle',
@@ -90,8 +90,8 @@ const PLAY_DEFINITIONS = {
     id: 'pressure-pulse',
     title: '气压连击',
     tag: '连击',
-    summary: '短促多次脉动，模拟心跳加速节奏，3-5 次一组。',
-    triggerWords: ['连击', '连打', '快打', '心跳', '脉动', '连一下', '连三下'],
+    summary: '短促多次节拍推进，模拟心跳加速节奏，3-5 次一组。',
+    triggerWords: ['连击', '连打', '快打', '心跳', '节拍', '连一下', '连三下'],
     deviceMap: { capability: 'strength', intensityRange: [30, 70], durationRange: [200, 500] },
     pattern: 'burst',
     rhythm: 'pulse-burst',
@@ -157,7 +157,7 @@ function buildCache() {
         tag: manifest.title || manifest.id,
         summary: manifest.description || '',
         triggerWords: [],
-        deviceMap: { capability: 'shock', intensityRange: [10, 60], durationRange: [200, 1200] },
+        deviceMap: { capability: 'strength', intensityRange: [10, 60], durationRange: [200, 1200] },
         pattern: 'ramp',
         rhythm: 'unspecified',
         version: manifest.version || '0.0.0',
@@ -214,7 +214,7 @@ function renderForPrompt(plays) {
   // 紧凑版：每个玩法压缩成 1 行（id + title + 3 个 trigger + cap + 1 句话 summary）。
   // 强度档位不展开——LLM 通过 systemReminder 里真机返回的 v/d 来对齐。
   return plays.map((p) => {
-    const cap = p.deviceMap?.capability || 'shock';
+    const cap = p.deviceMap?.capability || 'strength';
     const triggers = (p.triggerWords || []).slice(0, 3).join('、');
     const sum = p.summary ? String(p.summary).slice(0, 24) : '';
     return `- ${p.id} | ${p.title || p.id} | [${triggers || '无'}] | cap=${cap}${sum ? ' | ' + sum : ''}`;
@@ -222,10 +222,23 @@ function renderForPrompt(plays) {
 }
 
 
+function getPlayParamsDefaults(playId) {
+  try {
+    const p = getPlay(playId);
+    const out = {};
+    if (p && Array.isArray(p.params)) for (const prm of p.params) {
+      if (prm && prm.key && prm.default !== undefined) out[prm.key] = prm.default;
+    }
+    return out;
+  } catch (_) { return {}; }
+}
+
 module.exports = {
   PLAY_DEFINITIONS,
   listPlays,
+  listResolvedPlays: listPlays,
   getPlay,
+  getPlayParamsDefaults,
   invalidate,
   applyOverrides,
   renderForPrompt,

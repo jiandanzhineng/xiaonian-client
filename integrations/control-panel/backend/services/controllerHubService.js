@@ -36,19 +36,25 @@ function inferLabel(clientId, channel, origin = '') {
   if (channel === 'deviceapi-browser') return '网页玩法 / DeviceAPI';
   if (channel === 'play-session') return '本地玩法会话';
   if (id === 'control-panel-web') return '控制端网页';
+  if (id === 'local-gateway') return '本机控制客户端';
   if (origin) return `本机网页 ${origin}`;
   return clientId || '本机控制客户端';
 }
 
+function getRequestHeader(req, name) {
+  const value = req?.get ? req.get(name) : '';
+  return typeof value === 'string' ? value.trim() : '';
+}
+
 function getRequestOrigin(req) {
-  return String(req.get('Origin') || '').trim();
+  return getRequestHeader(req, 'Origin');
 }
 
 function describeRequester(req, overrides = {}) {
   const origin = overrides.origin !== undefined ? String(overrides.origin || '') : getRequestOrigin(req);
-  const headerClient = String(req.get('X-Control-Client') || '').trim();
-  const headerChannel = String(req.get('X-Control-Channel') || '').trim();
-  const headerLabel = String(req.get('X-Control-Label') || '').trim();
+  const headerClient = getRequestHeader(req, 'X-Control-Client');
+  const headerChannel = getRequestHeader(req, 'X-Control-Channel');
+  const headerLabel = getRequestHeader(req, 'X-Control-Label');
 
   let clientId = sanitizeId(overrides.clientId || headerClient, '');
   if (!clientId) {
@@ -81,6 +87,9 @@ function claimKey(clientId, deviceId = '') {
 }
 
 function serializeRecord(record = {}) {
+  const deviceIds = Array.isArray(record.deviceIds)
+    ? [...new Set(record.deviceIds.map((item) => String(item || '').trim()).filter(Boolean))]
+    : [];
   return {
     clientId: record.clientId || '',
     channel: record.channel || '',
@@ -90,10 +99,23 @@ function serializeRecord(record = {}) {
     action: record.action || '',
     detail: record.detail || '',
     deviceId: record.deviceId || '',
+    deviceIds,
     touchedAt: iso(record.touchedAt),
     expiresAt: iso(record.expiresAt),
     isBridgeSession: !!record.isBridgeSession,
   };
+}
+
+function collectBridgeDeviceIds(snapshot = {}) {
+  const seen = new Set();
+  for (const ids of Object.values(snapshot.deviceMap || {})) {
+    if (!Array.isArray(ids)) continue;
+    for (const id of ids) {
+      const nextId = String(id || '').trim();
+      if (nextId) seen.add(nextId);
+    }
+  }
+  return [...seen];
 }
 
 function noteActivity(req, meta = {}) {
@@ -148,7 +170,10 @@ function findConflict(caller, deviceId) {
   if (httpConflict) return serializeRecord(httpConflict);
 
   const bridge = getBridgeController();
-  if (bridge && bridge.clientId !== caller.clientId) return bridge;
+  if (bridge && bridge.clientId !== caller.clientId) {
+    const bridgeDeviceIds = Array.isArray(bridge.deviceIds) ? bridge.deviceIds : [];
+    if (bridgeDeviceIds.length > 0 && bridgeDeviceIds.includes(String(deviceId || '').trim())) return bridge;
+  }
   return null;
 }
 
@@ -177,6 +202,7 @@ function getBridgeController() {
   if (!snapshot || !snapshot.active) return null;
 
   const channel = snapshot.kind === 'browser' ? 'deviceapi-browser' : 'play-session';
+  const deviceIds = collectBridgeDeviceIds(snapshot);
   return serializeRecord({
     clientId: `bridge:${snapshot.id}`,
     channel,
@@ -185,7 +211,8 @@ function getBridgeController() {
     origin: snapshot.origin || '',
     action: snapshot.lastAction || 'bridge-session',
     detail: snapshot.state || '',
-    deviceId: '',
+    deviceId: deviceIds.length === 1 ? deviceIds[0] : '',
+    deviceIds,
     touchedAt: snapshot.lastActivityAt ? new Date(snapshot.lastActivityAt).getTime() : now(),
     expiresAt: snapshot.pendingUntil ? new Date(snapshot.pendingUntil).getTime() : null,
     isBridgeSession: true,

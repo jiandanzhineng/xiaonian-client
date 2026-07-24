@@ -1,0 +1,348 @@
+jest.mock('../utils/logger', () => ({
+  info: jest.fn(),
+  warn: jest.fn(),
+  error: jest.fn(),
+}));
+
+jest.mock('../utils/http', () => ({
+  sendError: jest.fn(),
+}));
+
+jest.mock('../services/onboardingService', () => ({
+  getOnboardingSummary: jest.fn(),
+}));
+
+jest.mock('../services/deviceSpiritService', () => ({
+  runTestPulse: jest.fn(),
+  stopOutput: jest.fn(),
+  onEmergencyStop: jest.fn(() => {}),
+}));
+
+jest.mock('../services/playRegistryService', () => ({
+  PLAY_DEFINITIONS: {},
+  getPlay: jest.fn(() => null),
+  listPlays: jest.fn(() => []),
+  applyOverrides: jest.fn((plays) => plays),
+  getPlayParamsDefaults: jest.fn(() => ({})),
+}));
+
+jest.mock('../services/safetyService', () => ({
+  getConfig: jest.fn(() => ({
+    strengthMax: 50,
+    voltageMax: 50,
+    shockMax: 30,
+  })),
+}));
+
+jest.mock('../services/playDriverService', () => ({
+  isRunning: jest.fn(() => false),
+  applyIntent: jest.fn(),
+  start: jest.fn(),
+  stop: jest.fn(),
+  haltAll: jest.fn(),
+}));
+
+const chat = require('../routes/chat');
+const onboardingService = require('../services/onboardingService');
+const deviceSpiritService = require('../services/deviceSpiritService');
+
+describe('chat director fallback device targeting', () => {
+  afterEach(() => {
+    chat.__test.clearAllDirector();
+    jest.clearAllMocks();
+  });
+
+  it('resolves the exact hinted device instead of another connected device', () => {
+    expect(
+      chat.__test.resolveDirectorFallbackDeviceId(
+        [
+          { id: 'dev-b', connected: true },
+          { id: 'dev-a', connected: false },
+        ],
+        'dev-a',
+      ),
+    ).toBe('dev-a');
+
+    expect(
+      chat.__test.resolveDirectorFallbackDeviceId(
+        [{ id: 'dev-b', connected: true }],
+        'missing-dev',
+      ),
+    ).toBe('');
+  });
+
+  it('parses fine-grained percentage strength from director narration', () => {
+    expect(chat.__test.parseDirectorStrength('先收紧到 30.12345%，再看你反应。')).toBe(30.12345);
+    expect(chat.__test.parseDirectorStrength('慢慢推到 100.00001%')).toBeNull();
+  });
+
+  it('parses raw 0-255 strength values without the old 0-50 scaling', () => {
+    expect(chat.__test.parseDirectorStrengthTarget('把强度 120 保持住。')).toEqual({
+      kind: 'value',
+      value: 120,
+    });
+    expect(chat.__test.parseDirectorStrength('把强度 120 保持住。')).toBe(47.05882);
+    expect(chat.__test.parseDirectorStrengthTarget('推到 120 档。')).toEqual({
+      kind: 'value',
+      value: 120,
+    });
+  });
+
+  it('does not emit fake output when the hinted device pulse fails', async () => {
+    onboardingService.getOnboardingSummary.mockResolvedValue({
+      devices: [
+        { id: 'dev-b', connected: true },
+        { id: 'dev-a', connected: false },
+      ],
+    });
+    deviceSpiritService.runTestPulse.mockRejectedValue(new Error('DEVICE_OFFLINE'));
+
+    const outputs = [];
+    const off = chat.__test.onOutput((payload) => outputs.push(payload));
+    const result = await chat.__test.directorFallbackApply('收紧到 30%', 'setup', 'dev-a');
+    off();
+
+    expect(deviceSpiritService.runTestPulse).toHaveBeenCalledWith(expect.objectContaining({
+      deviceId: 'dev-a',
+      capability: 'strength',
+      sustain: true,
+    }));
+    expect(outputs).toEqual([]);
+    expect(result).toMatchObject({
+      ok: false,
+      pct: 30,
+      deviceId: 'dev-a',
+      error: 'DEVICE_OFFLINE',
+    });
+  });
+
+  it('skips fallback entirely when the hinted device is absent from the current summary', async () => {
+    onboardingService.getOnboardingSummary.mockResolvedValue({
+      devices: [{ id: 'dev-b', connected: true }],
+    });
+
+    const outputs = [];
+    const off = chat.__test.onOutput((payload) => outputs.push(payload));
+    const result = await chat.__test.directorFallbackApply('推到 40%', 'setup', 'dev-a');
+    off();
+
+    expect(deviceSpiritService.runTestPulse).not.toHaveBeenCalled();
+    expect(outputs).toEqual([]);
+    expect(result).toMatchObject({
+      pct: 40,
+      skipped: 'no-online-device',
+    });
+  });
+
+  it('applies raw 0-255 director fallback values directly before safety clamp', async () => {
+    onboardingService.getOnboardingSummary.mockResolvedValue({
+      devices: [{ id: 'dev-a', connected: true }],
+    });
+    deviceSpiritService.runTestPulse.mockResolvedValue({
+      ok: true,
+      deviceId: 'dev-a',
+      value: 120,
+      durationMs: 1200,
+    });
+
+    const result = await chat.__test.directorFallbackApply('把强度 120 保持住。', 'setup', 'dev-a');
+
+    expect(deviceSpiritService.runTestPulse).toHaveBeenCalledWith(expect.objectContaining({
+      deviceId: 'dev-a',
+      capability: 'strength',
+      value: 120,
+      source: 'ai',
+      sustain: true,
+    }));
+    expect(result).toMatchObject({
+      ok: true,
+      pct: 47.05882,
+      value: 120,
+      deviceId: 'dev-a',
+    });
+  });
+
+  it('does not emit fake shock output when the shock pulse fails', async () => {
+    deviceSpiritService.runTestPulse.mockRejectedValue(new Error('SHOCK_FAIL'));
+
+    const outputs = [];
+    const off = chat.__test.onOutput((payload) => outputs.push(payload));
+    await expect(
+      chat.__test.executeDeviceSpiritTool(
+        'set_output',
+        { capability: 'shock', value: 96, durationMs: 500 },
+        [{ id: 'dev-a', connected: true }],
+        'setup',
+        'dev-a',
+      ),
+    ).rejects.toThrow('SHOCK_FAIL');
+    off();
+
+    expect(outputs).toEqual([]);
+  });
+
+  it('does not emit fake strength output when the sustained pulse reports failure', async () => {
+    deviceSpiritService.runTestPulse.mockResolvedValue({
+      ok: false,
+      error: { code: 'DISPATCH_FAIL', message: 'dispatch failed' },
+    });
+
+    const outputs = [];
+    const off = chat.__test.onOutput((payload) => outputs.push(payload));
+    await expect(
+      chat.__test.executeDeviceSpiritTool(
+        'set_output',
+        { capability: 'strength', value: 96, durationMs: 1200 },
+        [{ id: 'dev-a', connected: true }],
+        'setup',
+        'dev-a',
+      ),
+    ).rejects.toThrow('dispatch failed');
+    off();
+
+    expect(outputs).toEqual([]);
+  });
+
+  it('defaults missing set_output capability to sustained strength director control', async () => {
+    deviceSpiritService.runTestPulse.mockResolvedValue({
+      ok: true,
+      deviceId: 'dev-a',
+      value: 88,
+      durationMs: 1500,
+    });
+
+    const result = await chat.__test.executeDeviceSpiritTool(
+      'set_output',
+      { value: 88, durationMs: 1500 },
+      [{ id: 'dev-a', connected: true }],
+      'setup',
+      'dev-a',
+    );
+
+    expect(result).toMatchObject({
+      ok: true,
+      route: 'director',
+      sustained: true,
+    });
+    expect(deviceSpiritService.runTestPulse).toHaveBeenCalledWith(expect.objectContaining({
+      deviceId: 'dev-a',
+      capability: 'strength',
+      value: 88,
+      durationMs: 1500,
+      source: 'ai',
+      sustain: true,
+    }));
+  });
+
+  it('accepts a director strength value even when capability and duration are omitted', async () => {
+    deviceSpiritService.runTestPulse.mockResolvedValue({
+      ok: true,
+      deviceId: 'dev-a',
+      value: 66,
+      durationMs: 200,
+    });
+
+    const result = await chat.__test.executeDeviceSpiritTool(
+      'set_output',
+      { value: 66 },
+      [{ id: 'dev-a', connected: true }],
+      'setup',
+      'dev-a',
+    );
+
+    expect(result).toMatchObject({
+      ok: true,
+      route: 'director',
+      sustained: true,
+    });
+    expect(deviceSpiritService.runTestPulse).toHaveBeenCalledWith(expect.objectContaining({
+      deviceId: 'dev-a',
+      capability: 'strength',
+      value: 66,
+      source: 'ai',
+      sustain: true,
+    }));
+  });
+
+  it('clears director hold heartbeats and emits a stop update after idle auto-stop', async () => {
+    jest.useFakeTimers();
+    try {
+      deviceSpiritService.runTestPulse.mockResolvedValue({
+        ok: true,
+        deviceId: 'dev-a',
+        value: 72,
+        durationMs: 1200,
+      });
+
+      const outputs = [];
+      const off = chat.__test.onOutput((payload) => outputs.push(payload));
+
+      await chat.__test.executeDeviceSpiritTool(
+        'set_output',
+        { capability: 'strength', value: 72, durationMs: 1200 },
+        [{ id: 'dev-a', connected: true }],
+        'setup',
+        'dev-a',
+      );
+
+      jest.advanceTimersByTime(12000);
+      await Promise.resolve();
+
+      const stopEvents = outputs.filter((payload) => payload?.deviceId === 'dev-a' && payload?.route === 'stop' && payload?.value === 0);
+      expect(stopEvents.length).toBeGreaterThan(0);
+      expect(deviceSpiritService.stopOutput).toHaveBeenCalledWith(expect.objectContaining({
+        deviceId: 'dev-a',
+        source: 'ai',
+        note: '导演模式兜底·久无指令自动停',
+      }));
+
+      const countAfterStop = outputs.length;
+      jest.advanceTimersByTime(3000);
+      await Promise.resolve();
+      off();
+
+      expect(outputs).toHaveLength(countAfterStop);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('refreshes sustained director strength by re-dispatching to the real device', async () => {
+    jest.useFakeTimers();
+    try {
+      deviceSpiritService.runTestPulse.mockResolvedValue({
+        ok: true,
+        deviceId: 'dev-a',
+        value: 72,
+        durationMs: 1200,
+      });
+
+      await chat.__test.executeDeviceSpiritTool(
+        'set_output',
+        { capability: 'strength', value: 72, durationMs: 1200 },
+        [{ id: 'dev-a', connected: true }],
+        'setup',
+        'dev-a',
+      );
+
+      expect(deviceSpiritService.runTestPulse).toHaveBeenCalledTimes(1);
+
+      jest.advanceTimersByTime(chat.__test.DIRECTOR_HOLD_REFRESH_MS + 10);
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(deviceSpiritService.runTestPulse).toHaveBeenCalledTimes(2);
+      expect(deviceSpiritService.runTestPulse).toHaveBeenLastCalledWith(expect.objectContaining({
+        deviceId: 'dev-a',
+        capability: 'strength',
+        value: 72,
+        durationMs: chat.__test.DIRECTOR_HOLD_DURATION_MS,
+        source: 'system',
+        sustain: true,
+      }));
+    } finally {
+      chat.__test.clearAllDirector();
+      jest.useRealTimers();
+    }
+  });
+});

@@ -7,6 +7,9 @@ const reportingService = require('./reportingService');
 const mdnsService = require('./mdnsService');
 const mqttService = require('./mqttService');
 const provisionService = require('./provisionService');
+const controllerHubService = require('./controllerHubService');
+const autoPilotService = require('./autoPilotService');
+const playDriverService = require('./playDriverService');
 const deviceRegistry = require('../devices/registry');
 // 设备精灵本地权威源 (chat.js 直接用、酒馆不通时也用) — 懒加载避免循环依赖
 let _deviceSpiritService = null;
@@ -1106,6 +1109,45 @@ async function getOnboardingSummary() {
   ]);
   const devices = deviceService.listDevicesForApi();
   const recommendedDevice = pickRecommendedDevice(devices);
+  let controllerHub = null;
+  try {
+    controllerHub = controllerHubService.getStatus();
+  } catch (_) {
+    controllerHub = {
+      ok: false,
+      viewer: null,
+      owner: null,
+      controllers: [],
+      activeBridgeSession: null,
+      claimTtlMs: controllerHubService.CLAIM_TTL_MS || 0,
+      hasOwner: false,
+      viewerOwnsControl: false,
+    };
+  }
+  let autoPilot = null;
+  try {
+    autoPilot = autoPilotService.status();
+  } catch (_) {
+    autoPilot = {
+      enabled: false,
+      busy: false,
+      lastFireAt: 0,
+      lastReplyAt: 0,
+      fireCount: 0,
+      sessionId: 'setup',
+      deviceId: '',
+    };
+  }
+  let localPlay = null;
+  let localPlays = [];
+  try {
+    localPlays = typeof playDriverService.listStatuses === 'function' ? playDriverService.listStatuses() : [];
+    const setupPlay = playDriverService.getStatus('setup');
+    localPlay = setupPlay || localPlays[0] || { running: false };
+  } catch (_) {
+    localPlay = { running: false };
+    localPlays = [];
+  }
   const readiness = computeReadiness({
     context,
     devices,
@@ -1123,6 +1165,10 @@ async function getOnboardingSummary() {
     recommendedDevice: summarizeDevice(recommendedDevice),
     bridge,
     aiConfig,
+    controllerHub,
+    autoPilot,
+    localPlay,
+    localPlays,
     readiness,
     remainingManualSteps: aiConfig?.apiKeySaved && aiConfig?.model && aiConfig?.functionCalling
       ? []

@@ -101,7 +101,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, onMounted } from 'vue'
+import { computed, ref, onBeforeUnmount, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Monitor, VideoPlay, Connection, InfoFilled, Operation } from '@element-plus/icons-vue'
 import packageInfo from '../../package.json'
@@ -114,6 +114,7 @@ const updateSettingsLoading = ref(false)
 const checkingUpdates = ref(false)
 const updateMessage = ref('')
 const updateMessageType = ref<'info' | 'success' | 'error'>('info')
+let onlineCountTimer: number | null = null
 
 const hasUpdateApi = computed(() => !!window.updateApi)
 const updateChannelText = computed(() => updateChannel.value === 'test' ? '测试版' : '正式版')
@@ -191,16 +192,43 @@ async function checkForUpdates() {
   }
 }
 
-onMounted(async () => {
+function countOnlineDevices(list: any[]): number {
+  return (Array.isArray(list) ? list : []).filter((device: any) => !!(device?.connected ?? device?.online)).length
+}
+
+async function loadOnlineCount() {
+  try {
+    const summaryRes = await fetch('/api/onboarding/summary')
+    if (summaryRes.ok) {
+      const summary = await summaryRes.json()
+      if (Array.isArray(summary?.devices)) {
+        onlineCount.value = countOnlineDevices(summary.devices)
+        return
+      }
+    }
+  } catch {}
+
   try {
     const res = await fetch('/api/devices')
     if (res.ok) {
       const list = await res.json()
-      onlineCount.value = list.filter((d: any) => d.connected).length
+      onlineCount.value = countOnlineDevices(list)
     }
   } catch {}
+}
+
+onMounted(async () => {
+  await loadOnlineCount()
+  onlineCountTimer = window.setInterval(loadOnlineCount, 5000)
 
   await loadUpdateSettings()
+})
+
+onBeforeUnmount(() => {
+  if (onlineCountTimer !== null) {
+    window.clearInterval(onlineCountTimer)
+    onlineCountTimer = null
+  }
 })
 </script>
 

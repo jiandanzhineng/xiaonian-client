@@ -9,6 +9,8 @@ const path = require('path');
 const ROOT_DIR = path.resolve(__dirname, '..');
 const PLUGIN_ID = 'st-iot-bridge';
 const MINIMUM_NODE_MAJOR = 18;
+const REQUIRED_PLUGIN_DEPS = ['express', 'node-fetch'];
+const CONTROL_PANEL_PORT = 3000;
 
 function readOption(name) {
     const index = process.argv.indexOf(name);
@@ -104,6 +106,26 @@ function enableServerPlugins(stDir) {
     fs.writeFileSync(configPath, next, 'utf8');
 }
 
+function normalizePort(value) {
+    if (!String(value || '').trim()) return 0;
+    const port = Number.parseInt(value, 10);
+    return Number.isInteger(port) && port > 0 && port <= 65535 ? port : 0;
+}
+
+function setSillyTavernPort(stDir, port) {
+    if (!port) return false;
+    const configPath = path.join(stDir, 'config.yaml');
+    if (!fs.existsSync(configPath)) return false;
+    const current = fs.readFileSync(configPath, 'utf8');
+    const next = /^\s*port:\s*\d+\s*$/m.test(current)
+        ? current.replace(/^\s*port:\s*\d+\s*$/m, `port: ${port}`)
+        : `${current.trimEnd()}\n\n# Server port\nport: ${port}\n`;
+    if (next === current) return false;
+    fs.writeFileSync(configPath, next, 'utf8');
+    console.log(`已将 SillyTavern 端口设置为 ${port}，8000 可继续留给其他本地项目。`);
+    return true;
+}
+
 function copyServerPlugin(pluginDir) {
     for (const file of ['index.js', '.env.example', 'package.json', 'install.sh', 'install-macos.command', 'install-windows.cmd', 'install-windows.ps1', 'test-smoke.js', 'test-install.js']) {
         copy(path.join(ROOT_DIR, file), path.join(pluginDir, file));
@@ -135,9 +157,23 @@ function copyUiExtension(stDir) {
     }
 }
 
+function pluginDependenciesReady(pluginDir) {
+    return REQUIRED_PLUGIN_DEPS.every((dependency) => {
+        try {
+            return fs.existsSync(path.join(pluginDir, 'node_modules', dependency, 'package.json'));
+        } catch (_) {
+            return false;
+        }
+    });
+}
+
 function installDependencies(pluginDir) {
     if (hasOption('--skip-npm-install') || process.env.ST_IOT_SKIP_NPM_INSTALL === '1') {
         console.log('已跳过依赖安装。');
+        return;
+    }
+    if (!hasOption('--force-npm-install') && pluginDependenciesReady(pluginDir)) {
+        console.log('插件依赖已就绪，重新部署仅刷新插件文件。需要强制重装依赖时添加 --force-npm-install。');
         return;
     }
 
@@ -148,6 +184,10 @@ function installDependencies(pluginDir) {
         stdio: 'inherit',
     });
     if (result.error || result.status !== 0) {
+        if (pluginDependenciesReady(pluginDir)) {
+            console.warn('依赖安装命令返回失败，但运行所需依赖仍可用；已保留本次插件文件部署。');
+            return;
+        }
         throw new Error('插件文件已复制，但依赖安装失败。请确认 Node.js 18 或更高版本可用后重试。');
     }
 }
@@ -187,7 +227,9 @@ function isPortOpen(port, host = '127.0.0.1') {
 }
 
 async function prepareControlPanel() {
-    if (hasOption('--skip-control-panel')) return { available: false, skipped: true };
+    if (hasOption('--skip-control-panel') || hasOption('--no-tty') || process.env.CI === '1') {
+        return { available: false, skipped: true };
+    }
     const controlPanelDir = path.join(ROOT_DIR, 'integrations', 'control-panel');
     if (!fs.existsSync(path.join(controlPanelDir, 'package.json'))) {
         console.log('当前安装包不含控制终端源码；保留现有控制终端配置。');
@@ -218,7 +260,7 @@ async function prepareControlPanel() {
         }
     }
 
-    if (!hasOption('--no-start-control-panel') && !(await isPortOpen(5278))) {
+    if (!hasOption('--no-start-control-panel') && !(await isPortOpen(CONTROL_PANEL_PORT))) {
         const npmCommand = process.platform === 'win32' ? 'npm.cmd' : 'npm';
         const child = spawn(npmCommand, ['run', 'electron:prod'], {
             cwd: controlPanelDir,
@@ -240,7 +282,7 @@ function assertNodeVersion() {
 }
 
 function printHelp() {
-    console.log('用法：node scripts/install-plugin.js [--sillytavern-dir <目录>] [--skip-npm-install] [--skip-control-panel] [--no-start-control-panel]');
+    console.log('用法：node scripts/install-plugin.js [--sillytavern-dir <目录>] [--sillytavern-port <端口>] [--skip-npm-install] [--force-npm-install] [--skip-control-panel] [--no-start-control-panel]');
     console.log('不传目录时，安装器会自动查找常见 SillyTavern 安装位置。');
 }
 
@@ -258,6 +300,7 @@ async function main() {
     console.log(`SillyTavern：${stDir}`);
 
     enableServerPlugins(stDir);
+    setSillyTavernPort(stDir, normalizePort(readOption('--sillytavern-port') || process.env.ST_IOT_SILLYTAVERN_PORT || ''));
     copyServerPlugin(pluginDir);
     installDependencies(pluginDir);
     copyUiExtension(stDir);

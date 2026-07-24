@@ -9,7 +9,7 @@ import {
 const PLUGIN_URL = '/api/plugins/st-iot-bridge';
 const HUD_ROOT_ID = 'st-iot-bridge-hud';
 const HUD_COLLAPSED_KEY = 'st_iot_hud_collapsed';
-const HUD_VERSION = '1.1.6';
+const HUD_VERSION = '1.1.10';
 const HUD_VERSION_KEY = 'st_iot_hud_version';
 const SAFETY_NOTICE_ID = 'st-iot-bridge-safety-notice';
 const SAFETY_NOTICE_VERSION = '2026-07-safety-v6';
@@ -56,7 +56,9 @@ let safetyNoticeTimer = null;
 let safetyNoticeScheduled = false;
 
 const TOOL_SNAPSHOT_STATE_KEYS = [
-    'ver', 'device_type', 'battery', 'power', 'voltage', 'shock',
+    'ver', 'device_type', 'battery', 'value', 'intensity', 'power', 'strength', 'vibe', 'vibration',
+    'voltage', 'shock', 'shockVoltage', 'shockIntensity',
+    'capability', 'deviceCapability', 'channel', 'controlPath', 'actionName',
     'pressure', 'pressure1', 'report_delay_ms', 'sleep_time', 'delay', 'safe',
     'game_mode', 'game_duration', 'game_fly_dur', 'game_e_vol', 'game_e_dur',
     'game_p1_thresh', 'game_p2_thresh', 'game_m_dur', 'game_m_power',
@@ -105,8 +107,10 @@ function buildNarrativePrompt(status = {}, devices = [], gameContext = {}) {
         targetType === 'CUNZHI01' ? 'CUNZHI01：strength=震动输出，shock=电击输出，pressure/pressure1=只读传感器，reporting=遥测频率。' : '',
         '面向用户的自然语言回复必须使用简体中文，并保持角色扮演口吻。',
         '绝不输出思考、规划、分析、提示词复述、工具调用意图或“准备读取/调用”的过程文字；需要工具时直接调用工具。',
-        '仅在真实工具调用成功后描述物理效果；普通聊天不要触发设备。',
-        '明确控制请求先执行工具并简短说明结果；失败时如实说明。电击仅限用户本回合明确要求，停止或不适时先停输出。',
+        '普通剧情对话由 AI NPC 自主导演：当台词会改变真实体感时，必须主动调用 set_device_strength、stop_device_strength、trigger_shock 或 stop_shock，让真机跟上对话。',
+        '仅在真实工具调用成功后描述物理效果；工具失败、冷却或设备离线时必须如实说明，不要假装设备已经执行。',
+        '用户手动启动本地玩法时，本地玩法引擎接管真机；此时只根据玩法阶段、读数和真实输出写剧情，不改写本地玩法规则。',
+        '电击仅限用户本回合明确要求或已经约定的剧情规则；停止、安全词或不适时先停输出。',
         '测试只用短时低强度震动；升级玩法前读 get_scene_context。用户要求查看设备状态时，直接调用 get_device_snapshot，取得结果后只返回简短中文结论。',
     ].filter(Boolean).join('\n');
 }
@@ -801,9 +805,13 @@ function renderSharedControlCard(status = {}) {
 function renderMetricChips(state = {}, liveMeta = {}) {
     const chips = [];
     if (state.battery !== undefined) chips.push({ label: '电量', value: `${state.battery}%`, tone: 'ok' });
+    if (state.value !== undefined && state.power === undefined && state.voltage === undefined) chips.push({ label: '输出', value: String(state.value), tone: Number(state.value) > 0 ? 'accent' : 'muted' });
     if (state.power !== undefined) chips.push({ label: '强度', value: String(state.power), tone: Number(state.power) > 0 ? 'accent' : 'muted' });
     if (state.voltage !== undefined) chips.push({ label: '电压', value: `${state.voltage}V`, tone: Number(state.voltage) > 0 ? 'warn' : 'muted' });
-    if (state.shock !== undefined) chips.push({ label: '电击', value: state.shock ? '进行中' : '待机', tone: state.shock ? 'danger' : 'muted' });
+    if (state.shock !== undefined) {
+        const shockOn = state.shock === true || numberOrZero(state.shock) > 0;
+        chips.push({ label: '电击', value: shockOn ? '进行中' : '待机', tone: shockOn ? 'danger' : 'muted' });
+    }
     if (state.pressure !== undefined) chips.push({ label: '括压', value: String(state.pressure), tone: Number(state.pressure) > 0 ? 'accent' : 'muted' });
     if (state.pressure1 !== undefined) chips.push({ label: '踮压', value: String(state.pressure1), tone: Number(state.pressure1) > 0 ? 'accent' : 'muted' });
     if (state.report_delay_ms !== undefined) chips.push({ label: '刷新间隔', value: `${state.report_delay_ms}ms`, tone: 'muted' });
@@ -819,6 +827,144 @@ function renderMetricChips(state = {}, liveMeta = {}) {
             <strong class="st-iot-hud-chip-value">${escapeHtml(chip.value)}</strong>
         </div>
     `).join('');
+}
+
+function numberOrZero(value) {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? Math.max(0, parsed) : 0;
+}
+
+function firstDefined(...values) {
+    return values.find((value) => value !== undefined && value !== null && value !== '');
+}
+
+function outputPercent(value, ceiling = 255) {
+    const max = Math.max(1, Number(ceiling) || 255);
+    return Math.max(0, Math.min(100, (numberOrZero(value) / max) * 100));
+}
+
+function normalizeHudOutputState(state = {}, target = null) {
+    const supportsStrength = deviceSupportsCapability(target, 'strength') || deviceSupportsCapability(target, 'vibe');
+    const supportsShock = deviceSupportsCapability(target, 'shock');
+    const hintText = [
+        state.capability,
+        state.deviceCapability,
+        state.channel,
+        state.controlPath,
+        state.actionName,
+    ].map((item) => String(item || '').toLowerCase()).join(' ');
+    const genericValue = firstDefined(state.value, state.intensity);
+    const explicitStrength = firstDefined(state.power, state.strength, state.vibe, state.vibration);
+    const explicitShock = firstDefined(state.voltage, state.shockVoltage, state.shockIntensity);
+    const shockHint = /\bshock\b|voltage|电击/.test(hintText)
+        || state.shock === true
+        || explicitShock !== undefined;
+    const strengthHint = /strength|vibe|vibration|power|震动|强度/.test(hintText)
+        || explicitStrength !== undefined;
+
+    let strengthValue = explicitStrength;
+    let shockValue = explicitShock;
+
+    if (strengthValue === undefined && genericValue !== undefined && supportsStrength) {
+        if (!supportsShock || strengthHint || !shockHint) strengthValue = genericValue;
+    }
+    if (shockValue === undefined && genericValue !== undefined && supportsShock) {
+        if (!supportsStrength || (shockHint && !strengthHint)) shockValue = genericValue;
+    }
+
+    const strength = numberOrZero(strengthValue);
+    const voltage = numberOrZero(shockValue);
+    const shockFlag = state.shock === true || numberOrZero(state.shock) > 0;
+    const shockActive = shockFlag || voltage > 0;
+
+    return { supportsStrength, supportsShock, strength, voltage, shockActive };
+}
+
+function mergeHudDeviceState(deviceId = '', patch = {}) {
+    const targetId = String(deviceId || '').trim();
+    if (!targetId || !patch || typeof patch !== 'object' || !Object.keys(patch).length) return;
+
+    if (targetId === hudMonitorTargetId) {
+        hudMonitorState = { ...(hudMonitorState || {}), ...patch };
+    }
+
+    const devices = Array.isArray(hudSnapshot.devices) ? hudSnapshot.devices : [];
+    for (const device of devices) {
+        if (!device || deviceIdOf(device) !== targetId) continue;
+        if (device.data && typeof device.data === 'object') Object.assign(device.data, patch);
+        else if (device.state && typeof device.state === 'object') Object.assign(device.state, patch);
+        else device.data = { ...patch };
+    }
+}
+
+function reflectHudCommandResult(result = {}, meta = {}) {
+    if (Array.isArray(result?.stopped)) {
+        for (const item of result.stopped) {
+            reflectHudCommandResult(item, { ...meta, stop: true, deviceId: item?.deviceId || meta.deviceId });
+        }
+        return;
+    }
+
+    const capability = String(
+        meta.capability
+        || result.capability
+        || result.deviceCapability
+        || result.channel
+        || result.controlPath
+        || '',
+    ).toLowerCase();
+    const action = String(meta.action || result.action || result.actionName || '').toLowerCase();
+    const deviceId = String(result.deviceId || meta.deviceId || deviceIdOf(resolveHudTarget(hudSnapshot.status, hudSnapshot.devices)) || '').trim();
+    const target = (Array.isArray(hudSnapshot.devices) ? hudSnapshot.devices : []).find((device) => deviceIdOf(device) === deviceId);
+    const targetSupportsStrength = deviceSupportsCapability(target, 'strength') || deviceSupportsCapability(target, 'vibe');
+    const targetSupportsShock = deviceSupportsCapability(target, 'shock');
+    const stop = meta.stop === true || action === 'stop' || action === 'unlock';
+    const value = firstDefined(result.value, result.voltage, result.intensity, meta.value, meta.intensity);
+    const numeric = stop ? 0 : numberOrZero(value);
+    const patch = {};
+    const isShock = capability.includes('shock') || capability.includes('voltage') || (!capability && targetSupportsShock && (!targetSupportsStrength || stop));
+    const isStrength = capability.includes('strength') || capability.includes('vibe') || capability.includes('power') || (!capability && targetSupportsStrength);
+
+    if (isStrength) {
+        if (stop || value !== undefined) Object.assign(patch, { power: numeric, strength: numeric, value: numeric });
+    }
+    if (isShock) {
+        if (stop || value !== undefined) Object.assign(patch, {
+            voltage: numeric,
+            shockVoltage: numeric,
+            shock: numeric > 0,
+        });
+    }
+
+    mergeHudDeviceState(deviceId, patch);
+    renderHud(hudSnapshot.status, hudSnapshot.devices, hudSnapshot.logs, hudSnapshot.gameContext);
+}
+
+async function fetchPluginReflect(path, options = {}, meta = {}) {
+    const result = await fetchPlugin(path, options);
+    reflectHudCommandResult(result, meta);
+    return result;
+}
+
+function renderHudOutputRail(state = {}, target = null) {
+    const { strength, voltage, shockActive } = normalizeHudOutputState(state, target);
+    const shockFill = shockActive ? Math.max(voltage > 0 ? outputPercent(voltage, 255) : 8, 8) : 0;
+    const active = strength > 0 || shockActive;
+
+    return `
+        <div class="st-iot-hud-output" data-active="${active ? '1' : '0'}">
+            <div class="st-iot-hud-output-row" data-tone="${strength > 0 ? 'accent' : 'muted'}">
+                <span class="st-iot-hud-output-label">震动</span>
+                <span class="st-iot-hud-output-track"><span class="st-iot-hud-output-fill" style="width:${outputPercent(strength, 255).toFixed(1)}%"></span></span>
+                <strong class="st-iot-hud-output-value">${escapeHtml(Math.round(strength))}/255</strong>
+            </div>
+            <div class="st-iot-hud-output-row" data-tone="${shockActive ? 'danger' : 'muted'}">
+                <span class="st-iot-hud-output-label">电击</span>
+                <span class="st-iot-hud-output-track"><span class="st-iot-hud-output-fill" style="width:${shockFill.toFixed(1)}%"></span></span>
+                <strong class="st-iot-hud-output-value">${escapeHtml(voltage > 0 ? `${Math.round(voltage)}V` : (shockActive ? '进行中' : '0V'))}</strong>
+            </div>
+        </div>
+    `;
 }
 
 function renderHud(status = {}, devices = [], logs = [], gameContext = {}) {
@@ -851,6 +997,7 @@ function renderHud(status = {}, devices = [], logs = [], gameContext = {}) {
     const gatewayBadge = root.querySelector('[data-slot="gateway-badge"]');
     const targetBlock = root.querySelector('[data-slot="target"]');
     const metricsBlock = root.querySelector('[data-slot="metrics"]');
+    const outputBlock = root.querySelector('[data-slot="output"]');
     const quickConfigBlock = root.querySelector('[data-slot="quick-config"]');
     const sharedControlBlock = root.querySelector('[data-slot="shared-control"]');
     const manualControlsBlock = root.querySelector('[data-slot="manual-controls"]');
@@ -890,6 +1037,10 @@ function renderHud(status = {}, devices = [], logs = [], gameContext = {}) {
         metricsBlock.innerHTML = renderMetricChips(state, {
             connected: hudMonitorConnected && targetHasMonitor,
         });
+    }
+
+    if (outputBlock) {
+        outputBlock.innerHTML = renderHudOutputRail(state, target);
     }
 
     if (quickConfigBlock) {
@@ -967,7 +1118,7 @@ function createHud() {
             <button type="button" class="st-iot-hud-collapse interactable" data-action="toggle">
                 <span class="st-iot-hud-collapse-left">
                     <i class="fa-solid fa-wave-square"></i>
-                    <span data-slot="dock-label">真机控制坞站</span>
+                    <span data-slot="dock-label">酒馆真机状态</span>
                 </span>
                 <i class="fa-solid fa-chevron-down st-iot-hud-chevron"></i>
             </button>
@@ -975,7 +1126,7 @@ function createHud() {
                 <div class="st-iot-hud-topbar">
                     <div>
                         <div class="st-iot-hud-eyebrow">ST IoT Bridge</div>
-                        <div class="st-iot-hud-title">真机控制</div>
+                        <div class="st-iot-hud-title">酒馆真机状态</div>
                     </div>
                     <div class="st-iot-hud-topbar-actions">
                         <button type="button" class="st-iot-hud-safety-link interactable" data-action="show-safety-notice">安全提示</button>
@@ -992,7 +1143,11 @@ function createHud() {
                         <div class="st-iot-hud-chips" data-slot="metrics"></div>
                     </section>
                     <section class="st-iot-hud-card">
-                        <div class="st-iot-hud-card-title">剧情 / 玩法</div>
+                        <div class="st-iot-hud-card-title">真机输出状态</div>
+                        <div data-slot="output"></div>
+                    </section>
+                    <section class="st-iot-hud-card">
+                        <div class="st-iot-hud-card-title">剧情承接</div>
                         <div data-slot="story"></div>
                     </section>
                 </div>
@@ -1007,7 +1162,7 @@ function createHud() {
                 </div>
                 <details class="st-iot-hud-advanced">
                     <summary>
-                        <span>接入与联调</span>
+                        <span>设置与联调</span>
                         <span>设备 · 安全 · 通道</span>
                     </summary>
                     <div class="st-iot-hud-advanced-body">
@@ -1204,16 +1359,23 @@ function createHud() {
         if (action === 'test-vibe') {
             try {
                 const target = resolveHudTarget(hudSnapshot.status, hudSnapshot.devices);
-                await fetchPlugin('/capability', {
+                const deviceId = target?.id || target?.deviceId || '';
+                const value = Math.min(10, Number(hudSnapshot.status?.maxValue) || 0);
+                await fetchPluginReflect('/capability', {
                     method: 'POST',
                     headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
                     body: JSON.stringify({
-                        deviceId: target?.id || target?.deviceId || '',
+                        deviceId,
                         deviceCapability: 'strength',
                         action: 'set',
-                        value: Math.min(10, Number(hudSnapshot.status?.maxValue) || 0),
+                        value,
                         durationMs: Math.min(200, Number(hudSnapshot.status?.maxDurationMs) || 100),
                     }),
+                }, {
+                    deviceId,
+                    capability: 'strength',
+                    action: 'set',
+                    value,
                 });
                 notify('已发送轻震测试。', 'success');
                 await refreshHudData();
@@ -1226,14 +1388,21 @@ function createHud() {
         if (action === 'test-shock') {
             try {
                 const target = resolveHudTarget(hudSnapshot.status, hudSnapshot.devices);
-                await fetchPlugin('/shock', {
+                const deviceId = target?.id || target?.deviceId || '';
+                const intensity = Math.min(5, Number(hudSnapshot.status?.maxValue) || 0);
+                await fetchPluginReflect('/shock', {
                     method: 'POST',
                     headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
                     body: JSON.stringify({
-                        deviceId: target?.id || target?.deviceId || '',
-                        intensity: Math.min(5, Number(hudSnapshot.status?.maxValue) || 0),
+                        deviceId,
+                        intensity,
                         durationMs: Math.min(200, Number(hudSnapshot.status?.maxDurationMs) || 100),
                     }),
+                }, {
+                    deviceId,
+                    capability: 'shock',
+                    action: 'start',
+                    intensity,
                 });
                 notify('已发送低电击测试。', 'warn');
                 await refreshHudData();
@@ -1245,13 +1414,19 @@ function createHud() {
 
         if (action === 'stop-shock') {
             try {
-                await fetchPlugin('/stop', {
+                const deviceId = resolvePreferredToolDeviceId({ preferredCapability: 'shock' });
+                await fetchPluginReflect('/stop', {
                     method: 'POST',
                     headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
                     body: JSON.stringify({
-                        deviceId: resolvePreferredToolDeviceId({ preferredCapability: 'shock' }),
+                        deviceId,
                         deviceCapability: 'shock',
                     }),
+                }, {
+                    deviceId,
+                    capability: 'shock',
+                    action: 'stop',
+                    stop: true,
                 });
                 notify('已发送电击急停。', 'success');
                 await refreshHudData();
@@ -1264,14 +1439,20 @@ function createHud() {
         if (action === 'stop-strength') {
             try {
                 const target = resolveHudTarget(hudSnapshot.status, hudSnapshot.devices);
-                await fetchPlugin('/capability', {
+                const deviceId = target?.id || target?.deviceId || '';
+                await fetchPluginReflect('/capability', {
                     method: 'POST',
                     headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
                     body: JSON.stringify({
-                        deviceId: target?.id || target?.deviceId || '',
+                        deviceId,
                         deviceCapability: 'strength',
                         action: 'stop',
                     }),
+                }, {
+                    deviceId,
+                    capability: 'strength',
+                    action: 'stop',
+                    stop: true,
                 });
                 notify('已停止强度 / 震动通道。', 'success');
                 await refreshHudData();
@@ -1305,10 +1486,10 @@ function createHud() {
 
         if (action === 'stop-all') {
             try {
-                await fetchPlugin('/stop', {
+                await fetchPluginReflect('/stop', {
                     method: 'POST',
                     headers: iotAuthHeaders(),
-                });
+                }, { stop: true });
                 notify('已对全部可控设备执行停止。', 'success');
                 await refreshHudData();
             } catch (error) {
@@ -1370,6 +1551,18 @@ function closeHudMonitorStream() {
     hudMonitorOpenedOnce = false;
 }
 
+function extractMonitorState(payload = {}) {
+    const merged = {};
+    for (const key of ['data', 'state', 'properties', 'nativeState']) {
+        const value = payload?.[key];
+        if (value && typeof value === 'object' && !Array.isArray(value)) Object.assign(merged, value);
+    }
+    for (const key of TOOL_SNAPSHOT_STATE_KEYS) {
+        if (payload?.[key] !== undefined) merged[key] = payload[key];
+    }
+    return Object.keys(merged).length ? merged : null;
+}
+
 function connectHudMonitorStream(status = {}, devices = []) {
     const target = resolveHudTarget(status, devices);
     const targetId = deviceIdOf(target);
@@ -1395,8 +1588,9 @@ function connectHudMonitorStream(status = {}, devices = []) {
     const handleMonitorMessage = (event) => {
         try {
             const payload = JSON.parse(event.data || '{}');
-            if (payload?.data) {
-                hudMonitorState = payload.data;
+            const state = extractMonitorState(payload);
+            if (state) {
+                hudMonitorState = state;
                 renderHud(hudSnapshot.status, hudSnapshot.devices, hudSnapshot.logs, hudSnapshot.gameContext);
             }
         } catch (_) {}
@@ -1507,15 +1701,23 @@ function registerFunctionTools(context) {
             },
             required: ['intensity', 'durationMs'],
         },
-        action: async ({ deviceId, intensity, durationMs }) => jsonResult(fetchPlugin('/shock', {
-            method: 'POST',
-            headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
-            body: JSON.stringify({
-                deviceId: resolvePreferredToolDeviceId({ explicitDeviceId: deviceId, preferredCapability: 'shock' }),
+        action: async ({ deviceId, intensity, durationMs }) => {
+            const targetId = resolvePreferredToolDeviceId({ explicitDeviceId: deviceId, preferredCapability: 'shock' });
+            return jsonResult(fetchPluginReflect('/shock', {
+                method: 'POST',
+                headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
+                body: JSON.stringify({
+                    deviceId: targetId,
+                    intensity,
+                    durationMs,
+                }),
+            }, {
+                deviceId: targetId,
+                capability: 'shock',
+                action: 'start',
                 intensity,
-                durationMs,
-            }),
-        })),
+            }));
+        },
         formatMessage: ({ intensity, durationMs }) => `正在触发电击，强度 ${intensity}，持续 ${durationMs}ms...`,
     });
 
@@ -1524,14 +1726,22 @@ function registerFunctionTools(context) {
         displayName: '停止电击',
         description: '立即停止当前已配置或自动识别到的电击设备，用于安全中断、剧情切换或临时收手。',
         parameters: { type: 'object', properties: {} },
-        action: async () => jsonResult(fetchPlugin('/stop', {
-            method: 'POST',
-            headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
-            body: JSON.stringify({
-                deviceId: resolvePreferredToolDeviceId({ preferredCapability: 'shock' }),
-                deviceCapability: 'shock',
-            }),
-        })),
+        action: async () => {
+            const targetId = resolvePreferredToolDeviceId({ preferredCapability: 'shock' });
+            return jsonResult(fetchPluginReflect('/stop', {
+                method: 'POST',
+                headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
+                body: JSON.stringify({
+                    deviceId: targetId,
+                    deviceCapability: 'shock',
+                }),
+            }, {
+                deviceId: targetId,
+                capability: 'shock',
+                action: 'stop',
+                stop: true,
+            }));
+        },
         formatMessage: () => '正在停止电击设备...',
     });
 
@@ -1561,22 +1771,30 @@ function registerFunctionTools(context) {
             },
             required: ['value'],
         },
-        action: async ({ deviceId, deviceType, value, durationMs }) => jsonResult(fetchPlugin('/capability', {
-            method: 'POST',
-            headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
-            body: JSON.stringify({
-                deviceId: resolvePreferredToolDeviceId({
-                    explicitDeviceId: deviceId,
-                    preferredCapability: 'strength',
-                    preferredType: deviceType || '',
+        action: async ({ deviceId, deviceType, value, durationMs }) => {
+            const targetId = resolvePreferredToolDeviceId({
+                explicitDeviceId: deviceId,
+                preferredCapability: 'strength',
+                preferredType: deviceType || '',
+            });
+            return jsonResult(fetchPluginReflect('/capability', {
+                method: 'POST',
+                headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
+                body: JSON.stringify({
+                    deviceId: targetId,
+                    deviceType,
+                    deviceCapability: 'strength',
+                    action: 'set',
+                    value,
+                    durationMs,
                 }),
-                deviceType,
-                deviceCapability: 'strength',
+            }, {
+                deviceId: targetId,
+                capability: 'strength',
                 action: 'set',
                 value,
-                durationMs,
-            }),
-        })),
+            }));
+        },
         formatMessage: ({ value, durationMs }) =>
             `正在设置强度 ${value}${durationMs ? `，持续 ${durationMs}ms` : ''}...`,
     });
@@ -1592,20 +1810,28 @@ function registerFunctionTools(context) {
                 deviceType: { type: 'string', description: '可选，设备类型。' },
             },
         },
-        action: async ({ deviceId, deviceType }) => jsonResult(fetchPlugin('/capability', {
-            method: 'POST',
-            headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
-            body: JSON.stringify({
-                deviceId: resolvePreferredToolDeviceId({
-                    explicitDeviceId: deviceId,
-                    preferredCapability: 'strength',
-                    preferredType: deviceType || '',
+        action: async ({ deviceId, deviceType }) => {
+            const targetId = resolvePreferredToolDeviceId({
+                explicitDeviceId: deviceId,
+                preferredCapability: 'strength',
+                preferredType: deviceType || '',
+            });
+            return jsonResult(fetchPluginReflect('/capability', {
+                method: 'POST',
+                headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
+                body: JSON.stringify({
+                    deviceId: targetId,
+                    deviceType,
+                    deviceCapability: 'strength',
+                    action: 'stop',
                 }),
-                deviceType,
-                deviceCapability: 'strength',
+            }, {
+                deviceId: targetId,
+                capability: 'strength',
                 action: 'stop',
-            }),
-        })),
+                stop: true,
+            }));
+        },
         formatMessage: () => '正在停止强度/震动通道...',
     });
 
@@ -1682,22 +1908,32 @@ function registerFunctionTools(context) {
             },
             required: ['capability', 'action'],
         },
-        action: async ({ deviceId, deviceType, capability, action, input, durationMs }) => jsonResult(fetchPlugin('/capability', {
-            method: 'POST',
-            headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
-            body: JSON.stringify({
-                deviceId: resolvePreferredToolDeviceId({
-                    explicitDeviceId: deviceId,
-                    preferredCapability: capability || '',
-                    preferredType: deviceType || '',
+        action: async ({ deviceId, deviceType, capability, action, input, durationMs }) => {
+            const targetId = resolvePreferredToolDeviceId({
+                explicitDeviceId: deviceId,
+                preferredCapability: capability || '',
+                preferredType: deviceType || '',
+            });
+            const inputValue = input && typeof input === 'object' ? firstDefined(input.value, input.voltage, input.intensity) : undefined;
+            return jsonResult(fetchPluginReflect('/capability', {
+                method: 'POST',
+                headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
+                body: JSON.stringify({
+                    deviceId: targetId,
+                    deviceType,
+                    capability,
+                    action,
+                    input,
+                    durationMs,
                 }),
-                deviceType,
+            }, {
+                deviceId: targetId,
                 capability,
                 action,
-                input,
-                durationMs,
-            }),
-        })),
+                value: inputValue,
+                stop: String(action || '').toLowerCase() === 'stop',
+            }));
+        },
         formatMessage: ({ capability, action }) => `正在调用设备能力 ${capability}.${action}...`,
     });
 
@@ -1731,21 +1967,29 @@ function registerFunctionTools(context) {
             },
             required: ['deviceType', 'intensity', 'durationMs'],
         },
-        action: async ({ deviceId, deviceType, deviceCapability, intensity, durationMs }) => jsonResult(fetchPlugin('/command', {
-            method: 'POST',
-            headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
-            body: JSON.stringify({
-                deviceId: resolvePreferredToolDeviceId({
-                    explicitDeviceId: deviceId,
-                    preferredCapability: deviceCapability || '',
-                    preferredType: deviceType || '',
+        action: async ({ deviceId, deviceType, deviceCapability, intensity, durationMs }) => {
+            const targetId = resolvePreferredToolDeviceId({
+                explicitDeviceId: deviceId,
+                preferredCapability: deviceCapability || '',
+                preferredType: deviceType || '',
+            });
+            return jsonResult(fetchPluginReflect('/command', {
+                method: 'POST',
+                headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
+                body: JSON.stringify({
+                    deviceId: targetId,
+                    deviceType,
+                    deviceCapability,
+                    value: intensity,
+                    durationMs,
                 }),
-                deviceType,
-                deviceCapability,
-                value: intensity,
-                durationMs,
-            }),
-        })),
+            }, {
+                deviceId: targetId,
+                capability: deviceCapability || '',
+                action: 'start',
+                intensity,
+            }));
+        },
         formatMessage: ({ deviceType, deviceCapability, intensity, durationMs }) =>
             `正在启动 ${deviceType}${deviceCapability ? ` (${deviceCapability})` : ''}，强度 ${intensity}，持续 ${durationMs}ms...`,
     });
@@ -1762,19 +2006,27 @@ function registerFunctionTools(context) {
                 deviceCapability: { type: 'string', description: '可选，只停止某一类逻辑能力，例如 shock 或 strength。' },
             },
         },
-        action: async ({ deviceId, deviceType, deviceCapability }) => jsonResult(fetchPlugin('/stop', {
-            method: 'POST',
-            headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
-            body: JSON.stringify({
-                deviceId: resolvePreferredToolDeviceId({
-                    explicitDeviceId: deviceId,
-                    preferredCapability: deviceCapability || '',
-                    preferredType: deviceType || '',
+        action: async ({ deviceId, deviceType, deviceCapability }) => {
+            const targetId = resolvePreferredToolDeviceId({
+                explicitDeviceId: deviceId,
+                preferredCapability: deviceCapability || '',
+                preferredType: deviceType || '',
+            });
+            return jsonResult(fetchPluginReflect('/stop', {
+                method: 'POST',
+                headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
+                body: JSON.stringify({
+                    deviceId: targetId,
+                    deviceType,
+                    deviceCapability,
                 }),
-                deviceType,
-                deviceCapability,
-            }),
-        })),
+            }, {
+                deviceId: targetId,
+                capability: deviceCapability || '',
+                action: 'stop',
+                stop: true,
+            }));
+        },
         formatMessage: () => '正在停止所有设备...',
     });
 
@@ -1900,13 +2152,19 @@ function registerSlashCommands(context) {
     context.SlashCommandParser.addCommandObject(context.SlashCommand.fromProps({
         name: 'shock-off',
         callback: async () => {
-            await fetchPlugin('/stop', {
+            const targetId = resolvePreferredToolDeviceId({ preferredCapability: 'shock' });
+            await fetchPluginReflect('/stop', {
                 method: 'POST',
                 headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
                 body: JSON.stringify({
-                    deviceId: resolvePreferredToolDeviceId({ preferredCapability: 'shock' }),
+                    deviceId: targetId,
                     deviceCapability: 'shock',
                 }),
+            }, {
+                deviceId: targetId,
+                capability: 'shock',
+                action: 'stop',
+                stop: true,
             });
             return '电击设备已停止。';
         },
@@ -1916,10 +2174,10 @@ function registerSlashCommands(context) {
     context.SlashCommandParser.addCommandObject(context.SlashCommand.fromProps({
         name: 'stop-all',
         callback: async () => {
-            await fetchPlugin('/stop', {
+            await fetchPluginReflect('/stop', {
                 method: 'POST',
                 headers: iotAuthHeaders(),
-            });
+            }, { stop: true });
             return '所有设备已停止。';
         },
         helpString: '对所有可控设备执行紧急停止。',
@@ -1928,14 +2186,20 @@ function registerSlashCommands(context) {
     context.SlashCommandParser.addCommandObject(context.SlashCommand.fromProps({
         name: 'strength-off',
         callback: async () => {
-            await fetchPlugin('/capability', {
+            const targetId = resolvePreferredToolDeviceId({ preferredCapability: 'strength' });
+            await fetchPluginReflect('/capability', {
                 method: 'POST',
                 headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
                 body: JSON.stringify({
-                    deviceId: resolvePreferredToolDeviceId({ preferredCapability: 'strength' }),
+                    deviceId: targetId,
                     deviceCapability: 'strength',
                     action: 'stop',
                 }),
+            }, {
+                deviceId: targetId,
+                capability: 'strength',
+                action: 'stop',
+                stop: true,
             });
             return '强度/震动通道已停止。';
         },

@@ -48,7 +48,7 @@ macOS 使用 `install-macos.command`；Windows 使用 `install-windows.cmd`。�
 
 | 变量 | 默认值 | 说明 |
 |---|---:|---|
-| `IOT_GATEWAY_URL` | `http://127.0.0.1:5278` | 本机控制终端地址 |
+| `IOT_GATEWAY_URL` | `http://127.0.0.1:3000` | 本机控制终端地址 |
 | `IOT_DEVICE_ID` | 空 | 可选默认设备；唯一在线匹配设备可自动解析 |
 | `IOT_MAX_VALUE` | `50` | 服务端最大输出上限 |
 | `IOT_MAX_DURATION_MS` | `5000` | 单次最长输出时间 |

@@ -5,27 +5,40 @@
 // 玩法库里的 custom-sensor-0X 系列就是基于这套流。
 
 const logger = require('./logService');
+const { EventEmitter } = require('events');
 
 const RECENT_WINDOW_MS = 30 * 1000;       // 只保留最近 30s 的事件
 const MAX_RECENT_EVENTS = 32;             // 至多 32 条
 const MAX_RECENT_SAMPLES = 60;            // 读数原始样本至多 60 条
 const CHANGE_DELTA_THRESHOLD = 3;         // 变化超过 3 才记一条 change 事件（避免抖动噪音）
+const NORMALIZED_PERCENT_DIGITS = 5;      // 百分比折算精度：让寸止阈值与 UI 细化到 0.00001%
+const simHolds = new Map();                   // deviceId|kind -> holdUntil(ms)：手动注入值在 ttl 内压过真机周期上报
 
 const state = {
   events: [],                             // [{ at, kind, deviceId, value, prevValue, delta, source }]
   samples: [],                            // [{ at, kind, deviceId, value }]
   perDevice: new Map(),                   // deviceId -> { sphincterPressure, tiptoePressure, lastUpdateAt }
+  maxScales: new Map(),                   // deviceId|kind -> 归一化上限（默认 100），玩法引擎会按它折算到 0-100
   // LLM 已经消费到哪个事件序号（避免重复注入同样状态）
   consumedIndex: 0,
 };
+
+// 实时事件总线：每次 recordReading（含 sub-threshold 样本）都会 emit 'reading'，
+// 让 SSE 直播与 autoPilot 能拿到「每一拍」的变化（可视化跳动 + 自动闭环触发）。
+const bus = new EventEmitter();
+bus.setMaxListeners(64);
 
 function nowMs() { return Date.now(); }
 
 function appendEvent(evt) {
   state.events.push(evt);
   if (state.events.length > MAX_RECENT_EVENTS) {
-    state.events.splice(0, state.events.length - MAX_RECENT_EVENTS);
+    const removed = state.events.length - MAX_RECENT_EVENTS;
+    state.events.splice(0, removed);
+    // consumedIndex is relative to the retained ring buffer, so left-trim it too.
+    state.consumedIndex = Math.max(0, state.consumedIndex - removed);
   }
+  state.consumedIndex = Math.min(state.consumedIndex, state.events.length);
 }
 
 function appendSample(s) {
@@ -35,11 +48,45 @@ function appendSample(s) {
   }
 }
 
+function maxScaleKey(deviceId, kind) { return deviceId + '|' + kind; }
+function getMaxScale(deviceId, kind) { const v = state.maxScales.get(maxScaleKey(deviceId, kind)); return Number.isFinite(v) && v > 0 ? v : 100; }
+function normalizeValue(value, maxScale) {
+  const max = Math.max(1, Number(maxScale) || 100);
+  return Math.max(0, Math.min(100, Number((((Math.max(0, Number(value) || 0) / max) * 100)).toFixed(NORMALIZED_PERCENT_DIGITS))));
+}
+function sanitizeRawValue(value) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return 0;
+  // 保留 0.1 精度，且只做非负钳制；归一化上限只作为玩法折算尺，不应反过来改写原始读数。
+  return Math.max(0, Number(num.toFixed(1)));
+}
+function setMaxScale(deviceId, kind, max) {
+  const m = Math.max(20, Math.min(500, Number((Number(max) || 100).toFixed(1))));
+  state.maxScales.set(maxScaleKey(deviceId, kind), m);
+  bus.emit('scale', { deviceId, kind, maxScale: m, at: nowMs() });
+  return m;
+}
 function getDeviceSnapshot(deviceId) {
   return state.perDevice.get(deviceId) || {
     sphincterPressure: 0,
     tiptoePressure: 0,
     lastUpdateAt: 0,
+  };
+}
+
+function getNormalizedDeviceSnapshot(deviceId) {
+  const snap = getDeviceSnapshot(deviceId);
+  const maxSphincterPressure = getMaxScale(deviceId, 'sphincterPressure');
+  const maxTiptoePressure = getMaxScale(deviceId, 'tiptoePressure');
+  return {
+    deviceId,
+    sphincterPressure: normalizeValue(snap.sphincterPressure, maxSphincterPressure),
+    tiptoePressure: normalizeValue(snap.tiptoePressure, maxTiptoePressure),
+    rawSphincterPressure: snap.sphincterPressure,
+    rawTiptoePressure: snap.tiptoePressure,
+    maxSphincterPressure,
+    maxTiptoePressure,
+    lastUpdateAt: snap.lastUpdateAt,
   };
 }
 
@@ -57,12 +104,33 @@ function recordReading(payload) {
   if (!deviceId) return null;
   const kind = String(payload?.kind || '');
   if (!['sphincterPressure', 'tiptoePressure'].includes(kind)) return null;
-  const value = Math.max(0, Math.min(100, Math.round(Number(payload?.value) || 0)));
   const source = ['device', 'simulator'].includes(payload?.source) ? payload.source : 'device';
+  const holdKey = deviceId + '|' + kind;
+  // 手动注入（simulator）记一个 hold 窗口，压住真机 250ms 周期上报；device 源在 hold 期内跳过
+  if (source === 'simulator' && Number.isFinite(Number(payload?.value))) {
+    simHolds.set(holdKey, nowMs() + Math.max(500, Math.min(20000, Number(payload?.ttlMs) || 2500)));
+  } else if (simHolds.get(holdKey) && simHolds.get(holdKey) > nowMs()) {
+    return null; // hold 期内，真机上报不覆盖手动值
+  } else if (simHolds.get(holdKey)) {
+    simHolds.delete(holdKey);
+  }
+  const value = sanitizeRawValue(payload?.value);
   const prev = getDeviceSnapshot(deviceId);
   const prevValue = prev[kind] ?? 0;
   setDeviceSnapshot(deviceId, kind, value);
   appendSample({ at: nowMs(), kind, deviceId, value, source });
+
+  // 不论是否越过变化阈值，都对外广播这一拍（样本身），供前端实时仪表与自动闭环订阅。
+  const snapshot = getDeviceSnapshot(deviceId);
+  bus.emit('reading', {
+    at: nowMs(),
+    deviceId,
+    kind,
+    value,
+    source,
+    deviceSnapshot: snapshot,
+  });
+
   // 仅当变化超过阈值才记 change 事件（其它只更 sample）
   const delta = value - prevValue;
   if (Math.abs(delta) >= CHANGE_DELTA_THRESHOLD || prev.lastUpdateAt === 0) {
@@ -76,6 +144,7 @@ function recordReading(payload) {
       source,
     };
     appendEvent(evt);
+    bus.emit('change', evt);
     return evt;
   }
   return null;
@@ -111,22 +180,76 @@ function getSnapshot() {
     recentWindowMs: RECENT_WINDOW_MS,
     eventCount: state.events.length,
     consumedIndex: state.consumedIndex,
-    devices: Array.from(state.perDevice.entries()).map(([id, snap]) => ({ deviceId: id, ...snap })),
+    devices: Array.from(state.perDevice.entries()).map(([id, snap]) => ({ deviceId: id, ...snap, maxSphincterPressure: getMaxScale(id, 'sphincterPressure'), maxTiptoePressure: getMaxScale(id, 'tiptoePressure') })),
     events: state.events.slice(-MAX_RECENT_EVENTS),
     samples: state.samples.slice(-MAX_RECENT_SAMPLES),
   };
 }
 
-function reset() {
+function getNormalizedSnapshot() {
+  return {
+    now: nowMs(),
+    recentWindowMs: RECENT_WINDOW_MS,
+    eventCount: state.events.length,
+    consumedIndex: state.consumedIndex,
+    devices: Array.from(state.perDevice.keys()).map((id) => getNormalizedDeviceSnapshot(id)),
+    events: state.events.slice(-MAX_RECENT_EVENTS),
+    samples: state.samples.slice(-MAX_RECENT_SAMPLES),
+  };
+}
+
+function reset(deviceId = '') {
+  const targetId = String(deviceId || '').trim();
+  if (targetId) {
+    let retainedConsumed = 0;
+    const nextEvents = [];
+    state.events.forEach((evt, index) => {
+      if (evt?.deviceId === targetId) return;
+      nextEvents.push(evt);
+      if (index < state.consumedIndex) retainedConsumed += 1;
+    });
+    state.events = nextEvents;
+    state.samples = state.samples.filter((sample) => sample?.deviceId !== targetId);
+    state.perDevice.delete(targetId);
+    state.consumedIndex = retainedConsumed;
+    for (const holdKey of Array.from(simHolds.keys())) {
+      if (holdKey.startsWith(targetId + '|')) simHolds.delete(holdKey);
+    }
+    bus.emit('reset', { at: nowMs(), deviceId: targetId });
+    logger.info('sensor-stream', `reset ${targetId}`);
+    return { ok: true, at: nowMs(), deviceId: targetId };
+  }
   state.events = [];
   state.samples = [];
   state.perDevice = new Map();
   state.consumedIndex = 0;
+  bus.emit('reset', { at: nowMs() });
   logger.info('sensor-stream', 'reset');
   return { ok: true, at: nowMs() };
 }
 
-module.exports = {
+// 订阅实时读数（每条样本一拍）。返回取消订阅函数。
+function onReading(handler) {
+  if (typeof handler !== 'function') return () => {};
+  bus.on('reading', handler);
+  return () => bus.off('reading', handler);
+}
+function onChange(handler) {
+  if (typeof handler !== 'function') return () => {};
+  bus.on('change', handler);
+  return () => bus.off('change', handler);
+}
+function onReset(handler) {
+  if (typeof handler !== 'function') return () => {};
+  bus.on('reset', handler);
+  return () => bus.off('reset', handler);
+}
+
+function holdSimValue(deviceId, kind, value, ttlMs) { return recordReading({ deviceId, kind, value, source: 'simulator', ttlMs }); }
+function clearHolds() { simHolds.clear(); }
+
+function onScale(handler) { if (typeof handler !== 'function') return () => {}; bus.on('scale', handler); return () => { try { bus.off('scale', handler); } catch (_) {} }; }
+module.exports = { holdSimValue, clearHolds, getMaxScale, setMaxScale, normalizeValue, onScale,
   recordReading,
   getRecentEvents,
   getUnconsumedEvents,
@@ -134,6 +257,11 @@ module.exports = {
   markAllConsumed,
   getSnapshot,
   getDeviceSnapshot,
+  getNormalizedSnapshot,
+  getNormalizedDeviceSnapshot,
+  onReading,
+  onChange,
+  onReset,
   reset,
   RECENT_WINDOW_MS,
   MAX_RECENT_EVENTS,

@@ -14,11 +14,29 @@ const gameCacheService = require('./services/gameCacheService');
 const { BRIDGE_INTERNAL_HEADER } = require('./constants/bridgeAccess');
 const { browserApiCors } = require('./middleware/browserApiAccess');
 const outputSafetyService = require('./services/outputSafetyService');
+const backendInstanceGuard = require('./services/backendInstanceGuard');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 const HOST = process.env.CONTROL_PANEL_HOST || '127.0.0.1';
 const frontendDistDir = path.resolve(__dirname, '..', 'frontend', 'dist');
+const frontendIndexPath = path.join(frontendDistDir, 'index.html');
+let frontendIndexHtml = '';
+let instanceLock = null;
+
+if (require.main === module) {
+  instanceLock = backendInstanceGuard.acquire({ port: PORT, host: HOST, cwd: __dirname });
+  if (!instanceLock.ok) {
+    const existing = instanceLock.existing || {};
+    logger.error('Another control-panel backend is already running; refusing duplicate device controller', {
+      existingPid: existing.pid,
+      existingPort: existing.port,
+      existingCwd: existing.cwd,
+      lockFile: instanceLock.lockFile,
+    });
+    process.exit(1);
+  }
+}
 
 app.use(cors({
   origin(origin, callback) {
@@ -101,6 +119,7 @@ app.use('/api/chat', require('./routes/chat'));
 app.use('/api/device-spirit', require('./routes/deviceSpirit'));
 app.use('/api/safety', require('./routes/safety'));
 app.use('/api/sensors', require('./routes/sensors'));
+app.use('/api/autopilot', require('./routes/autoPilot'));
 app.use('/api/install', require('./routes/install'));
 app.use('/api/mqtt-client', require('./routes/mqttClient'));
 app.use('/api/controller-hub', require('./routes/controllerHub'));
@@ -119,11 +138,20 @@ app.get('/api/hello', (req, res) => { res.json({ message: 'Hello from Express ba
 app.get('/api', (req, res) => { res.send('Backend is running'); });
 
 if (fs.existsSync(frontendDistDir)) {
+  try {
+    if (fs.existsSync(frontendIndexPath)) {
+      frontendIndexHtml = fs.readFileSync(frontendIndexPath, 'utf8');
+    }
+  } catch (error) {
+    logger.warn('Failed to preload frontend index.html', error?.message || error);
+  }
   app.use(express.static(frontendDistDir));
   app.use((req, res, next) => {
     if (req.method !== 'GET') return next();
     if (/^\/(?:api|games|bridge|bridge-api)(?:\/|$)/.test(req.path)) return next();
-    return res.sendFile(path.join(frontendDistDir, 'index.html'));
+    if (path.extname(req.path)) return next();
+    if (frontendIndexHtml) return res.type('html').send(frontendIndexHtml);
+    return res.sendFile(frontendIndexPath);
   });
 }
 
@@ -165,11 +193,15 @@ async function shutdown(signal) {
     bleService.stop();
   } catch (_) {}
   try { mdnsService.unpublish(); } catch (_) {}
+  try { if (instanceLock?.ok) backendInstanceGuard.release(); } catch (_) {}
   process.exit(0);
 }
 
 process.on('SIGINT', () => shutdown('SIGINT'));
 process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('exit', () => {
+  try { if (instanceLock?.ok) backendInstanceGuard.release(); } catch (_) {}
+});
 
 // 默认导出仍是 express app（supertest、api.test.js 依赖此）。
 // 额外挂上 server：它是 http.createServer(app) 且已 bridgeService.init(server) 挂好 /bridge WS。

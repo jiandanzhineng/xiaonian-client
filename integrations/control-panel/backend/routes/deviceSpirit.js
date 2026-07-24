@@ -73,6 +73,7 @@ router.post('/play/:id', async (req, res) => {
       durationMs: Math.max(50, Math.min(5000, durationMs)),
       source: 'manual',
       capability,
+      route: 'manual-play-shortcut',
     });
     res.json({
       ok: true,
@@ -120,7 +121,9 @@ router.get('/summary', (req, res) => {
 router.get('/commands', (req, res) => {
   try {
     const limit = Number(req.query.limit) || 30;
-    res.json({ ok: true, commands: deviceSpiritService.listCommands(limit) });
+    const deviceId = String(req.query.deviceId || '').trim();
+    const commands = deviceSpiritService.listCommands(limit, { deviceId });
+    res.json({ ok: true, commands, stats: deviceSpiritService.summarizeCommands(commands) });
   } catch (error) {
     sendError(res, error?.code || 'DEVICE_SPIRIT_COMMANDS_READ_FAILED', error?.message || String(error), statusOf(error));
   }
