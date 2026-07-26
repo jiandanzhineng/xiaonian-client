@@ -19,6 +19,14 @@ router.get('/devices', (req, res) => {
   }
 });
 
+router.post('/repair', async (req, res) => {
+  try {
+    res.json(await bleService.ensureRuntimeAndStart({ forceRepair: true }));
+  } catch (error) {
+    sendError(res, 'BLE_RUNTIME_REPAIR_FAILED', error?.message || String(error), 500);
+  }
+});
+
 // OTA 仅用于用户明确确认后的维护操作：先恢复 Wi-Fi，再从局域网地址下载应用镜像。
 router.post('/:id/ota', async (req, res) => {
   try {

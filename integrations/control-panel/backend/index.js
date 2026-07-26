@@ -72,18 +72,18 @@ try {
 }
 
 deviceService.initDeviceList();
-try {
-  const bleResult = bleService.start();
-  if (bleResult.enabled) {
-    logger.info('BLE bridge start requested', {
-      running: bleResult.running,
-      pid: bleResult.pid,
-      targetDeviceId: bleResult.targetDeviceId,
-    });
-  }
-} catch (e) {
-  logger.warn('BLE bridge init failed', e?.message || e);
-}
+Promise.resolve(bleService.ensureRuntimeAndStart())
+  .then((bleResult) => {
+    if (bleResult.enabled) {
+      logger.info('BLE bridge start requested', {
+        running: bleResult.running,
+        pid: bleResult.pid,
+        targetDeviceId: bleResult.targetDeviceId,
+        runtime: bleResult.runtime?.state || 'unknown',
+      });
+    }
+  })
+  .catch((e) => logger.warn('BLE bridge init failed', e?.message || e));
 
 const mqttAutoStart = mqttService.getAutoStartConfig();
 if (mqttAutoStart) {

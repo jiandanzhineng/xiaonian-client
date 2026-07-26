@@ -4,7 +4,7 @@ import asyncio
 import contextlib
 import json
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from bleak import BleakClient, BleakScanner
 
@@ -15,31 +15,32 @@ MODE_UUID = "0000ff02-0000-1000-8000-00805f9b34fb"
 COMMAND_UUID = "0000ff03-0000-1000-8000-00805f9b34fb"
 DEVICE_ID_UUID = "0000ff10-0000-1000-8000-00805f9b34fb"
 REPORT_DELAY_UUID = "0000ff1a-0000-1000-8000-00805f9b34fb"
-READ_UUIDS = [
-    "0000ff10-0000-1000-8000-00805f9b34fb",
-    "0000ff11-0000-1000-8000-00805f9b34fb",
-    "0000ff12-0000-1000-8000-00805f9b34fb",
-    "0000ff13-0000-1000-8000-00805f9b34fb",
-    "0000ff14-0000-1000-8000-00805f9b34fb",
-    "0000ff15-0000-1000-8000-00805f9b34fb",
-    "0000ff16-0000-1000-8000-00805f9b34fb",
-    "0000ff17-0000-1000-8000-00805f9b34fb",
-    "0000ff18-0000-1000-8000-00805f9b34fb",
-    "0000ff19-0000-1000-8000-00805f9b34fb",
-    "0000ff1a-0000-1000-8000-00805f9b34fb",
-    "0000ff1b-0000-1000-8000-00805f9b34fb",
-    "0000ff1c-0000-1000-8000-00805f9b34fb",
-    "0000ff1d-0000-1000-8000-00805f9b34fb",
-    "0000ff1e-0000-1000-8000-00805f9b34fb",
-    "0000ff1f-0000-1000-8000-00805f9b34fb",
-    "0000ff20-0000-1000-8000-00805f9b34fb",
-    "0000ff21-0000-1000-8000-00805f9b34fb",
-    "0000ff22-0000-1000-8000-00805f9b34fb",
-    "0000ff23-0000-1000-8000-00805f9b34fb",
-    "0000ff24-0000-1000-8000-00805f9b34fb",
-    "0000ff25-0000-1000-8000-00805f9b34fb",
-    "0000ff26-0000-1000-8000-00805f9b34fb",
-]
+READ_UUID_BY_PROPERTY = {
+    "device_id": "0000ff10-0000-1000-8000-00805f9b34fb",
+    "sleep_time": "0000ff11-0000-1000-8000-00805f9b34fb",
+    "battery": "0000ff12-0000-1000-8000-00805f9b34fb",
+    "power": "0000ff13-0000-1000-8000-00805f9b34fb",
+    "voltage": "0000ff14-0000-1000-8000-00805f9b34fb",
+    "shock": "0000ff15-0000-1000-8000-00805f9b34fb",
+    "delay": "0000ff16-0000-1000-8000-00805f9b34fb",
+    "safe": "0000ff17-0000-1000-8000-00805f9b34fb",
+    "pressure": "0000ff18-0000-1000-8000-00805f9b34fb",
+    "pressure1": "0000ff19-0000-1000-8000-00805f9b34fb",
+    "report_delay_ms": "0000ff1a-0000-1000-8000-00805f9b34fb",
+    "game_mode": "0000ff1b-0000-1000-8000-00805f9b34fb",
+    "game_duration": "0000ff1c-0000-1000-8000-00805f9b34fb",
+    "game_fly_dur": "0000ff1d-0000-1000-8000-00805f9b34fb",
+    "game_e_vol": "0000ff1e-0000-1000-8000-00805f9b34fb",
+    "game_e_dur": "0000ff1f-0000-1000-8000-00805f9b34fb",
+    "game_p1_thresh": "0000ff20-0000-1000-8000-00805f9b34fb",
+    "game_p2_thresh": "0000ff21-0000-1000-8000-00805f9b34fb",
+    "game_m_dur": "0000ff22-0000-1000-8000-00805f9b34fb",
+    "game_m_power": "0000ff23-0000-1000-8000-00805f9b34fb",
+    "game_m_step": "0000ff24-0000-1000-8000-00805f9b34fb",
+    "game_cooldown": "0000ff25-0000-1000-8000-00805f9b34fb",
+    "game_kegel_t": "0000ff26-0000-1000-8000-00805f9b34fb",
+}
+READ_UUIDS = list(READ_UUID_BY_PROPERTY.values())
 
 
 def emit(payload):
@@ -79,6 +80,7 @@ class BridgeState:
     ble_name: str = ""
     ble_address: str = ""
     stopped: bool = False
+    io_lock: object = field(default_factory=asyncio.Lock)
 
 
 async def read_char_hex(client, uuid):
@@ -89,13 +91,34 @@ async def read_char_hex(client, uuid):
         return None
 
 
-async def collect_report(client):
+async def collect_report(client, uuids=None):
     characteristics = {}
-    for uuid in READ_UUIDS:
+    for uuid in uuids or READ_UUIDS:
         value = await read_char_hex(client, uuid)
         if value is not None:
             characteristics[short_uuid(uuid)] = value
     return characteristics
+
+
+async def collect_report_interruptible(state):
+    characteristics = {}
+    for uuid in READ_UUIDS:
+        async with state.io_lock:
+            value = await read_char_hex(state.client, uuid)
+        if value is not None:
+            characteristics[short_uuid(uuid)] = value
+        await asyncio.sleep(0)
+    return characteristics
+
+
+def command_read_uuids(message):
+    if not isinstance(message, dict) or message.get("method") != "update":
+        return []
+    return list(dict.fromkeys(
+        READ_UUID_BY_PROPERTY[key]
+        for key in message
+        if key in READ_UUID_BY_PROPERTY
+    ))
 
 
 def find_writable_characteristic(client, uuid):
@@ -268,7 +291,11 @@ async def command_loop(state):
             try:
                 ms = max(0, min(99999, int(command.get("ms", 0))))
                 payload = ms.to_bytes(4, "little", signed=False)
-                await write_characteristic(state.client, REPORT_DELAY_UUID, payload)
+                async with state.io_lock:
+                    await write_characteristic(state.client, REPORT_DELAY_UUID, payload)
+                    await asyncio.sleep(0.04)
+                    characteristics = await collect_report(state.client, [REPORT_DELAY_UUID])
+                emit_report(state, characteristics)
                 emit({
                     "type": "write_ack",
                     "device_id": command.get("device_id") or state.device_id,
@@ -310,7 +337,15 @@ async def command_loop(state):
             message = command.get("message")
             if not isinstance(message, dict) or not message.get("method"):
                 raise ValueError("device_message requires a JSON message with method")
-            await write_json_command(state.client, message)
+            async with state.io_lock:
+                await write_json_command(state.client, message)
+                priority_uuids = command_read_uuids(message)
+                characteristics = {}
+                if priority_uuids:
+                    await asyncio.sleep(0.04)
+                    characteristics = await collect_report(state.client, priority_uuids)
+            if characteristics:
+                emit_report(state, characteristics)
             emit({
                 "type": "write_ack",
                 "device_id": command.get("device_id") or state.device_id,
@@ -326,6 +361,23 @@ async def command_loop(state):
                 "request_id": command.get("request_id"),
                 "message": str(exc),
             })
+
+
+def emit_report(state, characteristics, rssi=None):
+    device_id = decode_ascii(characteristics.get("ff10")) or state.device_id or state.expected_device_id
+    report_delay_ms = parse_u32_le(characteristics.get("ff1a"))
+    emit({
+        "type": "report",
+        "state": "connected",
+        "device_id": device_id,
+        "device_type": DEVICE_TYPE,
+        "ble_name": state.ble_name,
+        "ble_address": state.ble_address,
+        "connected": True,
+        "rssi": rssi,
+        "report_delay_ms": report_delay_ms,
+        "characteristics": characteristics,
+    })
 
 
 async def stream_device(state, candidate):
@@ -358,24 +410,11 @@ async def stream_device(state, candidate):
         })
 
         while not state.stopped and client.is_connected:
-            characteristics = await collect_report(client)
+            characteristics = await collect_report_interruptible(state)
             device_id = decode_ascii(characteristics.get("ff10")) or state.device_id or expected_device_id
             if state.expected_device_id and device_id != state.expected_device_id:
                 raise RuntimeError(f"Connected to unexpected device id: {device_id}")
-
-            report_delay_ms = parse_u32_le(characteristics.get("ff1a"))
-            emit({
-                "type": "report",
-                "state": "connected",
-                "device_id": device_id,
-                "device_type": DEVICE_TYPE,
-                "ble_name": state.ble_name,
-                "ble_address": state.ble_address,
-                "connected": True,
-                "rssi": getattr(device, "rssi", None),
-                "report_delay_ms": report_delay_ms,
-                "characteristics": characteristics,
-            })
+            emit_report(state, characteristics, getattr(device, "rssi", None))
             await asyncio.sleep(state.report_interval)
 
 

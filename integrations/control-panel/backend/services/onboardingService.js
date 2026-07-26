@@ -999,9 +999,12 @@ async function prepareGatewayRuntime() {
   const changes = [];
   const mqttStatus = await mqttService.status().catch(() => ({ running: false }));
   if (!mqttStatus.running) {
-    await mqttService.start();
+    await mqttService.start({ bind: mqttService.DEFAULT_DEVICE_BIND, persist: true });
     changes.push('mqtt');
   }
+
+  const bleStatus = await bleService.ensureRuntimeAndStart({ forceRepair: true });
+  if (bleStatus.enabled && bleStatus.running) changes.push('ble');
 
   const mdnsStatus = mdnsService.status();
   if (!mdnsStatus.running) {
@@ -1015,6 +1018,7 @@ async function prepareGatewayRuntime() {
     changes,
     mqtt: await mqttService.status().catch(() => ({ running: false })),
     mdns: mdnsService.status(),
+    ble: bleService.status(),
   };
 }
 

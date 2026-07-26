@@ -9,6 +9,7 @@ const fileStorage = require('../utils/fileStorage');
 const CONFIG_KEY = 'mqtt_broker_config';
 const DEFAULT_PORT = 1883;
 const DEFAULT_BIND = '127.0.0.1';
+const DEFAULT_DEVICE_BIND = '0.0.0.0';
 
 // 根据操作系统选择MQTT broker
 const isWindows = process.platform === 'win32';
@@ -76,7 +77,10 @@ function getAutoStartConfig() {
       persist: false,
     };
   }
-  return readPersistedConfig();
+  const persisted = readPersistedConfig();
+  if (persisted) return persisted;
+  if (process.env.NODE_ENV === 'test') return null;
+  return { port: DEFAULT_PORT, bind: DEFAULT_DEVICE_BIND, persist: true };
 }
 
 function isPortOpen(port, host = '127.0.0.1', timeoutMs = 500) {
@@ -318,4 +322,4 @@ async function stop() {
   return await status();
 }
 
-module.exports = { start, status, stop, getAutoStartConfig, DEFAULT_BIND, DEFAULT_PORT };
+module.exports = { start, status, stop, getAutoStartConfig, DEFAULT_BIND, DEFAULT_DEVICE_BIND, DEFAULT_PORT };

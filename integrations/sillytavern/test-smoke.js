@@ -23,6 +23,15 @@ async function startMockGateway() {
     });
 
     app.post('/api/devices/:id/operations/:op', (req, res) => {
+        if (req.params.id === 'timeout1') {
+            return res.status(504).json({
+                ok: false,
+                error: {
+                    code: 'DEVICE_STATE_ACK_TIMEOUT',
+                    message: '设备未回报目标状态',
+                },
+            });
+        }
         if (req.params.id === 'fail1') {
             return res.status(502).json({ ok: false, error: 'Mock gateway failure' });
         }
@@ -153,13 +162,23 @@ async function main() {
         assert.strictEqual(staleStopCount, 0);
         assert.strictEqual(currentStopCount, 1);
 
-        const { parseJsonResponse } = require('./src/gatewayClient');
+        const { parseJsonResponse, requestGateway } = require('./src/gatewayClient');
         await assert.rejects(
             () => parseJsonResponse(new Response(JSON.stringify({ error: { code: 'CONTROLLER_IN_USE', message: '设备正在使用中' } }), {
                 status: 409,
                 headers: { 'content-type': 'application/json' },
             })),
             (error) => error.message === '设备正在使用中' && error.statusCode === 409,
+        );
+        await assert.rejects(
+            () => requestGateway('/api/devices/timeout1/operations/start', {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ params: { power: 1 } }),
+            }),
+            (error) => error.message === '设备未回报目标状态'
+                && error.statusCode === 504
+                && error.responseBody?.error?.code === 'DEVICE_STATE_ACK_TIMEOUT',
         );
 
         const status = await requestJson(pluginServer.base, '/status');
@@ -208,6 +227,15 @@ async function main() {
         const doctor = await requestJson(pluginServer.base, '/doctor');
         assert.ok([200, 207].includes(doctor.status));
         assert.ok(Array.isArray(doctor.body.checks));
+
+        gateway.devices[0].connected = false;
+        const offlineDoctor = await requestJson(pluginServer.base, '/doctor');
+        assert.strictEqual(offlineDoctor.status, 207);
+        assert.strictEqual(
+            offlineDoctor.body.checks.find(check => check.name === 'target routing ready')?.ok,
+            false,
+        );
+        gateway.devices[0].connected = true;
 
         const devices = await requestJson(pluginServer.base, '/devices');
         assert.strictEqual(devices.status, 200);

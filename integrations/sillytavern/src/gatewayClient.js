@@ -19,8 +19,21 @@ function gatewayUrls() {
     return preferred;
 }
 
+function hasStructuredGatewayError(data) {
+    if (!data || typeof data !== 'object') return false;
+    if (typeof data.error === 'string' && data.error.trim()) return true;
+    if (data.error && typeof data.error === 'object') {
+        if (typeof data.error.code === 'string' && data.error.code.trim()) return true;
+        if (typeof data.error.message === 'string' && data.error.message.trim()) return true;
+    }
+    return Boolean(
+        (typeof data.code === 'string' && data.code.trim())
+        || (typeof data.message === 'string' && data.message.trim())
+    );
+}
+
 function shouldRetryGateway(response, data, text) {
-    if (response.status >= 500) return true;
+    if (response.status >= 500) return !hasStructuredGatewayError(data);
     if (response.status === 404) {
         const code = data?.error?.code || data?.code || '';
         if (code === 'DEVICE_NOT_FOUND') return false;
@@ -240,5 +253,6 @@ module.exports = {
     getLastHealthyGatewayUrl,
     requestGateway,
     parseJsonResponse,
+    hasStructuredGatewayError,
     CONTROL_CLIENT_HEADERS,
 };

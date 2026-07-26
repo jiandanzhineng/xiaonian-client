@@ -1,4 +1,4 @@
-const { spawn } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const readline = require('readline');
@@ -9,6 +9,30 @@ const DEFAULT_DEVICE_ID = process.env.CUNZHI_BLE_DEVICE_ID || 'CUNZHI01';
 const DEFAULT_DEVICE_TYPE = 'CUNZHI01';
 const DEFAULT_REPORT_DELAY_MS = 5000;
 const SAFE_ACTIONS = new Set(['blink']);
+const BLE_PROPERTY_LAYOUT = Object.freeze({
+  ff11: ['sleep_time', 'u32'],
+  ff12: ['battery', 'u32'],
+  ff13: ['power', 'u32'],
+  ff14: ['voltage', 'u32'],
+  ff15: ['shock', 'u32'],
+  ff16: ['delay', 'u32'],
+  ff17: ['safe', 'u32'],
+  ff18: ['pressure', 'f32'],
+  ff19: ['pressure1', 'f32'],
+  ff1a: ['report_delay_ms', 'u32'],
+  ff1b: ['game_mode', 'u32'],
+  ff1c: ['game_duration', 'u32'],
+  ff1d: ['game_fly_dur', 'u32'],
+  ff1e: ['game_e_vol', 'u32'],
+  ff1f: ['game_e_dur', 'u32'],
+  ff20: ['game_p1_thresh', 'u32'],
+  ff21: ['game_p2_thresh', 'u32'],
+  ff22: ['game_m_dur', 'u32'],
+  ff23: ['game_m_power', 'u32'],
+  ff24: ['game_m_step', 'u32'],
+  ff25: ['game_cooldown', 'u32'],
+  ff26: ['game_kegel_t', 'u32'],
+});
 
 const state = {
   child: null,
@@ -27,7 +51,13 @@ const state = {
   pendingCommands: new Map(),
   commandSequence: 0,
   devices: new Map(),
+  runtimeState: 'idle',
+  runtimeReady: false,
+  runtimeLastError: null,
+  runtimeCheckedAt: 0,
 };
+
+let runtimeRepairPromise = null;
 
 function pickPythonBin() {
   if (process.env.CUNZHI_BLE_PYTHON_BIN) return process.env.CUNZHI_BLE_PYTHON_BIN;
@@ -86,7 +116,35 @@ function status() {
     lastReportAt: iso(state.lastReportAt),
     lastCommand: state.lastCommand,
     devices: Array.from(state.devices.values()).map(buildDeviceSnapshot),
+    runtime: {
+      state: state.runtimeState,
+      ready: state.runtimeReady,
+      repairing: state.runtimeState === 'repairing',
+      lastError: state.runtimeLastError,
+      checkedAt: iso(state.runtimeCheckedAt),
+    },
   };
+}
+
+function decodeCharacteristic(hexValue, encoding) {
+  if (typeof hexValue !== 'string' || !/^[0-9a-f]+$/i.test(hexValue) || hexValue.length < 8) return null;
+  try {
+    const data = Buffer.from(hexValue, 'hex');
+    if (data.length < 4) return null;
+    const value = encoding === 'f32' ? data.readFloatLE(0) : data.readUInt32LE(0);
+    return Number.isFinite(value) ? value : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function decodeBleProperties(characteristics = {}) {
+  const properties = {};
+  for (const [characteristic, [property, encoding]] of Object.entries(BLE_PROPERTY_LAYOUT)) {
+    const value = decodeCharacteristic(characteristics?.[characteristic], encoding);
+    if (value !== null) properties[property] = value;
+  }
+  return properties;
 }
 
 function resetRuntimeState() {
@@ -155,7 +213,10 @@ function trackDevice(event = {}) {
       ? event.report_delay_ms
       : (prev.reportDelayMs || DEFAULT_REPORT_DELAY_MS),
     rssi: event.rssi ?? prev.rssi ?? null,
-    characteristics: event.characteristics || prev.characteristics || {},
+    characteristics: {
+      ...(prev.characteristics || {}),
+      ...(event.characteristics || {}),
+    },
     lastSeen: Date.now(),
   };
 
@@ -163,7 +224,8 @@ function trackDevice(event = {}) {
   return next;
 }
 
-function buildSyntheticReport(record) {
+function buildSyntheticReport(record, freshCharacteristics = {}) {
+  const decoded = decodeBleProperties(freshCharacteristics);
   return {
     method: 'report',
     device_type: record.deviceType || DEFAULT_DEVICE_TYPE,
@@ -172,7 +234,7 @@ function buildSyntheticReport(record) {
     ble_name: record.bleName,
     ble_address: record.bleAddress,
     ble_connected: true,
-    report_delay_ms: record.reportDelayMs || DEFAULT_REPORT_DELAY_MS,
+    ...decoded,
     ble: {
       name: record.bleName,
       address: record.bleAddress,
@@ -187,7 +249,7 @@ function injectReport(event) {
   state.lastReportAt = Date.now();
   deviceService.handleDeviceMessage({
     topic: `/dpub/${record.deviceId}`,
-    text: JSON.stringify(buildSyntheticReport(record)),
+    text: JSON.stringify(buildSyntheticReport(record, event.characteristics)),
   });
 }
 
@@ -321,7 +383,7 @@ function start() {
     if (!hadChild) return;
     resetRuntimeState();
     state.bridgeState = 'stopped';
-    if (code !== 0 && code !== null) {
+    if (code !== 0 && code !== null && !state.lastError) {
       state.lastError = `BLE bridge exited with code ${code}`;
     }
     logger.info('Ble', `BLE bridge exited (pid=${child.pid}, code=${code}, signal=${signal})`);
@@ -336,6 +398,79 @@ function start() {
 
   logger.info('Ble', `Started BLE bridge (pid=${child.pid})`);
   return status();
+}
+
+function checkRuntime() {
+  state.runtimeCheckedAt = Date.now();
+  const pythonBin = pickPythonBin();
+  if (!shouldEnable()) {
+    state.runtimeState = 'disabled';
+    state.runtimeReady = false;
+    state.runtimeLastError = null;
+    return { ready: false, disabled: true, pythonBin };
+  }
+  if (typeof spawnSync !== 'function') {
+    state.runtimeState = 'unknown';
+    state.runtimeReady = false;
+    state.runtimeLastError = '无法执行 BLE 运行环境检查';
+    return { ready: false, pythonBin, error: state.runtimeLastError };
+  }
+  const result = spawnSync(pythonBin, ['-c', 'import bleak'], { encoding: 'utf8' });
+  const ready = !result.error && result.status === 0;
+  state.runtimeState = ready ? 'ready' : 'missing';
+  state.runtimeReady = ready;
+  state.runtimeLastError = ready
+    ? null
+    : String(result.error?.message || result.stderr || 'BLE 运行环境缺失').trim();
+  return { ready, pythonBin, error: state.runtimeLastError };
+}
+
+function ensureRuntimeAndStart(options = {}) {
+  if (!shouldEnable()) return Promise.resolve(start());
+  const runtime = checkRuntime();
+  if (runtime.ready) return Promise.resolve(start());
+
+  const autoRepair = options.forceRepair === true || process.env.CUNZHI_BLE_AUTO_REPAIR !== '0';
+  if (!autoRepair) {
+    state.bridgeState = 'runtime-missing';
+    state.lastError = state.runtimeLastError;
+    return Promise.resolve(status());
+  }
+  if (runtimeRepairPromise) return runtimeRepairPromise;
+
+  const setupScript = path.resolve(__dirname, '..', '..', 'tools', 'setup-runtime.js');
+  state.runtimeState = 'repairing';
+  state.runtimeReady = false;
+  state.bridgeState = 'repairing';
+  state.lastError = '正在准备 BLE 运行环境';
+
+  runtimeRepairPromise = new Promise((resolve) => {
+    const child = spawn(process.execPath, [setupScript], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let stderr = '';
+    child.stderr?.on('data', (chunk) => { stderr += String(chunk || ''); });
+    child.on('error', (error) => {
+      state.runtimeState = 'error';
+      state.runtimeLastError = error?.message || String(error);
+      state.lastError = state.runtimeLastError;
+      resolve(status());
+    });
+    child.on('exit', (code) => {
+      const checked = checkRuntime();
+      if (code === 0 && checked.ready) {
+        state.lastError = null;
+        resolve(start());
+        return;
+      }
+      state.runtimeState = 'error';
+      state.runtimeReady = false;
+      state.runtimeLastError = String(stderr || checked.error || `BLE 运行环境修复失败 (${code})`).trim();
+      state.lastError = state.runtimeLastError;
+      resolve(status());
+    });
+  }).finally(() => {
+    runtimeRepairPromise = null;
+  });
+  return runtimeRepairPromise;
 }
 
 function stop() {
@@ -580,4 +715,7 @@ module.exports = {
   prepareDeviceForWifiOta,
   publishDeviceMessage,
   getBridgeRuntimeConfig,
+  checkRuntime,
+  ensureRuntimeAndStart,
+  decodeBleProperties,
 };

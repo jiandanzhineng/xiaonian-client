@@ -564,7 +564,7 @@ async function ensureRuntimeReady() {
   let brokerStatus = await mqttService.status().catch(() => ({ running: false }));
   if (!brokerStatus.running) {
     try {
-      brokerStatus = await mqttService.start();
+      brokerStatus = await mqttService.start({ bind: mqttService.DEFAULT_DEVICE_BIND, persist: true });
     } catch (innerError) {
       const error = new Error(`MQTT Broker 启动失败: ${innerError?.message || innerError}`);
       error.code = 'PROVISION_RUNTIME_NOT_READY';

@@ -67,13 +67,19 @@ async function runDoctor(options = {}) {
         const devices = await gatewayClient.getDevices();
         const online = Array.isArray(devices);
         const controllable = online ? onlineControllableDevices(devices) : [];
+        const configuredTarget = config.defaultDeviceId
+            ? controllable.find(device => String(device?.id || device?.deviceId || '') === config.defaultDeviceId)
+            : null;
+        const targetReady = config.defaultDeviceId ? Boolean(configuredTarget) : controllable.length > 0;
         add('gateway online', online, online ? config.gatewayUrl : 'gateway returned non-array response');
         add('devices found', online && devices.length > 0, online ? `${devices.length} device(s); start/pair a device if 0` : 'skipped because gateway is unreachable');
         add(
             'target routing ready',
-            Boolean(config.defaultDeviceId) || controllable.length > 0,
-            config.defaultDeviceId
-                ? `default device: ${config.defaultDeviceId}`
+            targetReady,
+            configuredTarget
+                ? `online default device: ${config.defaultDeviceId}`
+                : config.defaultDeviceId
+                    ? `default device ${config.defaultDeviceId} is offline, missing, or not controllable`
                 : controllable.length
                     ? `${controllable.length} controllable online device(s) discovered via gateway (BLE/MQTT/other transport)`
                     : 'set IOT_DEVICE_ID or bring at least one controllable gateway device online'
@@ -81,7 +87,9 @@ async function runDoctor(options = {}) {
     } catch (err) {
         add('gateway online', false, `${config.gatewayUrl}; start the local gateway or fix IOT_GATEWAY_URL`);
         add('devices found', false, 'skipped because gateway is unreachable');
-        add('target routing ready', Boolean(config.defaultDeviceId), config.defaultDeviceId || 'gateway offline and no IOT_DEVICE_ID configured');
+        add('target routing ready', false, config.defaultDeviceId
+            ? `gateway offline; configured device ${config.defaultDeviceId} cannot be verified online`
+            : 'gateway offline and no IOT_DEVICE_ID configured');
     }
 
     return { ok: checks.every(c => c.ok), checks };

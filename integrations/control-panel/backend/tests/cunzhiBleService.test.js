@@ -34,6 +34,7 @@ jest.mock('child_process', () => {
 
   return {
     spawn: jest.fn(() => createChild()),
+    spawnSync: jest.fn(() => ({ status: 0, stdout: '', stderr: '' })),
     __mockChildren: children,
   };
 });
@@ -94,7 +95,15 @@ describe('cunzhiBleService', () => {
       ble_address: 'AA-BB',
       connected: true,
       report_delay_ms: 5000,
-      characteristics: { ff10: '43554e5a48493031', ff1a: '88130000' },
+      characteristics: {
+        ff10: '43554e5a48493031',
+        ff13: '20000000',
+        ff14: '18000000',
+        ff15: '01000000',
+        ff18: '0000a042',
+        ff19: '00002041',
+        ff1a: '88130000',
+      },
     })}\n`);
 
     await new Promise((resolve) => setTimeout(resolve, 20));
@@ -108,6 +117,11 @@ describe('cunzhiBleService', () => {
       transport: 'ble',
       report_delay_ms: 5000,
       ble_name: 'BLUFI_DEVICE',
+      power: 32,
+      voltage: 24,
+      shock: 1,
+      pressure: 80,
+      pressure1: 10,
     });
   });
 
@@ -162,6 +176,40 @@ describe('cunzhiBleService', () => {
     });
     expect(gameUpdate).toMatchObject({ ok: true, transport: 'ble', command: 'device_message' });
     expect(chunks.join('')).toContain('"message":{"method":"update","game_mode":1,"game_duration":60}');
+  });
+
+  it('merges partial BLE state without presenting cached fields as fresh readback', async () => {
+    bleService.start();
+    const child = cp.__mockChildren[0];
+    child.stdout.write(`${JSON.stringify({
+      type: 'report',
+      device_id: 'CUNZHI01',
+      device_type: 'CUNZHI01',
+      connected: true,
+      characteristics: {
+        ff13: '00000000',
+        ff18: '0000a042',
+      },
+    })}\n`);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    deviceService.handleDeviceMessage.mockClear();
+
+    child.stdout.write(`${JSON.stringify({
+      type: 'report',
+      device_id: 'CUNZHI01',
+      device_type: 'CUNZHI01',
+      connected: true,
+      characteristics: { ff13: '21000000' },
+    })}\n`);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    const partial = JSON.parse(deviceService.handleDeviceMessage.mock.calls[0][0].text);
+    expect(partial).toMatchObject({ power: 33 });
+    expect(partial).not.toHaveProperty('pressure');
+    expect(bleService.status().devices[0].characteristics).toMatchObject({
+      ff13: '21000000',
+      ff18: '0000a042',
+    });
   });
 
   it('waits for BLE acknowledgement before preparing Wi-Fi OTA', async () => {

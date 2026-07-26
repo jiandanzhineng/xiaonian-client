@@ -227,7 +227,7 @@ function isPortOpen(port, host = '127.0.0.1') {
 }
 
 async function prepareControlPanel() {
-    if (hasOption('--skip-control-panel') || hasOption('--no-tty') || process.env.CI === '1') {
+    if (hasOption('--skip-control-panel')) {
         return { available: false, skipped: true };
     }
     const controlPanelDir = path.join(ROOT_DIR, 'integrations', 'control-panel');
