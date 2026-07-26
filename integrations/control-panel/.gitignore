@@ -57,3 +57,6 @@ backend/tools/
 .claude/
 .agents/
 agent/
+!docs/agent/
+docs/agent/*
+!docs/agent/quality-decay-ledger.md

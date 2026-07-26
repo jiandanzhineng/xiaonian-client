@@ -25,6 +25,8 @@ function entryTargetsDevice(entry, deviceId) {
 }
 
 function isPhysicalOutputEntry(entry) {
+    if (entry?.confirmed !== true || entry?.verification !== 'device-readback') return false;
+    if (entry.kind === 'verified-output') return true;
     if (entry.kind === 'command' || entry.kind === 'game-output') return true;
     if (entry.kind !== 'capability') return false;
     if (entry.capability === 'strength' && entry.action === 'set') return true;
@@ -39,10 +41,15 @@ function evaluateEvidence(entries, deviceId, nowMs = Date.now()) {
         .filter((entry) => entry?.ok && isFreshEntry(entry, nowMs) && entryTargetsDevice(entry, deviceId));
     const hasControlEvidence = targetEntries.some(isPhysicalOutputEntry);
     const hasStopEvidence = targetEntries.some((entry) => (
-        entry.kind === 'auto-stop'
-        || entry.kind === 'stop'
-        || (entry.kind === 'capability' && entry.action === 'stop')
-        || (entry.kind === 'capability' && entry.capability === 'lock' && entry.action === 'setOpen' && entry.input?.open === true)
+        entry.confirmed === true
+        && entry.verification === 'device-readback'
+        && (
+            entry.kind === 'verified-stop'
+            || entry.kind === 'auto-stop'
+            || entry.kind === 'stop'
+            || (entry.kind === 'capability' && entry.action === 'stop')
+            || (entry.kind === 'capability' && entry.capability === 'lock' && entry.action === 'setOpen' && entry.input?.open === true)
+        )
     ));
     return { hasControlEvidence, hasStopEvidence };
 }
@@ -71,8 +78,8 @@ async function handleAudit(req, res) {
             check('gateway reachable', true, `${Array.isArray(devices) ? devices.length : 0} device(s) returned`),
             check('default device online', targetOnline, target ? (targetOnline ? config.defaultDeviceId : `${config.defaultDeviceId} is offline`) : 'default device not found'),
             check('actuator capability mapped', hasActuator, capabilities.length ? capabilities.join(', ') : 'no capabilities mapped'),
-            check('recent controlled output', hasControlEvidence, hasControlEvidence ? 'successful output recorded within 10 minutes' : 'run a low-risk bridge test within 10 minutes before delivery'),
-            check('recent stop evidence', hasStopEvidence, hasStopEvidence ? 'successful physical stop recorded within 10 minutes' : 'send and verify a physical stop within 10 minutes before delivery'),
+            check('recent controlled output', hasControlEvidence, hasControlEvidence ? 'device-confirmed output recorded within 10 minutes' : 'run a readback-verified low-risk bridge test within 10 minutes before delivery'),
+            check('recent stop evidence', hasStopEvidence, hasStopEvidence ? 'device-confirmed stop recorded within 10 minutes' : 'send and verify a readback-confirmed physical stop within 10 minutes before delivery'),
         );
     } catch (error) {
         checks.push(check('gateway reachable', false, error?.message || 'Gateway unreachable'));

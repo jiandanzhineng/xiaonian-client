@@ -73,6 +73,8 @@ try {
     assert.match(extensionSource, /HUD_DISPLAY_KEY = 'st_iot_hud_display_preferences'/);
     assert.match(extensionSource, /data-slot="display-controls"/);
     assert.match(extensionSource, /仅调整当前酒馆面板/);
+    assert.match(extensionSource, /sessionStorage\.getItem\('st_iot_control_token'\)/);
+    assert.doesNotMatch(extensionSource, /const token = localStorage\.getItem\('st_iot_control_token'\)/);
     assert.match(extensionSource, /state\.value, state\.intensity/);
     assert.match(extensionSource, /function reflectHudCommandResult/);
     assert.match(extensionSource, /fetchPluginReflect\('\/capability'/);

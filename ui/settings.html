@@ -803,20 +803,37 @@ function $(id) {
 }
 
 function loadToken() {
-    const token = localStorage.getItem('st_iot_control_token') || '';
     const el = $('iot-control-token');
-    if (el) el.value = token;
+    if (!el) return;
+    let token = '';
+    try {
+        token = sessionStorage.getItem('st_iot_control_token') || '';
+        const legacyToken = localStorage.getItem('st_iot_control_token') || '';
+        if (!token && legacyToken) {
+            token = legacyToken;
+            sessionStorage.setItem('st_iot_control_token', legacyToken);
+        }
+        if (legacyToken) localStorage.removeItem('st_iot_control_token');
+    } catch (_) {}
+    el.value = '';
+    el.placeholder = token ? '本次会话已启用，留空保持' : '仅远程访问时填写';
 }
 
 function persistToken() {
-    const token = $('iot-control-token')?.value || '';
-    if (token) localStorage.setItem('st_iot_control_token', token);
-    else localStorage.removeItem('st_iot_control_token');
+    const token = $('iot-control-token')?.value.trim() || '';
+    try {
+        if (token) sessionStorage.setItem('st_iot_control_token', token);
+        localStorage.removeItem('st_iot_control_token');
+    } catch (_) {}
+    return token;
 }
 
 function authHeaders(extra) {
     const base = getRequestHeaders();
-    const token = $('iot-control-token')?.value || '';
+    let token = $('iot-control-token')?.value.trim() || '';
+    try {
+        token ||= sessionStorage.getItem('st_iot_control_token') || '';
+    } catch (_) {}
     return token ? { ...base, ...(extra || {}), 'X-ST-IOT-Token': token } : { ...base, ...(extra || {}) };
 }
 
@@ -1322,8 +1339,7 @@ async function testPulse() {
 }
 
 async function saveSettings() {
-    persistToken();
-    const token = $('iot-control-token').value.trim();
+    const token = persistToken();
     const settings = {
         defaultDeviceId: $('iot-device-id').value,
         maxValue: parseInt($('iot-max-value').value, 10),
@@ -1341,6 +1357,7 @@ async function saveSettings() {
         const data = await readApiResponse(r);
         if (!data.ok) throw new Error(data.error || '保存被拒绝');
         preferredDeviceId = settings.defaultDeviceId || '';
+        loadToken();
         $('save-status').textContent = '✓ 已保存';
         toast('设置已保存');
         await refreshLiveData({ reloadSettings: true });

@@ -71,7 +71,7 @@ Sensitive read endpoints (`/settings`, `/doctor`, `/devices`, `/game/state`) and
 
 - `/stop` without a device id must attempt to stop every controllable online device, not only the default device.
 - `npm run doctor` must check `SILLYTAVERN_DIR/config.yaml` for `enableServerPlugins: true` when `SILLYTAVERN_DIR` is provided.
-- The settings-page token must persist to `localStorage.st_iot_control_token` so registered function tools can reuse it.
+- The settings-page token is kept only in same-tab `sessionStorage`, is never repopulated into an input, and removes legacy `localStorage.st_iot_control_token` after one-session migration so registered function tools can reuse it without long-term browser persistence.
 - All 8 built-in games must pass smoke coverage: start, tick, adjust, trigger fallback, stop, and capped output.
 - `trigger_game_event` must have a fallback physical effect for common events (`punish`, `violation`, `reward`, `mercy`) even when a game-specific `forceEvent` is absent.
 - `adjust_game` must report `applied` and `ignored` fields instead of pretending every field was applied.

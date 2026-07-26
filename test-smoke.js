@@ -23,6 +23,15 @@ async function startMockGateway() {
     });
 
     app.post('/api/devices/:id/operations/:op', (req, res) => {
+        if (req.params.id === 'timeout1') {
+            return res.status(504).json({
+                ok: false,
+                error: {
+                    code: 'DEVICE_STATE_ACK_TIMEOUT',
+                    message: '设备未回报目标状态',
+                },
+            });
+        }
         if (req.params.id === 'fail1') {
             return res.status(502).json({ ok: false, error: 'Mock gateway failure' });
         }
@@ -46,6 +55,32 @@ async function startMockGateway() {
             body: req.body || {},
         });
         res.json({ ok: true, id: req.params.id, capability: req.params.capability, action: req.params.action });
+    });
+
+    app.post('/api/device-spirit/test-pulse', (req, res) => {
+        const deviceId = String(req.body?.deviceId || '');
+        if (deviceId === 'fail1') {
+            return res.status(502).json({ ok: false, error: 'Mock gateway failure' });
+        }
+        const value = Number(req.body?.value) || 0;
+        const durationMs = Number(req.body?.durationMs) || 0;
+        calls.push({ id: deviceId, op: 'verified-test-pulse', body: req.body || {} });
+        res.json({
+            ok: true,
+            deviceId,
+            value,
+            durationMs,
+            transport: 'mock',
+            capabilities: [{
+                ok: true,
+                capability: req.body?.capability || 'strength',
+                applied: { mode: 'correlated-readback', sequence: 10, observed: { power: value } },
+            }],
+            completion: {
+                ok: true,
+                applied: { mode: 'correlated-readback', sequence: 11, observed: { power: 0 } },
+            },
+        });
     });
 
     const server = app.listen(0, '127.0.0.1');
@@ -127,13 +162,23 @@ async function main() {
         assert.strictEqual(staleStopCount, 0);
         assert.strictEqual(currentStopCount, 1);
 
-        const { parseJsonResponse } = require('./src/gatewayClient');
+        const { parseJsonResponse, requestGateway } = require('./src/gatewayClient');
         await assert.rejects(
             () => parseJsonResponse(new Response(JSON.stringify({ error: { code: 'CONTROLLER_IN_USE', message: '设备正在使用中' } }), {
                 status: 409,
                 headers: { 'content-type': 'application/json' },
             })),
             (error) => error.message === '设备正在使用中' && error.statusCode === 409,
+        );
+        await assert.rejects(
+            () => requestGateway('/api/devices/timeout1/operations/start', {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ params: { power: 1 } }),
+            }),
+            (error) => error.message === '设备未回报目标状态'
+                && error.statusCode === 504
+                && error.responseBody?.error?.code === 'DEVICE_STATE_ACK_TIMEOUT',
         );
 
         const status = await requestJson(pluginServer.base, '/status');
@@ -182,6 +227,15 @@ async function main() {
         const doctor = await requestJson(pluginServer.base, '/doctor');
         assert.ok([200, 207].includes(doctor.status));
         assert.ok(Array.isArray(doctor.body.checks));
+
+        gateway.devices[0].connected = false;
+        const offlineDoctor = await requestJson(pluginServer.base, '/doctor');
+        assert.strictEqual(offlineDoctor.status, 207);
+        assert.strictEqual(
+            offlineDoctor.body.checks.find(check => check.name === 'target routing ready')?.ok,
+            false,
+        );
+        gateway.devices[0].connected = true;
 
         const devices = await requestJson(pluginServer.base, '/devices');
         assert.strictEqual(devices.status, 200);
@@ -249,6 +303,7 @@ async function main() {
         gateway.devices[1].type = 'DIANJI';
 
         process.env.IOT_DEVICE_ID = 'td01';
+        process.env.IOT_COOLDOWN_MS = '0';
 
         const freshCommand = await requestJson(pluginServer.base, '/command', {
             method: 'POST',
@@ -257,12 +312,15 @@ async function main() {
         });
         assert.strictEqual(freshCommand.status, 200);
 
+        // Keep this deterministic on busy hosts where two local fetches can be tens of milliseconds apart.
+        process.env.IOT_COOLDOWN_MS = '5000';
         const cooldown = await requestJson(pluginServer.base, '/command', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify({ deviceId: 'td01', deviceType: 'TD01', value: 20, durationMs: 50 }),
         });
         assert.strictEqual(cooldown.status, 429);
+        process.env.IOT_COOLDOWN_MS = '25';
 
         await sleep(30);
         const pulse = await requestJson(pluginServer.base, '/test-pulse', {
@@ -284,9 +342,12 @@ async function main() {
         assert.strictEqual(cunzhiPulse.status, 200);
         assert.strictEqual(cunzhiPulse.body.controlPath, 'strength.set');
         assert.strictEqual(cunzhiPulse.body.value, 10);
-        assert.ok(gateway.calls.some(call => call.id === 'cunzhi1' && call.op === 'strength.set' && call.body.value === 10));
-        await sleep(80);
-        assert.ok(gateway.calls.some(call => call.id === 'cunzhi1' && call.op === 'strength.stop'));
+        assert.strictEqual(cunzhiPulse.body.confirmed, true);
+        assert.strictEqual(cunzhiPulse.body.verification, 'device-readback');
+        assert.ok(gateway.calls.some(call => call.id === 'cunzhi1' && call.op === 'verified-test-pulse' && call.body.value === 10));
+        const recentPulseAudit = require('./src/auditLog').readRecentAuditLogs(20);
+        assert.ok(recentPulseAudit.some(entry => entry.kind === 'verified-output' && entry.deviceId === 'cunzhi1' && entry.confirmed === true));
+        assert.ok(recentPulseAudit.some(entry => entry.kind === 'verified-stop' && entry.deviceId === 'cunzhi1' && entry.confirmed === true));
         gateway.devices.pop();
 
         const stop = await requestJson(pluginServer.base, '/stop', { method: 'POST' });
@@ -423,13 +484,13 @@ async function main() {
         assert.deepStrictEqual(evaluateEvidence([
             { ts: new Date(now - AUDIT_FRESHNESS_MS - 1).toISOString(), kind: 'command', ok: true, deviceId: 'td01' },
             { ts: new Date(now).toISOString(), kind: 'capability', ok: true, deviceId: 'td01', capability: 'strength', action: 'set', autoStopAction: 'stop' },
-        ], 'td01', now), { hasControlEvidence: true, hasStopEvidence: false });
+        ], 'td01', now), { hasControlEvidence: false, hasStopEvidence: false });
         assert.deepStrictEqual(evaluateEvidence([
             { ts: new Date(now).toISOString(), kind: 'capability', ok: true, deviceId: 'td01', capability: 'reporting', action: 'setReportDelay' },
         ], 'td01', now), { hasControlEvidence: false, hasStopEvidence: false });
         assert.deepStrictEqual(evaluateEvidence([
-            { ts: new Date(now).toISOString(), kind: 'command', ok: true, deviceId: 'td01' },
-            { ts: new Date(now).toISOString(), kind: 'auto-stop', ok: true, deviceId: 'td01' },
+            { ts: new Date(now).toISOString(), kind: 'verified-output', ok: true, confirmed: true, verification: 'device-readback', deviceId: 'td01' },
+            { ts: new Date(now).toISOString(), kind: 'verified-stop', ok: true, confirmed: true, verification: 'device-readback', deviceId: 'td01' },
         ], 'td01', now), { hasControlEvidence: true, hasStopEvidence: true });
         console.log(JSON.stringify({ ok: true, checked: ['status', 'remote auth rejects', 'settings', 'doctor', 'devices', 'test pulse', 'command clamp', 'gateway failure surfaces', 'cooldown', 'stop', 'single lock stop uses unlock', 'fallback stop', 'all game types smoke', 'manual reward/punish commands', 'game start', 'game context', 'game adjust', 'game trigger immediate execution', 'game stop'], gatewayCalls: gateway.calls.length }, null, 2));
     } finally {

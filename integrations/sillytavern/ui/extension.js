@@ -69,7 +69,16 @@ const TOOL_SNAPSHOT_STATE_KEYS = [
 
 function iotAuthHeaders(extra = {}) {
     const base = getRequestHeaders();
-    const token = localStorage.getItem('st_iot_control_token') || '';
+    let token = '';
+    try {
+        token = sessionStorage.getItem('st_iot_control_token') || '';
+        const legacyToken = localStorage.getItem('st_iot_control_token') || '';
+        if (!token && legacyToken) {
+            token = legacyToken;
+            sessionStorage.setItem('st_iot_control_token', legacyToken);
+        }
+        if (legacyToken) localStorage.removeItem('st_iot_control_token');
+    } catch (_) {}
     return token ? { ...base, ...extra, 'X-ST-IOT-Token': token } : { ...base, ...extra };
 }
 

@@ -212,6 +212,19 @@ describe('cunzhiBleService', () => {
     });
   });
 
+  it('keeps live control in BLE mode and reserves Wi-Fi mode for explicit OTA preparation', () => {
+    const bridgeSource = fs.readFileSync(
+      bleService.getBridgeRuntimeConfig().scriptPath,
+      'utf8',
+    );
+    expect(bridgeSource).toContain('async def enable_ble_mode(client):');
+    expect(bridgeSource).toContain('await write_characteristic(client, MODE_UUID, bytes([1]))');
+    expect(bridgeSource).toContain('ble_mode_enabled = await enable_ble_mode(client)');
+    expect(bridgeSource).toContain('mode must be 0 (Wi-Fi) or 1 (BLE)');
+    expect(bridgeSource).toContain('priority_uuids = await write_update_properties(state.client, message)');
+    expect(bridgeSource).toContain('await write_characteristic(client, uuid, value.to_bytes(4, "little", signed=False))');
+  });
+
   it('waits for BLE acknowledgement before preparing Wi-Fi OTA', async () => {
     bleService.start();
     const child = cp.__mockChildren[0];

@@ -10,7 +10,7 @@ const ROOT_DIR = path.resolve(__dirname, '..');
 const PLUGIN_ID = 'st-iot-bridge';
 const MINIMUM_NODE_MAJOR = 18;
 const REQUIRED_PLUGIN_DEPS = ['express', 'node-fetch'];
-const CONTROL_PANEL_PORT = 3000;
+const CONTROL_PANEL_PORT = normalizePort(process.env.ST_IOT_CONTROL_PANEL_PORT) || 3000;
 
 function readOption(name) {
     const index = process.argv.indexOf(name);
@@ -22,7 +22,9 @@ function hasOption(name) {
 }
 
 function isInteractive() {
-    return !hasOption('--no-tty') && process.env.CI !== '1' && Boolean(process.stdin.isTTY);
+    return !hasOption('--no-tty')
+        && process.env.CI !== '1'
+        && Boolean(process.stdin.isTTY && process.stdout.isTTY);
 }
 
 function uniquePaths(paths) {
@@ -202,9 +204,50 @@ function runNpmInstall(directory) {
     const result = spawnSync(npmCommand, [hasLockfile ? 'ci' : 'install', '--no-audit', '--no-fund'], {
         cwd: directory,
         stdio: 'inherit',
+        env: { ...process.env, PUPPETEER_SKIP_DOWNLOAD: '1' },
     });
     if (result.error || result.status !== 0) {
         throw new Error(`控制终端依赖安装失败：${directory}`);
+    }
+}
+
+function latestMtimeMs(target) {
+    if (!fs.existsSync(target)) return 0;
+    const stat = fs.statSync(target);
+    if (!stat.isDirectory()) return stat.mtimeMs;
+    let latest = stat.mtimeMs;
+    for (const entry of fs.readdirSync(target)) {
+        latest = Math.max(latest, latestMtimeMs(path.join(target, entry)));
+    }
+    return latest;
+}
+
+function frontendBuildReady(frontendDir) {
+    const output = path.join(frontendDir, 'dist', 'index.html');
+    if (!fs.existsSync(output)) return false;
+    const sourceMtime = Math.max(
+        latestMtimeMs(path.join(frontendDir, 'src')),
+        latestMtimeMs(path.join(frontendDir, 'patches')),
+        ...['index.html', 'package.json', 'vite.config.ts', 'tsconfig.json', 'tsconfig.app.json', 'tsconfig.node.json']
+            .map((file) => latestMtimeMs(path.join(frontendDir, file))),
+    );
+    return fs.statSync(output).mtimeMs >= sourceMtime;
+}
+
+function buildControlPanelFrontend(controlPanelDir) {
+    const frontendDir = path.join(controlPanelDir, 'frontend');
+    if (frontendBuildReady(frontendDir)) {
+        console.log('控制终端页面已是最新版本。');
+        return;
+    }
+    const npmCommand = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+    const result = spawnSync(npmCommand, ['run', 'build'], {
+        cwd: frontendDir,
+        stdio: 'inherit',
+        env: process.env,
+    });
+    if (result.error || result.status !== 0 || !frontendBuildReady(frontendDir)) {
+        throw new Error('控制终端依赖已安装，但页面构建失败');
     }
 }
 
@@ -228,6 +271,15 @@ function isPortOpen(port, host = '127.0.0.1') {
         socket.once('error', () => done(false));
         socket.setTimeout(500, () => done(false));
     });
+}
+
+async function waitForPort(port, timeoutMs = 12_000) {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+        if (await isPortOpen(port)) return true;
+        await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    return false;
 }
 
 async function prepareControlPanel() {
@@ -254,6 +306,8 @@ async function prepareControlPanel() {
         console.log('控制终端依赖已就绪。');
     }
 
+    buildControlPanelFrontend(controlPanelDir);
+
     if (process.platform !== 'win32') {
         const runtime = spawnSync(process.execPath, [path.join(controlPanelDir, 'tools', 'setup-runtime.js')], {
             cwd: controlPanelDir,
@@ -264,7 +318,9 @@ async function prepareControlPanel() {
         }
     }
 
-    if (!hasOption('--no-start-control-panel') && !(await isPortOpen(CONTROL_PANEL_PORT))) {
+    const alreadyRunning = await isPortOpen(CONTROL_PANEL_PORT);
+    let startState = alreadyRunning ? 'running' : 'manual';
+    if (!hasOption('--no-start-control-panel') && !alreadyRunning) {
         const npmCommand = process.platform === 'win32' ? 'npm.cmd' : 'npm';
         const child = spawn(npmCommand, ['run', 'electron:prod'], {
             cwd: controlPanelDir,
@@ -272,10 +328,12 @@ async function prepareControlPanel() {
             stdio: 'ignore',
         });
         child.unref();
-        console.log('控制终端已启动。');
+        startState = await waitForPort(CONTROL_PANEL_PORT) ? 'started' : 'unverified';
+        if (startState === 'started') console.log('控制终端已启动。');
+        else console.warn('控制终端已安装，但自动启动尚未确认；请从应用或安装目录手动打开。');
     }
 
-    return { available: true, skipped: false, controlPanelDir };
+    return { available: true, skipped: false, controlPanelDir, startState };
 }
 
 function assertNodeVersion() {
@@ -286,7 +344,7 @@ function assertNodeVersion() {
 }
 
 function printHelp() {
-    console.log('用法：node scripts/install-plugin.js [--sillytavern-dir <目录>] [--sillytavern-port <端口>] [--skip-npm-install] [--force-npm-install] [--skip-control-panel] [--no-start-control-panel]');
+    console.log('用法：node scripts/install-plugin.js [--sillytavern-dir <目录>] [--sillytavern-port <端口>] [--skip-npm-install] [--force-npm-install] [--skip-control-panel] [--no-start-control-panel] [--no-tty]');
     console.log('不传目录时，安装器会自动查找常见 SillyTavern 安装位置。');
 }
 
@@ -310,9 +368,17 @@ async function main() {
     copyUiExtension(stDir);
     const controlPanel = await prepareControlPanel();
 
+    const controlPanelStep = controlPanel.startState === 'started'
+        ? '控制终端已启动；'
+        : controlPanel.startState === 'running'
+            ? '控制终端已在运行；'
+            : controlPanel.available && !controlPanel.skipped
+                ? '控制终端已准备，请手动启动；'
+                : '启动控制终端，';
+
     console.log('\n安装完成。');
     console.log('1. 重启 SillyTavern。');
-    console.log(`2. ${controlPanel.available && !controlPanel.skipped ? '控制终端已准备并自动启动；' : '启动控制终端，'}在“设备接入”确认真机在线。`);
+    console.log(`2. ${controlPanelStep}在“设备接入”确认真机在线。`);
     console.log('3. 在酒馆主聊天页完成安全确认，然后使用真机 HUD。');
     console.log('4. 控制终端左侧“使用指南”提供设备接入、模型配置和问题排查说明。');
     console.log(`5. 需要诊断时运行：cd "${pluginDir}" && ${process.platform === 'win32' ? 'npm.cmd' : 'npm'} run doctor`);

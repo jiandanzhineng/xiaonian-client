@@ -41,6 +41,27 @@ READ_UUID_BY_PROPERTY = {
     "game_kegel_t": "0000ff26-0000-1000-8000-00805f9b34fb",
 }
 READ_UUIDS = list(READ_UUID_BY_PROPERTY.values())
+WRITABLE_U32_PROPERTIES = frozenset({
+    "sleep_time",
+    "power",
+    "voltage",
+    "shock",
+    "delay",
+    "safe",
+    "report_delay_ms",
+    "game_mode",
+    "game_duration",
+    "game_fly_dur",
+    "game_e_vol",
+    "game_e_dur",
+    "game_p1_thresh",
+    "game_p2_thresh",
+    "game_m_dur",
+    "game_m_power",
+    "game_m_step",
+    "game_cooldown",
+    "game_kegel_t",
+})
 
 
 def emit(payload):
@@ -111,16 +132,6 @@ async def collect_report_interruptible(state):
     return characteristics
 
 
-def command_read_uuids(message):
-    if not isinstance(message, dict) or message.get("method") != "update":
-        return []
-    return list(dict.fromkeys(
-        READ_UUID_BY_PROPERTY[key]
-        for key in message
-        if key in READ_UUID_BY_PROPERTY
-    ))
-
-
 def find_writable_characteristic(client, uuid):
     """Resolve a writable characteristic object when a UUID exists more than once."""
     expected = uuid.lower()
@@ -148,9 +159,9 @@ async def write_characteristic(client, uuid, payload):
     )
 
 
-async def enable_wifi_mode(client):
+async def enable_ble_mode(client):
     try:
-        await write_characteristic(client, MODE_UUID, bytes([0]))
+        await write_characteristic(client, MODE_UUID, bytes([1]))
         return True
     except Exception:
         return False
@@ -159,6 +170,20 @@ async def enable_wifi_mode(client):
 async def write_json_command(client, payload):
     encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     await write_characteristic(client, COMMAND_UUID, encoded)
+
+
+async def write_update_properties(client, message):
+    written_uuids = []
+    for key, raw_value in message.items():
+        if key not in WRITABLE_U32_PROPERTIES:
+            continue
+        value = max(0, min(0xFFFFFFFF, int(raw_value)))
+        uuid = READ_UUID_BY_PROPERTY[key]
+        await write_characteristic(client, uuid, value.to_bytes(4, "little", signed=False))
+        written_uuids.append(uuid)
+    if not written_uuids:
+        raise ValueError("update message does not contain a writable BLE property")
+    return list(dict.fromkeys(written_uuids))
 
 
 def build_candidate_payload(device, decoded_device_id):
@@ -338,8 +363,11 @@ async def command_loop(state):
             if not isinstance(message, dict) or not message.get("method"):
                 raise ValueError("device_message requires a JSON message with method")
             async with state.io_lock:
-                await write_json_command(state.client, message)
-                priority_uuids = command_read_uuids(message)
+                if message.get("method") == "update":
+                    priority_uuids = await write_update_properties(state.client, message)
+                else:
+                    await write_json_command(state.client, message)
+                    priority_uuids = []
                 characteristics = {}
                 if priority_uuids:
                     await asyncio.sleep(0.04)
@@ -395,7 +423,7 @@ async def stream_device(state, candidate):
         state.device_id = expected_device_id
         state.ble_name = getattr(device, "name", None) or ""
         state.ble_address = getattr(device, "address", None) or ""
-        wifi_mode_enabled = await enable_wifi_mode(client)
+        ble_mode_enabled = await enable_ble_mode(client)
 
         emit({
             "type": "connected",
@@ -406,7 +434,7 @@ async def stream_device(state, candidate):
             "ble_address": state.ble_address,
             "connected": True,
             "rssi": getattr(device, "rssi", None),
-            "wifi_mode_enabled": wifi_mode_enabled,
+            "ble_mode_enabled": ble_mode_enabled,
         })
 
         while not state.stopped and client.is_connected:

@@ -39,6 +39,18 @@ reported symptom implies and what would make the entire class of problem
 disappear. Challenge the current architecture and write down the strongest
 counterargument to the preferred approach.
 
+For every substantial decision, simulate three horizons before editing. The
+one-step horizon defines the next safe experiment and rollback. The ten-step
+horizon traces device state, AI control ownership, installers, duplicate
+delivery copies, user journeys, likely follow-up features, and failure
+propagation. The hundred-step horizon examines protocol and brand evolution,
+desktop/mobile/embedded platform expansion, data migration, extension APIs,
+privacy, safety, licensing, support burden, and maintainability. Work both
+forward from the proposed change and backward from the intended product, run a
+pre-mortem, and record a counterfactual where the preferred design is wrong.
+Long-horizon ideas belong in the roadmap with triggers and validating
+experiments; do not speculative-build them without current evidence.
+
 The execution pass is maximally concrete. Reduce the chosen direction to small
 steps with exact files, inputs, outputs, failure handling, a test that can fail,
 and evidence required to pass. Change one hypothesis at a time. Do not use a
@@ -122,6 +134,55 @@ BLE/MQTT/offline/reconnect/wrong-device; AI director/local gameplay/emergency
 stop; no device/one device/multiple devices; light/dark theme; 320, 375, 768,
 1024, 1440, and 1920 CSS-pixel widths; 100%, browser zoom extremes, long text,
 empty data, loading, error, and permission-denied states.
+
+## Iteration Decay Defense
+
+Every code-change round starts from a recoverable Git commit. If the worktree is
+already dirty, inspect it, run the smallest relevant checks, and create a
+clearly named checkpoint before making the next behavioral change. A checkpoint
+may preserve blocked work, but it must never be described as accepted or
+complete. Do not amend checkpoints and do not use destructive rollback.
+
+Before editing code, analyze the latest commit for intrinsic risks, behavior it
+may have silently removed, assumptions inherited from older code, duplicate
+implementations that may have drifted, and tests that can pass without proving
+the user workflow. Record that analysis in
+`integrations/control-panel/docs/agent/quality-decay-ledger.md`. The entry must
+name the base commit, baseline evidence, adversarial tests to add, and explicit
+rollback point. Recent green tests are input to this analysis, not proof that
+quality is intact.
+
+Tests added for a change must try to falsify it. Select applicable boundary,
+invalid-input, timeout, partial-failure, stale-cache, duplicate-entry,
+concurrency, reconnect, restart, idempotency, low-resource, and real-hardware
+cases. A happy-path mock alone cannot close a defect. For high-risk work, use an
+independent reviewer or model when available. When no independent reviewer is
+available, perform a separate hostile review pass from the diff without relying
+on the implementation narrative.
+
+After tests pass, update the same ledger entry with latent risks and a quality
+dimension assessment covering functionality, safety, evidence integrity,
+installation, compatibility, UX, performance, maintainability, observability,
+and security. Each dimension is `improved`, `unchanged`, `degraded`, or
+`unknown`, with evidence. Any unexplained degradation or high-risk unknown
+blocks a normal commit. Move residual issues back to the unfinished ledger.
+
+For device control, installers, authentication, privacy, releases, migrations,
+and cross-system changes, ordinary adversarial tests are insufficient. Run the
+repository red-team gate and independently try to invalidate code, tests, and
+evidence through clean-room install, malformed inputs, secret and dependency
+scans, stale/replayed/tampered evidence, fail-open paths, mutation negative
+controls, fuzz/property tests, concurrency, fault injection, restart, resource
+pressure, and verified safe recovery. A critical regression test must prove it
+fails when its guarded defect is deliberately reintroduced in an isolated copy.
+No red-team test may exceed the user's physical-device authorization or the
+minimum-output four-evidence safety protocol. Any unresolved high finding blocks
+push, merge, release, and a normal completion claim.
+
+The delivery gate must fail when product code changed without the quality decay
+ledger changing in the same working diff or commit. Before beginning another
+round, create a non-amended commit containing the reviewed code, adversarial
+tests, and ledger update together.
 
 ## UI Product Rules
 

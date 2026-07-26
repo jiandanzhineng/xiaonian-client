@@ -1,5 +1,5 @@
 // SillyTavern IoT Bridge - Server Plugin
-// Proxies AI character function calls to local device gateway REST API (port 5278)
+// Proxies AI character function calls to the local control panel gateway API.
 
 async function init(router) {
     const { handleCommand } = require('./src/routes/command');

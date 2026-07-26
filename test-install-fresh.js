@@ -19,27 +19,54 @@ function run(command, args, options = {}) {
   });
 }
 
+function installPlugin(extraArgs = []) {
+  return run(process.execPath, [
+    path.join(rootDir, 'scripts', 'install-plugin.js'),
+    '--sillytavern-dir', stDir,
+    '--sillytavern-port', '8001',
+    '--skip-control-panel',
+    '--no-tty',
+    ...extraArgs,
+  ]);
+}
+
+function occurrences(body, pattern) {
+  return (body.match(pattern) || []).length;
+}
+
 try {
   fs.mkdirSync(path.join(stDir, 'default'), { recursive: true });
   fs.mkdirSync(path.join(stDir, 'public'), { recursive: true });
   fs.writeFileSync(path.join(stDir, 'default', 'config.yaml'), 'enableServerPlugins: false\n', 'utf8');
 
-  const install = run(process.execPath, [
-    path.join(rootDir, 'scripts', 'install-plugin.js'),
-    '--sillytavern-dir', stDir,
-    '--sillytavern-port', '8001',
-    '--force-npm-install',
-    '--skip-control-panel',
-    '--no-tty',
-  ]);
+  const install = installPlugin(['--force-npm-install']);
   assert.strictEqual(install.status, 0, install.stderr || install.stdout);
 
-  const config = fs.readFileSync(path.join(stDir, 'config.yaml'), 'utf8');
-  assert.match(config, /^enableServerPlugins: true$/m);
-  assert.match(config, /^port: 8001$/m);
+  const firstConfig = fs.readFileSync(path.join(stDir, 'config.yaml'), 'utf8');
+  assert.match(firstConfig, /^enableServerPlugins: true$/m);
+  assert.match(firstConfig, /^port: 8001$/m);
   assert.strictEqual(fs.existsSync(path.join(pluginDir, 'node_modules', 'express', 'package.json')), true);
   assert.strictEqual(fs.existsSync(path.join(pluginDir, 'node_modules', 'node-fetch', 'package.json')), true);
   assert.strictEqual(fs.existsSync(path.join(uiDir, 'extension.js')), true);
+
+  const expectedManifest = JSON.parse(fs.readFileSync(path.join(rootDir, 'ui', 'manifest.json'), 'utf8'));
+  const installedManifest = JSON.parse(fs.readFileSync(path.join(uiDir, 'manifest.json'), 'utf8'));
+  const installedPackage = JSON.parse(fs.readFileSync(path.join(pluginDir, 'package.json'), 'utf8'));
+  assert.strictEqual(installedManifest.version, expectedManifest.version);
+  assert.strictEqual(installedPackage.version, expectedManifest.version);
+  assert.strictEqual(
+    fs.readFileSync(path.join(uiDir, 'extension.js'), 'utf8'),
+    fs.readFileSync(path.join(rootDir, 'ui', 'extension.js'), 'utf8'),
+  );
+
+  const redeploy = installPlugin();
+  assert.strictEqual(redeploy.status, 0, redeploy.stderr || redeploy.stdout);
+  assert.match(redeploy.stdout, /插件依赖已就绪/);
+  const redeployedConfig = fs.readFileSync(path.join(stDir, 'config.yaml'), 'utf8');
+  assert.strictEqual(occurrences(redeployedConfig, /^enableServerPlugins:/gm), 1);
+  assert.strictEqual(occurrences(redeployedConfig, /^port:/gm), 1);
+  assert.strictEqual(fs.existsSync(path.join(pluginDir, 'node_modules', 'express', 'package.json')), true);
+  assert.strictEqual(fs.existsSync(path.join(pluginDir, 'node_modules', 'node-fetch', 'package.json')), true);
 
   const importCheck = run(process.execPath, ['-e', "require('./index.js'); console.log('plugin-import-ok')"], {
     cwd: pluginDir,
@@ -51,7 +78,7 @@ try {
   console.log(JSON.stringify({
     ok: true,
     evidenceLevel: 'fresh-install-tested',
-    checked: ['empty target', 'real dependency install', 'server plugin enablement', 'port 8001', 'UI copy', 'plugin import'],
+    checked: ['empty target', 'real dependency install', 'server plugin enablement', 'port 8001', 'UI copy and version', 'idempotent redeploy', 'plugin import'],
   }, null, 2));
 } finally {
   fs.rmSync(tempDir, { recursive: true, force: true });

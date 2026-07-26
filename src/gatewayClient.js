@@ -19,8 +19,21 @@ function gatewayUrls() {
     return preferred;
 }
 
+function hasStructuredGatewayError(data) {
+    if (!data || typeof data !== 'object') return false;
+    if (typeof data.error === 'string' && data.error.trim()) return true;
+    if (data.error && typeof data.error === 'object') {
+        if (typeof data.error.code === 'string' && data.error.code.trim()) return true;
+        if (typeof data.error.message === 'string' && data.error.message.trim()) return true;
+    }
+    return Boolean(
+        (typeof data.code === 'string' && data.code.trim())
+        || (typeof data.message === 'string' && data.message.trim())
+    );
+}
+
 function shouldRetryGateway(response, data, text) {
-    if (response.status >= 500) return true;
+    if (response.status >= 500) return !hasStructuredGatewayError(data);
     if (response.status === 404) {
         const code = data?.error?.code || data?.code || '';
         if (code === 'DEVICE_NOT_FOUND') return false;
@@ -187,6 +200,21 @@ async function invokeCapabilityAction(deviceId, capability, action, input = {}, 
     });
 }
 
+async function runVerifiedTestPulse({ deviceId = '', value = 10, durationMs = 200, capability = 'strength' } = {}) {
+    return requestGateway('/api/device-spirit/test-pulse', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            deviceId,
+            value,
+            durationMs,
+            capability,
+            source: 'plugin-audit',
+            route: 'plugin-delivery-audit',
+        }),
+    });
+}
+
 async function getControllerHubStatus() {
     return requestGateway('/api/controller-hub/status');
 }
@@ -218,11 +246,13 @@ module.exports = {
     getDeviceTypeConfig,
     getDeviceCapabilities,
     invokeCapabilityAction,
+    runVerifiedTestPulse,
     getControllerHubStatus,
     claimController,
     releaseController,
     getLastHealthyGatewayUrl,
     requestGateway,
     parseJsonResponse,
+    hasStructuredGatewayError,
     CONTROL_CLIENT_HEADERS,
 };
