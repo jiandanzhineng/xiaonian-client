@@ -11,6 +11,14 @@ const uiDir = path.join(stDir, 'public', 'scripts', 'extensions', 'third-party',
 const legacyUiDir = path.join(stDir, 'public', 'extensions', 'third-party', 'st-iot-bridge');
 const pluginDir = path.join(stDir, 'plugins', 'st-iot-bridge');
 
+function loadTopLevelFunction(source, name, nextName) {
+    const start = source.indexOf(`function ${name}`);
+    const end = source.indexOf(`\nfunction ${nextName}`, start);
+    assert.notStrictEqual(start, -1, `${name} should exist in the installed extension`);
+    assert.notStrictEqual(end, -1, `${name} should end before ${nextName}`);
+    return Function(`"use strict"; return (${source.slice(start, end).trim()});`)();
+}
+
 try {
     fs.mkdirSync(path.join(stDir, 'default'), { recursive: true });
     fs.mkdirSync(legacyUiDir, { recursive: true });
@@ -80,9 +88,58 @@ try {
     assert.match(extensionSource, /data-action="toggle-strength-permission"[^>]*aria-label="震动通道当前可用，点击暂停"/);
     assert.match(extensionSource, /data-action="toggle-shock-permission"[^>]*aria-label="电击通道当前可用，点击暂停"/);
     assert.match(extensionSource, /data-action="toggle-all-permission"[^>]*aria-label="AI 总控当前全开，点击暂停"/);
+    assert.match(extensionSource, /function formatPartialPauseOutcome\(data = \{\}\)/);
+    assert.match(extensionSource, /台设备已确认停止/);
+    assert.match(extensionSource, /条离线设备记录尚未确认/);
+    const formatPartialPauseOutcome = loadTopLevelFunction(
+        extensionSource,
+        'formatPartialPauseOutcome',
+        'normalizePluginError',
+    );
+    assert.strictEqual(formatPartialPauseOutcome({
+        pause: {
+            summary: {
+                confirmedDeviceCount: 1,
+                unconfirmedDeviceCount: 1,
+                offlineUnconfirmedDeviceCount: 1,
+                onlineUnconfirmedDeviceCount: 0,
+            },
+        },
+    }), '控制权限已关闭。1 台设备已确认停止；1 条离线设备记录尚未确认。设备重新连接后请再次暂停。');
+    assert.strictEqual(formatPartialPauseOutcome({
+        pause: {
+            summary: {
+                confirmedDeviceCount: 0,
+                unconfirmedDeviceCount: 1,
+                offlineUnconfirmedDeviceCount: 0,
+                onlineUnconfirmedDeviceCount: 1,
+            },
+        },
+    }), '控制权限已关闭。1 台设备尚未确认停止。请立即检查设备，并在确认后再次暂停。');
+    assert.strictEqual(formatPartialPauseOutcome({
+        pause: {
+            discoveryError: 'gateway unavailable',
+            summary: {
+                confirmedDeviceCount: 0,
+                unconfirmedDeviceCount: 1,
+                offlineUnconfirmedDeviceCount: 0,
+                onlineUnconfirmedDeviceCount: 0,
+            },
+        },
+    }), '控制权限已关闭，但当前没有可确认归零的设备；设备重新连接后请再次暂停。');
+    assert.strictEqual(formatPartialPauseOutcome({
+        pause: {
+            summary: {
+                confirmedDeviceCount: 1,
+                unconfirmedDeviceCount: 0,
+            },
+        },
+    }), '');
+    assert.match(extensionSource, /requestError\.pluginData = data/);
+    assert.match(extensionSource, /syncHudPermissionStateFromError\(error\);\s*await refreshHudData\(\);\s*throw error;/);
     assert.match(extensionSource, /function updatePermissionSwitch|const updatePermissionSwitch/);
     assert.match(extensionSource, /enabled: true, strengthEnabled: true, shockEnabled: true/);
-    assert.match(extensionSource, /settings: \{ enabled, strengthEnabled: enabled, shockEnabled: enabled \}/);
+    assert.match(extensionSource, /updateHudAiPermissionSettings\(\{ enabled, strengthEnabled: enabled, shockEnabled: enabled \}\)/);
     assert.match(extensionSource, /连接后默认开放/);
     assert.match(extensionSource, /if \(!deviceConnection\(target\)\.controlReady\) return/);
     assert.match(extensionSource, /控制状态未知/);
@@ -91,6 +148,7 @@ try {
     assert.doesNotMatch(extensionSource, /data-action="stop-strength"/);
     assert.doesNotMatch(extensionSource, /data-action="stop-shock"/);
     assert.doesNotMatch(extensionSource, /data-action="stop-all"/);
+    assert.doesNotMatch(extensionSource, /点击“全部暂停”|使用“全部暂停”/);
     assert.doesNotMatch(extensionSource, /data-action="set-reporting"/);
     assert.doesNotMatch(extensionSource, /data-tools-tab="device"/);
     assert.doesNotMatch(extensionSource, /set-hud-density|data-density|<span>密度<\/span>/);
@@ -127,7 +185,7 @@ try {
 
     console.log(JSON.stringify({
         ok: true,
-        checked: ['safe env initialization', 'server plugin enablement', 'port 8001 reservation', 'cross-platform installer files', 'lightweight redeploy guard', 'new extension path', 'legacy extension compatibility', 'versioned UI cache refresh', 'every-entry safety notice', 'AI NPC director prompt', 'authoritative device inventory prompt', 'top-level device telemetry', 'persistent AI channel permissions', 'first-use permission guide', 'compact HUD input visualization', 'Tavern-only HUD display preferences', 'HUD output normalization', 'HUD command reflection', 'single-layer five-panel HUD tools', 'wide percentage rails', 'no nested HUD scrolling'],
+        checked: ['safe env initialization', 'server plugin enablement', 'port 8001 reservation', 'cross-platform installer files', 'lightweight redeploy guard', 'new extension path', 'legacy extension compatibility', 'versioned UI cache refresh', 'every-entry safety notice', 'AI NPC director prompt', 'authoritative device inventory prompt', 'top-level device telemetry', 'persistent AI channel permissions', 'partial pause outcome execution', 'first-use permission guide', 'compact HUD input visualization', 'Tavern-only HUD display preferences', 'HUD output normalization', 'HUD command reflection', 'single-layer five-panel HUD tools', 'wide percentage rails', 'no nested HUD scrolling'],
     }, null, 2));
 } finally {
     fs.rmSync(tempDir, { recursive: true, force: true });

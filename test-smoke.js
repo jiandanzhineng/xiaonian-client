@@ -403,7 +403,7 @@ async function main() {
         assert.strictEqual(staleCapability.status, 409);
         assert.strictEqual(staleCapability.body.stopped, true);
 
-        gateway.devices.push({ id: 'td-stop-fail', type: 'TD01', properties: { value: 0 } });
+        gateway.devices.push({ id: 'td-stop-fail', type: 'TD01', connected: false, properties: { value: 0 } });
         gateway.failCapabilityStop('td-stop-fail', true);
         const failedStrengthPause = await requestJson(pluginServer.base, '/settings', {
             method: 'POST',
@@ -413,6 +413,13 @@ async function main() {
         assert.strictEqual(failedStrengthPause.status, 502);
         assert.strictEqual(failedStrengthPause.body.settings.strengthEnabled, false, 'failed stop must keep the permission closed');
         assert.ok(failedStrengthPause.body.pause.failures.some(item => item.deviceId === 'td-stop-fail'));
+        assert.deepStrictEqual(failedStrengthPause.body.pause.summary, {
+            confirmedDeviceCount: 1,
+            unconfirmedDeviceCount: 1,
+            offlineUnconfirmedDeviceCount: 1,
+            onlineUnconfirmedDeviceCount: 0,
+            unknownUnconfirmedDeviceCount: 0,
+        }, 'partial pause must distinguish confirmed output from an offline unconfirmed record');
         gateway.failCapabilityStop('td-stop-fail', false);
         const retryStrengthPause = await requestJson(pluginServer.base, '/settings', {
             method: 'POST',
@@ -436,6 +443,13 @@ async function main() {
         assert.strictEqual(missingPauseTarget.status, 502);
         assert.strictEqual(missingPauseTarget.body.settings.strengthEnabled, false);
         assert.ok(missingPauseTarget.body.pause.failures.some(item => item.scope === 'discovery'));
+        assert.deepStrictEqual(missingPauseTarget.body.pause.summary, {
+            confirmedDeviceCount: 0,
+            unconfirmedDeviceCount: 1,
+            offlineUnconfirmedDeviceCount: 0,
+            onlineUnconfirmedDeviceCount: 0,
+            unknownUnconfirmedDeviceCount: 1,
+        });
         process.env.IOT_DEVICE_ID = 'td01';
         gateway.devices.splice(0, gateway.devices.length, ...devicesBeforeMissingPauseTarget);
 

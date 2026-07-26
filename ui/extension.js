@@ -9,7 +9,7 @@ import {
 const PLUGIN_URL = '/api/plugins/st-iot-bridge';
 const HUD_ROOT_ID = 'st-iot-bridge-hud';
 const HUD_COLLAPSED_KEY = 'st_iot_hud_collapsed';
-const HUD_VERSION = '1.1.18';
+const HUD_VERSION = '1.1.19';
 const HUD_VERSION_KEY = 'st_iot_hud_version';
 const HUD_DISPLAY_KEY = 'st_iot_hud_display_preferences';
 const HUD_DISPLAY_DEFAULTS = Object.freeze({ dock: 'right', opacity: 94 });
@@ -160,10 +160,39 @@ function syncNarrativePrompt(status = {}, devices = [], gameContext = {}) {
     );
 }
 
+function formatPartialPauseOutcome(data = {}) {
+    const pause = data?.pause;
+    const summary = pause?.summary;
+    if (!summary || Number(summary.unconfirmedDeviceCount) <= 0) return '';
+
+    const confirmed = Math.max(0, Number(summary.confirmedDeviceCount) || 0);
+    const unconfirmed = Math.max(0, Number(summary.unconfirmedDeviceCount) || 0);
+    const offline = Math.max(0, Number(summary.offlineUnconfirmedDeviceCount) || 0);
+    const online = Math.max(0, Number(summary.onlineUnconfirmedDeviceCount) || 0);
+
+    if (pause.discoveryError && confirmed === 0) {
+        return '控制权限已关闭，但当前没有可确认归零的设备；设备重新连接后请再次暂停。';
+    }
+
+    const confirmedText = confirmed > 0 ? `${confirmed} 台设备已确认停止；` : '';
+    const pendingText = offline === unconfirmed
+        ? `${unconfirmed} 条离线设备记录尚未确认。`
+        : (offline > 0
+            ? `${unconfirmed} 项停止结果尚未确认，其中 ${offline} 条来自离线设备记录。`
+            : `${unconfirmed} 台设备尚未确认停止。`);
+    const recovery = online > 0
+        ? '请立即检查设备，并在确认后再次暂停。'
+        : '设备重新连接后请再次暂停。';
+    return `控制权限已关闭。${confirmedText}${pendingText}${recovery}`;
+}
+
 function normalizePluginError(response, text, data = {}) {
     const raw = typeof data?.error === 'string' && data.error.trim()
         ? data.error.trim()
         : (text || '').trim();
+    const partialPauseOutcome = formatPartialPauseOutcome(data);
+
+    if (partialPauseOutcome) return partialPauseOutcome;
 
     if (/Invalid CSRF token/i.test(raw)) {
         return '酒馆页面缓存的插件脚本已过期，请硬刷新页面后重试。';
@@ -181,16 +210,16 @@ function normalizePluginError(response, text, data = {}) {
         return '电击通道已暂停；恢复“电击可用”后，AI 才能继续控制。';
     }
     if (/Control permission is disabled, but one or more devices did not confirm stop/i.test(raw)) {
-        return '控制权限已关闭，但仍有设备未确认归零；请立即点击“全部暂停”并检查设备状态。';
+        return '控制权限已关闭，但仍有设备未确认归零；请保持权限关闭，检查连接后重新开关对应通道。';
     }
     if (/No controllable devices available to confirm stop/i.test(raw)) {
-        return '控制权限已关闭；当前没有可确认归零的设备。设备重新连接后请再次执行“全部暂停”。';
+        return '控制权限已关闭；当前没有可确认归零的设备。设备重新连接后请重新开关对应通道。';
     }
     if (/Output permission changed while .* was in flight; the device was stopped/i.test(raw)) {
         return '命令执行途中控制权限发生变化，设备已停止，本次输出未计为成功。';
     }
     if (/Output permission changed while .* stop confirmation failed/i.test(raw)) {
-        return '命令执行途中控制权限发生变化，但停止回执失败；请立即点击“全部暂停”并检查设备。';
+        return '命令执行途中控制权限发生变化，但停止回执失败；请保持权限关闭，检查连接后重新开关对应通道。';
     }
     if (/Safety consent required/i.test(raw)) {
         return '请先在真机 HUD 中完成安全确认。';
@@ -222,7 +251,10 @@ async function fetchPlugin(path, options = {}) {
     }
 
     if (!response.ok) {
-        throw new Error(normalizePluginError(response, text, data));
+        const requestError = new Error(normalizePluginError(response, text, data));
+        requestError.httpStatus = response.status;
+        requestError.pluginData = data;
+        throw requestError;
     }
 
     return data;
@@ -543,7 +575,7 @@ function showSafetyNotice({ force = false, enableOnAccept = false } = {}) {
             <ul class="st-iot-safety-list">
                 <li>仅在清醒、自愿且可以立即停止使用的情况下继续。</li>
                 <li>开始前确认设备连接、佩戴和周边环境都处于可控状态。</li>
-                <li>出现疼痛、不适、麻木、皮肤异常或任何疑虑时，立即使用“全部停止”并停止使用。</li>
+                <li>出现疼痛、不适、麻木、皮肤异常或任何疑虑时，立即暂停总控并停止使用。</li>
             </ul>
             <div class="st-iot-safety-countdown" data-slot="countdown" aria-live="polite">安全声明将在 ${SAFETY_NOTICE_READ_SECONDS} 秒后可关闭</div>
             <div class="st-iot-safety-actions">
@@ -1435,24 +1467,45 @@ async function toggleHudAiPermission(kind) {
         }
 
         const enabled = !allEnabled;
-        const result = await fetchPlugin('/settings', {
-            method: 'POST',
-            headers: hudActionHeaders({ 'Content-Type': 'application/json' }),
-            body: JSON.stringify({ settings: { enabled, strengthEnabled: enabled, shockEnabled: enabled } }),
-        });
+        const result = await updateHudAiPermissionSettings({ enabled, strengthEnabled: enabled, shockEnabled: enabled });
         await refreshHudData();
         return { enabled, stopFailures: result.pause?.failures || [] };
     }
 
     const settingKey = kind === 'shock' ? 'shockEnabled' : 'strengthEnabled';
     const enabled = status[settingKey] === false;
-    const result = await fetchPlugin('/settings', {
-        method: 'POST',
-        headers: hudActionHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ settings: { [settingKey]: enabled } }),
-    });
+    const result = await updateHudAiPermissionSettings({ [settingKey]: enabled });
     await refreshHudData();
     return { enabled, stopFailures: result.pause?.failures || [] };
+}
+
+function syncHudPermissionStateFromError(error) {
+    const saved = error?.pluginData?.settings;
+    if (!saved || typeof saved !== 'object') return;
+
+    const nextStatus = { ...(hudSnapshot.status || {}) };
+    if (typeof saved.enabled === 'boolean') {
+        nextStatus.enabled = saved.enabled;
+        nextStatus.configuredEnabled = saved.enabled;
+    }
+    if (typeof saved.strengthEnabled === 'boolean') nextStatus.strengthEnabled = saved.strengthEnabled;
+    if (typeof saved.shockEnabled === 'boolean') nextStatus.shockEnabled = saved.shockEnabled;
+    hudSnapshot.status = nextStatus;
+    renderHud(nextStatus, hudSnapshot.devices, hudSnapshot.logs, hudSnapshot.gameContext);
+}
+
+async function updateHudAiPermissionSettings(settings) {
+    try {
+        return await fetchPlugin('/settings', {
+            method: 'POST',
+            headers: hudActionHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({ settings }),
+        });
+    } catch (error) {
+        syncHudPermissionStateFromError(error);
+        await refreshHudData();
+        throw error;
+    }
 }
 
 function createHud() {
@@ -1623,7 +1676,7 @@ function createHud() {
                 if (result.deferred) return;
                 const label = kind === 'strength' ? '震动' : (kind === 'shock' ? '电击' : '全部通道');
                 if (result.stopFailures?.length) {
-                    notify(`${label}已暂停，但真机停止回执失败；请立即使用“全部暂停”并检查设备。`, 'error');
+                    notify(`${label}已暂停，但设备停止回执失败；请保持权限关闭，检查连接后重新开关对应通道。`, 'error');
                 } else {
                     notify(result.enabled
                         ? `${label}已交还 AI 控制；当前不会自动产生输出。`
