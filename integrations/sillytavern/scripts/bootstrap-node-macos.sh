@@ -66,18 +66,43 @@ done
 if [ -z "$SELECTED_ARCHIVE" ]; then
   mkdir -p "$CACHE_DIR"
   printf '正在准备本机运行环境 Node.js %s...\n' "$NODE_VERSION" >&2
-  URL="https://nodejs.org/dist/v${NODE_VERSION}/${ARCHIVE}"
-  if ! /usr/bin/curl -L --fail --retry 5 --retry-all-errors --retry-delay 2 -C - -o "$PARTIAL_FILE" "$URL" >&2; then
-    printf '续传未完成，正在从头重试运行环境下载...\n' >&2
-    : > "$PARTIAL_FILE"
-    /usr/bin/curl -L --fail --retry 5 --retry-all-errors --retry-delay 2 -o "$PARTIAL_FILE" "$URL" >&2
+  URLS=()
+  if [ -n "${ST_IOT_NODE_URL:-}" ]; then
+    case "$ST_IOT_NODE_URL" in
+      *\?*|*\#*) printf '自定义 Node.js 下载地址不能包含查询参数或片段。\n' >&2; exit 1 ;;
+    esac
+    case "$ST_IOT_NODE_URL" in
+      https://*@*) printf '自定义 Node.js 下载地址不能包含账号或密码。\n' >&2; exit 1 ;;
+      https://*|http://127.0.0.1:*|http://localhost:*) URLS+=("$ST_IOT_NODE_URL") ;;
+      *) printf '自定义 Node.js 下载地址必须使用 HTTPS，本机测试地址除外。\n' >&2; exit 1 ;;
+    esac
   fi
-  if ! verify_archive "$PARTIAL_FILE"; then
-    printf 'Node.js 运行环境完整性校验失败，已拒绝使用。\n' >&2
+  URLS+=("https://nodejs.org/dist/v${NODE_VERSION}/${ARCHIVE}")
+  if [ "${ST_IOT_DISABLE_MIRRORS:-0}" != "1" ]; then
+    URLS+=("https://npmmirror.com/mirrors/node/v${NODE_VERSION}/${ARCHIVE}")
+  fi
+
+  for URL in "${URLS[@]}"; do
+    if ! /usr/bin/curl -L --fail --retry 2 --retry-all-errors --retry-delay 2 -C - -o "$PARTIAL_FILE" "$URL" >&2; then
+      printf '当前来源续传未完成，正在从头重试...\n' >&2
+      rm -f "$PARTIAL_FILE"
+      if ! /usr/bin/curl -L --fail --retry 2 --retry-all-errors --retry-delay 2 -o "$PARTIAL_FILE" "$URL" >&2; then
+        rm -f "$PARTIAL_FILE"
+        continue
+      fi
+    fi
+    if verify_archive "$PARTIAL_FILE"; then
+      mv "$PARTIAL_FILE" "$CACHE_FILE"
+      SELECTED_ARCHIVE="$CACHE_FILE"
+      break
+    fi
+    printf '当前来源返回的 Node.js 文件未通过完整性校验，已拒绝使用。\n' >&2
+    rm -f "$PARTIAL_FILE"
+  done
+  if [ -z "$SELECTED_ARCHIVE" ]; then
+    printf 'Node.js 运行环境下载未完成。请重新运行，或将固定版本离线包放入 offline 目录。\n' >&2
     exit 1
   fi
-  mv "$PARTIAL_FILE" "$CACHE_FILE"
-  SELECTED_ARCHIVE="$CACHE_FILE"
 fi
 
 if ! /usr/bin/tar -tzf "$SELECTED_ARCHIVE" | awk '

@@ -1,0 +1,234 @@
+#!/usr/bin/env node
+
+const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const {
+    DEFAULT_ELECTRON_MIRROR,
+    DEFAULT_NPM_REGISTRY_MIRROR,
+    deployServerPlugin,
+    electronPackageSpec,
+    electronRuntimeReady,
+    npmSourcePlan,
+    runNpmInstallWithFallback,
+    validateInstallerSourceUrl,
+} = require('./scripts/install-plugin');
+
+const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'st-iot-installer-sources-'));
+
+function createProject(name) {
+    const directory = path.join(tempDir, name);
+    fs.mkdirSync(directory, { recursive: true });
+    fs.writeFileSync(path.join(directory, 'package.json'), JSON.stringify({ name, version: '1.0.0' }));
+    fs.writeFileSync(path.join(directory, 'package-lock.json'), JSON.stringify({
+        name,
+        version: '1.0.0',
+        lockfileVersion: 3,
+        requires: true,
+        packages: { '': { name, version: '1.0.0' } },
+    }));
+    return directory;
+}
+
+function silentLogger() {
+    return { log() {}, warn() {} };
+}
+
+try {
+    assert.strictEqual(validateInstallerSourceUrl('https://registry.example.com/'), 'https://registry.example.com');
+    assert.strictEqual(validateInstallerSourceUrl('http://127.0.0.1:4873/'), 'http://127.0.0.1:4873');
+    assert.throws(() => validateInstallerSourceUrl('http://registry.example.com/'), /必须使用 HTTPS/);
+    assert.throws(() => validateInstallerSourceUrl('https://token@registry.example.com/'), /账号或密码/);
+    assert.throws(() => validateInstallerSourceUrl('https://registry.example.com/?token=secret'), /查询参数或片段/);
+
+    const defaultPlan = npmSourcePlan({ rootDir: tempDir, env: {} });
+    assert.deepStrictEqual(defaultPlan.map((attempt) => attempt.id), ['current-config', 'domestic-mirror']);
+    assert.ok(defaultPlan[1].args.includes(`--registry=${DEFAULT_NPM_REGISTRY_MIRROR}`));
+    assert.strictEqual(defaultPlan[1].env.ELECTRON_MIRROR, undefined);
+
+    const offlineCache = path.join(tempDir, 'offline', 'npm-cache');
+    const electronCache = path.join(tempDir, 'offline', 'electron-cache');
+    fs.mkdirSync(path.join(offlineCache, '_cacache'), { recursive: true });
+    fs.mkdirSync(electronCache, { recursive: true });
+    const offlinePlan = npmSourcePlan({ rootDir: tempDir, env: {} });
+    assert.strictEqual(offlinePlan[0].id, 'offline-cache');
+    assert.ok(offlinePlan[0].args.includes('--offline'));
+
+    const electronProject = createProject('electron-project');
+    const electronManifest = JSON.parse(fs.readFileSync(path.join(electronProject, 'package.json'), 'utf8'));
+    electronManifest.devDependencies = { electron: '39.0.0' };
+    fs.writeFileSync(path.join(electronProject, 'package.json'), JSON.stringify(electronManifest));
+    const electronLock = JSON.parse(fs.readFileSync(path.join(electronProject, 'package-lock.json'), 'utf8'));
+    electronLock.packages['node_modules/electron'] = { version: '39.0.0' };
+    fs.writeFileSync(path.join(electronProject, 'package-lock.json'), JSON.stringify(electronLock));
+    fs.rmSync(electronCache, { recursive: true, force: true });
+    assert.notStrictEqual(npmSourcePlan({ directory: electronProject, rootDir: tempDir, env: {} })[0].id, 'offline-cache');
+    fs.mkdirSync(electronCache, { recursive: true });
+    assert.notStrictEqual(npmSourcePlan({ directory: electronProject, rootDir: tempDir, env: {} })[0].id, 'offline-cache', 'empty Electron cache must not claim offline readiness');
+    const electronSpec = electronPackageSpec(electronProject);
+    assert.deepStrictEqual(electronSpec, { version: '39.0.0', archive: `electron-v39.0.0-${process.platform}-${process.arch}.zip` });
+    const cachedElectronDir = path.join(electronCache, 'cache-key');
+    fs.mkdirSync(cachedElectronDir, { recursive: true });
+    fs.writeFileSync(path.join(cachedElectronDir, electronSpec.archive), 'cached archive');
+    const electronOfflinePlan = npmSourcePlan({ directory: electronProject, rootDir: tempDir, env: {} });
+    assert.strictEqual(electronOfflinePlan[0].id, 'offline-cache');
+    assert.strictEqual(electronOfflinePlan[0].env.electron_config_cache, electronCache);
+
+    const electronDir = path.join(electronProject, 'node_modules', 'electron');
+    fs.mkdirSync(path.join(electronDir, 'dist', 'Electron.app', 'Contents', 'MacOS'), { recursive: true });
+    fs.writeFileSync(path.join(electronDir, 'package.json'), JSON.stringify({ version: '39.0.0' }));
+    fs.writeFileSync(path.join(electronDir, 'path.txt'), 'Electron.app/Contents/MacOS/Electron\n');
+    assert.strictEqual(electronRuntimeReady(electronProject), false);
+    const electronExecutable = path.join(electronDir, 'dist', 'Electron.app', 'Contents', 'MacOS', 'Electron');
+    fs.writeFileSync(electronExecutable, 'fixture', { mode: 0o755 });
+    const matchingElectronVersion = () => ({ status: 0, stdout: 'v39.0.0\n' });
+    assert.strictEqual(electronRuntimeReady(electronProject, { spawnImpl: matchingElectronVersion }), true);
+    assert.strictEqual(electronRuntimeReady(electronProject, { spawnImpl: () => ({ status: 0, stdout: 'v38.0.0\n' }) }), false);
+    if (process.platform !== 'win32') {
+        fs.chmodSync(electronExecutable, 0o644);
+        assert.strictEqual(electronRuntimeReady(electronProject, { spawnImpl: matchingElectronVersion }), false, 'non-executable Electron runtime must fail closed');
+        fs.chmodSync(electronExecutable, 0o755);
+
+        const externalExecutable = path.join(tempDir, 'outside-electron');
+        fs.writeFileSync(externalExecutable, 'fixture', { mode: 0o755 });
+        fs.symlinkSync(externalExecutable, path.join(electronDir, 'dist', 'escape'));
+        fs.writeFileSync(path.join(electronDir, 'path.txt'), 'escape');
+        assert.strictEqual(electronRuntimeReady(electronProject, { spawnImpl: matchingElectronVersion }), false, 'Electron symlink escape must fail closed');
+    }
+    fs.writeFileSync(path.join(electronDir, 'path.txt'), '../outside');
+    assert.strictEqual(electronRuntimeReady(electronProject), false, 'Electron path traversal must fail closed');
+
+    const customElectronPlan = npmSourcePlan({
+        directory: electronProject,
+        rootDir: path.join(tempDir, 'no-offline'),
+        env: { ST_IOT_ELECTRON_MIRROR: 'https://electron.example.com/releases/' },
+    });
+    assert.strictEqual(customElectronPlan.find((attempt) => attempt.id === 'current-config').env.ELECTRON_MIRROR, 'https://electron.example.com/releases/');
+    assert.strictEqual(customElectronPlan.find((attempt) => attempt.id === 'domestic-mirror').env.ELECTRON_MIRROR, 'https://electron.example.com/releases/');
+
+    const sameRegistryPlan = npmSourcePlan({
+        directory: electronProject,
+        rootDir: path.join(tempDir, 'no-offline'),
+        env: { ST_IOT_NPM_REGISTRIES: DEFAULT_NPM_REGISTRY_MIRROR },
+    });
+    assert.ok(sameRegistryPlan.find((attempt) => attempt.id === 'domestic-mirror'), 'Electron mirror fallback must remain when npm registry already uses npmmirror');
+    assert.strictEqual(sameRegistryPlan.find((attempt) => attempt.id === 'domestic-mirror').env.ELECTRON_MIRROR, DEFAULT_ELECTRON_MIRROR);
+
+    assert.throws(() => npmSourcePlan({
+        rootDir: path.join(tempDir, 'no-offline'),
+        env: { ST_IOT_NPM_REGISTRIES: 'http://packages.example.com' },
+    }), /必须使用 HTTPS/);
+
+    const fallbackProject = createProject('fallback-project');
+    const fallbackCalls = [];
+    let fallbackInstalled = false;
+    const fallbackEnv = { HOME: tempDir };
+    const fallbackResult = runNpmInstallWithFallback({
+        directory: fallbackProject,
+        rootDir: path.join(tempDir, 'no-offline'),
+        env: fallbackEnv,
+        logger: silentLogger(),
+        spawnImpl(command, args, options) {
+            fallbackCalls.push({ command, args, env: options.env });
+            if (args[0] === 'ls') return { status: fallbackInstalled ? 0 : 1 };
+            if (args.includes(`--registry=${DEFAULT_NPM_REGISTRY_MIRROR}`)) {
+                fallbackInstalled = true;
+                return { status: 0 };
+            }
+            return { status: 1 };
+        },
+    });
+    assert.strictEqual(fallbackResult.ok, true);
+    assert.strictEqual(fallbackResult.source, 'domestic-mirror');
+    assert.strictEqual(fallbackResult.failures.length, 1);
+    const mirrorCall = fallbackCalls.find((call) => call.args.includes(`--registry=${DEFAULT_NPM_REGISTRY_MIRROR}`));
+    assert.ok(mirrorCall);
+    assert.strictEqual(mirrorCall.env.ELECTRON_MIRROR, undefined, 'non-Electron packages must not receive Electron-specific mirror state');
+    assert.strictEqual(fallbackEnv.PUPPETEER_SKIP_DOWNLOAD, undefined, 'fallback must not mutate the caller environment');
+
+    const offlineProject = createProject('offline-project');
+    let offlineInstalled = false;
+    const offlineCalls = [];
+    const offlineResult = runNpmInstallWithFallback({
+        directory: offlineProject,
+        rootDir: tempDir,
+        env: {},
+        logger: silentLogger(),
+        spawnImpl(_command, args) {
+            offlineCalls.push(args);
+            if (args[0] === 'ls') return { status: offlineInstalled ? 0 : 1 };
+            offlineInstalled = true;
+            return { status: 0 };
+        },
+    });
+    assert.strictEqual(offlineResult.source, 'offline-cache');
+    assert.ok(offlineCalls[0].includes('--offline'));
+
+    const falseGreenProject = createProject('false-green-project');
+    const falseGreen = runNpmInstallWithFallback({
+        directory: falseGreenProject,
+        rootDir: path.join(tempDir, 'no-offline'),
+        env: { ST_IOT_DISABLE_MIRRORS: '1' },
+        logger: silentLogger(),
+        spawnImpl(_command, args) {
+            return { status: args[0] === 'ls' ? 1 : 0 };
+        },
+    });
+    assert.strictEqual(falseGreen.ok, false, 'npm exit 0 must not pass when the dependency tree is incomplete');
+    assert.deepStrictEqual(falseGreen.failures.map((failure) => failure.source), ['current-config']);
+
+    const rollbackProject = createProject('rollback-project');
+    fs.mkdirSync(path.join(rollbackProject, 'node_modules', 'legacy'), { recursive: true });
+    fs.writeFileSync(path.join(rollbackProject, 'node_modules', 'legacy', 'marker'), 'keep');
+    const rolledBack = runNpmInstallWithFallback({
+        directory: rollbackProject,
+        rootDir: path.join(tempDir, 'no-offline'),
+        env: { ST_IOT_DISABLE_MIRRORS: '1' },
+        logger: silentLogger(),
+        spawnImpl(_command, args) {
+            if (args[0] !== 'ls') {
+                fs.mkdirSync(path.join(rollbackProject, 'node_modules', 'partial'), { recursive: true });
+                fs.writeFileSync(path.join(rollbackProject, 'node_modules', 'partial', 'marker'), 'partial');
+            }
+            return { status: 1 };
+        },
+    });
+    assert.strictEqual(rolledBack.ok, false);
+    assert.strictEqual(fs.readFileSync(path.join(rollbackProject, 'node_modules', 'legacy', 'marker'), 'utf8'), 'keep');
+    assert.strictEqual(fs.existsSync(path.join(rollbackProject, 'node_modules', 'partial')), false);
+    assert.strictEqual(fs.existsSync(path.join(rollbackProject, '.node_modules.st-iot-backup')), false);
+
+    const pluginRollbackDir = path.join(tempDir, 'plugin-rollback');
+    fs.mkdirSync(path.join(pluginRollbackDir, 'src'), { recursive: true });
+    fs.mkdirSync(path.join(pluginRollbackDir, 'logs'), { recursive: true });
+    fs.writeFileSync(path.join(pluginRollbackDir, 'index.js'), 'old plugin');
+    fs.writeFileSync(path.join(pluginRollbackDir, 'src', 'old.js'), 'old source');
+    fs.writeFileSync(path.join(pluginRollbackDir, '.env'), 'IOT_ENABLED=true\n');
+    fs.writeFileSync(path.join(pluginRollbackDir, 'logs', 'audit.log'), 'preserved audit\n');
+    assert.throws(() => deployServerPlugin(pluginRollbackDir, {
+        installImpl() { throw new Error('injected dependency failure'); },
+    }), /injected dependency failure/);
+    assert.strictEqual(fs.readFileSync(path.join(pluginRollbackDir, 'index.js'), 'utf8'), 'old plugin');
+    assert.strictEqual(fs.readFileSync(path.join(pluginRollbackDir, 'src', 'old.js'), 'utf8'), 'old source');
+    assert.strictEqual(fs.readFileSync(path.join(pluginRollbackDir, '.env'), 'utf8'), 'IOT_ENABLED=true\n');
+    assert.strictEqual(fs.readFileSync(path.join(pluginRollbackDir, 'logs', 'audit.log'), 'utf8'), 'preserved audit\n');
+
+    console.log(JSON.stringify({
+        ok: true,
+        evidenceLevel: 'mock-tested',
+        checked: [
+            'offline npm cache has first priority',
+            'current registry failure falls back without changing global config',
+            'domestic Electron mirror is scoped to the fallback attempt',
+            'Electron packages require the exact platform archive in the binary cache',
+            'Electron readiness executes the binary and checks path, permission, and version',
+            'failed dependency and plugin upgrades restore the previous installation',
+            'invalid and credential-bearing source URLs fail closed',
+            'npm exit zero cannot hide an incomplete dependency tree',
+            'mirror fallback can be explicitly disabled',
+        ],
+    }, null, 2));
+} finally {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+}

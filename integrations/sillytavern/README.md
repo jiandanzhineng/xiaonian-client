@@ -1,6 +1,6 @@
 # ST IoT Bridge 酒馆插件
 
-`v1.1.9` | 本目录是可独立安装到 SillyTavern 的服务端插件和聊天页 UI 扩展。
+`v1.1.20` | 本目录是可独立安装到 SillyTavern 的服务端插件和聊天页 UI 扩展。
 
 它把支持 function calling 的角色模型连接到本机控制终端，不让浏览器或模型直接访问设备。服务端统一执行设备解析、权限、上限、冷却、自动停止、急停和审计；聊天页 HUD 负责显示真机状态和手动安全控制。
 
@@ -8,9 +8,11 @@
 
 ## 安装
 
-下载本目录所在的完整项目文件夹后，按系统双击对应安装器：
+下载本目录所在的完整项目文件夹后，按系统双击对应安装器。入口会准备便携 Node.js，复用已有 SillyTavern；没有酒馆时会优先使用随包离线本体，否则下载固定版本并校验完整性。
 
 macOS 使用 `install-macos.command`；Windows 使用 `install-windows.cmd`。安装器会查找常见的 SillyTavern 目录，找不到时提示输入目录路径。
+
+macOS 当前支持 BLE 或 MQTT 设备接入；Windows 当前只支持 MQTT，本机 BLE 尚未交付，安装器不会把 Windows BLE 标成完成。完整无网签名发行包仍未交付，源码安装可能使用 npm、Electron 或 Python 依赖镜像。
 
 安装脚本会复制服务端插件和 UI 扩展，初始化关闭状态的 `.env`，并启用 `enableServerPlugins: true`。重启 SillyTavern 后，先在插件设置中确认本机网关与设备状态，再返回主聊天页使用真机 HUD。完整说明见 [新手安装指南](docs/INSTALL.md)。
 

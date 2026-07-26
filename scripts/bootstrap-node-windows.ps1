@@ -63,25 +63,50 @@ $selectedArchive = @(
 if (-not $selectedArchive) {
     New-Item -ItemType Directory -Path $cacheDir -Force | Out-Null
     $partial = "$cacheFile.partial"
-    $url = "https://nodejs.org/dist/v$nodeVersion/$archive"
     Write-Host "正在准备本机运行环境 Node.js $nodeVersion..."
-    $curl = Get-Command curl.exe -ErrorAction SilentlyContinue
-    if ($curl) {
-        & $curl.Source -L --fail --retry 5 --retry-all-errors --retry-delay 2 -C - -o $partial $url
-        if ($LASTEXITCODE -ne 0) {
-            Remove-Item -LiteralPath $partial -Force -ErrorAction SilentlyContinue
-            & $curl.Source -L --fail --retry 5 --retry-all-errors --retry-delay 2 -o $partial $url
-            if ($LASTEXITCODE -ne 0) { throw 'Node.js 运行环境下载失败。' }
+
+    $urls = @()
+    if ($env:ST_IOT_NODE_URL) {
+        $customUri = [Uri]$env:ST_IOT_NODE_URL
+        $isLoopbackHttp = $customUri.Scheme -eq 'http' -and $customUri.IsLoopback
+        if (($customUri.Scheme -ne 'https' -and -not $isLoopbackHttp) -or $customUri.UserInfo -or $customUri.Query -or $customUri.Fragment) {
+            throw '自定义 Node.js 下载地址必须使用 HTTPS，且不能包含账号、密码、查询参数或片段。'
         }
-    } else {
-        Invoke-WebRequest -Uri $url -OutFile $partial -UseBasicParsing
+        $urls += $customUri.AbsoluteUri
     }
-    if (-not (Test-ArchiveHash $partial)) {
-        Remove-Item -LiteralPath $partial -Force -ErrorAction SilentlyContinue
-        throw 'Node.js 运行环境完整性校验失败，已拒绝使用。'
+    $urls += "https://nodejs.org/dist/v$nodeVersion/$archive"
+    if ($env:ST_IOT_DISABLE_MIRRORS -ne '1') {
+        $urls += "https://npmmirror.com/mirrors/node/v$nodeVersion/$archive"
     }
-    Move-Item -LiteralPath $partial -Destination $cacheFile -Force
-    $selectedArchive = $cacheFile
+
+    $curl = Get-Command curl.exe -ErrorAction SilentlyContinue
+    foreach ($url in ($urls | Select-Object -Unique)) {
+        try {
+            if ($curl) {
+                & $curl.Source -L --fail --retry 2 --retry-all-errors --retry-delay 2 -C - -o $partial $url
+                if ($LASTEXITCODE -ne 0) {
+                    Remove-Item -LiteralPath $partial -Force -ErrorAction SilentlyContinue
+                    & $curl.Source -L --fail --retry 2 --retry-all-errors --retry-delay 2 -o $partial $url
+                    if ($LASTEXITCODE -ne 0) { continue }
+                }
+            } else {
+                Invoke-WebRequest -Uri $url -OutFile $partial -UseBasicParsing
+            }
+            if (Test-ArchiveHash $partial) {
+                Move-Item -LiteralPath $partial -Destination $cacheFile -Force
+                $selectedArchive = $cacheFile
+                break
+            }
+            Write-Warning '当前来源返回的 Node.js 文件未通过完整性校验，已拒绝使用。'
+        } catch {
+            Write-Warning '当前 Node.js 下载来源未完成，正在尝试下一来源。'
+        } finally {
+            if (-not $selectedArchive) { Remove-Item -LiteralPath $partial -Force -ErrorAction SilentlyContinue }
+        }
+    }
+    if (-not $selectedArchive) {
+        throw 'Node.js 运行环境下载未完成。请重新运行，或将固定版本离线包放入 offline 目录。'
+    }
 }
 
 Add-Type -AssemblyName System.IO.Compression.FileSystem

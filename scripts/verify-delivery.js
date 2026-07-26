@@ -23,6 +23,7 @@ const DUPLICATE_FILES = [
   ['test-install.js', 'integrations/sillytavern/test-install.js'],
   ['test-installer-runtime.js', 'integrations/sillytavern/test-installer-runtime.js'],
   ['test-installer-node.js', 'integrations/sillytavern/test-installer-node.js'],
+  ['test-installer-sources.js', 'integrations/sillytavern/test-installer-sources.js'],
   ['test-node-bootstrap.js', 'integrations/sillytavern/test-node-bootstrap.js'],
   ['test-sillytavern-acquisition.js', 'integrations/sillytavern/test-sillytavern-acquisition.js'],
   ['test-smoke.js', 'integrations/sillytavern/test-smoke.js'],
@@ -153,6 +154,19 @@ function checkDuplicateFiles() {
       throw new Error(`shared package metadata drifted: ${field}`);
     }
   }
+  const expectedVersion = rootPackage.version;
+  for (const file of ['README.md', 'integrations/sillytavern/README.md']) {
+    const body = fs.readFileSync(path.join(ROOT, file), 'utf8');
+    if (!body.includes(`v${expectedVersion}`)) throw new Error(`stale user-facing version in ${file}: expected v${expectedVersion}`);
+  }
+  for (const file of ['docs/RELEASE_NOTES.md', 'integrations/sillytavern/docs/RELEASE_NOTES.md']) {
+    const body = fs.readFileSync(path.join(ROOT, file), 'utf8');
+    if (!body.includes(`## ${expectedVersion}`)) throw new Error(`missing release notes for ${expectedVersion}: ${file}`);
+  }
+  for (const file of ['ui/manifest.json', 'integrations/sillytavern/ui/manifest.json']) {
+    const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, file), 'utf8'));
+    if (manifest.version !== expectedVersion) throw new Error(`stale UI version in ${file}: ${manifest.version}`);
+  }
 }
 
 function checkInstallerModes() {
@@ -169,6 +183,12 @@ const checks = [
   { id: 'installer-modes', level: 'implemented', validate: checkInstallerModes },
   { id: 'diff', level: 'implemented', command: 'git', args: ['diff', '--check'] },
   { id: 'plugin', level: 'mock-tested', command: 'npm', args: ['test'] },
+  {
+    id: 'ble-runtime-sources',
+    level: 'mock-tested',
+    command: 'npm',
+    args: ['--prefix', 'integrations/control-panel', 'run', 'test:runtime-sources'],
+  },
   {
     id: 'ui-contracts',
     level: 'mock-tested',

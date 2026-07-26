@@ -19,6 +19,11 @@ const REQUIRED_PLUGIN_DEPS = ['express', 'node-fetch'];
 const REQUIRED_SILLYTAVERN_DEPS = ['express', 'node-persist'];
 const CONTROL_PANEL_PORT = normalizePort(process.env.ST_IOT_CONTROL_PANEL_PORT) || 3000;
 const DEFAULT_SILLYTAVERN_PORT = 8001;
+const DEFAULT_NPM_REGISTRY_MIRROR = 'https://registry.npmmirror.com';
+const DEFAULT_ELECTRON_MIRROR = 'https://npmmirror.com/mirrors/electron/';
+const NPM_BACKUP_DIRNAME = '.node_modules.st-iot-backup';
+const MANAGED_PLUGIN_FILES = ['index.js', '.env.example', 'package.json', 'package-lock.json', 'install.sh', 'install-integrated.sh', 'install-integrated.cmd', 'install-macos.command', 'install-windows.cmd', 'install-windows.ps1', 'test-smoke.js', 'test-install.js', 'test-installer-node.js', 'test-installer-runtime.js', 'test-installer-sources.js', 'test-node-bootstrap.js', 'test-sillytavern-acquisition.js'];
+const MANAGED_PLUGIN_DIRS = ['src', 'ui', 'scripts', 'docs'];
 
 function readOption(name) {
     const index = process.argv.indexOf(name);
@@ -244,12 +249,12 @@ function setSillyTavernPort(stDir, port) {
 }
 
 function copyServerPlugin(pluginDir) {
-    for (const file of ['index.js', '.env.example', 'package.json', 'install.sh', 'install-integrated.sh', 'install-integrated.cmd', 'install-macos.command', 'install-windows.cmd', 'install-windows.ps1', 'test-smoke.js', 'test-install.js', 'test-installer-node.js', 'test-installer-runtime.js', 'test-node-bootstrap.js', 'test-sillytavern-acquisition.js']) {
+    for (const file of MANAGED_PLUGIN_FILES.filter((candidate) => candidate !== 'package-lock.json')) {
         copy(path.join(ROOT_DIR, file), path.join(pluginDir, file));
     }
     const lockPath = path.join(ROOT_DIR, 'package-lock.json');
     if (fs.existsSync(lockPath)) copy(lockPath, path.join(pluginDir, 'package-lock.json'));
-    for (const directory of ['src', 'ui', 'scripts', 'docs']) {
+    for (const directory of MANAGED_PLUGIN_DIRS) {
         copyDirectory(path.join(ROOT_DIR, directory), path.join(pluginDir, directory));
     }
 
@@ -257,6 +262,37 @@ function copyServerPlugin(pluginDir) {
     if (!fs.existsSync(envPath)) {
         copy(path.join(ROOT_DIR, '.env.example'), envPath);
         console.log('已创建安全默认配置，真实设备控制保持关闭。');
+    }
+}
+
+function deployServerPlugin(pluginDir, { installImpl = installDependencies } = {}) {
+    fs.mkdirSync(path.dirname(pluginDir), { recursive: true });
+    const backupDir = fs.mkdtempSync(path.join(path.dirname(pluginDir), `.${PLUGIN_ID}-files-backup-`));
+    const envExisted = fs.existsSync(path.join(pluginDir, '.env'));
+    let filesModified = false;
+    try {
+        for (const entry of [...MANAGED_PLUGIN_FILES, ...MANAGED_PLUGIN_DIRS]) {
+            const current = path.join(pluginDir, entry);
+            if (!fs.existsSync(current)) continue;
+            const backup = path.join(backupDir, entry);
+            fs.mkdirSync(path.dirname(backup), { recursive: true });
+            fs.cpSync(current, backup, { recursive: true, force: true });
+        }
+        filesModified = true;
+        copyServerPlugin(pluginDir);
+        installImpl(pluginDir);
+    } catch (error) {
+        if (filesModified) {
+            for (const entry of [...MANAGED_PLUGIN_FILES, ...MANAGED_PLUGIN_DIRS]) {
+                fs.rmSync(path.join(pluginDir, entry), { recursive: true, force: true });
+                const backup = path.join(backupDir, entry);
+                if (fs.existsSync(backup)) fs.cpSync(backup, path.join(pluginDir, entry), { recursive: true, force: true });
+            }
+            if (!envExisted) fs.rmSync(path.join(pluginDir, '.env'), { force: true });
+        }
+        throw error;
+    } finally {
+        fs.rmSync(backupDir, { recursive: true, force: true });
     }
 }
 
@@ -284,28 +320,259 @@ function pluginDependenciesReady(pluginDir) {
     });
 }
 
+function validateInstallerSourceUrl(value, label = '依赖镜像') {
+    let parsed;
+    try {
+        parsed = new URL(String(value || '').trim());
+    } catch (error) {
+        throw new Error(`${label}地址无效：${value}`, { cause: error });
+    }
+    const loopback = ['127.0.0.1', 'localhost', '::1'].includes(parsed.hostname);
+    if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && loopback)) {
+        throw new Error(`${label}必须使用 HTTPS，本机测试地址除外。`);
+    }
+    if (parsed.username || parsed.password) {
+        throw new Error(`${label}不能在地址中包含账号或密码。`);
+    }
+    if (parsed.search || parsed.hash) {
+        throw new Error(`${label}不能包含查询参数或片段。`);
+    }
+    return parsed.href.replace(/\/$/, '');
+}
+
+function packageRequiresElectron(directory = '') {
+    try {
+        const manifest = JSON.parse(fs.readFileSync(path.join(directory, 'package.json'), 'utf8'));
+        return Boolean(manifest.dependencies?.electron || manifest.devDependencies?.electron);
+    } catch (_) {
+        return false;
+    }
+}
+
+function electronPackageSpec(directory = '') {
+    try {
+        const lock = JSON.parse(fs.readFileSync(path.join(directory, 'package-lock.json'), 'utf8'));
+        const version = String(lock.packages?.['node_modules/electron']?.version || '').trim();
+        if (!/^\d+\.\d+\.\d+(?:[-+].+)?$/.test(version)) return null;
+        const platform = process.platform === 'darwin' ? 'darwin' : process.platform === 'win32' ? 'win32' : process.platform;
+        return {
+            version,
+            archive: `electron-v${version}-${platform}-${process.arch}.zip`,
+        };
+    } catch (_) {
+        return null;
+    }
+}
+
+function findElectronArchive(cacheDir, archive, maxDepth = 4) {
+    if (!cacheDir || !archive) return '';
+    const root = path.resolve(cacheDir);
+    const queue = [{ directory: root, depth: 0 }];
+    let visited = 0;
+    while (queue.length && visited < 512) {
+        const { directory, depth } = queue.shift();
+        let entries;
+        try {
+            entries = fs.readdirSync(directory, { withFileTypes: true });
+        } catch (_) {
+            continue;
+        }
+        for (const entry of entries) {
+            visited += 1;
+            if (visited > 512) break;
+            const target = path.join(directory, entry.name);
+            if (entry.isFile() && entry.name === archive && fs.statSync(target).size > 0) return target;
+            if (entry.isDirectory() && depth < maxDepth) queue.push({ directory: target, depth: depth + 1 });
+        }
+    }
+    return '';
+}
+
+function npmSourcePlan({ directory = '', rootDir = ROOT_DIR, env = process.env } = {}) {
+    const attempts = [];
+    const platformCache = `${process.platform}-${process.arch}`;
+    const offlineCache = uniquePaths([
+        env.ST_IOT_NPM_CACHE,
+        path.join(rootDir, 'offline', 'npm-cache', platformCache),
+        path.join(rootDir, 'offline', 'npm-cache'),
+    ]).find((candidate) => fs.statSync(path.join(candidate, '_cacache'), { throwIfNoEntry: false })?.isDirectory());
+    const electronCacheCandidates = uniquePaths([
+        env.ST_IOT_ELECTRON_CACHE,
+        path.join(rootDir, 'offline', 'electron-cache', platformCache),
+        path.join(rootDir, 'offline', 'electron-cache'),
+    ]);
+
+    const needsElectron = packageRequiresElectron(directory);
+    const electronSpec = needsElectron ? electronPackageSpec(directory) : null;
+    const electronCache = electronSpec
+        ? electronCacheCandidates.find((candidate) => findElectronArchive(candidate, electronSpec.archive))
+        : '';
+    if (offlineCache && (!needsElectron || electronCache)) {
+        attempts.push({
+            id: 'offline-cache',
+            label: '随包离线依赖',
+            args: ['--offline', `--cache=${offlineCache}`],
+            env: {
+                npm_config_cache: offlineCache,
+                npm_config_offline: 'true',
+                ...(electronCache ? { electron_config_cache: electronCache } : {}),
+            },
+        });
+    }
+
+    const customElectronMirror = env.ST_IOT_ELECTRON_MIRROR
+        ? validateInstallerSourceUrl(env.ST_IOT_ELECTRON_MIRROR, 'Electron 镜像') + '/'
+        : '';
+    const explicitRegistries = String(env.ST_IOT_NPM_REGISTRIES || '')
+        .split(',')
+        .map((value) => value.trim())
+        .filter(Boolean)
+        .map((value) => validateInstallerSourceUrl(value, 'npm 镜像'));
+    const seenSourcePairs = new Set();
+    for (const [index, registry] of explicitRegistries.entries()) {
+        const electronMirror = needsElectron ? customElectronMirror : '';
+        const sourceKey = `${registry}|${electronMirror}`;
+        if (seenSourcePairs.has(sourceKey)) continue;
+        seenSourcePairs.add(sourceKey);
+        attempts.push({
+            id: `user-registry-${index + 1}`,
+            label: `用户依赖源 ${index + 1}`,
+            args: [`--registry=${registry}`],
+            env: {
+                npm_config_registry: registry,
+                ...(electronMirror ? { ELECTRON_MIRROR: electronMirror } : {}),
+            },
+        });
+    }
+
+    attempts.push({
+        id: 'current-config',
+        label: '当前依赖源',
+        args: [],
+        env: customElectronMirror ? { ELECTRON_MIRROR: customElectronMirror } : {},
+    });
+
+    const fallbackElectronMirror = needsElectron ? (customElectronMirror || DEFAULT_ELECTRON_MIRROR) : '';
+    const fallbackKey = `${DEFAULT_NPM_REGISTRY_MIRROR}|${fallbackElectronMirror}`;
+    if (env.ST_IOT_DISABLE_MIRRORS !== '1' && !seenSourcePairs.has(fallbackKey)) {
+        attempts.push({
+            id: 'domestic-mirror',
+            label: '国内备用依赖源',
+            args: [`--registry=${DEFAULT_NPM_REGISTRY_MIRROR}`],
+            env: {
+                npm_config_registry: DEFAULT_NPM_REGISTRY_MIRROR,
+                ...(fallbackElectronMirror ? { ELECTRON_MIRROR: fallbackElectronMirror } : {}),
+            },
+        });
+    }
+    return attempts;
+}
+
+function dependencyTreeReady(directory, { omitDev = false, env = process.env, spawnImpl = spawnSync } = {}) {
+    if (!fs.existsSync(path.join(directory, 'package.json'))) return false;
+    const npmCommand = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+    const args = ['ls', '--depth=0', '--json'];
+    if (omitDev) args.push('--omit=dev');
+    const result = spawnImpl(npmCommand, args, {
+        cwd: directory,
+        stdio: 'pipe',
+        encoding: 'utf8',
+        env,
+        windowsHide: true,
+    });
+    return !result.error && result.status === 0;
+}
+
+function runNpmInstallWithFallback({
+    directory,
+    omitDev = false,
+    rootDir = ROOT_DIR,
+    env = process.env,
+    spawnImpl = spawnSync,
+    logger = console,
+} = {}) {
+    const npmCommand = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+    const hasLockfile = fs.existsSync(path.join(directory, 'package-lock.json'));
+    const baseArgs = [
+        hasLockfile ? 'ci' : 'install',
+        '--no-audit',
+        '--no-fund',
+        '--fetch-retries=1',
+        '--fetch-retry-mintimeout=1000',
+        '--fetch-retry-maxtimeout=3000',
+        '--fetch-timeout=30000',
+    ];
+    if (omitDev) baseArgs.push('--omit=dev');
+
+    const sources = npmSourcePlan({ directory, rootDir, env });
+    const nodeModules = path.join(directory, 'node_modules');
+    const backup = path.join(directory, NPM_BACKUP_DIRNAME);
+    if (fs.existsSync(backup)) {
+        fs.rmSync(nodeModules, { recursive: true, force: true });
+        fs.renameSync(backup, nodeModules);
+        logger.warn('检测到上次中断的依赖安装，已先恢复原依赖。');
+    }
+    const hadNodeModules = fs.existsSync(nodeModules);
+    if (hadNodeModules) fs.renameSync(nodeModules, backup);
+
+    const failures = [];
+    let completed = null;
+    try {
+        for (const source of sources) {
+            logger.log(`正在使用${source.label}准备依赖...`);
+            const attemptEnv = {
+                ...env,
+                PUPPETEER_SKIP_DOWNLOAD: '1',
+                ...source.env,
+            };
+            const result = spawnImpl(npmCommand, [...baseArgs, ...source.args], {
+                cwd: directory,
+                stdio: 'inherit',
+                env: attemptEnv,
+                windowsHide: true,
+            });
+            if (!result.error && result.status === 0
+                && dependencyTreeReady(directory, { omitDev, env: attemptEnv, spawnImpl })) {
+                completed = { ok: true, source: source.id, failures };
+                break;
+            }
+            const detail = result.error?.message
+                || (result.status === 0 ? '依赖树校验未通过' : `npm 退出代码 ${result.status ?? '未知'}`);
+            failures.push({ source: source.id, label: source.label, detail });
+            logger.warn(`${source.label}未完成，正在尝试下一来源。`);
+        }
+    } catch (error) {
+        failures.push({ source: 'installer', label: '依赖安装事务', detail: error?.message || String(error) });
+    }
+
+    if (completed) {
+        fs.rmSync(backup, { recursive: true, force: true });
+        return completed;
+    }
+    fs.rmSync(nodeModules, { recursive: true, force: true });
+    if (hadNodeModules && fs.existsSync(backup)) fs.renameSync(backup, nodeModules);
+    return { ok: false, failures };
+}
+
+function formatNpmFailures(failures = []) {
+    return failures.map((failure) => `${failure.label}：${failure.detail}`).join('；');
+}
+
 function installDependencies(pluginDir) {
     if (hasOption('--skip-npm-install') || process.env.ST_IOT_SKIP_NPM_INSTALL === '1') {
         console.log('已跳过依赖安装。');
         return;
     }
-    if (!hasOption('--force-npm-install') && pluginDependenciesReady(pluginDir)) {
+    if (!hasOption('--force-npm-install')
+        && pluginDependenciesReady(pluginDir)
+        && dependencyTreeReady(pluginDir, { omitDev: true })) {
         console.log('插件依赖已就绪，重新部署仅刷新插件文件。需要强制重装依赖时添加 --force-npm-install。');
         return;
     }
 
-    const npmCommand = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-    const hasLockfile = fs.existsSync(path.join(pluginDir, 'package-lock.json'));
-    const result = spawnSync(npmCommand, [hasLockfile ? 'ci' : 'install', '--omit=dev', '--no-audit', '--no-fund'], {
-        cwd: pluginDir,
-        stdio: 'inherit',
-    });
-    if (result.error || result.status !== 0) {
-        if (pluginDependenciesReady(pluginDir)) {
-            console.warn('依赖安装命令返回失败，但运行所需依赖仍可用；已保留本次插件文件部署。');
-            return;
-        }
-        const detail = result.error?.message || `npm 退出代码 ${result.status ?? '未知'}`;
+    const result = runNpmInstallWithFallback({ directory: pluginDir, omitDev: true });
+    if (!result.ok) {
+        const detail = formatNpmFailures(result.failures);
         throw new Error(`插件依赖安装失败（${detail}）。Node.js 已通过预检，请检查网络、磁盘空间、目录权限或上方 npm 错误后重试。`);
     }
 }
@@ -319,33 +586,22 @@ function prepareSillyTavernDependencies(stDir) {
         console.log('已跳过 SillyTavern 依赖安装。');
         return;
     }
-    if (dependenciesReady(stDir, REQUIRED_SILLYTAVERN_DEPS)) {
+    if (dependenciesReady(stDir, REQUIRED_SILLYTAVERN_DEPS)
+        && dependencyTreeReady(stDir)) {
         console.log('SillyTavern 运行依赖已就绪。');
         return;
     }
-    const npmCommand = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-    const hasLockfile = fs.existsSync(path.join(stDir, 'package-lock.json'));
-    const result = spawnSync(npmCommand, [hasLockfile ? 'ci' : 'install', '--no-audit', '--no-fund'], {
-        cwd: stDir,
-        stdio: 'inherit',
-        env: { ...process.env, PUPPETEER_SKIP_DOWNLOAD: '1' },
-    });
-    if (result.error || result.status !== 0 || !dependenciesReady(stDir, REQUIRED_SILLYTAVERN_DEPS)) {
-        const detail = result.error?.message || `npm 退出代码 ${result.status ?? '未知'}`;
+    const result = runNpmInstallWithFallback({ directory: stDir });
+    if (!result.ok || !dependenciesReady(stDir, REQUIRED_SILLYTAVERN_DEPS)) {
+        const detail = formatNpmFailures(result.failures);
         throw new Error(`SillyTavern 本体已准备，但运行依赖安装失败（${detail}）。可重新运行继续，或改用包含依赖的离线发行包。`);
     }
 }
 
 function runNpmInstall(directory) {
-    const npmCommand = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-    const hasLockfile = fs.existsSync(path.join(directory, 'package-lock.json'));
-    const result = spawnSync(npmCommand, [hasLockfile ? 'ci' : 'install', '--no-audit', '--no-fund'], {
-        cwd: directory,
-        stdio: 'inherit',
-        env: { ...process.env, PUPPETEER_SKIP_DOWNLOAD: '1' },
-    });
-    if (result.error || result.status !== 0) {
-        throw new Error(`控制终端依赖安装失败：${directory}`);
+    const result = runNpmInstallWithFallback({ directory });
+    if (!result.ok) {
+        throw new Error(`控制终端依赖安装失败：${directory}。${formatNpmFailures(result.failures)}`);
     }
 }
 
@@ -394,8 +650,44 @@ function controlPanelDependenciesReady(controlPanelDir) {
         ? path.join(controlPanelDir, 'node_modules', '.bin', 'electron.cmd')
         : path.join(controlPanelDir, 'node_modules', '.bin', 'electron');
     return fs.existsSync(electronBin)
+        && electronRuntimeReady(controlPanelDir)
         && fs.existsSync(path.join(controlPanelDir, 'backend', 'node_modules', 'express', 'package.json'))
-        && fs.existsSync(path.join(controlPanelDir, 'frontend', 'node_modules', 'vite', 'package.json'));
+        && fs.existsSync(path.join(controlPanelDir, 'frontend', 'node_modules', 'vite', 'package.json'))
+        && dependencyTreeReady(controlPanelDir)
+        && dependencyTreeReady(path.join(controlPanelDir, 'backend'))
+        && dependencyTreeReady(path.join(controlPanelDir, 'frontend'));
+}
+
+function electronRuntimeReady(controlPanelDir, { spawnImpl = spawnSync } = {}) {
+    const electronDir = path.join(controlPanelDir, 'node_modules', 'electron');
+    const pathFile = path.join(electronDir, 'path.txt');
+    try {
+        if (!fs.lstatSync(pathFile).isFile()) return false;
+        const relativeExecutable = fs.readFileSync(pathFile, 'utf8').trim();
+        if (!relativeExecutable || path.isAbsolute(relativeExecutable) || relativeExecutable.split(/[\\/]/).includes('..')) {
+            return false;
+        }
+        const distDir = fs.realpathSync(path.join(electronDir, 'dist'));
+        const executable = fs.realpathSync(path.resolve(distDir, relativeExecutable));
+        const relativeToDist = path.relative(distDir, executable);
+        if (!relativeToDist || relativeToDist.startsWith(`..${path.sep}`) || relativeToDist === '..' || path.isAbsolute(relativeToDist)) {
+            return false;
+        }
+        if (!fs.statSync(executable).isFile()) return false;
+        fs.accessSync(executable, process.platform === 'win32' ? fs.constants.F_OK : fs.constants.X_OK);
+        const expectedVersion = String(JSON.parse(fs.readFileSync(path.join(electronDir, 'package.json'), 'utf8')).version || '');
+        const version = spawnImpl(executable, ['--version'], {
+            cwd: controlPanelDir,
+            stdio: 'pipe',
+            encoding: 'utf8',
+            timeout: 10_000,
+            windowsHide: true,
+        });
+        return !version.error && version.status === 0
+            && String(version.stdout || version.stderr || '').trim().replace(/^v/, '') === expectedVersion;
+    } catch (_) {
+        return false;
+    }
 }
 
 function isPortOpen(port, host = '127.0.0.1') {
@@ -418,6 +710,59 @@ async function waitForPort(port, timeoutMs = 12_000) {
         await new Promise((resolve) => setTimeout(resolve, 250));
     }
     return false;
+}
+
+async function probeControlPanel(port, fetchImpl = fetch) {
+    try {
+        const response = await fetchImpl(`http://127.0.0.1:${port}/api/device-adapters/catalog`, { signal: AbortSignal.timeout(2_000) });
+        if (!response.ok) return false;
+        const payload = await response.json();
+        return payload?.ok === true
+            && Array.isArray(payload.adapters)
+            && payload.adapters.some((adapter) => adapter?.adapterId === 'native-control-panel');
+    } catch (_) {
+        return false;
+    }
+}
+
+async function waitForControlPanel(port, timeoutMs = 12_000, probeImpl = probeControlPanel) {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+        if (await probeImpl(port)) return true;
+        await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    return false;
+}
+
+async function startControlPanel(controlPanelDir, {
+    port = CONTROL_PANEL_PORT,
+    skipStart = hasOption('--no-start-control-panel'),
+    isPortOpenImpl = isPortOpen,
+    probeImpl = probeControlPanel,
+    spawnImpl = spawn,
+    waitImpl = waitForControlPanel,
+} = {}) {
+    if (await isPortOpenImpl(port)) {
+        if (!(await probeImpl(port))) {
+            throw new Error(`端口 ${port} 已被其他程序占用，安装器不会把它误认成控制终端。`);
+        }
+        return { startState: 'running' };
+    }
+    if (skipStart) return { startState: 'manual' };
+
+    const npmCommand = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+    const child = spawnImpl(npmCommand, ['run', 'electron:prod'], {
+        cwd: controlPanelDir,
+        detached: true,
+        stdio: 'ignore',
+    });
+    child.unref?.();
+    if (!(await waitImpl(port))) {
+        terminateStartedProcess(child);
+        throw new Error(`控制终端已安装，但未能在 ${port} 端口完成身份与启动验证。请查看控制终端日志后重试。`);
+    }
+    console.log('控制终端已启动并通过身份检查。');
+    return { startState: 'started' };
 }
 
 async function probeSillyTavern(port) {
@@ -520,8 +865,13 @@ async function prepareControlPanel() {
         console.log('控制终端依赖已就绪。');
     }
 
+    if (!controlPanelDependenciesReady(controlPanelDir)) {
+        throw new Error('控制终端依赖安装结束，但完整依赖树或 Electron 运行文件仍未就绪。');
+    }
+
     buildControlPanelFrontend(controlPanelDir);
 
+    let bleState = 'ready';
     if (process.platform !== 'win32') {
         const runtime = spawnSync(process.execPath, [path.join(controlPanelDir, 'tools', 'setup-runtime.js')], {
             cwd: controlPanelDir,
@@ -530,24 +880,13 @@ async function prepareControlPanel() {
         if (runtime.error || runtime.status !== 0) {
             throw new Error('控制终端已安装，但 BLE 运行时准备失败');
         }
+    } else {
+        bleState = 'mqtt-only';
+        console.warn('Windows 当前已完成 MQTT 设备接入；本机 BLE 尚未交付，本次安装不会把 BLE 标为完成。');
     }
 
-    const alreadyRunning = await isPortOpen(CONTROL_PANEL_PORT);
-    let startState = alreadyRunning ? 'running' : 'manual';
-    if (!hasOption('--no-start-control-panel') && !alreadyRunning) {
-        const npmCommand = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-        const child = spawn(npmCommand, ['run', 'electron:prod'], {
-            cwd: controlPanelDir,
-            detached: true,
-            stdio: 'ignore',
-        });
-        child.unref();
-        startState = await waitForPort(CONTROL_PANEL_PORT) ? 'started' : 'unverified';
-        if (startState === 'started') console.log('控制终端已启动。');
-        else console.warn('控制终端已安装，但自动启动尚未确认；请从应用或安装目录手动打开。');
-    }
-
-    return { available: true, skipped: false, controlPanelDir, startState };
+    const started = await startControlPanel(controlPanelDir);
+    return { available: true, skipped: false, controlPanelDir, bleState, ...started };
 }
 
 function printHelp() {
@@ -573,10 +912,9 @@ async function main() {
     console.log(`Node.js：${process.version}（安装要求 ${nodeRequirement.range}）`);
 
     prepareSillyTavernDependencies(stDir);
+    deployServerPlugin(pluginDir);
     enableServerPlugins(stDir);
     setSillyTavernPort(stDir, sillyTavernPort);
-    copyServerPlugin(pluginDir);
-    installDependencies(pluginDir);
     copyUiExtension(stDir);
     const sillyTavern = await startSillyTavern(stDir, sillyTavernPort);
     const controlPanel = await prepareControlPanel();
@@ -594,7 +932,7 @@ async function main() {
         ? '1. 重启正在运行的 SillyTavern，使服务端插件更新生效。'
         : sillyTavern.state === 'started'
             ? `1. SillyTavern 已启动：http://127.0.0.1:${sillyTavernPort}/。`
-            : `1. SillyTavern 尚未启动；准备完成后从 ${sillyTavernPort} 端口启动。`;
+            : `1. 已按要求跳过 SillyTavern 自动启动；请从 ${sillyTavernPort} 端口启动或重启，以加载本次更新。`;
     console.log(sillyTavernStep);
     console.log(`2. ${controlPanelStep}在“设备接入”确认真机在线。`);
     console.log('3. 在酒馆主聊天页完成安全确认，然后使用真机 HUD。');
@@ -603,16 +941,29 @@ async function main() {
 }
 
 module.exports = {
+    DEFAULT_ELECTRON_MIRROR,
+    DEFAULT_NPM_REGISTRY_MIRROR,
     INSTALLER_MINIMUM_NODE_MAJOR,
     assertNodeVersion,
+    controlPanelDependenciesReady,
+    deployServerPlugin,
+    dependencyTreeReady,
+    electronPackageSpec,
+    electronRuntimeReady,
+    findElectronArchive,
     minimumNodeMajorFromRange,
+    npmSourcePlan,
     parseNodeMajor,
     readSillyTavernNodeRequirement,
     prepareSillyTavernDependencies,
+    probeControlPanel,
     probeSillyTavern,
     probeSillyTavernPlugin,
     resolveSillyTavernDir,
+    runNpmInstallWithFallback,
+    startControlPanel,
     startSillyTavern,
+    validateInstallerSourceUrl,
 };
 
 if (require.main === module) {

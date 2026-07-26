@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 
 const assert = require('assert');
+const { spawnSync } = require('child_process');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 
 const rootDir = __dirname;
@@ -14,6 +16,7 @@ const integratedWindows = fs.readFileSync(path.join(rootDir, 'install-windows.ps
 assert.strictEqual(manifest.version, '22.23.0');
 assert.strictEqual(manifest.minimumMajor, 20);
 assert.match(manifest.baseUrl, /^https:\/\/nodejs\.org\//);
+assert.match(manifest.mirrorBaseUrl, /^https:\/\/npmmirror\.com\/mirrors\/node\//);
 for (const [platform, artifact] of Object.entries(manifest.artifacts)) {
     assert.match(artifact.file, new RegExp(`^node-v${manifest.version.replace(/\./g, '\\.')}-(?:darwin|win)-`));
     assert.match(artifact.sha256, /^[a-f0-9]{64}$/);
@@ -23,15 +26,49 @@ for (const [platform, artifact] of Object.entries(manifest.artifacts)) {
     assert.match(source, new RegExp(artifact.sha256));
 }
 assert.match(macSource, /ST_IOT_FORCE_PORTABLE_NODE/);
+assert.match(macSource, /ST_IOT_NODE_URL/);
+assert.match(macSource, /ST_IOT_DISABLE_MIRRORS/);
+assert.match(macSource, /不能包含查询参数或片段/);
 assert.match(macSource, /offline\/\$ARCHIVE/);
+assert.match(macSource, /https:\/\/npmmirror\.com\/mirrors\/node/);
+assert.match(macSource, /if \[ "\$\{ST_IOT_DISABLE_MIRRORS:-0\}" != "1" \]; then\s+URLS\+=\("https:\/\/npmmirror\.com\/mirrors\/node/s);
+assert.match(macSource, /for URL in "\$\{URLS\[@\]\}"/);
 assert.match(macSource, /shasum -a 256/);
 assert.match(windowsSource, /ST_IOT_FORCE_PORTABLE_NODE/);
+assert.match(windowsSource, /ST_IOT_NODE_URL/);
+assert.match(windowsSource, /ST_IOT_DISABLE_MIRRORS/);
+assert.match(windowsSource, /\$customUri\.Query/);
+assert.match(windowsSource, /\$customUri\.Fragment/);
 assert.match(windowsSource, /offline\\\$archive/);
+assert.match(windowsSource, /https:\/\/npmmirror\.com\/mirrors\/node/);
+assert.match(windowsSource, /if \(\$env:ST_IOT_DISABLE_MIRRORS -ne '1'\) \{\s+\$urls \+= "https:\/\/npmmirror\.com\/mirrors\/node/s);
+assert.match(windowsSource, /foreach \(\$url in \(\$urls \| Select-Object -Unique\)\)/);
 assert.match(windowsSource, /Get-FileHash/);
 assert.match(integratedMac, /bootstrap-node-macos\.sh/);
 assert.match(integratedWindows, /bootstrap-node-windows\.ps1/);
 assert.doesNotMatch(integratedMac, /请先安装 Node\.js/);
 assert.doesNotMatch(integratedWindows, /请先安装 Node\.js/);
+
+const invalidSourceTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'st-node-source-validation-'));
+try {
+    const tempScriptDir = path.join(invalidSourceTemp, 'scripts');
+    fs.mkdirSync(tempScriptDir, { recursive: true });
+    const tempScript = path.join(tempScriptDir, 'bootstrap-node-macos.sh');
+    fs.writeFileSync(tempScript, macSource, { mode: 0o755 });
+    const rejected = spawnSync('bash', [tempScript], {
+        encoding: 'utf8',
+        env: {
+            ...process.env,
+            HOME: invalidSourceTemp,
+            ST_IOT_FORCE_PORTABLE_NODE: '1',
+            ST_IOT_NODE_URL: 'https://downloads.example.com/node.tar.gz?token=secret',
+        },
+    });
+    assert.notStrictEqual(rejected.status, 0, 'custom Node URL query credentials must fail before download');
+    assert.match(rejected.stderr, /不能包含查询参数或片段/);
+} finally {
+    fs.rmSync(invalidSourceTemp, { recursive: true, force: true });
+}
 
 console.log(JSON.stringify({
     ok: true,
@@ -40,6 +77,8 @@ console.log(JSON.stringify({
         'Node release manifest is pinned for macOS and Windows',
         'bootstrap scripts contain matching artifact hashes',
         'offline runtime is preferred before download',
+        'official Node download falls back to a hash-verified domestic mirror',
+        'custom Node source is limited to HTTPS or loopback testing',
         'integrated entrypoints no longer require preinstalled Node.js',
     ],
 }, null, 2));

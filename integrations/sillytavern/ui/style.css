@@ -1453,7 +1453,7 @@
     }
 }
 
-/* HUD 1.1.19: one adaptive hierarchy, verified live state, no density forks. */
+/* HUD 1.1.20: one adaptive hierarchy, verified live state, no density forks. */
 #st-iot-bridge-hud {
     width: min(420px, calc(100vw - 12px));
 }

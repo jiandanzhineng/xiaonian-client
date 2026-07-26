@@ -35,10 +35,12 @@ try {
     });
 
     assert.strictEqual(result.status, 0, result.stderr || result.stdout);
+    assert.match(result.stdout, /已按要求跳过 SillyTavern 自动启动/);
+    assert.doesNotMatch(result.stdout, /SillyTavern 尚未启动/);
     assert.match(fs.readFileSync(path.join(stDir, 'config.yaml'), 'utf8'), /^enableServerPlugins: true$/m);
     assert.match(fs.readFileSync(path.join(stDir, 'config.yaml'), 'utf8'), /^port: 8001$/m);
     assert.match(fs.readFileSync(path.join(pluginDir, '.env'), 'utf8'), /^IOT_ENABLED=false$/m);
-    for (const file of ['install-integrated.sh', 'install-integrated.cmd', 'install-macos.command', 'install-windows.cmd', 'install-windows.ps1', 'test-node-bootstrap.js', 'test-sillytavern-acquisition.js', 'scripts/install-plugin.js', 'scripts/sillytavern-acquisition.js', 'scripts/sillytavern-release.json', 'scripts/node-runtime-release.json']) {
+    for (const file of ['install-integrated.sh', 'install-integrated.cmd', 'install-macos.command', 'install-windows.cmd', 'install-windows.ps1', 'test-installer-sources.js', 'test-node-bootstrap.js', 'test-sillytavern-acquisition.js', 'scripts/install-plugin.js', 'scripts/sillytavern-acquisition.js', 'scripts/sillytavern-release.json', 'scripts/node-runtime-release.json']) {
         assert.strictEqual(fs.existsSync(path.join(pluginDir, file)), true, `installer should copy ${file}`);
     }
     const copiedInstaller = fs.readFileSync(path.join(pluginDir, 'scripts', 'install-plugin.js'), 'utf8');
@@ -47,6 +49,9 @@ try {
     assert.match(copiedInstaller, /--sillytavern-port/);
     assert.match(copiedInstaller, /acquireSillyTavern/);
     assert.match(copiedInstaller, /DEFAULT_SILLYTAVERN_PORT = 8001/);
+    assert.match(copiedInstaller, /runNpmInstallWithFallback/);
+    assert.match(copiedInstaller, /DEFAULT_NPM_REGISTRY_MIRROR = 'https:\/\/registry\.npmmirror\.com'/);
+    assert.match(copiedInstaller, /dependencyTreeReady/);
 
     for (const file of ['extension.js', 'manifest.json', 'settings.html', 'style.css']) {
         assert.strictEqual(
@@ -185,7 +190,7 @@ try {
 
     console.log(JSON.stringify({
         ok: true,
-        checked: ['safe env initialization', 'server plugin enablement', 'port 8001 reservation', 'cross-platform installer files', 'lightweight redeploy guard', 'new extension path', 'legacy extension compatibility', 'versioned UI cache refresh', 'every-entry safety notice', 'AI NPC director prompt', 'authoritative device inventory prompt', 'top-level device telemetry', 'persistent AI channel permissions', 'partial pause outcome execution', 'first-use permission guide', 'compact HUD input visualization', 'Tavern-only HUD display preferences', 'HUD output normalization', 'HUD command reflection', 'single-layer five-panel HUD tools', 'wide percentage rails', 'no nested HUD scrolling'],
+        checked: ['safe env initialization', 'server plugin enablement', 'port 8001 reservation', 'cross-platform installer files', 'offline-first dependency source fallback', 'complete npm dependency-tree validation', 'lightweight redeploy guard', 'new extension path', 'legacy extension compatibility', 'versioned UI cache refresh', 'every-entry safety notice', 'AI NPC director prompt', 'authoritative device inventory prompt', 'top-level device telemetry', 'persistent AI channel permissions', 'partial pause outcome execution', 'first-use permission guide', 'compact HUD input visualization', 'Tavern-only HUD display preferences', 'HUD output normalization', 'HUD command reflection', 'single-layer five-panel HUD tools', 'wide percentage rails', 'no nested HUD scrolling'],
     }, null, 2));
 } finally {
     fs.rmSync(tempDir, { recursive: true, force: true });

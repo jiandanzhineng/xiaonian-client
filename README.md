@@ -1,6 +1,6 @@
 # ST IoT Bridge
 
-`v1.1.9` | 本地真机控制、控制终端与 SillyTavern 剧情联动的一体化交付。
+`v1.1.20` | 本地设备控制、控制终端与 SillyTavern 剧情联动的一体化交付。
 
 本项目让 SillyTavern 中的角色通过 function calling 调用本机已连接的真实设备。真实控制不会直接暴露给浏览器或模型：设备接入、控制权协调、上限钳制、自动停止、急停和审计都由本地控制终端与酒馆服务端插件处理。
 
@@ -66,7 +66,7 @@ npm --prefix frontend install
 npm run electron:dev
 ```
 
-桌面端启动后会提供本机控制接口，默认地址为 `http://127.0.0.1:5278`。开发时也可以运行 `npm run dev:all`，此时前后端使用开发端口。
+桌面端启动后会提供本机控制接口，默认地址为 `http://127.0.0.1:3000`。开发时也可以运行 `npm run dev:all`，此时前后端使用开发端口。
 
 ### 2. 接入真机
 
@@ -93,22 +93,20 @@ npm run electron:dev
 | 系统 | 集成安装入口 | 用途 |
 |---|---|---|
 | macOS | 双击 `install-macos.command` | 准备运行时、酒馆、插件、控制终端与 BLE |
-| Windows | 双击 `install-windows.cmd` | 同上；正式发布前仍需全新 Windows 实机验收 |
+| Windows | 双击 `install-windows.cmd` | 准备运行时、酒馆、插件与控制终端；当前设备接入仅支持 MQTT，BLE 尚未交付 |
 | 命令行 | `bash install-integrated.sh --sillytavern-dir "/path/to/SillyTavern"` | 同上，跳过交互 |
 
-找不到酒馆时，安装器优先查找随包 `offline/` 本体，否则从官方固定地址断点下载，并在 SHA-256、归档路径、应用身份和版本全部通过后才落盘。在线源码安装仍可能需要 npm 与 BLE Python 网络；完整无网签名发行包尚未交付。
+找不到酒馆时，安装器优先查找随包 `offline/` 本体，否则从官方固定地址断点下载，并在 SHA-256、归档路径、应用身份和版本全部通过后才落盘。Node、npm、Electron 与 BLE Python 依赖采用离线优先、当前来源、国内备用来源的本次安装回退，不修改用户全局配置；完整无网签名发行包尚未交付。
 
 控制终端默认使用 `http://127.0.0.1:3000`，SillyTavern 使用 `http://127.0.0.1:8001`，`8000` 保留给其他项目。安装器会检查 `8001` 的网站身份和插件状态，不能把其它网站冒充酒馆。完整步骤见 [新手安装指南](docs/INSTALL.md)。
 
 ### 6. 仅装酒馆插件（备选，不装控制终端）
 
-适合已经有 SillyTavern 部署、只想要把现有真机接入剧情的用户。装好之后没有控制终端桌面，只能从酒馆 HUD 操控。
+适合已经有 SillyTavern 和独立控制终端、只需要重新部署酒馆插件的用户。缺少控制终端时不要选择此模式，否则 HUD 没有设备网关。
 
 | 系统 | 入口 | 备注 |
 |---|---|---|
-| macOS | 双击 `install-macos.command` | 仅把插件和 UI 扩展复制到酒馆目录 |
-| Windows | 双击 `install-windows.cmd` | 同上 |
-| 命令行 | `node scripts/install-plugin.js --sillytavern-dir <path>` | 同上 |
+| macOS / Windows | 命令行 | `node scripts/install-plugin.js --sillytavern-dir <path> --skip-control-panel` |
 
 需要直接指定目录时，把 `--sillytavern-dir` 后跟酒馆根目录的绝对路径即可。
 ## 酒馆工具与 HUD
@@ -151,7 +149,7 @@ npm --prefix integrations/control-panel/backend test -- --runInBand
 npm --prefix integrations/control-panel/frontend run build
 ```
 
-`v1.1.9` 修复系统主题与网页主题不一致时的控制终端显示问题；完整验证记录见 [发布说明](docs/RELEASE_NOTES.md)。所有运行时生产依赖均通过 `npm audit --omit=dev`。
+`v1.1.20` 增强了依赖来源回退、失败恢复、Electron 运行时核验和安装身份检查；完整证据与尚未关闭的无网、Windows、签名发行缺口见 [当前验证矩阵](integrations/control-panel/docs/test/current-verification-matrix.md)。
 
 ## 相关文档
 

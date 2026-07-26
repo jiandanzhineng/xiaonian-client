@@ -1,5 +1,11 @@
 # 发布说明
 
+## 1.1.20
+
+安装流程增加离线优先依赖来源、国内备用来源和失败恢复。npm 安装会保留旧依赖，所有来源失败时恢复原 `node_modules`；插件托管文件同步失败时恢复旧版本，并保留用户 `.env` 与审计日志。Electron 离线缓存必须包含当前平台和架构的锁定版本归档，安装后还会执行二进制并核对版本；控制终端端口必须通过项目身份检查，自动启动未确认不再打印安装完成。
+
+macOS 已完成 BLE 运行时导入检查；Windows 当前明确限定为 MQTT 设备接入，本机 BLE、Windows 实机安装、完整断网资源包、签名与公证仍未交付。镜像回退实测发生在用户开启加速器的环境，不能外推为无加速器通过。
+
 ## 1.1.10
 
 设备接入页的液态玻璃材质按 Apple Liquid Glass 行为目标重新校准。给 `@ybouane/liquidglass` 的着色器打了 patch-package 补丁（已写入 `patches/@ybouane+liquidglass+1.0.3.patch`，并通过新增的 `postinstall: patch-package` 在安装时自动应用），把原本的四光源 Blinn-Phong 收敛为单一高位主光斑加尾部辉光与微弱底部补光，菲涅尔改为顶部偏置以避免在中心出现白雾式混色；边缘 lensing 强度提升约 1.8 倍，并把色散与暗角集中到 bevel 环上，让中心保持清澈；增加底部冷色 veil 与向下的边缘暗化，让玻璃呈现物理重量。状态模块的 spec/rim overlay 同步收窄为点缀，让 shader 主导高光。配合这些目标重新调参：主折射推到 1.18，specular 升到 1.9，fresnel 拉到 1.1，edge highlight 与 zRadius 显著增大，blur 与 saturation 几乎归零，让 WebGL 着色器成为唯一高光来源。

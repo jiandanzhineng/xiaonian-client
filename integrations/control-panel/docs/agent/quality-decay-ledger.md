@@ -448,3 +448,47 @@ SSE 仍以控制端 `/monitor-stream` 为传感器事实源，连接即由控制
 敌对复核：结构化摘要按设备去重，但发现失败按一次未确认事件计数；这是当前错误呈现需要，后续统一编排器仍应改为带目标身份和证据编号的标准结果。HUD 对 `502` 的实际 toast、按钮即时状态、窄屏完整文案和玻璃层性能仍须在真实 `8001` 部署页完成多视口检查，因此视觉结论保持 `blocked`。当前联网与空目录安装都发生在用户开启加速器时，且仓库没有包含酒馆、全部 npm 依赖、控制端资源与 BLE wheels 的完整签名离线包；无加速器新机一键部署仍为 `blocked`，不能由本次可联网状态外推。
 
 质量维度：错误保真、状态一致性、安全反馈、测试真实性、双副本可维护性和可观测性改善；真机输出算法、传感器性能和页面布局未改变；HUD 视觉、真实模型多轮剧情、跨进程许可原子性、Windows 与无加速器安装保持未知。没有发现本轮恢复密度分叉、浏览器补停或假成功语义，可形成恢复检查点，但不能合并或发布。
+
+## 2026-07-27：安装依赖的离线优先与进程级镜像回退
+
+基线提交与回退点：`22c59aa`。该提交完整保存酒馆停机结果保真，当前工作树开始时干净；本轮不改 HUD、真机控制协议或已部署运行进程。
+
+### 修改前评估
+
+现有酒馆源码与 Node 引导都支持随包 `offline/` 文件优先，并用固定 SHA-256 拒绝错误内容；但酒馆默认只有 `codeload.github.com`，Node 默认只有 `nodejs.org`。SillyTavern、插件、控制端根包、控制端后端和控制端前端共五个 npm 安装动作直接继承当前 registry，没有失败后回退；BLE Python 只执行一次默认 pip 安装，也没有 wheelhouse 或镜像回退。因而“酒馆压缩包下载成功”仍可能在后续任一依赖阶段失败，当前加速器环境成功不能证明无加速器新机可用。
+
+一步范围只统一本次安装进程的来源顺序：离线资产优先，用户显式来源其次，默认来源最后；Node 官方源失败后尝试可校验镜像，npm 官方/用户当前配置失败后尝试国内 registry，pip 先试随包 wheelhouse、再试当前配置、最后试国内镜像。十步会影响空目录安装、断点续传、Electron 二进制、Python 平台 wheel、安装日志、重试时长和故障恢复；百步应由签名平台发行物、SBOM、许可证清单、可复现构建和多地域发布取代运行时联网拼装。
+
+方案一是硬编码任意 GitHub 代理。虽然酒馆归档有固定哈希，但代理可用性和运营归属不稳定，实测候选 `ghfast.top` 连接超时，因此拒绝作为默认。方案二是只让用户手填镜像，技术改动最小，但把恢复责任推给新手，也不满足一键目标。方案三是保留可验证的离线/官方链路，对 Node、npm、pip 增加不污染全局配置的固定回退，并继续允许用户覆盖；选择方案三。最强反驳是国内镜像也会宕机或滞后，所以每个回退必须有清晰阶段日志、有限次数、最终依赖存在性验证，且绝不能把镜像回退写成“完全离线已完成”。
+
+当前来源探测只证明加速器环境下端点存在：`npmmirror` Node ARM64 归档返回约 50MB gzip，npm registry 返回 JSON，清华 PyPI 的 bleak 索引返回 HTML；不证明真实无加速器可达。酒馆与 Node 的文件内容继续由固定 SHA-256 裁决；npm 受 package-lock 约束，pip 受 requirements 版本范围约束，但完整供应链签名与跨平台锁定仍未完成。
+
+### 预定反证
+
+- npm 首次安装失败、镜像安装成功：只能在第二次进程环境设置 registry/Electron mirror，不得写用户 `.npmrc`；依赖存在性验证后才成功。
+- npm 两个来源都失败：必须保留失败阶段和两次来源标签，不得因旧的部分 `node_modules` 假成功；若运行依赖在失败后确实完整存在，只允许重部署路径保留并明确说明。
+- pip 有随包 wheelhouse 时必须使用 `--no-index --find-links`；wheelhouse 缺包后才允许联网回退，最终必须实际 `import bleak`。
+- Node 官方下载失败后才尝试 npmmirror，同一个固定 SHA-256 对两者生效；任一错误文件必须删除且不能解压。
+- 根插件和 `integrations/sillytavern` 安装副本的共享安装逻辑与测试必须一致；Windows 仍只有静态合约，不得从 macOS 测试外推。
+
+### 完成证据与行动后复核
+
+敌对差异复核补充发现三个检查点前必须关闭的边界。第一，Electron `path.txt` 的字面 `..` 检查不能阻止 `dist` 内符号链接指向包外文件，普通文件存在也不能证明 macOS 目标具有执行权限；补充验收必须解析真实路径、限制在真实 `dist` 内，并在非 Windows 平台验证执行权限。第二，Node 的 JavaScript 来源校验已经拒绝查询参数和片段，但 macOS/Windows 便携 Node 引导仍会接受带查询令牌的自定义 URL，令牌可能暴露在进程参数或下载日志；两个脚本必须在发起网络请求前统一拒绝。第三，文档把 `ST_IOT_DISABLE_MIRRORS=1` 定义为严格禁用内置镜像，npm 与 pip 已遵守，但便携 Node 仍无条件加入 npmmirror；两平台来源计划必须尊重同一开关。反证用例将构造 Electron 外逃符号链接、不可执行目标和带查询令牌的 Node URL，并锁定禁用开关对 Node 镜像同样生效；任何一项被接受都阻断本轮检查点。
+
+独立只读审查随后发现：Electron 39 实际读取 `electron_config_cache` 而非旧变量；空缓存也被误认成离线可用；npm registry 去重可能吞掉 Electron 镜像兜底；仅有可执行位不能证明 Electron 版本真实可运行；多个 `npm ci` 会先删除旧依赖且无失败恢复；插件源码在依赖确认前覆盖；控制终端自动启动未确认仍可打印完成；Windows BLE 被代码禁用但文档写成与 macOS 同等；独立 README、安装文档与版本号漂移。上述 P1/P2 在检查点前必须关闭，不能以此前 quick 门禁通过覆盖。
+
+`implemented`：插件、SillyTavern、控制端根包/后端/前端五个 npm 安装动作统一走同一个来源计划：平台离线 cache、用户指定 registry、当前配置、npmmirror；Electron 镜像只注入真正需要 Electron 的尝试进程，不写 `.npmrc`。Electron 39 使用实际读取的 `electron_config_cache`；离线计划必须在缓存内找到锁文件指定版本、当前平台和架构的归档，空目录不再算可用。npm registry 与 Electron mirror 按组合去重，用户已经选择 npmmirror 时仍保留 Electron 镜像兜底。每次 npm 返回后执行完整依赖树检查；Electron 安装后解析真实路径、限制符号链接边界、检查执行权限，并实际运行 `--version` 对照包版本。
+
+`implemented`：每个 npm 安装动作先把旧 `node_modules` 原子移到固定恢复目录；全部来源失败、依赖树不完整或安装器异常时删除半包并恢复旧依赖，下次运行还会先恢复被中断事务。插件托管文件另有同目录备份，依赖失败会恢复旧源码与锁文件，用户 `.env` 和审计日志不参与覆盖；酒馆端口与服务插件配置在插件事务成功后才修改。控制终端端口必须返回项目独有设备适配器身份，自动启动未确认会终止子进程并让安装失败；只有显式 `--no-start-control-panel` 才保留手动启动状态。Windows 明确仅完成 MQTT，本机 BLE 检查会失败关闭。macOS/Windows Node 引导支持用户 HTTPS 来源、官方源和可禁用的 npmmirror，并继续使用平台固定 SHA-256。BLE Python 支持平台 wheelhouse、用户索引、当前配置和清华 PyPI，并在每次安装后真实 `import bleak`。版本统一为 `1.1.20`，README、发布说明和 UI manifest 版本一致性已进入门禁。
+
+`mock-tested`：根插件与 `integrations/sillytavern` 两套完整 `npm test` 均通过，控制端 `npm run test:runtime-sources` 通过，随后 `npm run verify:delivery` 对质量台账、双副本、安装模式、插件行为、BLE 来源和 UI 合约重新执行并报告 `overall: pass`。覆盖离线优先、当前失败后回退、Electron 精确归档、正确缓存变量、registry 与 Electron mirror 组合、真实路径边界、执行权限、二进制版本、旧依赖恢复、插件源码与 `.env`/日志恢复、错误端口身份、显式手动启动、自动启动失败关闭、非法来源、禁用镜像和假成功。Windows PowerShell 仍无本机执行证据；quick 门禁也不替代完整红队、断网安装或 Windows 实机。
+
+`fresh-install-tested`（仅依赖来源，不是完整新机）：在全新临时 npm 项目把当前 registry 指向不可达 `127.0.0.1:9`，第一次明确 `ECONNREFUSED`，随后 npmmirror 实际安装并由依赖树确认 `is-number 7.0.0`；在全新 Python venv 把当前索引指向同一不可达地址，随后清华镜像实际安装 `bleak 1.1.1` 及 macOS 依赖并成功导入；从 npmmirror 实际下载 Node ARM64 归档 `50,066,935` 字节，SHA-256 为 `e0f383a215dd3093de6d2c74f87056dc2306a2e09ad494cbffdba28f89046f56`，与固定官方值一致。所有联网动作仍发生在用户开启加速器的环境，不能计为真实无加速器证据。
+
+负向变异：`/tmp/st-npm-source-mutation.CU1H5P` 绕过 npm 依赖树复核后，测试以 `actual true / expected false` 转红；`/tmp/st-pip-source-mutation.4ZJo5Y` 绕过 bleak 导入复核后同样转红；`/tmp/st-node-source-mutation.Kyodt4` 删除 Node 镜像后，固定来源断言准确失败；`/tmp/st-electron-runtime-mutation.hPyY1n` 绕过 Electron 可执行文件复核后，用例把缺失二进制错误接受并准确转红；`/tmp/st-electron-containment-mutation.U46dl4` 撤掉真实路径边界后，测试准确失败于 `Electron symlink escape must fail closed`；`/tmp/st-node-query-mutation.YoJvqv` 撤掉 macOS 查询令牌拒绝后，来源门禁准确转红。最终隔离反证又将 `electron_config_cache` 改回错误变量（`/tmp/st-electron-var-mutation.bsFzRa`）、删除旧依赖恢复（`/tmp/st-npm-rollback-mutation.cHnhDj`）、把控制端未确认启动改成成功（`/tmp/st-control-start-mutation.28lzCs`）、让禁用镜像后仍加入 Node 镜像（`/tmp/st-node-mirror-mutation.zeRwFI`）；四项分别精确失败于缓存变量、旧依赖标记、缺少预期拒绝和镜像开关断言。最初三项因隔离副本漏复制 `sillytavern-acquisition.js` 的模块缺失红灯已作废，补齐依赖后才记录上述有效结果。
+
+`implemented`（现有安装运行态实测，不是 fresh-install）：安装器先以 `--no-start-sillytavern --no-start-control-panel` 在 `/Users/apple/SillyTavern-release` 对酒馆和插件执行完整依赖树检查后明确跳过重装，只刷新 `1.1.20` 文件；已安装 `doctor`、源文件逐字比对、`/csrf-token`、插件 `/status` 和控制端独有 `/api/device-adapters/catalog` 身份均通过。随后停止酒馆并按安装器默认路径重新执行，不再使用 `--no-start-sillytavern`；安装器实际启动并确认 `8001`，父安装进程退出两秒后 PID `84913` 仍监听，插件可达、网关在线、BLE `CUNZHI01` 为在线默认目标，`game_mode/power/voltage/shock` 全零。`8000` 原项目和 `3000` 控制端未被占用或替换。本轮没有发送输出。该证据复用了现有目录、依赖和配置，只证明幂等重部署及默认自动启动，不证明空机器安装。
+
+敌对复核后的残余：npm lock 约束包版本与完整性，Electron 包内校验表负责缓存归档校验，但 Python requirements 仍是版本范围而非全平台带哈希锁；离线 cache/wheelhouse 的消费入口已有测试，实际发行目录仍未装入全部平台资源。Windows 当前只支持 MQTT，本机 BLE、PowerShell 实机、无加速器网络、受控全断网、磁盘不足、权限拒绝、签名/公证、SBOM 和完整许可证发行仍为 `blocked`。酒馆本体没有采用运营归属不明且实测超时的 GitHub 代理，仍依赖完整离线归档、用户指定来源或官方 codeload。
+
+质量维度：安装恢复性、失败可行动性、依赖完整性验证、来源安全、跨副本一致性、可观测性与新手成功概率改善；真机控制算法、传感器性能和 UI 布局未改变；运行时多源会增加少量安装代码与测试维护成本，但由单一 npm 执行器和明确来源计划控制。没有把镜像实测外推为无加速器通过，也没有把离线入口外推为完整离线发行；本轮可形成安装器检查点，但整体交付仍不可合并或发布。

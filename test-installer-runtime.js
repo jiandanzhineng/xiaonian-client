@@ -2,7 +2,7 @@
 
 const assert = require('assert');
 const http = require('http');
-const { startSillyTavern } = require('./scripts/install-plugin');
+const { probeControlPanel, startControlPanel, startSillyTavern } = require('./scripts/install-plugin');
 
 function listen(handler) {
     const server = http.createServer(handler);
@@ -67,6 +67,44 @@ async function main() {
         assert.deepStrictEqual(result, { state: 'running', port });
     });
 
+    await withServer((request, response) => {
+        response.writeHead(200, { 'Content-Type': 'application/json' });
+        response.end(JSON.stringify(request.url === '/api/device-adapters/catalog'
+            ? { ok: true, adapters: [{ adapterId: 'native-control-panel' }] }
+            : {}));
+    }, async (port) => {
+        assert.strictEqual(await probeControlPanel(port), true);
+    });
+
+    await assert.rejects(
+        startControlPanel(process.cwd(), {
+            port: 3000,
+            isPortOpenImpl: async () => true,
+            probeImpl: async () => false,
+        }),
+        (error) => /其他程序占用/.test(error.message),
+    );
+    assert.deepStrictEqual(await startControlPanel(process.cwd(), {
+        port: 3000,
+        skipStart: true,
+        isPortOpenImpl: async () => false,
+    }), { startState: 'manual' });
+    assert.deepStrictEqual(await startControlPanel(process.cwd(), {
+        port: 3000,
+        isPortOpenImpl: async () => false,
+        spawnImpl: () => ({ unref() {} }),
+        waitImpl: async () => true,
+    }), { startState: 'started' });
+    await assert.rejects(
+        startControlPanel(process.cwd(), {
+            port: 3000,
+            isPortOpenImpl: async () => false,
+            spawnImpl: () => ({ unref() {} }),
+            waitImpl: async () => false,
+        }),
+        (error) => /身份与启动验证/.test(error.message),
+    );
+
     console.log(JSON.stringify({
         ok: true,
         evidenceLevel: 'mock-tested',
@@ -74,6 +112,9 @@ async function main() {
             'unrelated local website is rejected',
             'SillyTavern without the device plugin is rejected',
             'SillyTavern identity plus plugin status is accepted',
+            'control terminal identity is required on an occupied port',
+            'explicit manual start is preserved',
+            'unverified automatic start fails closed',
         ],
     }, null, 2));
 }
