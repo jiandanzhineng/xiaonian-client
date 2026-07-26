@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const config = require('../config');
 const { requireControlAccess } = require('../auth');
+const { pauseOutputChannels } = require('../channelControlService');
 
 const ENV_KEYS = [
     'IOT_GATEWAY_URL',
@@ -145,7 +146,8 @@ function writeEnv(settings) {
     for (const key of ENV_KEYS) {
         if (key in values && !seen.has(key)) out.push(`${key}=${values[key]}`);
     }
-    fs.writeFileSync(filePath, out.join('\n') + '\n');
+    fs.writeFileSync(filePath, out.join('\n') + '\n', { mode: 0o600 });
+    if (process.platform !== 'win32') fs.chmodSync(filePath, 0o600);
     for (const [field, key] of Object.entries(FIELD_TO_ENV)) {
         if (settings[field] !== undefined) process.env[key] = values[key];
     }
@@ -162,7 +164,35 @@ async function handlePostSettings(req, res) {
     try {
         const settings = normalizeSettings(body.settings || body);
         writeEnv(settings);
-        res.json({ ok: true, settings: currentSettings(), envPath: envPath() });
+        const channelsToPause = [];
+        if (settings.enabled === false || settings.strengthEnabled === false) channelsToPause.push('strength');
+        if (settings.enabled === false || settings.shockEnabled === false) channelsToPause.push('shock');
+
+        let pause = null;
+        if (channelsToPause.length) {
+            if (settings.enabled === false) {
+                const { runner } = require('./game');
+                const reportingManager = require('../reportingManager');
+                runner.stop();
+                reportingManager.setSessionPinnedFast(false);
+            }
+            pause = await pauseOutputChannels(channelsToPause, {
+                source: req.headers['x-st-source'] || 'settings',
+                reason: settings.enabled === false ? 'global-permission-pause' : 'channel-permission-pause',
+            });
+        }
+
+        const saved = currentSettings();
+        if (pause && !pause.ok) {
+            return res.status(502).json({
+                ok: false,
+                error: 'Control permission is disabled, but one or more devices did not confirm stop; use Stop All and inspect the device',
+                settings: saved,
+                pause,
+                envPath: envPath(),
+            });
+        }
+        res.json({ ok: true, settings: saved, pause, envPath: envPath() });
     } catch (err) {
         res.status(err.statusCode || 400).json({ ok: false, error: err.message || 'Invalid settings' });
     }

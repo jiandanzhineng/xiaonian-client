@@ -61,7 +61,7 @@ try {
     assert.match(manifest.css, new RegExp(`\\?v=${manifest.version.replace(/\\./g, '\\\\.')}$`));
     assert.match(extensionSource, /SAFETY_NOTICE_MAX_WAIT_MS/);
     assert.match(extensionSource, /\['preloader', 'loader'\]/);
-    assert.match(extensionSource, /HUD_VERSION = '1\.1\.17'/);
+    assert.match(extensionSource, new RegExp(`HUD_VERSION = '${manifest.version.replace(/\./g, '\\.')}';`));
     assert.match(extensionSource, /普通剧情对话由 AI NPC 自主导演/);
     assert.match(extensionSource, /本地玩法引擎接管真机/);
     assert.match(extensionSource, /设备清单：在线 \$\{onlineCount\} 台 \/ 共 \$\{deviceList\.length\} 条记录/);

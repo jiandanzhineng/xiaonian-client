@@ -103,6 +103,16 @@ async function flushPendingStops(reason = 'shutdown') {
     return Promise.all(records.map((pending) => executeStop(pending, reason)));
 }
 
+async function flushChannelStops(channels = [], reason = 'channel-pause') {
+    const selected = new Set((Array.isArray(channels) ? channels : [channels]).map((value) => String(value || '')));
+    const records = [...pendingStops.values()].filter((pending) => selected.has(pending.channel));
+    for (const pending of records) {
+        pendingStops.delete(pending.key);
+        clearTimeout(pending.timer);
+    }
+    return Promise.all(records.map((pending) => executeStop(pending, reason)));
+}
+
 function pendingStopCount() {
     return pendingStops.size;
 }
@@ -113,5 +123,6 @@ module.exports = {
     cancelDeviceStops,
     cancelAllStops,
     flushPendingStops,
+    flushChannelStops,
     pendingStopCount,
 };

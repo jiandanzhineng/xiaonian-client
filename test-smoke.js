@@ -11,6 +11,8 @@ async function startMockGateway() {
     const app = express();
     app.use(express.json());
     const calls = [];
+    const failedCapabilityStops = new Set();
+    let heldCapability = null;
     const devices = [
         { id: 'td01', type: 'TD01', properties: { value: 0 } },
         { id: 'shock1', type: 'DIANJI', properties: { value: 0 } },
@@ -42,18 +44,28 @@ async function startMockGateway() {
         res.json({ ok: true, id: req.params.id, op: req.params.op });
     });
 
-    app.post('/api/devices/:id/capabilities/:capability/actions/:action', (req, res) => {
+    app.post('/api/devices/:id/capabilities/:capability/actions/:action', async (req, res) => {
         if (req.params.id === 'fail1') {
             return res.status(502).json({ ok: false, error: 'Mock gateway failure' });
         }
         if (req.params.id === 'busy1') {
             return res.status(409).json({ error: { code: 'CONTROLLER_IN_USE', message: '设备正在由另一个控制端控制' } });
         }
+        const operation = `${req.params.capability}.${req.params.action}`;
         calls.push({
             id: req.params.id,
-            op: `${req.params.capability}.${req.params.action}`,
+            op: operation,
             body: req.body || {},
         });
+        if (req.params.action === 'stop' && failedCapabilityStops.has(req.params.id)) {
+            return res.status(502).json({ ok: false, error: 'Mock stop failure' });
+        }
+        if (heldCapability && heldCapability.id === req.params.id && heldCapability.op === operation) {
+            const current = heldCapability;
+            current.markStarted();
+            await current.waitForRelease;
+            if (heldCapability === current) heldCapability = null;
+        }
         res.json({ ok: true, id: req.params.id, capability: req.params.capability, action: req.params.action });
     });
 
@@ -83,9 +95,46 @@ async function startMockGateway() {
         });
     });
 
+    app.post('/api/device-spirit/stop', (req, res) => {
+        const deviceId = String(req.body?.deviceId || '');
+        const capability = String(req.body?.capability || '');
+        calls.push({ id: deviceId, op: `${capability || 'all'}.verified-stop`, body: req.body || {} });
+        if (failedCapabilityStops.has(deviceId)) {
+            return res.status(504).json({ ok: false, error: 'Mock stop readback failure' });
+        }
+        if (!devices.some(device => device.id === deviceId)) {
+            return res.json({ ok: true, deviceId, transport: 'noop', note: 'Mock device is missing' });
+        }
+        res.json({
+            ok: true,
+            deviceId,
+            transport: 'mock',
+            applied: { mode: 'correlated-readback', sequence: 20, observed: { power: 0, shock: 0, voltage: 0 } },
+            capabilities: capability ? [{ ok: true, capability }] : [],
+        });
+    });
+
     const server = app.listen(0, '127.0.0.1');
     await new Promise(resolve => server.once('listening', resolve));
-    return { server, calls, devices, baseUrl: `http://127.0.0.1:${server.address().port}` };
+    return {
+        server,
+        calls,
+        devices,
+        baseUrl: `http://127.0.0.1:${server.address().port}`,
+        failCapabilityStop(deviceId, fail = true) {
+            if (fail) failedCapabilityStops.add(deviceId);
+            else failedCapabilityStops.delete(deviceId);
+        },
+        holdNextCapability(id, op) {
+            if (heldCapability) throw new Error('A capability call is already held');
+            let markStarted;
+            let release;
+            const started = new Promise(resolve => { markStarted = resolve; });
+            const waitForRelease = new Promise(resolve => { release = resolve; });
+            heldCapability = { id, op, markStarted, waitForRelease };
+            return { started, release };
+        },
+    };
 }
 
 async function startPluginServer() {
@@ -242,9 +291,14 @@ async function main() {
         assert.ok(fs.readFileSync(envPath, 'utf8').includes('IOT_MAX_VALUE=45'));
         assert.ok(fs.readFileSync(envPath, 'utf8').includes('IOT_STRENGTH_ENABLED=true'));
         assert.ok(fs.readFileSync(envPath, 'utf8').includes('IOT_SHOCK_ENABLED=true'));
+        if (process.platform !== 'win32') {
+            assert.strictEqual(fs.statSync(envPath).mode & 0o777, 0o600, 'settings file must be private to the current user');
+        }
         process.env.IOT_MAX_VALUE = '50';
         process.env.IOT_MAX_DURATION_MS = '500';
 
+        gateway.devices.push({ id: 'td02', type: 'TD01', properties: { value: 0 } });
+        const callsBeforeStrengthPause = gateway.calls.length;
         const pauseStrength = await requestJson(pluginServer.base, '/settings', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
@@ -253,6 +307,12 @@ async function main() {
         assert.strictEqual(pauseStrength.status, 200);
         assert.strictEqual(pauseStrength.body.settings.strengthEnabled, false);
         assert.strictEqual(pauseStrength.body.settings.shockEnabled, true);
+        assert.strictEqual(pauseStrength.body.pause.ok, true);
+        const strengthPauseStops = gateway.calls.slice(callsBeforeStrengthPause)
+            .filter(call => call.op === 'strength.verified-stop')
+            .map(call => call.id);
+        assert.deepStrictEqual(new Set(strengthPauseStops), new Set(['td01', 'td02']), 'pausing strength must stop every online strength device');
+        gateway.devices.splice(gateway.devices.findIndex(device => device.id === 'td02'), 1);
 
         const callsBeforeStrengthDenials = gateway.calls.length;
         const deniedStrengthCommand = await requestJson(pluginServer.base, '/command', {
@@ -289,6 +349,102 @@ async function main() {
         assert.strictEqual(resumeStrength.status, 200);
         assert.strictEqual(resumeStrength.body.settings.strengthEnabled, true);
         assert.strictEqual(gateway.calls.length, callsBeforeStrengthResume, 'resuming strength permission must not produce output');
+
+        const heldStrength = gateway.holdNextCapability('td01', 'strength.set');
+        const inFlightStrength = requestJson(pluginServer.base, '/command', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ deviceId: 'td01', deviceType: 'TD01', value: 20, durationMs: 50 }),
+        });
+        await heldStrength.started;
+        const pauseDuringDispatch = await requestJson(pluginServer.base, '/settings', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ settings: { strengthEnabled: false } }),
+        });
+        assert.strictEqual(pauseDuringDispatch.status, 200);
+        const resumeBeforeDispatchReturns = await requestJson(pluginServer.base, '/settings', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ settings: { strengthEnabled: true } }),
+        });
+        assert.strictEqual(resumeBeforeDispatchReturns.status, 200);
+        heldStrength.release();
+        const staleStrength = await inFlightStrength;
+        assert.strictEqual(staleStrength.status, 409);
+        assert.strictEqual(staleStrength.body.stopped, true);
+        assert.match(staleStrength.body.error, /permission changed/i);
+        const staleSetIndex = gateway.calls.findIndex(call => call.id === 'td01' && call.op === 'strength.set');
+        assert.ok(staleSetIndex >= 0);
+        assert.ok(gateway.calls.slice(staleSetIndex + 1).filter(call => call.id === 'td01' && call.op === 'strength.verified-stop').length >= 2,
+            'pause and stale-command recovery must both stop the in-flight target');
+
+        const heldCapability = gateway.holdNextCapability('td01', 'strength.set');
+        const inFlightCapability = requestJson(pluginServer.base, '/capability', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ deviceId: 'td01', deviceType: 'TD01', deviceCapability: 'strength', action: 'set', value: 21, durationMs: 50 }),
+        });
+        await heldCapability.started;
+        const pauseCapabilityDuringDispatch = await requestJson(pluginServer.base, '/settings', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ settings: { strengthEnabled: false } }),
+        });
+        assert.strictEqual(pauseCapabilityDuringDispatch.status, 200);
+        const resumeCapabilityBeforeReturn = await requestJson(pluginServer.base, '/settings', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ settings: { strengthEnabled: true } }),
+        });
+        assert.strictEqual(resumeCapabilityBeforeReturn.status, 200);
+        heldCapability.release();
+        const staleCapability = await inFlightCapability;
+        assert.strictEqual(staleCapability.status, 409);
+        assert.strictEqual(staleCapability.body.stopped, true);
+
+        gateway.devices.push({ id: 'td-stop-fail', type: 'TD01', properties: { value: 0 } });
+        gateway.failCapabilityStop('td-stop-fail', true);
+        const failedStrengthPause = await requestJson(pluginServer.base, '/settings', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ settings: { strengthEnabled: false } }),
+        });
+        assert.strictEqual(failedStrengthPause.status, 502);
+        assert.strictEqual(failedStrengthPause.body.settings.strengthEnabled, false, 'failed stop must keep the permission closed');
+        assert.ok(failedStrengthPause.body.pause.failures.some(item => item.deviceId === 'td-stop-fail'));
+        gateway.failCapabilityStop('td-stop-fail', false);
+        const retryStrengthPause = await requestJson(pluginServer.base, '/settings', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ settings: { strengthEnabled: false } }),
+        });
+        assert.strictEqual(retryStrengthPause.status, 200, 'repeating a closed permission must retry device stop');
+        gateway.devices.splice(gateway.devices.findIndex(device => device.id === 'td-stop-fail'), 1);
+
+        const devicesBeforeMissingPauseTarget = gateway.devices.splice(0, gateway.devices.length, {
+            id: 'sensor-only',
+            type: 'QIYA',
+            properties: { pressure: 22 },
+        });
+        process.env.IOT_DEVICE_ID = '';
+        const missingPauseTarget = await requestJson(pluginServer.base, '/settings', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ settings: { strengthEnabled: false } }),
+        });
+        assert.strictEqual(missingPauseTarget.status, 502);
+        assert.strictEqual(missingPauseTarget.body.settings.strengthEnabled, false);
+        assert.ok(missingPauseTarget.body.pause.failures.some(item => item.scope === 'discovery'));
+        process.env.IOT_DEVICE_ID = 'td01';
+        gateway.devices.splice(0, gateway.devices.length, ...devicesBeforeMissingPauseTarget);
+
+        const resumeAfterFailedStop = await requestJson(pluginServer.base, '/settings', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ settings: { strengthEnabled: true } }),
+        });
+        assert.strictEqual(resumeAfterFailedStop.status, 200);
 
         const pauseShock = await requestJson(pluginServer.base, '/settings', {
             method: 'POST',
@@ -479,6 +635,22 @@ async function main() {
         assert.strictEqual(stop.body.ok, true);
         assert.ok(stop.body.stopped.length >= 2);
 
+        gateway.devices.push({ id: 'mystery1', type: 'MYSTERY', properties: {} });
+        const unknownDeviceStop = await requestJson(pluginServer.base, '/stop', { method: 'POST' });
+        assert.strictEqual(unknownDeviceStop.status, 200);
+        assert.strictEqual(unknownDeviceStop.body.stopped.find(item => item.deviceId === 'mystery1')?.confirmed, true,
+            'a capability-less non-lock device must still require verified stop readback');
+        gateway.devices.splice(gateway.devices.findIndex(device => device.id === 'mystery1'), 1);
+
+        gateway.devices.push({ id: 'td-stop-fail', type: 'TD01', properties: { value: 0 } });
+        gateway.failCapabilityStop('td-stop-fail', true);
+        const partialStopFailure = await requestJson(pluginServer.base, '/stop', { method: 'POST' });
+        assert.strictEqual(partialStopFailure.status, 502);
+        assert.strictEqual(partialStopFailure.body.ok, false);
+        assert.ok(partialStopFailure.body.stopped.some(item => item.deviceId === 'td-stop-fail' && item.ok === false));
+        gateway.failCapabilityStop('td-stop-fail', false);
+        gateway.devices.splice(gateway.devices.findIndex(device => device.id === 'td-stop-fail'), 1);
+
         const singleUnlock = await requestJson(pluginServer.base, '/stop', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
@@ -499,8 +671,15 @@ async function main() {
         // fallback stop when gateway lists no controllable devices still stops default device
         const originalDevices = gateway.devices.splice(0, gateway.devices.length, { id: 'sensor1', type: 'QIYA', properties: { pressure: 22 } });
         const fallbackStop = await requestJson(pluginServer.base, '/stop', { method: 'POST' });
-        assert.strictEqual(fallbackStop.status, 200);
+        assert.strictEqual(fallbackStop.status, 502);
+        assert.strictEqual(fallbackStop.body.ok, false);
         assert.strictEqual(fallbackStop.body.fallback, true);
+        process.env.IOT_DEVICE_ID = '';
+        const missingStopTarget = await requestJson(pluginServer.base, '/stop', { method: 'POST' });
+        assert.strictEqual(missingStopTarget.status, 502);
+        assert.strictEqual(missingStopTarget.body.ok, false);
+        assert.match(missingStopTarget.body.error, /No controllable devices available/);
+        process.env.IOT_DEVICE_ID = 'td01';
         gateway.devices.splice(0, gateway.devices.length, ...originalDevices);
 
 
@@ -509,6 +688,7 @@ async function main() {
         const originalGetDevices = gatewayClient.getDevices;
         const originalSendCommand = gatewayClient.sendCommand;
         const runnerCalls = [];
+        let heldRunnerCapability = null;
         gatewayClient.getDevices = async () => [
             { id: 'td01', type: 'TD01', properties: { value: 0 } },
             { id: 'shock1', type: 'DIANJI', properties: { value: 0 } },
@@ -522,9 +702,20 @@ async function main() {
             return { ok: true, id, op };
         };
         const originalInvokeCapabilityAction = gatewayClient.invokeCapabilityAction;
+        const originalStopDeviceOutput = gatewayClient.stopDeviceOutput;
         gatewayClient.invokeCapabilityAction = async (id, capability, action, body = {}) => {
             runnerCalls.push({ id, op: `${capability}.${action}`, body });
+            if (heldRunnerCapability && heldRunnerCapability.id === id && heldRunnerCapability.op === `${capability}.${action}`) {
+                const current = heldRunnerCapability;
+                current.markStarted();
+                await current.waitForRelease;
+                if (heldRunnerCapability === current) heldRunnerCapability = null;
+            }
             return { ok: true, id, capability, action };
+        };
+        gatewayClient.stopDeviceOutput = async ({ deviceId, capability }) => {
+            runnerCalls.push({ id: deviceId, op: `${capability || 'all'}.verified-stop`, body: {} });
+            return { ok: true, deviceId, transport: 'mock', applied: { observed: { power: 0, shock: 0, voltage: 0 } } };
         };
         const fallbackCommand = new GameRunner().fallbackEventCommand('punish', { intensity: 999, duration: 99 });
         assert.strictEqual(fallbackCommand.shock, true);
@@ -551,6 +742,26 @@ async function main() {
         assert.strictEqual(runnerCalls.length, callsBeforePausedStrengthGame, 'local game must not bypass paused strength permission');
 
         process.env.IOT_STRENGTH_ENABLED = 'true';
+        const { invalidateOutputPermits } = require('./src/channelPermissions');
+        let markRunnerStarted;
+        let releaseRunner;
+        heldRunnerCapability = {
+            id: 'td01',
+            op: 'strength.set',
+            markStarted: () => markRunnerStarted(),
+            waitForRelease: new Promise(resolve => { releaseRunner = resolve; }),
+        };
+        const runnerStarted = new Promise(resolve => { markRunnerStarted = resolve; });
+        const inFlightGameOutput = new GameRunner().executeCommands({ reward: { intensity: 18, duration: 1 } });
+        await runnerStarted;
+        process.env.IOT_STRENGTH_ENABLED = 'false';
+        invalidateOutputPermits(['strength']);
+        releaseRunner();
+        await inFlightGameOutput;
+        assert.ok(runnerCalls.some(call => call.id === 'td01' && call.op === 'strength.verified-stop'),
+            'an in-flight local game output must stop after its channel permit is invalidated');
+        process.env.IOT_STRENGTH_ENABLED = 'true';
+
         process.env.IOT_SHOCK_ENABLED = 'false';
         const callsBeforePausedShockGame = runnerCalls.length;
         await new GameRunner().executeCommands({ device: 'shock', intensity: 20, duration: 1000 });
@@ -583,6 +794,7 @@ async function main() {
         gatewayClient.getDevices = originalGetDevices;
         gatewayClient.sendCommand = originalSendCommand;
         gatewayClient.invokeCapabilityAction = originalInvokeCapabilityAction;
+        gatewayClient.stopDeviceOutput = originalStopDeviceOutput;
 
         // all game types smoke
         const gameStart = await requestJson(pluginServer.base, '/game/start', {
@@ -629,7 +841,7 @@ async function main() {
         assert.ok(runnerCalls.some(call => call.id === 'td01' && numericOf(call) === 33));
         assert.ok(runnerCalls.some(call => call.id === 'shock1' && numericOf(call) === 44));
         assert.ok(gateway.calls.some(call => call.id === 'lock1' && call.op === 'unlock'));
-        assert.ok(gateway.calls.some(call => call.id === 'td01' && ['stop', 'strength.stop'].includes(call.op)));
+        assert.ok(gateway.calls.some(call => call.id === 'td01' && ['stop', 'strength.stop', 'strength.verified-stop', 'all.verified-stop'].includes(call.op)));
         const { evaluateEvidence, AUDIT_FRESHNESS_MS } = require('./src/routes/audit');
         const now = Date.now();
         assert.deepStrictEqual(evaluateEvidence([
@@ -643,7 +855,7 @@ async function main() {
             { ts: new Date(now).toISOString(), kind: 'verified-output', ok: true, confirmed: true, verification: 'device-readback', deviceId: 'td01' },
             { ts: new Date(now).toISOString(), kind: 'verified-stop', ok: true, confirmed: true, verification: 'device-readback', deviceId: 'td01' },
         ], 'td01', now), { hasControlEvidence: true, hasStopEvidence: true });
-        console.log(JSON.stringify({ ok: true, checked: ['status', 'remote auth rejects', 'settings', 'doctor', 'devices', 'test pulse', 'command clamp', 'gateway failure surfaces', 'cooldown', 'stop', 'single lock stop uses unlock', 'fallback stop', 'game permission persistence', 'paused active game tick', 'all game types smoke', 'manual reward/punish commands', 'game start', 'game context', 'game adjust', 'game trigger immediate execution', 'game stop'], gatewayCalls: gateway.calls.length }, null, 2));
+        console.log(JSON.stringify({ ok: true, checked: ['status', 'remote auth rejects', 'settings', 'all-device channel pause', 'in-flight command revocation', 'in-flight capability revocation', 'pause failure retry', 'missing pause target fails closed', 'doctor', 'devices', 'test pulse', 'command clamp', 'gateway failure surfaces', 'cooldown', 'stop', 'capability-less device verified stop', 'partial stop failure', 'single lock stop uses unlock', 'fallback stop', 'missing stop target fails closed', 'game permission persistence', 'in-flight game revocation', 'paused active game tick', 'all game types smoke', 'manual reward/punish commands', 'game start', 'game context', 'game adjust', 'game trigger immediate execution', 'game stop'], gatewayCalls: gateway.calls.length }, null, 2));
     } finally {
         if (oldEnv === null) {
             try { fs.unlinkSync(envPath); } catch (e) {}

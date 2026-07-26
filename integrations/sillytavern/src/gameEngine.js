@@ -14,7 +14,8 @@ const deviceRegistry = require('./deviceRegistry');
 const outputScheduler = require('./outputScheduler');
 const { appendAuditLog } = require('./auditLog');
 const { isSafetyConsentAccepted } = require('./safetyConsent');
-const { isChannelEnabled } = require('./channelPermissions');
+const { createOutputPermit, isChannelEnabled, isOutputPermitCurrent } = require('./channelPermissions');
+const { stopOutputTarget } = require('./channelControlService');
 
 const GAME_TYPES = {
     edging: createEdgingGame,
@@ -192,9 +193,10 @@ class GameRunner {
             };
         };
 
-        const dispatchMomentaryCommand = async (target, value, durationSeconds) => {
+        const dispatchMomentaryCommand = async (target, channel, value, durationSeconds) => {
             if (!target || !target.deviceId || !target.binding) return false;
             const durationMs = Math.max(0, Math.round(durationSeconds * 1000));
+            const outputPermit = createOutputPermit(channel);
 
             if (target.binding.mode === 'capability') {
                 try {
@@ -209,17 +211,36 @@ class GameRunner {
                     return false;
                 }
 
+                if (!isOutputPermitCurrent(outputPermit)) {
+                    const stop = await stopOutputTarget({
+                        deviceId: target.deviceId,
+                        channel,
+                    });
+                    appendAuditLog({
+                        kind: 'game-output',
+                        ok: false,
+                        deviceId: target.deviceId,
+                        channel,
+                        value,
+                        durationMs,
+                        source: 'game-engine',
+                        error: 'Output permission changed while game command was in flight',
+                        recovered: stop.ok,
+                    });
+                    return false;
+                }
+
                 if (target.binding.stopAction) {
                     outputScheduler.scheduleStop({
                         deviceId: target.deviceId,
                         channel: target.binding.capability,
                         durationMs,
-                        stop: () => gatewayClient.invokeCapabilityAction(
-                            target.deviceId,
-                            target.binding.capability,
-                            target.binding.stopAction,
-                            {}
-                        ),
+                        stop: () => gatewayClient.stopDeviceOutput({
+                            deviceId: target.deviceId,
+                            capability: channel,
+                            source: 'sillytavern-game-auto-stop',
+                            note: '酒馆本地玩法到时并确认归零',
+                        }),
                         audit: { source: 'game-engine', controlPath: `${target.binding.capability}.${target.binding.stopAction}` },
                     });
                 }
@@ -244,12 +265,36 @@ class GameRunner {
                 return false;
             }
 
+            if (!isOutputPermitCurrent(outputPermit)) {
+                const stop = await stopOutputTarget({
+                    deviceId: target.deviceId,
+                    channel,
+                });
+                appendAuditLog({
+                    kind: 'game-output',
+                    ok: false,
+                    deviceId: target.deviceId,
+                    channel,
+                    value,
+                    durationMs,
+                    source: 'game-engine',
+                    error: 'Output permission changed while game command was in flight',
+                    recovered: stop.ok,
+                });
+                return false;
+            }
+
             if (target.binding.stopOperation) {
                 outputScheduler.scheduleStop({
                     deviceId: target.deviceId,
-                    channel: target.binding.operation,
+                    channel,
                     durationMs,
-                    stop: () => gatewayClient.sendCommand(target.deviceId, target.binding.stopOperation),
+                    stop: () => gatewayClient.stopDeviceOutput({
+                        deviceId: target.deviceId,
+                        capability: channel,
+                        source: 'sillytavern-game-auto-stop',
+                        note: '酒馆本地玩法到时并确认归零',
+                    }),
                     audit: { source: 'game-engine', controlPath: target.binding.stopOperation },
                 });
             }
@@ -257,7 +302,7 @@ class GameRunner {
                 kind: 'game-output',
                 ok: true,
                 deviceId: target.deviceId,
-                channel: target.binding.operation,
+                channel,
                 value,
                 durationMs,
                 controlPath: target.binding.operation,
@@ -278,7 +323,7 @@ class GameRunner {
                     : (typeof command.vibe === 'number' ? command.vibe : 0);
                 const value = cooldown.clamp(Number(baseValue), 0, config.maxValue);
                 const durationSeconds = cooldown.clamp(Number(command.vibeDuration || 5), 1, Math.ceil(config.maxDurationMs / 1000));
-                actuatorTriggered = await dispatchMomentaryCommand(target, value, durationSeconds) || actuatorTriggered;
+                actuatorTriggered = await dispatchMomentaryCommand(target, 'strength', value, durationSeconds) || actuatorTriggered;
             }
         }
 
@@ -291,7 +336,7 @@ class GameRunner {
                     : (command.intensity !== undefined ? command.intensity : 24);
                 const voltage = cooldown.clamp(Number(baseVoltage), 0, config.maxValue);
                 const durationSeconds = cooldown.clamp(Number(command.shockDuration || command.duration || 3), 1, Math.ceil(config.maxDurationMs / 1000));
-                actuatorTriggered = await dispatchMomentaryCommand(target, voltage, durationSeconds) || actuatorTriggered;
+                actuatorTriggered = await dispatchMomentaryCommand(target, 'shock', voltage, durationSeconds) || actuatorTriggered;
             }
         }
 

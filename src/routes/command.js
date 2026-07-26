@@ -9,7 +9,13 @@ const { appendAuditLog } = require('../auditLog');
 const reportingManager = require('../reportingManager');
 const { requireSideEffectAccess } = require('../safetyConsent');
 const outputScheduler = require('../outputScheduler');
-const { channelForBinding, requireChannelEnabled } = require('../channelPermissions');
+const {
+    channelForBinding,
+    createOutputPermit,
+    isOutputPermitCurrent,
+    requireChannelEnabled,
+} = require('../channelPermissions');
+const { stopOutputTarget } = require('../channelControlService');
 
 const { requireControlAccess } = require('../auth');
 async function handleCommand(req, res) {
@@ -37,7 +43,9 @@ async function handleCommand(req, res) {
         requestedCapability: deviceCapability,
         prefersVoltage: voltage !== undefined && value === undefined && intensity === undefined,
     });
-    if (!requireChannelEnabled(channelForBinding(binding), res)) return;
+    const outputChannel = channelForBinding(binding);
+    if (!requireChannelEnabled(outputChannel, res)) return;
+    const outputPermit = createOutputPermit(outputChannel);
 
     const cd = cooldown.checkCooldown();
     if (!cd.allowed) {
@@ -63,15 +71,46 @@ async function handleCommand(req, res) {
             );
         }
 
+        if (!isOutputPermitCurrent(outputPermit)) {
+            const stop = await stopOutputTarget({
+                deviceId: targetId,
+                deviceType: resolvedType,
+                channel: outputChannel,
+            });
+            appendAuditLog({
+                kind: 'command',
+                ok: false,
+                deviceId: targetId,
+                deviceType: resolvedType,
+                requestedValue,
+                requestedDurationMs,
+                source: req.headers['x-st-source'] || 'api',
+                error: 'Output permission changed while command was in flight',
+                recovered: stop.ok,
+                stop,
+            });
+            return res.status(stop.ok ? 409 : 502).json({
+                ok: false,
+                error: stop.ok
+                    ? 'Output permission changed while command was in flight; the device was stopped'
+                    : 'Output permission changed while command was in flight, and stop confirmation failed',
+                channel: outputChannel,
+                stopped: stop.ok,
+                stop,
+            });
+        }
+
         if (validated.durationMs > 0 && (binding.stopAction || binding.stopOperation)) {
-            const channel = binding.mode === 'capability' ? binding.capability : binding.operation;
             outputScheduler.scheduleStop({
                 deviceId: targetId,
-                channel,
+                channel: outputChannel,
                 durationMs: validated.durationMs,
-                stop: () => binding.mode === 'capability'
-                    ? gatewayClient.invokeCapabilityAction(targetId, binding.capability, binding.stopAction, {})
-                    : gatewayClient.sendCommand(targetId, binding.stopOperation),
+                stop: () => gatewayClient.stopDeviceOutput({
+                    deviceId: targetId,
+                    capability: outputChannel,
+                    source: 'sillytavern-auto-stop',
+                    note: '酒馆命令到时并确认归零',
+                }),
                 audit: {
                     source: req.headers['x-st-source'] || 'api',
                     controlPath: binding.mode === 'capability'

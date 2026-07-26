@@ -1,6 +1,10 @@
 const config = require('./config');
 
 const CHANNELS = new Set(['strength', 'shock']);
+const permissionGenerations = new Map([
+    ['strength', 0],
+    ['shock', 0],
+]);
 
 function normalizeChannel(value = '') {
     const channel = String(value || '').trim().toLowerCase();
@@ -24,6 +28,31 @@ function isChannelEnabled(channel) {
     return true;
 }
 
+function createOutputPermit(channel) {
+    const normalized = normalizeChannel(channel);
+    return {
+        channel: normalized,
+        generation: permissionGenerations.get(normalized) || 0,
+    };
+}
+
+function isOutputPermitCurrent(permit) {
+    const channel = normalizeChannel(permit?.channel);
+    if (!channel || !config.enabled || !isChannelEnabled(channel)) return false;
+    return (permissionGenerations.get(channel) || 0) === permit.generation;
+}
+
+function invalidateOutputPermits(channels = []) {
+    const invalidated = [];
+    for (const value of channels) {
+        const channel = normalizeChannel(value);
+        if (!channel || invalidated.includes(channel)) continue;
+        permissionGenerations.set(channel, (permissionGenerations.get(channel) || 0) + 1);
+        invalidated.push(channel);
+    }
+    return invalidated;
+}
+
 function requireChannelEnabled(channel, res) {
     const normalized = normalizeChannel(channel);
     if (!normalized || isChannelEnabled(normalized)) return true;
@@ -45,7 +74,10 @@ function isStopAction(capability, action) {
 
 module.exports = {
     channelForBinding,
+    createOutputPermit,
+    invalidateOutputPermits,
     isChannelEnabled,
+    isOutputPermitCurrent,
     isStopAction,
     normalizeChannel,
     requireChannelEnabled,

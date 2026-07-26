@@ -3,17 +3,34 @@ const gatewayClient = require('../gatewayClient');
 const config = require('../config');
 const { requireControlAccess } = require('../auth');
 const deviceRegistry = require('../deviceRegistry');
-const { resolveTarget, onlineControllableDevices } = require('../targetResolver');
+const { resolveTarget } = require('../targetResolver');
 const { appendAuditLog } = require('../auditLog');
 const outputScheduler = require('../outputScheduler');
 
-async function stopOne(deviceId, operation = 'stop') {
+async function stopOne(deviceId, { operation = 'stop', capability = '', verified = true } = {}) {
     outputScheduler.cancelDeviceStops(deviceId);
     try {
+        if (verified) {
+            const result = await gatewayClient.stopDeviceOutput({
+                deviceId,
+                capability,
+                source: 'sillytavern-stop',
+                note: '酒馆停止操作并确认归零',
+            });
+            return {
+                deviceId,
+                operation: capability ? `${capability}.stop` : 'all.stop',
+                capability,
+                ok: true,
+                confirmed: true,
+                verification: 'device-readback',
+                result,
+            };
+        }
         const result = await gatewayClient.sendCommand(deviceId, operation);
-        return { deviceId, operation, ok: true, result };
+        return { deviceId, operation, capability, ok: true, confirmed: false, verification: 'gateway-response', result };
     } catch (err) {
-        return { deviceId, operation, ok: false, error: 'Gateway unreachable' };
+        return { deviceId, operation, capability, ok: false, error: err?.message || 'Gateway unreachable' };
     }
 }
 
@@ -53,8 +70,15 @@ async function handleStop(req, res) {
         if (!target.ok) {
             return res.status(target.statusCode || 400).json({ ok: false, error: target.error, candidates: target.candidates || [] });
         }
-        const operation = await resolveStopOperation(target.deviceId, requestedType || target.deviceType);
-        const single = await stopOne(target.deviceId, operation);
+        const targetType = requestedType || target.deviceType || '';
+        const operation = await resolveStopOperation(target.deviceId, targetType);
+        const normalizedCapability = deviceRegistry.resolveCapabilityAlias(requestedCapability || '');
+        const verified = normalizedCapability !== 'lock' && targetType !== 'ZIDONGSUO' && operation !== 'unlock';
+        const single = await stopOne(target.deviceId, {
+            operation,
+            capability: ['strength', 'shock'].includes(normalizedCapability) ? normalizedCapability : '',
+            verified,
+        });
         appendAuditLog({
             kind: 'stop',
             ok: single.ok,
@@ -71,16 +95,32 @@ async function handleStop(req, res) {
     outputScheduler.cancelAllStops();
     try {
         const devices = await gatewayClient.getDevices();
-        const targets = onlineControllableDevices(devices);
+        const targets = deviceRegistry.controllableDevices(devices);
         if (!targets.length && config.defaultDeviceId) {
-            const fallback = await stopOne(config.defaultDeviceId, 'stop');
+            const fallback = await stopOne(config.defaultDeviceId);
             return res.status(fallback.ok ? 200 : 502).json({ ok: fallback.ok, stopped: [fallback], fallback: true });
+        }
+        if (!targets.length) {
+            const error = 'No controllable devices available to confirm stop';
+            appendAuditLog({
+                kind: 'stop',
+                ok: false,
+                scope: 'all',
+                stopped: [],
+                error,
+                source: req.headers['x-st-source'] || 'api',
+            });
+            return res.status(502).json({ ok: false, error, stopped: [] });
         }
         const stopped = [];
         for (const device of targets) {
             const cfg = deviceRegistry.getDeviceConfig(device.type);
             const deviceId = deviceRegistry.deviceIdOf(device);
-            stopped.push(await stopOne(deviceId, cfg.stopOperation || 'stop'));
+            const lockOnly = device.type === 'ZIDONGSUO';
+            stopped.push(await stopOne(deviceId, {
+                operation: cfg.stopOperation || 'stop',
+                verified: !lockOnly,
+            }));
         }
         appendAuditLog({
             kind: 'stop',
@@ -89,10 +129,11 @@ async function handleStop(req, res) {
             stopped,
             source: req.headers['x-st-source'] || 'api',
         });
-        res.json({ ok: stopped.every(item => item.ok), stopped });
+        const ok = stopped.every(item => item.ok);
+        res.status(ok ? 200 : 502).json({ ok, stopped });
     } catch (err) {
         if (!config.defaultDeviceId) return res.status(502).json({ ok: false, error: 'Gateway unreachable' });
-        const fallback = await stopOne(config.defaultDeviceId, 'stop');
+        const fallback = await stopOne(config.defaultDeviceId);
         appendAuditLog({
             kind: 'stop',
             ok: fallback.ok,

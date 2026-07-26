@@ -215,6 +215,22 @@ async function runVerifiedTestPulse({ deviceId = '', value = 10, durationMs = 20
     });
 }
 
+async function stopDeviceOutput({ deviceId = '', capability = '', source = 'sillytavern', note = '' } = {}) {
+    const result = await requestGateway('/api/device-spirit/stop', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ deviceId, capability, source, note, recordAudit: true }),
+    });
+    if (result?.ok !== true || result?.transport === 'noop' || !result?.applied) {
+        const error = new Error(result?.note || 'Device stop state was not confirmed');
+        error.code = 'DEVICE_STOP_UNCONFIRMED';
+        error.statusCode = 504;
+        error.responseBody = result;
+        throw error;
+    }
+    return result;
+}
+
 async function getControllerHubStatus() {
     return requestGateway('/api/controller-hub/status');
 }
@@ -247,6 +263,7 @@ module.exports = {
     getDeviceCapabilities,
     invokeCapabilityAction,
     runVerifiedTestPulse,
+    stopDeviceOutput,
     getControllerHubStatus,
     claimController,
     releaseController,

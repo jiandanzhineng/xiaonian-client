@@ -9,7 +9,7 @@ import {
 const PLUGIN_URL = '/api/plugins/st-iot-bridge';
 const HUD_ROOT_ID = 'st-iot-bridge-hud';
 const HUD_COLLAPSED_KEY = 'st_iot_hud_collapsed';
-const HUD_VERSION = '1.1.17';
+const HUD_VERSION = '1.1.18';
 const HUD_VERSION_KEY = 'st_iot_hud_version';
 const HUD_DISPLAY_KEY = 'st_iot_hud_display_preferences';
 const HUD_DISPLAY_DEFAULTS = Object.freeze({ dock: 'right', opacity: 94 });
@@ -179,6 +179,18 @@ function normalizePluginError(response, text, data = {}) {
     }
     if (/Shock channel paused/i.test(raw)) {
         return '电击通道已暂停；恢复“电击可用”后，AI 才能继续控制。';
+    }
+    if (/Control permission is disabled, but one or more devices did not confirm stop/i.test(raw)) {
+        return '控制权限已关闭，但仍有设备未确认归零；请立即点击“全部暂停”并检查设备状态。';
+    }
+    if (/No controllable devices available to confirm stop/i.test(raw)) {
+        return '控制权限已关闭；当前没有可确认归零的设备。设备重新连接后请再次执行“全部暂停”。';
+    }
+    if (/Output permission changed while .* was in flight; the device was stopped/i.test(raw)) {
+        return '命令执行途中控制权限发生变化，设备已停止，本次输出未计为成功。';
+    }
+    if (/Output permission changed while .* stop confirmation failed/i.test(raw)) {
+        return '命令执行途中控制权限发生变化，但停止回执失败；请立即点击“全部暂停”并检查设备。';
     }
     if (/Safety consent required/i.test(raw)) {
         return '请先在真机 HUD 中完成安全确认。';
@@ -1410,26 +1422,6 @@ function prepareHudVersionState() {
     }
 }
 
-async function stopHudCapability(capability) {
-    const target = resolveHudTarget(hudSnapshot.status, hudSnapshot.devices);
-    const deviceId = deviceIdOf(target);
-    if (!deviceId) return { ok: true, skipped: true };
-    return fetchPluginReflect('/capability', {
-        method: 'POST',
-        headers: hudActionHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({
-            deviceId,
-            deviceCapability: capability,
-            action: 'stop',
-        }),
-    }, {
-        deviceId,
-        capability,
-        action: 'stop',
-        stop: true,
-    });
-}
-
 async function toggleHudAiPermission(kind) {
     const status = hudSnapshot.status || {};
     if (kind === 'all') {
@@ -1443,44 +1435,24 @@ async function toggleHudAiPermission(kind) {
         }
 
         const enabled = !allEnabled;
-        await fetchPlugin('/settings', {
+        const result = await fetchPlugin('/settings', {
             method: 'POST',
             headers: hudActionHeaders({ 'Content-Type': 'application/json' }),
             body: JSON.stringify({ settings: { enabled, strengthEnabled: enabled, shockEnabled: enabled } }),
         });
-
-        const stopFailures = [];
-        if (!enabled) {
-            const results = await Promise.allSettled([
-                fetchPlugin('/game/stop', { method: 'POST', headers: hudActionHeaders() }),
-                fetchPluginReflect('/stop', { method: 'POST', headers: hudActionHeaders() }, { stop: true }),
-            ]);
-            for (const result of results) {
-                if (result.status === 'rejected') stopFailures.push(result.reason?.message || '停止确认失败');
-            }
-        }
         await refreshHudData();
-        return { enabled, stopFailures };
+        return { enabled, stopFailures: result.pause?.failures || [] };
     }
 
     const settingKey = kind === 'shock' ? 'shockEnabled' : 'strengthEnabled';
     const enabled = status[settingKey] === false;
-    await fetchPlugin('/settings', {
+    const result = await fetchPlugin('/settings', {
         method: 'POST',
         headers: hudActionHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ settings: { [settingKey]: enabled } }),
     });
-
-    const stopFailures = [];
-    if (!enabled) {
-        try {
-            await stopHudCapability(kind);
-        } catch (error) {
-            stopFailures.push(error?.message || '停止确认失败');
-        }
-    }
     await refreshHudData();
-    return { enabled, stopFailures };
+    return { enabled, stopFailures: result.pause?.failures || [] };
 }
 
 function createHud() {
@@ -1644,6 +1616,8 @@ function createHud() {
         if (['toggle-strength-permission', 'toggle-shock-permission', 'toggle-all-permission'].includes(action)) {
             const kind = action === 'toggle-shock-permission' ? 'shock' : (action === 'toggle-all-permission' ? 'all' : 'strength');
             button.disabled = true;
+            button.classList.add('is-loading');
+            button.setAttribute('aria-busy', 'true');
             try {
                 const result = await toggleHudAiPermission(kind);
                 if (result.deferred) return;
@@ -1658,6 +1632,8 @@ function createHud() {
             } catch (error) {
                 notify(error.message || 'AI 控制权限切换失败。', 'error');
             } finally {
+                button.classList.remove('is-loading');
+                button.removeAttribute('aria-busy');
                 button.disabled = false;
             }
             return;

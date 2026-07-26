@@ -8,7 +8,14 @@ const { appendAuditLog } = require('../auditLog');
 const reportingManager = require('../reportingManager');
 const { requireSideEffectAccess } = require('../safetyConsent');
 const outputScheduler = require('../outputScheduler');
-const { isStopAction, normalizeChannel, requireChannelEnabled } = require('../channelPermissions');
+const {
+    createOutputPermit,
+    isOutputPermitCurrent,
+    isStopAction,
+    normalizeChannel,
+    requireChannelEnabled,
+} = require('../channelPermissions');
+const { stopOutputTarget } = require('../channelControlService');
 
 const RESERVED_KEYS = new Set([
     'deviceId',
@@ -125,6 +132,7 @@ async function handleCapability(req, res) {
     const requestedDurationMs = isActuator && body.durationMs !== undefined ? Number(body.durationMs) : 0;
 
     if (isActuator && !requireChannelEnabled(normalizeChannel(capability), res)) return;
+    const outputPermit = isActuator ? createOutputPermit(capability) : null;
 
     if (isActuator) {
         const cd = cooldown.checkCooldown();
@@ -146,6 +154,38 @@ async function handleCapability(req, res) {
             input,
             { durationMs },
         );
+        if (isActuator && !isOutputPermitCurrent(outputPermit)) {
+            const stop = await stopOutputTarget({
+                deviceId: target.deviceId,
+                deviceType: target.deviceType || body.deviceType || '',
+                channel: capability,
+            });
+            appendAuditLog({
+                kind: 'capability',
+                ok: false,
+                deviceId: target.deviceId,
+                deviceType: target.deviceType || body.deviceType || null,
+                capability,
+                action,
+                input,
+                value,
+                requestedValue,
+                requestedDurationMs,
+                source: req.headers['x-st-source'] || 'api',
+                error: 'Output permission changed while capability call was in flight',
+                recovered: stop.ok,
+                stop,
+            });
+            return res.status(stop.ok ? 409 : 502).json({
+                ok: false,
+                error: stop.ok
+                    ? 'Output permission changed while capability call was in flight; the device was stopped'
+                    : 'Output permission changed while capability call was in flight, and stop confirmation failed',
+                channel: capability,
+                stopped: stop.ok,
+                stop,
+            });
+        }
         const autoStopAction = durationMs > 0 ? getAutoStopAction(capability, action) : '';
 
         if (autoStopAction) {
@@ -153,7 +193,12 @@ async function handleCapability(req, res) {
                 deviceId: target.deviceId,
                 channel: capability,
                 durationMs,
-                stop: () => gatewayClient.invokeCapabilityAction(target.deviceId, capability, autoStopAction, {}),
+                stop: () => gatewayClient.stopDeviceOutput({
+                    deviceId: target.deviceId,
+                    capability,
+                    source: 'sillytavern-auto-stop',
+                    note: '酒馆能力调用到时并确认归零',
+                }),
                 audit: {
                     source: req.headers['x-st-source'] || 'api',
                     controlPath: `${capability}.${autoStopAction}`,
