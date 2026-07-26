@@ -68,6 +68,11 @@ try {
     assert.match(extensionSource, /function normalizeHudOutputState/);
     assert.match(extensionSource, /function renderHudInputStatus/);
     assert.match(extensionSource, /<div class="st-iot-hud-card-title">感应输入<\/div>/);
+    assert.match(extensionSource, /<div class="st-iot-hud-card-title">真机输出状态<\/div>/);
+    assert.match(extensionSource, /<div class="st-iot-hud-card-title">剧情承接<\/div>/);
+    assert.match(extensionSource, /data-action="stop-strength">停止震动<\/button>/);
+    assert.match(extensionSource, /data-action="stop-shock">急停电击<\/button>/);
+    assert.match(extensionSource, /data-action="stop-all">全部停止<\/button>/);
     assert.doesNotMatch(extensionSource, /<div class="st-iot-hud-card-title">关键实时值<\/div>/);
     assert.doesNotMatch(extensionSource, /st-iot-hud-chip/);
     assert.match(extensionSource, /HUD_DISPLAY_KEY = 'st_iot_hud_display_preferences'/);
