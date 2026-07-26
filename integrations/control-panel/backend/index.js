@@ -14,6 +14,7 @@ const gameCacheService = require('./services/gameCacheService');
 const { BRIDGE_INTERNAL_HEADER } = require('./constants/bridgeAccess');
 const { browserApiCors } = require('./middleware/browserApiAccess');
 const outputSafetyService = require('./services/outputSafetyService');
+const reportingService = require('./services/reportingService');
 const backendInstanceGuard = require('./services/backendInstanceGuard');
 
 const app = express();
@@ -210,6 +211,7 @@ async function shutdown(signal) {
   try {
     await outputSafetyService.flush(`process-${String(signal).toLowerCase()}`);
   } catch (_) {}
+  reportingService.cleanup();
   deviceService.cleanup();
   try {
     await mqttService.stop();

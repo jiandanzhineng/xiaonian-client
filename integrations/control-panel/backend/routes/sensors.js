@@ -121,7 +121,8 @@ router.get('/stream', (req, res) => {
     const reportingStrategy = typeof reportingService.getStrategy === 'function'
       ? reportingService.getStrategy()
       : null;
-    const liveReporting = deviceId ? reportingService.beginLiveMonitoring(deviceId) : false;
+    const reportingRegistration = deviceId ? reportingService.beginLiveMonitoring(deviceId) : null;
+    const reportingRegistered = reportingRegistration?.registered === true || reportingRegistration === true;
 
     res.writeHead(200, {
       'Content-Type': 'text/event-stream',
@@ -145,7 +146,7 @@ router.get('/stream', (req, res) => {
       offScale();
       offReset();
       writer?.close();
-      if (liveReporting && deviceId) reportingService.endLiveMonitoring(deviceId);
+      if (reportingRegistered && deviceId) reportingService.endLiveMonitoring(deviceId);
     };
     writer = createBoundedSseWriter(res, { onError: cleanup });
 
@@ -155,7 +156,9 @@ router.get('/stream', (req, res) => {
       snapshot: snapshotForDevice(sensorStream.getSnapshot(), deviceId),
       reporting: {
         deviceId,
-        live: !!liveReporting,
+        live: reportingRegistration?.confirmed === true,
+        pending: reportingRegistration?.pending === true,
+        observedDelayMs: reportingRegistration?.observedDelayMs ?? null,
         targetDelayMs: reportingStrategy?.fastReportMs || null,
       },
     }, 'snapshot');

@@ -88,24 +88,17 @@ npm run electron:dev
 
 ### 5. 一键集成安装（推荐）
 
-下载完整项目文件夹后，按系统双击对应入口。**一次装完酒馆插件 + 本机控制终端**，装好之后启动控制终端就能用。
+取得完整安装文件夹后，按系统双击对应入口。安装器会复用已有酒馆，或准备固定官方版本，再安装酒馆插件、本机控制终端和 BLE 环境。Node.js 缺失时由入口准备便携运行时。
 
 | 系统 | 集成安装入口 | 用途 |
 |---|---|---|
-| macOS | 双击 `install-integrated.sh` | 装酒馆插件 + 装控制终端依赖 + 构建前端 + 准备 BLE 运行时 |
-| Windows | 双击 `install-integrated.cmd` | 同上 |
+| macOS | 双击 `install-macos.command` | 准备运行时、酒馆、插件、控制终端与 BLE |
+| Windows | 双击 `install-windows.cmd` | 同上；正式发布前仍需全新 Windows 实机验收 |
 | 命令行 | `bash install-integrated.sh --sillytavern-dir "/path/to/SillyTavern"` | 同上，跳过交互 |
 
-找不到酒馆目录时，集成安装会提示粘贴；可直接关窗，之后再补装。装好后按终端提示：
+找不到酒馆时，安装器优先查找随包 `offline/` 本体，否则从官方固定地址断点下载，并在 SHA-256、归档路径、应用身份和版本全部通过后才落盘。在线源码安装仍可能需要 npm 与 BLE Python 网络；完整无网签名发行包尚未交付。
 
-```bash
-cd integrations/control-panel
-npm run electron:dev        # 推荐：启动桌面控制终端
-# 或
-npm run dev:all             # 浏览器开发模式
-```
-
-控制终端启动后默认地址是 `http://127.0.0.1:5278`。在「设备接入」完成 BLE 或 MQTT 配对与低风险联调，然后正常启动 SillyTavern 就能在主聊天页看到真机 HUD。日常使用不再依赖单独的后台页面。完整步骤见 [新手安装指南](docs/INSTALL.md)。
+控制终端默认使用 `http://127.0.0.1:3000`，SillyTavern 使用 `http://127.0.0.1:8001`，`8000` 保留给其他项目。安装器会检查 `8001` 的网站身份和插件状态，不能把其它网站冒充酒馆。完整步骤见 [新手安装指南](docs/INSTALL.md)。
 
 ### 6. 仅装酒馆插件（备选，不装控制终端）
 

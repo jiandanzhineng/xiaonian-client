@@ -1056,8 +1056,14 @@ async function applyRecommendedBridgeSettings(options = {}) {
   if (recommended && hasDeviceCapability(recommended.type, 'reporting')) {
     const strategy = reportingService.getStrategy();
     try {
-      reportingService.noteDeviceActivity(recommended.id);
-      reporting = { ok: true, reportDelayMs: strategy.fastReportMs, strategy };
+      const reportingState = reportingService.noteDeviceActivity(recommended.id);
+      reporting = {
+        ok: reportingState?.confirmed === true,
+        pending: reportingState?.pending === true,
+        reportDelayMs: strategy.fastReportMs,
+        observedDelayMs: reportingState?.observedDelayMs ?? null,
+        strategy,
+      };
     } catch (error) {
       reporting = {
         ok: false,

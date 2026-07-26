@@ -2,6 +2,7 @@
 const config = require('../config');
 const gatewayClient = require('../gatewayClient');
 const deviceRegistry = require('../deviceRegistry');
+const { requireControlAccess } = require('../auth');
 const { findById, onlineControllableDevices } = require('../targetResolver');
 const {
     REQUIRED_SAFETY_CONSENT_VERSION,
@@ -48,10 +49,13 @@ function summarizeDevice(device) {
 }
 
 async function handleStatus(req, res) {
+    if (!requireControlAccess(req, res)) return;
     const base = {
         ok: true,
         enabled: config.enabled && isSafetyConsentAccepted(config),
         configuredEnabled: config.enabled,
+        strengthEnabled: config.strengthEnabled,
+        shockEnabled: config.shockEnabled,
         safetyConsentAccepted: isSafetyConsentAccepted(config),
         safetyConsentRequiredVersion: REQUIRED_SAFETY_CONSENT_VERSION,
         gatewayUrl: config.gatewayUrl,

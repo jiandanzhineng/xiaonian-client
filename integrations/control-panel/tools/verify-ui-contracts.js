@@ -325,7 +325,11 @@ assertContract(
     && !tavernHud.includes('st_iot_xiaonian_pet_display')
     && tavernHud.includes('function renderHudDisplayControls(')
     && tavernHud.includes('data-slot="display-controls"')
-    && tavernHud.includes("action === 'set-hud-dock' || action === 'set-hud-density'"),
+    && tavernHud.includes("action === 'set-hud-dock'")
+    && tavernHud.includes("data-setting=\"hud-opacity\"")
+    && tavernHud.includes("input?.getAttribute('data-setting') === 'hud-opacity'")
+    && tavernHud.includes("action === 'reset-hud-display'")
+    && !tavernHud.includes('set-hud-density'),
   '控制终端小念与酒馆内置 HUD 必须各自保存显示偏好，不能串设置。',
 )
 assertContract(

@@ -8,6 +8,7 @@ const { appendAuditLog } = require('../auditLog');
 const reportingManager = require('../reportingManager');
 const { requireSideEffectAccess } = require('../safetyConsent');
 const outputScheduler = require('../outputScheduler');
+const { isStopAction, normalizeChannel, requireChannelEnabled } = require('../channelPermissions');
 
 const RESERVED_KEYS = new Set([
     'deviceId',
@@ -93,7 +94,6 @@ function getAutoStopAction(capability, action) {
 
 async function handleCapability(req, res) {
     if (!requireControlAccess(req, res)) return;
-    if (!requireSideEffectAccess(config, res)) return;
 
     const body = req.body || {};
     const capability = deviceRegistry.resolveCapabilityAlias(body.capability || body.deviceCapability || '');
@@ -102,6 +102,9 @@ async function handleCapability(req, res) {
     if (!capability || !action) {
         return res.status(400).json({ ok: false, error: 'capability and action are required' });
     }
+
+    const stopAction = isStopAction(capability, action);
+    if (!stopAction && !requireSideEffectAccess(config, res)) return;
 
     const target = await resolveTarget({
         requestedId: body.deviceId,
@@ -116,6 +119,12 @@ async function handleCapability(req, res) {
 
     const rawInput = normalizeCapabilityInput(capability, action, body);
     const isActuator = (capability === 'strength' && action === 'set') || (capability === 'shock' && action === 'start');
+    const requestedValue = isActuator
+        ? (capability === 'shock' ? Number(rawInput.voltage) : Number(rawInput.value))
+        : null;
+    const requestedDurationMs = isActuator && body.durationMs !== undefined ? Number(body.durationMs) : 0;
+
+    if (isActuator && !requireChannelEnabled(normalizeChannel(capability), res)) return;
 
     if (isActuator) {
         const cd = cooldown.checkCooldown();
@@ -169,8 +178,12 @@ async function handleCapability(req, res) {
             action,
             input,
             value,
+            requestedValue,
             durationMs,
+            requestedDurationMs,
             autoStopAction: autoStopAction || '',
+            confirmed: false,
+            verification: 'gateway-response',
             source: req.headers['x-st-source'] || 'api',
             resolution: target.resolution,
             transport: result?.transport || result?.result?.transport || null,
@@ -184,8 +197,12 @@ async function handleCapability(req, res) {
             action,
             input,
             value,
+            requestedValue,
             durationMs,
+            requestedDurationMs,
             autoStopAction: autoStopAction || null,
+            confirmed: false,
+            verification: 'gateway-response',
             resolution: target.resolution,
             transport: result?.transport || result?.result?.transport || null,
             result,

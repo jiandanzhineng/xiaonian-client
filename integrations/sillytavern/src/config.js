@@ -79,6 +79,12 @@ module.exports = {
     get enabled() {
         return process.env.IOT_ENABLED === 'true';
     },
+    get strengthEnabled() {
+        return process.env.IOT_STRENGTH_ENABLED !== 'false';
+    },
+    get shockEnabled() {
+        return process.env.IOT_SHOCK_ENABLED !== 'false';
+    },
     get controlToken() {
         return process.env.IOT_CONTROL_TOKEN || '';
     },

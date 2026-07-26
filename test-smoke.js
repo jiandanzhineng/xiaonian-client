@@ -121,6 +121,8 @@ async function main() {
     process.env.IOT_MAX_DURATION_MS = '500';
     process.env.IOT_MIN_DURATION_MS = '50';
     process.env.IOT_COOLDOWN_MS = '25';
+    process.env.IOT_STRENGTH_ENABLED = 'true';
+    process.env.IOT_SHOCK_ENABLED = 'true';
     process.env.IOT_SAFETY_CONSENT_VERSION = '';
     const envPath = path.join(__dirname, '.env');
     const oldEnv = fs.existsSync(envPath) ? fs.readFileSync(envPath, 'utf8') : null;
@@ -139,6 +141,21 @@ async function main() {
         const allowedRes = { status() { return this; }, json() { return this; } };
         const allowed = requireControlAccess({ ip: '192.168.1.9', headers: { 'x-st-iot-token': 'secret-token' }, query: {} }, allowedRes);
         assert.strictEqual(allowed, true);
+
+        for (const [name, handler] of [
+            ['status', require('./src/routes/status')],
+            ['game context', require('./src/routes/game').handleGameContext],
+        ]) {
+            const routeRes = {
+                statusCode: 200,
+                body: null,
+                status(code) { this.statusCode = code; return this; },
+                json(body) { this.body = body; return this; },
+            };
+            await handler({ ip: '192.168.1.9', headers: {}, query: {} }, routeRes);
+            assert.strictEqual(routeRes.statusCode, 403, `${name} must reject unauthenticated remote reads`);
+            assert.strictEqual(routeRes.body?.error, 'Control access denied');
+        }
         process.env.IOT_CONTROL_TOKEN = '';
 
         const outputScheduler = require('./src/outputScheduler');
@@ -215,14 +232,121 @@ async function main() {
         const settingsSaved = await requestJson(pluginServer.base, '/settings', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ settings: { defaultDeviceId: 'td01', maxValue: 45, maxDurationMs: 400, minDurationMs: 50, cooldownMs: 25, enabled: true, safetyConsentVersion: '2026-07-safety-v6' } }),
+            body: JSON.stringify({ settings: { defaultDeviceId: 'td01', maxValue: 45, maxDurationMs: 400, minDurationMs: 50, cooldownMs: 25, enabled: true, strengthEnabled: true, shockEnabled: true, safetyConsentVersion: '2026-07-safety-v6' } }),
         });
         assert.strictEqual(settingsSaved.status, 200);
         assert.strictEqual(settingsSaved.body.settings.maxValue, 45);
+        assert.strictEqual(settingsSaved.body.settings.strengthEnabled, true);
+        assert.strictEqual(settingsSaved.body.settings.shockEnabled, true);
         assert.strictEqual(settingsSaved.body.settings.safetyConsentVersion, '2026-07-safety-v6');
         assert.ok(fs.readFileSync(envPath, 'utf8').includes('IOT_MAX_VALUE=45'));
+        assert.ok(fs.readFileSync(envPath, 'utf8').includes('IOT_STRENGTH_ENABLED=true'));
+        assert.ok(fs.readFileSync(envPath, 'utf8').includes('IOT_SHOCK_ENABLED=true'));
         process.env.IOT_MAX_VALUE = '50';
         process.env.IOT_MAX_DURATION_MS = '500';
+
+        const pauseStrength = await requestJson(pluginServer.base, '/settings', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ settings: { strengthEnabled: false } }),
+        });
+        assert.strictEqual(pauseStrength.status, 200);
+        assert.strictEqual(pauseStrength.body.settings.strengthEnabled, false);
+        assert.strictEqual(pauseStrength.body.settings.shockEnabled, true);
+
+        const callsBeforeStrengthDenials = gateway.calls.length;
+        const deniedStrengthCommand = await requestJson(pluginServer.base, '/command', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ deviceId: 'td01', deviceType: 'TD01', value: 20, durationMs: 50 }),
+        });
+        assert.strictEqual(deniedStrengthCommand.status, 403);
+        assert.strictEqual(deniedStrengthCommand.body.error, 'Strength channel paused');
+
+        const deniedStrengthCapability = await requestJson(pluginServer.base, '/capability', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ deviceId: 'td01', deviceCapability: 'strength', action: 'set', value: 20, durationMs: 50 }),
+        });
+        assert.strictEqual(deniedStrengthCapability.status, 403);
+        assert.strictEqual(deniedStrengthCapability.body.error, 'Strength channel paused');
+        assert.strictEqual(gateway.calls.length, callsBeforeStrengthDenials, 'paused strength must not reach gateway');
+
+        const strengthStopWhilePaused = await requestJson(pluginServer.base, '/capability', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ deviceId: 'td01', deviceCapability: 'strength', action: 'stop' }),
+        });
+        assert.strictEqual(strengthStopWhilePaused.status, 200);
+        assert.ok(gateway.calls.some(call => call.id === 'td01' && call.op === 'strength.stop'));
+
+        const callsBeforeStrengthResume = gateway.calls.length;
+        const resumeStrength = await requestJson(pluginServer.base, '/settings', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ settings: { strengthEnabled: true } }),
+        });
+        assert.strictEqual(resumeStrength.status, 200);
+        assert.strictEqual(resumeStrength.body.settings.strengthEnabled, true);
+        assert.strictEqual(gateway.calls.length, callsBeforeStrengthResume, 'resuming strength permission must not produce output');
+
+        const pauseShock = await requestJson(pluginServer.base, '/settings', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ settings: { shockEnabled: false } }),
+        });
+        assert.strictEqual(pauseShock.status, 200);
+        assert.strictEqual(pauseShock.body.settings.strengthEnabled, true);
+        assert.strictEqual(pauseShock.body.settings.shockEnabled, false);
+
+        const callsBeforeShockDenials = gateway.calls.length;
+        const deniedShockAlias = await requestJson(pluginServer.base, '/shock', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ deviceId: 'shock1', intensity: 20, durationMs: 50 }),
+        });
+        assert.strictEqual(deniedShockAlias.status, 403);
+        assert.strictEqual(deniedShockAlias.body.error, 'Shock channel paused');
+
+        const deniedShockCapability = await requestJson(pluginServer.base, '/capability', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ deviceId: 'shock1', deviceCapability: 'shock', action: 'start', voltage: 20, durationMs: 50 }),
+        });
+        assert.strictEqual(deniedShockCapability.status, 403);
+        assert.strictEqual(deniedShockCapability.body.error, 'Shock channel paused');
+        assert.strictEqual(gateway.calls.length, callsBeforeShockDenials, 'paused shock must not reach gateway');
+
+        const shockStopWhilePaused = await requestJson(pluginServer.base, '/capability', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ deviceId: 'shock1', deviceCapability: 'shock', action: 'stop' }),
+        });
+        assert.strictEqual(shockStopWhilePaused.status, 200);
+        assert.ok(gateway.calls.some(call => call.id === 'shock1' && call.op === 'shock.stop'));
+
+        const callsBeforeShockResume = gateway.calls.length;
+        const resumeShock = await requestJson(pluginServer.base, '/settings', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ settings: { shockEnabled: true } }),
+        });
+        assert.strictEqual(resumeShock.status, 200);
+        assert.strictEqual(resumeShock.body.settings.shockEnabled, true);
+        assert.strictEqual(gateway.calls.length, callsBeforeShockResume, 'resuming shock permission must not produce output');
+
+        const invalidPermission = await requestJson(pluginServer.base, '/settings', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ settings: { shockEnabled: 'maybe' } }),
+        });
+        assert.strictEqual(invalidPermission.status, 400);
+        assert.strictEqual(process.env.IOT_SHOCK_ENABLED, 'true');
+
+        const channelStatus = await requestJson(pluginServer.base, '/status');
+        assert.strictEqual(channelStatus.status, 200);
+        assert.strictEqual(channelStatus.body.strengthEnabled, true);
+        assert.strictEqual(channelStatus.body.shockEnabled, true);
 
         const doctor = await requestJson(pluginServer.base, '/doctor');
         assert.ok([200, 207].includes(doctor.status));
@@ -405,9 +529,36 @@ async function main() {
         const fallbackCommand = new GameRunner().fallbackEventCommand('punish', { intensity: 999, duration: 99 });
         assert.strictEqual(fallbackCommand.shock, true);
         assert.strictEqual(fallbackCommand.shockIntensity, 999);
+
+        process.env.IOT_COOLDOWN_MS = '0';
+        const permissionRunner = new GameRunner();
+        process.env.IOT_ENABLED = 'false';
+        const callsBeforeDisabledGameTick = runnerCalls.length;
+        permissionRunner.activeGame = {
+            update: () => ({ reward: { intensity: 20, duration: 1 } }),
+            stop: () => {},
+            sm: { getState: () => 'running' },
+        };
+        permissionRunner.gameType = 'hold';
+        await permissionRunner.tick();
+        assert.strictEqual(runnerCalls.length, callsBeforeDisabledGameTick, 'active game tick must not output after global permission is paused');
+        permissionRunner.stop();
+
+        process.env.IOT_ENABLED = 'true';
+        process.env.IOT_STRENGTH_ENABLED = 'false';
+        const callsBeforePausedStrengthGame = runnerCalls.length;
+        await new GameRunner().executeCommands({ reward: { intensity: 20, duration: 1 } });
+        assert.strictEqual(runnerCalls.length, callsBeforePausedStrengthGame, 'local game must not bypass paused strength permission');
+
+        process.env.IOT_STRENGTH_ENABLED = 'true';
+        process.env.IOT_SHOCK_ENABLED = 'false';
+        const callsBeforePausedShockGame = runnerCalls.length;
+        await new GameRunner().executeCommands({ device: 'shock', intensity: 20, duration: 1000 });
+        assert.strictEqual(runnerCalls.length, callsBeforePausedShockGame, 'roulette-style game command must not bypass paused shock permission');
+
+        process.env.IOT_SHOCK_ENABLED = 'true';
         const immediateRunner = new GameRunner();
         await immediateRunner.executeCommands({ reward: { intensity: 33, duration: 2 } });
-        await sleep(30);
         await immediateRunner.executeCommands({ punish: { intensity: 44, duration: 2 } });
 
         for (const type of Object.keys(GAME_TYPES)) {
@@ -492,7 +643,7 @@ async function main() {
             { ts: new Date(now).toISOString(), kind: 'verified-output', ok: true, confirmed: true, verification: 'device-readback', deviceId: 'td01' },
             { ts: new Date(now).toISOString(), kind: 'verified-stop', ok: true, confirmed: true, verification: 'device-readback', deviceId: 'td01' },
         ], 'td01', now), { hasControlEvidence: true, hasStopEvidence: true });
-        console.log(JSON.stringify({ ok: true, checked: ['status', 'remote auth rejects', 'settings', 'doctor', 'devices', 'test pulse', 'command clamp', 'gateway failure surfaces', 'cooldown', 'stop', 'single lock stop uses unlock', 'fallback stop', 'all game types smoke', 'manual reward/punish commands', 'game start', 'game context', 'game adjust', 'game trigger immediate execution', 'game stop'], gatewayCalls: gateway.calls.length }, null, 2));
+        console.log(JSON.stringify({ ok: true, checked: ['status', 'remote auth rejects', 'settings', 'doctor', 'devices', 'test pulse', 'command clamp', 'gateway failure surfaces', 'cooldown', 'stop', 'single lock stop uses unlock', 'fallback stop', 'game permission persistence', 'paused active game tick', 'all game types smoke', 'manual reward/punish commands', 'game start', 'game context', 'game adjust', 'game trigger immediate execution', 'game stop'], gatewayCalls: gateway.calls.length }, null, 2));
     } finally {
         if (oldEnv === null) {
             try { fs.unlinkSync(envPath); } catch (e) {}

@@ -15,8 +15,9 @@ try {
     fs.mkdirSync(path.join(stDir, 'default'), { recursive: true });
     fs.mkdirSync(legacyUiDir, { recursive: true });
     fs.writeFileSync(path.join(stDir, 'default', 'config.yaml'), 'enableServerPlugins: false\n');
+    fs.writeFileSync(path.join(stDir, 'package.json'), JSON.stringify({ name: 'sillytavern', version: '1.18.0', engines: { node: '>= 20' } }));
 
-    const result = spawnSync(process.execPath, [path.join(rootDir, 'scripts', 'install-plugin.js'), '--sillytavern-dir', stDir, '--sillytavern-port', '8001', '--skip-npm-install', '--skip-control-panel'], {
+    const result = spawnSync(process.execPath, [path.join(rootDir, 'scripts', 'install-plugin.js'), '--sillytavern-dir', stDir, '--sillytavern-port', '8001', '--skip-npm-install', '--skip-control-panel', '--no-start-sillytavern'], {
         cwd: rootDir,
         env: {
             ...process.env,
@@ -29,13 +30,15 @@ try {
     assert.match(fs.readFileSync(path.join(stDir, 'config.yaml'), 'utf8'), /^enableServerPlugins: true$/m);
     assert.match(fs.readFileSync(path.join(stDir, 'config.yaml'), 'utf8'), /^port: 8001$/m);
     assert.match(fs.readFileSync(path.join(pluginDir, '.env'), 'utf8'), /^IOT_ENABLED=false$/m);
-    for (const file of ['install-macos.command', 'install-windows.cmd', 'install-windows.ps1', 'scripts/install-plugin.js']) {
+    for (const file of ['install-integrated.sh', 'install-integrated.cmd', 'install-macos.command', 'install-windows.cmd', 'install-windows.ps1', 'test-node-bootstrap.js', 'test-sillytavern-acquisition.js', 'scripts/install-plugin.js', 'scripts/sillytavern-acquisition.js', 'scripts/sillytavern-release.json', 'scripts/node-runtime-release.json']) {
         assert.strictEqual(fs.existsSync(path.join(pluginDir, file)), true, `installer should copy ${file}`);
     }
     const copiedInstaller = fs.readFileSync(path.join(pluginDir, 'scripts', 'install-plugin.js'), 'utf8');
     assert.match(copiedInstaller, /pluginDependenciesReady/);
     assert.match(copiedInstaller, /--force-npm-install/);
     assert.match(copiedInstaller, /--sillytavern-port/);
+    assert.match(copiedInstaller, /acquireSillyTavern/);
+    assert.match(copiedInstaller, /DEFAULT_SILLYTAVERN_PORT = 8001/);
 
     for (const file of ['extension.js', 'manifest.json', 'settings.html', 'style.css']) {
         assert.strictEqual(
@@ -58,7 +61,7 @@ try {
     assert.match(manifest.css, new RegExp(`\\?v=${manifest.version.replace(/\\./g, '\\\\.')}$`));
     assert.match(extensionSource, /SAFETY_NOTICE_MAX_WAIT_MS/);
     assert.match(extensionSource, /\['preloader', 'loader'\]/);
-    assert.match(extensionSource, /HUD_VERSION = '1\.1\.14'/);
+    assert.match(extensionSource, /HUD_VERSION = '1\.1\.17'/);
     assert.match(extensionSource, /普通剧情对话由 AI NPC 自主导演/);
     assert.match(extensionSource, /本地玩法引擎接管真机/);
     assert.match(extensionSource, /设备清单：在线 \$\{onlineCount\} 台 \/ 共 \$\{deviceList\.length\} 条记录/);
@@ -68,12 +71,29 @@ try {
     assert.doesNotMatch(extensionSource, /普通聊天不要触发设备/);
     assert.match(extensionSource, /function normalizeHudOutputState/);
     assert.match(extensionSource, /function renderHudInputStatus/);
+    assert.match(extensionSource, /function renderHudDevicePicker/);
+    assert.match(extensionSource, /function renderHudRuntimeTelemetry/);
+    assert.match(extensionSource, /data-slot="runtime-telemetry"/);
+    assert.match(extensionSource, /class="st-iot-hud-storyline"/);
     assert.match(extensionSource, /<div class="st-iot-hud-card-title">感应输入<\/div>/);
     assert.match(extensionSource, /<div class="st-iot-hud-card-title">真机输出状态<\/div>/);
-    assert.match(extensionSource, /<div class="st-iot-hud-card-title">剧情承接<\/div>/);
-    assert.match(extensionSource, /data-action="stop-strength"[^>]*>[\s\S]*?停止震动<\/button>/);
-    assert.match(extensionSource, /data-action="stop-shock"[^>]*>[\s\S]*?急停电击<\/button>/);
-    assert.match(extensionSource, /data-action="stop-all"[^>]*>[\s\S]*?全部停止<\/button>/);
+    assert.match(extensionSource, /data-action="toggle-strength-permission"[^>]*aria-label="震动通道当前可用，点击暂停"/);
+    assert.match(extensionSource, /data-action="toggle-shock-permission"[^>]*aria-label="电击通道当前可用，点击暂停"/);
+    assert.match(extensionSource, /data-action="toggle-all-permission"[^>]*aria-label="AI 总控当前全开，点击暂停"/);
+    assert.match(extensionSource, /function updatePermissionSwitch|const updatePermissionSwitch/);
+    assert.match(extensionSource, /enabled: true, strengthEnabled: true, shockEnabled: true/);
+    assert.match(extensionSource, /settings: \{ enabled, strengthEnabled: enabled, shockEnabled: enabled \}/);
+    assert.match(extensionSource, /连接后默认开放/);
+    assert.match(extensionSource, /if \(!deviceConnection\(target\)\.controlReady\) return/);
+    assert.match(extensionSource, /控制状态未知/);
+    assert.match(extensionSource, /showSafetyNotice\(\{\s*force: true,\s*enableOnAccept:/s);
+    assert.match(extensionSource, /safetyNoticeAutoPresented = true/);
+    assert.doesNotMatch(extensionSource, /data-action="stop-strength"/);
+    assert.doesNotMatch(extensionSource, /data-action="stop-shock"/);
+    assert.doesNotMatch(extensionSource, /data-action="stop-all"/);
+    assert.doesNotMatch(extensionSource, /data-action="set-reporting"/);
+    assert.doesNotMatch(extensionSource, /data-tools-tab="device"/);
+    assert.doesNotMatch(extensionSource, /set-hud-density|data-density|<span>密度<\/span>/);
     assert.doesNotMatch(extensionSource, /<div class="st-iot-hud-card-title">关键实时值<\/div>/);
     assert.doesNotMatch(extensionSource, /st-iot-hud-chip/);
     assert.match(extensionSource, /HUD_DISPLAY_KEY = 'st_iot_hud_display_preferences'/);
@@ -81,27 +101,33 @@ try {
     assert.match(extensionSource, /仅调整当前酒馆面板/);
     assert.match(extensionSource, /sessionStorage\.getItem\('st_iot_control_token'\)/);
     assert.doesNotMatch(extensionSource, /const token = localStorage\.getItem\('st_iot_control_token'\)/);
+    assert.strictEqual([...extensionSource.slice(extensionSource.indexOf('function createHud()'), extensionSource.indexOf('function ensureHud()')).matchAll(/headers: iotAuthHeaders/g)].length, 0);
     assert.match(extensionSource, /state\.value, state\.intensity/);
     assert.match(extensionSource, /function reflectHudCommandResult/);
     assert.match(extensionSource, /fetchPluginReflect\('\/capability'/);
     assert.match(extensionSource, /fetchPluginReflect\('\/shock'/);
     assert.match(extensionSource, /class="st-iot-hud-rail-percent"/);
     assert.match(extensionSource, /role="meter" aria-label="震动输出"/);
-    assert.strictEqual([...extensionSource.matchAll(/data-tools-tab="/g)].length, 6);
-    assert.strictEqual([...extensionSource.matchAll(/data-tools-panel="/g)].length, 6);
+    assert.strictEqual([...extensionSource.matchAll(/data-tools-tab="/g)].length, 5);
+    assert.strictEqual([...extensionSource.matchAll(/data-tools-panel="/g)].length, 5);
     assert.doesNotMatch(extensionSource, /<details\b/);
     assert.doesNotMatch(extensionSource, /data-slot="footer"/);
     assert.doesNotMatch(styleSource, /\.st-iot-hud-body\s*\{[^}]*overflow-y:\s*auto/s);
     assert.match(styleSource, /grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
-    assert.match(styleSource, /grid-auto-rows: 96px/);
-    assert.match(styleSource, /height: 27px/);
+    assert.match(styleSource, /grid-auto-rows: 88px/);
+    assert.match(styleSource, /min-height: 29px/);
     assert.match(styleSource, /\.st-iot-hud-card-title,[\s\S]*?white-space: nowrap;/);
     assert.match(styleSource, /#st-iot-bridge-hud\[data-tools-open="1"\] \.st-iot-hud-grid\s*\{\s*display: none;/);
     assert.match(styleSource, /@media \(max-width: 430px\)[\s\S]*grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
+    assert.match(styleSource, /\.st-iot-hud-tools-tabs\s*\{[\s\S]*?grid-template-columns: repeat\(5, minmax\(0, 1fr\)\)/);
+    assert.doesNotMatch(styleSource, /\[data-density=/);
+    assert.match(styleSource, /\.st-iot-hud-permission\s*\{/);
+    assert.match(styleSource, /\.st-iot-hud-switch\s*\{/);
+    assert.match(styleSource, /\.st-iot-hud-permission-guide::before/);
 
     console.log(JSON.stringify({
         ok: true,
-        checked: ['safe env initialization', 'server plugin enablement', 'port 8001 reservation', 'cross-platform installer files', 'lightweight redeploy guard', 'new extension path', 'legacy extension compatibility', 'versioned UI cache refresh', 'post-initialization safety notice', 'AI NPC director prompt', 'authoritative device inventory prompt', 'compact HUD input visualization', 'Tavern-only HUD display preferences', 'HUD output normalization', 'HUD command reflection', 'single-layer HUD tools', 'wide percentage rails', 'no nested HUD scrolling'],
+        checked: ['safe env initialization', 'server plugin enablement', 'port 8001 reservation', 'cross-platform installer files', 'lightweight redeploy guard', 'new extension path', 'legacy extension compatibility', 'versioned UI cache refresh', 'every-entry safety notice', 'AI NPC director prompt', 'authoritative device inventory prompt', 'top-level device telemetry', 'persistent AI channel permissions', 'first-use permission guide', 'compact HUD input visualization', 'Tavern-only HUD display preferences', 'HUD output normalization', 'HUD command reflection', 'single-layer five-panel HUD tools', 'wide percentage rails', 'no nested HUD scrolling'],
     }, null, 2));
 } finally {
     fs.rmSync(tempDir, { recursive: true, force: true });

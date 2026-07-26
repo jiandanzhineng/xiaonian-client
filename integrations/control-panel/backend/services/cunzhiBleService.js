@@ -96,6 +96,7 @@ function buildDeviceSnapshot(record) {
     bleAddress: record.bleAddress,
     connected: !!record.connected,
     reportDelayMs: record.reportDelayMs,
+    notificationUuids: record.notificationUuids || [],
     rssi: record.rssi,
     characteristics: record.characteristics || {},
     lastSeen: iso(record.lastSeen),
@@ -197,6 +198,7 @@ function trackDevice(event = {}) {
     bleAddress: '',
     connected: false,
     reportDelayMs: DEFAULT_REPORT_DELAY_MS,
+    notificationUuids: [],
     rssi: null,
     characteristics: {},
     lastSeen: 0,
@@ -212,6 +214,9 @@ function trackDevice(event = {}) {
     reportDelayMs: Number.isFinite(event.report_delay_ms)
       ? event.report_delay_ms
       : (prev.reportDelayMs || DEFAULT_REPORT_DELAY_MS),
+    notificationUuids: Array.isArray(event.notification_uuids)
+      ? event.notification_uuids.map((value) => String(value))
+      : (prev.notificationUuids || []),
     rssi: event.rssi ?? prev.rssi ?? null,
     characteristics: {
       ...(prev.characteristics || {}),
@@ -284,6 +289,10 @@ function handleBridgeEvent(event) {
     case 'connected':
       state.bridgeState = 'connected';
       state.lastError = null;
+      trackDevice({ ...event, connected: true });
+      break;
+    case 'notification_status':
+      state.bridgeState = 'connected';
       trackDevice({ ...event, connected: true });
       break;
     case 'report':

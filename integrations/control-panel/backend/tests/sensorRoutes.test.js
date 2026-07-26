@@ -13,7 +13,12 @@ jest.mock('../services/logService', () => ({
 }));
 
 jest.mock('../services/reportingService', () => ({
-  beginLiveMonitoring: jest.fn(() => true),
+  beginLiveMonitoring: jest.fn(() => ({
+    registered: true,
+    confirmed: true,
+    pending: false,
+    observedDelayMs: 250,
+  })),
   endLiveMonitoring: jest.fn(() => true),
   getStrategy: jest.fn(() => ({ fastReportMs: 250 })),
 }));
@@ -153,6 +158,7 @@ describe('sensor routes', () => {
           try {
             expect(res.statusCode).toBe(200);
             expect(reportingService.beginLiveMonitoring).toHaveBeenCalledWith('dev-a');
+            expect(res.headers['content-type']).toContain('text/event-stream');
           } catch (error) {
             server.close(() => done(error));
             return;

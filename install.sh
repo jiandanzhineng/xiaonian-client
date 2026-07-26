@@ -2,4 +2,4 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
-exec node "$ROOT_DIR/scripts/install-plugin.js" "$@"
+exec bash "$ROOT_DIR/install-integrated.sh" "$@"

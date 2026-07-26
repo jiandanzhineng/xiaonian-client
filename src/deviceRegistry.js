@@ -64,6 +64,11 @@ const fallbackBindings = {
     'ZIDONGSUO': { mode: 'operation', operation: 'lock', stopOperation: 'unlock', valueKey: 'open' },
 };
 
+const genericCapabilityBindings = {
+    strength: { mode: 'capability', capability: 'strength', action: 'set', stopAction: 'stop', valueKey: 'value' },
+    shock: { mode: 'capability', capability: 'shock', action: 'start', stopAction: 'stop', valueKey: 'voltage' },
+};
+
 const nativeStateProfiles = {
     CUNZHI01: {
         capabilityFieldMap: {
@@ -221,6 +226,9 @@ function getDirectCommandBinding({ deviceType, requestedCapability, prefersVolta
     const capabilityBinding = inferredCapability ? getBindingForCapability(deviceType, inferredCapability) : null;
     if (capabilityBinding) {
         return { ...capabilityBinding, requestedCapability: inferredCapability };
+    }
+    if (inferredCapability && genericCapabilityBindings[inferredCapability]) {
+        return { ...genericCapabilityBindings[inferredCapability], requestedCapability: inferredCapability };
     }
     const fallback = fallbackBindings[deviceType];
     if (fallback) return fallback;

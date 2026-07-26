@@ -223,6 +223,38 @@ describe('cunzhiBleService', () => {
     expect(bridgeSource).toContain('mode must be 0 (Wi-Fi) or 1 (BLE)');
     expect(bridgeSource).toContain('priority_uuids = await write_update_properties(state.client, message)');
     expect(bridgeSource).toContain('await write_characteristic(client, uuid, value.to_bytes(4, "little", signed=False))');
+    expect(bridgeSource).toContain('observed_ms = parse_u32_le(characteristics.get("ff1a"))');
+    expect(bridgeSource).toContain('state.report_interval = report_interval_seconds(ms)');
+    expect(bridgeSource).toContain('state.report_schedule_changed.set()');
+    expect(bridgeSource).toContain('await state.client.start_notify(uuid, on_notify)');
+    expect(bridgeSource).toContain('await state.client.stop_notify(uuid)');
+    expect(bridgeSource).toContain('milliseconds <= FAST_NOTIFICATION_MAX_MS');
+    expect(bridgeSource).toContain('subscribe_property_notifications(state, BASE_NOTIFY_UUIDS)');
+    expect(bridgeSource).toContain('not fast_notifications_active');
+    expect(bridgeSource).toContain('fast_notifications_active and not fallback_uuids');
+    expect(bridgeSource).toContain('if uuid not in state.notifying_uuids');
+    expect(bridgeSource).toContain('None if full_report_due else fallback_uuids');
+    expect(bridgeSource).toContain('target_wait = state.report_interval');
+    expect(bridgeSource).toContain('target_wait - (loop.time() - cycle_started)');
+    expect(bridgeSource).not.toContain('await asyncio.sleep(state.report_interval)');
+  });
+
+  it('exposes the BLE properties that are using notifications', async () => {
+    bleService.start();
+    const child = cp.__mockChildren[0];
+    child.stdout.write(`${JSON.stringify({
+      type: 'connected',
+      device_id: 'CUNZHI01',
+      device_type: 'CUNZHI01',
+      connected: true,
+      notification_uuids: ['ff12', 'ff18', 'ff19'],
+    })}\n`);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(bleService.status().devices[0]).toMatchObject({
+      deviceId: 'CUNZHI01',
+      notificationUuids: ['ff12', 'ff18', 'ff19'],
+    });
   });
 
   it('waits for BLE acknowledgement before preparing Wi-Fi OTA', async () => {

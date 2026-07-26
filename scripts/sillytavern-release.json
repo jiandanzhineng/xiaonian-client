@@ -1,0 +1,11 @@
+{
+  "version": "1.18.0",
+  "archiveFile": "SillyTavern-1.18.0.zip",
+  "archiveRoot": "SillyTavern-1.18.0",
+  "sha256": "9ff16405d8df12679049f238292cb313e6c59676bc268fb639e1db1e8d74fdc2",
+  "license": "AGPL-3.0",
+  "source": "https://github.com/SillyTavern/SillyTavern/tree/1.18.0",
+  "downloadUrls": [
+    "https://codeload.github.com/SillyTavern/SillyTavern/zip/refs/tags/1.18.0"
+  ]
+}

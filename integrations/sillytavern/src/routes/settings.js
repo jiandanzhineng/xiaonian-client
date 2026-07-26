@@ -12,6 +12,8 @@ const ENV_KEYS = [
     'IOT_MIN_DURATION_MS',
     'IOT_COOLDOWN_MS',
     'IOT_ENABLED',
+    'IOT_STRENGTH_ENABLED',
+    'IOT_SHOCK_ENABLED',
     'IOT_CONTROL_TOKEN',
     'IOT_SAFETY_CONSENT_VERSION',
 ];
@@ -24,6 +26,8 @@ const FIELD_TO_ENV = {
     minDurationMs: 'IOT_MIN_DURATION_MS',
     cooldownMs: 'IOT_COOLDOWN_MS',
     enabled: 'IOT_ENABLED',
+    strengthEnabled: 'IOT_STRENGTH_ENABLED',
+    shockEnabled: 'IOT_SHOCK_ENABLED',
     controlToken: 'IOT_CONTROL_TOKEN',
     safetyConsentVersion: 'IOT_SAFETY_CONSENT_VERSION',
 };
@@ -41,6 +45,8 @@ function currentSettings() {
         minDurationMs: config.minDurationMs,
         cooldownMs: config.cooldownMs,
         enabled: config.enabled,
+        strengthEnabled: config.strengthEnabled,
+        shockEnabled: config.shockEnabled,
         controlTokenConfigured: Boolean(config.controlToken),
         safetyConsentVersion: config.safetyConsentVersion,
     };
@@ -54,7 +60,9 @@ function normalizeSettings(input) {
     if (input.maxDurationMs !== undefined) next.maxDurationMs = clampInt(input.maxDurationMs, 100, 30000, 5000);
     if (input.minDurationMs !== undefined) next.minDurationMs = clampInt(input.minDurationMs, 50, 30000, 200);
     if (input.cooldownMs !== undefined) next.cooldownMs = clampInt(input.cooldownMs, 0, 60000, 3000);
-    if (input.enabled !== undefined) next.enabled = input.enabled === true || input.enabled === 'true';
+    if (input.enabled !== undefined) next.enabled = normalizeBoolean(input.enabled, 'enabled');
+    if (input.strengthEnabled !== undefined) next.strengthEnabled = normalizeBoolean(input.strengthEnabled, 'strengthEnabled');
+    if (input.shockEnabled !== undefined) next.shockEnabled = normalizeBoolean(input.shockEnabled, 'shockEnabled');
     if (input.controlToken !== undefined) next.controlToken = normalizeEnvValue(input.controlToken, 'controlToken');
     if (input.safetyConsentVersion !== undefined) {
         next.safetyConsentVersion = normalizeEnvValue(input.safetyConsentVersion, 'safetyConsentVersion');
@@ -99,6 +107,14 @@ function clampInt(value, min, max, fallback) {
     return Math.min(Math.max(n, min), max);
 }
 
+function normalizeBoolean(value, field) {
+    if (value === true || value === 'true') return true;
+    if (value === false || value === 'false') return false;
+    const error = new Error(`${field} must be true or false`);
+    error.statusCode = 400;
+    throw error;
+}
+
 function readEnvFile(filePath) {
     if (!fs.existsSync(filePath)) return [];
     return fs.readFileSync(filePath, 'utf8').split(/\r?\n/);
@@ -111,7 +127,10 @@ function writeEnv(settings) {
     for (const [field, key] of Object.entries(FIELD_TO_ENV)) {
         if (settings[field] !== undefined) values[key] = String(settings[field]);
     }
-    if (values.IOT_ENABLED !== undefined) values.IOT_ENABLED = settings.enabled ? 'true' : 'false';
+    for (const field of ['enabled', 'strengthEnabled', 'shockEnabled']) {
+        const key = FIELD_TO_ENV[field];
+        if (values[key] !== undefined) values[key] = settings[field] ? 'true' : 'false';
+    }
 
     const seen = new Set();
     const out = lines.map((line) => {

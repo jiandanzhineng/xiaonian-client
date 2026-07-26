@@ -53,7 +53,9 @@ function install(extraArgs = []) {
     path.join(sourceDir, 'scripts', 'install-plugin.js'),
     '--sillytavern-dir', stDir,
     '--sillytavern-port', '8001',
+    '--skip-sillytavern-npm-install',
     '--no-start-control-panel',
+    '--no-start-sillytavern',
     '--no-tty',
     ...extraArgs,
   ], { cwd: sourceDir });
@@ -69,6 +71,7 @@ try {
   fs.mkdirSync(path.join(stDir, 'default'), { recursive: true });
   fs.mkdirSync(path.join(stDir, 'public'), { recursive: true });
   fs.writeFileSync(path.join(stDir, 'default', 'config.yaml'), 'enableServerPlugins: false\n', 'utf8');
+  fs.writeFileSync(path.join(stDir, 'package.json'), JSON.stringify({ name: 'sillytavern', version: '1.18.0', engines: { node: '>= 20' } }), 'utf8');
 
   const first = install(['--force-npm-install']);
   assert.strictEqual(first.status, 0, first.stderr || first.stdout);

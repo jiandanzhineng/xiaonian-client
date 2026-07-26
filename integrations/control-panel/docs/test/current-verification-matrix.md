@@ -1,6 +1,6 @@
 # 当前验证矩阵
 
-更新时间：2026-07-26。此矩阵记录当前分支的验证证据和缺口，避免把“已实现骨架”误判为“已完整交付”。
+更新时间：2026-07-27。此矩阵记录当前分支的验证证据和缺口，避免把“已实现骨架”误判为“已完整交付”。
 
 ## 已通过
 
@@ -8,12 +8,14 @@
 |---|---|---|
 | 后端完整单测 | `npm --prefix integrations/control-panel/backend test -- --runInBand` 通过：57 个 suite 通过、1 个跳过；350 个测试通过、1 个跳过、0 失败（351 total） | 旧接口、桥接、安装、传感器、玩法、安全、语音、多设备、波形、主动读回、SSE 背压和失败审计未破坏 |
 | 干净源全栈安装 | `node test-install-clean-room.js` 在动态临时目录通过 | 从只含 Git 源文件的副本真实安装酒馆、Electron、后端、前端和全新 BLE 环境；生成未纳管的前端产物，运行时可导入，第二次完整部署保持依赖、配置和构建幂等；未借用本机 `3000` 进程 |
-| 红队级交付门禁 | `node scripts/verify-red-team.js` 通过；两项 BLE 变异被杀死，扫描 466 个文件、30 条路由，四套生产依赖审计为 0 漏洞 | 首轮红队发现并修复自动更新依赖高危凭据泄露；完整报告与红队报告绑定同一工作树指纹；普通全绿不再自动等于红队通过 |
+| 空目录酒馆获取与启动 | 用户开启加速器时下载固定 SillyTavern `1.18.0` 官方归档并核对 SHA-256；`/tmp/st-iot-empty-install-16199` 从空目录安装 829 个酒馆依赖、72 个插件依赖并在随机端口同时通过 `/csrf-token` 与插件状态；`node test-install-fresh.js` 再次通过；分块超限下载在源端发送完成前中止且删除半包，删除流式限制的变异会转红 | macOS `fresh-install-tested`：安装器已能从空目录获得、校验、原子部署并识别酒馆，普通网站与缺插件酒馆会被拒绝；资源耗尽防护为 `mock-tested`；这些证据不能外推到无加速器、Windows 或完整离线发行包 |
+| 便携 Node 引导 | macOS ARM64 在忽略系统 Node 后下载、校验并运行固定 Node `22.23.0`；`test-node-bootstrap.js` 锁定 macOS/Windows 四个平台归档与哈希 | macOS `fresh-install-tested`，Windows 仅 `mock-tested` 静态合约；随包离线 Node 可优先使用，但当前仓库不包含完整平台归档和全部应用依赖 |
+| 红队级交付门禁 | `blocked`：缓存中的最近红队报告生成于 `2026-07-26T15:12:33Z`，工作树指纹 `6bc425...`，失败项为 `clean-room-integrated-install`；它早于当前大量未提交修改，不能作为当前证据 | 当前 quick 交付门禁只到 `mock-tested/fresh-install-tested` 子项且明确 `hardwareAcceptance=not-run`；在独立审查高风险全部关闭、当前指纹完整门禁与红队重跑前，不得写红队通过 |
 | 酒馆浏览器令牌 | 安装测试与红队静态检查通过 | 远程控制令牌仅保留在同标签页 `sessionStorage`，不回填秘密输入；旧 `localStorage` 值迁移到当前会话后立即删除 |
 | 前端生产构建 | `npm --prefix integrations/control-panel/frontend run build` 通过 | 小念桌宠、HUD、设备接入页和波形工作区可构建 |
 | 前端性能合约 | `npm --prefix integrations/control-panel run verify:perf` 通过：首屏 JS `690.68 KiB raw / 232.33 KiB gzip`，首屏 CSS `183.11 KiB raw / 26.14 KiB gzip`，全站 JS `1071.21 KiB raw / 361.83 KiB gzip`，全站 CSS `564.92 KiB raw / 87.45 KiB gzip`；波形工作区约 `10.98 KiB JS / 8.15 KiB CSS raw` | 入口 `index` 保持轻量，小念桌宠、波形工作区、酒馆 HUD、设备接入页和液态玻璃效果保持异步 chunk；清理 307 条无 DOM 对应规则和 124 条必然被覆盖的声明后，仍保留原 `600 KiB raw / 95 KiB gzip` 总 CSS 门禁 |
 | 本地部署入口 | `tests/api.test.js` 7 项通过 | 后端同一进程会在前端重新构建后刷新 `index.html`，避免 3000 继续返回旧 asset hash 造成白屏 |
-| 当前 3000 运行态 | 误清理恢复后 LaunchAgent `local.cp.backend` 已从本分支路径重载，PID `12416` 监听 `127.0.0.1:3000`；生产产物入口为 `index-DlYqGTVk.js`；`dist/index.html` SHA-256 为 `5ca10365f02aae8dc73221a89d3d6373d1e1230acc152d8c80605e4f26417d5c`；`3000` 与 `5174` 均返回 200 | 当前运行进程与开发页均加载恢复后的代码；设备当前没有新上报，状态按超时规则显示离线，最后已知输出仍全部为 0 |
+| 当前 3000 运行态 | LaunchAgent `local.cp.backend` 从本分支路径运行，PID `41457` 监听 `127.0.0.1:3000`；`dist/index.html` SHA-256 为 `5ca10365f02aae8dc73221a89d3d6373d1e1230acc152d8c80605e4f26417d5c`；本轮未启动 `5174` 开发服务器 | 当前生产控制端进程路径可核对；运行态是否已加载本轮实时上报修复仍须重启后单独验证，不能从源码测试外推 |
 | 旧 5278 自动化隔离 | `launchctl print-disabled gui/501` 显示 `com.mrling.st-iot-gateway => disabled`；旧进程不再订阅全部 MQTT 并逐帧写同一日志目录 | 8000 保留原项目、8001 保留酒馆、3000 为当前控制面板；旧自动网关不会再次争抢设备或放大日志 |
 | 新 API 运行态 | `/api/device-adapters/catalog`、`/api/voice/config`、`/api/waveforms/seeds`、`/api/game-adapters/catalog`、`/api/orchestrator/plan` 均返回 200 | 多品牌、语音、波形、游戏事件、编排器路由已在当前 3000 进程加载 |
 | 新增编排器 | `tests/multiDeviceOrchestratorService.test.js` 15 项通过 | 预演、确认词、原生执行、第三方桥执行、本地玩法让位、急停规划可测 |
@@ -30,7 +32,8 @@
 | 本地输出/停止双证据 | `tests/deviceSpiritServiceSafety.test.js`、`tests/deviceServiceSensorSync.test.js`、`tests/onboardingService.test.js` 均通过 | 低风险试运行只有收到目标状态读回才记录 `pulse`，自动回停只有收到归零读回才记录 `stop`；onboarding 严格验证同时要求最近输出和停止证据，并返回 `strictAuditEvidence.label/hint/missing` |
 | CUNZHI01 主动读回 | 每个目标字段使用唯一 `msg_id` 下发 `get`，只接受同编号且 key 匹配的 `update`；停止先写 `game_mode=0 / shock=0 / voltage=0 / power=0`，等待固件玩法线程稳定后再逐字段读回 | 未编号帧、错误编号、错误 key 和仅 MQTT publish 均不能确认；避免 10 秒全量心跳造成假成功，也避免玩法线程在停止后重新写回 |
 | 酒馆插件读回审计 | `npm --prefix integrations/sillytavern test`、安装器重部署和已安装插件 `npm run doctor` 均通过；严格审计只接受 `confirmed=true + verification=device-readback` | 普通 HTTP 200、旧 `command`、旧 `auto-stop` 和仅发送成功不再算真机交付证据；插件试运行要等待输出读回和自动回停读回后才写 `verified-output / verified-stop` |
-| 酒馆 NPC 设备事实同步 | 酒馆扩展 `1.1.12` 已部署；`/status` 当前返回 `onlineCount=1 / deviceCount=2`；叙事提示明确注入在线、总数和可控在线数，`get_device_snapshot` 直接返回同名统计字段；`npm --prefix integrations/sillytavern test` 通过 | HUD 与 NPC 共用同一轮设备清单事实；NPC 不再根据旧聊天或角色设定猜测在线数量 |
+| 酒馆 NPC 设备事实同步 | 酒馆扩展 `1.1.16` 已部署；`/status` 当前返回 `onlineCount=1 / deviceCount=2`；叙事提示明确注入在线、总数和可控在线数，`get_device_snapshot` 直接返回同名统计字段；`npm --prefix integrations/sillytavern test` 通过 | HUD 与 NPC 共用同一轮设备清单事实；NPC 不再根据旧聊天或角色设定猜测在线数量。此项只证明数据契约，不代表 HUD 文字或响应式视觉通过 |
+| 酒馆 AI 三项权限 | `8001` 运行态返回 `configuredEnabled=true / strengthEnabled=true / shockEnabled=true`；首次安全确认与“全部”切换静态合约锁定三项原子写入；根插件、独立副本、交付门禁通过；隔离副本删除玩法震动门禁后测试在目标断言转红 | 首次确认默认交还总控、震动与电击，开放权限本身不产生输出；人工暂停可阻断 API 与活动玩法后续输出，停止动作继续放行；本机策略阻断酒馆浏览器自动化，气泡视觉仍待人工审看 |
 | 酒馆真机闭环 | 2026-07-26 经 `POST /api/onboarding/bridge/test-pulse`，路径为控制终端 → 8001 酒馆插件 → 3000 → MQTT 真机；请求 `power=5`、`250ms`，输出读回序列 `1999`，停止读回序列 `2009` | HTTP 200；插件返回 `confirmed=true`；输出读回 `power=5`；回停读回 `game_mode=0 / shock=0 / voltage=0 / power=0`；插件 `/audit` 的输出与停止两项均通过，onboarding 显示 `strictAuditSource=plugin` |
 | 审计失败保真 | `tests/safetyServiceAudit.test.js` 通过，运行进程已重载修复 | `failed` 已加入安全审计状态白名单；设备确认失败不会再被持久化为 `ok` |
 | 浏览器 UI 检查 | 本地 `http://127.0.0.1:3000/#/setup` 完整走过欢迎确认 -> 小念 -> 联动 -> 波形工作区；`1280x720` 与 `390x844` 均测得面板横向/纵向溢出为 `0`，SVG path 非空且浏览器无 warning/error | 波形工作区替换联动内容而非向下堆页；曲线、推荐、导入、生成、强度/时长和试放状态同屏可达；无波形设备时按钮正确禁用 |
@@ -55,8 +58,11 @@
 | STT/TTS 与主动回合真实模型 | 路由、UI、后端主动排程已实现；没有用户 Groq Key/模型 Key 时不能做真实云端语音和 LLM 主动回合验证 | 用户填 Key 后验证 STT、浏览器 TTS、可选 Groq TTS；开启后端主动回合，观察 SSE 输出、剧情追加、设备命令和安全钳制 |
 | 性能实测 | 已做小念延迟加载、前端包体门禁、真实 SSE 间隔与本机多请求测量；仍未做 Lighthouse、低端设备冷启动、真机弱网秒连数据 | 记录首屏可交互时间、低端设备加载耗时、弱网局域网连接耗时，并逐步收紧性能预算 |
 | 恢复后浏览器视觉复测 | `3000`、`5174` 与构建产物均可访问；本轮浏览器自动化被本机企业网络策略阻止访问 `127.0.0.1:5174`，未绕过策略，因此不能把 CSS 合约写成恢复后截图实测 | 在允许本地页自动化的浏览器环境重新执行 `390x844` 与 `1280x720`：同时打开六项，核对父子 `x/y/width/height`、裁切、内部滚动、控制台错误和液态玻璃拖影 |
+| 酒馆 HUD 响应式视觉 | `blocked`：当前 `8001` 页面在用户提供的 `362x785` 与 `1100x785` 证据中仍出现设备名、电量和顶部状态裁切；紧凑/舒展差异无实际价值。旧的外框 overflow、静态 UI 合约与插件单测结论已撤销为视觉证据 | 删除密度分叉后，在当前部署产物连续覆盖 `320/362/375/768/1100/1440` 与缩放边界；逐项验证标题、设备名、状态、数字、单位和按钮完整可见、单行、不竖排、不遮挡，并保存截图与 DOM 尺寸证据 |
+| 酒馆 HUD 感应实时性 | `hardware-tested`（数据链）：真实 BLE `CUNZHI01` 经酒馆 HUD 实际使用的 `/api/devices/CUNZHI01/monitor-stream` 连续 100 帧，P50 `90ms`、P95 `120ms`、P99/最大 `201ms`；实时模式新鲜读回 `250ms` 并启用 8 项通知，关闭最后监听 62 秒后回到 `1000ms` 与 6 项低频通知，三路输出全程为零；完整后端 356 项通过，陈旧缓存和通知注册两类隔离变异均转红 | 当前源码与已部署酒馆扩展都直接消费该 SSE；浏览器 DOM 重绘、玻璃层性能和多尺寸文字完整性仍归“酒馆 HUD 响应式视觉”阻断项，不从数据延迟外推视觉通过 |
 | 冷启动与外部探测长尾 | 运行稳定后顺序首页 P50 `32ms` / P95 `191ms`，并发首页 P95 `235ms`，一次并发 onboarding P95 `524ms`；但重载后首次连续测量仍出现首个摘要 `7.59s`、后续一项 `2.34s`，服务首次可用约 10 秒 | 调整启动顺序，让 HTTP 先监听；为 Wi-Fi、酒馆和网关探测加入明确超时/降级快照；补冷启动 P50/P95，不能把缓存命中数据当成秒开完成证据 |
-| 安装失败恢复与跨平台 | macOS 干净源成功路径及幂等重部署已通过；Windows、无网络、下载中断、磁盘不足和权限拒绝仍无隔离证据 | 在 Windows runner 和故障注入环境验证每个失败阶段的可行动提示、无假成功、可重试与不破坏已有安装 |
+| 无加速器与完整离线发行 | `blocked`：在线下载和真实空目录安装均发生在用户已开启加速器的环境；当前 `.runtime` 只有本机 Node，未形成包含酒馆源码、Node、npm 依赖、控制端/Electron 资源和 BLE Python wheels 的签名平台包 | 构建带许可证与清单的 macOS/Windows 离线发行物；受控断网完成全空目录安装，再在真实无加速器网络验证在线兜底，分别记录结果 |
+| 安装失败恢复与跨平台 | macOS 空目录成功路径、续传、服务端忽略 Range、损坏哈希、路径越界、错误应用/版本、目标保护和幂等重部署已通过；Windows、磁盘不足和权限拒绝仍无实机证据 | 在 Windows runner/实机和磁盘、权限故障注入环境验证每个失败阶段的可行动提示、无假成功、可重试与不破坏已有安装 |
 
 ## 真机验收轨迹
 

@@ -540,7 +540,7 @@ router.get('/:id/monitor-stream', (req, res) => {
     });
 
     let heartbeat = null;
-    let liveReporting = false;
+    let reportingRegistered = false;
     let unsubscribe = () => {};
     let writer = null;
     let cleanedUp = false;
@@ -550,7 +550,7 @@ router.get('/:id/monitor-stream', (req, res) => {
       if (heartbeat) clearInterval(heartbeat);
       unsubscribe();
       writer?.close();
-      if (liveReporting) reportingService.endLiveMonitoring(deviceId);
+      if (reportingRegistered) reportingService.endLiveMonitoring(deviceId);
     };
     writer = createBoundedSseWriter(res, { onError: cleanup });
 
@@ -558,7 +558,8 @@ router.get('/:id/monitor-stream', (req, res) => {
     writer.sendEvent('history', initialData, `history:${deviceId}`);
     if (cleanedUp) return;
 
-    liveReporting = reportingService.beginLiveMonitoring(deviceId);
+    const reportingRegistration = reportingService.beginLiveMonitoring(deviceId);
+    reportingRegistered = reportingRegistration?.registered === true || reportingRegistration === true;
 
     const dataChangeHandler = (eventData) => {
       if (eventData.deviceId === deviceId) {

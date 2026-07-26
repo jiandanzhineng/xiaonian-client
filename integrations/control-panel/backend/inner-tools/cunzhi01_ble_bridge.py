@@ -41,6 +41,33 @@ READ_UUID_BY_PROPERTY = {
     "game_kegel_t": "0000ff26-0000-1000-8000-00805f9b34fb",
 }
 READ_UUIDS = list(READ_UUID_BY_PROPERTY.values())
+FAST_REPORT_UUIDS = [
+    READ_UUID_BY_PROPERTY[key]
+    for key in (
+        "power",
+        "voltage",
+        "shock",
+        "pressure",
+        "pressure1",
+        "report_delay_ms",
+        "game_mode",
+    )
+]
+SENSOR_NOTIFY_UUIDS = [
+    READ_UUID_BY_PROPERTY["pressure"],
+    READ_UUID_BY_PROPERTY["pressure1"],
+]
+BASE_NOTIFY_UUIDS = list(dict.fromkeys([
+    READ_UUID_BY_PROPERTY["battery"],
+    *[
+        uuid for uuid in FAST_REPORT_UUIDS
+        if uuid not in SENSOR_NOTIFY_UUIDS
+    ],
+]))
+NOTIFY_UUIDS = list(dict.fromkeys([*BASE_NOTIFY_UUIDS, *SENSOR_NOTIFY_UUIDS]))
+FAST_NOTIFICATION_MAX_MS = 250
+FULL_REPORT_INTERVAL_SECONDS = 5.0
+MIN_REPORT_INTERVAL_SECONDS = 0.05
 WRITABLE_U32_PROPERTIES = frozenset({
     "sleep_time",
     "power",
@@ -102,6 +129,9 @@ class BridgeState:
     ble_address: str = ""
     stopped: bool = False
     io_lock: object = field(default_factory=asyncio.Lock)
+    report_schedule_changed: object = field(default_factory=asyncio.Event)
+    last_full_report_at: float = 0.0
+    notifying_uuids: set = field(default_factory=set)
 
 
 async def read_char_hex(client, uuid):
@@ -121,15 +151,62 @@ async def collect_report(client, uuids=None):
     return characteristics
 
 
-async def collect_report_interruptible(state):
+async def collect_report_interruptible(state, uuids=None):
     characteristics = {}
-    for uuid in READ_UUIDS:
+    for uuid in uuids or READ_UUIDS:
         async with state.io_lock:
             value = await read_char_hex(state.client, uuid)
         if value is not None:
             characteristics[short_uuid(uuid)] = value
         await asyncio.sleep(0)
     return characteristics
+
+
+def report_interval_seconds(milliseconds):
+    return max(MIN_REPORT_INTERVAL_SECONDS, min(99.999, milliseconds / 1000.0))
+
+
+async def subscribe_property_notifications(state, uuids=None):
+    for uuid in uuids or NOTIFY_UUIDS:
+        if uuid in state.notifying_uuids:
+            continue
+
+        def on_notify(_, data, watched_uuid=uuid):
+            if state.stopped or not state.client or not state.client.is_connected:
+                return
+            emit_report(state, {short_uuid(watched_uuid): bytes(data).hex()})
+
+        try:
+            await state.client.start_notify(uuid, on_notify)
+            state.notifying_uuids.add(uuid)
+        except Exception:
+            continue
+    return set(state.notifying_uuids)
+
+
+async def configure_sensor_notifications(state, milliseconds):
+    before = set(state.notifying_uuids)
+    if milliseconds <= FAST_NOTIFICATION_MAX_MS:
+        await subscribe_property_notifications(state, SENSOR_NOTIFY_UUIDS)
+    else:
+        for uuid in SENSOR_NOTIFY_UUIDS:
+            if uuid not in state.notifying_uuids:
+                continue
+            try:
+                await state.client.stop_notify(uuid)
+                state.notifying_uuids.discard(uuid)
+            except Exception:
+                continue
+
+    if state.notifying_uuids != before:
+        emit({
+            "type": "notification_status",
+            "state": "connected",
+            "device_id": state.device_id,
+            "notification_uuids": [short_uuid(uuid) for uuid in state.notifying_uuids],
+            "notification_count": len(state.notifying_uuids),
+        })
+    return set(state.notifying_uuids)
 
 
 def find_writable_characteristic(client, uuid):
@@ -320,6 +397,12 @@ async def command_loop(state):
                     await write_characteristic(state.client, REPORT_DELAY_UUID, payload)
                     await asyncio.sleep(0.04)
                     characteristics = await collect_report(state.client, [REPORT_DELAY_UUID])
+                observed_ms = parse_u32_le(characteristics.get("ff1a"))
+                if observed_ms != ms:
+                    raise RuntimeError(f"Report delay readback mismatch: expected {ms}, got {observed_ms}")
+                state.report_interval = report_interval_seconds(ms)
+                await configure_sensor_notifications(state, ms)
+                state.report_schedule_changed.set()
                 emit_report(state, characteristics)
                 emit({
                     "type": "write_ack",
@@ -424,6 +507,8 @@ async def stream_device(state, candidate):
         state.ble_name = getattr(device, "name", None) or ""
         state.ble_address = getattr(device, "address", None) or ""
         ble_mode_enabled = await enable_ble_mode(client)
+        state.notifying_uuids.clear()
+        notifying_uuids = await subscribe_property_notifications(state, BASE_NOTIFY_UUIDS)
 
         emit({
             "type": "connected",
@@ -435,15 +520,66 @@ async def stream_device(state, candidate):
             "connected": True,
             "rssi": getattr(device, "rssi", None),
             "ble_mode_enabled": ble_mode_enabled,
+            "notification_uuids": [short_uuid(uuid) for uuid in notifying_uuids],
+            "notification_count": len(notifying_uuids),
         })
 
+        state.last_full_report_at = 0.0
+        loop = asyncio.get_running_loop()
         while not state.stopped and client.is_connected:
-            characteristics = await collect_report_interruptible(state)
-            device_id = decode_ascii(characteristics.get("ff10")) or state.device_id or expected_device_id
-            if state.expected_device_id and device_id != state.expected_device_id:
-                raise RuntimeError(f"Connected to unexpected device id: {device_id}")
-            emit_report(state, characteristics, getattr(device, "rssi", None))
-            await asyncio.sleep(state.report_interval)
+            state.report_schedule_changed.clear()
+            cycle_started = loop.time()
+            fallback_uuids = [
+                uuid for uuid in FAST_REPORT_UUIDS
+                if uuid not in state.notifying_uuids
+            ]
+            fast_notifications_active = (
+                state.report_interval <= report_interval_seconds(FAST_NOTIFICATION_MAX_MS)
+                and all(uuid in state.notifying_uuids for uuid in SENSOR_NOTIFY_UUIDS)
+            )
+            full_report_due = (
+                not fast_notifications_active
+                and (
+                    state.last_full_report_at <= 0
+                    or cycle_started - state.last_full_report_at >= FULL_REPORT_INTERVAL_SECONDS
+                )
+            )
+            characteristics = {}
+            if full_report_due or fallback_uuids:
+                characteristics = await collect_report_interruptible(
+                    state,
+                    None if full_report_due else fallback_uuids,
+                )
+            report_completed = loop.time()
+            if full_report_due:
+                state.last_full_report_at = report_completed
+            if characteristics:
+                device_id = decode_ascii(characteristics.get("ff10")) or state.device_id or expected_device_id
+                if state.expected_device_id and device_id != state.expected_device_id:
+                    raise RuntimeError(f"Connected to unexpected device id: {device_id}")
+                emit_report(state, characteristics, getattr(device, "rssi", None))
+                observed_ms = parse_u32_le(characteristics.get("ff1a"))
+                if observed_ms is not None:
+                    state.report_interval = report_interval_seconds(observed_ms)
+                    await configure_sensor_notifications(state, observed_ms)
+
+            if fast_notifications_active and not fallback_uuids:
+                target_wait = FULL_REPORT_INTERVAL_SECONDS
+            elif fallback_uuids:
+                target_wait = state.report_interval
+            else:
+                target_wait = max(
+                    MIN_REPORT_INTERVAL_SECONDS,
+                    FULL_REPORT_INTERVAL_SECONDS - (loop.time() - state.last_full_report_at),
+                )
+            wait_seconds = max(0.0, target_wait - (loop.time() - cycle_started))
+            if wait_seconds <= 0:
+                await asyncio.sleep(0)
+                continue
+            try:
+                await asyncio.wait_for(state.report_schedule_changed.wait(), timeout=wait_seconds)
+            except asyncio.TimeoutError:
+                pass
 
 
 async def main():
@@ -535,6 +671,7 @@ async def main():
                         if state.client.is_connected:
                             await state.client.disconnect()
                 state.client = None
+                state.notifying_uuids.clear()
                 state.device_id = None
                 state.ble_name = ""
                 state.ble_address = ""

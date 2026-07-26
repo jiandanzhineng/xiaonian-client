@@ -3,6 +3,9 @@ node_modules/
 *.log
 .DS_Store
 dist/
+.runtime/
+offline/*.zip
+offline/*.tar.gz
 
 # Local Claude tooling (launch configs, caches)
 .claude/

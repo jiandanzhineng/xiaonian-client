@@ -9,16 +9,12 @@ const { appendAuditLog } = require('../auditLog');
 const reportingManager = require('../reportingManager');
 const { requireSideEffectAccess } = require('../safetyConsent');
 const outputScheduler = require('../outputScheduler');
+const { channelForBinding, requireChannelEnabled } = require('../channelPermissions');
 
 const { requireControlAccess } = require('../auth');
 async function handleCommand(req, res) {
     if (!requireControlAccess(req, res)) return;
     if (!requireSideEffectAccess(config, res)) return;
-
-    const cd = cooldown.checkCooldown();
-    if (!cd.allowed) {
-        return res.status(429).json({ ok: false, error: 'Cooldown active', remainingMs: cd.remainingMs });
-    }
 
     const { deviceId, deviceType, deviceCapability, value, intensity, voltage, durationMs } = req.body || {};
     const requestedValue = value ?? intensity ?? voltage ?? 0;
@@ -41,6 +37,12 @@ async function handleCommand(req, res) {
         requestedCapability: deviceCapability,
         prefersVoltage: voltage !== undefined && value === undefined && intensity === undefined,
     });
+    if (!requireChannelEnabled(channelForBinding(binding), res)) return;
+
+    const cd = cooldown.checkCooldown();
+    if (!cd.allowed) {
+        return res.status(429).json({ ok: false, error: 'Cooldown active', remainingMs: cd.remainingMs });
+    }
 
     try {
         let result;
@@ -93,8 +95,12 @@ async function handleCommand(req, res) {
             deviceId: targetId,
             deviceType: resolvedType,
             value: validated.value,
+            requestedValue,
             durationMs: validated.durationMs,
+            requestedDurationMs,
             wasClamped: validated.wasClamped,
+            confirmed: false,
+            verification: 'gateway-response',
             source: req.headers['x-st-source'] || 'api',
             resolution: target.resolution,
             transport: result?.transport || result?.result?.transport || null,
@@ -114,8 +120,12 @@ async function handleCommand(req, res) {
                 ? `${binding.capability}.${binding.action}`
                 : binding.operation,
             value: validated.value,
+            requestedValue,
             durationMs: validated.durationMs,
+            requestedDurationMs,
             wasClamped: validated.wasClamped,
+            confirmed: false,
+            verification: 'gateway-response',
             transport: result?.transport || result?.result?.transport || null,
         });
     } catch (err) {

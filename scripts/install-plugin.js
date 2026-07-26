@@ -5,16 +5,32 @@ const fs = require('fs');
 const net = require('net');
 const os = require('os');
 const path = require('path');
+const {
+    acquireSillyTavern,
+    defaultInstallDir,
+    readReleaseManifest,
+    validateSillyTavernInstall,
+} = require('./sillytavern-acquisition');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
 const PLUGIN_ID = 'st-iot-bridge';
 const INSTALLER_MINIMUM_NODE_MAJOR = 20;
 const REQUIRED_PLUGIN_DEPS = ['express', 'node-fetch'];
+const REQUIRED_SILLYTAVERN_DEPS = ['express', 'node-persist'];
 const CONTROL_PANEL_PORT = normalizePort(process.env.ST_IOT_CONTROL_PANEL_PORT) || 3000;
+const DEFAULT_SILLYTAVERN_PORT = 8001;
 
 function readOption(name) {
     const index = process.argv.indexOf(name);
     return index >= 0 ? process.argv[index + 1] || '' : '';
+}
+
+function readOptions(name) {
+    const values = [];
+    for (let index = 0; index < process.argv.length; index += 1) {
+        if (process.argv[index] === name && process.argv[index + 1]) values.push(process.argv[index + 1]);
+    }
+    return values;
 }
 
 function hasOption(name) {
@@ -117,7 +133,7 @@ async function askForSillyTavernDir() {
     }
 }
 
-async function resolveSillyTavernDir() {
+async function resolveSillyTavernDir({ manifest: releaseManifest, acquire = acquireSillyTavern } = {}) {
     const explicit = readOption('--sillytavern-dir') || process.env.SILLYTAVERN_DIR || '';
     if (explicit) {
         const resolved = path.resolve(explicit);
@@ -127,28 +143,55 @@ async function resolveSillyTavernDir() {
         return resolved;
     }
 
-    const home = os.homedir();
-    const candidates = uniquePaths([
-        path.join(home, 'SillyTavern-release'),
-        path.join(home, 'SillyTavern'),
-        path.join(home, 'Documents', 'SillyTavern-release'),
-        path.join(home, 'Documents', 'SillyTavern'),
-        path.join(home, 'Desktop', 'SillyTavern-release'),
-        path.join(home, 'Desktop', 'SillyTavern'),
-        path.join(home, 'Downloads', 'SillyTavern-release'),
-        path.join(home, 'Downloads', 'SillyTavern'),
-    ]);
-    const detected = candidates.find(isSillyTavernDir);
-    if (detected) return detected;
+    const requestedTarget = readOption('--install-sillytavern-dir') || process.env.ST_IOT_SILLYTAVERN_INSTALL_DIR || '';
+    const requestedArchive = readOption('--sillytavern-archive') || process.env.ST_IOT_SILLYTAVERN_ARCHIVE || '';
 
-    const selected = await askForSillyTavernDir();
-    if (selected) {
+    if (!requestedTarget && !requestedArchive) {
+        const home = os.homedir();
+        const candidates = uniquePaths([
+            path.join(home, 'SillyTavern-release'),
+            path.join(home, 'SillyTavern'),
+            path.join(home, 'Documents', 'SillyTavern-release'),
+            path.join(home, 'Documents', 'SillyTavern'),
+            path.join(home, 'Desktop', 'SillyTavern-release'),
+            path.join(home, 'Desktop', 'SillyTavern'),
+            path.join(home, 'Downloads', 'SillyTavern-release'),
+            path.join(home, 'Downloads', 'SillyTavern'),
+        ]);
+        const detected = candidates.find(isSillyTavernDir);
+        if (detected) return detected;
+    }
+
+    if (hasOption('--choose-existing-sillytavern')) {
+        const selected = await askForSillyTavernDir();
         const resolved = path.resolve(selected);
-        if (isSillyTavernDir(resolved)) return resolved;
+        if (selected && isSillyTavernDir(resolved)) return resolved;
+        if (!selected) throw new Error('未选择 SillyTavern，安装已取消。');
         throw new Error(`目录不是有效的 SillyTavern 安装目录：${resolved}`);
     }
 
-    throw new Error('未自动识别到 SillyTavern。请安装 SillyTavern 后重试，或重新运行并粘贴其安装目录。');
+    const manifest = releaseManifest || readReleaseManifest();
+    const targetDir = path.resolve(
+        requestedTarget
+        || defaultInstallDir(),
+    );
+    const archivePath = requestedArchive;
+    const optionUrls = readOptions('--sillytavern-url');
+    const environmentUrls = String(process.env.ST_IOT_SILLYTAVERN_URLS || '').split(',').map((value) => value.trim()).filter(Boolean);
+
+    console.log(`未找到现有 SillyTavern，将准备官方固定版本 ${manifest.version}。`);
+    const result = await acquire({
+        rootDir: ROOT_DIR,
+        targetDir,
+        archivePath,
+        manifest,
+        downloadUrls: optionUrls.length ? optionUrls : environmentUrls.length ? environmentUrls : undefined,
+        allowDownload: !hasOption('--no-download-sillytavern'),
+        onProgress: ({ message }) => {
+            if (message) console.log(message);
+        },
+    });
+    return result.directory;
 }
 
 function copy(source, target) {
@@ -201,7 +244,7 @@ function setSillyTavernPort(stDir, port) {
 }
 
 function copyServerPlugin(pluginDir) {
-    for (const file of ['index.js', '.env.example', 'package.json', 'install.sh', 'install-macos.command', 'install-windows.cmd', 'install-windows.ps1', 'test-smoke.js', 'test-install.js', 'test-installer-node.js']) {
+    for (const file of ['index.js', '.env.example', 'package.json', 'install.sh', 'install-integrated.sh', 'install-integrated.cmd', 'install-macos.command', 'install-windows.cmd', 'install-windows.ps1', 'test-smoke.js', 'test-install.js', 'test-installer-node.js', 'test-installer-runtime.js', 'test-node-bootstrap.js', 'test-sillytavern-acquisition.js']) {
         copy(path.join(ROOT_DIR, file), path.join(pluginDir, file));
     }
     const lockPath = path.join(ROOT_DIR, 'package-lock.json');
@@ -264,6 +307,32 @@ function installDependencies(pluginDir) {
         }
         const detail = result.error?.message || `npm 退出代码 ${result.status ?? '未知'}`;
         throw new Error(`插件依赖安装失败（${detail}）。Node.js 已通过预检，请检查网络、磁盘空间、目录权限或上方 npm 错误后重试。`);
+    }
+}
+
+function dependenciesReady(directory, dependencies) {
+    return dependencies.every((dependency) => fs.existsSync(path.join(directory, 'node_modules', dependency, 'package.json')));
+}
+
+function prepareSillyTavernDependencies(stDir) {
+    if (hasOption('--skip-sillytavern-npm-install') || hasOption('--skip-npm-install') || process.env.ST_IOT_SKIP_NPM_INSTALL === '1') {
+        console.log('已跳过 SillyTavern 依赖安装。');
+        return;
+    }
+    if (dependenciesReady(stDir, REQUIRED_SILLYTAVERN_DEPS)) {
+        console.log('SillyTavern 运行依赖已就绪。');
+        return;
+    }
+    const npmCommand = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+    const hasLockfile = fs.existsSync(path.join(stDir, 'package-lock.json'));
+    const result = spawnSync(npmCommand, [hasLockfile ? 'ci' : 'install', '--no-audit', '--no-fund'], {
+        cwd: stDir,
+        stdio: 'inherit',
+        env: { ...process.env, PUPPETEER_SKIP_DOWNLOAD: '1' },
+    });
+    if (result.error || result.status !== 0 || !dependenciesReady(stDir, REQUIRED_SILLYTAVERN_DEPS)) {
+        const detail = result.error?.message || `npm 退出代码 ${result.status ?? '未知'}`;
+        throw new Error(`SillyTavern 本体已准备，但运行依赖安装失败（${detail}）。可重新运行继续，或改用包含依赖的离线发行包。`);
     }
 }
 
@@ -351,6 +420,82 @@ async function waitForPort(port, timeoutMs = 12_000) {
     return false;
 }
 
+async function probeSillyTavern(port) {
+    try {
+        const response = await fetch(`http://127.0.0.1:${port}/csrf-token`, { signal: AbortSignal.timeout(2_000) });
+        if (!response.ok) return false;
+        const payload = await response.json();
+        return typeof payload?.token === 'string' && payload.token.length >= 32;
+    } catch (_) {
+        return false;
+    }
+}
+
+async function probeSillyTavernPlugin(port) {
+    try {
+        const response = await fetch(`http://127.0.0.1:${port}/api/plugins/${PLUGIN_ID}/status`, { signal: AbortSignal.timeout(3_000) });
+        if (!response.ok) return false;
+        const payload = await response.json();
+        return payload?.ok === true;
+    } catch (_) {
+        return false;
+    }
+}
+
+async function waitForSillyTavern(port, timeoutMs = 45_000) {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+        if (await probeSillyTavern(port)) return true;
+        await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+    return false;
+}
+
+function terminateStartedProcess(child) {
+    if (!child?.pid) return;
+    try {
+        process.kill(child.pid, 'SIGTERM');
+    } catch (_) {
+        // The process may already have exited after reporting its startup error.
+    }
+}
+
+async function startSillyTavern(stDir, port) {
+    if (hasOption('--no-start-sillytavern')) return { state: 'skipped', port };
+    if (await isPortOpen(port)) {
+        if (!(await probeSillyTavern(port))) {
+            throw new Error(`端口 ${port} 已被其他网站占用，安装器不会替换或误开。请关闭占用后重试。`);
+        }
+        if (!(await probeSillyTavernPlugin(port))) {
+            throw new Error(`端口 ${port} 是 SillyTavern，但设备插件尚未加载。请重启酒馆后重新运行检查。`);
+        }
+        console.log(`SillyTavern 已在 ${port} 端口运行。插件服务端更新需要重启酒馆后生效。`);
+        return { state: 'running', port };
+    }
+
+    const child = spawn(process.execPath, ['server.js'], {
+        cwd: stDir,
+        detached: true,
+        stdio: 'ignore',
+        env: process.env,
+    });
+    child.unref();
+    if (!(await waitForSillyTavern(port))) {
+        terminateStartedProcess(child);
+        throw new Error(`SillyTavern 已安装但未能在 ${port} 端口完成启动验证。请查看酒馆日志后重新运行。`);
+    }
+    const stateDir = path.join(stDir, '.st-iot-bridge');
+    fs.mkdirSync(stateDir, { recursive: true });
+    fs.writeFileSync(path.join(stateDir, 'sillytavern.pid'), `${child.pid}\n`, 'utf8');
+    if (!(await probeSillyTavernPlugin(port))) {
+        terminateStartedProcess(child);
+        fs.rmSync(path.join(stateDir, 'sillytavern.pid'), { force: true });
+        throw new Error(`SillyTavern 已启动，但设备插件没有在 ${port} 端口通过状态检查。请查看酒馆服务端日志。`);
+    }
+    console.log(`SillyTavern 已启动并确认运行在 http://127.0.0.1:${port}/。`);
+    return { state: 'started', port, pid: child.pid };
+}
+
 async function prepareControlPanel() {
     if (hasOption('--skip-control-panel')) {
         return { available: false, skipped: true };
@@ -406,8 +551,8 @@ async function prepareControlPanel() {
 }
 
 function printHelp() {
-    console.log('用法：node scripts/install-plugin.js [--sillytavern-dir <目录>] [--sillytavern-port <端口>] [--skip-npm-install] [--force-npm-install] [--skip-control-panel] [--no-start-control-panel] [--no-tty]');
-    console.log('不传目录时，安装器会自动查找常见 SillyTavern 安装位置。');
+    console.log('用法：node scripts/install-plugin.js [--sillytavern-dir <已有目录>] [--install-sillytavern-dir <新目录>] [--sillytavern-archive <离线包>] [--sillytavern-url <镜像>] [--no-download-sillytavern] [--sillytavern-port <端口>] [--skip-npm-install] [--skip-sillytavern-npm-install] [--force-npm-install] [--skip-control-panel] [--no-start-control-panel] [--no-start-sillytavern] [--no-tty]');
+    console.log('不传目录时，安装器会先查找现有酒馆；找不到则优先使用离线包，否则下载固定官方版本。');
 }
 
 async function main() {
@@ -418,18 +563,22 @@ async function main() {
 
     assertNodeVersion();
     const stDir = await resolveSillyTavernDir();
+    validateSillyTavernInstall(stDir);
     const nodeRequirement = assertNodeVersion({ stDir });
     const pluginDir = path.join(stDir, 'plugins', PLUGIN_ID);
+    const sillyTavernPort = normalizePort(readOption('--sillytavern-port') || process.env.ST_IOT_SILLYTAVERN_PORT || DEFAULT_SILLYTAVERN_PORT);
 
     console.log('ST IoT Bridge 安装器');
     console.log(`SillyTavern：${stDir}`);
     console.log(`Node.js：${process.version}（安装要求 ${nodeRequirement.range}）`);
 
+    prepareSillyTavernDependencies(stDir);
     enableServerPlugins(stDir);
-    setSillyTavernPort(stDir, normalizePort(readOption('--sillytavern-port') || process.env.ST_IOT_SILLYTAVERN_PORT || ''));
+    setSillyTavernPort(stDir, sillyTavernPort);
     copyServerPlugin(pluginDir);
     installDependencies(pluginDir);
     copyUiExtension(stDir);
+    const sillyTavern = await startSillyTavern(stDir, sillyTavernPort);
     const controlPanel = await prepareControlPanel();
 
     const controlPanelStep = controlPanel.startState === 'started'
@@ -441,7 +590,12 @@ async function main() {
                 : '启动控制终端，';
 
     console.log('\n安装完成。');
-    console.log('1. 重启 SillyTavern。');
+    const sillyTavernStep = sillyTavern.state === 'running'
+        ? '1. 重启正在运行的 SillyTavern，使服务端插件更新生效。'
+        : sillyTavern.state === 'started'
+            ? `1. SillyTavern 已启动：http://127.0.0.1:${sillyTavernPort}/。`
+            : `1. SillyTavern 尚未启动；准备完成后从 ${sillyTavernPort} 端口启动。`;
+    console.log(sillyTavernStep);
     console.log(`2. ${controlPanelStep}在“设备接入”确认真机在线。`);
     console.log('3. 在酒馆主聊天页完成安全确认，然后使用真机 HUD。');
     console.log('4. 控制终端左侧“使用指南”提供设备接入、模型配置和问题排查说明。');
@@ -454,6 +608,11 @@ module.exports = {
     minimumNodeMajorFromRange,
     parseNodeMajor,
     readSillyTavernNodeRequirement,
+    prepareSillyTavernDependencies,
+    probeSillyTavern,
+    probeSillyTavernPlugin,
+    resolveSillyTavernDir,
+    startSillyTavern,
 };
 
 if (require.main === module) {

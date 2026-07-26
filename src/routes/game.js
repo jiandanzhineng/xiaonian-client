@@ -51,6 +51,7 @@ async function handleGameState(req, res) {
 
 
 async function handleGameContext(req, res) {
+    if (!requireControlAccess(req, res)) return;
     const state = runner.getState();
     if (!state.running) {
         return res.json({

@@ -13,6 +13,8 @@ const { createProgramGame } = require('./games/program');
 const deviceRegistry = require('./deviceRegistry');
 const outputScheduler = require('./outputScheduler');
 const { appendAuditLog } = require('./auditLog');
+const { isSafetyConsentAccepted } = require('./safetyConsent');
+const { isChannelEnabled } = require('./channelPermissions');
 
 const GAME_TYPES = {
     edging: createEdgingGame,
@@ -161,6 +163,20 @@ class GameRunner {
     async executeCommands(result) {
         if (!result) return;
         const command = this.normalizeCommandResult(result);
+
+        if (command.device === 'vibe') {
+            command.vibe = true;
+            command.vibeIntensity = command.intensity;
+            command.vibeDuration = Math.max(1, Math.round((command.duration || 1000) / 1000));
+        }
+        if (command.device === 'shock') {
+            command.shock = true;
+            command.shockIntensity = command.intensity;
+            command.shockDuration = Math.max(1, Math.round((command.duration || 1000) / 1000));
+        }
+
+        const hasActuatorOutput = Boolean(command.vibe || command.shock);
+        if (hasActuatorOutput && (!config.enabled || !isSafetyConsentAccepted(config))) return;
         const devices = await gatewayClient.getDevices().catch(() => []);
 
         const findTargetFor = (capability) => {
@@ -250,24 +266,11 @@ class GameRunner {
             return true;
         };
 
-        // Roulette command
-        if (command.device === 'vibe') {
-            command.vibe = true;
-            command.vibeIntensity = command.intensity;
-            command.vibeDuration = Math.max(1, Math.round((command.duration || 1000) / 1000));
-        }
-        if (command.device === 'shock') {
-            command.shock = true;
-            command.shockIntensity = command.intensity;
-            command.shockDuration = Math.max(1, Math.round((command.duration || 1000) / 1000));
-        }
-
-        const hasActuatorOutput = Boolean(command.vibe || command.shock);
         if (hasActuatorOutput && !cooldown.checkCooldown().allowed) return;
         let actuatorTriggered = false;
 
         // Vibration command
-        if (command.vibe) {
+        if (command.vibe && isChannelEnabled('strength')) {
             const target = findTargetFor('vibe');
             if (target) {
                 const baseValue = command.vibeIntensity !== undefined
@@ -280,7 +283,7 @@ class GameRunner {
         }
 
         // Shock command
-        if (command.shock) {
+        if (command.shock && isChannelEnabled('shock')) {
             const target = findTargetFor('shock');
             if (target) {
                 const baseVoltage = command.shockIntensity !== undefined

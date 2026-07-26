@@ -11,9 +11,20 @@ const FULL = process.argv.includes('--full');
 const REPORT_DIR = path.join(os.homedir(), '.cache', 'st-iot-bridge', 'delivery');
 const QUALITY_LEDGER = 'integrations/control-panel/docs/agent/quality-decay-ledger.md';
 const DUPLICATE_FILES = [
+  ['.env.example', 'integrations/sillytavern/.env.example'],
   ['index.js', 'integrations/sillytavern/index.js'],
+  ['install-integrated.cmd', 'integrations/sillytavern/install-integrated.cmd'],
+  ['install-integrated.sh', 'integrations/sillytavern/install-integrated.sh'],
+  ['install-macos.command', 'integrations/sillytavern/install-macos.command'],
+  ['install-windows.cmd', 'integrations/sillytavern/install-windows.cmd'],
+  ['install-windows.ps1', 'integrations/sillytavern/install-windows.ps1'],
+  ['install.sh', 'integrations/sillytavern/install.sh'],
+  ['package-lock.json', 'integrations/sillytavern/package-lock.json'],
   ['test-install.js', 'integrations/sillytavern/test-install.js'],
+  ['test-installer-runtime.js', 'integrations/sillytavern/test-installer-runtime.js'],
   ['test-installer-node.js', 'integrations/sillytavern/test-installer-node.js'],
+  ['test-node-bootstrap.js', 'integrations/sillytavern/test-node-bootstrap.js'],
+  ['test-sillytavern-acquisition.js', 'integrations/sillytavern/test-sillytavern-acquisition.js'],
   ['test-smoke.js', 'integrations/sillytavern/test-smoke.js'],
 ];
 const DUPLICATE_TREES = [
@@ -21,6 +32,18 @@ const DUPLICATE_TREES = [
   ['ui', 'integrations/sillytavern/ui'],
   ['scripts', 'integrations/sillytavern/scripts'],
 ];
+const SOURCE_ONLY_TREE_FILES = {
+  scripts: new Set([
+    'dev-keep.sh',
+    'dev-up.sh',
+    'quick-start.sh',
+    'verify-ble-mutations.js',
+    'verify-ble-protocol.js',
+    'verify-delivery.js',
+    'verify-installer-node-mutation.js',
+    'verify-red-team.js',
+  ]),
+};
 const EXECUTABLE_INSTALLERS = ['install-integrated.sh', 'install-integrated.cmd'];
 
 function gitLines(args) {
@@ -85,26 +108,41 @@ function checkDuplicateFiles() {
     if (!leftBody.equals(rightBody)) throw new Error(`delivery copies drifted: ${left} != ${right}`);
   }
 
-  for (const [sourceRoot, copyRoot] of DUPLICATE_TREES) {
-    const pending = [copyRoot];
+  function treeFiles(treeRoot) {
+    const files = [];
+    const pending = [treeRoot];
     while (pending.length) {
       const current = pending.pop();
       for (const entry of fs.readdirSync(path.join(ROOT, current), { withFileTypes: true })) {
-        const relativeCopy = path.join(current, entry.name);
+        const relativePath = path.join(current, entry.name);
         if (entry.isDirectory()) {
-          pending.push(relativeCopy);
+          pending.push(relativePath);
           continue;
         }
         if (!entry.isFile()) continue;
-        const relative = path.relative(copyRoot, relativeCopy);
+        files.push(path.relative(treeRoot, relativePath));
+      }
+    }
+    return files.sort();
+  }
+
+  for (const [sourceRoot, copyRoot] of DUPLICATE_TREES) {
+    const sourceFiles = treeFiles(sourceRoot);
+    const copyFiles = treeFiles(copyRoot);
+    const expectedCopyFiles = sourceFiles.filter((file) => !SOURCE_ONLY_TREE_FILES[sourceRoot]?.has(file));
+    if (JSON.stringify(expectedCopyFiles) !== JSON.stringify(copyFiles)) {
+      const missingFromCopy = expectedCopyFiles.filter((file) => !copyFiles.includes(file));
+      const staleInCopy = copyFiles.filter((file) => !sourceFiles.includes(file));
+      throw new Error(`delivery tree file set drifted: ${sourceRoot} != ${copyRoot}; missing=${missingFromCopy.join(',') || '-'}; stale=${staleInCopy.join(',') || '-'}`);
+    }
+    for (const relative of expectedCopyFiles) {
         const source = path.join(sourceRoot, relative);
-        if (!fs.existsSync(path.join(ROOT, source))) continue;
+        const relativeCopy = path.join(copyRoot, relative);
         const sourceBody = fs.readFileSync(path.join(ROOT, source));
         const copyBody = fs.readFileSync(path.join(ROOT, relativeCopy));
         if (!sourceBody.equals(copyBody)) {
           throw new Error(`delivery copies drifted: ${source} != ${relativeCopy}`);
         }
-      }
     }
   }
 
