@@ -93,11 +93,11 @@
   },
   "devDependencies": {
     "concurrently": "^10.0.3",
-    "electron": "^39.0.0",
     "electron-builder": "26.0.14"
   },
   "dependencies": {
     "cors": "^2.8.5",
+    "electron": "^39.0.0",
     "electron-updater": "^6.8.9",
     "eventsource": "^4.0.0",
     "express": "^5.2.1",

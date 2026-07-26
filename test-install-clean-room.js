@@ -98,7 +98,8 @@ try {
   assert.match(second.stdout, /控制终端依赖已就绪/);
   assert.match(second.stdout, /控制终端页面已是最新版本/);
   assert.match(second.stdout, /控制终端已准备，请手动启动/);
-  assert.doesNotMatch(second.stdout, /自动启动/);
+  assert.match(second.stdout, /已按要求跳过 SillyTavern 自动启动/);
+  assert.doesNotMatch(second.stdout, /控制终端已启动/);
 
   const config = fs.readFileSync(path.join(stDir, 'config.yaml'), 'utf8');
   assert.strictEqual((config.match(/^enableServerPlugins:/gm) || []).length, 1);

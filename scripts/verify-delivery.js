@@ -183,6 +183,7 @@ const checks = [
   { id: 'installer-modes', level: 'implemented', validate: checkInstallerModes },
   { id: 'diff', level: 'implemented', command: 'git', args: ['diff', '--check'] },
   { id: 'plugin', level: 'mock-tested', command: 'npm', args: ['test'] },
+  { id: 'offline-assets', level: 'mock-tested', command: 'npm', args: ['run', 'test:offline-assets'] },
   {
     id: 'ble-runtime-sources',
     level: 'mock-tested',

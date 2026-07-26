@@ -598,8 +598,8 @@ function prepareSillyTavernDependencies(stDir) {
     }
 }
 
-function runNpmInstall(directory) {
-    const result = runNpmInstallWithFallback({ directory });
+function runNpmInstall(directory, { omitDev = false } = {}) {
+    const result = runNpmInstallWithFallback({ directory, omitDev });
     if (!result.ok) {
         throw new Error(`控制终端依赖安装失败：${directory}。${formatNpmFailures(result.failures)}`);
     }
@@ -645,17 +645,20 @@ function buildControlPanelFrontend(controlPanelDir) {
     }
 }
 
-function controlPanelDependenciesReady(controlPanelDir) {
+function controlPanelDependenciesReady(controlPanelDir, {
+    electronReadyImpl = electronRuntimeReady,
+    dependencyTreeReadyImpl = dependencyTreeReady,
+} = {}) {
     const electronBin = process.platform === 'win32'
         ? path.join(controlPanelDir, 'node_modules', '.bin', 'electron.cmd')
         : path.join(controlPanelDir, 'node_modules', '.bin', 'electron');
     return fs.existsSync(electronBin)
-        && electronRuntimeReady(controlPanelDir)
+        && electronReadyImpl(controlPanelDir)
         && fs.existsSync(path.join(controlPanelDir, 'backend', 'node_modules', 'express', 'package.json'))
         && fs.existsSync(path.join(controlPanelDir, 'frontend', 'node_modules', 'vite', 'package.json'))
-        && dependencyTreeReady(controlPanelDir)
-        && dependencyTreeReady(path.join(controlPanelDir, 'backend'))
-        && dependencyTreeReady(path.join(controlPanelDir, 'frontend'));
+        && dependencyTreeReadyImpl(controlPanelDir, { omitDev: true })
+        && dependencyTreeReadyImpl(path.join(controlPanelDir, 'backend'))
+        && dependencyTreeReadyImpl(path.join(controlPanelDir, 'frontend'));
 }
 
 function electronRuntimeReady(controlPanelDir, { spawnImpl = spawnSync } = {}) {
@@ -858,7 +861,7 @@ async function prepareControlPanel() {
 
     console.log('\n正在准备本机控制终端...');
     if (!controlPanelDependenciesReady(controlPanelDir)) {
-        runNpmInstall(controlPanelDir);
+        runNpmInstall(controlPanelDir, { omitDev: true });
         runNpmInstall(path.join(controlPanelDir, 'backend'));
         runNpmInstall(path.join(controlPanelDir, 'frontend'));
     } else {

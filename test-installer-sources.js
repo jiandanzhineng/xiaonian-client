@@ -7,6 +7,7 @@ const path = require('path');
 const {
     DEFAULT_ELECTRON_MIRROR,
     DEFAULT_NPM_REGISTRY_MIRROR,
+    controlPanelDependenciesReady,
     deployServerPlugin,
     electronPackageSpec,
     electronRuntimeReady,
@@ -178,6 +179,50 @@ try {
     assert.strictEqual(falseGreen.ok, false, 'npm exit 0 must not pass when the dependency tree is incomplete');
     assert.deepStrictEqual(falseGreen.failures.map((failure) => failure.source), ['current-config']);
 
+    const productionProject = createProject('production-project');
+    let productionInstalled = false;
+    const productionCalls = [];
+    const productionResult = runNpmInstallWithFallback({
+        directory: productionProject,
+        rootDir: path.join(tempDir, 'no-offline'),
+        env: { ST_IOT_DISABLE_MIRRORS: '1' },
+        omitDev: true,
+        logger: silentLogger(),
+        spawnImpl(_command, args) {
+            productionCalls.push(args);
+            if (args[0] === 'ls') return { status: productionInstalled ? 0 : 1 };
+            productionInstalled = true;
+            return { status: 0 };
+        },
+    });
+    assert.strictEqual(productionResult.ok, true);
+    assert.ok(productionCalls[0].includes('--omit=dev'), 'runtime dependency install must omit development packages');
+    assert.ok(productionCalls.at(-1).includes('--omit=dev'), 'runtime dependency verification must omit development packages');
+
+    const controlReadyDir = path.join(tempDir, 'control-ready');
+    for (const relative of [
+        'node_modules/.bin/electron',
+        'backend/node_modules/express/package.json',
+        'frontend/node_modules/vite/package.json',
+    ]) {
+        const target = path.join(controlReadyDir, relative);
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.writeFileSync(target, relative.endsWith('.json') ? '{}' : 'electron');
+    }
+    const readyChecks = [];
+    assert.strictEqual(controlPanelDependenciesReady(controlReadyDir, {
+        electronReadyImpl: () => true,
+        dependencyTreeReadyImpl(directory, options = {}) {
+            readyChecks.push({ directory, options });
+            return true;
+        },
+    }), true);
+    assert.deepStrictEqual(readyChecks, [
+        { directory: controlReadyDir, options: { omitDev: true } },
+        { directory: path.join(controlReadyDir, 'backend'), options: {} },
+        { directory: path.join(controlReadyDir, 'frontend'), options: {} },
+    ]);
+
     const rollbackProject = createProject('rollback-project');
     fs.mkdirSync(path.join(rollbackProject, 'node_modules', 'legacy'), { recursive: true });
     fs.writeFileSync(path.join(rollbackProject, 'node_modules', 'legacy', 'marker'), 'keep');
@@ -226,6 +271,8 @@ try {
             'failed dependency and plugin upgrades restore the previous installation',
             'invalid and credential-bearing source URLs fail closed',
             'npm exit zero cannot hide an incomplete dependency tree',
+            'runtime-only installs omit development packages in install and verification',
+            'control terminal readiness uses the same production dependency scope',
             'mirror fallback can be explicitly disabled',
         ],
     }, null, 2));
