@@ -9,7 +9,7 @@ import {
 const PLUGIN_URL = '/api/plugins/st-iot-bridge';
 const HUD_ROOT_ID = 'st-iot-bridge-hud';
 const HUD_COLLAPSED_KEY = 'st_iot_hud_collapsed';
-const HUD_VERSION = '1.1.12';
+const HUD_VERSION = '1.1.13';
 const HUD_VERSION_KEY = 'st_iot_hud_version';
 const HUD_DISPLAY_KEY = 'st_iot_hud_display_preferences';
 const HUD_DISPLAY_DEFAULTS = Object.freeze({ dock: 'right', density: 'compact', opacity: 94 });
@@ -54,6 +54,7 @@ let hudMonitorPhase = 'idle';
 let hudMonitorOpenedOnce = false;
 let hudQuickSelectedDeviceId = '';
 let hudQuickNotice = { text: '', tone: 'muted' };
+let hudToolsPanel = 'device';
 let safetyNoticeTimer = null;
 let safetyNoticeScheduled = false;
 
@@ -278,17 +279,19 @@ function syncHudViewportMode() {
 
     const dockLabel = root.querySelector('[data-slot="dock-label"]');
     if (dockLabel) {
-        dockLabel.textContent = compact ? '真机面板' : '真机控制坞站';
+        dockLabel.textContent = compact ? '设备状态' : '酒馆设备状态';
     }
 
     if (root.dataset.safetyExpanded === '1' || document.getElementById(SAFETY_NOTICE_ID)) {
         root.classList.remove('collapsed');
+        root.querySelector('[data-action="toggle"]')?.setAttribute('aria-expanded', 'true');
         return;
     }
 
     if (compact && storedCollapsed === null) {
         root.classList.add('collapsed');
         root.dataset.autoCollapsed = '1';
+        root.querySelector('[data-action="toggle"]')?.setAttribute('aria-expanded', 'false');
         return;
     }
 
@@ -296,6 +299,7 @@ function syncHudViewportMode() {
         root.classList.remove('collapsed');
         root.dataset.autoCollapsed = '0';
     }
+    root.querySelector('[data-action="toggle"]')?.setAttribute('aria-expanded', root.classList.contains('collapsed') ? 'false' : 'true');
 }
 
 function normalizeHudDisplayPreferences(value = {}) {
@@ -377,6 +381,29 @@ function renderHudDisplayControls(value = loadHudDisplayPreferences()) {
 function refreshHudDisplayControls(root) {
     const block = root?.querySelector('[data-slot="display-controls"]');
     if (block) block.innerHTML = renderHudDisplayControls(loadHudDisplayPreferences());
+}
+
+function setHudToolsPanel(root, panel = hudToolsPanel, { open = true } = {}) {
+    if (!root) return;
+    const validPanels = new Set(['device', 'safety', 'control', 'channels', 'display', 'logs']);
+    hudToolsPanel = validPanels.has(panel) ? panel : 'device';
+    const toolsBody = root.querySelector('[data-slot="tools-body"]');
+    const toggle = root.querySelector('[data-action="toggle-tools"]');
+    const label = root.querySelector('[data-slot="tools-label"]');
+
+    root.dataset.toolsOpen = open ? '1' : '0';
+    if (toolsBody) toolsBody.hidden = !open;
+    if (toggle) toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (label) label.textContent = open ? '返回运行概览' : '管理与调整';
+
+    root.querySelectorAll('[data-tools-tab]').forEach((button) => {
+        const active = button.getAttribute('data-tools-tab') === hudToolsPanel;
+        button.setAttribute('aria-selected', active ? 'true' : 'false');
+        button.tabIndex = active ? 0 : -1;
+    });
+    root.querySelectorAll('[data-tools-panel]').forEach((panelElement) => {
+        panelElement.hidden = panelElement.getAttribute('data-tools-panel') !== hudToolsPanel;
+    });
 }
 
 function bindHudViewportMode() {
@@ -582,6 +609,14 @@ function formatDurationMs(ms) {
     return `${value}ms`;
 }
 
+function formatReportingMode(ms) {
+    const value = Number(ms);
+    if (!Number.isFinite(value)) return '未知';
+    if (value <= 250) return '实时';
+    if (value <= 1000) return '平衡';
+    return '省电';
+}
+
 function formatSafetySummary(status = {}) {
     return `强度上限 ${status.maxValue ?? '—'}，单次最长 ${formatDurationMs(status.maxDurationMs)}，冷却 ${formatDurationMs(status.cooldownMs)}`;
 }
@@ -723,7 +758,7 @@ function syncHudQuickSelection(status = {}, devices = []) {
     hudQuickSelectedDeviceId = ids.has(fallback) ? fallback : (list[0] ? deviceIdOf(list[0]) : '');
 }
 
-function renderHudQuickConfig(status = {}, devices = []) {
+function renderHudDeviceConfig(status = {}, devices = []) {
     syncHudQuickSelection(status, devices);
     const selectedId = hudQuickSelectedDeviceId;
     const savedDefaultId = status.defaultDeviceId || '';
@@ -754,13 +789,19 @@ function renderHudQuickConfig(status = {}, devices = []) {
         </div>
         <div class="st-iot-hud-inline-note">${escapeHtml(`当前设备：${selectedSummary}`)}</div>
         <div class="st-iot-hud-subactions">
-            <button type="button" class="st-iot-hud-btn interactable" data-action="toggle-bridge">${escapeHtml(status.enabled ? '停用桥接' : '启用桥接')}</button>
+            <button type="button" class="st-iot-hud-btn interactable" data-action="toggle-bridge">${escapeHtml(status.enabled ? '暂停设备联动' : '启用设备联动')}</button>
             <button type="button" class="st-iot-hud-btn interactable" data-action="set-current-default">跟随当前目标</button>
         </div>
+        ${notice}
+    `;
+}
+
+function renderHudSafetyConfig(status = {}) {
+    return `
         <div class="st-iot-hud-safety-limits">
             <div class="st-iot-hud-control-head">
                 <strong>剧情控制上限</strong>
-                <span>会写入桥接，对 NPC 调用和共享控制同时生效</span>
+                <span>对剧情和共享控制同时生效</span>
             </div>
             <label class="st-iot-hud-safety-slider">
                 <span>输出上限 <output data-safety-output="maxValue">${escapeHtml(status.maxValue ?? 0)}</output> / 255</span>
@@ -790,13 +831,12 @@ function renderHudQuickConfig(status = {}, devices = []) {
                 >${escapeHtml(profile.label)}</button>
             `).join('')}
         </div>
-        ${notice}
     `;
 }
 
 function renderHudManualControls(target, status = {}) {
     if (!target) {
-        return '<div class="st-iot-hud-empty">当前没有目标设备，无法做页内联调。</div>';
+        return '<div class="st-iot-hud-empty">当前没有目标设备，无法试运行。</div>';
     }
 
     const rows = [];
@@ -839,9 +879,9 @@ function renderHudManualControls(target, status = {}) {
                     <span>只影响状态刷新，不影响震动 / 电击强度</span>
                 </div>
                 <div class="st-iot-hud-subactions">
-                    <button type="button" class="st-iot-hud-btn interactable" data-action="set-reporting" data-report-ms="250">实时 250ms</button>
-                    <button type="button" class="st-iot-hud-btn interactable" data-action="set-reporting" data-report-ms="1000">平衡 1000ms</button>
-                    <button type="button" class="st-iot-hud-btn interactable" data-action="set-reporting" data-report-ms="5000">省电 5000ms</button>
+                    <button type="button" class="st-iot-hud-btn interactable" data-action="set-reporting" data-report-ms="250">实时</button>
+                    <button type="button" class="st-iot-hud-btn interactable" data-action="set-reporting" data-report-ms="1000">平衡</button>
+                    <button type="button" class="st-iot-hud-btn interactable" data-action="set-reporting" data-report-ms="5000">省电</button>
                 </div>
             </div>
         `);
@@ -849,27 +889,27 @@ function renderHudManualControls(target, status = {}) {
 
     return `
         <div class="st-iot-hud-inline-note">
-            这里是手动联调入口。正式剧情控制仍以 NPC 的 function calling 为主。
+            低强度试运行用于确认设备响应；剧情运行时由角色和安全规则共同控制。
         </div>
-        ${rows.length ? rows.join('') : '<div class="st-iot-hud-empty">当前目标没有桥接可调用的控制能力。</div>'}
+        ${rows.length ? rows.join('') : '<div class="st-iot-hud-empty">当前设备没有可用的控制能力。</div>'}
     `;
 }
 
 function controllerChannelLabel(channel = '') {
     const labels = {
-        sillytavern: '酒馆剧情桥接',
-        'control-panel': '控制端 HUD / 面板',
-        'deviceapi-browser': '网页玩法 / DeviceAPI',
-        'play-session': '本地玩法会话',
-        'local-gateway': '本机网关',
+        sillytavern: '酒馆剧情',
+        'control-panel': '设备精灵',
+        'deviceapi-browser': '网页玩法',
+        'play-session': '本地玩法',
+        'local-gateway': '本机设备服务',
     };
-    return labels[channel] || channel || '本机控制客户端';
+    return labels[channel] || '其他控制入口';
 }
 
 function renderSharedControlCard(status = {}) {
     const hub = status.controllerHub;
     if (!hub || typeof hub !== 'object') {
-        return '<div class="st-iot-hud-empty">共享控制状态暂不可用，请确认本机网关已更新。</div>';
+        return '<div class="st-iot-hud-empty">控制权状态暂不可用，请更新本机设备服务。</div>';
     }
 
     const owner = hub.owner || null;
@@ -885,9 +925,9 @@ function renderSharedControlCard(status = {}) {
         ? [
             controllerChannelLabel(owner.channel || ''),
             owner.deviceId ? `设备 ${owner.deviceId}` : '',
-            owner.source === 'bridge' ? 'bridge 会话' : '网关动作',
+            owner.source === 'bridge' ? '本地玩法会话' : '设备动作',
         ].filter(Boolean)
-        : ['统一真机控制网关'];
+        : ['统一设备控制'];
     const when = owner?.touchedAt ? formatTime(owner.touchedAt) : '刚刚';
     const action = owner?.action || '最近有控制动作';
     const note = !owner
@@ -895,9 +935,7 @@ function renderSharedControlCard(status = {}) {
         : (viewerOwns
             ? `当前酒馆页最近一次接管时间 ${when}，动作 ${action}。`
             : `${ownerLabel} 最近一次控制时间 ${when}，动作 ${action}。`);
-    const bridgeNote = hub.activeBridgeSession
-        ? `DeviceAPI / 玩法桥接：${hub.activeBridgeSession.kind || 'bridge'} · ${hub.activeBridgeSession.lastAction || 'active'}`
-        : '';
+    const bridgeNote = hub.activeBridgeSession ? '本地玩法正在使用设备控制权。' : '';
     const disabledAttr = status.gatewayReachable === false ? ' disabled' : '';
 
     return `
@@ -937,7 +975,7 @@ function renderHudInputStatus(state = {}, liveMeta = {}) {
         const percent = outputPercent(value, ceiling);
         inputs.push({
             label,
-            value: `${formatHudMetricNumber(value)} kPa`,
+            value: `${formatHudMetricNumber(value)}kPa`,
             percent,
             tone: hudInputTone(percent),
         });
@@ -946,6 +984,29 @@ function renderHudInputStatus(state = {}, liveMeta = {}) {
     addInput('气压', state.pressure);
     addInput('踮脚', state.pressure1);
 
+    const inputRows = inputs.length
+        ? inputs.map((input) => `
+            <div class="st-iot-hud-input-row" data-tone="${escapeHtml(input.tone)}">
+                <span class="st-iot-hud-rail-meta">
+                    <span class="st-iot-hud-input-label">${escapeHtml(input.label)}</span>
+                    <strong class="st-iot-hud-input-value">${escapeHtml(input.value)}</strong>
+                </span>
+                <span class="st-iot-hud-input-track" role="meter" aria-label="${escapeHtml(`${input.label} ${input.value}`)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${input.percent.toFixed(1)}">
+                    <span class="st-iot-hud-input-fill" style="width:${input.percent.toFixed(1)}%"></span>
+                    <strong class="st-iot-hud-rail-percent">${input.percent.toFixed(0)}%</strong>
+                </span>
+            </div>
+        `).join('')
+        : '<div class="st-iot-hud-empty">当前设备暂无感应输入。</div>';
+
+    return `
+        <div class="st-iot-hud-input">
+            <div class="st-iot-hud-input-rails">${inputRows}</div>
+        </div>
+    `;
+}
+
+function renderHudDeviceTelemetry(state = {}, liveMeta = {}) {
     const utility = [];
     if (state.battery !== undefined) {
         const battery = Math.max(0, Math.min(100, numberOrZero(state.battery)));
@@ -963,7 +1024,7 @@ function renderHudInputStatus(state = {}, liveMeta = {}) {
             kind: 'sampling',
             icon: 'fa-stopwatch',
             label: '采样',
-            value: formatDurationMs(state.report_delay_ms),
+            value: formatReportingMode(state.report_delay_ms),
             tone: 'muted',
         });
     }
@@ -975,32 +1036,17 @@ function renderHudInputStatus(state = {}, liveMeta = {}) {
         tone: liveMeta.connected ? 'ok' : 'muted',
     });
 
-    const inputRows = inputs.length
-        ? inputs.map((input) => `
-            <div class="st-iot-hud-input-row" data-tone="${escapeHtml(input.tone)}">
-                <span class="st-iot-hud-input-label">${escapeHtml(input.label)}</span>
-                <span class="st-iot-hud-input-track" aria-hidden="true">
-                    <span class="st-iot-hud-input-fill" style="width:${input.percent.toFixed(1)}%"></span>
-                </span>
-                <strong class="st-iot-hud-input-value">${escapeHtml(input.value)}</strong>
-            </div>
-        `).join('')
-        : '<div class="st-iot-hud-empty">当前设备暂无感应输入。</div>';
-
     return `
-        <div class="st-iot-hud-input">
-            <div class="st-iot-hud-input-rails">${inputRows}</div>
-            <div class="st-iot-hud-telemetry" aria-label="设备运行信息">
-                ${utility.map((item) => `
-                    <span class="st-iot-hud-telemetry-item" data-kind="${escapeHtml(item.kind)}" data-tone="${escapeHtml(item.tone)}">
-                        ${item.kind === 'battery'
-                            ? `<span class="st-iot-hud-battery" aria-hidden="true"><i style="width:${item.percent.toFixed(1)}%"></i></span>`
-                            : `<i class="fa-solid ${escapeHtml(item.icon)}" aria-hidden="true"></i>`}
-                        <span>${escapeHtml(item.label)}</span>
-                        <strong>${escapeHtml(item.value)}</strong>
-                    </span>
-                `).join('')}
-            </div>
+        <div class="st-iot-hud-telemetry" aria-label="设备运行信息">
+            ${utility.map((item) => `
+                <span class="st-iot-hud-telemetry-item" data-kind="${escapeHtml(item.kind)}" data-tone="${escapeHtml(item.tone)}" aria-label="${escapeHtml(`${item.label} ${item.value}`)}" title="${escapeHtml(`${item.label} ${item.value}`)}">
+                    ${item.kind === 'battery'
+                        ? `<span class="st-iot-hud-battery" aria-hidden="true"><i style="width:${item.percent.toFixed(1)}%"></i></span>`
+                        : `<i class="fa-solid ${escapeHtml(item.icon)}" aria-hidden="true"></i>`}
+                    <span>${escapeHtml(item.label)}</span>
+                    <strong>${escapeHtml(item.value)}</strong>
+                </span>
+            `).join('')}
         </div>
     `;
 }
@@ -1124,23 +1170,43 @@ async function fetchPluginReflect(path, options = {}, meta = {}) {
 
 function renderHudOutputRail(state = {}, target = null) {
     const { strength, voltage, shockActive } = normalizeHudOutputState(state, target);
+    const strengthPercent = outputPercent(strength, 255);
     const shockFill = shockActive ? Math.max(voltage > 0 ? outputPercent(voltage, 255) : 8, 8) : 0;
     const active = strength > 0 || shockActive;
 
     return `
         <div class="st-iot-hud-output" data-active="${active ? '1' : '0'}">
             <div class="st-iot-hud-output-row" data-tone="${strength > 0 ? 'accent' : 'muted'}">
-                <span class="st-iot-hud-output-label">震动</span>
-                <span class="st-iot-hud-output-track"><span class="st-iot-hud-output-fill" style="width:${outputPercent(strength, 255).toFixed(1)}%"></span></span>
-                <strong class="st-iot-hud-output-value">${escapeHtml(Math.round(strength))}/255</strong>
+                <span class="st-iot-hud-rail-meta">
+                    <span class="st-iot-hud-output-label">震动</span>
+                    <strong class="st-iot-hud-output-value">${escapeHtml(Math.round(strength))}/255</strong>
+                </span>
+                <span class="st-iot-hud-output-track" role="meter" aria-label="震动输出" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${strengthPercent.toFixed(1)}">
+                    <span class="st-iot-hud-output-fill" style="width:${strengthPercent.toFixed(1)}%"></span>
+                    <strong class="st-iot-hud-rail-percent">${strengthPercent.toFixed(0)}%</strong>
+                </span>
             </div>
             <div class="st-iot-hud-output-row" data-tone="${shockActive ? 'danger' : 'muted'}">
-                <span class="st-iot-hud-output-label">电击</span>
-                <span class="st-iot-hud-output-track"><span class="st-iot-hud-output-fill" style="width:${shockFill.toFixed(1)}%"></span></span>
-                <strong class="st-iot-hud-output-value">${escapeHtml(voltage > 0 ? `${Math.round(voltage)}V` : (shockActive ? '进行中' : '0V'))}</strong>
+                <span class="st-iot-hud-rail-meta">
+                    <span class="st-iot-hud-output-label">电击</span>
+                    <strong class="st-iot-hud-output-value">${escapeHtml(voltage > 0 ? `${Math.round(voltage)}V` : (shockActive ? '进行中' : '0V'))}</strong>
+                </span>
+                <span class="st-iot-hud-output-track" role="meter" aria-label="电击输出" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${shockFill.toFixed(1)}">
+                    <span class="st-iot-hud-output-fill" style="width:${shockFill.toFixed(1)}%"></span>
+                    <strong class="st-iot-hud-rail-percent">${shockFill.toFixed(0)}%</strong>
+                </span>
             </div>
         </div>
     `;
+}
+
+function hudControllerSummary(status = {}) {
+    const hub = status.controllerHub;
+    const owner = hub && typeof hub === 'object' ? hub.owner : null;
+    if (!owner) return { tone: 'ok', text: '控制权空闲' };
+    if (hub.viewerOwnsControl === true) return { tone: 'ok', text: '酒馆正在控制' };
+    if (owner.isBridgeSession) return { tone: 'danger', text: '本地玩法控制中' };
+    return { tone: 'warn', text: owner.label || '其他入口控制中' };
 }
 
 function renderHud(status = {}, devices = [], logs = [], gameContext = {}) {
@@ -1151,62 +1217,71 @@ function renderHud(status = {}, devices = [], logs = [], gameContext = {}) {
     const connection = deviceConnection(target);
     const state = deviceState(target);
     const gatewayTone = status.gatewayReachable ? (status.enabled ? 'ok' : 'warn') : 'danger';
-    const gatewayText = status.gatewayReachable ? (status.enabled ? '在线可控' : '在线但未启用') : '网关离线';
+    const gatewayText = status.gatewayReachable ? (status.enabled ? '设备在线' : '设备待启用') : '设备服务离线';
     const targetTitle = target?.name || target?.nickname || target?.id || '未选中设备';
     const targetType = target?.type || target?.deviceType || '—';
     const targetId = target?.id || target?.deviceId || '—';
-    const safetyText = `安全限制：${formatSafetySummary(status)}`;
+    const controller = hudControllerSummary(status);
     const targetHasMonitor = targetId === hudMonitorTargetId;
     const liveText = targetHasMonitor
         ? (hudMonitorPhase === 'connected'
-            ? '实时流已接管，面板按流事件刷新'
+            ? '实时感应'
             : (hudMonitorPhase === 'connecting'
-                ? '实时流连接中，当前先用轮询'
+                ? '感应连接中'
                 : (hudMonitorPhase === 'retrying'
-                    ? '实时流重连中，当前回退到轮询'
-                    : '轮询刷新')))
-        : '轮询刷新';
-    const connectHint = !connection.controlReady
-        ? '<div class="st-iot-hud-target-note">如需恢复连接，请打开控制端的“设备接入”。</div>'
-        : '';
+                    ? '感应重连中'
+                    : '定时刷新')))
+        : '定时刷新';
+    const liveTone = hudMonitorConnected && targetHasMonitor ? 'ok' : (hudMonitorPhase === 'retrying' ? 'warn' : 'muted');
+    const entries = Array.isArray(logs) ? logs.slice(0, 4) : [];
 
     const gatewayBadge = root.querySelector('[data-slot="gateway-badge"]');
+    const controllerBlock = root.querySelector('[data-slot="controller-summary"]');
+    const safetyLimitBlock = root.querySelector('[data-slot="safety-limit"]');
     const targetBlock = root.querySelector('[data-slot="target"]');
     const metricsBlock = root.querySelector('[data-slot="metrics"]');
     const outputBlock = root.querySelector('[data-slot="output"]');
-    const quickConfigBlock = root.querySelector('[data-slot="quick-config"]');
+    const deviceConfigBlock = root.querySelector('[data-slot="device-config"]');
+    const safetyConfigBlock = root.querySelector('[data-slot="safety-config"]');
+    const telemetryBlock = root.querySelector('[data-slot="device-telemetry"]');
     const sharedControlBlock = root.querySelector('[data-slot="shared-control"]');
     const manualControlsBlock = root.querySelector('[data-slot="manual-controls"]');
-    const lastActionBlock = root.querySelector('[data-slot="last-action"]');
     const logsBlock = root.querySelector('[data-slot="logs"]');
     const storyBlock = root.querySelector('[data-slot="story"]');
-    const footerBlock = root.querySelector('[data-slot="footer"]');
 
     if (gatewayBadge) {
-        gatewayBadge.innerHTML = `
-            <span class="st-iot-hud-badge" data-tone="${escapeHtml(gatewayTone)}">${escapeHtml(gatewayText)}</span>
-            <div class="st-iot-hud-badge-note">${escapeHtml(status.activeGatewayUrl || status.gatewayUrl || '未发现网关')}</div>
+        gatewayBadge.innerHTML = `<span class="st-iot-hud-badge" data-tone="${escapeHtml(gatewayTone)}">${escapeHtml(gatewayText)}</span>`;
+    }
+
+    if (controllerBlock) {
+        controllerBlock.innerHTML = `
+            <span class="st-iot-hud-controller" data-tone="${escapeHtml(controller.tone)}">
+                <i class="fa-solid fa-circle" aria-hidden="true"></i>
+                <strong>${escapeHtml(controller.text)}</strong>
+            </span>
+            <span class="st-iot-hud-live" data-tone="${escapeHtml(liveTone)}">${escapeHtml(liveText)}</span>
         `;
+    }
+
+    if (safetyLimitBlock) {
+        safetyLimitBlock.textContent = `上限 ${status.maxValue ?? 0} · ${formatDurationMs(status.maxDurationMs ?? 0)}`;
     }
 
     if (targetBlock) {
         targetBlock.innerHTML = target
             ? `
                 <div class="st-iot-hud-target-top">
-                    <div>
-                        <div class="st-iot-hud-target-name">${escapeHtml(targetTitle)}</div>
+                    <div class="st-iot-hud-target-copy">
+                        <div class="st-iot-hud-target-name" title="${escapeHtml(targetTitle)}">${escapeHtml(targetTitle)}</div>
                         <div class="st-iot-hud-target-meta">${escapeHtml(targetType)} · <span class="st-iot-hud-mono">${escapeHtml(targetId)}</span></div>
                     </div>
                     <span class="st-iot-hud-badge" data-tone="${escapeHtml(connection.controlReady ? 'ok' : (connection.bleLinked ? 'warn' : 'danger'))}">
                         ${escapeHtml(connection.controlReady ? '可控' : (connection.bleLinked ? '仅桥接记录' : '离线'))}
                     </span>
                 </div>
-                <div class="st-iot-hud-target-note">${escapeHtml(connection.summary || '暂无链路信息')}</div>
-                <div class="st-iot-hud-target-note">${escapeHtml(safetyText)}</div>
-                <div class="st-iot-hud-target-note">${escapeHtml(liveText)}</div>
-                ${connectHint}
+                ${connection.controlReady ? '' : '<div class="st-iot-hud-target-note">请在控制端恢复设备接入。</div>'}
             `
-            : '<div class="st-iot-hud-empty">当前没有可用的真实设备。请打开控制端的“设备接入”。</div>';
+            : '<div class="st-iot-hud-empty">暂无可用设备，请先完成设备接入。</div>';
     }
 
     if (metricsBlock) {
@@ -1219,8 +1294,18 @@ function renderHud(status = {}, devices = [], logs = [], gameContext = {}) {
         outputBlock.innerHTML = renderHudOutputRail(state, target);
     }
 
-    if (quickConfigBlock) {
-        quickConfigBlock.innerHTML = renderHudQuickConfig(status, devices);
+    if (telemetryBlock) {
+        telemetryBlock.innerHTML = renderHudDeviceTelemetry(state, {
+            connected: hudMonitorConnected && targetHasMonitor,
+        });
+    }
+
+    if (deviceConfigBlock) {
+        deviceConfigBlock.innerHTML = renderHudDeviceConfig(status, devices);
+    }
+
+    if (safetyConfigBlock) {
+        safetyConfigBlock.innerHTML = renderHudSafetyConfig(status);
     }
 
     if (sharedControlBlock) {
@@ -1232,20 +1317,14 @@ function renderHud(status = {}, devices = [], logs = [], gameContext = {}) {
     }
 
     if (storyBlock) {
-        storyBlock.innerHTML = `
-            <div class="st-iot-hud-story-summary">${escapeHtml(gameContext.summary || '当前没有活动挑战。')}</div>
-        `;
-    }
-
-    const entries = Array.isArray(logs) ? logs.slice(0, 4) : [];
-    if (lastActionBlock) {
         const latest = entries[0];
-        lastActionBlock.innerHTML = latest
-            ? `
-                <span class="st-iot-hud-last-action-title">${escapeHtml(describeLogEntry(latest))}</span>
-                <span class="st-iot-hud-last-action-meta">${escapeHtml(formatTime(latest.ts))} · ${escapeHtml(latest.ok === false ? '失败' : '已执行')}</span>
-            `
-            : '<span class="st-iot-hud-last-action-meta">还没有控制动作</span>';
+        storyBlock.innerHTML = `
+            <div class="st-iot-hud-story-summary">${escapeHtml(compactNarrativeText(gameContext.summary, 32) || '当前没有活动挑战。')}</div>
+            <div class="st-iot-hud-story-action">
+                <span>最近动作</span>
+                <strong>${escapeHtml(latest ? describeLogEntry(latest) : '暂无')}</strong>
+            </div>
+        `;
     }
 
     if (logsBlock) {
@@ -1262,9 +1341,6 @@ function renderHud(status = {}, devices = [], logs = [], gameContext = {}) {
             : '<div class="st-iot-hud-empty">还没有最近动作。</div>';
     }
 
-    if (footerBlock) {
-        footerBlock.textContent = `最近刷新 ${new Date().toLocaleTimeString()} · 在线设备 ${status.onlineCount ?? 0}/${status.deviceCount ?? 0} · ${liveText}`;
-    }
 }
 
 function prepareHudVersionState() {
@@ -1291,28 +1367,37 @@ function createHud() {
     root.dataset.layout = isCompactHudViewport() ? 'compact' : 'full';
     root.innerHTML = `
         <div class="st-iot-hud-shell">
-            <button type="button" class="st-iot-hud-collapse interactable" data-action="toggle">
+            <button type="button" class="st-iot-hud-collapse interactable" data-action="toggle" aria-expanded="true">
                 <span class="st-iot-hud-collapse-left">
                     <i class="fa-solid fa-wave-square"></i>
-                    <span data-slot="dock-label">酒馆真机状态</span>
+                    <span data-slot="dock-label">酒馆设备状态</span>
                 </span>
-                <i class="fa-solid fa-chevron-down st-iot-hud-chevron"></i>
+                <span class="st-iot-hud-collapse-right">
+                    <span data-slot="gateway-badge"></span>
+                    <i class="fa-solid fa-chevron-down st-iot-hud-chevron"></i>
+                </span>
             </button>
             <div class="st-iot-hud-body">
-                <div class="st-iot-hud-topbar">
-                    <div>
-                        <div class="st-iot-hud-eyebrow">ST IoT Bridge</div>
-                        <div class="st-iot-hud-title">酒馆真机状态</div>
-                    </div>
-                    <div class="st-iot-hud-topbar-actions">
-                        <button type="button" class="st-iot-hud-safety-link interactable" data-action="show-safety-notice">安全提示</button>
-                        <div data-slot="gateway-badge"></div>
+                <div class="st-iot-hud-runtime">
+                    <div class="st-iot-hud-runtime-status" data-slot="controller-summary"></div>
+                    <div class="st-iot-hud-runtime-actions">
+                        <button type="button" class="st-iot-hud-safety-link interactable" data-action="show-safety-notice" title="查看安全提示">
+                            <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+                            <span data-slot="safety-limit">读取安全上限</span>
+                        </button>
+                        <button type="button" class="st-iot-hud-icon-btn interactable" data-action="refresh" title="刷新设备状态" aria-label="刷新设备状态">
+                            <i class="fa-solid fa-arrow-rotate-right" aria-hidden="true"></i>
+                        </button>
                     </div>
                 </div>
                 <div class="st-iot-hud-grid">
                     <section class="st-iot-hud-card">
-                        <div class="st-iot-hud-card-title">当前目标</div>
+                        <div class="st-iot-hud-card-title">当前设备</div>
                         <div data-slot="target"></div>
+                    </section>
+                    <section class="st-iot-hud-card">
+                        <div class="st-iot-hud-card-title">剧情承接</div>
+                        <div data-slot="story"></div>
                     </section>
                     <section class="st-iot-hud-card">
                         <div class="st-iot-hud-card-title">感应输入</div>
@@ -1322,57 +1407,53 @@ function createHud() {
                         <div class="st-iot-hud-card-title">真机输出状态</div>
                         <div data-slot="output"></div>
                     </section>
-                    <section class="st-iot-hud-card">
-                        <div class="st-iot-hud-card-title">剧情承接</div>
-                        <div data-slot="story"></div>
-                    </section>
                 </div>
                 <div class="st-iot-hud-actions">
-                    <button type="button" class="st-iot-hud-btn interactable" data-action="stop-strength">停止震动</button>
-                    <button type="button" class="st-iot-hud-btn interactable" data-action="stop-shock">急停电击</button>
-                    <button type="button" class="st-iot-hud-btn danger interactable" data-action="stop-all">全部停止</button>
+                    <button type="button" class="st-iot-hud-btn interactable" data-action="stop-strength"><i class="fa-solid fa-pause" aria-hidden="true"></i>停止震动</button>
+                    <button type="button" class="st-iot-hud-btn warning interactable" data-action="stop-shock"><i class="fa-solid fa-bolt" aria-hidden="true"></i>急停电击</button>
+                    <button type="button" class="st-iot-hud-btn danger interactable" data-action="stop-all"><i class="fa-solid fa-stop" aria-hidden="true"></i>全部停止</button>
                 </div>
-                <div class="st-iot-hud-last-action" aria-live="polite">
-                    <span class="st-iot-hud-card-title">最近动作</span>
-                    <div data-slot="last-action"></div>
-                </div>
-                <details class="st-iot-hud-advanced">
-                    <summary>
-                        <span>设置与联调</span>
-                        <span>显示 · 设备 · 安全</span>
-                    </summary>
-                    <div class="st-iot-hud-advanced-body">
-                        <section class="st-iot-hud-advanced-section">
-                            <h3>面板显示</h3>
-                            <div data-slot="display-controls">${renderHudDisplayControls()}</div>
+                <section class="st-iot-hud-tools">
+                    <button type="button" class="st-iot-hud-tools-toggle interactable" data-action="toggle-tools" aria-expanded="false">
+                        <span><i class="fa-solid fa-sliders" aria-hidden="true"></i><span data-slot="tools-label">管理与调整</span></span>
+                        <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+                    </button>
+                    <div class="st-iot-hud-tools-body" data-slot="tools-body" hidden>
+                        <div class="st-iot-hud-tools-tabs" role="tablist" aria-label="酒馆设备管理">
+                            <button type="button" class="st-iot-hud-tools-tab interactable" data-action="select-tools-panel" data-tools-tab="device" role="tab" aria-selected="true"><i class="fa-solid fa-plug" aria-hidden="true"></i><span>设备</span></button>
+                            <button type="button" class="st-iot-hud-tools-tab interactable" data-action="select-tools-panel" data-tools-tab="safety" role="tab" aria-selected="false"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i><span>安全</span></button>
+                            <button type="button" class="st-iot-hud-tools-tab interactable" data-action="select-tools-panel" data-tools-tab="control" role="tab" aria-selected="false"><i class="fa-solid fa-user-lock" aria-hidden="true"></i><span>控制</span></button>
+                            <button type="button" class="st-iot-hud-tools-tab interactable" data-action="select-tools-panel" data-tools-tab="channels" role="tab" aria-selected="false"><i class="fa-solid fa-wave-square" aria-hidden="true"></i><span>通道</span></button>
+                            <button type="button" class="st-iot-hud-tools-tab interactable" data-action="select-tools-panel" data-tools-tab="display" role="tab" aria-selected="false"><i class="fa-solid fa-display" aria-hidden="true"></i><span>显示</span></button>
+                            <button type="button" class="st-iot-hud-tools-tab interactable" data-action="select-tools-panel" data-tools-tab="logs" role="tab" aria-selected="false"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i><span>记录</span></button>
+                        </div>
+                        <section class="st-iot-hud-tools-panel" data-tools-panel="device" role="tabpanel">
+                            <div data-slot="device-telemetry"></div>
+                            <div data-slot="device-config"></div>
                         </section>
-                        <section class="st-iot-hud-advanced-section">
-                            <h3>设备与安全</h3>
-                            <div data-slot="quick-config"></div>
+                        <section class="st-iot-hud-tools-panel" data-tools-panel="safety" role="tabpanel" hidden>
+                            <div data-slot="safety-config"></div>
                         </section>
-                        <section class="st-iot-hud-advanced-section">
-                            <h3>共享控制</h3>
+                        <section class="st-iot-hud-tools-panel" data-tools-panel="control" role="tabpanel" hidden>
                             <div data-slot="shared-control"></div>
                         </section>
-                        <section class="st-iot-hud-advanced-section">
-                            <h3>通道联调</h3>
+                        <section class="st-iot-hud-tools-panel" data-tools-panel="channels" role="tabpanel" hidden>
                             <div data-slot="manual-controls"></div>
                         </section>
-                        <section class="st-iot-hud-advanced-section">
-                            <h3>操作记录</h3>
+                        <section class="st-iot-hud-tools-panel" data-tools-panel="display" role="tabpanel" hidden>
+                            <div data-slot="display-controls">${renderHudDisplayControls()}</div>
+                        </section>
+                        <section class="st-iot-hud-tools-panel" data-tools-panel="logs" role="tabpanel" hidden>
                             <div class="st-iot-hud-logs" data-slot="logs"></div>
                         </section>
-                        <div class="st-iot-hud-subactions">
-                            <button type="button" class="st-iot-hud-btn interactable" data-action="refresh">刷新状态</button>
-                        </div>
                     </div>
-                </details>
-                <div class="st-iot-hud-footer" data-slot="footer">正在连接真机…</div>
+                </section>
             </div>
         </div>
     `;
 
     applyHudDisplayPreferences(root);
+    setHudToolsPanel(root, hudToolsPanel, { open: false });
 
     shouldAnnounceHud = prepareHudVersionState();
     if (shouldAnnounceHud) {
@@ -1390,7 +1471,18 @@ function createHud() {
         if (action === 'toggle') {
             root.classList.toggle('collapsed');
             root.dataset.autoCollapsed = '0';
+            button.setAttribute('aria-expanded', root.classList.contains('collapsed') ? 'false' : 'true');
             localStorage.setItem(HUD_COLLAPSED_KEY, root.classList.contains('collapsed') ? '1' : '0');
+            return;
+        }
+
+        if (action === 'toggle-tools') {
+            setHudToolsPanel(root, hudToolsPanel, { open: root.dataset.toolsOpen !== '1' });
+            return;
+        }
+
+        if (action === 'select-tools-panel') {
+            setHudToolsPanel(root, button.getAttribute('data-tools-tab') || 'device', { open: true });
             return;
         }
 
@@ -1417,8 +1509,15 @@ function createHud() {
         }
 
         if (action === 'refresh') {
-            await refreshHudData({ notifyOnError: true });
-            notify('真机状态已刷新。', 'success');
+            button.classList.add('is-loading');
+            button.disabled = true;
+            try {
+                await refreshHudData({ notifyOnError: true });
+                notify('设备状态已刷新。', 'success');
+            } finally {
+                button.classList.remove('is-loading');
+                button.disabled = false;
+            }
             return;
         }
 
@@ -1454,13 +1553,13 @@ function createHud() {
                     headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
                     body: JSON.stringify({ settings: { enabled } }),
                 });
-                const message = enabled ? '桥接已启用。' : '桥接已停用。';
+                const message = enabled ? '设备联动已启用。' : '设备联动已暂停。';
                 setHudQuickNotice(message, enabled ? 'ok' : 'warn');
                 notify(message, enabled ? 'success' : 'warn');
                 await refreshHudData();
             } catch (error) {
-                setHudQuickNotice(error.message || '桥接开关保存失败。', 'danger');
-                notify(error.message || '桥接开关保存失败。', 'error');
+                setHudQuickNotice(error.message || '设备联动设置保存失败。', 'danger');
+                notify(error.message || '设备联动设置保存失败。', 'error');
             }
             return;
         }
@@ -1675,10 +1774,11 @@ function createHud() {
                         reportDelayMs: reportMs,
                     }),
                 });
-                notify(`已将状态刷新速度切到 ${reportMs}ms。`, 'success');
+                const speedLabel = reportMs <= 250 ? '实时' : (reportMs <= 1000 ? '平衡' : '省电');
+                notify(`状态刷新已切换为${speedLabel}。`, 'success');
                 await refreshHudData();
             } catch (error) {
-                notify(error.message || '调整上报频率失败。', 'error');
+                notify(error.message || '调整状态刷新速度失败。', 'error');
             }
             return;
         }
@@ -1703,7 +1803,7 @@ function createHud() {
         hudQuickSelectedDeviceId = select.value || '';
         setHudQuickNotice(
             hudQuickSelectedDeviceId
-                ? `已选择 ${hudQuickSelectedDeviceId}，点击“保存设备”后写入桥接配置。`
+                ? `已选择 ${hudQuickSelectedDeviceId}，点击“保存设备”后生效。`
                 : '已改为自动选择模式，点击“保存设备”后生效。',
             'muted',
         );

@@ -76,27 +76,11 @@
     min-height: 0;
     gap: 12px;
     padding: 0 14px 14px;
-    overflow-y: auto;
-    overscroll-behavior: contain;
+    overflow: visible;
 }
 
 #st-iot-bridge-hud.collapsed .st-iot-hud-body {
     display: none;
-}
-
-#st-iot-bridge-hud .st-iot-hud-topbar {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 12px;
-    padding-top: 2px;
-}
-
-#st-iot-bridge-hud .st-iot-hud-topbar-actions {
-    display: flex;
-    align-items: flex-end;
-    flex-direction: column;
-    gap: 7px;
 }
 
 #st-iot-bridge-hud .st-iot-hud-safety-link {
@@ -113,20 +97,6 @@
 #st-iot-bridge-hud .st-iot-hud-safety-link:hover {
     color: #ffe1af;
     text-decoration: underline;
-}
-
-#st-iot-bridge-hud .st-iot-hud-eyebrow {
-    font-size: 11px;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    color: rgba(189, 202, 255, 0.68);
-}
-
-#st-iot-bridge-hud .st-iot-hud-title {
-    margin-top: 4px;
-    font-size: 17px;
-    font-weight: 700;
-    color: #f4f7ff;
 }
 
 #st-iot-bridge-hud .st-iot-hud-badge {
@@ -159,15 +129,6 @@
     color: #ffb3b3;
     border-color: rgba(255, 108, 108, 0.28);
     background: rgba(98, 30, 30, 0.28);
-}
-
-#st-iot-bridge-hud .st-iot-hud-badge-note {
-    margin-top: 6px;
-    text-align: right;
-    font-size: 11px;
-    color: rgba(197, 205, 231, 0.68);
-    max-width: 160px;
-    word-break: break-word;
 }
 
 #st-iot-bridge-hud .st-iot-hud-grid {
@@ -206,8 +167,6 @@
 
 #st-iot-bridge-hud .st-iot-hud-target-meta,
 #st-iot-bridge-hud .st-iot-hud-target-note,
-#st-iot-bridge-hud .st-iot-hud-story-note,
-#st-iot-bridge-hud .st-iot-hud-footer,
 #st-iot-bridge-hud .st-iot-hud-log-note,
 #st-iot-bridge-hud .st-iot-hud-log-time {
     font-size: 12px;
@@ -501,10 +460,6 @@
     color: #f0f3ff;
 }
 
-#st-iot-bridge-hud .st-iot-hud-story-note {
-    margin-top: 6px;
-}
-
 #st-iot-bridge-hud .st-iot-hud-logs {
     display: flex;
     flex-direction: column;
@@ -535,104 +490,6 @@
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 8px;
-}
-
-#st-iot-bridge-hud .st-iot-hud-last-action {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: center;
-    gap: 10px;
-    padding: 2px 2px 0;
-}
-
-#st-iot-bridge-hud .st-iot-hud-last-action .st-iot-hud-card-title {
-    margin: 0;
-    white-space: nowrap;
-}
-
-#st-iot-bridge-hud .st-iot-hud-last-action [data-slot="last-action"] {
-    min-width: 0;
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-    text-align: right;
-}
-
-#st-iot-bridge-hud .st-iot-hud-last-action-title {
-    overflow: hidden;
-    color: #f3f6ff;
-    font-size: 12px;
-    font-weight: 700;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-#st-iot-bridge-hud .st-iot-hud-last-action-meta {
-    color: rgba(202, 209, 232, 0.68);
-    font-size: 11px;
-    white-space: nowrap;
-}
-
-#st-iot-bridge-hud .st-iot-hud-advanced {
-    border-top: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-#st-iot-bridge-hud .st-iot-hud-advanced summary {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    min-height: 38px;
-    color: #eef2ff;
-    cursor: pointer;
-    font-size: 12px;
-    font-weight: 700;
-    list-style: none;
-}
-
-#st-iot-bridge-hud .st-iot-hud-advanced summary::-webkit-details-marker {
-    display: none;
-}
-
-#st-iot-bridge-hud .st-iot-hud-advanced summary::after {
-    content: '\f078';
-    order: -1;
-    color: rgba(202, 209, 232, 0.68);
-    font-family: 'Font Awesome 6 Free';
-    font-size: 10px;
-    font-weight: 900;
-    transition: transform 0.16s ease;
-}
-
-#st-iot-bridge-hud .st-iot-hud-advanced[open] summary::after {
-    transform: rotate(180deg);
-}
-
-#st-iot-bridge-hud .st-iot-hud-advanced summary span:last-child {
-    margin-left: auto;
-    color: rgba(202, 209, 232, 0.62);
-    font-size: 11px;
-    font-weight: 500;
-}
-
-#st-iot-bridge-hud .st-iot-hud-advanced-body {
-    display: grid;
-    gap: 14px;
-    padding: 4px 0 8px;
-}
-
-#st-iot-bridge-hud .st-iot-hud-advanced-section {
-    padding-top: 12px;
-    border-top: 1px solid rgba(255, 255, 255, 0.07);
-}
-
-#st-iot-bridge-hud .st-iot-hud-advanced-section h3 {
-    margin: 0;
-    color: rgba(181, 195, 244, 0.78);
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
 }
 
 #st-iot-bridge-hud .st-iot-hud-display-controls {
@@ -778,10 +635,6 @@
     background: rgba(98, 30, 30, 0.24);
 }
 
-#st-iot-bridge-hud .st-iot-hud-footer {
-    text-align: right;
-}
-
 #st-iot-bridge-hud .st-iot-hud-empty {
     font-size: 12px;
     color: rgba(202, 209, 232, 0.66);
@@ -813,10 +666,6 @@
     min-height: 34px;
 }
 
-#st-iot-bridge-hud[data-density="compact"] .st-iot-hud-advanced summary {
-    min-height: 34px;
-}
-
 #st-iot-bridge-hud[data-layout="compact"] {
     top: calc(var(--topBarBlockSize, 36px) + 10px);
     right: 8px;
@@ -839,26 +688,12 @@
     padding: 0 10px 10px;
 }
 
-#st-iot-bridge-hud[data-layout="compact"] .st-iot-hud-topbar {
-    flex-direction: column;
-    align-items: flex-start;
-}
-
 #st-iot-bridge-hud[data-layout="compact"] .st-iot-hud-form-row {
     grid-template-columns: 1fr;
 }
 
 #st-iot-bridge-hud[data-layout="compact"] .st-iot-hud-control-head {
     flex-direction: column;
-    align-items: flex-start;
-}
-
-#st-iot-bridge-hud[data-layout="compact"] .st-iot-hud-badge-note {
-    max-width: none;
-    text-align: left;
-}
-
-#st-iot-bridge-hud[data-layout="compact"] .st-iot-hud-topbar-actions {
     align-items: flex-start;
 }
 
@@ -892,10 +727,6 @@
         right: 6px;
         width: min(292px, calc(100vw - 12px));
         max-width: calc(100vw - 12px);
-    }
-
-    #st-iot-bridge-hud[data-layout="compact"] .st-iot-hud-title {
-        font-size: 15px;
     }
 
     #st-iot-bridge-hud[data-layout="compact"] .st-iot-hud-card {
@@ -940,6 +771,700 @@
     }
 }
 
+/* Compact single-surface HUD. Low-frequency tools replace the overview in place. */
+#st-iot-bridge-hud {
+    width: min(420px, calc(100vw - 24px));
+}
+
+#st-iot-bridge-hud .st-iot-hud-shell {
+    position: relative;
+    max-height: none;
+    border-radius: 16px;
+    border-color: rgba(134, 158, 232, 0.25);
+    background:
+        linear-gradient(145deg, rgba(92, 119, 199, 0.16), transparent 38%),
+        linear-gradient(180deg, rgba(10, 17, 31, 0.9), rgba(14, 21, 37, 0.86));
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.08),
+        0 18px 42px rgba(0, 0, 0, 0.34);
+    backdrop-filter: blur(20px) saturate(135%);
+    -webkit-backdrop-filter: blur(20px) saturate(135%);
+}
+
+#st-iot-bridge-hud .st-iot-hud-collapse {
+    min-height: 40px;
+    gap: 8px;
+    padding: 8px 11px;
+    background: rgba(255, 255, 255, 0.035);
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+#st-iot-bridge-hud .st-iot-hud-collapse-left,
+#st-iot-bridge-hud .st-iot-hud-collapse-right {
+    min-width: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+}
+
+#st-iot-bridge-hud .st-iot-hud-collapse-left [data-slot="dock-label"] {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#st-iot-bridge-hud .st-iot-hud-collapse-right {
+    flex: 0 0 auto;
+}
+
+#st-iot-bridge-hud .st-iot-hud-collapse .st-iot-hud-badge {
+    min-height: 20px;
+    padding: 2px 7px;
+    font-size: 9px;
+}
+
+#st-iot-bridge-hud .st-iot-hud-body,
+#st-iot-bridge-hud[data-layout="compact"] .st-iot-hud-body,
+#st-iot-bridge-hud[data-density="compact"] .st-iot-hud-body {
+    gap: 7px;
+    padding: 0 9px 9px;
+    overflow: visible;
+}
+
+#st-iot-bridge-hud .st-iot-hud-runtime {
+    min-height: 34px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 7px;
+    padding: 3px 4px 3px 8px;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.045);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045);
+}
+
+#st-iot-bridge-hud .st-iot-hud-runtime-status,
+#st-iot-bridge-hud .st-iot-hud-runtime-actions,
+#st-iot-bridge-hud .st-iot-hud-controller {
+    min-width: 0;
+    display: flex;
+    align-items: center;
+}
+
+#st-iot-bridge-hud .st-iot-hud-runtime-status {
+    gap: 7px;
+    overflow: hidden;
+}
+
+#st-iot-bridge-hud .st-iot-hud-runtime-actions {
+    flex: 0 0 auto;
+    gap: 4px;
+}
+
+#st-iot-bridge-hud .st-iot-hud-controller {
+    gap: 5px;
+    overflow: hidden;
+    color: #f4f6ff;
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+#st-iot-bridge-hud .st-iot-hud-controller strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#st-iot-bridge-hud .st-iot-hud-controller i {
+    color: #69e2ba;
+    font-size: 6px;
+}
+
+#st-iot-bridge-hud .st-iot-hud-controller[data-tone="warn"] i {
+    color: #f5c274;
+}
+
+#st-iot-bridge-hud .st-iot-hud-controller[data-tone="danger"] i {
+    color: #ff7f93;
+}
+
+#st-iot-bridge-hud .st-iot-hud-live {
+    flex: 0 0 auto;
+    padding-left: 7px;
+    border-left: 1px solid rgba(255, 255, 255, 0.09);
+    color: rgba(204, 213, 238, 0.68);
+    font-size: 9px;
+    white-space: nowrap;
+}
+
+#st-iot-bridge-hud .st-iot-hud-live[data-tone="ok"] {
+    color: #82e6c5;
+}
+
+#st-iot-bridge-hud .st-iot-hud-live[data-tone="warn"] {
+    color: #f5c274;
+}
+
+#st-iot-bridge-hud .st-iot-hud-safety-link {
+    min-height: 28px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 0 8px;
+    border: 1px solid rgba(255, 203, 129, 0.16);
+    border-radius: 8px;
+    background: rgba(255, 203, 129, 0.07);
+    color: #f7d7a4;
+    font-size: 10px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+#st-iot-bridge-hud .st-iot-hud-icon-btn {
+    width: 28px;
+    height: 28px;
+    flex: 0 0 28px;
+    border-radius: 8px;
+}
+
+#st-iot-bridge-hud .st-iot-hud-icon-btn.is-loading i {
+    animation: st-iot-hud-spin 0.7s linear infinite;
+}
+
+#st-iot-bridge-hud .st-iot-hud-grid,
+#st-iot-bridge-hud[data-density="compact"] .st-iot-hud-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: 96px;
+    gap: 6px;
+}
+
+#st-iot-bridge-hud[data-tools-open="1"] .st-iot-hud-grid {
+    display: none;
+}
+
+#st-iot-bridge-hud .st-iot-hud-card,
+#st-iot-bridge-hud[data-density="compact"] .st-iot-hud-card,
+#st-iot-bridge-hud[data-layout="compact"] .st-iot-hud-card {
+    min-width: 0;
+    min-height: 96px;
+    display: flex;
+    flex-direction: column;
+    padding: 8px;
+    overflow: hidden;
+    border: 1px solid rgba(151, 171, 231, 0.11);
+    border-radius: 10px;
+    background:
+        linear-gradient(145deg, rgba(255, 255, 255, 0.065), rgba(255, 255, 255, 0.025));
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.06),
+        0 5px 14px rgba(0, 0, 0, 0.09);
+}
+
+#st-iot-bridge-hud .st-iot-hud-card > [data-slot] {
+    min-height: 0;
+    flex: 1 1 auto;
+}
+
+#st-iot-bridge-hud .st-iot-hud-card-title,
+#st-iot-bridge-hud[data-density="compact"] .st-iot-hud-card-title {
+    min-height: 13px;
+    margin-bottom: 5px;
+    color: rgba(184, 198, 240, 0.76);
+    font-size: 9px;
+    letter-spacing: 0;
+    line-height: 13px;
+    white-space: nowrap;
+}
+
+#st-iot-bridge-hud .st-iot-hud-target-top {
+    align-items: flex-start;
+    gap: 6px;
+}
+
+#st-iot-bridge-hud .st-iot-hud-target-copy {
+    min-width: 0;
+}
+
+#st-iot-bridge-hud .st-iot-hud-target-name {
+    max-width: 100%;
+    overflow: hidden;
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#st-iot-bridge-hud .st-iot-hud-target-meta {
+    max-width: 100%;
+    margin-top: 3px;
+    overflow: hidden;
+    font-size: 9px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#st-iot-bridge-hud .st-iot-hud-target-note {
+    margin-top: 7px;
+    font-size: 10px;
+    line-height: 1.35;
+}
+
+#st-iot-bridge-hud .st-iot-hud-target-top > .st-iot-hud-badge {
+    min-height: 21px;
+    flex: 0 0 auto;
+    padding: 3px 7px;
+    font-size: 9px;
+}
+
+#st-iot-bridge-hud .st-iot-hud-story-summary {
+    color: #eef2ff;
+    font-size: 10px;
+    line-height: 1.4;
+}
+
+#st-iot-bridge-hud .st-iot-hud-story-action {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-top: 6px;
+    padding-top: 5px;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+    color: rgba(202, 211, 236, 0.56);
+    font-size: 9px;
+    white-space: nowrap;
+}
+
+#st-iot-bridge-hud .st-iot-hud-story-action strong {
+    min-width: 0;
+    overflow: hidden;
+    color: rgba(239, 243, 255, 0.88);
+    font-size: 9px;
+    text-overflow: ellipsis;
+}
+
+#st-iot-bridge-hud .st-iot-hud-input,
+#st-iot-bridge-hud .st-iot-hud-input-rails,
+#st-iot-bridge-hud .st-iot-hud-output {
+    height: 100%;
+}
+
+#st-iot-bridge-hud .st-iot-hud-input-rails,
+#st-iot-bridge-hud .st-iot-hud-output {
+    display: grid;
+    align-content: center;
+    gap: 5px;
+}
+
+#st-iot-bridge-hud .st-iot-hud-input-row,
+#st-iot-bridge-hud .st-iot-hud-output-row {
+    min-width: 0;
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr);
+    align-items: stretch;
+    gap: 5px;
+}
+
+#st-iot-bridge-hud .st-iot-hud-rail-meta {
+    min-width: 0;
+    display: grid;
+    align-content: center;
+    gap: 1px;
+}
+
+#st-iot-bridge-hud .st-iot-hud-input-label,
+#st-iot-bridge-hud .st-iot-hud-output-label {
+    color: rgba(224, 230, 247, 0.72);
+    font-size: 9px;
+    line-height: 10px;
+    white-space: nowrap;
+}
+
+#st-iot-bridge-hud .st-iot-hud-input-value,
+#st-iot-bridge-hud .st-iot-hud-output-value {
+    overflow: hidden;
+    color: #f4f7ff;
+    font-size: 10px;
+    font-variant-numeric: tabular-nums;
+    line-height: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#st-iot-bridge-hud .st-iot-hud-input-track,
+#st-iot-bridge-hud .st-iot-hud-output-track {
+    position: relative;
+    min-width: 0;
+    height: 27px;
+    overflow: hidden;
+    border: 1px solid rgba(156, 174, 225, 0.14);
+    border-radius: 7px;
+    background: rgba(5, 10, 22, 0.38);
+    box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.2);
+}
+
+#st-iot-bridge-hud .st-iot-hud-input-fill,
+#st-iot-bridge-hud .st-iot-hud-output-fill {
+    position: absolute;
+    inset: 0 auto 0 0;
+    height: 100%;
+    border-radius: 6px;
+    background: linear-gradient(90deg, rgba(97, 139, 255, 0.78), rgba(84, 225, 190, 0.88));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    transition: width 0.12s linear;
+}
+
+#st-iot-bridge-hud .st-iot-hud-input-row[data-tone="warn"] .st-iot-hud-input-fill {
+    background: linear-gradient(90deg, rgba(238, 180, 70, 0.8), rgba(255, 152, 62, 0.9));
+}
+
+#st-iot-bridge-hud .st-iot-hud-input-row[data-tone="danger"] .st-iot-hud-input-fill,
+#st-iot-bridge-hud .st-iot-hud-output-row[data-tone="danger"] .st-iot-hud-output-fill {
+    background: linear-gradient(90deg, rgba(255, 151, 75, 0.88), rgba(255, 83, 112, 0.92));
+}
+
+#st-iot-bridge-hud .st-iot-hud-input-row[data-tone="muted"] .st-iot-hud-input-fill,
+#st-iot-bridge-hud .st-iot-hud-output-row[data-tone="muted"] .st-iot-hud-output-fill {
+    background: rgba(157, 170, 207, 0.25);
+}
+
+#st-iot-bridge-hud .st-iot-hud-rail-percent {
+    position: absolute;
+    z-index: 1;
+    top: 50%;
+    right: 5px;
+    color: #f7f9ff;
+    font-size: 10px;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.72);
+    transform: translateY(-50%);
+    white-space: nowrap;
+}
+
+#st-iot-bridge-hud .st-iot-hud-actions,
+#st-iot-bridge-hud[data-density="compact"] .st-iot-hud-actions,
+#st-iot-bridge-hud[data-layout="compact"] .st-iot-hud-actions {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+}
+
+#st-iot-bridge-hud .st-iot-hud-actions .st-iot-hud-btn {
+    min-width: 0;
+    min-height: 38px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 0 5px;
+    border-radius: 10px;
+    font-size: 10px;
+    white-space: nowrap;
+}
+
+#st-iot-bridge-hud .st-iot-hud-btn.warning {
+    border-color: rgba(255, 189, 86, 0.25);
+    background: rgba(104, 69, 22, 0.2);
+    color: #ffd79b;
+}
+
+#st-iot-bridge-hud .st-iot-hud-tools {
+    border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+#st-iot-bridge-hud .st-iot-hud-tools-toggle {
+    width: 100%;
+    min-height: 34px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 0 4px;
+    border: 0;
+    background: transparent;
+    color: rgba(229, 235, 252, 0.88);
+    font: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+#st-iot-bridge-hud .st-iot-hud-tools-toggle > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    white-space: nowrap;
+}
+
+#st-iot-bridge-hud .st-iot-hud-tools-toggle > .fa-chevron-down {
+    color: rgba(202, 211, 236, 0.62);
+    font-size: 9px;
+    transition: transform 0.16s ease;
+}
+
+#st-iot-bridge-hud[data-tools-open="1"] .st-iot-hud-tools-toggle > .fa-chevron-down {
+    transform: rotate(180deg);
+}
+
+#st-iot-bridge-hud .st-iot-hud-tools-body[hidden],
+#st-iot-bridge-hud .st-iot-hud-tools-panel[hidden] {
+    display: none !important;
+}
+
+#st-iot-bridge-hud .st-iot-hud-tools-body {
+    padding-top: 2px;
+}
+
+#st-iot-bridge-hud .st-iot-hud-tools-tabs {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 3px;
+}
+
+#st-iot-bridge-hud .st-iot-hud-tools-tab {
+    min-width: 0;
+    min-height: 42px;
+    display: grid;
+    place-items: center;
+    align-content: center;
+    gap: 3px;
+    padding: 3px 1px;
+    border: 1px solid rgba(255, 255, 255, 0.065);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.035);
+    color: rgba(209, 218, 242, 0.68);
+    font: inherit;
+    font-size: 9px;
+    cursor: pointer;
+}
+
+#st-iot-bridge-hud .st-iot-hud-tools-tab i {
+    font-size: 10px;
+}
+
+#st-iot-bridge-hud .st-iot-hud-tools-tab span {
+    white-space: nowrap;
+}
+
+#st-iot-bridge-hud .st-iot-hud-tools-tab[aria-selected="true"] {
+    border-color: rgba(133, 162, 255, 0.26);
+    background: rgba(113, 144, 240, 0.15);
+    color: #f3f6ff;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+
+#st-iot-bridge-hud .st-iot-hud-tools-panel {
+    padding: 9px 2px 2px;
+}
+
+#st-iot-bridge-hud .st-iot-hud-tools-panel .st-iot-hud-telemetry {
+    margin-bottom: 8px;
+}
+
+#st-iot-bridge-hud .st-iot-hud-telemetry {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    padding: 0;
+    border: 0;
+}
+
+#st-iot-bridge-hud .st-iot-hud-telemetry-item {
+    min-width: 0;
+    min-height: 28px;
+    justify-content: center;
+    gap: 3px;
+    padding: 0 4px;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.03);
+    font-size: 9px;
+    white-space: nowrap;
+}
+
+#st-iot-bridge-hud .st-iot-hud-telemetry-item > span:not(.st-iot-hud-battery) {
+    display: none;
+}
+
+#st-iot-bridge-hud .st-iot-hud-battery {
+    width: 27px;
+    height: 11px;
+}
+
+#st-iot-bridge-hud .st-iot-hud-inline-note {
+    margin-top: 5px;
+    font-size: 10px;
+    line-height: 1.35;
+}
+
+#st-iot-bridge-hud .st-iot-hud-form-row {
+    grid-template-columns: minmax(0, 1fr) 88px;
+    gap: 5px;
+    margin-top: 6px;
+}
+
+#st-iot-bridge-hud .st-iot-hud-select,
+#st-iot-bridge-hud .st-iot-hud-tools-panel .st-iot-hud-btn {
+    min-height: 34px;
+    border-radius: 9px;
+    font-size: 10px;
+}
+
+#st-iot-bridge-hud .st-iot-hud-subactions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
+    gap: 5px;
+    margin-top: 6px;
+}
+
+#st-iot-bridge-hud .st-iot-hud-safety-limits {
+    gap: 6px;
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+}
+
+#st-iot-bridge-hud .st-iot-hud-safety-slider {
+    grid-template-columns: 106px minmax(0, 1fr);
+    align-items: center;
+    gap: 7px;
+    font-size: 10px;
+}
+
+#st-iot-bridge-hud .st-iot-hud-safety-slider span,
+#st-iot-bridge-hud .st-iot-hud-control-head strong,
+#st-iot-bridge-hud .st-iot-hud-control-head span {
+    white-space: nowrap;
+}
+
+#st-iot-bridge-hud .st-iot-hud-control-row,
+#st-iot-bridge-hud .st-iot-hud-control-row:first-of-type {
+    margin-top: 7px;
+    padding-top: 7px;
+}
+
+#st-iot-bridge-hud .st-iot-hud-control-head {
+    align-items: center;
+}
+
+#st-iot-bridge-hud .st-iot-hud-control-head strong {
+    font-size: 11px;
+}
+
+#st-iot-bridge-hud .st-iot-hud-control-head span {
+    overflow: hidden;
+    font-size: 9px;
+    text-overflow: ellipsis;
+}
+
+#st-iot-bridge-hud .st-iot-hud-logs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+}
+
+#st-iot-bridge-hud .st-iot-hud-log {
+    min-width: 0;
+    padding: 7px 8px;
+    border-radius: 8px;
+}
+
+#st-iot-bridge-hud .st-iot-hud-log-title {
+    overflow: hidden;
+    font-size: 10px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#st-iot-bridge-hud .st-iot-hud-log-note,
+#st-iot-bridge-hud .st-iot-hud-log-time {
+    overflow: hidden;
+    font-size: 9px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#st-iot-bridge-hud[data-layout="compact"] {
+    width: min(360px, calc(100vw - 16px));
+}
+
+#st-iot-bridge-hud[data-layout="compact"] .st-iot-hud-shell {
+    max-height: none;
+}
+
+#st-iot-bridge-hud[data-layout="compact"] .st-iot-hud-collapse {
+    padding: 8px 10px;
+}
+
+#st-iot-bridge-hud[data-layout="compact"] .st-iot-hud-control-head {
+    flex-direction: row;
+    align-items: center;
+}
+
+#st-iot-bridge-hud[data-layout="compact"] .st-iot-hud-form-row {
+    grid-template-columns: minmax(0, 1fr) 82px;
+}
+
+@media (max-width: 620px) {
+    #st-iot-bridge-hud[data-layout="compact"] {
+        right: 6px;
+        width: min(340px, calc(100vw - 12px));
+    }
+
+    #st-iot-bridge-hud[data-layout="compact"] .st-iot-hud-target-top {
+        flex-direction: row;
+    }
+}
+
+@media (max-width: 430px) {
+    #st-iot-bridge-hud[data-layout="compact"] {
+        width: calc(100vw - 12px);
+    }
+
+    #st-iot-bridge-hud[data-layout="compact"] .st-iot-hud-actions {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    #st-iot-bridge-hud .st-iot-hud-live {
+        display: none;
+    }
+
+    #st-iot-bridge-hud .st-iot-hud-actions .st-iot-hud-btn {
+        gap: 3px;
+        font-size: 9px;
+    }
+}
+
+@media (max-height: 620px) {
+    #st-iot-bridge-hud .st-iot-hud-grid,
+    #st-iot-bridge-hud[data-density="compact"] .st-iot-hud-grid {
+        grid-auto-rows: 88px;
+    }
+
+    #st-iot-bridge-hud .st-iot-hud-card,
+    #st-iot-bridge-hud[data-density="compact"] .st-iot-hud-card {
+        min-height: 88px;
+        padding: 6px 7px;
+    }
+
+    #st-iot-bridge-hud .st-iot-hud-input-track,
+    #st-iot-bridge-hud .st-iot-hud-output-track {
+        height: 23px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #st-iot-bridge-hud,
+    #st-iot-bridge-hud *,
+    #st-iot-bridge-safety-notice,
+    #st-iot-bridge-safety-notice * {
+        scroll-behavior: auto !important;
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+}
+
 @keyframes st-iot-hud-enter {
     from {
         opacity: 0;
@@ -948,6 +1473,12 @@
     to {
         opacity: 1;
         transform: translateY(0) scale(1);
+    }
+}
+
+@keyframes st-iot-hud-spin {
+    to {
+        transform: rotate(360deg);
     }
 }
 
