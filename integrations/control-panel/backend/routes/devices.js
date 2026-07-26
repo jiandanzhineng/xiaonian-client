@@ -7,6 +7,7 @@ const controllerHubService = require('../services/controllerHubService');
 const reportingService = require('../services/reportingService');
 const outputSafetyService = require('../services/outputSafetyService');
 const { sendError } = require('../utils/http');
+const { createBoundedSseWriter } = require('../utils/boundedSseWriter');
 const logger = require('../utils/logger');
 
 function operationControlIntent(operationKey) {
@@ -538,31 +539,42 @@ router.get('/:id/monitor-stream', (req, res) => {
       'Access-Control-Allow-Origin': '*',
     });
 
-    const initialData = { deviceId, type: device.type, data: device.data || {} };
-    res.write(`event: history\ndata: ${JSON.stringify(initialData)}\n\n`);
-
-    reportingService.beginLiveMonitoring(deviceId);
-
-    const dataChangeHandler = (eventData) => {
-      if (eventData.deviceId === deviceId) {
-        const dev = deviceService.getDeviceById(deviceId);
-        res.write(`event: update\ndata: ${JSON.stringify({ deviceId, data: dev?.data || {} })}\n\n`);
-      }
-    };
-
-    deviceService.onDeviceDataChange(dataChangeHandler);
-
+    let heartbeat = null;
+    let liveReporting = false;
+    let unsubscribe = () => {};
+    let writer = null;
     let cleanedUp = false;
     const cleanup = () => {
       if (cleanedUp) return;
       cleanedUp = true;
-      const handlers = deviceService.state.dataChangeHandlers;
-      const index = handlers.indexOf(dataChangeHandler);
-      if (index > -1) handlers.splice(index, 1);
-      reportingService.endLiveMonitoring(deviceId);
+      if (heartbeat) clearInterval(heartbeat);
+      unsubscribe();
+      writer?.close();
+      if (liveReporting) reportingService.endLiveMonitoring(deviceId);
     };
-    req.on('close', cleanup);
+    writer = createBoundedSseWriter(res, { onError: cleanup });
+
+    const initialData = { deviceId, type: device.type, data: device.data || {} };
+    writer.sendEvent('history', initialData, `history:${deviceId}`);
+    if (cleanedUp) return;
+
+    liveReporting = reportingService.beginLiveMonitoring(deviceId);
+
+    const dataChangeHandler = (eventData) => {
+      if (eventData.deviceId === deviceId) {
+        const dev = deviceService.getDeviceById(deviceId);
+        writer.sendEvent('update', { deviceId, data: dev?.data || {} }, `update:${deviceId}`);
+      }
+    };
+
+    unsubscribe = deviceService.onDeviceDataChange(dataChangeHandler);
+    heartbeat = setInterval(() => writer.sendComment('hb', 'heartbeat'), 15000);
+    heartbeat.unref?.();
+
+    req.on('aborted', cleanup);
     req.on('error', cleanup);
+    res.on('close', cleanup);
+    res.on('error', cleanup);
 
   } catch (e) {
     sendError(res, 'DEVICE_MONITOR_STREAM_FAILED', e.message || String(e), 500);

@@ -42,6 +42,81 @@ const DEFAULT_SILLYTAVERN_ORIGINS = [
 ];
 
 const MIN_STORY_RESPONSE_TOKENS = 512;
+const STRICT_AUDIT_MAX_AGE_MS = 10 * 60 * 1000;
+const READ_SNAPSHOT_TTL_MS = Math.max(250, Number(process.env.ONBOARDING_SNAPSHOT_TTL_MS) || 1500);
+const EXTERNAL_SUMMARY_TTL_MS = Math.max(1000, Number(process.env.ONBOARDING_EXTERNAL_TTL_MS) || 5000);
+
+function createAsyncSnapshotCache({ ttlMs = READ_SNAPSHOT_TTL_MS, now = () => Date.now(), staleWhileRevalidate = false } = {}) {
+  let value;
+  let hasValue = false;
+  let expiresAt = 0;
+  let inFlight = null;
+  let generation = 0;
+
+  function invalidate() {
+    generation += 1;
+    value = undefined;
+    hasValue = false;
+    expiresAt = 0;
+    inFlight = null;
+  }
+
+  function start(loader) {
+    const requestGeneration = generation;
+    const request = Promise.resolve()
+      .then(loader)
+      .then((nextValue) => {
+        if (generation === requestGeneration) {
+          value = nextValue;
+          hasValue = true;
+          expiresAt = now() + Math.max(0, Number(ttlMs) || 0);
+        }
+        return nextValue;
+      })
+      .catch((error) => {
+        if (staleWhileRevalidate && hasValue && generation === requestGeneration) {
+          expiresAt = now() + Math.max(0, Number(ttlMs) || 0);
+        }
+        throw error;
+      })
+      .finally(() => {
+        if (inFlight === request) inFlight = null;
+      });
+
+    inFlight = request;
+    return request;
+  }
+
+  function get(loader, options = {}) {
+    if (typeof loader !== 'function') return Promise.reject(new TypeError('snapshot loader must be a function'));
+    const force = options.force === true;
+    if (force) invalidate();
+    if (!force && hasValue && now() < expiresAt) return Promise.resolve(value);
+    if (!force && staleWhileRevalidate && hasValue) {
+      if (!inFlight) start(loader).catch(() => {});
+      return Promise.resolve(value);
+    }
+    if (!force && inFlight) return inFlight;
+    return start(loader);
+  }
+
+  return { get, invalidate };
+}
+
+const gatewayProbeCache = createAsyncSnapshotCache();
+const bridgeSnapshotCache = createAsyncSnapshotCache();
+const aiConfigSnapshotCache = createAsyncSnapshotCache();
+const onboardingExternalSnapshotCache = createAsyncSnapshotCache({
+  ttlMs: EXTERNAL_SUMMARY_TTL_MS,
+  staleWhileRevalidate: true,
+});
+
+function invalidateOnboardingReadCaches({ gateway = true, bridge = true, aiConfig = true } = {}) {
+  if (gateway) gatewayProbeCache.invalidate();
+  if (bridge) bridgeSnapshotCache.invalidate();
+  if (aiConfig) aiConfigSnapshotCache.invalidate();
+  onboardingExternalSnapshotCache.invalidate();
+}
 
 const AI_PROVIDER_CATALOG = [
   {
@@ -495,6 +570,7 @@ function setEnableServerPluginsInYaml(source) {
 }
 
 function enableServerPlugins() {
+  invalidateOnboardingReadCaches({ gateway: false, aiConfig: false });
   const stDir = detectSillyTavernDir();
   if (!stDir) {
     const error = new Error('未检测到 SillyTavern 安装目录，无法自动开启 enableServerPlugins');
@@ -525,13 +601,17 @@ function enableServerPlugins() {
   };
 }
 
-async function resolveHealthyGatewayBaseUrl() {
+async function loadHealthyGatewayBaseUrl() {
   const probe = await pickHealthyBaseUrl(gatewayBaseUrlCandidates(), '/api');
   return {
     ok: probe.ok,
     baseUrl: probe.baseUrl || gatewayBaseUrlCandidates()[0] || 'http://127.0.0.1:5278',
     attempts: probe.attempts,
   };
+}
+
+function resolveHealthyGatewayBaseUrl(options = {}) {
+  return gatewayProbeCache.get(loadHealthyGatewayBaseUrl, options);
 }
 
 async function resolveHealthyBridgeBaseUrl() {
@@ -596,7 +676,7 @@ function summarizeAiConfig(settingsPayload, secretState, sillyTavernOrigin, atte
   };
 }
 
-async function getSillyTavernAiConfig() {
+async function loadSillyTavernAiConfig() {
   const probe = await resolveHealthySillyTavernOrigin();
   if (!probe.ok) {
     // 酒馆不通：回退本地 device-spirit.json，避免前端「请先保存模型」永不亮起。
@@ -638,7 +718,12 @@ async function getSillyTavernAiConfig() {
   return summarizeAiConfig(settingsPayload, secretState, probe.origin, probe.attempts);
 }
 
+function getSillyTavernAiConfig(options = {}) {
+  return aiConfigSnapshotCache.get(loadSillyTavernAiConfig, options);
+}
+
 async function saveSillyTavernAiConfig(options = {}) {
+  invalidateOnboardingReadCaches({ gateway: false, bridge: false });
   const provider = getAiProviderConfig(options.provider || 'openai');
   const probe = await resolveHealthySillyTavernOrigin();
   if (!probe.ok) {
@@ -678,7 +763,7 @@ async function saveSillyTavernAiConfig(options = {}) {
       functionCalling: true,
       apiKeyUpdated: !!options.apiKey,
       notice: '酒馆未启动，剧情模型已写入本地缓存；启动酒馆后再次保存即可同步到酒馆。',
-      aiConfig: await getSillyTavernAiConfig(),
+      aiConfig: await getSillyTavernAiConfig({ force: true }),
     };
   }
 
@@ -763,7 +848,7 @@ async function saveSillyTavernAiConfig(options = {}) {
     model: normalizedModel,
     functionCalling: true,
     apiKeyUpdated: !!apiKey,
-    aiConfig: await getSillyTavernAiConfig(),
+    aiConfig: await getSillyTavernAiConfig({ force: true }),
   };
 }
 
@@ -805,6 +890,7 @@ async function getBridgeSafetySettings() {
 }
 
 async function updateBridgeSafetySettings(input = {}) {
+  invalidateOnboardingReadCaches({ gateway: false, aiConfig: false });
   const bridgeProbe = await resolveHealthyBridgeBaseUrl();
   if (!bridgeProbe.ok) {
     const error = new Error('酒馆桥接插件当前不可达，无法写入控制上限');
@@ -834,6 +920,7 @@ async function updateBridgeSafetySettings(input = {}) {
     body: JSON.stringify(nextSettings),
   });
 
+  invalidateOnboardingReadCaches({ gateway: false, aiConfig: false });
   return {
     ok: true,
     bridgeBaseUrl: bridgeProbe.baseUrl,
@@ -841,7 +928,7 @@ async function updateBridgeSafetySettings(input = {}) {
   };
 }
 
-async function getBridgeSnapshot() {
+async function loadBridgeSnapshot() {
   const probe = await resolveHealthyBridgeBaseUrl();
   const stDir = detectSillyTavernDir();
   const configPath = stDir ? path.join(stDir, 'config.yaml') : '';
@@ -903,7 +990,12 @@ async function getBridgeSnapshot() {
   };
 }
 
+function getBridgeSnapshot(options = {}) {
+  return bridgeSnapshotCache.get(loadBridgeSnapshot, options);
+}
+
 async function prepareGatewayRuntime() {
+  invalidateOnboardingReadCaches({ bridge: false, aiConfig: false });
   const changes = [];
   const mqttStatus = await mqttService.status().catch(() => ({ running: false }));
   if (!mqttStatus.running) {
@@ -917,6 +1009,7 @@ async function prepareGatewayRuntime() {
     changes.push('mdns');
   }
 
+  invalidateOnboardingReadCaches({ bridge: false, aiConfig: false });
   return {
     ok: true,
     changes,
@@ -926,6 +1019,7 @@ async function prepareGatewayRuntime() {
 }
 
 async function applyRecommendedBridgeSettings(options = {}) {
+  invalidateOnboardingReadCaches({ gateway: false, aiConfig: false });
   const devices = deviceService.listDevicesForApi();
   const recommended = options.deviceId
     ? devices.find((device) => device.id === options.deviceId) || null
@@ -939,7 +1033,7 @@ async function applyRecommendedBridgeSettings(options = {}) {
     throw error;
   }
 
-  const gatewayProbe = await resolveHealthyGatewayBaseUrl();
+  const gatewayProbe = await resolveHealthyGatewayBaseUrl({ force: true });
   const currentSettingsResponse = await requestBridgeJson(bridgeProbe.baseUrl, '/settings');
   const settings = buildRecommendedBridgeSettings({
     gatewayUrl: options.gatewayUrl || gatewayProbe.baseUrl,
@@ -969,6 +1063,7 @@ async function applyRecommendedBridgeSettings(options = {}) {
     }
   }
 
+  invalidateOnboardingReadCaches({ gateway: false, aiConfig: false });
   return {
     ok: true,
     bridgeBaseUrl: bridgeProbe.baseUrl,
@@ -982,6 +1077,7 @@ async function applyRecommendedBridgeSettings(options = {}) {
 }
 
 async function runBridgeTestPulse(options = {}) {
+  invalidateOnboardingReadCaches({ gateway: false, aiConfig: false });
   const bridgeProbe = await resolveHealthyBridgeBaseUrl();
   if (!bridgeProbe.ok) {
     const error = new Error('酒馆桥接插件当前不可达，无法执行低风险测试');
@@ -995,7 +1091,7 @@ async function runBridgeTestPulse(options = {}) {
     ? devices.find((device) => device.id === options.deviceId) || null
     : pickRecommendedDevice(devices);
 
-  return requestBridgeJson(bridgeProbe.baseUrl, '/test-pulse', {
+  const result = await requestBridgeJson(bridgeProbe.baseUrl, '/test-pulse', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -1005,9 +1101,12 @@ async function runBridgeTestPulse(options = {}) {
       durationMs: options.durationMs ?? 200,
     }),
   });
+  invalidateOnboardingReadCaches({ gateway: false, aiConfig: false });
+  return result;
 }
 
 async function stopBridgeOutput(options = {}) {
+  invalidateOnboardingReadCaches({ gateway: false, aiConfig: false });
   const bridgeProbe = await resolveHealthyBridgeBaseUrl();
   if (!bridgeProbe.ok) {
     const error = new Error('酒馆桥接插件当前不可达，无法执行急停');
@@ -1021,31 +1120,95 @@ async function stopBridgeOutput(options = {}) {
     ? devices.find((device) => device.id === options.deviceId) || null
     : pickRecommendedDevice(devices);
 
-  return requestBridgeJson(bridgeProbe.baseUrl, '/stop', {
+  const result = await requestBridgeJson(bridgeProbe.baseUrl, '/stop', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       deviceId: options.deviceId || recommended?.id || '',
     }),
   });
+  invalidateOnboardingReadCaches({ gateway: false, aiConfig: false });
+  return result;
 }
 
-function computeReadiness({ context, devices, bridge, recommendedDevice }) {
+function isFreshLocalControlRecord(record, action, expectedDeviceId = '', maxAgeMs = STRICT_AUDIT_MAX_AGE_MS) {
+  if (!record || String(record.action || '') !== action) return false;
+  const at = new Date(String(record.at || '')).getTime();
+  if (!Number.isFinite(at)) return false;
+  if (Date.now() - at > maxAgeMs) return false;
+  if (expectedDeviceId && record.deviceId && String(record.deviceId) !== expectedDeviceId) return false;
+  return true;
+}
+
+function buildStrictAuditEvidence({ pluginAuditPass, localControlRecords = null, spirit = null, expectedDeviceId = '' }) {
+  if (pluginAuditPass) {
+    return {
+      source: 'plugin',
+      output: true,
+      stop: true,
+      missing: [],
+      label: '酒馆验证通过',
+      hint: '酒馆插件已完成输出与回停审计。',
+    };
+  }
+
+  let output = false;
+  let stop = false;
+  if (Array.isArray(localControlRecords)) {
+    output = localControlRecords.some((record) => isFreshLocalControlRecord(record, 'pulse', expectedDeviceId));
+    stop = localControlRecords.some((record) => isFreshLocalControlRecord(record, 'stop', expectedDeviceId));
+  } else if (spirit) {
+    if (typeof spirit.readLocalControlAuditRecords === 'function') {
+      const records = spirit.readLocalControlAuditRecords();
+      output = Array.isArray(records) && records.some((record) => isFreshLocalControlRecord(record, 'pulse', expectedDeviceId));
+      stop = Array.isArray(records) && records.some((record) => isFreshLocalControlRecord(record, 'stop', expectedDeviceId));
+    } else {
+      output = typeof spirit.hasFreshUserPulseAudit === 'function'
+        && spirit.hasFreshUserPulseAudit(expectedDeviceId, STRICT_AUDIT_MAX_AGE_MS);
+      stop = typeof spirit.hasFreshUserStopAudit === 'function'
+        && spirit.hasFreshUserStopAudit(expectedDeviceId, STRICT_AUDIT_MAX_AGE_MS);
+    }
+  }
+
+  const missing = [];
+  if (!output) missing.push('output');
+  if (!stop) missing.push('stop');
+  const pass = output && stop;
+  return {
+    source: pass ? 'local-control' : 'none',
+    output,
+    stop,
+    missing,
+    label: pass
+      ? '本机试运行已回停'
+      : (output ? '缺少回停证据' : (stop ? '缺少输出证据' : '待试运行')),
+    hint: pass
+      ? '本机低强试运行已记录输出与停止。'
+      : (output
+        ? '已记录低强输出，还需要一次明确停止或自动回停证据。'
+        : (stop
+          ? '已记录停止，还需要一次低强试运行输出证据。'
+          : '建议先做一次低强试运行，并确认设备回停。')),
+  };
+}
+
+function computeReadiness({ context, devices, bridge, recommendedDevice, localControlAuditRecords = null }) {
   const onlineActuators = devices.filter((device) => device.connected && hasActuatorCapability(device.type));
   const gatewayVisibleDevice = onlineActuators.find((device) => !isBleShadowDevice(device)) || onlineActuators[0] || null;
   const pluginDoctorOk = !!bridge?.doctor?.ok;
   const pluginAuditPass = String(bridge?.audit?.overall || '').toLowerCase() === 'pass';
-  // 酒馆未在线时,放行近 10 分钟内本机任意真机的低风险试运行审计,
-  // 这样无酒馆环境也能从「接入本机」走到「下一步」。
+  // 酒馆未在线时，本地也必须同时有低强输出和回停证据，避免只证明“打出去了”。
   const spirit = ensureDeviceSpiritService();
-  const localUserPulseFresh = !!(
-    spirit
-    && typeof spirit.hasFreshUserPulseAudit === 'function'
-    && spirit.hasFreshUserPulseAudit(recommendedDevice?.id || '', 10 * 60 * 1000)
-  );
+  const strictAuditEvidence = buildStrictAuditEvidence({
+    pluginAuditPass,
+    localControlRecords: localControlAuditRecords,
+    spirit,
+    expectedDeviceId: recommendedDevice?.id || '',
+  });
+  const localControlFresh = strictAuditEvidence.output && strictAuditEvidence.stop;
   const strictAuditSource = pluginAuditPass
     ? 'plugin'
-    : (localUserPulseFresh ? 'user-pulse' : 'none');
+    : strictAuditEvidence.source;
   const bridgeSettings = bridge?.settings?.settings || {};
   const bridgeStatus = bridge?.status || {};
   const expectedDeviceId = recommendedDevice?.id || '';
@@ -1073,8 +1236,9 @@ function computeReadiness({ context, devices, bridge, recommendedDevice }) {
     bridgeEnabled: bridgeStatus.enabled === true,
     serverPluginsEnabled: !!bridge?.sillyTavern?.serverPlugins?.enabled,
     bridgeDoctorOk: pluginDoctorOk,
-    strictAuditPass: pluginAuditPass || localUserPulseFresh,
+    strictAuditPass: pluginAuditPass || localControlFresh,
     strictAuditSource,
+    strictAuditEvidence,
     reportingReady,
     installReadyWithoutModel:
       gatewayReady
@@ -1087,8 +1251,8 @@ function computeReadiness({ context, devices, bridge, recommendedDevice }) {
   };
 }
 
-async function getOnboardingSummary() {
-  const [context, bridge, aiConfig] = await Promise.all([
+async function loadOnboardingExternalSnapshot() {
+  const [context, bridge, aiConfig, gatewayProbe] = await Promise.all([
     provisionService.getContext(),
     getBridgeSnapshot(),
     getSillyTavernAiConfig().catch((error) => ({
@@ -1106,7 +1270,16 @@ async function getOnboardingSummary() {
       providers: listAiProviderOptions(),
       error: error?.message || 'AI 配置读取失败',
     })),
+    resolveHealthyGatewayBaseUrl(),
   ]);
+  return { context, bridge, aiConfig, gatewayProbe };
+}
+
+async function getOnboardingSummary(options = {}) {
+  const { context, bridge, aiConfig, gatewayProbe } = await onboardingExternalSnapshotCache.get(
+    loadOnboardingExternalSnapshot,
+    { force: options.force === true },
+  );
   const devices = deviceService.listDevicesForApi();
   const recommendedDevice = pickRecommendedDevice(devices);
   let controllerHub = null;
@@ -1154,8 +1327,6 @@ async function getOnboardingSummary() {
     bridge,
     recommendedDevice,
   });
-  const gatewayProbe = await resolveHealthyGatewayBaseUrl();
-
   return {
     generatedAt: new Date().toISOString(),
     gatewayBaseUrl: gatewayProbe.baseUrl,
@@ -1177,6 +1348,8 @@ async function getOnboardingSummary() {
 }
 
 module.exports = {
+  createAsyncSnapshotCache,
+  invalidateOnboardingReadCaches,
   bridgeBaseUrlCandidates,
   gatewayBaseUrlCandidates,
   sillyTavernOriginCandidates,

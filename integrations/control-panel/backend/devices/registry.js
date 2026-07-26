@@ -98,11 +98,11 @@ const registeredTypes = [
         key: 'stop', name: '停止',
         invoke: (ctx, params = {}) => {
           const keepVoltage = !!params.keepVoltage;
-          ctx.writeProps({ shock: 0, voltage: keepVoltage ? Math.round(Math.max(0, Math.min(100, Number(params.voltage) || 0))) : 0, power: 0 });
+          ctx.writeProps({ game_mode: 0, shock: 0, voltage: keepVoltage ? Math.round(Math.max(0, Math.min(100, Number(params.voltage) || 0))) : 0, power: 0 });
         },
       },
     ],
-    close: (ctx) => ctx.writeProps({ shock: 0, voltage: 0, power: 0, report_delay_ms: 5000 }),
+    close: (ctx) => ctx.writeProps({ game_mode: 0, shock: 0, voltage: 0, power: 0, report_delay_ms: 5000 }),
   }),
 ];
 

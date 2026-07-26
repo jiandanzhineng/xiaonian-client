@@ -57,11 +57,22 @@ try {
     assert.match(manifest.css, new RegExp(`\\?v=${manifest.version.replace(/\\./g, '\\\\.')}$`));
     assert.match(extensionSource, /SAFETY_NOTICE_MAX_WAIT_MS/);
     assert.match(extensionSource, /\['preloader', 'loader'\]/);
-    assert.match(extensionSource, /HUD_VERSION = '1\.1\.10'/);
+    assert.match(extensionSource, /HUD_VERSION = '1\.1\.12'/);
     assert.match(extensionSource, /普通剧情对话由 AI NPC 自主导演/);
     assert.match(extensionSource, /本地玩法引擎接管真机/);
+    assert.match(extensionSource, /设备清单：在线 \$\{onlineCount\} 台 \/ 共 \$\{deviceList\.length\} 条记录/);
+    assert.match(extensionSource, /不得沿用旧聊天、角色设定或自行猜测/);
+    assert.match(extensionSource, /deviceCount: snapshots\.length/);
+    assert.match(extensionSource, /controllableOnlineCount/);
     assert.doesNotMatch(extensionSource, /普通聊天不要触发设备/);
     assert.match(extensionSource, /function normalizeHudOutputState/);
+    assert.match(extensionSource, /function renderHudInputStatus/);
+    assert.match(extensionSource, /<div class="st-iot-hud-card-title">感应输入<\/div>/);
+    assert.doesNotMatch(extensionSource, /<div class="st-iot-hud-card-title">关键实时值<\/div>/);
+    assert.doesNotMatch(extensionSource, /st-iot-hud-chip/);
+    assert.match(extensionSource, /HUD_DISPLAY_KEY = 'st_iot_hud_display_preferences'/);
+    assert.match(extensionSource, /data-slot="display-controls"/);
+    assert.match(extensionSource, /仅调整当前酒馆面板/);
     assert.match(extensionSource, /state\.value, state\.intensity/);
     assert.match(extensionSource, /function reflectHudCommandResult/);
     assert.match(extensionSource, /fetchPluginReflect\('\/capability'/);
@@ -69,7 +80,7 @@ try {
 
     console.log(JSON.stringify({
         ok: true,
-        checked: ['safe env initialization', 'server plugin enablement', 'port 8001 reservation', 'cross-platform installer files', 'lightweight redeploy guard', 'new extension path', 'legacy extension compatibility', 'versioned UI cache refresh', 'post-initialization safety notice', 'AI NPC director prompt', 'HUD output normalization', 'HUD command reflection'],
+        checked: ['safe env initialization', 'server plugin enablement', 'port 8001 reservation', 'cross-platform installer files', 'lightweight redeploy guard', 'new extension path', 'legacy extension compatibility', 'versioned UI cache refresh', 'post-initialization safety notice', 'AI NPC director prompt', 'authoritative device inventory prompt', 'compact HUD input visualization', 'Tavern-only HUD display preferences', 'HUD output normalization', 'HUD command reflection'],
     }, null, 2));
 } finally {
     fs.rmSync(tempDir, { recursive: true, force: true });

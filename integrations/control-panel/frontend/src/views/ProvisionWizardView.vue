@@ -90,7 +90,7 @@
 
     <el-alert
       v-if="bleConnected"
-      title="真机已通过 BLE 连接，可用于首配与排查；正常剧情联动会在设备通过 MQTT 上线后运行。"
+      title="设备已通过 BLE 连接，可用于首配与排查；正常剧情联动会在设备通过 MQTT 上线后运行。"
       type="success"
       :closable="false"
       show-icon
@@ -99,7 +99,7 @@
 
     <el-alert
       v-if="mqttDevice"
-      :title="`真机已通过 MQTT 在线：${mqttDevice.id}。后续控制会以所选设备的实际传输链路为准。`"
+      :title="`设备已通过 MQTT 在线：${mqttDevice.id}。后续控制会以所选设备的实际传输链路为准。`"
       type="success"
       :closable="false"
       show-icon
@@ -215,7 +215,7 @@
 
         <el-alert
           v-if="currentSession.stage === 'awaiting_mqtt'"
-          title="Wi-Fi 已成功写入真机，正在等待设备通过 MQTT 上线"
+          title="Wi-Fi 已成功写入设备，正在等待设备通过 MQTT 上线"
           type="info"
           :closable="false"
           show-icon
@@ -579,7 +579,7 @@ function returnToDeviceAccess() {
 
 function useConnectedBle() {
   if (!bleConnected.value) return
-  ElMessage.success('BLE 真机已就绪')
+  ElMessage.success('BLE 设备已就绪')
   emit('provisioned')
   if (!props.embedded) router.push('/devices')
 }

@@ -27,7 +27,11 @@ router.post('/config', (req, res) => {
 
 router.post('/test-pulse', async (req, res) => {
   try {
-    res.json(await deviceSpiritService.runTestPulse(req.body || {}));
+    res.json(await deviceSpiritService.runTestPulse({
+      ...(req.body || {}),
+      sustain: false,
+      waitForCompletion: true,
+    }));
   } catch (error) {
     sendError(res, error?.code || 'DEVICE_SPIRIT_TEST_PULSE_FAILED', error?.message || String(error), statusOf(error));
   }
@@ -69,10 +73,13 @@ router.post('/play/:id', async (req, res) => {
     const capability = ['shock', 'strength'].includes(override.capability) ? override.capability : (dm.capability || 'shock');
     // value 入参是 0-100（与 runTestPulse 入参一致）；前端 / LLM 都用这个口径
     const result = await deviceSpiritService.runTestPulse({
+      deviceId: String(override.deviceId || '').trim(),
       value: Math.max(0, Math.min(100, intensity)),
       durationMs: Math.max(50, Math.min(5000, durationMs)),
       source: 'manual',
       capability,
+      sustain: false,
+      waitForCompletion: true,
       route: 'manual-play-shortcut',
     });
     res.json({

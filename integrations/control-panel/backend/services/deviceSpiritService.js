@@ -14,11 +14,16 @@ const ACTUATOR_KEYS = ['shock', 'strength'];
 const MAX_VALUE = 255;
 const MIN_DURATION_MS = 50;
 const MAX_DURATION_MS = 5000;
+const DEVICE_ACK_TIMEOUT_MS = Math.max(250, Math.min(10000, Number(process.env.DEVICE_ACK_TIMEOUT_MS) || 1800));
+const DEVICE_STOP_MAX_ATTEMPTS = Math.max(1, Math.min(3, Number(process.env.DEVICE_STOP_MAX_ATTEMPTS) || 2));
+const CUNZHI_STOP_SETTLE_MS = Math.max(100, Math.min(500, Number(process.env.CUNZHI_STOP_SETTLE_MS) || 160));
+const ATOMIC_STOP_DEVICE_TYPES = new Set(['CUNZHI01']);
 
 const CACHE_DIR = path.join(os.homedir(), '.cache', 'control-panel');
 const CACHE_FILE = path.join(CACHE_DIR, 'device-spirit.json');
 const PULSE_LOG_FILE = path.join(CACHE_DIR, 'device-spirit-pulses.log');
 const PULSE_AUDIT_FILE = path.join(CACHE_DIR, 'device-spirit-audit.json');
+const CONTROL_AUDIT_MAX = 20;
 
 const AI_PROVIDER_CATALOG = [
   { id: 'openai', label: 'OpenAI', chatSource: 'openai', defaultModel: 'gpt-4-turbo', models: ['gpt-4-turbo', 'gpt-4o', 'gpt-4o-mini', 'gpt-3.5-turbo'], baseUrlField: '', keyOptional: false },
@@ -378,54 +383,344 @@ function appendPulseLog(line) {
   }
 }
 
-function resolveActuatorKeys(capability) {
-  const cap = String(capability || '').trim().toLowerCase();
-  if (ACTUATOR_KEYS.includes(cap)) return [cap];
-  return ACTUATOR_KEYS.slice();
+function deviceSupportsActuator(device, capability) {
+  if (!device?.id || !ACTUATOR_KEYS.includes(capability)) return false;
+  if (typeof deviceService.deviceHasCapabilities !== 'function') return true;
+  try { return deviceService.deviceHasCapabilities(device.id, [capability]); } catch (_) { return false; }
 }
 
-function readUserPulseAudit() {
-  try {
-    if (!fs.existsSync(PULSE_AUDIT_FILE)) return null;
-    const raw = fs.readFileSync(PULSE_AUDIT_FILE, 'utf8');
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object') return null;
+function resolveActuatorKeys(capability, device, options = {}) {
+  const requested = String(capability || '').trim().toLowerCase();
+  if (ACTUATOR_KEYS.includes(requested)) return [requested];
+
+  const supported = ACTUATOR_KEYS.filter((key) => deviceSupportsActuator(device, key));
+  if (options.allWhenUnspecified) return supported.length ? supported : ACTUATOR_KEYS.slice();
+
+  const fallback = clampCapOrDefault(options.fallback, 'strength');
+  if (supported.includes(fallback)) return [fallback];
+  return [supported[0] || fallback];
+}
+
+function capabilityCommand(capability, phase, input = {}) {
+  if (capability === 'shock') {
+    if (phase === 'stop') {
+      return { actionName: 'stop', input: {}, expectedState: { shock: 0, voltage: 0 } };
+    }
     return {
-      at: typeof parsed.at === 'string' ? parsed.at : '',
-      deviceId: String(parsed.deviceId || ''),
-      transport: String(parsed.transport || 'unknown'),
-      source: String(parsed.source || 'user-pulse'),
+      actionName: 'start',
+      input: { voltage: input.voltage, durationMs: input.durationMs },
+      expectedState: { shock: 1, voltage: input.voltage },
     };
-  } catch (e) {
-    logger.warn('device-spirit', `user pulse audit read failed: ${e?.message || e}`);
-    return null;
+  }
+  if (phase === 'stop') {
+    return { actionName: 'stop', input: {}, expectedState: { power: 0 } };
+  }
+  return {
+    actionName: 'set',
+    input: { value: input.value, durationMs: input.durationMs },
+    expectedState: { power: input.value },
+  };
+}
+
+function requireDeviceAcknowledgementApi() {
+  if (
+    typeof deviceService.getDeviceDataReportCursor !== 'function'
+    || typeof deviceService.waitForDeviceState !== 'function'
+  ) {
+    const error = new Error('设备状态确认服务不可用，已阻止把发送成功误记为真机执行成功');
+    error.code = 'DEVICE_STATE_ACK_UNAVAILABLE';
+    error.status = 503;
+    throw error;
   }
 }
 
-function recordUserPulseAudit(entry) {
+function supportsCorrelatedReadback(device) {
+  if (!ATOMIC_STOP_DEVICE_TYPES.has(String(device?.type || '').toUpperCase())) return false;
+  if (String(device?.data?.transport || 'mqtt').toLowerCase() === 'ble') return false;
+  return typeof deviceService.readBackDeviceState === 'function';
+}
+
+function confirmDeviceState(device, expectedState, options = {}) {
+  if (supportsCorrelatedReadback(device)) {
+    return deviceService.readBackDeviceState(device.id, expectedState, {
+      afterSequence: options.afterSequence,
+      timeoutMs: options.timeoutMs,
+      settleMs: options.settleMs,
+    });
+  }
+  return deviceService.waitForDeviceState(device.id, expectedState, {
+    afterSequence: options.afterSequence,
+    timeoutMs: options.timeoutMs,
+  });
+}
+
+async function dispatchCapabilityWithAcknowledgement(device, capability, phase, input = {}, options = {}) {
+  requireDeviceAcknowledgementApi();
+  const command = capabilityCommand(capability, phase, input);
+  const afterSequence = deviceService.getDeviceDataReportCursor(device.id);
+  const delivery = deviceService.invokeDeviceCapability(
+    device.id,
+    capability,
+    command.actionName,
+    command.input,
+  );
+  const applied = await confirmDeviceState(device, command.expectedState, {
+    afterSequence,
+    timeoutMs: options.timeoutMs || DEVICE_ACK_TIMEOUT_MS,
+  });
+  return {
+    ok: true,
+    capability,
+    actionName: command.actionName,
+    expectedState: command.expectedState,
+    applied,
+    ...delivery,
+  };
+}
+
+function stopExpectedState(device, capabilities) {
+  if (ATOMIC_STOP_DEVICE_TYPES.has(String(device?.type || '').toUpperCase())) {
+    return { game_mode: 0, shock: 0, voltage: 0, power: 0 };
+  }
+  return capabilities.reduce((expected, capability) => {
+    Object.assign(expected, capabilityCommand(capability, 'stop').expectedState);
+    return expected;
+  }, {});
+}
+
+function dispatchStopAttempt(device, capabilities) {
+  if (ATOMIC_STOP_DEVICE_TYPES.has(String(device?.type || '').toUpperCase())) {
+    if (typeof deviceService.executeDeviceOperation !== 'function') {
+      const error = new Error('设备原子停止服务不可用，已阻止拆分发送不完整的归零指令');
+      error.code = 'DEVICE_ATOMIC_STOP_UNAVAILABLE';
+      error.status = 503;
+      throw error;
+    }
+    const delivery = deviceService.executeDeviceOperation(device.id, 'stop', {});
+    return [{
+      ok: true,
+      capability: 'all',
+      actionName: 'stop',
+      atomic: true,
+      ...delivery,
+    }];
+  }
+
+  const dispatches = [];
+  for (const capability of capabilities) {
+    const command = capabilityCommand(capability, 'stop');
+    try {
+      const delivery = deviceService.invokeDeviceCapability(
+        device.id,
+        capability,
+        command.actionName,
+        command.input,
+      );
+      dispatches.push({ ok: true, capability, actionName: command.actionName, ...delivery });
+    } catch (error) {
+      dispatches.push({
+        ok: false,
+        capability,
+        actionName: command.actionName,
+        error: error?.message || String(error),
+        code: error?.code || 'DEVICE_STOP_DISPATCH_FAILED',
+      });
+    }
+  }
+  return dispatches;
+}
+
+async function stopCapabilitiesWithAcknowledgement(device, capabilities, options = {}) {
+  requireDeviceAcknowledgementApi();
+  const expectedState = stopExpectedState(device, capabilities);
+  if (capabilities.length === 0 || Object.keys(expectedState).length === 0) {
+    const error = new Error('设备没有可用的停止能力');
+    error.code = 'DEVICE_STOP_DISPATCH_FAILED';
+    error.status = 502;
+    error.capabilities = [];
+    throw error;
+  }
+
+  const maxAttempts = clampNumber(options.maxAttempts, 1, 3, DEVICE_STOP_MAX_ATTEMPTS);
+  const totalTimeoutMs = clampNumber(options.timeoutMs, 250, 10000, DEVICE_ACK_TIMEOUT_MS);
+  const attemptTimeoutMs = Math.max(50, Math.floor(totalTimeoutMs / maxAttempts));
+  const attempts = [];
+
+  for (let index = 0; index < maxAttempts; index += 1) {
+    const attempt = index + 1;
+    const afterSequence = deviceService.getDeviceDataReportCursor(device.id);
+    let dispatches;
+    try {
+      dispatches = dispatchStopAttempt(device, capabilities);
+    } catch (error) {
+      dispatches = [{
+        ok: false,
+        capability: ATOMIC_STOP_DEVICE_TYPES.has(String(device?.type || '').toUpperCase()) ? 'all' : '',
+        actionName: 'stop',
+        error: error?.message || String(error),
+        code: error?.code || 'DEVICE_STOP_DISPATCH_FAILED',
+      }];
+    }
+
+    appendPulseLog(`stop-attempt device=${device.id} attempt=${attempt}/${maxAttempts} cursor=${afterSequence} expected=${JSON.stringify(expectedState)}`);
+    if (!dispatches.some((entry) => entry?.ok)) {
+      const dispatchError = new Error('设备停止指令全部下发失败');
+      dispatchError.code = dispatches[0]?.code || 'DEVICE_STOP_DISPATCH_FAILED';
+      dispatchError.status = dispatches[0]?.code === 'DEVICE_ATOMIC_STOP_UNAVAILABLE' ? 503 : 502;
+      dispatchError.capabilities = dispatches;
+      attempts.push({ attempt, afterSequence, dispatches, expectedState, error: dispatchError.message });
+      if (attempt < maxAttempts) continue;
+      dispatchError.attempts = attempts;
+      dispatchError.expected = expectedState;
+      throw dispatchError;
+    }
+
+    try {
+      const applied = await confirmDeviceState(device, expectedState, {
+        afterSequence,
+        timeoutMs: attemptTimeoutMs,
+        settleMs: supportsCorrelatedReadback(device) ? CUNZHI_STOP_SETTLE_MS : 0,
+      });
+      attempts.push({ attempt, afterSequence, dispatches, expectedState, applied });
+      appendPulseLog(`stop-attempt-confirmed device=${device.id} attempt=${attempt}/${maxAttempts} sequence=${applied.sequence} observed=${JSON.stringify(applied.observed)}`);
+      return {
+        dispatches,
+        expectedState,
+        applied,
+        attempts,
+        atomic: ATOMIC_STOP_DEVICE_TYPES.has(String(device?.type || '').toUpperCase()),
+      };
+    } catch (error) {
+      attempts.push({
+        attempt,
+        afterSequence,
+        dispatches,
+        expectedState,
+        error: error?.message || String(error),
+        code: error?.code || 'DEVICE_STATE_ACK_TIMEOUT',
+        observed: error?.observed,
+      });
+      appendPulseLog(`stop-attempt-unconfirmed device=${device.id} attempt=${attempt}/${maxAttempts} observed=${JSON.stringify(error?.observed || {})}`);
+      if (attempt < maxAttempts) continue;
+      error.attempts = attempts;
+      error.capabilities = dispatches;
+      error.expected = expectedState;
+      error.observed = error?.observed || attempts[attempts.length - 1]?.observed;
+      throw error;
+    }
+  }
+
+  const error = new Error('设备停止状态未确认');
+  error.code = 'DEVICE_STOP_UNCONFIRMED';
+  error.status = 504;
+  error.expected = expectedState;
+  error.attempts = attempts;
+  throw error;
+}
+
+function normalizeLocalControlAuditRecord(entry) {
+  if (!entry || typeof entry !== 'object') return null;
+  const action = ['pulse', 'stop'].includes(String(entry.action || '').trim())
+    ? String(entry.action).trim()
+    : (String(entry.source || '').includes('stop') ? 'stop' : 'pulse');
+  return {
+    at: typeof entry.at === 'string' ? entry.at : '',
+    deviceId: String(entry.deviceId || ''),
+    transport: String(entry.transport || 'unknown'),
+    action,
+    source: String(entry.source || (action === 'stop' ? 'user-stop' : 'user-pulse')),
+  };
+}
+
+function sortLocalControlAuditRecords(records) {
+  return records
+    .filter(Boolean)
+    .sort((a, b) => {
+      const ma = new Date(String(a?.at || '')).getTime() || 0;
+      const mb = new Date(String(b?.at || '')).getTime() || 0;
+      return mb - ma;
+    });
+}
+
+function readLocalControlAuditRecords() {
+  try {
+    if (!fs.existsSync(PULSE_AUDIT_FILE)) return [];
+    const raw = fs.readFileSync(PULSE_AUDIT_FILE, 'utf8');
+    const parsed = JSON.parse(raw);
+    const list = Array.isArray(parsed)
+      ? parsed
+      : (Array.isArray(parsed?.entries) ? parsed.entries : [parsed]);
+    return sortLocalControlAuditRecords(list.map(normalizeLocalControlAuditRecord));
+  } catch (e) {
+    logger.warn('device-spirit', `local control audit read failed: ${e?.message || e}`);
+    return [];
+  }
+}
+
+function readUserPulseAudit() {
+  return readLocalControlAuditRecords().find((record) => record.action === 'pulse') || null;
+}
+
+function writeLocalControlAuditRecords(records) {
   ensureCacheDir();
+  const trimmed = sortLocalControlAuditRecords(records)
+    .slice(0, CONTROL_AUDIT_MAX)
+    .reverse();
+  fs.writeFileSync(PULSE_AUDIT_FILE, JSON.stringify({ version: 2, entries: trimmed }, null, 2), 'utf8');
+  return trimmed;
+}
+
+function recordLocalControlAudit(entry) {
+  ensureCacheDir();
+  const action = ['pulse', 'stop'].includes(String(entry?.action || '').trim())
+    ? String(entry.action).trim()
+    : 'pulse';
   const record = {
     at: new Date().toISOString(),
     deviceId: String(entry?.deviceId || ''),
     transport: String(entry?.transport || 'unknown'),
-    source: 'user-pulse',
+    action,
+    source: String(entry?.source || (action === 'stop' ? 'user-stop' : 'user-pulse')),
   };
   try {
-    fs.writeFileSync(PULSE_AUDIT_FILE, JSON.stringify(record, null, 2), 'utf8');
+    const records = readLocalControlAuditRecords();
+    records.push(record);
+    writeLocalControlAuditRecords(records);
   } catch (e) {
-    logger.warn('device-spirit', `user pulse audit write failed: ${e?.message || e}`);
+    logger.warn('device-spirit', `local control audit write failed: ${e?.message || e}`);
   }
   return record;
 }
 
-function hasFreshUserPulseAudit(expectedDeviceId = '', maxAgeMs = 10 * 60 * 1000) {
-  const record = readUserPulseAudit();
+function recordUserPulseAudit(entry) {
+  return recordLocalControlAudit({ ...(entry || {}), action: 'pulse', source: 'user-pulse' });
+}
+
+function recordUserStopAudit(entry) {
+  return recordLocalControlAudit({ ...(entry || {}), action: 'stop', source: entry?.source || 'user-stop' });
+}
+
+function hasFreshLocalControlAudit(action, expectedDeviceId = '', maxAgeMs = 10 * 60 * 1000) {
+  const record = readLocalControlAuditRecords().find((item) => item.action === action);
   if (!record || !record.at) return false;
   const ts = new Date(record.at).getTime();
   if (!Number.isFinite(ts)) return false;
   if (Date.now() - ts > maxAgeMs) return false;
   if (expectedDeviceId && record.deviceId && record.deviceId !== expectedDeviceId) return false;
   return true;
+}
+
+function hasFreshUserPulseAudit(expectedDeviceId = '', maxAgeMs = 10 * 60 * 1000) {
+  return hasFreshLocalControlAudit('pulse', expectedDeviceId, maxAgeMs);
+}
+
+function hasFreshUserStopAudit(expectedDeviceId = '', maxAgeMs = 10 * 60 * 1000) {
+  return hasFreshLocalControlAudit('stop', expectedDeviceId, maxAgeMs);
+}
+
+function hasFreshLocalControlAuditPair(expectedDeviceId = '', maxAgeMs = 10 * 60 * 1000) {
+  return hasFreshUserPulseAudit(expectedDeviceId, maxAgeMs)
+    && hasFreshUserStopAudit(expectedDeviceId, maxAgeMs);
 }
 
 
@@ -638,22 +933,41 @@ async function runTestPulse(options = {}) {
   const durationMs = clamped.durationMs;
   const startedAt = Date.now();
 
-  const targetCaps = resolveActuatorKeys(options?.capability);
+  const targetCaps = resolveActuatorKeys(options?.capability, device, { fallback: auditCapability });
   const capabilityResults = [];
   for (const cap of targetCaps) {
     try {
-      const r = deviceService.invokeDeviceCapability(device.id, cap, 'set', { value, durationMs });
-      capabilityResults.push({ ok: true, capability: cap, ...r });
+      const result = await dispatchCapabilityWithAcknowledgement(device, cap, 'set', {
+        value,
+        voltage: clamped.voltage,
+        durationMs,
+      }, {
+        timeoutMs: options.ackTimeoutMs,
+      });
+      capabilityResults.push(result);
     } catch (e) {
-      capabilityResults.push({ ok: false, capability: cap, error: e?.message || String(e) });
+      capabilityResults.push({
+        ok: false,
+        capability: cap,
+        actionName: capabilityCommand(cap, 'set', { value, voltage: clamped.voltage, durationMs }).actionName,
+        error: e?.message || String(e),
+        code: e?.code || 'DEVICE_CAPABILITY_DISPATCH_FAILED',
+        expected: e?.expected,
+        observed: e?.observed,
+      });
     }
   }
   try {
+    const command = capabilityCommand(targetCaps[0] || 'strength', 'set', {
+      value,
+      voltage: clamped.voltage,
+      durationMs,
+    });
     virtualDeviceService.interceptCommand(device.id, {
       action: 'invoke',
       capability: targetCaps[0] || 'strength',
-      actionName: 'set',
-      params: { value, durationMs },
+      actionName: command.actionName,
+      params: command.input,
     });
   } catch (_) {}
 
@@ -675,64 +989,88 @@ async function runTestPulse(options = {}) {
       rawDurationMs: requestedDuration,
       clampReason: clamped.reason,
       cooldownRemainingMs: 0,
-      status: clamped.clamped ? 'clamped' : (anyOk ? 'ok' : 'rejected'),
-      note: clamped.clamped
+      status: anyOk ? (clamped.clamped ? 'clamped' : 'ok') : 'rejected',
+      note: anyOk && clamped.clamped
         ? `钳制 ${clamped.reason}: ${requested0to100}→${clamped.voltage} / ${requestedDuration}→${clamped.durationMs}ms`
-        : (anyOk ? '通过' : '真机离线，未实际下发'),
+        : (anyOk ? '设备已回报目标状态' : '未收到设备应用目标值的回报'),
     });
   }
-  for (const cap of targetCaps) {
+  for (const result of capabilityResults) {
+    const cap = result.capability;
     recordCommand({
       source: safeSource,
       deviceId: device.id,
-      action: `${cap}.set`,
+      action: `${cap}.${result.actionName || 'set'}`,
       params: {
         value,
+        voltage: clamped.voltage,
         durationMs,
         requestedVoltage: requested0to100,
         requestedDurationMs: requestedDuration,
         clampReason: clamped.reason,
         route: String(options?.route || '').trim(),
         sustain: !!options?.sustain,
+        expectedState: result.expectedState || result.expected,
+        observedState: result.applied?.observed || result.observed,
       },
       transport,
-      status: anyOk ? 'ok' : 'failed',
-      note: commandNoteForPulse(options, clamped, anyOk),
+      status: result.ok ? 'ok' : 'failed',
+      note: result.ok ? commandNoteForPulse(options, clamped, true) : '设备未回报目标状态',
     });
   }
 
   if (!anyOk) {
-    const firstError = capabilityResults.find((r) => r && r.error)?.error || '真机能力下发失败';
+    try {
+      const stopCaps = resolveActuatorKeys('', device, { allWhenUnspecified: true });
+      await stopCapabilitiesWithAcknowledgement(device, stopCaps, { timeoutMs: options.ackTimeoutMs });
+    } catch (stopError) {
+      appendPulseLog(`apply-failed-stop-unconfirmed device=${device.id} error=${stopError?.code || stopError?.message || stopError}`);
+    }
+    const firstFailure = capabilityResults.find((r) => r && r.error) || {};
+    const firstError = firstFailure.error || '真机能力下发失败';
     const err = new Error(firstError);
-    err.code = 'DEVICE_CAPABILITY_DISPATCH_FAILED';
-    err.status = 502;
+    err.code = firstFailure.code || 'DEVICE_CAPABILITY_DISPATCH_FAILED';
+    err.status = err.code === 'DEVICE_STATE_ACK_TIMEOUT' ? 504 : 502;
     err.deviceId = device.id;
     err.capabilities = capabilityResults;
     throw err;
   }
 
   // sustain=true：玩法循环里用来「持续保持」——不挂自动停，由 playDriver 的 stopHold/stop 主动收尾。
+  let completionPromise = null;
   if (!options.sustain) {
-    setTimeout(() => {
-      for (const cap of targetCaps) {
-        try { deviceService.invokeDeviceCapability(device.id, cap, 'stop', {}); } catch (_) {}
+    completionPromise = new Promise((resolve) => {
+      setTimeout(async () => {
         try {
-          recordCommand({
+          const stopResult = await stopOutput({
             source: 'system',
             deviceId: device.id,
-            action: `${cap}.stop`,
-            params: { durationMs },
-            transport,
-            status: 'ok',
+            runEmergencyHooks: false,
+            recordLocalEvidence: true,
+            recordAudit: false,
             note: '脉冲到达 durationMs 后自动回停',
+            ackTimeoutMs: options.ackTimeoutMs,
           });
-        } catch (_) {}
-      }
-      appendPulseLog(`auto-stop device=${device.id} value=${value} durationMs=${durationMs}`);
-    }, durationMs);
+          appendPulseLog(`auto-stop-confirmed device=${device.id} value=${value} durationMs=${durationMs}`);
+          resolve({ ok: true, ...stopResult });
+        } catch (error) {
+          appendPulseLog(`auto-stop-unconfirmed device=${device.id} value=${value} durationMs=${durationMs} error=${error?.code || error?.message || error}`);
+          resolve({
+            ok: false,
+            deviceId: device.id,
+            error: error?.message || String(error),
+            code: error?.code || 'DEVICE_AUTO_STOP_UNCONFIRMED',
+            expected: error?.expected,
+            observed: error?.observed,
+            attempts: error?.attempts,
+            atomic: error?.atomic,
+          });
+        }
+      }, durationMs);
+    });
   }
 
-  return {
+  const result = {
     ok: true,
     deviceId: device.id,
     value,
@@ -742,6 +1080,23 @@ async function runTestPulse(options = {}) {
     transport,
     capabilities: capabilityResults,
   };
+  if (typeof options.onApplied === 'function') {
+    try { options.onApplied({ ...result }); } catch (_) {}
+  }
+  if (options.waitForCompletion && completionPromise) {
+    result.completion = await completionPromise;
+    if (!result.completion.ok) {
+      const error = new Error(result.completion.error || '设备自动停止未确认');
+      error.code = result.completion.code || 'DEVICE_AUTO_STOP_UNCONFIRMED';
+      error.status = 504;
+      error.deviceId = device.id;
+      error.expected = result.completion.expected;
+      error.observed = result.completion.observed;
+      error.attempts = result.completion.attempts;
+      throw error;
+    }
+  }
+  return result;
 }
 
 function clampCapOrDefault(capability, fallback) {
@@ -790,32 +1145,64 @@ async function stopOutput(options = {}) {
     };
   }
   const stoppedAt = Date.now();
-  const targetCaps = resolveActuatorKeys(options?.capability);
-  const capabilityResults = [];
-  for (const cap of targetCaps) {
-    try {
-      const r = deviceService.invokeDeviceCapability(device.id, cap, 'stop', {});
-      capabilityResults.push({ ok: true, capability: cap, ...r });
-    } catch (e) {
-      capabilityResults.push({ ok: false, capability: cap, error: e?.message || String(e) });
-    }
+  const targetCaps = resolveActuatorKeys(options?.capability, device, {
+    allWhenUnspecified: !options?.capability,
+  });
+  let stopResult = null;
+  let stopError = null;
+  try {
+    stopResult = await stopCapabilitiesWithAcknowledgement(device, targetCaps, {
+      timeoutMs: options.ackTimeoutMs,
+      maxAttempts: options.stopAttempts,
+    });
+  } catch (error) {
+    stopError = error;
   }
+  const capabilityResults = stopResult?.dispatches || stopError?.capabilities || targetCaps.map((capability) => ({
+    ok: false,
+    capability,
+    actionName: 'stop',
+    error: stopError?.message || '设备停止状态未确认',
+    code: stopError?.code || 'DEVICE_STOP_UNCONFIRMED',
+  }));
   const transport = detectTransport(device, capabilityResults);
-  appendPulseLog(`manual-stop device=${device.id} transport=${transport}`);
-  for (const cap of targetCaps) {
+  const confirmed = !!stopResult?.applied && !stopError;
+  appendPulseLog(`${confirmed ? 'stop-confirmed' : 'stop-unconfirmed'} device=${device.id} transport=${transport}`);
+  const shouldRecordLocalEvidence = options?.recordLocalEvidence === true
+    || (String(options?.source || 'manual') !== 'system' && options?.recordLocalEvidence !== false);
+  if (confirmed && shouldRecordLocalEvidence) {
+    recordUserStopAudit({
+      deviceId: device.id,
+      transport,
+      source: String(options?.source || 'manual') === 'system'
+        ? 'auto-stop'
+        : (String(options?.source || 'manual') === 'ai' ? 'ai-stop' : 'user-stop'),
+    });
+  }
+  for (const result of capabilityResults) {
+    const cap = result.capability;
     recordCommand({
       source: String(options?.source || 'manual'),
       deviceId: device.id,
       action: `${cap}.stop`,
-      params: {},
+      params: {
+        expectedState: stopResult?.expectedState || stopError?.expected,
+        observedState: stopResult?.applied?.observed || stopError?.observed,
+        stopAttempts: stopResult?.attempts || stopError?.attempts,
+        atomic: !!stopResult?.atomic || ATOMIC_STOP_DEVICE_TYPES.has(String(device?.type || '').toUpperCase()),
+      },
       transport,
-      status: 'ok',
-      note: options?.note ? String(options.note).slice(0, 96) : '用户急停',
+      status: confirmed ? 'ok' : 'failed',
+      note: confirmed
+        ? (options?.note ? String(options.note).slice(0, 96) : '设备已回报归零状态')
+        : '停止指令已发送，但设备归零状态未确认',
     });
   }
   if (options?.recordAudit) {
-    // 急停意味着重置冷却，让 AI/用户在 stop 之后能立刻再触发。
-    try { safetyService.setLastTriggerAt(0); } catch (_) {}
+    // 只有设备明确回报归零后才重置冷却，避免未确认急停后立刻再次输出。
+    if (confirmed) {
+      try { safetyService.setLastTriggerAt(0); } catch (_) {}
+    }
     safetyService.recordAudit({
       source: String(options.source || 'manual'),
       deviceId: device.id,
@@ -827,9 +1214,19 @@ async function stopOutput(options = {}) {
       rawDurationMs: null,
       clampReason: 'ok',
       cooldownRemainingMs: 0,
-      status: 'ok',
-      note: String(options?.note || '急停').slice(0, 160),
+      status: confirmed ? 'ok' : 'failed',
+      note: confirmed
+        ? String(options?.note || '急停并确认归零').slice(0, 160)
+        : String(stopError?.message || '停止指令已发送，但设备归零状态未确认').slice(0, 160),
     });
+  }
+  if (!confirmed) {
+    const error = stopError || new Error('设备停止状态未确认');
+    error.code = error.code || 'DEVICE_STOP_UNCONFIRMED';
+    error.status = error.status || 504;
+    error.deviceId = device.id;
+    error.capabilities = capabilityResults;
+    throw error;
   }
   return {
     ok: true,
@@ -837,6 +1234,10 @@ async function stopOutput(options = {}) {
     stoppedAt,
     transport,
     capabilities: capabilityResults,
+    expectedState: stopResult.expectedState,
+    applied: stopResult.applied,
+    attempts: stopResult.attempts,
+    atomic: !!stopResult.atomic,
   };
 }
 
@@ -861,7 +1262,11 @@ module.exports = {
   proposeCustomPlay,
   deleteCustomPlay,
   recordUserPulseAudit,
+  recordUserStopAudit,
   readUserPulseAudit,
+  readLocalControlAuditRecords,
+  hasFreshLocalControlAuditPair,
   hasFreshUserPulseAudit,
+  hasFreshUserStopAudit,
   onEmergencyStop,
 };

@@ -134,7 +134,12 @@ async function pushPulse(sess, value) {
 
 // 寸止/空拍：主动停设备，制造「到边了猛地松开」的呼吸感（而不是让数值停在 0 却残留保持）
 async function stopHold(sess) {
-  try { return await deviceSpiritService.stopOutput({ deviceId: sess.deviceId || '', source: 'system', recordAudit: false, note: '玩法寸止·空拍' }); } catch (_) { return null; }
+  try {
+    return await deviceSpiritService.stopOutput({ deviceId: sess.deviceId || '', source: 'system', recordAudit: false, note: '玩法寸止·空拍' });
+  } catch (error) {
+    logger.error('[play-stop-unconfirmed]', sess.deviceId || '', error?.code || error?.message || error);
+    return { ok: false, error: { code: error?.code || 'PLAY_STOP_UNCONFIRMED', message: error?.message || String(error) } };
+  }
 }
 
 // 旁白：玩法运行时只写「此刻这一拍」，由引擎管设备；旁白短、留钩子（narrationMode=true）
@@ -302,7 +307,14 @@ function stop(sid, silent) {
   if (d.timer) { clearInterval(d.timer); d.timer = null; }
   if (d.openingTimer) { clearTimeout(d.openingTimer); d.openingTimer = null; }
   drivers.delete(sid);
-  try { deviceSpiritService.stopOutput({ deviceId: d.sess.deviceId || '', source: 'system', recordAudit: false, note: '玩法结束·停输出' }); } catch (_) {}
+  void deviceSpiritService.stopOutput({
+    deviceId: d.sess.deviceId || '',
+    source: 'system',
+    recordAudit: false,
+    note: '玩法结束·停输出',
+  }).catch((error) => {
+    logger.error('[play-end-stop-unconfirmed]', d.sess.deviceId || '', error?.code || error?.message || error);
+  });
   if (!silent) emit('end', { sid, playId: d.sess.playId });
   logger.info('play-driver', `stop sid=${sid}`);
   return true;

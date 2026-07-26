@@ -1,0 +1,67 @@
+# 当前验证矩阵
+
+更新时间：2026-07-26。此矩阵记录当前分支的验证证据和缺口，避免把“已实现骨架”误判为“已完整交付”。
+
+## 已通过
+
+| 范围 | 证据 | 结论 |
+|---|---|---|
+| 后端完整单测 | `npm --prefix integrations/control-panel/backend test -- --runInBand` 通过：57 个 suite 通过、1 个跳过；348 个测试通过、1 个跳过、0 失败（349 total） | 旧接口、桥接、安装、传感器、玩法、安全、语音、多设备、波形、主动读回、SSE 背压和失败审计未破坏 |
+| 前端生产构建 | `npm --prefix integrations/control-panel/frontend run build` 通过 | 小念桌宠、HUD、设备接入页和波形工作区可构建 |
+| 前端性能合约 | `npm --prefix integrations/control-panel run verify:perf` 通过：首屏 JS `690.68 KiB raw / 232.33 KiB gzip`，首屏 CSS `183.11 KiB raw / 26.14 KiB gzip`，全站 JS `1071.21 KiB raw / 361.83 KiB gzip`，全站 CSS `564.92 KiB raw / 87.45 KiB gzip`；波形工作区约 `10.98 KiB JS / 8.15 KiB CSS raw` | 入口 `index` 保持轻量，小念桌宠、波形工作区、酒馆 HUD、设备接入页和液态玻璃效果保持异步 chunk；清理 307 条无 DOM 对应规则和 124 条必然被覆盖的声明后，仍保留原 `600 KiB raw / 95 KiB gzip` 总 CSS 门禁 |
+| 本地部署入口 | `tests/api.test.js` 7 项通过 | 后端同一进程会在前端重新构建后刷新 `index.html`，避免 3000 继续返回旧 asset hash 造成白屏 |
+| 当前 3000 运行态 | 误清理恢复后 LaunchAgent `local.cp.backend` 已从本分支路径重载，PID `12416` 监听 `127.0.0.1:3000`；生产产物入口为 `index-DlYqGTVk.js`；`dist/index.html` SHA-256 为 `5ca10365f02aae8dc73221a89d3d6373d1e1230acc152d8c80605e4f26417d5c`；`3000` 与 `5174` 均返回 200 | 当前运行进程与开发页均加载恢复后的代码；设备当前没有新上报，状态按超时规则显示离线，最后已知输出仍全部为 0 |
+| 旧 5278 自动化隔离 | `launchctl print-disabled gui/501` 显示 `com.mrling.st-iot-gateway => disabled`；旧进程不再订阅全部 MQTT 并逐帧写同一日志目录 | 8000 保留原项目、8001 保留酒馆、3000 为当前控制面板；旧自动网关不会再次争抢设备或放大日志 |
+| 新 API 运行态 | `/api/device-adapters/catalog`、`/api/voice/config`、`/api/waveforms/seeds`、`/api/game-adapters/catalog`、`/api/orchestrator/plan` 均返回 200 | 多品牌、语音、波形、游戏事件、编排器路由已在当前 3000 进程加载 |
+| 新增编排器 | `tests/multiDeviceOrchestratorService.test.js` 15 项通过 | 预演、确认词、原生执行、第三方桥执行、本地玩法让位、急停规划可测 |
+| 多品牌能力层 | `tests/deviceAdapterRegistry.test.js` 10 项通过 | ST-IoT、YCY/Yokonex、DG-Lab 能被统一归一化，并暴露协议覆盖、第三方桥槽与保存前探活 |
+| 第三方桥执行器 | `tests/thirdPartyBridgeService.test.js` 17 项通过 | DG-Lab/YCY 非官方桥可走 mock/HTTP/WebSocket 统一 payload；YCY API-bridge WS 会等待 status/commandResult，不把 connected 推送误判成功；失败 ack 不再假成功，默认拦截远程桥，密钥不回显 |
+| DG-Lab APP 伴生桥 | `tests/dglabCompanionBridgeService.test.js` 8 项通过 | 可解析 AstrBot 风格绑定消息；探活会区分“桥在线但 APP 未绑定”；绑定前拒绝输出；强度、停止归零、显式波形帧发送和 100 帧截断可测 |
+| 游戏事件适配 | `tests/gameAdapterService.test.js` 8 项通过 | TFT/屏幕/媒体/小说/B站/桌面事件只产出意图，经编排器预演 |
+| 波形库与文件导入 | `tests/waveformLibraryService.test.js` 15 项通过 | 特征提取、去重、搜索、种子波形、用户反馈学习、小念候选生成、DungeonLab `.pulse` 解析、非法文件拒绝和无设备可视预览可测 |
+| 波形低强度播放链 | `tests/waveformPlaybackService.test.js` 3 项、`tests/multiDeviceOrchestratorService.test.js` 15 项、`tests/dglabCompanionBridgeService.test.js` 8 项通过 | DG-Lab V3 每 100ms 四组频率/强度帧可编译；试放硬限制为 15% / 3 秒；一次性令牌与二次确认后才会走 `clear queue -> 低强度 -> pulse frames -> 硬停止`；模拟、桥接接收和真机读回证据明确分离 |
+| 实时传感器与 HUD 状态流 | `tests/boundedSseWriter.test.js`、`tests/sensorRoutes.test.js`、`tests/deviceMonitorStream.test.js` 通过；真实 `dcda0cfa2734` 独立采样 30 帧：到达间隔 P50 `249ms`、P95 `263ms`、最大 `295ms`，0 帧超过 `500ms` | 健康客户端逐帧发送；慢客户端仅保留每设备/传感器最新帧；首帧与后续事件按设备隔离；断开会释放监听器和高速上报引用 |
+| 多页面请求收敛 | HUD 与小念在 `document.visibilityState=hidden` 时停止轮询并关闭实时流；完整 onboarding 外部快照采用 5 秒短缓存、并发合并和过期后台刷新；快速成功 GET 降为 debug 日志 | 已加载新前端的隐藏页面不再继续请求；旧页面也只能共享一份昂贵的酒馆/Wi-Fi 探测；常规轮询不再同步写两份 info 日志 |
+| 语音/视觉接口 | `tests/voiceService.test.js`、`tests/voiceRoutes.test.js` 7 项通过 | Groq Key 不回显，STT/TTS/截图识别路由可测 |
+| 小念主动回合后端化 | `tests/autoPilotService.test.js`、`tests/autoPilotRoutes.test.js` 13 项通过；前端构建通过 | 小念“随机主动”不再只是页面 `setTimeout`；后端 `/api/autopilot/proactive` 会绑定设备、随机排程、携带当前传感器快照，经同一条 SSE/安全链路输出，并在本地玩法占用时让位；全局小念桌宠已可开关主动回合并承接 SSE 回复 |
+| 本地输出/停止双证据 | `tests/deviceSpiritServiceSafety.test.js`、`tests/deviceServiceSensorSync.test.js`、`tests/onboardingService.test.js` 均通过 | 低风险试运行只有收到目标状态读回才记录 `pulse`，自动回停只有收到归零读回才记录 `stop`；onboarding 严格验证同时要求最近输出和停止证据，并返回 `strictAuditEvidence.label/hint/missing` |
+| CUNZHI01 主动读回 | 每个目标字段使用唯一 `msg_id` 下发 `get`，只接受同编号且 key 匹配的 `update`；停止先写 `game_mode=0 / shock=0 / voltage=0 / power=0`，等待固件玩法线程稳定后再逐字段读回 | 未编号帧、错误编号、错误 key 和仅 MQTT publish 均不能确认；避免 10 秒全量心跳造成假成功，也避免玩法线程在停止后重新写回 |
+| 酒馆插件读回审计 | `npm --prefix integrations/sillytavern test`、安装器重部署和已安装插件 `npm run doctor` 均通过；严格审计只接受 `confirmed=true + verification=device-readback` | 普通 HTTP 200、旧 `command`、旧 `auto-stop` 和仅发送成功不再算真机交付证据；插件试运行要等待输出读回和自动回停读回后才写 `verified-output / verified-stop` |
+| 酒馆 NPC 设备事实同步 | 酒馆扩展 `1.1.12` 已部署；`/status` 当前返回 `onlineCount=1 / deviceCount=2`；叙事提示明确注入在线、总数和可控在线数，`get_device_snapshot` 直接返回同名统计字段；`npm --prefix integrations/sillytavern test` 通过 | HUD 与 NPC 共用同一轮设备清单事实；NPC 不再根据旧聊天或角色设定猜测在线数量 |
+| 酒馆真机闭环 | 2026-07-26 经 `POST /api/onboarding/bridge/test-pulse`，路径为控制终端 → 8001 酒馆插件 → 3000 → MQTT 真机；请求 `power=5`、`250ms`，输出读回序列 `1999`，停止读回序列 `2009` | HTTP 200；插件返回 `confirmed=true`；输出读回 `power=5`；回停读回 `game_mode=0 / shock=0 / voltage=0 / power=0`；插件 `/audit` 的输出与停止两项均通过，onboarding 显示 `strictAuditSource=plugin` |
+| 审计失败保真 | `tests/safetyServiceAudit.test.js` 通过，运行进程已重载修复 | `failed` 已加入安全审计状态白名单；设备确认失败不会再被持久化为 `ok` |
+| 浏览器 UI 检查 | 本地 `http://127.0.0.1:3000/#/setup` 完整走过欢迎确认 -> 小念 -> 联动 -> 波形工作区；`1280x720` 与 `390x844` 均测得面板横向/纵向溢出为 `0`，SVG path 非空且浏览器无 warning/error | 波形工作区替换联动内容而非向下堆页；曲线、推荐、导入、生成、强度/时长和试放状态同屏可达；无波形设备时按钮正确禁用 |
+| 设备安全状态 | `/api/onboarding/summary` 显示 `dcda0cfa2734`、固件 `v1.1.35` 通过 MQTT 在线，`game_mode=0`、`power=0`、`shock=0`、`voltage=0`、`safe=1`；真实试运行后超过固件全量心跳周期仍保持归零 | 本轮已做最低强度短时受控输出并完成主动读回；无遗留玩法线程或输出 |
+| 欢迎页文案/UI 收口 | 前端用户可见“真机”文案已统一为“设备”；首屏副文案不暴露语音/屏幕/传感器链路；右侧已锁定为用户确认的“首次调整前”小号 `XN` 圈章在上、四行状态表在下；`npm --prefix integrations/control-panel run verify:ui` 通过，最后一字约 `7675ms`、阅读门禁约 `7699ms`、拼音节奏 `44-129ms`；当前异步产物为 `SetupAssistantView-DvRpIMTp.js / SetupAssistantView-DWuHCt90.css` | 降低缩放挤字、工程词回潮和免责声明动画退化风险；右侧不再继续实验性改版 |
+| 小念全局窗主控收敛 | 前端生产构建通过；小念浮窗保留顶部高优先主控 `STOP / SENSE / AUTO / VIEW`，聊天区移除重复暂停与快捷入口；语音设置、屏幕设置和第三方桥改为明确入口或原位替换，不再向当前页下方堆叠 | 更贴近“全局主控优先、当前任务原位承接、少即是多”的信息职责 |
+| 小念浮窗响应式布局 | 浏览器在 `1280x720` 与 `390x844` 逐页检查；手机四项状态固定同排；对话约 `405px`、本地语音配置约 `516px`、屏幕设置约 `518px`、第三方桥约 `543px`；语音、屏幕、联动页均为 `overflow: visible`、`scrollHeight = clientHeight`，隐藏控件与标题/按钮裁切均为 `0` | 保留外层玻璃参数和全部功能；深层设置不再依赖内嵌滚动或裁切，显示子菜单改为不撑高面板的浮层 |
+| 主页顶部跟随面板 | 误清理前 `390x844` 实测父模块高 `56px`、子模块高 `56px`、接入/指令各高 `27px`，六项可以同时保持开启；恢复后结构与 CSS 已原样重放，并补齐子容器 `width/max-width: 100%` 对齐、手机安全模块居中和同槽位 UI 合约；设备、接入、输出、感应、安全、指令完整详情仍逐项存在，详情与指令区禁止内嵌滚动 | 外层液态玻璃不变；父模块点击打开同尺寸子模块，子模块再打开完整调整层；接入/指令继续平分动作列；不通过裁切、固定高度或内部滚动删除功能 |
+| UI 不变量守门 | 新增 `tools/verify-ui-contracts.js` 和 `npm run verify:ui`；当前通过 | 自动防止欢迎页工程词回潮、8 秒逐字门禁被改坏、小念暂停入口重复、屏幕双授权丢失，以及波形工作区重新堆成大页面或丢失曲线/导入/双确认 |
+
+## 当前缺口
+
+| 范围 | 当前状态 | 下一步证据 |
+|---|---|---|
+| 原生设备真实编排执行 | `deviceSpirit` 与酒馆桥接路径已真机通过；编排器 `RUN_NATIVE_OUTPUT` 路径仍只有 mock 执行证据 | 通过编排器确认词执行最低强度短时输出，核对同样的输出读回、自动回停和最终归零 |
+| YCY/Yokonex 第三方桥 | 编排器已支持第三方桥执行；HTTP/WebSocket 探活已测；尚未接真实 YCY 桥服务 | 配置本机 YCY 桥后，做 probe -> dry-run -> 低强度真机验证 |
+| DG-Lab 第三方桥 | 编排器已支持第三方桥执行；DG-Lab APP 伴生桥协议 mock 已测；尚未接真实 DG-Lab 桥服务或真机 | 配置 AstrBot/非官方 DG-Lab 桥后，做 probe -> dry-run -> 低强度真机验证 |
+| 波形真机验收 | 波形产品闭环、DG-Lab V3 帧编译、伴生桥顺序、模拟执行和响应式 UI 均已通过；当前在线 ST-IoT `dcda0cfa2734` 只声明 `strength/shock`，系统正确拒绝为它签发波形令牌 | 连接声明 `waveform` 能力的 DG-Lab 真机，验证 APP 绑定、目标通道读回、低强度波形变化、自动停止读回和最终显式归零；完成前不得写“波形真机已通过” |
+| YCY/Yokonex 原生协议 | 已索引官方 Bluetooth/IM 资料；原生执行器待实现 | IM/HTTP/WebSocket 协议映射测试 + 蓝牙协议测试 + 真机低强度验证 |
+| DG-Lab 原生协议 | 已索引 Coyote V2/V3、Civet、Opossum、Paw Prints；原生执行器待实现 | V2/V3、波形、按钮/传感器/振动控制器 mock 测试 + 真机低强度验证 |
+| 持续屏幕观察 | 前端双模式已实现，后端视觉路由可测；未做真实系统授权长时运行 soak | 手动开启持续观察，验证停止、清空、无后台残留 |
+| STT/TTS 与主动回合真实模型 | 路由、UI、后端主动排程已实现；没有用户 Groq Key/模型 Key 时不能做真实云端语音和 LLM 主动回合验证 | 用户填 Key 后验证 STT、浏览器 TTS、可选 Groq TTS；开启后端主动回合，观察 SSE 输出、剧情追加、设备命令和安全钳制 |
+| 性能实测 | 已做小念延迟加载、前端包体门禁、真实 SSE 间隔与本机多请求测量；仍未做 Lighthouse、低端设备冷启动、真机弱网秒连数据 | 记录首屏可交互时间、低端设备加载耗时、弱网局域网连接耗时，并逐步收紧性能预算 |
+| 恢复后浏览器视觉复测 | `3000`、`5174` 与构建产物均可访问；本轮浏览器自动化被本机企业网络策略阻止访问 `127.0.0.1:5174`，未绕过策略，因此不能把 CSS 合约写成恢复后截图实测 | 在允许本地页自动化的浏览器环境重新执行 `390x844` 与 `1280x720`：同时打开六项，核对父子 `x/y/width/height`、裁切、内部滚动、控制台错误和液态玻璃拖影 |
+| 冷启动与外部探测长尾 | 运行稳定后顺序首页 P50 `32ms` / P95 `191ms`，并发首页 P95 `235ms`，一次并发 onboarding P95 `524ms`；但重载后首次连续测量仍出现首个摘要 `7.59s`、后续一项 `2.34s`，服务首次可用约 10 秒 | 调整启动顺序，让 HTTP 先监听；为 Wi-Fi、酒馆和网关探测加入明确超时/降级快照；补冷启动 P50/P95，不能把缓存命中数据当成秒开完成证据 |
+
+## 真机验收轨迹
+
+| 时间 | 结果 | 证据意义 |
+|---|---|---|
+| 2026-07-25 19:40 | 失败：发送 `power=5` 后两次停止都只观察到 `power=5`，最终 `DEVICE_STATE_ACK_TIMEOUT` | 保留旧实现失败证据，证明“发送成功”不能代表设备归零 |
+| 2026-07-25 21:13 | 本机路径通过：`power=5 / 250ms`，输出与停止均使用关联 `msg_id` 主动读回；停止序列 `1388-1391`，四字段归零 | 证明修复后的 CUNZHI01 原子停止和主动读回可用 |
+| 2026-07-26 05:52（CST） | 酒馆完整路径通过：输出序列 `1999`、停止序列 `2006-2009`；插件 `/audit` 由 fail 变为 pass | 证明酒馆插件已真实承接设备输出与停止状态，不再只显示本机旁路证据 |
+
+## 真机验证安全口径
+
+真机验证只能在用户明确同意后执行。验证前先读取当前 `power/shock/voltage`，执行低强度短时长，等待自动回停，再读状态确认 `power=0`、`shock=0`、`voltage=0`。如果任何一步异常，立即调用急停并记录结果。

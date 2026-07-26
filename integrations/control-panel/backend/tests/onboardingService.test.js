@@ -10,6 +10,9 @@ const {
   resolveSillyTavernOrigin,
   requestBridgeJson,
   saveSillyTavernAiConfig,
+  createAsyncSnapshotCache,
+  getBridgeSnapshot,
+  invalidateOnboardingReadCaches,
 } = require('../services/onboardingService');
 
 describe('onboardingService', () => {
@@ -17,11 +20,15 @@ describe('onboardingService', () => {
 
   beforeEach(() => {
     previousFetch = global.fetch;
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-07-25T12:00:00.000Z'));
+    invalidateOnboardingReadCaches();
   });
 
   afterEach(() => {
     global.fetch = previousFetch;
     jest.clearAllMocks();
+    jest.useRealTimers();
   });
 
   it('prefers a connected non-BLE actuator device', () => {
@@ -45,6 +52,104 @@ describe('onboardingService', () => {
     expect(isBleShadowDevice(devices[0])).toBe(true);
     expect(isBleShadowDevice(devices[1])).toBe(false);
     expect(pickRecommendedDevice(devices)?.id).toBe('dcda0cfa2734');
+  });
+
+  it('coalesces concurrent snapshot reads and refreshes after the TTL', async () => {
+    const cache = createAsyncSnapshotCache({ ttlMs: 1000 });
+    const firstValue = { sequence: 1 };
+    const secondValue = { sequence: 2 };
+    const loader = jest.fn()
+      .mockResolvedValueOnce(firstValue)
+      .mockResolvedValueOnce(secondValue);
+
+    const [first, concurrent] = await Promise.all([
+      cache.get(loader),
+      cache.get(loader),
+    ]);
+
+    expect(first).toBe(firstValue);
+    expect(concurrent).toBe(firstValue);
+    expect(loader).toHaveBeenCalledTimes(1);
+    await expect(cache.get(loader)).resolves.toBe(firstValue);
+    expect(loader).toHaveBeenCalledTimes(1);
+
+    jest.advanceTimersByTime(1001);
+    await expect(cache.get(loader)).resolves.toBe(secondValue);
+    expect(loader).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not let an invalidated in-flight snapshot overwrite a newer value', async () => {
+    const cache = createAsyncSnapshotCache({ ttlMs: 1000 });
+    let resolveOld;
+    let resolveFresh;
+    const oldRequest = new Promise((resolve) => { resolveOld = resolve; });
+    const freshRequest = new Promise((resolve) => { resolveFresh = resolve; });
+    const loader = jest.fn()
+      .mockReturnValueOnce(oldRequest)
+      .mockReturnValueOnce(freshRequest);
+
+    const oldRead = cache.get(loader);
+    cache.invalidate();
+    const freshRead = cache.get(loader);
+    resolveFresh({ sequence: 2 });
+    await expect(freshRead).resolves.toEqual({ sequence: 2 });
+    resolveOld({ sequence: 1 });
+    await expect(oldRead).resolves.toEqual({ sequence: 1 });
+    await expect(cache.get(loader)).resolves.toEqual({ sequence: 2 });
+    expect(loader).toHaveBeenCalledTimes(2);
+  });
+
+  it('serves stale snapshots immediately while one shared refresh runs', async () => {
+    const cache = createAsyncSnapshotCache({ ttlMs: 1000, staleWhileRevalidate: true });
+    let resolveRefresh;
+    const refresh = new Promise((resolve) => { resolveRefresh = resolve; });
+    const loader = jest.fn()
+      .mockResolvedValueOnce({ sequence: 1 })
+      .mockReturnValueOnce(refresh);
+
+    await expect(cache.get(loader)).resolves.toEqual({ sequence: 1 });
+    jest.advanceTimersByTime(1001);
+
+    await expect(cache.get(loader)).resolves.toEqual({ sequence: 1 });
+    await expect(cache.get(loader)).resolves.toEqual({ sequence: 1 });
+    expect(loader).toHaveBeenCalledTimes(2);
+
+    resolveRefresh({ sequence: 2 });
+    await refresh;
+    await Promise.resolve();
+    await expect(cache.get(loader)).resolves.toEqual({ sequence: 2 });
+  });
+
+  it('shares the bridge snapshot across concurrent onboarding readers and supports invalidation', async () => {
+    const response = (body) => ({
+      ok: true,
+      status: 200,
+      headers: {},
+      text: async () => JSON.stringify(body),
+    });
+    global.fetch = jest.fn(async (url) => {
+      const target = String(url);
+      if (target.endsWith('/status')) return response({ ok: true, enabled: true });
+      if (target.endsWith('/settings')) return response({ ok: true, settings: { gatewayUrl: 'http://127.0.0.1:5278' } });
+      if (target.endsWith('/doctor')) return response({ ok: true });
+      if (target.endsWith('/audit')) return response({ overall: 'pass' });
+      throw new Error(`Unexpected request: ${target}`);
+    });
+
+    const [first, concurrent] = await Promise.all([
+      getBridgeSnapshot(),
+      getBridgeSnapshot(),
+    ]);
+
+    expect(first.reachable).toBe(true);
+    expect(concurrent).toBe(first);
+    expect(global.fetch).toHaveBeenCalledTimes(5);
+    await expect(getBridgeSnapshot()).resolves.toBe(first);
+    expect(global.fetch).toHaveBeenCalledTimes(5);
+
+    invalidateOnboardingReadCaches({ gateway: false, aiConfig: false });
+    await expect(getBridgeSnapshot()).resolves.toMatchObject({ reachable: true });
+    expect(global.fetch).toHaveBeenCalledTimes(10);
   });
 
   it('replaces or appends enableServerPlugins: true', () => {
@@ -123,6 +228,71 @@ describe('onboardingService', () => {
     expect(readiness.installReadyWithoutModel).toBe(true);
     expect(readiness.bridgeEnabled).toBe(false);
     expect(readiness.strictAuditPass).toBe(true);
+    expect(readiness.strictAuditEvidence).toMatchObject({
+      source: 'plugin',
+      output: true,
+      stop: true,
+      label: '酒馆验证通过',
+    });
+  });
+
+  it('explains that local strict audit still needs stop evidence after output only', () => {
+    const readiness = computeReadiness({
+      context: { mqtt: { broker: { running: true } }, mdns: { running: true } },
+      devices: [{ id: 'dcda0cfa2734', type: 'CUNZHI01', connected: true, data: { transport: 'mqtt' } }],
+      recommendedDevice: { id: 'dcda0cfa2734', type: 'CUNZHI01', connected: true, data: { transport: 'mqtt' } },
+      bridge: {
+        reachable: false,
+        settings: { settings: {} },
+        status: { enabled: false },
+        doctor: { ok: false },
+        audit: { overall: 'fail' },
+        sillyTavern: { serverPlugins: { enabled: false } },
+      },
+      localControlAuditRecords: [
+        { action: 'pulse', deviceId: 'dcda0cfa2734', at: '2026-07-25T11:59:00.000Z', transport: 'mqtt' },
+      ],
+    });
+
+    expect(readiness.strictAuditPass).toBe(false);
+    expect(readiness.strictAuditSource).toBe('none');
+    expect(readiness.strictAuditEvidence).toMatchObject({
+      source: 'none',
+      output: true,
+      stop: false,
+      missing: ['stop'],
+      label: '缺少回停证据',
+    });
+  });
+
+  it('accepts local strict audit only when fresh output and stop evidence both exist', () => {
+    const readiness = computeReadiness({
+      context: { mqtt: { broker: { running: true } }, mdns: { running: true } },
+      devices: [{ id: 'dcda0cfa2734', type: 'CUNZHI01', connected: true, data: { transport: 'mqtt' } }],
+      recommendedDevice: { id: 'dcda0cfa2734', type: 'CUNZHI01', connected: true, data: { transport: 'mqtt' } },
+      bridge: {
+        reachable: false,
+        settings: { settings: {} },
+        status: { enabled: false },
+        doctor: { ok: false },
+        audit: { overall: 'fail' },
+        sillyTavern: { serverPlugins: { enabled: false } },
+      },
+      localControlAuditRecords: [
+        { action: 'pulse', deviceId: 'dcda0cfa2734', at: '2026-07-25T11:58:00.000Z', transport: 'mqtt' },
+        { action: 'stop', deviceId: 'dcda0cfa2734', at: '2026-07-25T11:58:01.000Z', transport: 'mqtt' },
+      ],
+    });
+
+    expect(readiness.strictAuditPass).toBe(true);
+    expect(readiness.strictAuditSource).toBe('local-control');
+    expect(readiness.strictAuditEvidence).toMatchObject({
+      source: 'local-control',
+      output: true,
+      stop: true,
+      missing: [],
+      label: '本机试运行已回停',
+    });
   });
 
   it('extracts a Cookie header from Set-Cookie response headers', () => {

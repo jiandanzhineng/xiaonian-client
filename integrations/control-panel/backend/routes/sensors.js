@@ -4,8 +4,29 @@ const express = require('express');
 const sensorStream = require('../services/sensorStreamService');
 const reportingService = require('../services/reportingService');
 const { sendError } = require('../utils/http');
+const { createBoundedSseWriter } = require('../utils/boundedSseWriter');
 
 const router = express.Router();
+
+function belongsToDevice(payload, deviceId) {
+  if (!deviceId) return true;
+  const payloadDeviceId = String(payload?.deviceId || '').trim();
+  return !payloadDeviceId || payloadDeviceId === deviceId;
+}
+
+function snapshotForDevice(snapshot, deviceId) {
+  if (!deviceId || !snapshot || typeof snapshot !== 'object') return snapshot;
+  const devices = Array.isArray(snapshot.devices)
+    ? snapshot.devices.filter((item) => String(item?.deviceId || '').trim() === deviceId)
+    : [];
+  const events = Array.isArray(snapshot.events)
+    ? snapshot.events.filter((item) => String(item?.deviceId || '').trim() === deviceId)
+    : [];
+  const samples = Array.isArray(snapshot.samples)
+    ? snapshot.samples.filter((item) => String(item?.deviceId || '').trim() === deviceId)
+    : [];
+  return { ...snapshot, eventCount: events.length, devices, events, samples };
+}
 
 // POST /api/sensors/event  接收一条 sensor 读数（真机推送 / 前端仿真）
 // body: { deviceId, kind: 'sphincterPressure'|'tiptoePressure', value, source?: 'device'|'simulator' }
@@ -110,39 +131,57 @@ router.get('/stream', (req, res) => {
       'Access-Control-Allow-Headers': 'Cache-Control',
     });
 
-    // 连上先发一帧当前快照，避免界面空等。
-    const push = (type, payload) => {
-      try { res.write(`event: ${type}\n`); res.write(`data: ${JSON.stringify(payload)}\n\n`); } catch (_) {}
+    let heartbeat = null;
+    let offReading = () => {};
+    let offScale = () => {};
+    let offReset = () => {};
+    let writer = null;
+    let cleanedUp = false;
+    const cleanup = () => {
+      if (cleanedUp) return;
+      cleanedUp = true;
+      if (heartbeat) clearInterval(heartbeat);
+      offReading();
+      offScale();
+      offReset();
+      writer?.close();
+      if (liveReporting && deviceId) reportingService.endLiveMonitoring(deviceId);
     };
-    push('snapshot', {
+    writer = createBoundedSseWriter(res, { onError: cleanup });
+
+    // 连上先发一帧当前设备快照，避免界面空等和跨设备数据泄漏。
+    writer.sendEvent('snapshot', {
       at: Date.now(),
-      snapshot: sensorStream.getSnapshot(),
+      snapshot: snapshotForDevice(sensorStream.getSnapshot(), deviceId),
       reporting: {
         deviceId,
         live: !!liveReporting,
         targetDelayMs: reportingStrategy?.fastReportMs || null,
       },
-    });
+    }, 'snapshot');
+    if (cleanedUp) return;
+
     // 每 15s 一个心跳，防止代理掐空闲连接。
-    const heartbeat = setInterval(() => { try { res.write(': hb\n\n'); } catch (_) {} }, 15000);
+    heartbeat = setInterval(() => writer.sendComment('hb', 'heartbeat'), 15000);
+    heartbeat.unref?.();
 
-    const offReading = sensorStream.onReading((r) => push('reading', r));
-    const offScale = sensorStream.onScale((r) => push('scale', r));
-    const offReset = sensorStream.onReset((r) => push('reset', r));
+    offReading = sensorStream.onReading((reading) => {
+      if (!belongsToDevice(reading, deviceId)) return;
+      writer.sendEvent('reading', reading, `reading:${reading.deviceId}:${reading.kind}`);
+    });
+    offScale = sensorStream.onScale((scale) => {
+      if (!belongsToDevice(scale, deviceId)) return;
+      writer.sendEvent('scale', scale, `scale:${scale.deviceId}:${scale.kind}`);
+    });
+    offReset = sensorStream.onReset((reset) => {
+      if (!belongsToDevice(reset, deviceId)) return;
+      writer.sendEvent('reset', reset, `reset:${reset.deviceId || '*'}`);
+    });
 
-    let cleanedUp = false;
-    const cleanup = () => {
-      if (cleanedUp) return;
-      cleanedUp = true;
-      clearInterval(heartbeat);
-      offReading();
-      offScale();
-      offReset();
-      if (liveReporting && deviceId) reportingService.endLiveMonitoring(deviceId);
-    };
-    req.on('close', cleanup);
+    req.on('aborted', cleanup);
     req.on('error', cleanup);
     res.on('close', cleanup);
+    res.on('error', cleanup);
   } catch (e) {
     sendError(res, 'SENSOR_STREAM_FAILED', e?.message || String(e), 500);
   }

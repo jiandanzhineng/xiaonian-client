@@ -10,8 +10,8 @@
     <div class="cp-realtime-control-hud__shell">
       <button type="button" class="cp-realtime-control-hud__collapse" @click="toggleCollapsed">
         <span class="cp-realtime-control-hud__collapse-left">
-          <span class="cp-realtime-control-hud__pulse"></span>
-          <span>{{ isCompactViewport ? '酒馆真机' : '酒馆真机状态' }}</span>
+          <span class="cp-realtime-control-hud__pulse" :data-tone="gatewayTone"></span>
+          <span>酒馆桥接</span>
         </span>
         <span class="cp-realtime-control-hud__collapse-right">
           <span class="cp-realtime-control-hud__collapse-note">{{ selectedDeviceLabel }}</span>
@@ -20,40 +20,11 @@
       </button>
 
       <div class="cp-realtime-control-hud__body">
-        <div class="cp-realtime-control-hud__topbar">
-          <div>
-            <div class="cp-realtime-control-hud__eyebrow">SillyTavern Bridge</div>
-            <div class="cp-realtime-control-hud__title">酒馆真机状态</div>
-          </div>
-          <div class="cp-realtime-control-hud__topbar-status">
-            <span class="cp-realtime-control-hud__badge" :data-tone="gatewayTone">
-              {{ gatewayText }}
-            </span>
-            <div class="cp-realtime-control-hud__badge-note">{{ gatewayNote }}</div>
-          </div>
-        </div>
-
         <div class="cp-realtime-control-hud__grid">
           <section class="cp-realtime-control-hud__card cp-realtime-control-hud__card--hero">
-            <div class="cp-realtime-control-hud__card-head">
-              <div>
-                <div class="cp-realtime-control-hud__card-title">当前目标</div>
-                <div class="cp-realtime-control-hud__card-kicker">
-                  {{ selectedDevice ? '酒馆桥接正在跟踪这台真机' : '等待真机接入' }}
-                </div>
-              </div>
-              <span
-                v-if="selectedDevice"
-                class="cp-realtime-control-hud__badge"
-                :data-tone="selectedDevice.connected ? 'ok' : 'danger'"
-              >
-                {{ selectedDevice.connected ? '已连接' : '未连接' }}
-              </span>
-            </div>
-
             <template v-if="selectedDevice">
-              <div class="cp-realtime-control-hud__hero-head">
-                <div>
+              <div class="cp-realtime-control-hud__identity">
+                <div class="cp-realtime-control-hud__identity-main">
                   <div class="cp-realtime-control-hud__hero-name">{{ selectedDeviceLabel }}</div>
                   <div class="cp-realtime-control-hud__hero-subline">
                     <span>{{ selectedDeviceTypeLabel }}</span>
@@ -61,247 +32,195 @@
                     <span class="cp-realtime-control-hud__mono">{{ selectedDevice.id }}</span>
                   </div>
                 </div>
-                <div class="cp-realtime-control-hud__hero-glance">
-                  <span class="cp-realtime-control-hud__hero-glance-label">当前页面</span>
-                  <strong class="cp-realtime-control-hud__hero-glance-value">{{ currentPageTitle }}</strong>
+                <div class="cp-realtime-control-hud__identity-status">
+                  <span class="cp-realtime-control-hud__badge" :data-tone="selectedDevice.connected ? 'ok' : 'danger'">
+                    {{ selectedDevice.connected ? '已连接' : '未连接' }}
+                  </span>
+                  <strong class="cp-realtime-control-hud__page-name">{{ currentPageTitle }}</strong>
                 </div>
               </div>
 
-              <div class="cp-realtime-control-hud__meta-row">
-                <span class="cp-realtime-control-hud__meta-pill">{{ transportText }}</span>
-                <span class="cp-realtime-control-hud__meta-pill">{{ streamText }}</span>
-                <span class="cp-realtime-control-hud__meta-pill">
-                  上报 {{ selectedDeviceState.report_delay_ms ?? '—' }}ms
+              <div v-if="sensorMetricItems.length || outputMetricItems.length" class="cp-realtime-control-hud__live-grid">
+                <div v-if="sensorMetricItems.length" class="cp-realtime-control-hud__live-group">
+                  <div class="cp-realtime-control-hud__live-heading">感应输入</div>
+                  <div class="cp-realtime-control-hud__live-rows">
+                    <div v-for="metric in sensorMetricItems" :key="metric.key" class="cp-realtime-control-hud__live-row" :data-tone="metric.tone">
+                      <span class="cp-realtime-control-hud__live-label">{{ metric.label }}</span>
+                      <span class="cp-realtime-control-hud__live-track" aria-hidden="true">
+                        <span class="cp-realtime-control-hud__live-fill" :style="{ width: `${metric.percent}%` }"></span>
+                      </span>
+                      <strong class="cp-realtime-control-hud__live-value">{{ metric.value }}</strong>
+                    </div>
+                  </div>
+                </div>
+
+                <div v-if="outputMetricItems.length" class="cp-realtime-control-hud__live-group">
+                  <div class="cp-realtime-control-hud__live-heading">设备输出</div>
+                  <div class="cp-realtime-control-hud__live-rows">
+                    <div v-for="metric in outputMetricItems" :key="metric.key" class="cp-realtime-control-hud__live-row" :data-tone="metric.tone">
+                      <span class="cp-realtime-control-hud__live-label">{{ metric.label }}</span>
+                      <span class="cp-realtime-control-hud__live-track" aria-hidden="true">
+                        <span class="cp-realtime-control-hud__live-fill" :style="{ width: `${metric.percent}%` }"></span>
+                      </span>
+                      <strong class="cp-realtime-control-hud__live-value">{{ metric.value }}</strong>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div v-else class="cp-realtime-control-hud__empty">设备已选中，但还没有收到关键实时字段。</div>
+
+              <div class="cp-realtime-control-hud__telemetry" aria-label="设备运行信息">
+                <span v-if="batteryPercent !== null" class="cp-realtime-control-hud__telemetry-item" data-kind="battery">
+                  <span class="cp-realtime-control-hud__battery" aria-hidden="true"><i :style="{ width: `${batteryPercent}%` }"></i></span>
+                  <em>电量</em>
+                  <strong>{{ batteryText }}</strong>
                 </span>
-                <span class="cp-realtime-control-hud__meta-pill">更新 {{ lastUpdateText }}</span>
-              </div>
-
-              <div v-if="metricItems.length" class="cp-realtime-control-hud__metric-grid">
-                <div
-                  v-for="metric in metricItems"
-                  :key="metric.label"
-                  class="cp-realtime-control-hud__metric-card"
-                  :data-tone="metric.tone"
-                >
-                  <span class="cp-realtime-control-hud__metric-label">{{ metric.label }}</span>
-                  <strong class="cp-realtime-control-hud__metric-value">{{ metric.value }}</strong>
-                </div>
-              </div>
-              <div v-else class="cp-realtime-control-hud__empty">
-                设备已选中，但还没有收到关键实时字段。
+                <span class="cp-realtime-control-hud__telemetry-item"><em>采样</em><strong>{{ reportDelayText }}</strong></span>
+                <span class="cp-realtime-control-hud__telemetry-item" :data-tone="linkStatusTone">
+                  <i class="cp-realtime-control-hud__link-dot" aria-hidden="true"></i><em>链路</em><strong>{{ linkStatusText }}</strong>
+                </span>
+                <span class="cp-realtime-control-hud__telemetry-item"><em>更新</em><strong>{{ lastUpdateText }}</strong></span>
               </div>
             </template>
 
-            <div v-else class="cp-realtime-control-hud__empty">
-              当前还没有可选设备，请先在设备管理或首次配网页面接入真机。
-            </div>
+            <div v-else class="cp-realtime-control-hud__empty">当前还没有可选设备，请先在设备管理或首次配网页面接入设备。</div>
           </section>
 
-          <section class="cp-realtime-control-hud__card">
-            <div class="cp-realtime-control-hud__card-head">
-              <div>
-                <div class="cp-realtime-control-hud__card-title">桥接会话</div>
-                <div class="cp-realtime-control-hud__card-kicker" :data-tone="inlineNoticeTone">
-                  {{ inlineNotice }}
-                </div>
-              </div>
-            </div>
-
-            <div class="cp-realtime-control-hud__panel-grid">
-              <div class="cp-realtime-control-hud__panel">
-                <div class="cp-realtime-control-hud__panel-top">
-                  <div class="cp-realtime-control-hud__panel-title">设备选择</div>
-                  <button type="button" class="cp-realtime-control-hud__btn cp-realtime-control-hud__btn--minor" @click="refreshAll">
-                    刷新
-                  </button>
-                </div>
-                <div class="cp-realtime-control-hud__form-row">
-                  <select v-model="preferredDeviceId" class="cp-realtime-control-hud__select" @change="handleDevicePreferenceChange">
-                    <option value="">跟随共享控制焦点</option>
-                    <option v-for="device in deviceOptions" :key="device.id" :value="device.id">
-                      {{ formatDeviceOption(device) }}
-                    </option>
-                  </select>
-                </div>
-                <div class="cp-realtime-control-hud__subactions">
-                  <button type="button" class="cp-realtime-control-hud__btn" @click="followCurrentDevice">
-                    锁定当前设备
-                  </button>
-                </div>
-                <div class="cp-realtime-control-hud__panel-note">{{ deviceSelectionNote }}</div>
-                <div class="cp-realtime-control-hud__panel-foot">
-                  <span class="cp-realtime-control-hud__panel-label">状态上报</span>
-                  <div v-if="supportsReporting" class="cp-realtime-control-hud__rate-group">
-                    <button
-                      v-for="preset in reportDelayPresets"
-                      :key="preset"
-                      type="button"
-                      class="cp-realtime-control-hud__rate-btn"
-                      :data-active="Number(selectedDeviceState.report_delay_ms) === preset"
-                      @click="applyReportDelay(preset)"
-                    >
-                      {{ preset }}ms
-                    </button>
-                  </div>
-                  <span v-else class="cp-realtime-control-hud__panel-note">
-                    当前设备未开放刷新间隔调节
-                  </span>
-                </div>
-              </div>
-
-              <div class="cp-realtime-control-hud__panel">
-                <div class="cp-realtime-control-hud__panel-top">
-                  <div class="cp-realtime-control-hud__panel-title">控制归属</div>
-                  <span class="cp-realtime-control-hud__badge" :data-tone="controllerOwnerTone">
-                    {{ controllerOwnerBadge }}
-                  </span>
-                </div>
-                <div class="cp-realtime-control-hud__owner-name">{{ controllerOwnerText }}</div>
-                <div class="cp-realtime-control-hud__owner-meta">{{ controllerOwnerMeta }}</div>
-                <div class="cp-realtime-control-hud__owner-note">{{ controllerOwnerNote }}</div>
-                <div class="cp-realtime-control-hud__panel-note">{{ controllerAlignmentText }}</div>
-                <div v-if="controllerHub?.activeBridgeSession" class="cp-realtime-control-hud__bridge-chip">
-                  玩法桥接 · {{ controllerHub.activeBridgeSession.kind }} · {{ controllerHub.activeBridgeSession.lastAction || 'active' }}
-                </div>
-                <div class="cp-realtime-control-hud__subactions">
+          <details class="cp-realtime-control-hud__advanced">
+            <summary>
+              <span>调整层</span>
+              <small>连接 · 安全 · 测试 · 记录</small>
+              <i aria-hidden="true">⌄</i>
+            </summary>
+            <div class="cp-realtime-control-hud__advanced-body">
+              <div class="cp-realtime-control-hud__adjuster">
+                <div class="cp-realtime-control-hud__tabs" role="tablist" aria-label="桥接调整项目">
                   <button
+                    v-for="tab in advancedTabs"
+                    :key="tab.key"
                     type="button"
-                    class="cp-realtime-control-hud__btn"
-                    :disabled="anyBusy"
-                    @click="claimControl"
+                    role="tab"
+                    class="cp-realtime-control-hud__tab"
+                    :aria-selected="activeAdvancedPanel === tab.key"
+                    :data-active="activeAdvancedPanel === tab.key"
+                    @click="activeAdvancedPanel = tab.key"
                   >
-                    声明当前控制
-                  </button>
-                  <button
-                    type="button"
-                    class="cp-realtime-control-hud__btn"
-                    :disabled="anyBusy"
-                    @click="releaseControl"
-                  >
-                    释放
+                    {{ tab.label }}
                   </button>
                 </div>
-              </div>
-            </div>
 
-          </section>
+                <div class="cp-realtime-control-hud__pane">
+                  <section v-if="activeAdvancedPanel === 'connection'" class="cp-realtime-control-hud__pane-section">
+                    <div class="cp-realtime-control-hud__pane-head">
+                      <div><h3>桥接会话</h3><p :data-tone="inlineNoticeTone">{{ inlineNotice }}</p></div>
+                      <span class="cp-realtime-control-hud__badge" :data-tone="controllerOwnerTone">{{ controllerOwnerBadge }}</span>
+                    </div>
+                    <div class="cp-realtime-control-hud__device-line">
+                      <select v-model="preferredDeviceId" class="cp-realtime-control-hud__select" @change="handleDevicePreferenceChange">
+                        <option value="">跟随共享控制焦点</option>
+                        <option v-for="device in deviceOptions" :key="device.id" :value="device.id">{{ formatDeviceOption(device) }}</option>
+                      </select>
+                      <button type="button" class="cp-realtime-control-hud__btn cp-realtime-control-hud__btn--minor" @click="refreshAll">刷新</button>
+                    </div>
+                    <div class="cp-realtime-control-hud__setting-line">
+                      <span class="cp-realtime-control-hud__panel-label">采样速度</span>
+                      <div v-if="supportsReporting" class="cp-realtime-control-hud__rate-group">
+                        <button
+                          v-for="preset in reportDelayPresets"
+                          :key="preset"
+                          type="button"
+                          class="cp-realtime-control-hud__rate-btn"
+                          :data-active="Number(selectedDeviceState.report_delay_ms) === preset"
+                          @click="applyReportDelay(preset)"
+                        >
+                          {{ preset }}ms
+                        </button>
+                      </div>
+                      <span v-else class="cp-realtime-control-hud__panel-note">当前设备不可调</span>
+                    </div>
+                    <div class="cp-realtime-control-hud__owner-line">
+                      <div class="cp-realtime-control-hud__owner-copy"><strong>{{ controllerOwnerText }}</strong><span>{{ controllerOwnerMeta }}</span></div>
+                      <div class="cp-realtime-control-hud__subactions">
+                        <button type="button" class="cp-realtime-control-hud__btn" :disabled="anyBusy" @click="followCurrentDevice">锁定设备</button>
+                        <button type="button" class="cp-realtime-control-hud__btn" :disabled="anyBusy" @click="claimControl">接管</button>
+                        <button type="button" class="cp-realtime-control-hud__btn" :disabled="anyBusy" @click="releaseControl">释放</button>
+                      </div>
+                    </div>
+                    <details class="cp-realtime-control-hud__inline-details">
+                      <summary>会话详情</summary>
+                      <p>{{ deviceSelectionNote }}</p>
+                      <p>{{ controllerOwnerNote }}</p>
+                      <p>{{ controllerAlignmentText }}</p>
+                      <p v-if="controllerHub?.activeBridgeSession">玩法桥接 · {{ controllerHub.activeBridgeSession.kind }} · {{ controllerHub.activeBridgeSession.lastAction || 'active' }}</p>
+                    </details>
+                  </section>
 
-          <section class="cp-realtime-control-hud__card">
-            <div class="cp-realtime-control-hud__card-head">
-              <div>
-                <div class="cp-realtime-control-hud__card-title">桥接剧情上限</div>
-                <div class="cp-realtime-control-hud__card-kicker">
-                  这里只写入酒馆桥接，对桥接剧情调用和共享控制生效；不影响本页本地 AI 的“小念安全上限”。
-                </div>
-              </div>
-            </div>
+                  <section v-else-if="activeAdvancedPanel === 'safety'" class="cp-realtime-control-hud__pane-section">
+                    <div class="cp-realtime-control-hud__pane-head"><div><h3>桥接剧情上限</h3><p>只约束酒馆剧情调用，不改动小念的独立安全设置。</p></div></div>
+                    <div class="cp-realtime-control-hud__limit-panel">
+                      <div class="cp-realtime-control-hud__slider-row">
+                        <div class="cp-realtime-control-hud__slider-copy"><span>输出上限 {{ safetySettings.maxValue }} / 255</span><small>剧情调用不会越过这条边界。</small></div>
+                        <input v-model="safetySettings.maxValue" class="cp-realtime-control-hud__slider" type="range" min="0" max="255" :style="rangeVisualStyle(safetySettings.maxValue, 0, 255, '#83a8ff', '#6cf0c2')" />
+                        <div class="cp-realtime-control-hud__slider-scale"><span>柔和</span><span>255</span></div>
+                      </div>
+                      <div class="cp-realtime-control-hud__slider-row">
+                        <div class="cp-realtime-control-hud__slider-copy"><span>单次最长 {{ safetySettings.maxDurationMs }}ms</span><small>限制一笔桥接输出的持续时间。</small></div>
+                        <input v-model="safetySettings.maxDurationMs" class="cp-realtime-control-hud__slider" type="range" min="100" max="30000" step="100" :style="rangeVisualStyle(safetySettings.maxDurationMs, 100, 30000, '#41c4ff', '#8e7dff')" />
+                        <div class="cp-realtime-control-hud__slider-scale"><span>100ms</span><span>30000ms</span></div>
+                      </div>
+                      <div class="cp-realtime-control-hud__slider-row">
+                        <div class="cp-realtime-control-hud__slider-copy"><span>冷却 {{ safetySettings.cooldownMs }}ms</span><small>限制两次桥接调用的最短间隔。</small></div>
+                        <input v-model="safetySettings.cooldownMs" class="cp-realtime-control-hud__slider" type="range" min="0" max="60000" step="100" :style="rangeVisualStyle(safetySettings.cooldownMs, 0, 60000, '#ffb24b', '#ff668a')" />
+                        <div class="cp-realtime-control-hud__slider-scale"><span>0ms</span><span>60000ms</span></div>
+                      </div>
+                      <div class="cp-realtime-control-hud__subactions">
+                        <button type="button" class="cp-realtime-control-hud__btn" :disabled="safetySaving || anyBusy" @click="saveSafetySettings">{{ safetySaving ? '保存中' : '保存桥接上限' }}</button>
+                        <span class="cp-realtime-control-hud__panel-note">{{ safetySettingsNote }}</span>
+                      </div>
+                    </div>
+                  </section>
 
-            <div class="cp-realtime-control-hud__limit-panel">
-              <div class="cp-realtime-control-hud__slider-row">
-                <div class="cp-realtime-control-hud__slider-copy">
-                  <span>输出上限 {{ safetySettings.maxValue }} / 255</span>
-                  <small>桥接剧情再高也会被截到这里，不会直接冲满档。</small>
-                </div>
-                <input v-model="safetySettings.maxValue" class="cp-realtime-control-hud__slider" type="range" min="0" max="255" :style="rangeVisualStyle(safetySettings.maxValue, 0, 255, '#83a8ff', '#6cf0c2')" />
-                <div class="cp-realtime-control-hud__slider-scale">
-                  <span>柔和</span>
-                  <span>剧情调用封顶</span>
-                  <span>255</span>
-                </div>
-              </div>
-              <div class="cp-realtime-control-hud__slider-row">
-                <div class="cp-realtime-control-hud__slider-copy">
-                  <span>单次最长 {{ safetySettings.maxDurationMs }}ms</span>
-                  <small>限制一笔桥接输出最多持续多久，避免剧情卡住时长拉太长。</small>
-                </div>
-                <input v-model="safetySettings.maxDurationMs" class="cp-realtime-control-hud__slider" type="range" min="100" max="30000" step="100" :style="rangeVisualStyle(safetySettings.maxDurationMs, 100, 30000, '#41c4ff', '#8e7dff')" />
-                <div class="cp-realtime-control-hud__slider-scale">
-                  <span>100ms</span>
-                  <span>单次时长上限</span>
-                  <span>30000ms</span>
-                </div>
-              </div>
-              <div class="cp-realtime-control-hud__slider-row">
-                <div class="cp-realtime-control-hud__slider-copy">
-                  <span>冷却 {{ safetySettings.cooldownMs }}ms</span>
-                  <small>两次桥接调用之间至少隔多久，越高越克制。</small>
-                </div>
-                <input v-model="safetySettings.cooldownMs" class="cp-realtime-control-hud__slider" type="range" min="0" max="60000" step="100" :style="rangeVisualStyle(safetySettings.cooldownMs, 0, 60000, '#ffb24b', '#ff668a')" />
-                <div class="cp-realtime-control-hud__slider-scale">
-                  <span>0ms</span>
-                  <span>两次触发最小间隔</span>
-                  <span>60000ms</span>
-                </div>
-              </div>
-              <div class="cp-realtime-control-hud__subactions">
-                <button type="button" class="cp-realtime-control-hud__btn" :disabled="safetySaving || anyBusy" @click="saveSafetySettings">
-                  {{ safetySaving ? '保存中' : '保存桥接上限' }}
-                </button>
-                <span class="cp-realtime-control-hud__panel-note">{{ safetySettingsNote }}</span>
-              </div>
-            </div>
-          </section>
+                  <section v-else-if="activeAdvancedPanel === 'test'" class="cp-realtime-control-hud__pane-section">
+                    <div class="cp-realtime-control-hud__pane-head"><div><h3>低强度联调</h3><p>固定短时低输出，完成后自动停止。</p></div></div>
+                    <div class="cp-realtime-control-hud__test-grid">
+                      <div class="cp-realtime-control-hud__test-panel">
+                        <div><div class="cp-realtime-control-hud__test-title">震动 / 强度</div><div class="cp-realtime-control-hud__test-note">{{ strengthTestValue }} / {{ testDurationMs }}ms</div></div>
+                        <div class="cp-realtime-control-hud__subactions">
+                          <button type="button" class="cp-realtime-control-hud__btn" :disabled="!supportsStrength || anyBusy" @click="testStrength">轻震测试</button>
+                          <button type="button" class="cp-realtime-control-hud__btn" :disabled="!supportsStrength || stopBusy" @click="stopStrength">停止震动</button>
+                        </div>
+                      </div>
+                      <div class="cp-realtime-control-hud__test-panel">
+                        <div><div class="cp-realtime-control-hud__test-title">电击 / 电刺激</div><div class="cp-realtime-control-hud__test-note">{{ shockTestValue }}V / {{ testDurationMs }}ms</div></div>
+                        <div class="cp-realtime-control-hud__subactions">
+                          <button type="button" class="cp-realtime-control-hud__btn" :disabled="!supportsShock || anyBusy" @click="testShock">低电击</button>
+                          <button type="button" class="cp-realtime-control-hud__btn" :disabled="!supportsShock || stopBusy" @click="stopShock">急停电击</button>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="cp-realtime-control-hud__capability-row">
+                      <span class="cp-realtime-control-hud__panel-label">已识别能力</span>
+                      <div v-if="selectedCapabilities.length" class="cp-realtime-control-hud__mini-pills">
+                        <span v-for="capability in selectedCapabilities" :key="capability" class="cp-realtime-control-hud__mini-pill">{{ formatCapabilityLabel(capability) }}</span>
+                      </div>
+                      <span v-else class="cp-realtime-control-hud__panel-note">{{ capabilitySummary }}</span>
+                    </div>
+                  </section>
 
-          <section class="cp-realtime-control-hud__card">
-            <div class="cp-realtime-control-hud__card-head">
-              <div>
-                <div class="cp-realtime-control-hud__card-title">低强度联调</div>
-                <div class="cp-realtime-control-hud__card-kicker">只用于酒馆桥接排障；固定短时低输出，不会跟随上限增大。</div>
-              </div>
-            </div>
-            <div class="cp-realtime-control-hud__test-grid">
-              <div class="cp-realtime-control-hud__test-panel">
-                <div class="cp-realtime-control-hud__test-title">震动 / 强度</div>
-                <div class="cp-realtime-control-hud__test-note">固定 {{ strengthTestValue }} / {{ testDurationMs }}ms，完成后自动停止。</div>
-                <div class="cp-realtime-control-hud__subactions">
-                  <button type="button" class="cp-realtime-control-hud__btn" :disabled="!supportsStrength || anyBusy" @click="testStrength">轻震测试</button>
-                  <button type="button" class="cp-realtime-control-hud__btn" :disabled="!supportsStrength || stopBusy" @click="stopStrength">停止震动</button>
-                </div>
-              </div>
-              <div class="cp-realtime-control-hud__test-panel">
-                <div class="cp-realtime-control-hud__test-title">电击 / 电刺激</div>
-                <div class="cp-realtime-control-hud__test-note">固定 {{ shockTestValue }}V / {{ testDurationMs }}ms，完成后立即急停。</div>
-                <div class="cp-realtime-control-hud__subactions">
-                  <button type="button" class="cp-realtime-control-hud__btn" :disabled="!supportsShock || anyBusy" @click="testShock">低电击</button>
-                  <button type="button" class="cp-realtime-control-hud__btn" :disabled="!supportsShock || stopBusy" @click="stopShock">急停电击</button>
+                  <section v-else class="cp-realtime-control-hud__pane-section">
+                    <div class="cp-realtime-control-hud__pane-head"><div><h3>最近动作</h3><p>{{ footerText }}</p></div></div>
+                    <div v-if="actionLogs.length" class="cp-realtime-control-hud__logs">
+                      <div v-for="entry in actionLogs" :key="entry.id" class="cp-realtime-control-hud__log">
+                        <div class="cp-realtime-control-hud__log-top"><span class="cp-realtime-control-hud__log-title">{{ entry.title }}</span><span class="cp-realtime-control-hud__log-time">{{ formatTime(entry.ts) }}</span></div>
+                        <div class="cp-realtime-control-hud__log-note">{{ entry.note }}</div>
+                      </div>
+                    </div>
+                    <div v-else class="cp-realtime-control-hud__empty">还没有本页联调记录。</div>
+                  </section>
                 </div>
               </div>
             </div>
-            <div class="cp-realtime-control-hud__capability-row">
-              <span class="cp-realtime-control-hud__panel-label">已识别能力</span>
-              <div v-if="selectedCapabilities.length" class="cp-realtime-control-hud__mini-pills">
-                <span
-                  v-for="capability in selectedCapabilities"
-                  :key="capability"
-                  class="cp-realtime-control-hud__mini-pill"
-                >
-                  {{ formatCapabilityLabel(capability) }}
-                </span>
-              </div>
-              <span v-else class="cp-realtime-control-hud__panel-note">{{ capabilitySummary }}</span>
-            </div>
-          </section>
-
-          <section class="cp-realtime-control-hud__card">
-            <div class="cp-realtime-control-hud__card-head">
-              <div>
-                <div class="cp-realtime-control-hud__card-title">最近动作</div>
-                <div class="cp-realtime-control-hud__card-kicker">{{ footerText }}</div>
-              </div>
-            </div>
-            <div v-if="actionLogs.length" class="cp-realtime-control-hud__logs">
-              <div v-for="entry in actionLogs" :key="entry.id" class="cp-realtime-control-hud__log">
-                <div class="cp-realtime-control-hud__log-top">
-                  <span class="cp-realtime-control-hud__log-title">{{ entry.title }}</span>
-                  <span class="cp-realtime-control-hud__log-time">{{ formatTime(entry.ts) }}</span>
-                </div>
-                <div class="cp-realtime-control-hud__log-note">{{ entry.note }}</div>
-              </div>
-            </div>
-            <div v-else class="cp-realtime-control-hud__empty">
-              还没有本页联调记录。
-            </div>
-          </section>
+          </details>
         </div>
 
         <div class="cp-realtime-control-hud__actions">
@@ -350,8 +269,10 @@ interface DeviceTypeConfig {
 }
 
 interface MetricItem {
+  key: string
   label: string
   value: string
+  percent: number
   tone: 'ok' | 'warn' | 'danger' | 'muted'
 }
 
@@ -361,6 +282,8 @@ interface ActionLogEntry {
   note: string
   ts: number
 }
+
+type AdvancedPanelKey = 'connection' | 'safety' | 'test' | 'logs'
 
 const HUD_COLLAPSED_KEY = 'cp_realtime_hud_collapsed'
 const HUD_DEVICE_KEY = 'cp_realtime_hud_device_id'
@@ -372,6 +295,12 @@ const CONTROL_CLIENT_HEADERS = {
   'X-Control-Channel': 'control-panel',
 }
 const reportDelayPresets = [250, 1000, 5000]
+const advancedTabs: Array<{ key: AdvancedPanelKey; label: string }> = [
+  { key: 'connection', label: '连接' },
+  { key: 'safety', label: '安全' },
+  { key: 'test', label: '测试' },
+  { key: 'logs', label: '记录' },
+]
 
 const route = useRoute()
 
@@ -381,6 +310,7 @@ const preferredDeviceId = ref('')
 const hudDeviceLocked = ref(false)
 const isCollapsed = ref(false)
 const isCompactViewport = ref(false)
+const activeAdvancedPanel = ref<AdvancedPanelKey>('connection')
 const commandBusy = ref(false)
 const stopBusy = ref(false)
 const actionLogs = ref<ActionLogEntry[]>([])
@@ -390,12 +320,13 @@ const safetySettingsNote = ref('正在读取桥接安全上限。')
 const liveState = ref<Record<string, any> | null>(null)
 const lastUpdateAt = ref<number | null>(null)
 const streamPhase = ref<'idle' | 'connecting' | 'connected' | 'retrying'>('idle')
-const inlineNotice = ref('先选设备，再调刷新速度；这里不会改变震动或电击强度。')
+const inlineNotice = ref('设备焦点与采样速度可在此调整。')
 const inlineNoticeTone = ref<'ok' | 'warn' | 'danger' | 'muted'>('muted')
 const controllerHub = ref<any>(null)
 const hudManualOverride = ref(false)
 
 let refreshTimer: number | null = null
+const HUD_REFRESH_INTERVAL_MS = 10000
 let eventSource: EventSource | null = null
 let streamOpenedOnce = false
 let resizeHandler: (() => void) | null = null
@@ -500,34 +431,59 @@ const gatewayTone = computed<'ok' | 'warn' | 'danger'>(() => {
   return 'danger'
 })
 
-const gatewayText = computed(() => {
-  if (!devices.value.length) return '未发现设备'
-  if (streamPhase.value === 'connected') return '实时同步中'
-  if (selectedDevice.value?.connected) return '设备在线'
-  return '设备离线'
-})
-
-const gatewayNote = computed(() => {
-  if (!selectedDevice.value) return '控制端已加载，但当前没有目标设备。'
-  return `${selectedDeviceTypeLabel.value} · ${transportText.value}`
-})
-
 const capabilitySummary = computed(() => {
   if (!selectedCapabilities.value.length) return '暂无能力映射'
   return selectedCapabilities.value.map(formatCapabilityLabel).join(' / ')
 })
 
-const metricItems = computed<MetricItem[]>(() => {
+const sensorMetricItems = computed<MetricItem[]>(() => {
   const state = selectedDeviceState.value
   const metrics: MetricItem[] = []
-  appendMetric(metrics, '括约压力', formatUnitValue(state.pressure, 'kPa'), metricToneByNumber(state.pressure, 14, 18))
-  appendMetric(metrics, '踮脚压力', formatUnitValue(state.pressure1, 'kPa'), metricToneByNumber(state.pressure1, 14, 18))
-  appendMetric(metrics, '震动功率', formatUnitValue(state.power, ''), state.power > 0 ? 'ok' : 'muted')
-  appendMetric(metrics, '电击状态', state.shock === 1 ? '进行中' : state.shock === 0 ? '空闲' : null, state.shock === 1 ? 'warn' : 'muted')
-  appendMetric(metrics, '电击电压', formatUnitValue(state.voltage, 'V'), state.voltage > 0 ? 'warn' : 'muted')
-  appendMetric(metrics, '刷新间隔', formatUnitValue(state.report_delay_ms, 'ms'), state.report_delay_ms && Number(state.report_delay_ms) <= 500 ? 'ok' : 'muted')
-  appendMetric(metrics, '蓝牙连接', state.ble_connected === true ? '已连' : state.ble_connected === false ? '未连' : null, state.ble_connected ? 'ok' : 'danger')
+  appendMetric(metrics, 'pressure', '气压', state.pressure, 'kPa', 100)
+  appendMetric(metrics, 'pressure1', '踮脚', state.pressure1, 'kPa', 100)
   return metrics
+})
+
+const outputMetricItems = computed<MetricItem[]>(() => {
+  const state = selectedDeviceState.value
+  const metrics: MetricItem[] = []
+  const strength = state.strength ?? state.power
+  appendMetric(metrics, 'strength', '震动', strength, '/255', 255, { activeTone: 'ok' })
+
+  const shockActive = Number(state.shock) === 1
+  const voltage = numericOrNull(state.voltage)
+  if (shockActive || voltage !== null) {
+    const safeVoltage = Math.max(0, voltage ?? 0)
+    metrics.push({
+      key: 'shock',
+      label: '电击',
+      value: shockActive && voltage === null ? '进行中' : `${formatMetricNumber(safeVoltage, 'V')} V`,
+      percent: shockActive && voltage === null ? 100 : metricPercent(safeVoltage, 100),
+      tone: shockActive || safeVoltage > 0 ? 'danger' : 'muted',
+    })
+  }
+  return metrics
+})
+
+const batteryPercent = computed<number | null>(() => {
+  const value = numericOrNull(selectedDeviceState.value.battery ?? selectedDeviceState.value.battery_level)
+  return value === null ? null : Math.max(0, Math.min(100, value))
+})
+const batteryText = computed(() => batteryPercent.value === null ? '—' : `${Math.round(batteryPercent.value)}%`)
+const reportDelayText = computed(() => {
+  const value = numericOrNull(selectedDeviceState.value.report_delay_ms)
+  return value === null ? '—' : `${Math.round(value)}ms`
+})
+const linkStatusText = computed(() => {
+  if (streamPhase.value === 'connected') return '实时'
+  if (streamPhase.value === 'connecting' || streamPhase.value === 'retrying') return '连接中'
+  if (selectedDevice.value?.connected) return '在线'
+  return '离线'
+})
+const linkStatusTone = computed(() => {
+  if (streamPhase.value === 'connected') return 'ok'
+  if (selectedDevice.value?.connected) return 'warn'
+  return 'danger'
 })
 
 const footerText = computed(() => {
@@ -585,7 +541,7 @@ const controllerOwnerMeta = computed(() => {
   return parts.join(' · ')
 })
 const controllerOwnerNote = computed(() => {
-  if (!controllerOwner.value) return '这是统一真机控制网关。谁最后一次真实下发控制，谁就会显示在这里。'
+  if (!controllerOwner.value) return '这是统一设备控制网关。谁最后一次真实下发控制，谁就会显示在这里。'
   const when = controllerOwner.value.touchedAt ? formatTime(controllerOwner.value.touchedAt) : '刚刚'
   const action = controllerOwner.value.action || '最近有控制动作'
   if (viewerOwnsControl.value) {
@@ -596,7 +552,7 @@ const controllerOwnerNote = computed(() => {
 const controllerAlignmentText = computed(() => {
   const ownerDeviceIds = controllerOwnerDeviceIds.value
   const selectedDeviceId = String(selectedDevice.value?.id || '').trim()
-  if (!ownerDeviceIds.length) return '如果别的页面或玩法接管真机，这里会直接提示最新的目标设备。'
+  if (!ownerDeviceIds.length) return '如果别的页面或玩法接管设备，这里会直接提示最新的目标设备。'
   if (!selectedDeviceId) return `最近真实控制目标是 ${controllerOwnerDeviceLabel.value}。`
   if (ownerDeviceIds.includes(selectedDeviceId)) return 'HUD 当前聚焦设备与最近真实控制目标一致。'
   return `HUD 当前聚焦 ${selectedDeviceLabel.value}，但最近真实控制发生在 ${controllerOwnerDeviceLabel.value}。`
@@ -607,17 +563,35 @@ const deviceSelectionNote = computed(() => {
   return '未手动固定时，HUD 会优先跟随主页面/玩法广播的当前控制设备；没有共享焦点时，才回退到最近在线设备。'
 })
 
-function appendMetric(list: MetricItem[], label: string, value: string | null, tone: MetricItem['tone']) {
-  if (!value || value === '--') return
-  list.push({ label, value, tone })
+function numericOrNull(value: any) {
+  if (value === undefined || value === null || value === '') return null
+  const numeric = Number(value)
+  return Number.isFinite(numeric) ? numeric : null
 }
 
-function metricToneByNumber(value: any, warnAt: number, dangerAt: number): MetricItem['tone'] {
-  const num = Number(value)
-  if (!Number.isFinite(num)) return 'muted'
-  if (num >= dangerAt) return 'danger'
-  if (num >= warnAt) return 'warn'
-  return 'ok'
+function metricPercent(value: number, max: number) {
+  return Math.max(0, Math.min(100, (value / Math.max(1, max)) * 100))
+}
+
+function appendMetric(
+  list: MetricItem[],
+  key: string,
+  label: string,
+  rawValue: any,
+  unit: string,
+  max: number,
+  options: { activeTone?: MetricItem['tone'] } = {},
+) {
+  const numeric = numericOrNull(rawValue)
+  if (numeric === null) return
+  const percent = metricPercent(Math.max(0, numeric), max)
+  const value = unit.startsWith('/')
+    ? `${Math.round(numeric)}${unit}`
+    : `${formatMetricNumber(numeric, unit)}${unit ? ` ${unit}` : ''}`
+  let tone: MetricItem['tone'] = numeric > 0 ? (options.activeTone || 'ok') : 'muted'
+  if (!options.activeTone && percent >= 90) tone = 'danger'
+  else if (!options.activeTone && percent >= 70) tone = 'warn'
+  list.push({ key, label, value, percent, tone })
 }
 
 function formatCapabilityLabel(capability: string) {
@@ -633,15 +607,6 @@ function formatCapabilityLabel(capability: string) {
     lock: '锁控',
   }
   return map[capability] || capability
-}
-
-function formatUnitValue(value: any, unit: string) {
-  if (value === undefined || value === null || value === '') return null
-  const numeric = Number(value)
-  const formatted = Number.isFinite(numeric)
-    ? formatMetricNumber(numeric, unit)
-    : String(value)
-  return `${formatted}${unit ? ` ${unit}` : ''}`
 }
 
 function formatMetricNumber(value: number, unit: string) {
@@ -993,7 +958,7 @@ function openMonitorStream(deviceId: string) {
   source.onopen = () => {
     streamPhase.value = 'connected'
     streamOpenedOnce = true
-    setInlineNotice('真机实时流已建立，控制端会保持高速刷新。', 'ok')
+    setInlineNotice('设备状态正在实时同步。', 'ok')
   }
 
   source.addEventListener('history', (event) => {
@@ -1276,7 +1241,7 @@ watch(hudDeviceLocked, () => {
 watch(
   () => selectedDevice.value?.id,
   (deviceId) => {
-    if (!deviceId) {
+    if (!deviceId || document.visibilityState === 'hidden') {
       closeMonitorStream()
       if (hudDeviceLocked.value) broadcastPreferredDevice('', 'clear')
       return
@@ -1287,13 +1252,39 @@ watch(
   { immediate: false },
 )
 
+function stopHudPolling() {
+  if (!refreshTimer) return
+  window.clearInterval(refreshTimer)
+  refreshTimer = null
+}
+
+function startHudPolling() {
+  if (document.visibilityState === 'hidden' || refreshTimer) return
+  refreshTimer = window.setInterval(() => {
+    Promise.all([
+      loadDevices({ silent: true }),
+      loadControllerHubStatus({ silent: true }),
+    ]).catch(() => {})
+  }, HUD_REFRESH_INTERVAL_MS)
+}
+
+function handleHudVisibilityChange() {
+  if (document.visibilityState === 'hidden') {
+    stopHudPolling()
+    closeMonitorStream()
+    return
+  }
+  void refreshAll()
+  startHudPolling()
+}
+
 watch(
   () => route.fullPath,
   () => {
     hudManualOverride.value = false
     applyRouteDefaultCollapse()
     if (selectedDevice.value?.id) {
-      setInlineNotice(`当前已切到 ${currentPageTitle.value}，HUD 仍持续跟踪真机。`, 'muted')
+      setInlineNotice(`当前已切到 ${currentPageTitle.value}，HUD 仍持续跟踪设备。`, 'muted')
     }
   },
 )
@@ -1309,29 +1300,22 @@ onMounted(async () => {
   resizeHandler = () => updateViewportMode()
   window.addEventListener('resize', resizeHandler, { passive: true })
   window.addEventListener('orientationchange', resizeHandler, { passive: true })
+  document.addEventListener('visibilitychange', handleHudVisibilityChange)
 
   await Promise.all([loadDeviceTypeConfigs(), loadDevices({ silent: true }), loadControllerHubStatus({ silent: true }), loadSafetySettings({ silent: true })])
-  if (selectedDevice.value?.id) {
+  if (document.visibilityState !== 'hidden' && selectedDevice.value?.id) {
     openMonitorStream(selectedDevice.value.id)
   }
-
-  refreshTimer = window.setInterval(() => {
-    Promise.all([
-      loadDevices({ silent: true }),
-      loadControllerHubStatus({ silent: true }),
-    ]).catch(() => {})
-  }, 3000)
+  startHudPolling()
 })
 
 onUnmounted(() => {
   window.removeEventListener(ACTIVE_DEVICE_SYNC_EVENT, handleExternalActiveDevice as EventListener)
   window.removeEventListener('cp:play-started', expandOnRealtimeActivity)
   window.removeEventListener('cp:device-active', expandOnRealtimeActivity)
+  document.removeEventListener('visibilitychange', handleHudVisibilityChange)
   closeMonitorStream()
-  if (refreshTimer) {
-    window.clearInterval(refreshTimer)
-    refreshTimer = null
-  }
+  stopHudPolling()
   if (resizeHandler) {
     window.removeEventListener('resize', resizeHandler)
     window.removeEventListener('orientationchange', resizeHandler)
@@ -1340,13 +1324,12 @@ onUnmounted(() => {
 })
 </script>
 
-<style scoped>
+<style>
 #cp-realtime-control-hud {
   position: fixed;
   right: 16px;
   bottom: 20px;
   width: min(392px, calc(100vw - 24px));
-  max-width: calc(100vw - 24px);
   z-index: 3000;
   pointer-events: none;
   color: #edf2ff;
@@ -1410,7 +1393,7 @@ onUnmounted(() => {
 }
 
 .cp-realtime-control-hud__collapse-note {
-  max-width: 128px;
+  max-width: min(160px, 46vw);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1419,12 +1402,23 @@ onUnmounted(() => {
 }
 
 .cp-realtime-control-hud__pulse {
+  --cp-hud-pulse-color: rgba(128, 240, 170, 0.35);
   width: 10px;
   height: 10px;
   border-radius: 999px;
   background: #80f0aa;
-  box-shadow: 0 0 0 0 rgba(128, 240, 170, 0.35);
+  box-shadow: 0 0 0 0 var(--cp-hud-pulse-color);
   animation: cp-hud-pulse 1.8s infinite;
+}
+
+.cp-realtime-control-hud__pulse[data-tone="warn"] {
+  --cp-hud-pulse-color: rgba(255, 184, 92, 0.3);
+  background: #ffb85c;
+}
+
+.cp-realtime-control-hud__pulse[data-tone="danger"] {
+  --cp-hud-pulse-color: rgba(255, 125, 136, 0.3);
+  background: #ff7d88;
 }
 
 .cp-realtime-control-hud__chevron {
@@ -1439,42 +1433,15 @@ onUnmounted(() => {
 .cp-realtime-control-hud__body {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
   min-height: 0;
-  padding: 0 14px 14px;
+  padding: 7px 10px 10px;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
 #cp-realtime-control-hud.collapsed .cp-realtime-control-hud__body {
   display: none;
-}
-
-.cp-realtime-control-hud__topbar {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 14px;
-  padding-top: 2px;
-}
-
-.cp-realtime-control-hud__topbar-status {
-  display: grid;
-  justify-items: end;
-}
-
-.cp-realtime-control-hud__eyebrow {
-  font-size: 11px;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: rgba(189, 202, 255, 0.64);
-}
-
-.cp-realtime-control-hud__title {
-  margin-top: 4px;
-  font-size: 16px;
-  font-weight: 700;
-  color: #f4f7ff;
 }
 
 .cp-realtime-control-hud__badge {
@@ -1509,11 +1476,6 @@ onUnmounted(() => {
   background: rgba(98, 30, 30, 0.28);
 }
 
-.cp-realtime-control-hud__badge-note,
-.cp-realtime-control-hud__card-kicker,
-.cp-realtime-control-hud__owner-meta,
-.cp-realtime-control-hud__owner-note,
-.cp-realtime-control-hud__section-note,
 .cp-realtime-control-hud__log-note,
 .cp-realtime-control-hud__log-time,
 .cp-realtime-control-hud__panel-note,
@@ -1522,24 +1484,71 @@ onUnmounted(() => {
   color: rgba(205, 213, 236, 0.72);
 }
 
-.cp-realtime-control-hud__badge-note {
-  margin-top: 6px;
-  text-align: right;
-  max-width: 170px;
-  word-break: break-word;
-}
-
 .cp-realtime-control-hud__grid {
   display: grid;
-  gap: 10px;
+  gap: 7px;
+}
+
+.cp-realtime-control-hud__advanced {
+  min-width: 0;
+}
+
+.cp-realtime-control-hud__advanced > summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 31px;
+  padding: 0 4px;
+  border-block: 1px solid rgba(255, 255, 255, 0.075);
+  color: rgba(229, 234, 248, 0.9);
+  cursor: pointer;
+  list-style: none;
+}
+
+.cp-realtime-control-hud__advanced > summary::-webkit-details-marker {
+  display: none;
+}
+
+.cp-realtime-control-hud__advanced > summary span,
+.cp-realtime-control-hud__advanced > summary small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cp-realtime-control-hud__advanced > summary span {
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.cp-realtime-control-hud__advanced > summary small {
+  color: rgba(181, 195, 244, 0.62);
+  font-size: 10px;
+}
+
+.cp-realtime-control-hud__advanced > summary i {
+  color: rgba(181, 195, 244, 0.66);
+  font-size: 12px;
+  font-style: normal;
+  transition: transform 0.18s ease;
+}
+
+.cp-realtime-control-hud__advanced[open] > summary i {
+  transform: rotate(180deg);
+}
+
+.cp-realtime-control-hud__advanced-body {
+  padding-top: 7px;
 }
 
 .cp-realtime-control-hud__card {
-  border-radius: 16px;
+  border-radius: 14px;
   border: 1px solid rgba(118, 138, 206, 0.14);
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.03));
-  padding: 12px;
+  padding: 10px;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.02);
 }
 
@@ -1549,48 +1558,26 @@ onUnmounted(() => {
     linear-gradient(180deg, rgba(255, 255, 255, 0.065), rgba(255, 255, 255, 0.03));
 }
 
-.cp-realtime-control-hud__card-head {
+.cp-realtime-control-hud__identity {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
+  min-width: 0;
 }
 
-.cp-realtime-control-hud__card-title {
-  font-size: 11px;
-  font-weight: 700;
-  color: rgba(181, 195, 244, 0.74);
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
+.cp-realtime-control-hud__identity-main {
+  min-width: 0;
 }
 
-.cp-realtime-control-hud__card-kicker {
-  margin-top: 5px;
-  line-height: 1.5;
+.cp-realtime-control-hud__identity-status {
+  flex: 0 0 auto;
+  display: grid;
+  justify-items: end;
+  gap: 4px;
 }
 
-.cp-realtime-control-hud__card-kicker[data-tone="ok"] {
-  color: #9ff4bf;
-}
-
-.cp-realtime-control-hud__card-kicker[data-tone="warn"] {
-  color: #ffd591;
-}
-
-.cp-realtime-control-hud__card-kicker[data-tone="danger"] {
-  color: #ffb3b3;
-}
-
-.cp-realtime-control-hud__hero-head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 12px;
-}
-
-.cp-realtime-control-hud__hero-name,
-.cp-realtime-control-hud__owner-name {
+.cp-realtime-control-hud__hero-name {
   font-size: 15px;
   font-weight: 700;
   color: #f6f8ff;
@@ -1600,9 +1587,33 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  margin-top: 6px;
+  max-width: 250px;
+  margin-top: 4px;
+  overflow: hidden;
   font-size: 12px;
   color: rgba(205, 213, 236, 0.72);
+}
+
+.cp-realtime-control-hud__hero-subline > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cp-realtime-control-hud__hero-subline > .cp-realtime-control-hud__dot {
+  flex: 0 0 4px;
+  overflow: visible;
+}
+
+.cp-realtime-control-hud__page-name {
+  max-width: 104px;
+  overflow: hidden;
+  color: rgba(220, 227, 246, 0.72);
+  font-size: 9px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .cp-realtime-control-hud__dot {
@@ -1612,40 +1623,19 @@ onUnmounted(() => {
   background: rgba(205, 213, 236, 0.4);
 }
 
-.cp-realtime-control-hud__hero-glance {
-  display: grid;
-  gap: 4px;
-  justify-items: end;
-  text-align: right;
-}
-
-.cp-realtime-control-hud__hero-glance-label,
-.cp-realtime-control-hud__panel-label,
-.cp-realtime-control-hud__metric-label {
+.cp-realtime-control-hud__panel-label {
   font-size: 11px;
   color: rgba(181, 195, 244, 0.7);
   letter-spacing: 0.04em;
 }
 
-.cp-realtime-control-hud__hero-glance-value {
-  font-size: 13px;
-  color: #f5f8ff;
-}
-
-.cp-realtime-control-hud__meta-row,
 .cp-realtime-control-hud__mini-pills {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
 
-.cp-realtime-control-hud__meta-row {
-  margin-top: 12px;
-}
-
-.cp-realtime-control-hud__meta-pill,
-.cp-realtime-control-hud__mini-pill,
-.cp-realtime-control-hud__bridge-chip {
+.cp-realtime-control-hud__mini-pill {
   display: inline-flex;
   align-items: center;
   min-height: 28px;
@@ -1657,102 +1647,195 @@ onUnmounted(() => {
   color: rgba(229, 234, 248, 0.86);
 }
 
-.cp-realtime-control-hud__metric-grid,
-.cp-realtime-control-hud__panel-grid,
 .cp-realtime-control-hud__test-grid {
   display: grid;
   gap: 10px;
 }
 
-.cp-realtime-control-hud__metric-grid {
+.cp-realtime-control-hud__live-grid {
+  display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  margin-top: 12px;
+  margin-top: 8px;
+  padding-block: 7px;
+  border-block: 1px solid rgba(255, 255, 255, 0.075);
 }
 
-.cp-realtime-control-hud__metric-card {
+.cp-realtime-control-hud__live-group {
   min-width: 0;
-  padding: 10px 11px;
-  border-radius: 14px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(255, 255, 255, 0.04);
+  padding-inline: 9px;
 }
 
-.cp-realtime-control-hud__metric-card[data-tone="ok"] {
-  border-color: rgba(120, 225, 155, 0.22);
-  background: rgba(32, 88, 53, 0.18);
+.cp-realtime-control-hud__live-group:first-child {
+  padding-left: 0;
 }
 
-.cp-realtime-control-hud__metric-card[data-tone="warn"] {
-  border-color: rgba(255, 193, 94, 0.22);
-  background: rgba(89, 58, 22, 0.18);
+.cp-realtime-control-hud__live-group:last-child {
+  padding-right: 0;
 }
 
-.cp-realtime-control-hud__metric-card[data-tone="danger"] {
-  border-color: rgba(255, 108, 108, 0.22);
-  background: rgba(98, 30, 30, 0.18);
+.cp-realtime-control-hud__live-group + .cp-realtime-control-hud__live-group {
+  border-left: 1px solid rgba(255, 255, 255, 0.075);
 }
 
-.cp-realtime-control-hud__metric-value {
-  display: block;
-  margin-top: 6px;
-  font-size: 14px;
-  color: #f5f8ff;
-}
-
-.cp-realtime-control-hud__panel-grid,
-.cp-realtime-control-hud__test-grid {
-  margin-top: 12px;
-}
-
-.cp-realtime-control-hud__panel,
-.cp-realtime-control-hud__test-panel,
-.cp-realtime-control-hud__limit-panel {
-  border-radius: 14px;
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  background: rgba(4, 9, 20, 0.32);
-  padding: 11px;
-}
-
-.cp-realtime-control-hud__panel-top {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.cp-realtime-control-hud__panel-title,
-.cp-realtime-control-hud__test-title {
-  font-size: 13px;
+.cp-realtime-control-hud__live-heading {
+  margin-bottom: 8px;
+  color: rgba(181, 195, 244, 0.7);
+  font-size: 10px;
   font-weight: 700;
-  color: #f7f9ff;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
 }
 
-.cp-realtime-control-hud__owner-meta,
-.cp-realtime-control-hud__owner-note,
-.cp-realtime-control-hud__bridge-chip,
-.cp-realtime-control-hud__panel-foot,
-.cp-realtime-control-hud__capability-row {
-  margin-top: 10px;
-}
-
-.cp-realtime-control-hud__owner-meta {
-  margin-top: 6px;
-}
-
-.cp-realtime-control-hud__owner-note {
-  line-height: 1.55;
-}
-
-.cp-realtime-control-hud__panel-foot {
+.cp-realtime-control-hud__live-rows {
   display: grid;
-  gap: 8px;
+  gap: 6px;
 }
 
-.cp-realtime-control-hud__form-row {
+.cp-realtime-control-hud__live-row {
   display: grid;
-  gap: 8px;
+  grid-template-columns: 28px minmax(18px, 1fr) 54px;
   align-items: center;
-  margin-top: 10px;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cp-realtime-control-hud__live-label,
+.cp-realtime-control-hud__live-value {
+  font-size: 10px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.cp-realtime-control-hud__live-label {
+  color: rgba(225, 231, 248, 0.8);
+}
+
+.cp-realtime-control-hud__live-value {
+  color: #f7f9ff;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.cp-realtime-control-hud__live-track {
+  height: 10px;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.045);
+  border-radius: 3px;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 18%, rgba(255, 255, 255, 0.065) 18% 19%, transparent 19% 20%),
+    rgba(255, 255, 255, 0.07);
+}
+
+.cp-realtime-control-hud__live-fill {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: linear-gradient(90deg, rgba(92, 163, 255, 0.92), rgba(91, 224, 191, 0.96));
+  box-shadow: 0 0 9px rgba(91, 224, 191, 0.22);
+  transition: width 0.12s linear, background 0.16s ease;
+}
+
+.cp-realtime-control-hud__live-row[data-tone="warn"] .cp-realtime-control-hud__live-fill {
+  background: linear-gradient(90deg, rgba(255, 202, 87, 0.92), rgba(255, 151, 76, 0.98));
+  box-shadow: 0 0 9px rgba(255, 177, 76, 0.24);
+}
+
+.cp-realtime-control-hud__live-row[data-tone="danger"] .cp-realtime-control-hud__live-fill {
+  background: linear-gradient(90deg, rgba(255, 145, 74, 0.94), rgba(255, 78, 108, 0.99));
+  box-shadow: 0 0 10px rgba(255, 78, 108, 0.3);
+}
+
+.cp-realtime-control-hud__live-row[data-tone="muted"] .cp-realtime-control-hud__live-fill {
+  background: rgba(160, 171, 203, 0.34);
+  box-shadow: none;
+}
+
+.cp-realtime-control-hud__telemetry {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+  min-width: 0;
+  padding-top: 7px;
+  color: rgba(194, 204, 232, 0.68);
+}
+
+.cp-realtime-control-hud__telemetry-item {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding-inline: 5px;
+  overflow: hidden;
+}
+
+.cp-realtime-control-hud__telemetry-item + .cp-realtime-control-hud__telemetry-item {
+  border-left: 1px solid rgba(255, 255, 255, 0.065);
+}
+
+.cp-realtime-control-hud__telemetry-item em,
+.cp-realtime-control-hud__telemetry-item strong {
+  min-width: 0;
+  overflow: hidden;
+  color: inherit;
+  font-size: 9px;
+  font-style: normal;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cp-realtime-control-hud__telemetry-item strong {
+  color: rgba(238, 242, 253, 0.9);
+  font-variant-numeric: tabular-nums;
+}
+
+.cp-realtime-control-hud__battery {
+  position: relative;
+  flex: 0 0 17px;
+  height: 8px;
+  padding: 1px;
+  border: 1px solid rgba(194, 204, 232, 0.52);
+  border-radius: 2px;
+}
+
+.cp-realtime-control-hud__battery::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  right: -3px;
+  width: 2px;
+  height: 4px;
+  border-radius: 0 1px 1px 0;
+  background: rgba(194, 204, 232, 0.52);
+}
+
+.cp-realtime-control-hud__battery i {
+  display: block;
+  height: 100%;
+  max-width: 100%;
+  border-radius: 1px;
+  background: #80f0aa;
+}
+
+.cp-realtime-control-hud__link-dot {
+  flex: 0 0 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #ffb85c;
+  box-shadow: 0 0 0 2px rgba(255, 184, 92, 0.1);
+}
+
+.cp-realtime-control-hud__telemetry-item[data-tone="ok"] .cp-realtime-control-hud__link-dot {
+  background: #80f0aa;
+  box-shadow: 0 0 0 2px rgba(128, 240, 170, 0.1);
+}
+
+.cp-realtime-control-hud__telemetry-item[data-tone="danger"] .cp-realtime-control-hud__link-dot {
+  background: #ff7d88;
+  box-shadow: 0 0 0 2px rgba(255, 125, 136, 0.1);
 }
 
 .cp-realtime-control-hud__select {
@@ -1820,38 +1903,10 @@ onUnmounted(() => {
   color: #ffd7d7;
 }
 
-.cp-realtime-control-hud__rate-btn {
-  min-height: 32px;
-  padding: 0 11px;
-  font-size: 11px;
-}
-
 .cp-realtime-control-hud__rate-btn[data-active="true"] {
   border-color: rgba(140, 187, 255, 0.4);
   background: rgba(78, 118, 225, 0.22);
   color: #f5f8ff;
-}
-
-.cp-realtime-control-hud__slider-row {
-  display: grid;
-  gap: 6px;
-  margin-top: 10px;
-}
-
-.cp-realtime-control-hud__slider-copy {
-  display: grid;
-  gap: 4px;
-}
-
-.cp-realtime-control-hud__slider-row span {
-  font-size: 12px;
-  color: rgba(215, 223, 246, 0.82);
-}
-
-.cp-realtime-control-hud__slider-copy small {
-  font-size: 11px;
-  line-height: 1.45;
-  color: rgba(181, 195, 244, 0.72);
 }
 
 .cp-realtime-control-hud__slider {
@@ -1919,23 +1974,8 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
   font-size: 10px;
-  letter-spacing: 0.08em;
   color: rgba(181, 195, 244, 0.62);
-  text-transform: uppercase;
-}
-
-.cp-realtime-control-hud__slider-scale span:nth-child(2) {
-  flex: 1 1 auto;
-  text-align: center;
-  letter-spacing: 0.04em;
-  text-transform: none;
-}
-
-.cp-realtime-control-hud__section-note {
-  margin-top: 12px;
-  line-height: 1.55;
 }
 
 .cp-realtime-control-hud__capability-row {
@@ -1945,7 +1985,6 @@ onUnmounted(() => {
 
 .cp-realtime-control-hud__actions {
   justify-content: space-between;
-  padding-top: 2px;
 }
 
 .cp-realtime-control-hud__logs {
@@ -1985,11 +2024,383 @@ onUnmounted(() => {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
-@media (min-width: 720px) {
-  .cp-realtime-control-hud__panel-grid,
-  .cp-realtime-control-hud__test-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+.cp-realtime-control-hud__adjuster {
+  overflow: hidden;
+  border: 1px solid rgba(118, 138, 206, 0.13);
+  border-radius: 13px;
+  background: rgba(4, 9, 20, 0.3);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.025);
+}
+
+.cp-realtime-control-hud__tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2px;
+  padding: 3px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.065);
+  background: rgba(255, 255, 255, 0.022);
+}
+
+.cp-realtime-control-hud__tab {
+  min-width: 0;
+  height: 28px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: rgba(194, 204, 232, 0.68);
+  font-size: 10px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.cp-realtime-control-hud__tab[data-active="true"] {
+  background: linear-gradient(180deg, rgba(130, 153, 226, 0.18), rgba(92, 112, 177, 0.1));
+  color: #f4f7ff;
+  box-shadow: inset 0 0 0 1px rgba(159, 178, 240, 0.14);
+}
+
+.cp-realtime-control-hud__pane {
+  height: min(188px, 32vh);
+  min-height: 164px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(142, 161, 220, 0.32) transparent;
+}
+
+.cp-realtime-control-hud__pane-section {
+  display: grid;
+  gap: 8px;
+  padding: 9px 10px 10px;
+}
+
+.cp-realtime-control-hud__pane-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.cp-realtime-control-hud__pane-head > div {
+  min-width: 0;
+}
+
+.cp-realtime-control-hud__pane-head h3,
+.cp-realtime-control-hud__pane-head p {
+  margin: 0;
+}
+
+.cp-realtime-control-hud__pane-head h3 {
+  overflow: hidden;
+  color: #f7f9ff;
+  font-size: 12px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cp-realtime-control-hud__pane-head p {
+  margin-top: 3px;
+  color: rgba(194, 204, 232, 0.66);
+  font-size: 10px;
+  line-height: 1.35;
+}
+
+.cp-realtime-control-hud__pane-head p[data-tone="ok"] {
+  color: #9ff4bf;
+}
+
+.cp-realtime-control-hud__pane-head p[data-tone="warn"] {
+  color: #ffd591;
+}
+
+.cp-realtime-control-hud__pane-head p[data-tone="danger"] {
+  color: #ffb3b3;
+}
+
+.cp-realtime-control-hud__device-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+}
+
+.cp-realtime-control-hud__select {
+  min-height: 32px;
+  height: 32px;
+  border-radius: 9px;
+  padding: 0 9px;
+  font-size: 10px;
+}
+
+.cp-realtime-control-hud__setting-line,
+.cp-realtime-control-hud__owner-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.cp-realtime-control-hud__setting-line {
+  min-height: 31px;
+  padding-block: 4px;
+  border-block: 1px solid rgba(255, 255, 255, 0.055);
+}
+
+.cp-realtime-control-hud__rate-group {
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+
+.cp-realtime-control-hud__rate-btn {
+  min-height: 26px;
+  padding: 0 8px;
+  border-radius: 8px;
+  font-size: 9px;
+  white-space: nowrap;
+}
+
+.cp-realtime-control-hud__owner-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cp-realtime-control-hud__owner-copy strong,
+.cp-realtime-control-hud__owner-copy span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cp-realtime-control-hud__owner-copy strong {
+  color: rgba(242, 246, 255, 0.92);
+  font-size: 10px;
+}
+
+.cp-realtime-control-hud__owner-copy span {
+  color: rgba(181, 195, 224, 0.62);
+  font-size: 9px;
+}
+
+.cp-realtime-control-hud__owner-line .cp-realtime-control-hud__subactions,
+.cp-realtime-control-hud__test-panel .cp-realtime-control-hud__subactions {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  gap: 4px;
+  margin-top: 0;
+}
+
+.cp-realtime-control-hud__owner-line .cp-realtime-control-hud__btn,
+.cp-realtime-control-hud__test-panel .cp-realtime-control-hud__btn {
+  min-height: 28px;
+  padding: 0 8px;
+  border-radius: 8px;
+  font-size: 9px;
+  white-space: nowrap;
+}
+
+.cp-realtime-control-hud__inline-details {
+  min-width: 0;
+  color: rgba(185, 197, 229, 0.68);
+  font-size: 9px;
+}
+
+.cp-realtime-control-hud__inline-details > summary {
+  width: max-content;
+  max-width: 100%;
+  overflow: hidden;
+  color: rgba(202, 213, 241, 0.76);
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.cp-realtime-control-hud__inline-details p {
+  margin: 5px 0 0;
+  line-height: 1.4;
+}
+
+.cp-realtime-control-hud__limit-panel {
+  display: grid;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.cp-realtime-control-hud__slider-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(112px, 0.85fr);
+  align-items: center;
+  gap: 4px 9px;
+  margin-top: 0;
+  padding-bottom: 5px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.cp-realtime-control-hud__slider-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cp-realtime-control-hud__slider-copy span {
+  overflow: hidden;
+  font-size: 10px;
+  font-weight: 600;
+  color: rgba(215, 223, 246, 0.82);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cp-realtime-control-hud__slider-copy small {
+  font-size: 9px;
+  line-height: 1.3;
+  color: rgba(181, 195, 244, 0.72);
+}
+
+.cp-realtime-control-hud__slider {
+  height: 18px;
+}
+
+.cp-realtime-control-hud__slider::-webkit-slider-runnable-track {
+  height: 8px;
+}
+
+.cp-realtime-control-hud__slider::-webkit-slider-thumb {
+  width: 16px;
+  height: 16px;
+  margin-top: -4px;
+}
+
+.cp-realtime-control-hud__slider::-moz-range-track {
+  height: 8px;
+}
+
+.cp-realtime-control-hud__slider::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+}
+
+.cp-realtime-control-hud__slider-scale {
+  grid-column: 2;
+  margin-top: -6px;
+  font-size: 8px;
+  letter-spacing: 0;
+}
+
+.cp-realtime-control-hud__limit-panel > .cp-realtime-control-hud__subactions {
+  align-items: center;
+  flex-wrap: nowrap;
+  margin-top: 0;
+}
+
+.cp-realtime-control-hud__limit-panel > .cp-realtime-control-hud__subactions .cp-realtime-control-hud__panel-note {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cp-realtime-control-hud__test-grid {
+  display: grid;
+  gap: 0;
+  margin-top: 0;
+}
+
+.cp-realtime-control-hud__test-panel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 0;
+  border: 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.055);
+  border-radius: 0;
+  background: transparent;
+}
+
+.cp-realtime-control-hud__test-panel > div:first-child {
+  min-width: 0;
+}
+
+.cp-realtime-control-hud__test-title,
+.cp-realtime-control-hud__test-note {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cp-realtime-control-hud__test-title {
+  font-size: 10px;
+  font-weight: 700;
+  color: #f7f9ff;
+}
+
+.cp-realtime-control-hud__test-note {
+  margin-top: 2px;
+  font-size: 9px;
+}
+
+.cp-realtime-control-hud__capability-row {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  margin-top: 0;
+}
+
+.cp-realtime-control-hud__mini-pills {
+  flex-wrap: nowrap;
+  gap: 4px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.cp-realtime-control-hud__mini-pill {
+  min-height: 23px;
+  padding: 0 7px;
+  border-radius: 7px;
+  font-size: 9px;
+  white-space: nowrap;
+}
+
+.cp-realtime-control-hud__logs {
+  gap: 5px;
+  margin-top: 0;
+}
+
+.cp-realtime-control-hud__log {
+  padding: 7px 8px;
+  border-radius: 8px;
+}
+
+.cp-realtime-control-hud__log-title {
+  overflow: hidden;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cp-realtime-control-hud__log-note,
+.cp-realtime-control-hud__log-time {
+  font-size: 9px;
+}
+
+.cp-realtime-control-hud__actions .cp-realtime-control-hud__btn {
+  min-height: 31px;
+}
+
+.cp-realtime-control-hud__pane-section > .cp-realtime-control-hud__empty {
+  margin-top: 0;
 }
 
 @media (max-width: 720px) {
@@ -2006,48 +2417,60 @@ onUnmounted(() => {
   }
 
   .cp-realtime-control-hud__collapse-note {
-    max-width: 88px;
+    max-width: min(148px, 42vw);
   }
 
-  .cp-realtime-control-hud__topbar,
-  .cp-realtime-control-hud__hero-head,
-  .cp-realtime-control-hud__card-head,
-  .cp-realtime-control-hud__panel-top,
-  .cp-realtime-control-hud__actions {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .cp-realtime-control-hud__topbar-status,
-  .cp-realtime-control-hud__hero-glance {
-    justify-items: start;
-    text-align: left;
-  }
-
-  .cp-realtime-control-hud__metric-grid {
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .cp-realtime-control-hud__actions {
-    gap: 8px;
+  .cp-realtime-control-hud__pane {
+    height: min(180px, 30vh);
   }
 }
 
 @media (max-width: 440px) {
-  .cp-realtime-control-hud__metric-grid {
+  .cp-realtime-control-hud__telemetry-item {
+    padding-inline: 3px;
+  }
+
+  .cp-realtime-control-hud__telemetry-item em,
+  .cp-realtime-control-hud__telemetry-item strong {
+    font-size: 8.5px;
+  }
+}
+
+@media (max-width: 360px) {
+  .cp-realtime-control-hud__live-grid {
     grid-template-columns: 1fr;
+    gap: 9px;
+  }
+
+  .cp-realtime-control-hud__live-group {
+    padding-inline: 0;
+  }
+
+  .cp-realtime-control-hud__live-group + .cp-realtime-control-hud__live-group {
+    padding-top: 9px;
+    border-top: 1px solid rgba(255, 255, 255, 0.075);
+    border-left: 0;
+  }
+
+  .cp-realtime-control-hud__telemetry {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 7px;
+  }
+
+  .cp-realtime-control-hud__telemetry-item:nth-child(3) {
+    border-left: 0;
   }
 }
 
 @keyframes cp-hud-pulse {
   0% {
-    box-shadow: 0 0 0 0 rgba(128, 240, 170, 0.35);
+    box-shadow: 0 0 0 0 var(--cp-hud-pulse-color);
   }
   70% {
-    box-shadow: 0 0 0 10px rgba(128, 240, 170, 0);
+    box-shadow: 0 0 0 10px transparent;
   }
   100% {
-    box-shadow: 0 0 0 0 rgba(128, 240, 170, 0);
+    box-shadow: 0 0 0 0 transparent;
   }
 }
 </style>

@@ -24,6 +24,14 @@ const state = {
   dataChangeHandlers: [],
 };
 
+const deviceDataReportHandlers = new Set();
+const deviceDataReportSequences = new Map();
+const lastDeviceDataReports = new Map();
+let deviceReadbackMsgId = Math.floor(Date.now() / 1000) % 2000000000;
+const DEVICE_PERSIST_DEBOUNCE_MS = Math.max(100, Number(process.env.DEVICE_PERSIST_DEBOUNCE_MS) || 1000);
+let deviceSaveTimer = null;
+let deviceSavePending = false;
+
 // ====== Getter 等价实现 ======
 function getDeviceById(id) {
   return state.devices.find(device => device.id === id);
@@ -87,7 +95,7 @@ function clearAllDevices() {
   saveDevices();
 }
 
-function updateDeviceData(deviceId, data) {
+function updateDeviceData(deviceId, data, messageMeta = {}) {
   const device = getDeviceById(deviceId);
   if (!device) return;
 
@@ -106,11 +114,14 @@ function updateDeviceData(deviceId, data) {
 
   // 合并数据
   device.data = { ...prevData, ...incoming };
-  device.lastReport = Date.now();
+  const receivedAt = Date.now();
+  device.lastReport = receivedAt;
   if (!device.connected) {
     device.connected = true;
   }
-  saveDevices();
+  scheduleDevicesSave();
+
+  emitDeviceDataReport(device, incoming, device.data, receivedAt, messageMeta);
 
   // sensor hook：真机每条 report 更新时，把压力读数同步到 sensorStreamService
   // （registerDevice 只在首次注册时跑一次；这里覆盖 report 周期）
@@ -188,15 +199,38 @@ function selectDevice(deviceId) {
 }
 
 function saveDevices() {
+  if (deviceSaveTimer) {
+    clearTimeout(deviceSaveTimer);
+    deviceSaveTimer = null;
+  }
+  deviceSavePending = false;
   try {
     fileStorage.setItem('devices', JSON.stringify(state.devices));
+    return true;
   } catch (error) {
     console.error('Failed to save devices to fileStorage:', error);
+    return false;
   }
+}
+
+function scheduleDevicesSave() {
+  deviceSavePending = true;
+  if (deviceSaveTimer) return;
+  deviceSaveTimer = setTimeout(() => {
+    deviceSaveTimer = null;
+    if (deviceSavePending) saveDevices();
+  }, DEVICE_PERSIST_DEBOUNCE_MS);
+  deviceSaveTimer.unref?.();
+}
+
+function flushPendingDeviceSave() {
+  if (!deviceSavePending && !deviceSaveTimer) return false;
+  return saveDevices();
 }
 
 function cleanup() {
   stopOfflineCheck();
+  flushPendingDeviceSave();
 }
 
 // ====== 数据变更回调机制 ======
@@ -214,10 +248,166 @@ function deepEqual(a, b) {
 }
 
 function onDeviceDataChange(handler) {
-  if (typeof handler === 'function') {
-    state.dataChangeHandlers.push(handler);
-    logger.info('Device', '设备数据变更回调已注册');
+  if (typeof handler !== 'function') return () => {};
+  state.dataChangeHandlers.push(handler);
+  logger.debug('Device', '设备数据变更回调已注册');
+  return () => {
+    const index = state.dataChangeHandlers.indexOf(handler);
+    if (index >= 0) state.dataChangeHandlers.splice(index, 1);
+  };
+}
+
+function emitDeviceDataReport(device, incomingData, nextData, receivedAt = Date.now(), messageMeta = {}) {
+  if (!device?.id) return null;
+  const deviceId = String(device.id);
+  const sequence = (deviceDataReportSequences.get(deviceId) || 0) + 1;
+  deviceDataReportSequences.set(deviceId, sequence);
+  const report = {
+    deviceId,
+    sequence,
+    receivedAt,
+    incomingData: { ...(incomingData || {}) },
+    nextData: { ...(nextData || {}) },
+    message: { ...(messageMeta || {}) },
+  };
+  lastDeviceDataReports.set(deviceId, report);
+  for (const handler of deviceDataReportHandlers) {
+    try { handler(report); } catch (_) {}
   }
+  return report;
+}
+
+function getDeviceDataReportCursor(deviceId) {
+  return deviceDataReportSequences.get(String(deviceId || '')) || 0;
+}
+
+function valuesMatch(actual, expected, tolerance = 0) {
+  if (typeof expected === 'number' && Number.isFinite(expected)) {
+    const number = Number(actual);
+    return Number.isFinite(number) && Math.abs(number - expected) <= tolerance;
+  }
+  return actual === expected;
+}
+
+function stateMatchesExpected(actualState, expectedState, tolerance = 0) {
+  return Object.entries(expectedState || {}).every(([key, expected]) => (
+    Object.prototype.hasOwnProperty.call(actualState || {}, key)
+      && valuesMatch(actualState[key], expected, tolerance)
+  ));
+}
+
+function pickObservedState(actualState, expectedState) {
+  return Object.fromEntries(
+    Object.keys(expectedState || {}).map((key) => [key, actualState?.[key]]),
+  );
+}
+
+function waitForDeviceState(deviceId, expectedState = {}, options = {}) {
+  const normalizedDeviceId = String(deviceId || '').trim();
+  const expected = { ...(expectedState || {}) };
+  const expectedKeys = Object.keys(expected);
+  if (!normalizedDeviceId || expectedKeys.length === 0) {
+    const error = new Error('等待设备状态需要 deviceId 和至少一个目标字段');
+    error.code = 'DEVICE_STATE_ACK_INVALID';
+    error.status = 400;
+    return Promise.reject(error);
+  }
+
+  const afterSequence = Math.max(0, Number(options.afterSequence) || 0);
+  const timeoutMs = Math.max(50, Math.min(10000, Number(options.timeoutMs) || 1800));
+  const tolerance = Math.max(0, Number(options.tolerance) || 0);
+  const accumulateReports = options.accumulateReports === true;
+  const acceptedMessageIds = new Set(
+    (Array.isArray(options.acceptedMessageIds) ? options.acceptedMessageIds : [])
+      .map((value) => Number(value))
+      .filter((value) => Number.isSafeInteger(value) && value >= 0),
+  );
+  const expectedMessageKeys = new Map(
+    Object.entries(options.expectedMessageKeys || {})
+      .map(([msgId, key]) => [Number(msgId), String(key || '')])
+      .filter(([msgId, key]) => Number.isSafeInteger(msgId) && msgId >= 0 && key.length > 0),
+  );
+  let lastObserved = null;
+  let lastReported = null;
+  let lastReportedFields = [];
+  const explicitObserved = {};
+  const explicitSequences = {};
+
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let timer = null;
+
+    const finish = (fn, value) => {
+      if (settled) return;
+      settled = true;
+      deviceDataReportHandlers.delete(handleReport);
+      if (timer) clearTimeout(timer);
+      fn(value);
+    };
+
+    const handleReport = (report) => {
+      if (!report || report.deviceId !== normalizedDeviceId || report.sequence <= afterSequence) return;
+      const reportMsgId = Number(report.message?.msgId);
+      if (acceptedMessageIds.size > 0 && !acceptedMessageIds.has(reportMsgId)) return;
+      const expectedMessageKey = expectedMessageKeys.get(reportMsgId);
+      if (expectedMessageKey && report.message?.key !== expectedMessageKey) return;
+      const incomingData = report.incomingData && typeof report.incomingData === 'object'
+        ? report.incomingData
+        : {};
+      lastObserved = pickObservedState(report.nextData, expected);
+      const incomingFields = expectedKeys.filter((key) => (
+        Object.prototype.hasOwnProperty.call(incomingData, key)
+      ));
+
+      if (accumulateReports) {
+        for (const key of incomingFields) {
+          explicitObserved[key] = incomingData[key];
+          explicitSequences[key] = report.sequence;
+        }
+        lastReported = pickObservedState(explicitObserved, expected);
+        lastReportedFields = expectedKeys.filter((key) => (
+          Object.prototype.hasOwnProperty.call(explicitObserved, key)
+        ));
+        if (lastReportedFields.length !== expectedKeys.length) return;
+        if (!stateMatchesExpected(explicitObserved, expected, tolerance)) return;
+      } else {
+        lastReported = pickObservedState(incomingData, expected);
+        lastReportedFields = incomingFields;
+        if (!stateMatchesExpected(incomingData, expected, tolerance)) return;
+      }
+
+      finish(resolve, {
+        deviceId: normalizedDeviceId,
+        sequence: report.sequence,
+        receivedAt: report.receivedAt,
+        expected,
+        observed: accumulateReports ? pickObservedState(explicitObserved, expected) : lastReported,
+        explicitFields: [...expectedKeys],
+        explicitSequences: accumulateReports ? { ...explicitSequences } : undefined,
+        messageIds: acceptedMessageIds.size > 0 ? [...acceptedMessageIds] : undefined,
+      });
+    };
+
+    deviceDataReportHandlers.add(handleReport);
+    handleReport(lastDeviceDataReports.get(normalizedDeviceId));
+    if (settled) return;
+
+    timer = setTimeout(() => {
+      const current = getDeviceById(normalizedDeviceId)?.data || {};
+      const error = new Error(`设备 ${normalizedDeviceId} 未在 ${timeoutMs}ms 内回报目标状态`);
+      error.code = 'DEVICE_STATE_ACK_TIMEOUT';
+      error.status = 504;
+      error.deviceId = normalizedDeviceId;
+      error.expected = expected;
+      error.observed = lastObserved || pickObservedState(current, expected);
+      error.reported = lastReported;
+      error.reportedFields = [...lastReportedFields];
+      error.explicitSequences = { ...explicitSequences };
+      error.messageIds = acceptedMessageIds.size > 0 ? [...acceptedMessageIds] : [];
+      error.afterSequence = afterSequence;
+      finish(reject, error);
+    }, timeoutMs);
+  });
 }
 
 // 原始消息监听（供 Bridge 等订阅，覆盖真实 MQTT 与虚拟设备注入两条来源）
@@ -257,8 +447,6 @@ async function handleDeviceMessage(message) {
     const topic = message?.topic;
     if (typeof topic !== 'string') return;
 
-    logger.info('Device', `收到设备消息 ${topic}`);
-
     // 检查是否是 dpub 设备主题格式: /dpub/XXXX
     const topicMatch = topic.match(/^\/dpub\/(.+)$/);
     if (!topicMatch) {
@@ -270,7 +458,6 @@ async function handleDeviceMessage(message) {
     // 解析消息内容（优先使用 text，其次 payload Buffer）
     let payloadObj;
     const rawText = typeof message?.text === 'string' ? message.text : (message?.payload ? message.payload.toString('utf8') : '');
-    logger.info('Device', `解析设备消息内容: ${rawText}`);
     try {
       payloadObj = JSON.parse(rawText);
     } catch (e) {
@@ -300,31 +487,38 @@ async function handleDeviceMessage(message) {
     }
 
     // 对于 report 消息：按原样合并数据（移除 method）
+    const messageMeta = {
+      method: String(payloadObj.method || ''),
+      msgId: Number.isSafeInteger(Number(payloadObj.msg_id)) ? Number(payloadObj.msg_id) : undefined,
+    };
+
     if (payloadObj.method === 'report') {
       const updateData = { ...payloadObj };
       delete updateData.method; // 移除 method 字段
-      updateDeviceData(deviceId, updateData);
+      delete updateData.msg_id;
+      updateDeviceData(deviceId, updateData, messageMeta);
     } else if (payloadObj.method === 'ota_status') {
       firmwareOtaService.recordOtaStatus(deviceId, payloadObj);
     } else if (payloadObj.method === 'update') {
       // 对于 update 消息：仅按 key/value 更新对应属性
       const { key, value } = payloadObj || {};
       if (typeof key === 'string' && key.length > 0) {
-        updateDeviceData(deviceId, { [key]: value });
+        updateDeviceData(deviceId, { [key]: value }, { ...messageMeta, key });
       } else {
         const updateData = { ...payloadObj };
         delete updateData.method; // 移除 method 字段
-        updateDeviceData(deviceId, updateData);
+        delete updateData.msg_id;
+        updateDeviceData(deviceId, updateData, messageMeta);
       }
     }
-    // 更新最后消息时间和连接状态
-    if (device) {
+    // report/update 已在 updateDeviceData 中更新；其它设备消息仍维持在线时间。
+    if (device && payloadObj.method !== 'report' && payloadObj.method !== 'update') {
       device.lastReport = Date.now();
       if (!device.connected) {
         logger.info('Device', '设备已连接');
         device.connected = true;
       }
-      saveDevices();
+      scheduleDevicesSave();
     }
     // 向原始消息订阅者广播（Bridge 用于 onMessage / 消息类能力事件）
     emitRawMessage(deviceId, payloadObj);
@@ -420,6 +614,90 @@ function publishDeviceAction(id, action, payload = {}) {
 
 function publishDeviceMessage(id, message = {}) {
   return publishToDevice(id, message || {});
+}
+
+function nextDeviceReadbackMessageId() {
+  deviceReadbackMsgId = (deviceReadbackMsgId + 1) % 2000000000;
+  if (deviceReadbackMsgId <= 0) deviceReadbackMsgId = 1;
+  return deviceReadbackMsgId;
+}
+
+function delay(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function readBackDeviceState(deviceId, expectedState = {}, options = {}) {
+  const normalizedDeviceId = String(deviceId || '').trim();
+  const expected = { ...(expectedState || {}) };
+  const keys = [...new Set(Object.keys(expected).filter(Boolean))];
+  if (!normalizedDeviceId || keys.length === 0) {
+    const error = new Error('主动读回需要 deviceId 和至少一个目标字段');
+    error.code = 'DEVICE_READBACK_INVALID';
+    error.status = 400;
+    throw error;
+  }
+
+  const totalTimeoutMs = Math.max(100, Math.min(10000, Number(options.timeoutMs) || 1800));
+  const requestedSettleMs = Math.max(0, Math.min(1000, Number(options.settleMs) || 0));
+  const settleMs = Math.min(requestedSettleMs, totalTimeoutMs - 50);
+  const waitTimeoutMs = Math.max(50, totalTimeoutMs - settleMs);
+  const afterSequence = Math.max(0, Number(options.afterSequence) || 0);
+  if (settleMs > 0) await delay(settleMs);
+
+  const requests = keys.map((key) => ({
+    key,
+    msgId: nextDeviceReadbackMessageId(),
+  }));
+  const pending = waitForDeviceState(normalizedDeviceId, expected, {
+    afterSequence,
+    timeoutMs: waitTimeoutMs,
+    tolerance: options.tolerance,
+    accumulateReports: true,
+    acceptedMessageIds: requests.map((request) => request.msgId),
+    expectedMessageKeys: Object.fromEntries(requests.map((request) => [request.msgId, request.key])),
+  });
+  const deliveries = [];
+  const publishErrors = [];
+
+  for (const request of requests) {
+    try {
+      deliveries.push(publishToDevice(normalizedDeviceId, {
+        method: 'get',
+        key: request.key,
+        msg_id: request.msgId,
+      }));
+    } catch (error) {
+      publishErrors.push({
+        key: request.key,
+        msgId: request.msgId,
+        code: error?.code || 'DEVICE_READBACK_DISPATCH_FAILED',
+        error: error?.message || String(error),
+      });
+    }
+  }
+
+  try {
+    const applied = await pending;
+    return {
+      ...applied,
+      readback: {
+        settleMs,
+        waitTimeoutMs,
+        requests,
+        deliveryCount: deliveries.length,
+        publishErrors,
+      },
+    };
+  } catch (error) {
+    error.readback = {
+      settleMs,
+      waitTimeoutMs,
+      requests,
+      deliveryCount: deliveries.length,
+      publishErrors,
+    };
+    throw error;
+  }
 }
 
 function deleteDeviceById(id) {
@@ -537,10 +815,14 @@ module.exports = {
   stopOfflineCheck,
   selectDevice,
   saveDevices,
+  flushPendingDeviceSave,
   cleanup,
   // 数据变更回调
   onDeviceDataChange,
   onDeviceRawMessage,
+  getDeviceDataReportCursor,
+  waitForDeviceState,
+  readBackDeviceState,
   // 新增：MQTT消息处理
   handleDeviceMessage,
   // API 适配器与业务方法

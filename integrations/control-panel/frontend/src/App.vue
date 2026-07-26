@@ -1,14 +1,17 @@
 <template>
   <div id="app">
-    <div class="app-container">
+    <div class="app-container" :class="{ 'app-container--setup': setupImmersive }">
       <!-- 左侧导航栏 -->
       <div 
+        v-if="!setupImmersive"
         class="sidebar"
-        :class="{ 'sidebar-collapsed': isCollapsed }"
-        :style="{ width: isCollapsed ? '64px' : '200px' }"
+        :class="{ 'sidebar-collapsed': !sidebarExpanded, 'sidebar-hover-expanded': sidebarHovering && isCollapsed && !isMobile }"
+        :style="{ width: sidebarWidth }"
+        @mouseenter="sidebarHovering = true"
+        @mouseleave="sidebarHovering = false"
       >
         <div class="sidebar-header">
-          <div v-if="!isCollapsed" class="logo">
+          <div v-if="sidebarExpanded" class="logo">
             <span>控制面板</span>
           </div>
           <el-button 
@@ -19,13 +22,13 @@
           />
         </div>
         
-        <el-menu
-          :default-active="menuActive"
-          class="sidebar-menu"
-          :collapse="isCollapsed"
-          :collapse-transition="false"
-          router
-        >
+          <el-menu
+            :default-active="menuActive"
+            class="sidebar-menu"
+            :collapse="!sidebarExpanded"
+            :collapse-transition="false"
+            router
+          >
           <el-menu-item index="/home">
             <el-icon><HomeFilled /></el-icon>
             <template #title>首页</template>
@@ -64,9 +67,13 @@
       </div>
 
       <!-- 主内容区域 -->
-      <div class="main-container" :style="{ '--sidebar-width': isMobile ? '0px' : (isCollapsed ? '64px' : '200px') }">
+      <div
+        class="main-container"
+        :class="{ 'main-container--immersive': setupImmersive }"
+        :style="{ '--sidebar-width': contentSidebarWidth }"
+      >
         <!-- 顶部工具栏 -->
-        <div class="main-header">
+        <div v-if="!setupImmersive" class="main-header">
           <div class="header-content">
             <!-- 移动端菜单按钮 -->
             <el-button 
@@ -84,17 +91,18 @@
         </div>
 
         <!-- 主要内容 -->
-        <div class="main-content">
+        <div class="main-content" :class="{ 'main-content--immersive': setupImmersive }">
           <router-view />
         </div>
       </div>
     </div>
 
     <RealtimeControlHud v-if="shouldShowRealtimeHud" />
+    <GlobalXiaoNianPet v-if="petVisible" />
 
     <!-- 移动端遮罩层 -->
     <div 
-      v-if="isMobile && !isCollapsed" 
+      v-if="!setupImmersive && isMobile && !isCollapsed"
       class="mobile-overlay"
       @click="toggleSidebar"
     ></div>
@@ -102,25 +110,40 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, defineAsyncComponent } from 'vue'
+import { ref, computed, onMounted, onUnmounted, defineAsyncComponent, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { Monitor, VideoPlay, Connection, Expand, Fold, HomeFilled, Menu, Document, Compass, Operation } from '@element-plus/icons-vue'
 
 const RealtimeControlHud = defineAsyncComponent(() => import('./components/RealtimeControlHud.vue'))
+const GlobalXiaoNianPet = defineAsyncComponent(() => import('./components/GlobalXiaoNianPet.vue'))
 
 const route = useRoute()
-const isCollapsed = ref(false)
+const isCollapsed = ref(true)
 const isMobile = ref(false)
+const showXiaoNianPet = ref(false)
+const setupWelcomeCoverOpen = ref(route.path === '/setup')
+const sidebarHovering = ref(false)
+let xiaoNianIdleHandle: number | null = null
+let setupWelcomeObserver: MutationObserver | null = null
 
 // 本地游戏相关页面（/plays、配置、运行）统一高亮「本地游戏」入口
 const menuActive = computed(() => (route.path.startsWith('/plays') ? '/plays' : route.path))
+const setupImmersive = computed(() => route.path === '/setup' && setupWelcomeCoverOpen.value)
+const sidebarExpanded = computed(() => isMobile.value ? !isCollapsed.value : (!isCollapsed.value || sidebarHovering.value))
+const sidebarWidth = computed(() => sidebarExpanded.value ? '200px' : '64px')
+const contentSidebarWidth = computed(() => {
+  if (setupImmersive.value || isMobile.value) return '0px'
+  return isCollapsed.value ? '64px' : '200px'
+})
 // HUD 是给酒馆/插件运行态承接真机状态的，不作为设备接入页或控制台页的主面板。
 const shouldShowRealtimeHud = computed(() => String(route.name || '') === 'plugin_run')
+const petVisible = computed(() => showXiaoNianPet.value && !setupWelcomeCoverOpen.value)
 
 const checkMobile = () => {
   isMobile.value = window.innerWidth <= 768
   if (isMobile.value) {
     isCollapsed.value = true
+    sidebarHovering.value = false
   }
 }
 
@@ -128,13 +151,45 @@ const toggleSidebar = () => {
   isCollapsed.value = !isCollapsed.value
 }
 
+const refreshSetupWelcomeCover = () => {
+  setupWelcomeCoverOpen.value = route.path === '/setup' && !!document.querySelector('.setup-page--welcome')
+}
+
+const handleSetupWelcomeCover = (event: Event) => {
+  const detail = (event as CustomEvent<{ open?: boolean }>).detail || {}
+  setupWelcomeCoverOpen.value = route.path === '/setup' && detail.open === true
+}
+
 onMounted(() => {
   checkMobile()
   window.addEventListener('resize', checkMobile)
+  window.addEventListener('cp:setup-welcome-cover', handleSetupWelcomeCover as EventListener)
+  setupWelcomeObserver = new MutationObserver(refreshSetupWelcomeCover)
+  setupWelcomeObserver.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] })
+  window.setTimeout(refreshSetupWelcomeCover, 0)
+  const revealPet = () => { showXiaoNianPet.value = true }
+  const requestIdle = (window as any).requestIdleCallback
+  if (typeof requestIdle === 'function') {
+    xiaoNianIdleHandle = requestIdle(revealPet, { timeout: 1200 })
+  } else {
+    xiaoNianIdleHandle = window.setTimeout(revealPet, 360)
+  }
+})
+
+watch(() => route.path, () => {
+  window.setTimeout(refreshSetupWelcomeCover, 0)
 })
 
 onUnmounted(() => {
   window.removeEventListener('resize', checkMobile)
+  window.removeEventListener('cp:setup-welcome-cover', handleSetupWelcomeCover as EventListener)
+  setupWelcomeObserver?.disconnect()
+  setupWelcomeObserver = null
+  const cancelIdle = (window as any).cancelIdleCallback
+  if (!showXiaoNianPet.value && xiaoNianIdleHandle !== null) {
+    if (typeof cancelIdle === 'function') cancelIdle(xiaoNianIdleHandle)
+    else window.clearTimeout(xiaoNianIdleHandle)
+  }
 })
 </script>
 
@@ -171,7 +226,7 @@ html, body {
 
 .sidebar {
   background-color: #304156;
-  transition: width 0.3s ease;
+  transition: width 0.24s ease, box-shadow 0.24s ease;
   height: 100vh;
   overflow-y: auto;
   position: fixed;
@@ -182,6 +237,10 @@ html, body {
 
 .sidebar-collapsed {
   width: 64px !important;
+}
+
+.sidebar-hover-expanded {
+  box-shadow: 10px 0 28px rgba(18, 30, 45, 0.18);
 }
 
 .sidebar-header {
@@ -284,6 +343,21 @@ html, body {
   margin: 0;
   padding-bottom: 104px;
   min-width: 0;
+}
+
+.app-container--setup {
+  background: #f5f1e8;
+}
+
+.main-container--immersive {
+  left: 0 !important;
+  background: transparent;
+}
+
+.main-content--immersive {
+  padding: 0;
+  padding-bottom: 0;
+  background: transparent;
 }
 
 .mobile-overlay {

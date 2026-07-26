@@ -9,6 +9,8 @@
     "dev:frontend": "npm --prefix frontend run dev",
     "test:device-cli": "npm --prefix device-cli run test",
     "test:device-cli:mock": "npm --prefix device-cli run test:mock",
+    "verify:ui": "node tools/verify-ui-contracts.js",
+    "verify:perf": "node tools/verify-frontend-performance.js",
     "setup:runtime": "node tools/setup-runtime.js",
     "build:frontend": "npm --prefix frontend run build",
     "electron:prod": "electron electron/main.js",

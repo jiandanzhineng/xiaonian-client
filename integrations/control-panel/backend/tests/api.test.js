@@ -6,6 +6,7 @@ const frontendDistDir = path.resolve(__dirname, '..', '..', 'frontend', 'dist');
 const frontendIndexPath = path.join(frontendDistDir, 'index.html');
 const frontendDistExisted = fs.existsSync(frontendDistDir);
 const frontendIndexExisted = fs.existsSync(frontendIndexPath);
+const originalFrontendIndexHtml = frontendIndexExisted ? fs.readFileSync(frontendIndexPath, 'utf8') : '';
 if (!frontendIndexExisted) {
   fs.mkdirSync(frontendDistDir, { recursive: true });
   fs.writeFileSync(frontendIndexPath, '<!doctype html><html><body><div id="app">test-shell</div></body></html>', 'utf8');
@@ -43,7 +44,9 @@ const app = require('../index');
 afterAll(() => {
   require('../services/mqttClientService').disconnect();
   require('../services/deviceService').cleanup();
-  if (!frontendIndexExisted) {
+  if (frontendIndexExisted) {
+    try { fs.writeFileSync(frontendIndexPath, originalFrontendIndexHtml, 'utf8'); } catch (_) {}
+  } else {
     try { fs.unlinkSync(frontendIndexPath); } catch (_) {}
   }
   if (!frontendDistExisted) {
@@ -70,6 +73,18 @@ describe('Backend API (Express)', () => {
     expect(res.status).toBe(200);
     expect(res.headers['content-type']).toContain('text/html');
     expect(res.text).toContain('<div id="app">');
+  });
+
+  it('refreshes the SPA shell when frontend index.html changes after backend start', async () => {
+    const marker = `dynamic-shell-${Date.now()}`;
+    fs.writeFileSync(frontendIndexPath, `<!doctype html><html><body><div id="app">${marker}</div></body></html>`, 'utf8');
+    const updatedTime = new Date(Date.now() + 1000);
+    fs.utimesSync(frontendIndexPath, updatedTime, updatedTime);
+
+    const res = await request(app).get('/setup');
+    expect(res.status).toBe(200);
+    expect(res.headers['cache-control']).toContain('no-cache');
+    expect(res.text).toContain(marker);
   });
 
   it('missing frontend assets should stay 404 instead of falling back to the SPA shell', async () => {

@@ -22,6 +22,17 @@ router.post('/toggle', (req, res) => {
   } catch (e) { sendError(res, 'AUTOPILOT_TOGGLE_FAILED', e?.message || String(e), 500); }
 });
 
+// POST /api/autopilot/proactive  body: { enabled: boolean, deviceId?: string }
+// 开关「小念主动回合」：开启后，后端按随机时间触发一轮自然主动对话，
+// 并把当前传感器快照作为背景交给同一条安全链路处理。
+router.post('/proactive', (req, res) => {
+  try {
+    const enabled = !!req.body?.enabled;
+    const deviceId = String(req.body?.deviceId || '').trim();
+    res.json({ ok: true, ...autoPilot.setProactiveEnabled(enabled, deviceId) });
+  } catch (e) { sendError(res, 'AUTOPILOT_PROACTIVE_FAILED', e?.message || String(e), 500); }
+});
+
 // GET /api/autopilot/stream  （SSE）：推送自动回合的输出（reply + commands）与状态变化。
 // 前端订阅后，把自动回复追加到对话线程、把下发指令回显，形成「读数→AI 推进→控制真机」闭环的可视化。
 router.get('/stream', (req, res) => {

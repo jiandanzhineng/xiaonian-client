@@ -217,7 +217,7 @@ const installStatusLabel = computed(() => {
   return '待部署'
 })
 const installLead = computed(() => {
-  if (installStage.value === 'ready-to-open') return '酒馆桥接插件已在线。现在可以进入酒馆，聊天页 HUD 会承接真机输出状态。'
+  if (installStage.value === 'ready-to-open') return '酒馆桥接插件已在线。现在可以进入酒馆，聊天页 HUD 会承接设备输出状态。'
   if (installStage.value === 'wrong-site') return '检测到 8000 已被其他本地网站占用；这里会保留 8000 给它，并让酒馆走 8001。请重启 SillyTavern 后刷新。'
   if (installStage.value === 'invalid-dir') return `当前识别到的目录不是有效 SillyTavern：${stStatus.value?.installDir || '未知目录'}。请手动指定包含 config.yaml 或 default/config.yaml 的酒馆根目录。`
   if (installStage.value === 'missing-script') return '本地安装脚本缺失，暂时不能一键部署。请确认项目文件完整，或使用下方手动命令检查脚本位置。'
@@ -273,7 +273,7 @@ const installLogLines = computed<InstallLogLine[]>(() => {
   }
   if (bridgeReachable.value) {
     lines.push({ kind: 'ok', prefix: '✓ ', text: '酒馆桥接插件已加载' })
-    lines.push({ kind: 'ok', prefix: '✓ ', text: '聊天页 HUD 可以承接真机状态' })
+    lines.push({ kind: 'ok', prefix: '✓ ', text: '聊天页 HUD 可以承接设备状态' })
   } else if (pluginFilesReady.value && tavernRunning.value && !serverPluginsEnabled.value) {
     lines.push({ kind: 'warn', prefix: '! ', text: '酒馆正在运行，但 server plugins 尚未确认启用' })
   } else if (pluginFilesReady.value) {
@@ -304,7 +304,7 @@ const installSteps = computed(() => {
     },
     {
       title: '打开酒馆',
-      desc: bridgeDone ? '聊天页 HUD 可读取真机状态' : (portBlockedByOtherService.value ? '已阻止误开其他网站' : '插件在线后再打开验证'),
+      desc: bridgeDone ? '聊天页 HUD 可读取设备状态' : (portBlockedByOtherService.value ? '已阻止误开其他网站' : '插件在线后再打开验证'),
       state: bridgeDone ? 'active' : 'pending',
     },
   ]

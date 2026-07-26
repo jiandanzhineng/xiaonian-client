@@ -16,6 +16,10 @@ jest.mock('../services/autoPilotService', () => ({
     lastFireAt: 0,
     lastReplyAt: 0,
     fireCount: 0,
+    proactiveEnabled: false,
+    proactiveFireCount: 0,
+    nextProactiveAt: 0,
+    lastProactiveAt: 0,
     sessionId: 'setup',
     deviceId: '',
   })),
@@ -25,6 +29,23 @@ jest.mock('../services/autoPilotService', () => ({
     lastFireAt: 0,
     lastReplyAt: 0,
     fireCount: 0,
+    proactiveEnabled: false,
+    proactiveFireCount: 0,
+    nextProactiveAt: 0,
+    lastProactiveAt: 0,
+    sessionId: 'setup',
+    deviceId,
+  })),
+  setProactiveEnabled: jest.fn((enabled, deviceId = '') => ({
+    enabled: false,
+    busy: false,
+    lastFireAt: 0,
+    lastReplyAt: 0,
+    fireCount: 0,
+    proactiveEnabled: enabled,
+    proactiveFireCount: 0,
+    nextProactiveAt: enabled ? 123456 : 0,
+    lastProactiveAt: 0,
     sessionId: 'setup',
     deviceId,
   })),
@@ -65,6 +86,9 @@ describe('autoPilot routes', () => {
       lastFireAt: 111,
       lastReplyAt: 222,
       fireCount: 3,
+      proactiveEnabled: true,
+      proactiveFireCount: 2,
+      nextProactiveAt: 333,
       sessionId: 'setup',
       deviceId: 'dev-a',
     });
@@ -76,6 +100,8 @@ describe('autoPilot routes', () => {
       ok: true,
       enabled: true,
       fireCount: 3,
+      proactiveEnabled: true,
+      proactiveFireCount: 2,
       sessionId: 'setup',
       deviceId: 'dev-a',
     });
@@ -92,6 +118,22 @@ describe('autoPilot routes', () => {
     expect(res.body).toMatchObject({
       ok: true,
       enabled: true,
+      sessionId: 'setup',
+      deviceId: 'dev-a',
+    });
+  });
+
+  it('toggles proactive companion turns and binds them to the requested device', async () => {
+    const res = await request(createApp())
+      .post('/api/autopilot/proactive')
+      .send({ enabled: true, deviceId: 'dev-a' })
+      .set('Content-Type', 'application/json');
+
+    expect(res.status).toBe(200);
+    expect(autoPilot.setProactiveEnabled).toHaveBeenCalledWith(true, 'dev-a');
+    expect(res.body).toMatchObject({
+      ok: true,
+      proactiveEnabled: true,
       sessionId: 'setup',
       deviceId: 'dev-a',
     });

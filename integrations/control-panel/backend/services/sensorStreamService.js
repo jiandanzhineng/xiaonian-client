@@ -223,6 +223,7 @@ function reset(deviceId = '') {
   state.samples = [];
   state.perDevice = new Map();
   state.consumedIndex = 0;
+  simHolds.clear();
   bus.emit('reset', { at: nowMs() });
   logger.info('sensor-stream', 'reset');
   return { ok: true, at: nowMs() };

@@ -22,6 +22,7 @@ const HOST = process.env.CONTROL_PANEL_HOST || '127.0.0.1';
 const frontendDistDir = path.resolve(__dirname, '..', 'frontend', 'dist');
 const frontendIndexPath = path.join(frontendDistDir, 'index.html');
 let frontendIndexHtml = '';
+let frontendIndexMtimeMs = 0;
 let instanceLock = null;
 
 if (require.main === module) {
@@ -53,7 +54,11 @@ app.use((req, res, next) => {
   const start = Date.now();
   res.on('finish', () => {
     const ms = Date.now() - start;
-    logger.info(`${req.method} ${req.originalUrl} -> ${res.statusCode} (${ms}ms)`);
+    const message = `${req.method} ${req.originalUrl} -> ${res.statusCode} (${ms}ms)`;
+    if (res.statusCode >= 500) logger.error(message);
+    else if (res.statusCode >= 400 || ms >= 750) logger.warn(message);
+    else if (req.method !== 'GET') logger.info(message);
+    else logger.debug(message);
   });
   next();
 });
@@ -101,6 +106,21 @@ function requireInternalBridgeAccess(req, res, next) {
   res.status(403).json({ error: 'Bridge script access denied' });
 }
 
+function getFrontendIndexHtml() {
+  try {
+    const stat = fs.statSync(frontendIndexPath);
+    if (!frontendIndexHtml || stat.mtimeMs !== frontendIndexMtimeMs) {
+      frontendIndexHtml = fs.readFileSync(frontendIndexPath, 'utf8');
+      frontendIndexMtimeMs = stat.mtimeMs;
+    }
+  } catch (error) {
+    logger.warn('Failed to read frontend index.html', error?.message || error);
+    frontendIndexHtml = '';
+    frontendIndexMtimeMs = 0;
+  }
+  return frontendIndexHtml;
+}
+
 // Static: bridge script and game files
 app.use('/bridge-api', requireInternalBridgeAccess, express.static(path.join(__dirname, 'public')));
 // 第三方游戏前缀反向代理（须在静态 /games 之前，避免被 static 捕获）
@@ -120,12 +140,17 @@ app.use('/api/device-spirit', require('./routes/deviceSpirit'));
 app.use('/api/safety', require('./routes/safety'));
 app.use('/api/sensors', require('./routes/sensors'));
 app.use('/api/autopilot', require('./routes/autoPilot'));
+app.use('/api/voice', require('./routes/voice'));
 app.use('/api/install', require('./routes/install'));
 app.use('/api/mqtt-client', require('./routes/mqttClient'));
 app.use('/api/controller-hub', require('./routes/controllerHub'));
 app.use('/api/devices', require('./routes/devices'));
 app.use('/api/device-types', require('./routes/deviceTypes'));
 app.use('/api/device-capabilities', require('./routes/deviceCapabilities'));
+app.use('/api/device-adapters', require('./routes/deviceAdapters'));
+app.use('/api/waveforms', require('./routes/waveforms'));
+app.use('/api/orchestrator', require('./routes/orchestrator'));
+app.use('/api/game-adapters', require('./routes/gameAdapters'));
 app.use('/api/games', require('./routes/games'));
 app.use('/api/game-registry', require('./routes/gameRegistry'));
 app.use('/api/game-cache', require('./routes/gameCache'));
@@ -139,9 +164,7 @@ app.get('/api', (req, res) => { res.send('Backend is running'); });
 
 if (fs.existsSync(frontendDistDir)) {
   try {
-    if (fs.existsSync(frontendIndexPath)) {
-      frontendIndexHtml = fs.readFileSync(frontendIndexPath, 'utf8');
-    }
+    if (fs.existsSync(frontendIndexPath)) getFrontendIndexHtml();
   } catch (error) {
     logger.warn('Failed to preload frontend index.html', error?.message || error);
   }
@@ -150,7 +173,9 @@ if (fs.existsSync(frontendDistDir)) {
     if (req.method !== 'GET') return next();
     if (/^\/(?:api|games|bridge|bridge-api)(?:\/|$)/.test(req.path)) return next();
     if (path.extname(req.path)) return next();
-    if (frontendIndexHtml) return res.type('html').send(frontendIndexHtml);
+    const indexHtml = getFrontendIndexHtml();
+    res.set('Cache-Control', 'no-cache');
+    if (indexHtml) return res.type('html').send(indexHtml);
     return res.sendFile(frontendIndexPath);
   });
 }

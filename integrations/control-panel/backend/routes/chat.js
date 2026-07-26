@@ -105,10 +105,23 @@ async function directorFallbackApply(text, sessionId, deviceIdHint) {
     ? Math.max(0, Math.min(ceiling, Math.round(target.value)))
     : Math.max(1, Math.min(255, Math.round((pct / 100) * ceiling)));
   if ((target.kind === 'value' && value <= 0) || (target.kind !== 'value' && pct <= 0)) {
-    try { deviceSpiritService.stopOutput({ deviceId: onlineId, source: 'ai', recordAudit: true, note: '导演兜底·台词松开' }); } catch (_) {}
     stopDirectorHold(onlineId); clearDirectorWatchdog(onlineId);
-    emitOutput({ sid, deviceId: onlineId, capability: 'strength', value: 0, ceiling, route: 'director', at: Date.now() });
-    return { pct, value: 0, stopped: true };
+    try {
+      const stopped = await deviceSpiritService.stopOutput({ deviceId: onlineId, source: 'ai', recordAudit: true, note: '导演兜底·台词松开' });
+      emitOutput({ sid, deviceId: onlineId, capability: 'strength', value: 0, ceiling, route: 'director', at: Date.now() });
+      return { ok: true, pct, value: 0, stopped: true, deviceId: onlineId, stop: stopped };
+    } catch (error) {
+      logger.error('[director-stop-unconfirmed]', onlineId, error?.code || error?.message || error);
+      return {
+        ok: false,
+        pct,
+        value: 0,
+        stopped: false,
+        deviceId: onlineId,
+        error: error?.message || String(error),
+        code: error?.code || 'DIRECTOR_STOP_UNCONFIRMED',
+      };
+    }
   }
   let r = null;
   try { r = await deviceSpiritService.runTestPulse({ deviceId: onlineId, value, durationMs: 1200, source: 'ai', capability: 'strength', sustain: true, route: 'director-fallback' }); } catch (e) { r = { ok: false, error: e?.message || String(e) }; }
@@ -973,11 +986,15 @@ function touchDirectorWatchdog(deviceId, sid = '') {
   const oldEntry = directorTimers.get(deviceId);
   const old = oldEntry && oldEntry.timer ? oldEntry.timer : oldEntry;
   if (old) clearTimeout(old);
-  const t = setTimeout(() => {
+  const t = setTimeout(async () => {
     directorTimers.delete(deviceId);
     stopDirectorHold(deviceId);
-    emitDirectorStop(deviceId, 'strength', sid);
-    try { deviceSpiritService.stopOutput({ deviceId, source: 'ai', recordAudit: true, note: '导演模式兜底·久无指令自动停' }); } catch (_) {}
+    try {
+      await deviceSpiritService.stopOutput({ deviceId, source: 'ai', recordAudit: true, note: '导演模式兜底·久无指令自动停' });
+      emitDirectorStop(deviceId, 'strength', sid);
+    } catch (error) {
+      logger.error('[director-watchdog-stop-unconfirmed]', deviceId, error?.code || error?.message || error);
+    }
   }, DIRECTOR_IDLE_MS);
   if (typeof t?.unref === 'function') t.unref();
   directorTimers.set(deviceId, { timer: t, sid: safeSessionId(sid) });
@@ -1121,16 +1138,33 @@ async function executeDeviceSpiritTool(name, args, devices, sid, deviceIdHint = 
     }
     // shock：短促动作，一次性脉冲（电击本身就是一下）。实时面板上电击通道也跳一下，duration 后回落清零。
     const shCeil = ceilingFor(cap);
-    const shockResult = await deviceSpiritService.runTestPulse({ deviceId, value: args?.value, durationMs: args?.durationMs, source: 'ai', capability: cap, sustain: false, route: 'director' });
+    let appliedOutput = false;
+    const shockResult = await deviceSpiritService.runTestPulse({
+      deviceId,
+      value: args?.value,
+      durationMs: args?.durationMs,
+      source: 'ai',
+      capability: cap,
+      sustain: false,
+      waitForCompletion: true,
+      route: 'director',
+      onApplied: (applied) => {
+        const value = Math.max(0, Math.min(255, Math.round(Number(applied?.value ?? args?.value) || 0)));
+        appliedOutput = value > 0;
+        if (appliedOutput) {
+          emitOutput({ sid: safeSessionId(sid), deviceId, capability: 'shock', value, ceiling: shCeil, route: 'director', at: Date.now() });
+        }
+      },
+    });
     if (!(shockResult && shockResult.ok)) {
       const err = new Error(shockResult?.error?.message || shockResult?.error || 'SHOCK_SET_OUTPUT_FAILED');
       err.code = shockResult?.error?.code || shockResult?.code || 'SHOCK_SET_OUTPUT_FAILED';
       err.status = shockResult?.status || shockResult?.error?.status || 502;
       throw err;
     }
-    const shVal = Math.max(0, Math.min(255, Math.round(Number((shockResult && shockResult.value) || args?.value) || 0)));
-    emitOutput({ sid: safeSessionId(sid), deviceId, capability: 'shock', value: shVal, ceiling: shCeil, route: 'director', at: Date.now() });
-    setTimeout(() => { try { emitOutput({ sid: safeSessionId(sid), deviceId, capability: 'shock', value: 0, ceiling: shCeil, route: 'director', at: Date.now() }); } catch (_) {} }, Math.max(200, Math.min(5000, Number((shockResult && shockResult.durationMs) || args?.durationMs) || 600)));
+    if (appliedOutput) {
+      emitOutput({ sid: safeSessionId(sid), deviceId, capability: 'shock', value: 0, ceiling: shCeil, route: 'director', at: Date.now() });
+    }
     return shockResult;
   }
   if (name === 'stop_output') {

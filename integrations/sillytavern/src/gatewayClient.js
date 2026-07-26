@@ -187,6 +187,21 @@ async function invokeCapabilityAction(deviceId, capability, action, input = {}, 
     });
 }
 
+async function runVerifiedTestPulse({ deviceId = '', value = 10, durationMs = 200, capability = 'strength' } = {}) {
+    return requestGateway('/api/device-spirit/test-pulse', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            deviceId,
+            value,
+            durationMs,
+            capability,
+            source: 'plugin-audit',
+            route: 'plugin-delivery-audit',
+        }),
+    });
+}
+
 async function getControllerHubStatus() {
     return requestGateway('/api/controller-hub/status');
 }
@@ -218,6 +233,7 @@ module.exports = {
     getDeviceTypeConfig,
     getDeviceCapabilities,
     invokeCapabilityAction,
+    runVerifiedTestPulse,
     getControllerHubStatus,
     claimController,
     releaseController,

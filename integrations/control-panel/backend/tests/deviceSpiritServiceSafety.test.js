@@ -11,6 +11,24 @@ jest.mock('../services/deviceService', () => ({
     { id: 'dev-1', connected: true, data: { transport: 'mqtt' } },
   ]),
   invokeDeviceCapability: jest.fn(() => ({ ok: true, transport: 'mqtt' })),
+  executeDeviceOperation: jest.fn(() => ({ success: true, transport: 'mqtt', deliveryCount: 1 })),
+  deviceHasCapabilities: jest.fn(() => true),
+  getDeviceDataReportCursor: jest.fn(() => 0),
+  waitForDeviceState: jest.fn(async (deviceId, expected) => ({
+    deviceId,
+    sequence: 1,
+    receivedAt: Date.now(),
+    expected,
+    observed: { ...expected },
+  })),
+  readBackDeviceState: jest.fn(async (deviceId, expected) => ({
+    deviceId,
+    sequence: 1,
+    receivedAt: Date.now(),
+    expected,
+    observed: { ...expected },
+    readback: { deliveryCount: Object.keys(expected).length },
+  })),
 }));
 
 jest.mock('../services/virtualDeviceService', () => ({
@@ -49,9 +67,26 @@ const fs = require('fs');
 describe('deviceSpiritService AI safety behavior', () => {
   let emergencyCalls = [];
   let releaseEmergencyHook = null;
+  let localControlAuditContent = '';
 
   beforeEach(() => {
     jest.clearAllMocks();
+    localControlAuditContent = '';
+    fs.existsSync.mockImplementation((file) => (
+      String(file || '').includes('device-spirit-audit.json')
+        ? !!localControlAuditContent
+        : false
+    ));
+    fs.readFileSync.mockImplementation((file) => (
+      String(file || '').includes('device-spirit-audit.json')
+        ? localControlAuditContent
+        : ''
+    ));
+    fs.writeFileSync.mockImplementation((file, content) => {
+      if (String(file || '').includes('device-spirit-audit.json')) {
+        localControlAuditContent = String(content || '');
+      }
+    });
     emergencyCalls = [];
     if (releaseEmergencyHook) {
       releaseEmergencyHook();
@@ -72,6 +107,24 @@ describe('deviceSpiritService AI safety behavior', () => {
       { id: 'dev-1', connected: true, data: { transport: 'mqtt' } },
     ]);
     deviceService.invokeDeviceCapability.mockReturnValue({ ok: true, transport: 'mqtt' });
+    deviceService.executeDeviceOperation.mockReturnValue({ success: true, transport: 'mqtt', deliveryCount: 1 });
+    deviceService.deviceHasCapabilities.mockReturnValue(true);
+    deviceService.getDeviceDataReportCursor.mockReturnValue(0);
+    deviceService.waitForDeviceState.mockImplementation(async (deviceId, expected) => ({
+      deviceId,
+      sequence: 1,
+      receivedAt: Date.now(),
+      expected,
+      observed: { ...expected },
+    }));
+    deviceService.readBackDeviceState.mockImplementation(async (deviceId, expected) => ({
+      deviceId,
+      sequence: 1,
+      receivedAt: Date.now(),
+      expected,
+      observed: { ...expected },
+      readback: { deliveryCount: Object.keys(expected).length },
+    }));
   });
 
   afterEach(() => {
@@ -80,6 +133,11 @@ describe('deviceSpiritService AI safety behavior', () => {
       releaseEmergencyHook = null;
     }
   });
+
+  function readLocalControlAuditEntries() {
+    const parsed = JSON.parse(localControlAuditContent || '{"entries":[]}');
+    return Array.isArray(parsed?.entries) ? parsed.entries : [];
+  }
 
   it('enforces cooldown for AI pulses even when safety enabled is false', async () => {
     safetyService.checkCooldown.mockReturnValue({ allowed: false, remainingMs: 1200 });
@@ -113,7 +171,9 @@ describe('deviceSpiritService AI safety behavior', () => {
       sustain: true,
     });
 
-    expect(deviceService.invokeDeviceCapability).toHaveBeenCalledWith('dev-1', 'shock', 'set', expect.any(Object));
+    expect(deviceService.invokeDeviceCapability).toHaveBeenCalledWith('dev-1', 'shock', 'start', expect.objectContaining({
+      voltage: expect.any(Number),
+    }));
     expect(safetyService.setLastTriggerAt).toHaveBeenCalledTimes(1);
     expect(safetyService.recordAudit).toHaveBeenCalledWith(expect.objectContaining({
       action: 'set',
@@ -219,6 +279,59 @@ describe('deviceSpiritService AI safety behavior', () => {
     }));
   });
 
+  it('does not accept MQTT queueing as success when the device never reports the target value', async () => {
+    const timeoutError = Object.assign(new Error('设备未回报目标状态'), {
+      code: 'DEVICE_STATE_ACK_TIMEOUT',
+      status: 504,
+      expected: { power: 64 },
+      observed: { power: 0 },
+    });
+    deviceService.waitForDeviceState.mockRejectedValue(timeoutError);
+
+    await expect(deviceSpiritService.runTestPulse({
+      source: 'ai',
+      deviceId: 'dev-1',
+      capability: 'strength',
+      value: 64,
+      durationMs: 200,
+      sustain: true,
+    })).rejects.toMatchObject({
+      code: 'DEVICE_STATE_ACK_TIMEOUT',
+      status: 504,
+      deviceId: 'dev-1',
+    });
+
+    expect(readLocalControlAuditEntries()).toEqual([]);
+    expect(safetyService.setLastTriggerAt).not.toHaveBeenCalled();
+    expect(safetyService.recordAudit).toHaveBeenCalledWith(expect.objectContaining({
+      action: 'set',
+      status: 'rejected',
+      note: '未收到设备应用目标值的回报',
+    }));
+  });
+
+  it('uses correlated active readback for CUNZHI01 output confirmation', async () => {
+    deviceService.listDevicesForApi.mockReturnValue([
+      { id: 'dev-1', type: 'CUNZHI01', connected: true, data: { transport: 'mqtt' } },
+    ]);
+
+    await deviceSpiritService.runTestPulse({
+      source: 'ai',
+      deviceId: 'dev-1',
+      capability: 'strength',
+      value: 64,
+      durationMs: 200,
+      sustain: true,
+    });
+
+    expect(deviceService.readBackDeviceState).toHaveBeenCalledWith('dev-1', { power: 64 }, {
+      afterSequence: 0,
+      timeoutMs: 1800,
+      settleMs: undefined,
+    });
+    expect(deviceService.waitForDeviceState).not.toHaveBeenCalled();
+  });
+
   it('does not fall back to another online device when an explicit deviceId is missing', async () => {
     deviceService.listDevicesForApi.mockReturnValue([
       { id: 'dev-1', connected: true, data: { transport: 'mqtt' } },
@@ -263,6 +376,130 @@ describe('deviceSpiritService AI safety behavior', () => {
       action: 'stop',
       deviceId: 'missing-dev',
       status: 'ok',
+    }));
+  });
+
+  it('records local pulse and automatic stop evidence for low-risk verification', async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-07-25T12:00:00.000Z'));
+
+    await deviceSpiritService.runTestPulse({
+      source: 'manual',
+      deviceId: 'dev-1',
+      capability: 'strength',
+      value: 64,
+      durationMs: 200,
+    });
+
+    expect(readLocalControlAuditEntries().map((entry) => entry.action)).toEqual(['pulse']);
+
+    await jest.advanceTimersByTimeAsync(200);
+
+    expect(readLocalControlAuditEntries().map((entry) => entry.action)).toEqual(['pulse', 'stop']);
+    expect(deviceSpiritService.hasFreshLocalControlAuditPair('dev-1', 10 * 60 * 1000)).toBe(true);
+    jest.useRealTimers();
+  });
+
+  it('records stop evidence when a user-facing stop succeeds', async () => {
+    await deviceSpiritService.stopOutput({
+      source: 'manual',
+      deviceId: 'dev-1',
+      capability: 'strength',
+    });
+
+    expect(readLocalControlAuditEntries()).toEqual([
+      expect.objectContaining({
+        action: 'stop',
+        deviceId: 'dev-1',
+        source: 'user-stop',
+      }),
+    ]);
+    expect(deviceSpiritService.hasFreshUserStopAudit('dev-1', 10 * 60 * 1000)).toBe(true);
+  });
+
+  it('retries one atomic CUNZHI01 all-channel stop when the first report never reaches zero', async () => {
+    deviceService.listDevicesForApi.mockReturnValue([
+      { id: 'dev-1', type: 'CUNZHI01', connected: true, data: { transport: 'mqtt' } },
+    ]);
+    deviceService.getDeviceDataReportCursor
+      .mockReturnValueOnce(20)
+      .mockReturnValueOnce(21);
+    deviceService.readBackDeviceState
+      .mockRejectedValueOnce(Object.assign(new Error('首条停止未确认'), {
+        code: 'DEVICE_STATE_ACK_TIMEOUT',
+        status: 504,
+        expected: { game_mode: 0, shock: 0, voltage: 0, power: 0 },
+        observed: { game_mode: 0, shock: 0, voltage: 0, power: 5 },
+      }))
+      .mockResolvedValueOnce({
+        deviceId: 'dev-1',
+        sequence: 22,
+        receivedAt: Date.now(),
+        expected: { game_mode: 0, shock: 0, voltage: 0, power: 0 },
+        observed: { game_mode: 0, shock: 0, voltage: 0, power: 0 },
+      });
+
+    const result = await deviceSpiritService.stopOutput({
+      source: 'system',
+      deviceId: 'dev-1',
+      capability: 'strength',
+      recordLocalEvidence: true,
+      ackTimeoutMs: 1000,
+    });
+
+    expect(deviceService.executeDeviceOperation).toHaveBeenCalledTimes(2);
+    expect(deviceService.executeDeviceOperation).toHaveBeenNthCalledWith(1, 'dev-1', 'stop', {});
+    expect(deviceService.executeDeviceOperation).toHaveBeenNthCalledWith(2, 'dev-1', 'stop', {});
+    expect(deviceService.invokeDeviceCapability).not.toHaveBeenCalled();
+    expect(deviceService.readBackDeviceState).toHaveBeenNthCalledWith(1, 'dev-1', {
+      game_mode: 0,
+      shock: 0,
+      voltage: 0,
+      power: 0,
+    }, expect.objectContaining({ afterSequence: 20, timeoutMs: 500, settleMs: 160 }));
+    expect(deviceService.readBackDeviceState).toHaveBeenNthCalledWith(2, 'dev-1', {
+      game_mode: 0,
+      shock: 0,
+      voltage: 0,
+      power: 0,
+    }, expect.objectContaining({ afterSequence: 21, timeoutMs: 500, settleMs: 160 }));
+    expect(deviceService.waitForDeviceState).not.toHaveBeenCalled();
+    expect(result).toMatchObject({
+      ok: true,
+      atomic: true,
+      expectedState: { game_mode: 0, shock: 0, voltage: 0, power: 0 },
+      applied: { sequence: 22, observed: { game_mode: 0, shock: 0, voltage: 0, power: 0 } },
+    });
+    expect(result.attempts).toHaveLength(2);
+    expect(readLocalControlAuditEntries()).toEqual([
+      expect.objectContaining({ action: 'stop', source: 'auto-stop' }),
+    ]);
+  });
+
+  it('does not record stop evidence or reset cooldown until the device reports zero', async () => {
+    const timeoutError = Object.assign(new Error('设备归零状态未确认'), {
+      code: 'DEVICE_STATE_ACK_TIMEOUT',
+      status: 504,
+      expected: { power: 0 },
+      observed: { power: 8 },
+    });
+    deviceService.waitForDeviceState.mockRejectedValue(timeoutError);
+
+    await expect(deviceSpiritService.stopOutput({
+      source: 'manual',
+      deviceId: 'dev-1',
+      capability: 'strength',
+      recordAudit: true,
+    })).rejects.toMatchObject({
+      code: 'DEVICE_STATE_ACK_TIMEOUT',
+      status: 504,
+    });
+
+    expect(readLocalControlAuditEntries()).toEqual([]);
+    expect(safetyService.setLastTriggerAt).not.toHaveBeenCalled();
+    expect(safetyService.recordAudit).toHaveBeenCalledWith(expect.objectContaining({
+      action: 'stop',
+      status: 'failed',
     }));
   });
 

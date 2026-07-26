@@ -181,6 +181,54 @@ describe('chat director fallback device targeting', () => {
     expect(outputs).toEqual([]);
   });
 
+  it('waits for shock auto-stop and reports the applied and confirmed-zero states in order', async () => {
+    deviceSpiritService.runTestPulse.mockImplementationOnce(async (options) => {
+      options.onApplied({ ok: true, deviceId: 'dev-a', value: 48, durationMs: 300 });
+      return { ok: true, deviceId: 'dev-a', value: 48, durationMs: 300, completion: { ok: true } };
+    });
+
+    const outputs = [];
+    const off = chat.__test.onOutput((payload) => outputs.push(payload));
+    const result = await chat.__test.executeDeviceSpiritTool(
+      'set_output',
+      { capability: 'shock', value: 48, durationMs: 300 },
+      [{ id: 'dev-a', connected: true }],
+      'setup',
+      'dev-a',
+    );
+    off();
+
+    expect(result).toMatchObject({ ok: true, completion: { ok: true } });
+    expect(deviceSpiritService.runTestPulse).toHaveBeenCalledWith(expect.objectContaining({
+      capability: 'shock',
+      sustain: false,
+      waitForCompletion: true,
+      onApplied: expect.any(Function),
+    }));
+    expect(outputs.map((payload) => payload.value)).toEqual([48, 0]);
+  });
+
+  it('does not broadcast a director stop when the device never confirms zero', async () => {
+    onboardingService.getOnboardingSummary.mockResolvedValue({
+      devices: [{ id: 'dev-a', connected: true }],
+    });
+    deviceSpiritService.stopOutput.mockRejectedValueOnce(Object.assign(new Error('归零未确认'), {
+      code: 'DEVICE_STATE_ACK_TIMEOUT',
+    }));
+
+    const outputs = [];
+    const off = chat.__test.onOutput((payload) => outputs.push(payload));
+    const result = await chat.__test.directorFallbackApply('松开', 'setup', 'dev-a');
+    off();
+
+    expect(result).toMatchObject({
+      ok: false,
+      stopped: false,
+      code: 'DEVICE_STATE_ACK_TIMEOUT',
+    });
+    expect(outputs).toEqual([]);
+  });
+
   it('does not emit fake strength output when the sustained pulse reports failure', async () => {
     deviceSpiritService.runTestPulse.mockResolvedValue({
       ok: false,

@@ -31,6 +31,7 @@ jest.mock('../services/firmwareOtaService', () => ({
 }));
 
 jest.mock('../services/logService', () => ({
+  debug: jest.fn(),
   info: jest.fn(),
   warn: jest.fn(),
   error: jest.fn(),
@@ -42,12 +43,22 @@ jest.mock('../services/sensorStreamService', () => ({
 
 const deviceService = require('../services/deviceService');
 const sensorStreamService = require('../services/sensorStreamService');
+const mqttClient = require('../services/mqttClientService');
+const fileStorage = require('../utils/fileStorage');
 
 describe('deviceService sensor sync', () => {
   beforeEach(() => {
     deviceService.state.devices = [];
     deviceService.state.selectedDeviceId = null;
+    deviceService.state.dataChangeHandlers = [];
     sensorStreamService.recordReading.mockClear();
+    mqttClient.publish.mockClear();
+    fileStorage.setItem.mockClear();
+  });
+
+  afterEach(() => {
+    deviceService.flushPendingDeviceSave();
+    jest.useRealTimers();
   });
 
   it('only forwards sensor readings when device reports are updated', () => {
@@ -72,5 +83,214 @@ describe('deviceService sensor sync', () => {
       value: 42.2,
       source: 'device',
     });
+  });
+
+  it('coalesces high-frequency device persistence without delaying live state', async () => {
+    jest.useFakeTimers();
+    deviceService.addDevice({ id: 'fast-dev', name: 'Fast Device', type: 'CUNZHI01' });
+    expect(fileStorage.setItem).toHaveBeenCalledTimes(1);
+
+    for (let pressure = 1; pressure <= 12; pressure += 1) {
+      deviceService.updateDeviceData('fast-dev', { pressure });
+    }
+
+    expect(deviceService.getDeviceById('fast-dev').data.pressure).toBe(12);
+    expect(sensorStreamService.recordReading).toHaveBeenCalledTimes(12);
+    expect(fileStorage.setItem).toHaveBeenCalledTimes(1);
+
+    await jest.advanceTimersByTimeAsync(1000);
+    expect(fileStorage.setItem).toHaveBeenCalledTimes(2);
+  });
+
+  it('returns an unsubscribe function for live device data listeners', () => {
+    deviceService.addDevice({ id: 'stream-dev', name: 'Stream Device', type: 'CUNZHI01' });
+    const handler = jest.fn();
+    const unsubscribe = deviceService.onDeviceDataChange(handler);
+
+    deviceService.updateDeviceData('stream-dev', { pressure: 10 });
+    expect(handler).toHaveBeenCalledTimes(1);
+
+    unsubscribe();
+    deviceService.updateDeviceData('stream-dev', { pressure: 20 });
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for a report newer than the dispatch cursor and ignores mismatched state', async () => {
+    deviceService.addDevice({ id: 'ack-dev-1', name: 'Ack Device', type: 'CUNZHI01' });
+    deviceService.updateDeviceData('ack-dev-1', { power: 5 });
+    const cursor = deviceService.getDeviceDataReportCursor('ack-dev-1');
+    let settled = false;
+    const pending = deviceService.waitForDeviceState('ack-dev-1', { power: 5 }, {
+      afterSequence: cursor,
+      timeoutMs: 200,
+    }).then((result) => {
+      settled = true;
+      return result;
+    });
+
+    await Promise.resolve();
+    expect(settled).toBe(false);
+
+    deviceService.updateDeviceData('ack-dev-1', { pressure: 66, battery: 91 });
+    await Promise.resolve();
+    expect(settled).toBe(false);
+
+    deviceService.updateDeviceData('ack-dev-1', { power: 0 });
+    await Promise.resolve();
+    expect(settled).toBe(false);
+
+    deviceService.updateDeviceData('ack-dev-1', { power: 5 });
+    await expect(pending).resolves.toMatchObject({
+      deviceId: 'ack-dev-1',
+      expected: { power: 5 },
+      observed: { power: 5 },
+      explicitFields: ['power'],
+    });
+  });
+
+  it('requires every zero target to be present in the same new report', async () => {
+    deviceService.addDevice({ id: 'ack-dev-stop', name: 'Ack Device', type: 'CUNZHI01' });
+    deviceService.updateDeviceData('ack-dev-stop', {
+      power: 0,
+      shock: 0,
+      voltage: 0,
+    });
+    const cursor = deviceService.getDeviceDataReportCursor('ack-dev-stop');
+    let settled = false;
+    const pending = deviceService.waitForDeviceState('ack-dev-stop', {
+      power: 0,
+      shock: 0,
+      voltage: 0,
+    }, {
+      afterSequence: cursor,
+      timeoutMs: 200,
+    }).then((result) => {
+      settled = true;
+      return result;
+    });
+
+    deviceService.updateDeviceData('ack-dev-stop', { pressure: 18, pressure1: 9 });
+    await Promise.resolve();
+    expect(settled).toBe(false);
+
+    deviceService.updateDeviceData('ack-dev-stop', { power: 0 });
+    await Promise.resolve();
+    expect(settled).toBe(false);
+
+    deviceService.updateDeviceData('ack-dev-stop', {
+      power: 0,
+      shock: 0,
+      voltage: 0,
+      battery: 88,
+    });
+    await expect(pending).resolves.toMatchObject({
+      deviceId: 'ack-dev-stop',
+      expected: { power: 0, shock: 0, voltage: 0 },
+      observed: { power: 0, shock: 0, voltage: 0 },
+      explicitFields: ['power', 'shock', 'voltage'],
+    });
+  });
+
+  it('actively reads back and accumulates only correlated key/value responses', async () => {
+    deviceService.addDevice({ id: 'readback-dev', name: 'Readback Device', type: 'CUNZHI01' });
+    deviceService.updateDeviceData('readback-dev', {
+      game_mode: 2,
+      shock: 1,
+      voltage: 36,
+      power: 9,
+    });
+    const cursor = deviceService.getDeviceDataReportCursor('readback-dev');
+    let settled = false;
+    const pending = deviceService.readBackDeviceState('readback-dev', {
+      game_mode: 0,
+      shock: 0,
+      voltage: 0,
+      power: 0,
+    }, {
+      afterSequence: cursor,
+      timeoutMs: 300,
+      settleMs: 0,
+    }).then((result) => {
+      settled = true;
+      return result;
+    });
+
+    const requests = mqttClient.publish.mock.calls.map(([topic, message]) => ({ topic, ...message }));
+    expect(requests.map(({ topic, method, key }) => ({ topic, method, key }))).toEqual([
+      { topic: '/drecv/readback-dev', method: 'get', key: 'game_mode' },
+      { topic: '/drecv/readback-dev', method: 'get', key: 'shock' },
+      { topic: '/drecv/readback-dev', method: 'get', key: 'voltage' },
+      { topic: '/drecv/readback-dev', method: 'get', key: 'power' },
+    ]);
+    expect(new Set(requests.map((request) => request.msg_id)).size).toBe(4);
+
+    await deviceService.handleDeviceMessage({
+      topic: '/dpub/readback-dev',
+      text: JSON.stringify({ method: 'update', game_mode: 0, shock: 0, voltage: 0, power: 0 }),
+    });
+    await Promise.resolve();
+    expect(settled).toBe(false);
+
+    await deviceService.handleDeviceMessage({
+      topic: '/dpub/readback-dev',
+      text: JSON.stringify({ method: 'update', key: 'power', value: 0, msg_id: requests[0].msg_id }),
+    });
+    await Promise.resolve();
+    expect(settled).toBe(false);
+
+    for (const request of requests.slice(0, 3)) {
+      await deviceService.handleDeviceMessage({
+        topic: '/dpub/readback-dev',
+        text: JSON.stringify({ method: 'update', key: request.key, value: 0, msg_id: request.msg_id }),
+      });
+    }
+    await Promise.resolve();
+    expect(settled).toBe(false);
+
+    await deviceService.handleDeviceMessage({
+      topic: '/dpub/readback-dev',
+      text: JSON.stringify({
+        method: 'update',
+        key: requests[3].key,
+        value: 0,
+        msg_id: requests[3].msg_id,
+      }),
+    });
+
+    await expect(pending).resolves.toMatchObject({
+      deviceId: 'readback-dev',
+      expected: { game_mode: 0, shock: 0, voltage: 0, power: 0 },
+      observed: { game_mode: 0, shock: 0, voltage: 0, power: 0 },
+      explicitFields: ['game_mode', 'shock', 'voltage', 'power'],
+      readback: {
+        deliveryCount: 4,
+        publishErrors: [],
+      },
+    });
+    expect(deviceService.getDeviceById('readback-dev').data).not.toHaveProperty('msg_id');
+  });
+
+  it('returns the last observed state when device acknowledgement times out', async () => {
+    jest.useFakeTimers();
+    deviceService.addDevice({ id: 'ack-dev-2', name: 'Ack Device', type: 'CUNZHI01' });
+    deviceService.updateDeviceData('ack-dev-2', { power: 0 });
+    const cursor = deviceService.getDeviceDataReportCursor('ack-dev-2');
+    const pending = deviceService.waitForDeviceState('ack-dev-2', { power: 7 }, {
+      afterSequence: cursor,
+      timeoutMs: 50,
+    });
+    const assertion = expect(pending).rejects.toMatchObject({
+      code: 'DEVICE_STATE_ACK_TIMEOUT',
+      deviceId: 'ack-dev-2',
+      expected: { power: 7 },
+      observed: { power: 0 },
+      reported: { power: undefined },
+      reportedFields: [],
+    });
+
+    deviceService.updateDeviceData('ack-dev-2', { pressure: 24 });
+    await jest.advanceTimersByTimeAsync(50);
+    await assertion;
+    jest.useRealTimers();
   });
 });

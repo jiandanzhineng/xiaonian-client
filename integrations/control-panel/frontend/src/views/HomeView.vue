@@ -11,7 +11,7 @@
           <div class="feature-content">
             <el-icon class="feature-icon" color="#2563eb"><Operation /></el-icon>
             <h3>设备接入</h3>
-            <p>从这里完成首次接入、桥接配置和真机测试</p>
+            <p>从这里完成首次接入、桥接配置和设备测试</p>
           </div>
         </el-card>
       </el-col>

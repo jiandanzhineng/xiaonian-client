@@ -84,7 +84,7 @@ async function send() {
   const text = draft.value.trim()
   if (!text || sending.value) return
   if (!props.aiConfigReady) {
-    ElMessage.warning('请先在「剧情模型」中保存 API Key 后再发起对话')
+    ElMessage.warning('请先在「剧情模型」中保存模型密钥后再发起对话')
     return
   }
   messages.value.push({ role: 'user', content: text })

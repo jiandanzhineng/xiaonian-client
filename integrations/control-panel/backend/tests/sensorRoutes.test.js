@@ -158,14 +158,22 @@ describe('sensor routes', () => {
             return;
           }
           res.on('close', () => {
-            setTimeout(() => {
+            const deadline = Date.now() + 1000;
+            const verifyCleanup = () => {
               try {
-                expect(reportingService.endLiveMonitoring).toHaveBeenCalledWith('dev-a');
+                if (!reportingService.endLiveMonitoring.mock.calls.some(([id]) => id === 'dev-a')) {
+                  if (Date.now() < deadline) {
+                    setTimeout(verifyCleanup, 10);
+                    return;
+                  }
+                  throw new Error('sensor SSE monitoring cleanup timed out');
+                }
                 server.close(done);
               } catch (error) {
                 server.close(() => done(error));
               }
-            });
+            };
+            verifyCleanup();
           });
           res.once('data', () => {
             client.destroy();
@@ -174,6 +182,61 @@ describe('sensor routes', () => {
       );
       client.on('error', (error) => {
         server.close(() => done(error));
+      });
+    });
+  });
+
+  it('only streams readings for the requested device', (done) => {
+    const app = makeApp();
+    sensorStream.recordReading({ deviceId: 'dev-b', kind: 'sphincterPressure', value: 91, source: 'device' });
+    sensorStream.recordReading({ deviceId: 'dev-a', kind: 'sphincterPressure', value: 11, source: 'device' });
+    const server = app.listen(0, () => {
+      const address = server.address();
+      const port = typeof address === 'object' && address ? address.port : 0;
+      let received = '';
+      let finished = false;
+      let readingsSent = false;
+      const finish = (error) => {
+        if (finished) return;
+        finished = true;
+        client.destroy();
+        server.close(() => done(error));
+      };
+      const timeout = setTimeout(() => finish(new Error('sensor SSE device filter timed out')), 3000);
+      const client = http.get(
+        {
+          hostname: '127.0.0.1',
+          port,
+          path: '/api/sensors/stream?deviceId=dev-a',
+          headers: { Accept: 'text/event-stream' },
+        },
+        (res) => {
+          res.setEncoding('utf8');
+          res.on('data', (chunk) => {
+            received += chunk;
+            if (!received.includes('event: snapshot')) return;
+            if (!readingsSent) {
+              readingsSent = true;
+              sensorStream.recordReading({ deviceId: 'dev-b', kind: 'sphincterPressure', value: 92, source: 'device' });
+              sensorStream.recordReading({ deviceId: 'dev-a', kind: 'sphincterPressure', value: 22, source: 'device' });
+              return;
+            }
+            if (!received.includes('"value":22')) return;
+            clearTimeout(timeout);
+            try {
+              expect(received).toContain('"deviceId":"dev-a"');
+              expect(received).not.toContain('"deviceId":"dev-b"');
+              expect(received).not.toContain('"value":91');
+              expect(received).not.toContain('"value":92');
+              finish();
+            } catch (error) {
+              finish(error);
+            }
+          });
+        },
+      );
+      client.on('error', (error) => {
+        if (!finished) finish(error);
       });
     });
   });

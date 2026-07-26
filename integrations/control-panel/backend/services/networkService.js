@@ -4,6 +4,10 @@ const util = require('util');
 const logger = require('../utils/logger');
 
 const execFileAsync = util.promisify(execFile);
+const WIFI_CACHE_TTL_MS = Math.max(1000, Number(process.env.NETWORK_WIFI_CACHE_TTL_MS) || 15000);
+let wifiSnapshot = null;
+let wifiSnapshotExpiresAt = 0;
+let wifiSnapshotRequest = null;
 
 function netmaskToCidr(mask) {
   const parts = (mask || '').split('.').map((n) => parseInt(n, 10));
@@ -28,9 +32,7 @@ function collectInterfaces() {
 }
 
 async function getIps() {
-  const rows = collectInterfaces();
-  logger.info('networkInterfaces 解析到 IP 数量', rows.length);
-  return rows;
+  return collectInterfaces();
 }
 
 async function runCommand(file, args = []) {
@@ -70,7 +72,7 @@ function parseWindowsNetsh(output) {
   return match ? match[1].trim() : '';
 }
 
-async function getCurrentWifi() {
+async function loadCurrentWifi() {
   let ssid = '';
   let source = '';
 
@@ -86,13 +88,18 @@ async function getCurrentWifi() {
       },
     ];
 
-    for (const candidate of macCandidates) {
-      const output = await runCommand(candidate.file, candidate.args);
-      ssid = candidate.parser(output);
-      if (ssid) {
-        source = candidate.source;
-        break;
-      }
+    try {
+      const match = await Promise.any(macCandidates.map(async (candidate) => {
+        const output = await runCommand(candidate.file, candidate.args);
+        const value = candidate.parser(output);
+        if (!value) throw new Error('SSID unavailable');
+        return { ssid: value, source: candidate.source };
+      }));
+      ssid = match.ssid;
+      source = match.source;
+    } catch (_) {
+      ssid = '';
+      source = '';
     }
   } else if (process.platform === 'linux') {
     const output = await runCommand('nmcli', ['-t', '-f', 'active,ssid', 'dev', 'wifi']);
@@ -113,4 +120,28 @@ async function getCurrentWifi() {
   return { ssid, source };
 }
 
-module.exports = { getIps, getCurrentWifi };
+function getCurrentWifi(options = {}) {
+  const force = options.force === true;
+  if (!force && Date.now() < wifiSnapshotExpiresAt) return Promise.resolve(wifiSnapshot);
+  if (!force && wifiSnapshotRequest) return wifiSnapshotRequest;
+
+  const request = loadCurrentWifi()
+    .then((value) => {
+      wifiSnapshot = value;
+      wifiSnapshotExpiresAt = Date.now() + WIFI_CACHE_TTL_MS;
+      return value;
+    })
+    .finally(() => {
+      if (wifiSnapshotRequest === request) wifiSnapshotRequest = null;
+    });
+  wifiSnapshotRequest = request;
+  return request;
+}
+
+function invalidateWifiSnapshot() {
+  wifiSnapshot = null;
+  wifiSnapshotExpiresAt = 0;
+  wifiSnapshotRequest = null;
+}
+
+module.exports = { getIps, getCurrentWifi, invalidateWifiSnapshot };

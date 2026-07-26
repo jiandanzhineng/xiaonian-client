@@ -2,6 +2,8 @@ let changeHandler = null;
 
 jest.mock('../services/sensorStreamService', () => ({
   getUnconsumedEvents: jest.fn(),
+  getRecentEvents: jest.fn(() => []),
+  getNormalizedSnapshot: jest.fn(() => ({ devices: [] })),
   onChange: jest.fn((handler) => {
     changeHandler = handler;
     return () => { changeHandler = null; };
@@ -189,5 +191,71 @@ describe('autoPilotService device targeting', () => {
         deviceId: 'dev-a',
       }),
     });
+  });
+
+  it('runs proactive idle turns from the backend with the current sensor snapshot', async () => {
+    const randomSpy = jest.spyOn(Math, 'random').mockReturnValue(0);
+    const autoPilot = require('../services/autoPilotService');
+    const sensorStream = require('../services/sensorStreamService');
+    const chat = require('../routes/chat');
+
+    sensorStream.getNormalizedSnapshot.mockReturnValue({
+      devices: [{
+        deviceId: 'dev-a',
+        sphincterPressure: 42.5,
+        tiptoePressure: 12,
+        rawSphincterPressure: 85,
+        rawTiptoePressure: 24,
+        maxSphincterPressure: 200,
+        maxTiptoePressure: 200,
+      }],
+    });
+    sensorStream.getRecentEvents.mockReturnValue([
+      { kind: 'sphincterPressure', prevValue: 60, value: 85, delta: 25 },
+    ]);
+
+    autoPilot.setProactiveEnabled(true, 'dev-a');
+
+    await jest.advanceTimersByTimeAsync(autoPilot.AUTOPILOT_PROACTIVE_MIN_MS + 50);
+
+    expect(chat.autoPilotTurn).toHaveBeenCalledWith(expect.objectContaining({
+      sid: 'setup',
+      deviceId: 'dev-a',
+      message: expect.stringContaining('小念主动回合'),
+      systemReminder: expect.stringContaining('设备当前读数快照'),
+    }));
+    expect(chat.autoPilotTurn.mock.calls[0][0].systemReminder).toContain('气压=42.5/100');
+    expect(autoPilot.status()).toMatchObject({
+      proactiveEnabled: true,
+      proactiveFireCount: 1,
+      fireCount: 1,
+    });
+
+    randomSpy.mockRestore();
+  });
+
+  it('postpones proactive turns while a manual play owns the target device', async () => {
+    const randomSpy = jest.spyOn(Math, 'random').mockReturnValue(0);
+    const autoPilot = require('../services/autoPilotService');
+    const chat = require('../routes/chat');
+    const playDriver = require('../services/playDriverService');
+
+    playDriver.listStatuses.mockReturnValue([
+      { sid: 'setup', running: true, playId: 'pressure-edging', title: '气压寸止', deviceId: 'dev-a' },
+    ]);
+
+    autoPilot.setProactiveEnabled(true, 'dev-a');
+
+    await jest.advanceTimersByTimeAsync(autoPilot.AUTOPILOT_PROACTIVE_MIN_MS + 50);
+
+    expect(chat.autoPilotTurn).not.toHaveBeenCalled();
+    expect(autoPilot.status()).toMatchObject({
+      proactiveEnabled: true,
+      proactiveFireCount: 0,
+      yieldingToPlay: true,
+      controlState: 'yielding-to-local-play',
+    });
+
+    randomSpy.mockRestore();
   });
 });

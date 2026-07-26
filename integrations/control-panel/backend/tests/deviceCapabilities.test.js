@@ -33,6 +33,26 @@ describe('device capability registry', () => {
     ]);
   });
 
+  it('exits native gameplay before atomically stopping every CUNZHI01 output', () => {
+    const device = registry.getDeviceType('CUNZHI01');
+    const sent = [];
+    const publishFn = (deviceId, message) => sent.push({ deviceId, message });
+
+    device.invokeOperation('cunzhi-1', 'stop', {}, publishFn);
+    device.invokeClose('cunzhi-1', publishFn);
+
+    expect(sent).toEqual([
+      {
+        deviceId: 'cunzhi-1',
+        message: { method: 'update', game_mode: 0, shock: 0, voltage: 0, power: 0 },
+      },
+      {
+        deviceId: 'cunzhi-1',
+        message: { method: 'update', game_mode: 0, shock: 0, voltage: 0, power: 0, report_delay_ms: 5000 },
+      },
+    ]);
+  });
+
   it('validates capability action input', () => {
     expect(() => validateActionInput('shock', 'unknown', {})).toThrow(/能力动作不存在/);
     expect(() => validateActionInput('nope', 'set', {})).toThrow(/未知能力/);

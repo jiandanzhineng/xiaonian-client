@@ -154,7 +154,7 @@ function recordAudit(entry) {
     rawDurationMs: numOrNull(entry?.rawDurationMs),
     clampReason: String(entry?.clampReason || ''),
     cooldownRemainingMs: numOrNull(entry?.cooldownRemainingMs),
-    status: ['ok', 'clamped', 'cooldown', 'rejected', 'emergency'].includes(entry?.status) ? entry.status : 'ok',
+    status: ['ok', 'clamped', 'cooldown', 'rejected', 'failed', 'emergency'].includes(entry?.status) ? entry.status : 'ok',
     note: String(entry?.note || ''),
   };
   try {

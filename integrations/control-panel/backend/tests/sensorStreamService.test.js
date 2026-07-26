@@ -81,4 +81,18 @@ describe('sensorStreamService normalization scale', () => {
       value: sensorStream.MAX_RECENT_EVENTS * 10,
     });
   });
+
+  it('releases simulator holds when all sensor state is reset', () => {
+    sensorStream.holdSimValue('dev-1', 'sphincterPressure', 88, 20000);
+
+    sensorStream.reset();
+    sensorStream.recordReading({
+      deviceId: 'dev-1',
+      kind: 'sphincterPressure',
+      value: 14,
+      source: 'device',
+    });
+
+    expect(sensorStream.getDeviceSnapshot('dev-1').sphincterPressure).toBe(14);
+  });
 });
