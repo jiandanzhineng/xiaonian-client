@@ -26,6 +26,17 @@ jest.mock('../utils/logger', () => ({
 }));
 
 const deviceService = require('../services/deviceService');
+const controllerHubService = require('../services/controllerHubService');
+const outputSafetyService = require('../services/outputSafetyService');
+
+const TEST_DEVICE_IDS = ['dev01', 'exclusive01', 'missing', 'CUNZHI01'];
+
+function resetRouteState() {
+  for (const deviceId of TEST_DEVICE_IDS) {
+    outputSafetyService.cancelDevice(deviceId);
+    controllerHubService.releaseDevice(deviceId);
+  }
+}
 
 function createApp() {
   const app = express();
@@ -37,6 +48,12 @@ function createApp() {
 describe('device capability routes', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    deviceService.invokeDeviceCapability.mockReset();
+    resetRouteState();
+  });
+
+  afterEach(() => {
+    resetRouteState();
   });
 
   it('invokes a capability action with input body', async () => {

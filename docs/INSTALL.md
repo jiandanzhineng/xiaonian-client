@@ -4,7 +4,7 @@
 
 ## 先准备
 
-安装前需要：已安装 SillyTavern、已安装 Node.js 18 或更高版本，以及已下载本项目完整文件夹。不要把模型 API Key、Wi-Fi 密码或设备令牌写入安装脚本。
+安装前需要：已安装 SillyTavern、已安装 Node.js 20 或更高版本，以及已下载本项目完整文件夹。安装器会同时核对目标 SillyTavern 自己声明的 Node.js 要求，并在写入任何酒馆文件前停止不兼容版本。不要把模型 API Key、Wi-Fi 密码或设备令牌写入安装脚本。
 
 ## macOS
 
@@ -36,4 +36,4 @@ node .\scripts\install-plugin.js --sillytavern-dir "C:\你的\SillyTavern\目录
 
 重启 SillyTavern，在已启动的控制终端“设备接入”确认设备通过 BLE 或 MQTT 在线。随后在“使用指南”完成模型配置和低风险联调，再返回酒馆主聊天页使用真机 HUD。
 
-若安装失败，确认 Node.js 版本后重新运行脚本。插件安装完成但依赖安装失败时，可以进入 SillyTavern 的 `plugins/st-iot-bridge` 目录执行 `npm ci --omit=dev`。
+若安装失败，先阅读最后一条明确提示。Node.js 未通过预检时，安装器不会修改酒馆文件；依赖安装失败时，请检查网络、磁盘空间、目录权限和上方 npm 错误，再进入 SillyTavern 的 `plugins/st-iot-bridge` 目录执行 `npm ci --omit=dev`。

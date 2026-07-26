@@ -13,6 +13,7 @@ const QUALITY_LEDGER = 'integrations/control-panel/docs/agent/quality-decay-ledg
 const DUPLICATE_FILES = [
   ['index.js', 'integrations/sillytavern/index.js'],
   ['test-install.js', 'integrations/sillytavern/test-install.js'],
+  ['test-installer-node.js', 'integrations/sillytavern/test-installer-node.js'],
   ['test-smoke.js', 'integrations/sillytavern/test-smoke.js'],
 ];
 const DUPLICATE_TREES = [

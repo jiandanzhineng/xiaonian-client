@@ -1,0 +1,38 @@
+#!/usr/bin/env node
+
+const assert = require('assert');
+const { spawnSync } = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const rootDir = path.resolve(__dirname, '..');
+const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'st-iot-node-mutation-'));
+
+try {
+    const scriptsDir = path.join(tempDir, 'scripts');
+    fs.mkdirSync(scriptsDir, { recursive: true });
+    const installer = fs.readFileSync(path.join(rootDir, 'scripts', 'install-plugin.js'), 'utf8');
+    const mutated = installer.replace(
+        'const INSTALLER_MINIMUM_NODE_MAJOR = 20;',
+        'const INSTALLER_MINIMUM_NODE_MAJOR = 18;',
+    );
+    assert.notStrictEqual(mutated, installer, 'installer minimum mutation was not applied');
+    fs.writeFileSync(path.join(scriptsDir, 'install-plugin.js'), mutated, 'utf8');
+    fs.copyFileSync(path.join(rootDir, 'test-installer-node.js'), path.join(tempDir, 'test-installer-node.js'));
+
+    const result = spawnSync(process.execPath, ['test-installer-node.js'], {
+        cwd: tempDir,
+        encoding: 'utf8',
+        timeout: 30_000,
+    });
+    assert.notStrictEqual(result.status, 0, 'Node 18 regression mutation unexpectedly passed');
+    assert.match(`${result.stdout}\n${result.stderr}`, /18 !== 20|Node 18 rejected/);
+
+    console.log(JSON.stringify({
+        ok: true,
+        checked: ['minimum Node version mutation is detected by focused regression test'],
+    }, null, 2));
+} finally {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+}

@@ -8,7 +8,7 @@ printf '\n  ST IoT Bridge · 一键安装\n'
 printf '  酒馆插件、本机控制终端与 BLE 运行环境将由同一安装器完成。\n\n'
 
 if ! command -v node >/dev/null 2>&1; then
-  printf '  未检测到 Node.js。请先安装 Node.js 18 或更高版本后重试。\n'
+  printf '  未检测到 Node.js。请先安装 Node.js 20 或更高版本后重试。\n'
   if [ -t 0 ]; then read -r -p '  按回车键关闭...' _; fi
   exit 1
 fi

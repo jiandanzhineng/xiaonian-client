@@ -97,7 +97,7 @@
 
     <details class="install-manual">
       <summary>自动定位失败时，手动指定目录</summary>
-      <p>请先确认已安装 Node.js 18+ 与 SillyTavern。若自动部署找不到目录，请指定包含 <code>config.yaml</code> 或 <code>default/config.yaml</code> 的 SillyTavern 根目录。</p>
+      <p>请先确认已安装 Node.js 20+ 与 SillyTavern。若自动部署找不到目录，请指定包含 <code>config.yaml</code> 或 <code>default/config.yaml</code> 的 SillyTavern 根目录。</p>
       <p class="install-note">命令行用法：<code>node scripts/install-plugin.js --sillytavern-dir &lt;SillyTavern 目录&gt;</code>。安装器不会覆盖您已有的本机密钥，也不会启用真实设备输出。</p>
     </details>
     <slot name="advanced" />

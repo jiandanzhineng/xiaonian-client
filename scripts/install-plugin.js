@@ -8,7 +8,7 @@ const path = require('path');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
 const PLUGIN_ID = 'st-iot-bridge';
-const MINIMUM_NODE_MAJOR = 18;
+const INSTALLER_MINIMUM_NODE_MAJOR = 20;
 const REQUIRED_PLUGIN_DEPS = ['express', 'node-fetch'];
 const CONTROL_PANEL_PORT = normalizePort(process.env.ST_IOT_CONTROL_PANEL_PORT) || 3000;
 
@@ -34,6 +34,74 @@ function uniquePaths(paths) {
 function isSillyTavernDir(candidate) {
     return fs.existsSync(path.join(candidate, 'default', 'config.yaml'))
         || (fs.existsSync(path.join(candidate, 'config.yaml')) && fs.existsSync(path.join(candidate, 'public')));
+}
+
+function parseNodeMajor(version) {
+    const match = String(version || '').trim().match(/^v?(\d+)/i);
+    const major = match ? Number.parseInt(match[1], 10) : NaN;
+    return Number.isInteger(major) ? major : null;
+}
+
+function minimumNodeMajorFromRange(range) {
+    const value = String(range || '').trim();
+    if (!value) return null;
+    if (value === '*' || /^(?:<=?\s*)?\d+\.x$/i.test(value)) {
+        return value === '*' ? 0 : parseNodeMajor(value.replace(/^<=?\s*/, ''));
+    }
+
+    const majors = [];
+    for (const alternative of value.split('||')) {
+        const match = alternative.match(/(?:^|\s)(>=|>|\^|~|=)?\s*v?(\d+)(?=\.|\s|$|x)/i);
+        if (!match) continue;
+        const major = Number.parseInt(match[2], 10);
+        if (Number.isInteger(major)) majors.push(match[1] === '>' ? major + 1 : major);
+    }
+    if (majors.length) return Math.min(...majors);
+    if (value.split('||').every((alternative) => /^\s*<=?\s*v?\d+/i.test(alternative))) return 0;
+    return null;
+}
+
+function readSillyTavernNodeRequirement(stDir) {
+    const fallback = {
+        major: INSTALLER_MINIMUM_NODE_MAJOR,
+        range: `>=${INSTALLER_MINIMUM_NODE_MAJOR}`,
+        source: 'installer',
+    };
+    if (!stDir) return fallback;
+
+    const packagePath = path.join(stDir, 'package.json');
+    if (!fs.existsSync(packagePath)) return fallback;
+
+    let packageJson;
+    try {
+        packageJson = JSON.parse(fs.readFileSync(packagePath, 'utf8'));
+    } catch (error) {
+        throw new Error(`无法读取 SillyTavern 的 package.json：${error.message || error}`);
+    }
+
+    const range = String(packageJson?.engines?.node || '').trim();
+    if (!range) return fallback;
+    const targetMajor = minimumNodeMajorFromRange(range);
+    if (!Number.isInteger(targetMajor)) {
+        throw new Error(`无法识别 SillyTavern 的 Node.js 版本要求“${range}”，请按酒馆官方说明升级 Node.js 后重试。`);
+    }
+    return {
+        major: Math.max(INSTALLER_MINIMUM_NODE_MAJOR, targetMajor),
+        range,
+        source: 'sillytavern',
+    };
+}
+
+function assertNodeVersion({ stDir = '', runtimeVersion = process.version } = {}) {
+    const major = parseNodeMajor(runtimeVersion);
+    const requirement = readSillyTavernNodeRequirement(stDir);
+    if (!Number.isInteger(major) || major < requirement.major) {
+        const targetNote = requirement.source === 'sillytavern'
+            ? `；当前 SillyTavern 声明为 ${requirement.range}`
+            : '';
+        throw new Error(`需要 Node.js ${requirement.major} 或更高版本，当前版本为 ${runtimeVersion || '未知'}${targetNote}。请先升级 Node.js，安装器尚未修改任何酒馆文件。`);
+    }
+    return requirement;
 }
 
 async function askForSillyTavernDir() {
@@ -133,7 +201,7 @@ function setSillyTavernPort(stDir, port) {
 }
 
 function copyServerPlugin(pluginDir) {
-    for (const file of ['index.js', '.env.example', 'package.json', 'install.sh', 'install-macos.command', 'install-windows.cmd', 'install-windows.ps1', 'test-smoke.js', 'test-install.js']) {
+    for (const file of ['index.js', '.env.example', 'package.json', 'install.sh', 'install-macos.command', 'install-windows.cmd', 'install-windows.ps1', 'test-smoke.js', 'test-install.js', 'test-installer-node.js']) {
         copy(path.join(ROOT_DIR, file), path.join(pluginDir, file));
     }
     const lockPath = path.join(ROOT_DIR, 'package-lock.json');
@@ -194,7 +262,8 @@ function installDependencies(pluginDir) {
             console.warn('依赖安装命令返回失败，但运行所需依赖仍可用；已保留本次插件文件部署。');
             return;
         }
-        throw new Error('插件文件已复制，但依赖安装失败。请确认 Node.js 18 或更高版本可用后重试。');
+        const detail = result.error?.message || `npm 退出代码 ${result.status ?? '未知'}`;
+        throw new Error(`插件依赖安装失败（${detail}）。Node.js 已通过预检，请检查网络、磁盘空间、目录权限或上方 npm 错误后重试。`);
     }
 }
 
@@ -336,13 +405,6 @@ async function prepareControlPanel() {
     return { available: true, skipped: false, controlPanelDir, startState };
 }
 
-function assertNodeVersion() {
-    const major = Number.parseInt(process.versions.node.split('.')[0], 10);
-    if (!Number.isInteger(major) || major < MINIMUM_NODE_MAJOR) {
-        throw new Error(`需要 Node.js ${MINIMUM_NODE_MAJOR} 或更高版本，当前版本为 ${process.version}。`);
-    }
-}
-
 function printHelp() {
     console.log('用法：node scripts/install-plugin.js [--sillytavern-dir <目录>] [--sillytavern-port <端口>] [--skip-npm-install] [--force-npm-install] [--skip-control-panel] [--no-start-control-panel] [--no-tty]');
     console.log('不传目录时，安装器会自动查找常见 SillyTavern 安装位置。');
@@ -356,10 +418,12 @@ async function main() {
 
     assertNodeVersion();
     const stDir = await resolveSillyTavernDir();
+    const nodeRequirement = assertNodeVersion({ stDir });
     const pluginDir = path.join(stDir, 'plugins', PLUGIN_ID);
 
     console.log('ST IoT Bridge 安装器');
     console.log(`SillyTavern：${stDir}`);
+    console.log(`Node.js：${process.version}（安装要求 ${nodeRequirement.range}）`);
 
     enableServerPlugins(stDir);
     setSillyTavernPort(stDir, normalizePort(readOption('--sillytavern-port') || process.env.ST_IOT_SILLYTAVERN_PORT || ''));
@@ -384,7 +448,17 @@ async function main() {
     console.log(`5. 需要诊断时运行：cd "${pluginDir}" && ${process.platform === 'win32' ? 'npm.cmd' : 'npm'} run doctor`);
 }
 
-main().catch((error) => {
-    console.error(`\n安装未完成：${error.message || error}`);
-    process.exitCode = 1;
-});
+module.exports = {
+    INSTALLER_MINIMUM_NODE_MAJOR,
+    assertNodeVersion,
+    minimumNodeMajorFromRange,
+    parseNodeMajor,
+    readSillyTavernNodeRequirement,
+};
+
+if (require.main === module) {
+    main().catch((error) => {
+        console.error(`\n安装未完成：${error.message || error}`);
+        process.exitCode = 1;
+    });
+}

@@ -10,7 +10,7 @@ echo.
 
 where node >nul 2>nul
 if errorlevel 1 (
-  echo   未检测到 Node.js。请先安装 Node.js 18 或更高版本后重试。
+  echo   未检测到 Node.js。请先安装 Node.js 20 或更高版本后重试。
   pause
   exit /b 1
 )

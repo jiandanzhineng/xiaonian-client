@@ -9,7 +9,7 @@ import {
 const PLUGIN_URL = '/api/plugins/st-iot-bridge';
 const HUD_ROOT_ID = 'st-iot-bridge-hud';
 const HUD_COLLAPSED_KEY = 'st_iot_hud_collapsed';
-const HUD_VERSION = '1.1.13';
+const HUD_VERSION = '1.1.14';
 const HUD_VERSION_KEY = 'st_iot_hud_version';
 const HUD_DISPLAY_KEY = 'st_iot_hud_display_preferences';
 const HUD_DISPLAY_DEFAULTS = Object.freeze({ dock: 'right', density: 'compact', opacity: 94 });

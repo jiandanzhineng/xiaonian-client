@@ -3,7 +3,7 @@ $rootDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 
 if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
     Write-Host ''
-    Write-Host '未检测到 Node.js。请先安装 Node.js 18 或更高版本，再重新运行本文件。' -ForegroundColor Yellow
+    Write-Host '未检测到 Node.js。请先安装 Node.js 20 或更高版本，再重新运行本文件。' -ForegroundColor Yellow
     Read-Host '按回车键关闭'
     exit 1
 }

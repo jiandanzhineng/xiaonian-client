@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 if ! command -v node >/dev/null 2>&1; then
-  printf '\n未检测到 Node.js。请先安装 Node.js 18 或更高版本，再重新双击本文件。\n'
+  printf '\n未检测到 Node.js。请先安装 Node.js 20 或更高版本，再重新双击本文件。\n'
   read -r -p '按回车键关闭...'
   exit 1
 fi

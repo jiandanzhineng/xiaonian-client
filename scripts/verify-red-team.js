@@ -133,6 +133,7 @@ try {
   scanSecretsAndArtifacts();
   scanDuplicateRoutes();
   scanBrowserSecretPersistence();
+  run('installer-node-mutation-negative-control', process.execPath, ['scripts/verify-installer-node-mutation.js']);
   run('ble-mutation-negative-controls', process.execPath, ['scripts/verify-ble-mutations.js']);
   run('clean-room-integrated-install', process.execPath, ['test-install-clean-room.js'], { timeout: 900_000 });
 

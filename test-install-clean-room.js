@@ -37,7 +37,7 @@ function run(command, args, options = {}) {
 }
 
 function copyWorkingTreeSnapshot() {
-  const listed = spawnSync('git', ['ls-files', '-z'], { cwd: rootDir, encoding: 'buffer' });
+  const listed = spawnSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z'], { cwd: rootDir, encoding: 'buffer' });
   assert.strictEqual(listed.status, 0, String(listed.stderr || 'git ls-files failed'));
   for (const relative of listed.stdout.toString('utf8').split('\0').filter(Boolean)) {
     const source = path.join(rootDir, relative);
