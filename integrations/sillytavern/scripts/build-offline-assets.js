@@ -687,7 +687,7 @@ async function main() {
       { id: 'plugin', source: SOURCE_ROOT, omitDev: true },
       { id: 'sillytavern', source: stSource, omitDev: false },
       { id: 'control-panel', source: path.join(SOURCE_ROOT, 'integrations', 'control-panel'), omitDev: true },
-      { id: 'control-backend', source: path.join(SOURCE_ROOT, 'integrations', 'control-panel', 'backend'), omitDev: true },
+      { id: 'control-backend', source: path.join(SOURCE_ROOT, 'integrations', 'control-panel', 'backend'), omitDev: false },
       { id: 'control-frontend', source: path.join(SOURCE_ROOT, 'integrations', 'control-panel', 'frontend'), omitDev: false },
     ];
     const npmBuildCache = path.join(downloadCache, `npm-cache-${packageLockFingerprint(npmProjects)}`);

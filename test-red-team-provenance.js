@@ -110,6 +110,12 @@ try {
   }
 
   const releaseSnapshotSource = fs.readFileSync(path.join(__dirname, 'scripts', 'verify-release-snapshot.js'), 'utf8');
+  const offlineBuilderSource = fs.readFileSync(path.join(__dirname, 'scripts', 'build-offline-assets.js'), 'utf8');
+  assert.match(
+    offlineBuilderSource,
+    /id: 'control-backend',[^\n]+omitDev: false/,
+    'offline build cache must include backend test dependencies',
+  );
   assert.match(
     releaseSnapshotSource,
     /\['integrations\/control-panel\/backend', false\]/,
@@ -140,7 +146,7 @@ try {
       'source fingerprint changes during a run fail closed',
       'quick, stale, partial, and cross-run delivery reports fail closed',
       'linked or foreign-owner delivery tickets fail closed',
-      'detached backend dependencies and cleanup-before-publication contracts are locked',
+      'offline producer, detached backend dependencies, and cleanup-before-publication contracts are locked',
       'missing provenance fails closed',
     ],
   }, null, 2));

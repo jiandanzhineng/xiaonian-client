@@ -245,6 +245,16 @@ try {
     );
   }, 'test-red-team-provenance.js', /must install Jest|does not match/);
 
+  runMutation('offline-build-backend-test-dependencies', (workspace) => {
+    copyScripts(workspace);
+    fs.copyFileSync(path.join(rootDir, 'test-red-team-provenance.js'), path.join(workspace, 'test-red-team-provenance.js'));
+    mutate(
+      path.join(workspace, 'scripts', 'build-offline-assets.js'),
+      "      { id: 'control-backend', source: path.join(SOURCE_ROOT, 'integrations', 'control-panel', 'backend'), omitDev: false },",
+      "      { id: 'control-backend', source: path.join(SOURCE_ROOT, 'integrations', 'control-panel', 'backend'), omitDev: true },",
+    );
+  }, 'test-red-team-provenance.js', /must include backend test dependencies|does not match/);
+
   runMutation('release-snapshot-private-report-staging', (workspace) => {
     copyScripts(workspace);
     fs.copyFileSync(path.join(rootDir, 'test-red-team-provenance.js'), path.join(workspace, 'test-red-team-provenance.js'));
