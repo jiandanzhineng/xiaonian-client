@@ -2,46 +2,23 @@
 const gatewayClient = require('../gatewayClient');
 const deviceRegistry = require('../deviceRegistry');
 const { requireControlAccess } = require('../auth');
+const { connectionFacts, deviceState } = require('../deviceUtils');
 
-function reportedOnline(device) {
-    if (typeof device?.connected === 'boolean') return device.connected;
-    if (typeof device?.online === 'boolean') return device.online;
-    return false;
-}
-
-function hasBleLink(state = {}) {
-    if (typeof state.ble_connected === 'boolean') return state.ble_connected;
-    return Boolean(state.ble_name || state.ble_address || state.ble);
-}
-
-function inferTransport(device, state = {}) {
-    const source = String(state.connection_source || '').trim();
-    const transport = String(state.transport || '').trim();
-    const lower = `${source} ${transport}`.toLowerCase();
-
-    if (lower.includes('ble')) return 'BLE';
-    if (lower.includes('mqtt')) return 'MQTT';
-    if (hasBleLink(state)) return 'BLE';
-    if (reportedOnline(device)) return 'MQTT/CP';
-    return transport || source || '';
-}
-
-function summarizeConnection(device, state = {}) {
-    const online = reportedOnline(device);
-    const bleLinked = hasBleLink(state);
-    const transport = inferTransport(device, state);
-
-    if (online && transport === 'BLE') {
+function summarizeConnection(facts) {
+    if (facts.reportedOnline && facts.transportCode === 'ble') {
         return 'BLE 直连在线';
     }
-    if (online && transport) {
-        return `${transport} 在线`;
+    if (facts.reportedOnline && facts.transportLabel) {
+        return `${facts.transportLabel} 在线`;
     }
-    if (online) {
+    if (facts.reportedOnline) {
         return '设备在线';
     }
-    if (bleLinked) {
+    if (facts.bleLinked) {
         return '检测到 BLE 桥接记录，但当前设备未标记在线';
+    }
+    if (facts.onlineState === 'unknown') {
+        return '网关已发现设备，但未上报在线状态';
     }
     return '离线';
 }
@@ -59,7 +36,8 @@ async function handleDevices(req, res) {
         const enriched = (Array.isArray(devices) ? devices : []).map((device) => {
             const type = device.type || device.deviceType || '';
             const typeConfig = typeConfigs.get(type);
-            const state = device.data || device.properties || device.state || {};
+            const state = deviceState(device);
+            const facts = connectionFacts(device, state);
             const stateKeys = Object.keys(state);
             const capabilities = Array.isArray(device.capabilities) && device.capabilities.length
                 ? device.capabilities
@@ -72,12 +50,15 @@ async function handleDevices(req, res) {
                 ? Object.fromEntries(Object.entries(state).filter(([key]) => !knownStateKeys.includes(key)))
                 : {};
             const connection = {
-                reportedOnline: reportedOnline(device),
-                bleLinked: hasBleLink(state),
-                transport: inferTransport(device, state),
+                reportedOnline: facts.reportedOnline,
+                onlineState: facts.onlineState,
+                bleLinked: facts.bleLinked,
+                transport: facts.transportLabel,
+                transportCode: facts.transportCode,
+                transportSource: facts.transportSource,
                 source: state.connection_source || state.transport || '',
-                summary: summarizeConnection(device, state),
-                controlReady: reportedOnline(device),
+                summary: summarizeConnection(facts),
+                controlReady: facts.reportedOnline,
             };
 
             return {

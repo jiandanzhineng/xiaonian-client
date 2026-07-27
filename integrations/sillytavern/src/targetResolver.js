@@ -1,13 +1,6 @@
 const config = require('./config');
 const deviceRegistry = require('./deviceRegistry');
-
-function isOnline(device) {
-    if (!device) return false;
-    if (typeof device.connected === 'boolean') return device.connected;
-    if (typeof device.online === 'boolean') return device.online;
-    if (typeof device.data?.ble_connected === 'boolean') return device.data.ble_connected;
-    return true;
-}
+const { isOnline } = require('./deviceUtils');
 
 function findById(devices, deviceId) {
     return (Array.isArray(devices) ? devices : []).find((device) => deviceRegistry.deviceIdOf(device) === deviceId) || null;

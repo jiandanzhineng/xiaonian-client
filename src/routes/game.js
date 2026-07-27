@@ -32,6 +32,7 @@ async function handleGameStart(req, res) {
         return res.status(400).json({ ok: false, error: `Unknown game type. Available: ${Object.keys(GAME_TYPES).join(', ')}` });
     }
     const result = runner.start(type, gameConfig || {});
+    if (!result.ok) return res.status(422).json(result);
     reportingManager.setSessionPinnedFast(true);
     res.json(result);
 }
@@ -87,10 +88,11 @@ async function handleGameAdjust(req, res) {
     if (!requireControlAccess(req, res)) return;
     if (!requireEnabled(res)) return;
     const { config: gameConfig } = req.body || {};
-    if (!gameConfig || typeof gameConfig !== 'object') {
+    if (!gameConfig || typeof gameConfig !== 'object' || Array.isArray(gameConfig)) {
         return res.status(400).json({ ok: false, error: 'config object required' });
     }
     const result = runner.adjust(gameConfig);
+    if (!result.ok) return res.status(result.error === 'No active game' ? 409 : 422).json(result);
     res.json(result);
 }
 

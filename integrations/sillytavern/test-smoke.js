@@ -250,6 +250,38 @@ async function main() {
         const status = await requestJson(pluginServer.base, '/status');
         assert.strictEqual(status.status, 200);
         assert.strictEqual(status.body.ok, true);
+        assert.strictEqual(status.body.onlineDevices[0].transport, 'mqtt', 'status transport remains a lowercase API code');
+
+        const connectionFixtures = [
+            { id: 'ble-only', type: 'QIYA', properties: { ble_connected: true, pressure: 9 } },
+            { id: 'mqtt-with-stale-ble', type: 'TD01', connected: true, properties: { transport: 'MQTT', ble_name: 'old-pairing' } },
+            { id: 'gateway-only', type: 'QIYA', properties: { pressure: 7 } },
+        ];
+        gateway.devices.push(...connectionFixtures);
+        const connectionDevices = await requestJson(pluginServer.base, '/devices');
+        assert.strictEqual(connectionDevices.status, 200);
+        const byConnectionId = Object.fromEntries(connectionDevices.body.devices.map(device => [device.id, device]));
+        assert.deepStrictEqual(byConnectionId['ble-only'].connection, {
+            reportedOnline: true,
+            onlineState: 'online',
+            bleLinked: true,
+            transport: 'BLE',
+            transportCode: 'ble',
+            transportSource: 'ble-state',
+            source: '',
+            summary: 'BLE 直连在线',
+            controlReady: true,
+        });
+        assert.strictEqual(byConnectionId['mqtt-with-stale-ble'].connection.transportCode, 'mqtt');
+        assert.strictEqual(byConnectionId['mqtt-with-stale-ble'].connection.transport, 'MQTT');
+        assert.strictEqual(byConnectionId['mqtt-with-stale-ble'].connection.transportSource, 'transport');
+        assert.strictEqual(byConnectionId['gateway-only'].connection.reportedOnline, false);
+        assert.strictEqual(byConnectionId['gateway-only'].connection.onlineState, 'unknown');
+        assert.strictEqual(byConnectionId['gateway-only'].connection.controlReady, false);
+        assert.strictEqual(byConnectionId['gateway-only'].connection.summary, '网关已发现设备，但未上报在线状态');
+        const connectionStatus = await requestJson(pluginServer.base, '/status');
+        assert.strictEqual(connectionStatus.body.onlineDevices.find(device => device.id === 'mqtt-with-stale-ble').transport, 'mqtt');
+        gateway.devices.splice(gateway.devices.length - connectionFixtures.length, connectionFixtures.length);
 
         const disabled = await requestJson(pluginServer.base, '/command', {
             method: 'POST',
@@ -698,11 +730,13 @@ async function main() {
 
 
         const { GameRunner, GAME_TYPES } = require('./src/gameEngine');
+        const { validateGameConfigPatch } = require('./src/gameConfigValidation');
         const gatewayClient = require('./src/gatewayClient');
         const originalGetDevices = gatewayClient.getDevices;
         const originalSendCommand = gatewayClient.sendCommand;
         const runnerCalls = [];
         let heldRunnerCapability = null;
+        let failedRunnerCapability = null;
         gatewayClient.getDevices = async () => [
             { id: 'td01', type: 'TD01', properties: { value: 0 } },
             { id: 'shock1', type: 'DIANJI', properties: { value: 0 } },
@@ -719,6 +753,9 @@ async function main() {
         const originalStopDeviceOutput = gatewayClient.stopDeviceOutput;
         gatewayClient.invokeCapabilityAction = async (id, capability, action, body = {}) => {
             runnerCalls.push({ id, op: `${capability}.${action}`, body });
+            if (failedRunnerCapability === `${id}:${capability}.${action}`) {
+                throw new Error('focused game dispatch failure');
+            }
             if (heldRunnerCapability && heldRunnerCapability.id === id && heldRunnerCapability.op === `${capability}.${action}`) {
                 const current = heldRunnerCapability;
                 current.markStarted();
@@ -735,7 +772,62 @@ async function main() {
         assert.strictEqual(fallbackCommand.shock, true);
         assert.strictEqual(fallbackCommand.shockIntensity, 999);
 
+        for (const taskType of ['pressure', 'weight_change', 'tiptoe_hold', 'combo', 'squeeze', 'relax', 'deep', 'shallow']) {
+            assert.strictEqual(validateGameConfigPatch('timer', { taskType }).ok, true, `timer task ${taskType}`);
+        }
+        for (const [type, patch] of [
+            ['roulette', { rounds: NaN }],
+            ['roulette', { rounds: Infinity }],
+            ['roulette', { rounds: true }],
+            ['roulette', { minDuration: -1 }],
+            ['hold', { vibeStartProb: 1.01 }],
+            ['hold', { mode: 'unsupported' }],
+            ['edging', { middlePressure: 20, criticalPressure: 20 }],
+            ['endurance', { pressureMin: 30, pressureMax: 10 }],
+            ['roulette', { minDuration: 5001, maxDuration: 5000 }],
+            ['program', { phases: [{ name: 'broken', duration: 2, vibeMin: 90, vibeMax: 10 }] }],
+        ]) {
+            const invalid = validateGameConfigPatch(type, patch);
+            assert.strictEqual(invalid.ok, false, `${type} rejects ${JSON.stringify(patch)}`);
+            assert.ok(invalid.rejected.length > 0);
+        }
+        const prototypeLikePatch = JSON.parse('{"rounds":2,"__proto__":{"polluted":true},"constructor":{"polluted":true}}');
+        const prototypeLikeResult = validateGameConfigPatch('roulette', prototypeLikePatch);
+        assert.strictEqual(prototypeLikeResult.ok, true);
+        assert.deepStrictEqual(new Set(prototypeLikeResult.ignored), new Set(['__proto__', 'constructor']));
+        assert.strictEqual({}.polluted, undefined);
+
+        const atomicRunner = new GameRunner();
+        assert.strictEqual(atomicRunner.start('roulette', { minIntensity: 20, maxIntensity: 80 }).ok, true);
+        const atomicGame = atomicRunner.activeGame;
+        const atomicGeneration = atomicRunner.generation;
+        const atomicConfig = { ...atomicRunner.activeGame.cfg };
+        atomicRunner.lastResult = { pressure: 99 };
+        const mixedInvalid = atomicRunner.adjust({ minIntensity: 30, maxDuration: -1 });
+        assert.strictEqual(mixedInvalid.ok, false);
+        assert.deepStrictEqual(atomicRunner.activeGame.cfg, atomicConfig, 'mixed adjustment must not write its valid subset');
+        const invalidReplacement = atomicRunner.start('roulette', { rounds: 0 });
+        assert.strictEqual(invalidReplacement.ok, false);
+        assert.strictEqual(atomicRunner.activeGame, atomicGame, 'invalid start must preserve the active game');
+        assert.strictEqual(atomicRunner.generation, atomicGeneration, 'invalid start must not restart the active game');
+        assert.deepStrictEqual(atomicRunner.lastResult, { pressure: 99 }, 'invalid start must preserve active game context');
+        assert.strictEqual(atomicRunner.start('timer', { timeLimit: 5 }).ok, true);
+        assert.strictEqual(atomicRunner.lastResult, null, 'valid replacement must not expose stale game context');
+        atomicRunner.stop();
+
         process.env.IOT_COOLDOWN_MS = '0';
+        failedRunnerCapability = 'td01:strength.set';
+        await new GameRunner().executeCommands({ reward: { intensity: 12, duration: 1 } });
+        failedRunnerCapability = null;
+        const { readRecentAuditLogs } = require('./src/auditLog');
+        assert.ok(readRecentAuditLogs(40).some(entry => (
+            entry.kind === 'game-output'
+            && entry.ok === false
+            && entry.deviceId === 'td01'
+            && entry.controlPath === 'strength.set'
+            && entry.error === 'focused game dispatch failure'
+        )), 'failed game output must leave a structured audit entry');
+
         const permissionRunner = new GameRunner();
         process.env.IOT_ENABLED = 'false';
         const callsBeforeDisabledGameTick = runnerCalls.length;
@@ -788,7 +880,7 @@ async function main() {
 
         for (const type of Object.keys(GAME_TYPES)) {
             const runner = new GameRunner();
-            const started = runner.start(type, { rounds: 1, timeLimit: 1, durationSec: 1, gameDurationMin: 0.01, cooldownBetween: 1 });
+            const started = runner.start(type, { rounds: 1, timeLimit: 5, durationSec: 1, gameDurationMin: 0.01, cooldownBetween: 1 });
             assert.strictEqual(started.ok, true, `start ${type}`);
             await runner.tick();
             const state = runner.getState();
@@ -819,6 +911,25 @@ async function main() {
         assert.strictEqual(gameStart.status, 200);
         assert.strictEqual(gameStart.body.ok, true);
 
+        const invalidGameStart = await requestJson(pluginServer.base, '/game/start', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ type: 'roulette', config: { rounds: 0 } }),
+        });
+        assert.strictEqual(invalidGameStart.status, 422);
+        assert.strictEqual(invalidGameStart.body.ok, false);
+        const stateAfterInvalidStart = await requestJson(pluginServer.base, '/game/state');
+        assert.strictEqual(stateAfterInvalidStart.body.running, true);
+        assert.strictEqual(stateAfterInvalidStart.body.type, 'roulette');
+
+        const invalidGameAdjust = await requestJson(pluginServer.base, '/game/adjust', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ config: { minIntensity: 30, maxDuration: -1 } }),
+        });
+        assert.strictEqual(invalidGameAdjust.status, 422);
+        assert.strictEqual(invalidGameAdjust.body.ok, false);
+
         const gameAdjust = await requestJson(pluginServer.base, '/game/adjust', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
@@ -844,6 +955,13 @@ async function main() {
         const gameStop = await requestJson(pluginServer.base, '/game/stop', { method: 'POST' });
         assert.strictEqual(gameStop.status, 200);
         assert.strictEqual(gameStop.body.ok, true);
+
+        const adjustWithoutGame = await requestJson(pluginServer.base, '/game/adjust', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ config: { minIntensity: 30 } }),
+        });
+        assert.strictEqual(adjustWithoutGame.status, 409);
 
         assert.ok(gateway.calls.some(call => call.id === 'td01' && ['start', 'strength.set'].includes(call.op)));
         const startCalls = gateway.calls.filter(call => call.op === 'start');

@@ -412,7 +412,8 @@ try {
     assert.strictEqual(fs.existsSync(path.join(rollbackProject, 'node_modules', 'partial')), false);
     assert.strictEqual(fs.existsSync(path.join(rollbackProject, '.node_modules.st-iot-backup')), false);
 
-    const pluginRollbackDir = path.join(tempDir, 'plugin-rollback');
+    const pluginRollbackStDir = path.join(tempDir, 'plugin-rollback-sillytavern');
+    const pluginRollbackDir = path.join(pluginRollbackStDir, 'plugins', 'st-iot-bridge');
     fs.mkdirSync(path.join(pluginRollbackDir, 'src'), { recursive: true });
     fs.mkdirSync(path.join(pluginRollbackDir, 'logs'), { recursive: true });
     fs.writeFileSync(path.join(pluginRollbackDir, 'index.js'), 'old plugin');
@@ -420,6 +421,7 @@ try {
     fs.writeFileSync(path.join(pluginRollbackDir, '.env'), 'IOT_ENABLED=true\n');
     fs.writeFileSync(path.join(pluginRollbackDir, 'logs', 'audit.log'), 'preserved audit\n');
     assert.throws(() => deployServerPlugin(pluginRollbackDir, {
+        stDir: pluginRollbackStDir,
         installImpl() { throw new Error('injected dependency failure'); },
     }), /injected dependency failure/);
     assert.strictEqual(fs.readFileSync(path.join(pluginRollbackDir, 'index.js'), 'utf8'), 'old plugin');

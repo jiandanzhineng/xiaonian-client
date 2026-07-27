@@ -8,26 +8,7 @@ const {
     REQUIRED_SAFETY_CONSENT_VERSION,
     isSafetyConsentAccepted,
 } = require('../safetyConsent');
-
-function isOnline(device) {
-    if (!device) return false;
-    if (typeof device.connected === 'boolean') return device.connected;
-    if (typeof device.online === 'boolean') return device.online;
-    if (typeof device.data?.ble_connected === 'boolean') return device.data.ble_connected;
-    return true;
-}
-
-function deviceState(device) {
-  return device?.data || device?.properties || device?.state || {};
-}
-
-function inferTransport(device, state = {}) {
-    const source = String(state.connection_source || '').trim().toLowerCase();
-    const transport = String(state.transport || '').trim().toLowerCase();
-    if (`${source} ${transport}`.includes('ble') || state.ble_name || state.ble_address || state.ble) return 'ble';
-    if (`${source} ${transport}`.includes('mqtt')) return 'mqtt';
-    return isOnline(device) ? 'mqtt' : '';
-}
+const { deviceState, inferTransportCode, isOnline } = require('../deviceUtils');
 
 function summarizeDevice(device) {
     const state = deviceState(device);
@@ -42,7 +23,7 @@ function summarizeDevice(device) {
         name: device?.name || device?.nickname || deviceRegistry.deviceIdOf(device) || '',
         type: device?.type || device?.deviceType || '',
         online: isOnline(device),
-        transport: inferTransport(device, state),
+        transport: inferTransportCode(device, state),
         lastReport: device?.lastReport || null,
         preview,
     };

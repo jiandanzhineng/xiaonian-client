@@ -947,14 +947,16 @@ describe('install routes', () => {
     child.stdout = new EventEmitter();
     child.stderr = new EventEmitter();
     child.kill = jest.fn();
-    enableInstallerHandshake(child, { autoReady: false, pid: 424242 });
-    childProcess.spawn
-      .mockImplementationOnce(() => {
-        process.nextTick(() => child.emitInstallerReady());
-        return child;
-      })
-      .mockImplementationOnce(() => createChildProcessMock({ stdout: 'retry completed\n' }));
+    enableInstallerHandshake(child, { autoReady: false, platform: 'linux', pid: 424242 });
+    const spawnImpl = jest.fn(() => {
+      process.nextTick(() => child.emitInstallerReady());
+      return child;
+    });
     let processGroupAlive = true;
+    const processTreeProbe = jest.fn(async () => ({
+      confirmed: !processGroupAlive,
+      error: processGroupAlive ? new Error('process group still active') : null,
+    }));
     const killSpy = jest.spyOn(process, 'kill').mockImplementation((pid, signal) => {
       if (pid === -child.pid && signal === 0) {
         if (processGroupAlive) return true;
@@ -968,13 +970,22 @@ describe('install routes', () => {
     const realSetTimeout = global.setTimeout;
     const timeoutSpy = jest.spyOn(global, 'setTimeout').mockImplementation((callback, delay, ...args) => {
       if (delay === 20 * 60_000) return realSetTimeout(callback, 0, ...args);
+      if (delay === 1000) return realSetTimeout(callback, 10, ...args);
       return realSetTimeout(callback, delay, ...args);
     });
 
     try {
-      const first = await request(createApp())
-        .post('/api/install/sillytavern/provision')
-        .send({ mode: 'managed' });
+      const firstResponse = createDirectResponse();
+      installRouter.__test.runInstaller(firstResponse.res, {
+        args: ['installer.js'],
+        installDir: targetDir,
+        mode: 'managed',
+        timeoutMs: 20 * 60_000,
+        platform: 'linux',
+        spawnImpl,
+        processTreeProbe,
+      });
+      const first = await firstResponse.completed;
       expect(first.status).toBe(504);
       expect(first.body).toMatchObject({
         ok: false,
@@ -998,7 +1009,8 @@ describe('install routes', () => {
         .send({ mode: 'managed' });
       expect(whileClosing.status).toBe(409);
       expect(whileClosing.body.error).toMatchObject({ code: 'INSTALL_ALREADY_RUNNING' });
-      expect(childProcess.spawn).toHaveBeenCalledTimes(1);
+      expect(spawnImpl).toHaveBeenCalledTimes(1);
+      expect(childProcess.spawn).not.toHaveBeenCalled();
 
       processGroupAlive = false;
       await new Promise((resolve) => realSetTimeout(resolve, 70));
@@ -1013,7 +1025,7 @@ describe('install routes', () => {
         .send({ mode: 'managed' });
       expect(afterClose.status).toBe(200);
       expect(afterClose.body.ok).toBe(true);
-      expect(childProcess.spawn).toHaveBeenCalledTimes(2);
+      expect(childProcess.spawn).toHaveBeenCalledTimes(1);
     } finally {
       processGroupAlive = false;
       killSpy.mockRestore();

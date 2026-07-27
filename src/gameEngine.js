@@ -16,6 +16,7 @@ const { appendAuditLog } = require('./auditLog');
 const { isSafetyConsentAccepted } = require('./safetyConsent');
 const { createOutputPermit, isChannelEnabled, isOutputPermitCurrent } = require('./channelPermissions');
 const { stopOutputTarget } = require('./channelControlService');
+const { validateGameConfigPatch } = require('./gameConfigValidation');
 
 const GAME_TYPES = {
     edging: createEdgingGame,
@@ -49,15 +50,25 @@ class GameRunner {
 
     start(type, gameConfig = {}) {
         if (!GAME_TYPES[type]) throw new Error(`Unknown game type: ${type}`);
+        const validation = validateGameConfigPatch(type, gameConfig);
+        if (!validation.ok) return validation;
         if (this.activeGame) this.stop();
 
         this.gameType = type;
-        this.activeGame = GAME_TYPES[type](gameConfig);
+        this.activeGame = GAME_TYPES[type](validation.config);
         this.activeGame.start();
+        this.lastResult = null;
+        this.consecutiveErrors = 0;
         this.generation += 1;
 
         this.intervalId = setInterval(() => this.tick(), TICK_INTERVAL);
-        return { ok: true, type, state: this.activeGame.sm.getState() };
+        return {
+            ok: true,
+            type,
+            state: this.activeGame.sm.getState(),
+            applied: validation.applied,
+            ignored: validation.ignored,
+        };
     }
 
     stop() {
@@ -207,7 +218,18 @@ class GameRunner {
                         { [target.binding.valueKey]: value },
                         { durationMs },
                     );
-                } catch (_) {
+                } catch (err) {
+                    appendAuditLog({
+                        kind: 'game-output',
+                        ok: false,
+                        deviceId: target.deviceId,
+                        channel,
+                        value,
+                        durationMs,
+                        controlPath: `${target.binding.capability}.${target.binding.action}`,
+                        source: 'game-engine',
+                        error: err?.message || 'Gateway unreachable',
+                    });
                     return false;
                 }
 
@@ -261,7 +283,18 @@ class GameRunner {
                 await gatewayClient.sendCommand(target.deviceId, target.binding.operation, {
                     [target.binding.valueKey]: value,
                 }, { durationMs });
-            } catch (_) {
+            } catch (err) {
+                appendAuditLog({
+                    kind: 'game-output',
+                    ok: false,
+                    deviceId: target.deviceId,
+                    channel,
+                    value,
+                    durationMs,
+                    controlPath: target.binding.operation,
+                    source: 'game-engine',
+                    error: err?.message || 'Gateway unreachable',
+                });
                 return false;
             }
 
@@ -372,22 +405,19 @@ class GameRunner {
 
     adjust(gameConfig) {
         if (!this.activeGame) return { ok: false, error: 'No active game' };
-        if (!gameConfig || typeof gameConfig !== 'object') return { ok: false, error: 'config object required' };
+        if (!gameConfig || typeof gameConfig !== 'object' || Array.isArray(gameConfig)) {
+            return { ok: false, error: 'config object required' };
+        }
+        const validation = validateGameConfigPatch(this.gameType, gameConfig, this.activeGame.cfg);
+        if (!validation.ok) return validation;
         if (typeof this.activeGame.adjust === 'function') {
-            return this.activeGame.adjust(gameConfig);
+            const sanitized = Object.fromEntries(validation.applied.map((key) => [key, validation.config[key]]));
+            const result = this.activeGame.adjust(sanitized);
+            return { ...validation, ...(result || {}) };
         }
         if (!this.activeGame.cfg) return { ok: false, error: 'Game does not support live config' };
-        const applied = [];
-        const ignored = [];
-        for (const [key, value] of Object.entries(gameConfig)) {
-            if (key in this.activeGame.cfg) {
-                this.activeGame.cfg[key] = value;
-                applied.push(key);
-            } else {
-                ignored.push(key);
-            }
-        }
-        return { ok: true, applied, ignored, config: this.activeGame.cfg };
+        Object.assign(this.activeGame.cfg, validation.config);
+        return { ...validation, config: this.activeGame.cfg };
     }
 
     triggerEvent(event, data = {}) {
