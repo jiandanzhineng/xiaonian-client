@@ -620,11 +620,46 @@ function removeManagedPath(rootDir, target, label, {
     assertDirectoryIdentity(parentIdentity);
 }
 
-function fsyncTree(target) {
+function validateRecoveryTreeSymlink(treeRoot, target) {
+    const root = path.resolve(treeRoot);
+    const linkTarget = fs.readlinkSync(target);
+    if (!linkTarget || path.isAbsolute(linkTarget)) {
+        throw new Error(`安装恢复备份不能包含绝对或空符号链接：${target}`);
+    }
+    const resolved = path.resolve(path.dirname(target), linkTarget);
+    if (resolved !== root && !resolved.startsWith(`${root}${path.sep}`)) {
+        throw new Error(`安装恢复备份符号链接不能指向备份树外：${target}`);
+    }
+    let realTarget;
+    try {
+        realTarget = fs.realpathSync(target);
+    } catch (error) {
+        throw new Error(`安装恢复备份不能包含断开的符号链接：${target}`, { cause: error });
+    }
+    const realRoot = fs.realpathSync(root);
+    if (realTarget !== realRoot && !realTarget.startsWith(`${realRoot}${path.sep}`)) {
+        throw new Error(`安装恢复备份符号链接解析后超出备份树：${target}`);
+    }
+    return linkTarget;
+}
+
+function copyRecoveryTree(source, destination, options = {}) {
+    fs.cpSync(source, destination, {
+        recursive: true,
+        ...options,
+        dereference: false,
+        verbatimSymlinks: true,
+    });
+}
+
+function fsyncTree(target, treeRoot = target) {
     const stat = fs.lstatSync(target);
-    if (stat.isSymbolicLink()) throw new Error(`不能同步符号链接目录：${target}`);
+    if (stat.isSymbolicLink()) {
+        validateRecoveryTreeSymlink(treeRoot, target);
+        return;
+    }
     if (stat.isDirectory()) {
-        for (const entry of fs.readdirSync(target)) fsyncTree(path.join(target, entry));
+        for (const entry of fs.readdirSync(target)) fsyncTree(path.join(target, entry), treeRoot);
     }
     fsyncPath(target);
 }
@@ -633,14 +668,19 @@ function hashManagedBackup(root) {
     const digest = crypto.createHash('sha256');
     const visit = (current, relative) => {
         const stat = fs.lstatSync(current);
-        if (stat.isSymbolicLink()) throw new Error(`安装恢复备份不能包含符号链接：${current}`);
-        const type = stat.isDirectory() ? 'directory' : stat.isFile() ? 'file' : 'unsupported';
+        const type = stat.isSymbolicLink() ? 'symlink'
+            : stat.isDirectory() ? 'directory'
+                : stat.isFile() ? 'file' : 'unsupported';
         if (type === 'unsupported') throw new Error(`安装恢复备份包含特殊文件：${current}`);
         if (type === 'file' && stat.nlink !== 1) throw new Error(`安装恢复备份不能包含硬链接：${current}`);
         if (process.platform !== 'win32' && typeof process.getuid === 'function' && stat.uid !== process.getuid()) {
             throw new Error(`安装恢复备份不属于当前用户：${current}`);
         }
         digest.update(`${type}\0${relative}\0${stat.mode & 0o777}\0`);
+        if (type === 'symlink') {
+            digest.update(validateRecoveryTreeSymlink(root, current));
+            return;
+        }
         if (stat.isFile()) {
             digest.update(fs.readFileSync(current));
             return;
@@ -822,19 +862,37 @@ function createManagedInstallTransaction(stDir, {
     const tokenPath = path.join(backupRoot, 'owner-token');
     fs.writeFileSync(tokenPath, `${transactionToken}\n`, { mode: 0o600 });
     fsyncPath(tokenPath);
-    const targets = managedInstallTargets(stDir)
-        .filter((item) => !item.target.endsWith(`${path.sep}default${path.sep}config.yaml`))
-        .filter((item) => !item.target.endsWith(`${path.sep}.st-iot-bridge`))
-        .filter((item) => !item.target.endsWith(`${path.sep}.st-iot-bridge-install.lock`))
-        .map((item, index) => {
-            const exists = !!readPathStat(item.target);
-            const backup = path.join(backupRoot, String(index));
-            if (exists) {
-                fs.cpSync(item.target, backup, { recursive: true, force: true });
-                fsyncTree(backup);
-            }
-            return { ...item, exists, backup, backupSha256: exists ? hashManagedBackup(backup) : '' };
-        });
+    let targets;
+    try {
+        targets = managedInstallTargets(stDir)
+            .filter((item) => !item.target.endsWith(`${path.sep}default${path.sep}config.yaml`))
+            .filter((item) => !item.target.endsWith(`${path.sep}.st-iot-bridge`))
+            .filter((item) => !item.target.endsWith(`${path.sep}.st-iot-bridge-install.lock`))
+            .map((item, index) => {
+                const exists = !!readPathStat(item.target);
+                const backup = path.join(backupRoot, String(index));
+                if (exists) {
+                    copyRecoveryTree(item.target, backup, { force: true });
+                    fsyncTree(backup);
+                }
+                return { ...item, exists, backup, backupSha256: exists ? hashManagedBackup(backup) : '' };
+            });
+    } catch (error) {
+        try {
+            fs.rmSync(backupRoot, { recursive: true, force: true });
+            fsyncPath(transactionsRoot);
+        } catch (cleanupError) {
+            throw aggregateInstallErrors(
+                [error, cleanupError],
+                `安装事务准备失败且临时备份未能清理；材料保留在 ${backupRoot}`,
+                {
+                    code: 'INSTALL_TRANSACTION_PREPARE_INCOMPLETE',
+                    recoveryPaths: [backupRoot],
+                },
+            );
+        }
+        throw error;
+    }
     let settled = false;
     let committed = false;
     let recoveryPhase = 'restore';
@@ -1002,7 +1060,7 @@ function copyDirectory(source, target, { rootDir, label = '安装目录' } = {})
     let backedUp = false;
     let published = false;
     try {
-        fs.cpSync(source, stage, { recursive: true, force: false, errorOnExist: true });
+        copyRecoveryTree(source, stage, { force: false, errorOnExist: true });
         fsyncTree(stage);
         assertManagedPathWithinRoot(root, target, label);
         assertDirectoryIdentity(parentIdentity);

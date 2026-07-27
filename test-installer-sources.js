@@ -478,6 +478,59 @@ try {
     fs.mkdirSync(path.join(transactionalSillyTavern, 'public'), { recursive: true });
     fs.writeFileSync(path.join(transactionalSillyTavern, 'default', 'config.yaml'), 'enableServerPlugins: false\n');
     fs.writeFileSync(path.join(transactionalSillyTavern, 'config.yaml'), 'enableServerPlugins: false\n');
+
+    const symlinkUpgradeSillyTavern = path.join(tempDir, 'symlink-upgrade-sillytavern');
+    const symlinkUpgradePlugin = path.join(symlinkUpgradeSillyTavern, 'plugins', 'st-iot-bridge');
+    const symlinkBin = path.join(symlinkUpgradePlugin, 'node_modules', '.bin');
+    const symlinkCli = path.join(symlinkUpgradePlugin, 'node_modules', 'mime', 'cli.js');
+    fs.mkdirSync(path.join(symlinkUpgradeSillyTavern, 'default'), { recursive: true });
+    fs.mkdirSync(path.join(symlinkUpgradeSillyTavern, 'public'), { recursive: true });
+    fs.mkdirSync(symlinkBin, { recursive: true });
+    fs.mkdirSync(path.dirname(symlinkCli), { recursive: true });
+    fs.writeFileSync(path.join(symlinkUpgradeSillyTavern, 'default', 'config.yaml'), 'enableServerPlugins: false\n');
+    fs.writeFileSync(path.join(symlinkUpgradeSillyTavern, 'config.yaml'), 'enableServerPlugins: false\n');
+    fs.writeFileSync(path.join(symlinkUpgradePlugin, 'index.js'), 'existing plugin\n');
+    fs.writeFileSync(symlinkCli, 'existing cli\n');
+    fs.symlinkSync('../mime/cli.js', path.join(symlinkBin, 'mime'));
+
+    const symlinkTransaction = createManagedInstallTransaction(symlinkUpgradeSillyTavern);
+    const symlinkManifest = JSON.parse(fs.readFileSync(path.join(symlinkTransaction.backupRoot, 'transaction.json'), 'utf8'));
+    const pluginBackupEntry = symlinkManifest.targets.find((entry) => (
+        path.resolve(entry.target) === path.resolve(symlinkUpgradePlugin)
+    ));
+    assert.ok(pluginBackupEntry, 'transaction must back up the existing plugin directory');
+    const backupLink = path.join(symlinkTransaction.backupRoot, String(pluginBackupEntry.index), 'node_modules', '.bin', 'mime');
+    const backupLinkTarget = fs.readlinkSync(backupLink);
+    assert.strictEqual(path.isAbsolute(backupLinkTarget), false, 'recovery backup must preserve npm relative links');
+    assert.strictEqual(
+        path.resolve(path.dirname(backupLink), backupLinkTarget),
+        path.resolve(symlinkTransaction.backupRoot, String(pluginBackupEntry.index), 'node_modules', 'mime', 'cli.js'),
+    );
+    fs.writeFileSync(path.join(symlinkUpgradePlugin, 'index.js'), 'corrupted plugin\n');
+    fs.unlinkSync(path.join(symlinkBin, 'mime'));
+    symlinkTransaction.rollback();
+    assert.strictEqual(fs.readFileSync(path.join(symlinkUpgradePlugin, 'index.js'), 'utf8'), 'existing plugin\n');
+    const restoredLinkTarget = fs.readlinkSync(path.join(symlinkBin, 'mime'));
+    assert.strictEqual(path.isAbsolute(restoredLinkTarget), false, 'rollback must restore npm relative links');
+    assert.strictEqual(path.resolve(symlinkBin, restoredLinkTarget), symlinkCli);
+
+    fs.unlinkSync(path.join(symlinkBin, 'mime'));
+    const outsideRecoveryTarget = path.join(tempDir, 'outside-recovery-target.js');
+    fs.writeFileSync(outsideRecoveryTarget, 'outside\n');
+    fs.symlinkSync(outsideRecoveryTarget, path.join(symlinkBin, 'escape'));
+    const transactionDirectoriesBeforeEscape = fs.readdirSync(installerTransactionsRoot())
+        .filter((entry) => entry.startsWith('transaction-'))
+        .sort();
+    assert.throws(
+        () => createManagedInstallTransaction(symlinkUpgradeSillyTavern),
+        /不能包含绝对或空符号链接|超出备份树/,
+    );
+    assert.deepStrictEqual(
+        fs.readdirSync(installerTransactionsRoot()).filter((entry) => entry.startsWith('transaction-')).sort(),
+        transactionDirectoriesBeforeEscape,
+        'transaction preparation failure must not leave an orphan directory',
+    );
+
     let transactionParentSync = '';
     const transaction = createManagedInstallTransaction(transactionalSillyTavern, {
         syncTransactionParent(target) {
