@@ -49,6 +49,7 @@ const SOURCE_ONLY_TREE_FILES = {
     'verify-installer-node-mutation.js',
     'verify-installer-hardening-mutations.js',
     'delivery-check-environment.js',
+    'offline-test-fixture.js',
     'red-team-offline-evidence.js',
     'release-report-collection.js',
     'verify-release-snapshot.js',

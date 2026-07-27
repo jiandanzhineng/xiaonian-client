@@ -5,6 +5,7 @@ const { spawn, spawnSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { makeOfflineFixtureWritable } = require('./scripts/offline-test-fixture');
 
 const rootDir = __dirname;
 const assetsDir = path.resolve(process.env.ST_IOT_OFFLINE_ASSETS || '/tmp/st-iot-offline-assets-darwin-arm64-v2');
@@ -160,7 +161,9 @@ async function main() {
   fs.mkdirSync(path.join(fakePythonPath, 'bleak'), { recursive: true });
   fs.writeFileSync(path.join(fakePythonPath, 'bleak', '__init__.py'), "raise RuntimeError('hostile external bleak imported')\n");
   copyWorkingTreeSnapshot();
-  fs.cpSync(assetsDir, path.join(sourceDir, 'offline'), { recursive: true, verbatimSymlinks: true });
+  const offlineFixture = path.join(sourceDir, 'offline');
+  fs.cpSync(assetsDir, offlineFixture, { recursive: true, verbatimSymlinks: true });
+  makeOfflineFixtureWritable(offlineFixture);
   fs.writeFileSync(sandboxProfile, '(version 1)\n(allow default)\n(deny network*)\n');
 
   const networkProbe = spawnSync('/usr/bin/sandbox-exec', [

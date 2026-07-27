@@ -36,6 +36,7 @@ const {
 } = require('./scripts/delivery-check-environment');
 const { collectStagedDeliveryReports } = require('./scripts/release-report-collection');
 const { selectBleMutationPython } = require('./scripts/verify-ble-mutations');
+const { makeOfflineFixtureWritable } = require('./scripts/offline-test-fixture');
 
 const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'st-iot-red-team-provenance-'));
 const manifestPath = path.join(tempDir, 'offline-assets.json');
@@ -61,6 +62,24 @@ function environmentHas(env, key) {
 }
 
 try {
+  const permissionFixture = path.join(tempDir, 'offline-permission-fixture');
+  const permissionFile = path.join(permissionFixture, 'nested', 'payload.bin');
+  fs.mkdirSync(path.dirname(permissionFile), { recursive: true });
+  fs.writeFileSync(permissionFile, 'payload');
+  fs.chmodSync(permissionFile, 0o400);
+  fs.chmodSync(path.dirname(permissionFile), 0o500);
+  fs.chmodSync(permissionFixture, 0o500);
+  makeOfflineFixtureWritable(permissionFixture);
+  fs.appendFileSync(permissionFile, '-mutation');
+  assert.strictEqual(fs.readFileSync(permissionFile, 'utf8'), 'payload-mutation');
+  assert.strictEqual(fs.statSync(permissionFixture).mode & 0o700, 0o700);
+  assert.strictEqual(fs.statSync(permissionFile).mode & 0o600, 0o600);
+  if (process.platform !== 'win32') {
+    const linkedFixture = path.join(tempDir, 'offline-permission-link');
+    fs.symlinkSync(permissionFile, linkedFixture);
+    assert.throws(() => makeOfflineFixtureWritable(linkedFixture), /rejects symlink/);
+    fs.unlinkSync(linkedFixture);
+  }
   assert.throws(
     () => createDeliveryCheckEnvironment({ PATH: '/safe/bin', path: '/hostile/bin' }),
     /conflicting environment aliases for PATH/,
@@ -470,6 +489,7 @@ try {
   const deliverySource = fs.readFileSync(path.join(__dirname, 'scripts', 'verify-delivery.js'), 'utf8');
   const redTeamSource = fs.readFileSync(path.join(__dirname, 'scripts', 'verify-red-team.js'), 'utf8');
   const cleanRoomSource = fs.readFileSync(path.join(__dirname, 'test-install-clean-room.js'), 'utf8');
+  const offlineCleanRoomSource = fs.readFileSync(path.join(__dirname, 'test-install-offline-clean-room.js'), 'utf8');
   assert.match(
     offlineBuilderSource,
     /id: 'control-backend',[^\n]+omitDev: false/,
@@ -559,6 +579,11 @@ try {
     cleanRoomSource,
     /\.\.\.createDeliveryCheckEnvironment\(process\.env\)/,
     'the directly runnable clean-room test must reject inherited release inputs',
+  );
+  assert.match(
+    offlineCleanRoomSource,
+    /fs\.cpSync\(assetsDir, offlineFixture,[^\n]+\);\n  makeOfflineFixtureWritable\(offlineFixture\);/,
+    'strict offline mutations must operate on a writable test-owned copy of the read-only release bundle',
   );
 
   const bleFixtureRoot = path.join(tempDir, 'ble-runtime-source');
@@ -828,6 +853,7 @@ try {
       'linked or foreign-owner delivery tickets fail closed',
       'ordinary, online-fresh, and red-team checks use distinct minimal environments with isolated npm audit state',
       'npm audit snapshots match a trusted source and fixed CJS/ESM module guards',
+      'strict offline mutations use a writable test-owned copy without weakening release inputs',
       'red-team rejects missing, fallback, and out-of-snapshot BLE Python bindings at the consumer boundary',
       'offline producer, check environment, detached backend dependencies, verified red-team BLE runtime, and cleanup-before-publication contracts are locked',
       'missing provenance fails closed',

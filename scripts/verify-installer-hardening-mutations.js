@@ -61,6 +61,8 @@ const EXPECTED_MUTATION_IDS = Object.freeze([
   'release-snapshot-validated-npm-cleanup',
   'release-snapshot-failure-npm-cleanup',
   'clean-room-test-environment-isolation',
+  'offline-mutation-fixture-callsite',
+  'offline-mutation-fixture-writable',
   'red-team-private-offline-snapshot',
   'red-team-offline-identity-comparison',
 ]);
@@ -93,6 +95,7 @@ function runMutation(id, prepare, testFile, expectedOutput, options = {}) {
 function copyScripts(workspace) {
   fs.cpSync(path.join(rootDir, 'scripts'), path.join(workspace, 'scripts'), { recursive: true });
   fs.copyFileSync(path.join(rootDir, 'test-install-clean-room.js'), path.join(workspace, 'test-install-clean-room.js'));
+  fs.copyFileSync(path.join(rootDir, 'test-install-offline-clean-room.js'), path.join(workspace, 'test-install-offline-clean-room.js'));
 }
 
 function copyInstallerFixture(workspace) {
@@ -694,6 +697,26 @@ try {
       '      ...process.env,',
     );
   }, 'test-red-team-provenance.js', /directly runnable clean-room test must reject inherited release inputs/);
+
+  runMutation('offline-mutation-fixture-callsite', (workspace) => {
+    copyScripts(workspace);
+    fs.copyFileSync(path.join(rootDir, 'test-red-team-provenance.js'), path.join(workspace, 'test-red-team-provenance.js'));
+    mutate(
+      path.join(workspace, 'test-install-offline-clean-room.js'),
+      '  makeOfflineFixtureWritable(offlineFixture);',
+      '  void offlineFixture;',
+    );
+  }, 'test-red-team-provenance.js', /strict offline mutations must operate on a writable test-owned copy/);
+
+  runMutation('offline-mutation-fixture-writable', (workspace) => {
+    copyScripts(workspace);
+    fs.copyFileSync(path.join(rootDir, 'test-red-team-provenance.js'), path.join(workspace, 'test-red-team-provenance.js'));
+    mutate(
+      path.join(workspace, 'scripts', 'offline-test-fixture.js'),
+      '  fs.chmodSync(root, 0o600);',
+      '  void root;',
+    );
+  }, 'test-red-team-provenance.js', /EACCES|permission denied/i);
 
   runMutation('red-team-private-offline-snapshot', (workspace) => {
     copyScripts(workspace);
