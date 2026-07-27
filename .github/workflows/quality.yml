@@ -10,7 +10,15 @@ permissions:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    name: test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+        - ubuntu-latest
+        - windows-latest
+        - macos-latest
+    runs-on: ${{ matrix.os }}
     steps:
     - name: Checkout code
       uses: actions/checkout@v4
@@ -25,6 +33,11 @@ jobs:
           integrations/control-panel/backend/package-lock.json
           integrations/control-panel/frontend/package-lock.json
 
+    - name: Setup Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+
     - name: Install bridge dependencies
       run: npm ci
 
@@ -38,7 +51,7 @@ jobs:
       run: npm --prefix integrations/control-panel/backend test -- --runInBand
 
     - name: Check BLE and BLUFI scripts
-      run: python3 -m py_compile integrations/control-panel/backend/inner-tools/cunzhi01_ble_bridge.py integrations/control-panel/backend/inner-tools/cunzhi01_blufi_provision.py
+      run: python -m py_compile integrations/control-panel/backend/inner-tools/cunzhi01_ble_bridge.py integrations/control-panel/backend/inner-tools/cunzhi01_blufi_provision.py
 
     - name: Install control frontend dependencies
       run: npm ci --prefix integrations/control-panel/frontend
