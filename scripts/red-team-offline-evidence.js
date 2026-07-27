@@ -27,6 +27,46 @@ function sha256File(file) {
   }
 }
 
+function npmPackageTreeEvidence(directory) {
+  const root = fs.realpathSync(path.resolve(directory));
+  const hash = crypto.createHash('sha256');
+  const contentHash = crypto.createHash('sha256');
+  let fileCount = 0;
+  let directoryCount = 0;
+  let totalBytes = 0;
+
+  function visit(current, relative = '.') {
+    const stat = fs.lstatSync(current);
+    assert.ok(!stat.isSymbolicLink(), `npm audit runtime rejects symlink: ${current}`);
+    const mode = stat.mode & 0o777;
+    if (stat.isDirectory()) {
+      directoryCount += 1;
+      hash.update(`directory\0${relative}\0${mode}\n`);
+      contentHash.update(`directory\0${relative}\n`);
+      for (const name of fs.readdirSync(current).sort()) {
+        visit(path.join(current, name), relative === '.' ? name : `${relative}/${name}`);
+      }
+      return;
+    }
+    assert.ok(stat.isFile(), `npm audit runtime rejects unsupported entry: ${current}`);
+    const digest = sha256File(current);
+    fileCount += 1;
+    totalBytes += stat.size;
+    hash.update(`file\0${relative}\0${mode}\0${stat.size}\0${digest}\n`);
+    contentHash.update(`file\0${relative}\0${stat.size}\0${digest}\n`);
+  }
+
+  visit(root);
+  return {
+    npmPackageRoot: root,
+    npmPackageTreeSha256: hash.digest('hex'),
+    npmPackageContentSha256: contentHash.digest('hex'),
+    npmPackageFileCount: fileCount,
+    npmPackageDirectoryCount: directoryCount,
+    npmPackageTotalBytes: totalBytes,
+  };
+}
+
 function safePayloadPath(root, relative) {
   const value = String(relative || '').replace(/\\/g, '/');
   const absolute = path.resolve(root, value);
@@ -229,12 +269,267 @@ function expectedRedTeamCheckIds(platform = process.platform) {
     );
   }
   checks.push(
+    'npm-audit-runtime-provenance',
     'dependency-audit:.',
     'dependency-audit:integrations/control-panel',
     'dependency-audit:integrations/control-panel/backend',
     'dependency-audit:integrations/control-panel/frontend',
   );
   return checks;
+}
+
+const NPM_AUDIT_MODULE_GUARD_SOURCE = [
+  "'use strict';",
+  "const fs = require('fs');",
+  "const path = require('path');",
+  "const Module = require('module');",
+  "const root = fs.realpathSync(path.join(__dirname, 'npm'));",
+  "const originalResolveFilename = Module._resolveFilename;",
+  "Module._resolveFilename = function guardedResolveFilename(request, parent, isMain, options) {",
+  "  const resolved = originalResolveFilename.call(this, request, parent, isMain, options);",
+  "  if (Module.isBuiltin(request) || (typeof resolved === 'string' && Module.isBuiltin(resolved))) return resolved;",
+  "  const real = fs.realpathSync(resolved);",
+  "  const relation = path.relative(root, real);",
+  "  if (!relation || relation === '..' || relation.startsWith(`..${path.sep}`) || path.isAbsolute(relation)) {",
+  "    throw new Error(`npm audit module escaped its verified package tree: ${real}`);",
+  "  }",
+  "  return resolved;",
+  "};",
+  '',
+].join('\n');
+
+const NPM_AUDIT_ESM_GUARD_SOURCE = [
+  "import fs from 'node:fs';",
+  "import path from 'node:path';",
+  "import { fileURLToPath } from 'node:url';",
+  "const root = fs.realpathSync(fileURLToPath(new URL('./npm/', import.meta.url)));",
+  "function assertInside(resolved) {",
+  "  const real = fs.realpathSync(resolved);",
+  "  const relation = path.relative(root, real);",
+  "  if (!relation || relation === '..' || relation.startsWith(`..${path.sep}`) || path.isAbsolute(relation)) {",
+  "    throw new Error(`npm audit ESM module escaped its verified package tree: ${real}`);",
+  "  }",
+  "}",
+  "export async function resolve(specifier, context, nextResolve) {",
+  "  const result = await nextResolve(specifier, context);",
+  "  const resolved = String(result.url || '');",
+  "  if (resolved.startsWith('node:')) return result;",
+  "  if (!resolved.startsWith('file:')) throw new Error(`npm audit ESM module used an unsupported URL: ${resolved}`);",
+  "  assertInside(fileURLToPath(resolved));",
+  "  return result;",
+  "}",
+  '',
+].join('\n');
+
+function resolveNpmAuditRuntime({ nodeExecutable = process.execPath, npmPackageRoot = '' } = {}) {
+  const node = fs.realpathSync(path.resolve(nodeExecutable));
+  assert.ok(fs.statSync(node, { throwIfNoEntry: false })?.isFile(), `npm audit Node runtime is missing: ${node}`);
+  const searchRoots = [...new Set([
+    path.dirname(path.resolve(nodeExecutable)),
+    path.dirname(node),
+  ])];
+  const candidates = npmPackageRoot
+    ? [path.join(fs.realpathSync(path.resolve(npmPackageRoot)), 'bin', 'npm-cli.js')]
+    : searchRoots.flatMap((directory) => [
+      path.join(directory, 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+      path.resolve(directory, '..', 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+    ]);
+  const npmCliCandidate = candidates.find((candidate) => fs.statSync(candidate, { throwIfNoEntry: false })?.isFile());
+  assert.ok(npmCliCandidate, `npm audit CLI is missing beside the verified Node runtime: ${node}`);
+  const npmCli = fs.realpathSync(npmCliCandidate);
+  const packageRoot = fs.realpathSync(path.dirname(path.dirname(npmCli)));
+  const packageRelation = path.relative(packageRoot, npmCli);
+  assert.ok(packageRelation && !packageRelation.startsWith(`..${path.sep}`) && !path.isAbsolute(packageRelation), 'npm audit CLI escaped its package root');
+  return {
+    node,
+    nodeSha256: sha256File(node),
+    npmCli,
+    npmCliSha256: sha256File(npmCli),
+    ...npmPackageTreeEvidence(packageRoot),
+  };
+}
+
+function inspectNpmAuditRuntime({
+  nodeExecutable = process.execPath,
+  npmPackageRoot = '',
+  moduleGuard = '',
+  esmModuleGuard = '',
+  env = process.env,
+  cwd = process.cwd(),
+  spawnImpl = spawnSync,
+} = {}) {
+  const resolved = resolveNpmAuditRuntime({ nodeExecutable, npmPackageRoot });
+  const guard = moduleGuard ? fs.realpathSync(path.resolve(moduleGuard)) : '';
+  const esmGuard = esmModuleGuard ? fs.realpathSync(path.resolve(esmModuleGuard)) : '';
+  if (guard) assert.ok(fs.statSync(guard, { throwIfNoEntry: false })?.isFile(), `npm audit module guard is missing: ${guard}`);
+  if (esmGuard) assert.ok(fs.statSync(esmGuard, { throwIfNoEntry: false })?.isFile(), `npm audit ESM module guard is missing: ${esmGuard}`);
+  const version = spawnImpl(resolved.node, [
+    ...(guard ? ['--require', guard] : []),
+    ...(esmGuard ? ['--experimental-loader', esmGuard] : []),
+    resolved.npmCli,
+    '--version',
+  ], {
+    cwd: path.resolve(cwd),
+    env,
+    encoding: 'utf8',
+    timeout: 30_000,
+    maxBuffer: 1024 * 1024,
+  });
+  assert.ok(!version.error && version.status === 0, version.error?.message || version.stderr || 'npm audit CLI version probe failed');
+  const npmVersion = String(version.stdout || '').trim();
+  assert.match(npmVersion, /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/, 'npm audit CLI returned an invalid version');
+  return {
+    ...resolved,
+    npmVersion,
+    moduleGuard: guard,
+    moduleGuardSha256: guard ? sha256File(guard) : '',
+    esmModuleGuard: esmGuard,
+    esmModuleGuardSha256: esmGuard ? sha256File(esmGuard) : '',
+  };
+}
+
+function createNpmAuditRuntimeSnapshot({
+  reportDir,
+  nodeExecutable = process.execPath,
+  npmPackageRoot = '',
+  env = process.env,
+  cwd = process.cwd(),
+} = {}) {
+  const source = resolveNpmAuditRuntime({ nodeExecutable, npmPackageRoot });
+  fs.mkdirSync(reportDir, { recursive: true, mode: 0o700 });
+  const parent = fs.realpathSync(fs.mkdtempSync(path.join(path.resolve(reportDir), '.npm-runtime-')));
+  const snapshotRoot = path.join(parent, 'npm');
+  const moduleGuard = path.join(parent, 'module-guard.cjs');
+  const esmModuleGuard = path.join(parent, 'module-guard.mjs');
+
+  function copyTree(from, to) {
+    const stat = fs.lstatSync(from);
+    assert.ok(!stat.isSymbolicLink(), `npm audit runtime snapshot rejects symlink: ${from}`);
+    if (stat.isDirectory()) {
+      fs.mkdirSync(to, { mode: stat.mode & 0o777 });
+      for (const name of fs.readdirSync(from).sort()) copyTree(path.join(from, name), path.join(to, name));
+      fs.chmodSync(to, stat.mode & 0o777);
+      return;
+    }
+    assert.ok(stat.isFile(), `npm audit runtime snapshot rejects unsupported entry: ${from}`);
+    try {
+      fs.copyFileSync(from, to, fs.constants.COPYFILE_FICLONE || 0);
+    } catch (_) {
+      fs.copyFileSync(from, to);
+    }
+    fs.chmodSync(to, stat.mode & 0o777);
+  }
+
+  try {
+    copyTree(source.npmPackageRoot, snapshotRoot);
+    fs.writeFileSync(moduleGuard, NPM_AUDIT_MODULE_GUARD_SOURCE, { mode: 0o600 });
+    fs.writeFileSync(esmModuleGuard, NPM_AUDIT_ESM_GUARD_SOURCE, { mode: 0o600 });
+    const copied = npmPackageTreeEvidence(snapshotRoot);
+    assert.strictEqual(copied.npmPackageTreeSha256, source.npmPackageTreeSha256, 'npm audit runtime changed while creating its snapshot');
+    assert.strictEqual(copied.npmPackageFileCount, source.npmPackageFileCount, 'npm audit runtime snapshot file count changed');
+    assert.strictEqual(copied.npmPackageDirectoryCount, source.npmPackageDirectoryCount, 'npm audit runtime snapshot directory count changed');
+    assert.strictEqual(copied.npmPackageTotalBytes, source.npmPackageTotalBytes, 'npm audit runtime snapshot byte count changed');
+    changeTreeMode(parent, false);
+    const runtime = inspectNpmAuditRuntime({
+      nodeExecutable: source.node,
+      npmPackageRoot: snapshotRoot,
+      moduleGuard,
+      esmModuleGuard,
+      env,
+      cwd,
+    });
+    return {
+      ...runtime,
+      cleanup() {
+        changeTreeMode(parent, true);
+        fs.rmSync(parent, { recursive: true, force: true });
+      },
+    };
+  } catch (error) {
+    changeTreeMode(parent, true);
+    fs.rmSync(parent, { recursive: true, force: true });
+    throw error;
+  }
+}
+
+function assertNpmAuditRuntimeEvidence(runtime, {
+  cwd = process.cwd(),
+  reportDir,
+  nodeExecutable = process.execPath,
+  trustedNpmPackageRoot = '',
+} = {}) {
+  const trustedReportDir = fs.realpathSync(path.resolve(reportDir));
+  const packageRoot = fs.realpathSync(path.resolve(String(runtime.npmPackageRoot || '')));
+  const parent = path.dirname(packageRoot);
+  assert.strictEqual(path.dirname(parent), trustedReportDir, 'red-team report npm runtime escaped the private report directory');
+  assert.match(path.basename(parent), /^\.npm-runtime-/, 'red-team report npm runtime has an invalid private directory');
+  assert.strictEqual(path.basename(packageRoot), 'npm', 'red-team report npm runtime has an invalid package root');
+  const trustedNode = fs.realpathSync(path.resolve(nodeExecutable));
+  assert.strictEqual(runtime.node, trustedNode, 'red-team report selected an untrusted Node runtime');
+  const moduleGuard = fs.realpathSync(path.resolve(String(runtime.moduleGuard || '')));
+  assert.strictEqual(moduleGuard, path.join(parent, 'module-guard.cjs'), 'red-team report selected an untrusted npm module guard');
+  assert.strictEqual(fs.readFileSync(moduleGuard, 'utf8'), NPM_AUDIT_MODULE_GUARD_SOURCE, 'red-team report npm module guard content is untrusted');
+  const esmModuleGuard = fs.realpathSync(path.resolve(String(runtime.esmModuleGuard || '')));
+  assert.strictEqual(esmModuleGuard, path.join(parent, 'module-guard.mjs'), 'red-team report selected an untrusted npm ESM module guard');
+  assert.strictEqual(fs.readFileSync(esmModuleGuard, 'utf8'), NPM_AUDIT_ESM_GUARD_SOURCE, 'red-team report npm ESM module guard content is untrusted');
+  const parentStat = fs.statSync(parent);
+  if (typeof process.getuid === 'function') {
+    assert.strictEqual(parentStat.uid, process.getuid(), 'red-team report npm runtime belongs to another user');
+  }
+  const current = inspectNpmAuditRuntime({
+    cwd,
+    nodeExecutable: trustedNode,
+    npmPackageRoot: packageRoot,
+    moduleGuard,
+    esmModuleGuard,
+  });
+  for (const field of [
+    'node', 'nodeSha256', 'npmCli', 'npmCliSha256', 'npmVersion',
+    'npmPackageRoot', 'npmPackageTreeSha256', 'npmPackageContentSha256', 'npmPackageFileCount',
+    'npmPackageDirectoryCount', 'npmPackageTotalBytes', 'moduleGuard', 'moduleGuardSha256',
+    'esmModuleGuard', 'esmModuleGuardSha256',
+  ]) {
+    assert.strictEqual(runtime[field], current[field], `red-team report npm audit ${field} is stale`);
+  }
+  const trustedSource = resolveNpmAuditRuntime({
+    nodeExecutable: trustedNode,
+    npmPackageRoot: trustedNpmPackageRoot,
+  });
+  for (const field of [
+    'nodeSha256', 'npmCliSha256', 'npmPackageContentSha256', 'npmPackageFileCount',
+    'npmPackageDirectoryCount', 'npmPackageTotalBytes',
+  ]) {
+    assert.strictEqual(runtime[field], trustedSource[field], `red-team report npm audit ${field} does not match the trusted source`);
+  }
+  return current;
+}
+
+function cleanupNpmAuditRuntimeSnapshots(reportDir) {
+  const root = path.resolve(reportDir);
+  if (!fs.statSync(root, { throwIfNoEntry: false })?.isDirectory()) return;
+  for (const name of fs.readdirSync(root)) {
+    if (!/^\.npm-runtime-/.test(name)) continue;
+    const target = path.join(root, name);
+    const stat = fs.lstatSync(target);
+    assert.ok(stat.isDirectory() && !stat.isSymbolicLink(), `unsafe npm runtime cleanup target: ${target}`);
+    changeTreeMode(target, true);
+    fs.rmSync(target, { recursive: true, force: true });
+    assert.strictEqual(fs.existsSync(target), false, `npm runtime snapshot remains after cleanup: ${target}`);
+  }
+}
+
+function cleanupValidatedNpmAuditRuntime({
+  reportDir,
+  report,
+  cwd = process.cwd(),
+  trustedNpmPackageRoot = '',
+}) {
+  const runtime = report.checks.find((check) => check.id === 'npm-audit-runtime-provenance');
+  assert.ok(runtime, 'validated red-team report is missing npm runtime evidence');
+  assertNpmAuditRuntimeEvidence(runtime, { cwd, reportDir, trustedNpmPackageRoot });
+  const parent = path.dirname(runtime.npmPackageRoot);
+  cleanupNpmAuditRuntimeSnapshots(reportDir);
+  assert.strictEqual(fs.existsSync(parent), false, `validated npm runtime snapshot remains after cleanup: ${parent}`);
 }
 
 function assertRedTeamCheckSet(checks, platform = process.platform) {
@@ -314,7 +609,7 @@ function inspectRedTeamBleRuntime({
   };
 }
 
-function assertRedTeamReport(report, { root, runId, platform = process.platform }) {
+function assertRedTeamReport(report, { root, runId, reportDir, platform = process.platform }) {
   assert.strictEqual(report.schemaVersion, 1, 'unsupported red-team report schema');
   assert.strictEqual(report.runId, runId, 'red-team report belongs to a different verification run');
   assert.strictEqual(report.overall, 'pass', 'red-team report must pass before publication');
@@ -352,6 +647,10 @@ function assertRedTeamReport(report, { root, runId, platform = process.platform 
   );
   assert.strictEqual(runtime.pythonSha256, sha256File(pythonRealPath), 'red-team report Python hash is stale');
   assert.strictEqual(runtime.bleakSha256, sha256File(bleakRealPath), 'red-team report bleak hash is stale');
+  const npmRuntimeChecks = report.checks.filter((check) => check.id === 'npm-audit-runtime-provenance');
+  assert.strictEqual(npmRuntimeChecks.length, 1, 'red-team report must contain exactly one npm audit runtime provenance check');
+  const npmRuntime = npmRuntimeChecks[0];
+  assertNpmAuditRuntimeEvidence(npmRuntime, { cwd: root, reportDir });
   return runtime;
 }
 
@@ -360,7 +659,7 @@ function loadStagedDeliveryReport({ reportDir, reportName, root, runId, platform
   assert.strictEqual(report.overall, 'pass', `staged ${reportName} did not pass`);
   assert.strictEqual(report.runId, runId, `staged ${reportName} belongs to a different verification run`);
   if (reportName === 'red-team-latest.json') {
-    assertRedTeamReport(report, { root, runId, platform });
+    assertRedTeamReport(report, { root, runId, reportDir, platform });
   }
   return report;
 }
@@ -368,15 +667,21 @@ function loadStagedDeliveryReport({ reportDir, reportName, root, runId, platform
 module.exports = {
   assertFullDeliveryReport,
   assertOfflineBundleUnchanged,
+  assertNpmAuditRuntimeEvidence,
   assertRedTeamCheckSet,
   assertRedTeamReport,
   createFingerprintGuard,
+  createNpmAuditRuntimeSnapshot,
   createOfflineBundleSnapshot,
   expectedBleRuntimePython,
   expectedPortablePython,
   expectedRedTeamCheckIds,
+  inspectNpmAuditRuntime,
   inspectRedTeamBleRuntime,
   loadStagedDeliveryReport,
+  cleanupNpmAuditRuntimeSnapshots,
+  cleanupValidatedNpmAuditRuntime,
+  npmPackageTreeEvidence,
   offlineBundleEvidence,
   readUnlinkedTicket,
   validateDeliverySnapshotTicket,

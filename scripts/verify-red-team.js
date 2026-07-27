@@ -6,11 +6,13 @@ const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { redTeamCheckEnvironmentFor } = require('./delivery-check-environment');
 const {
   assertFullDeliveryReport,
   assertOfflineBundleUnchanged,
   assertRedTeamCheckSet,
   createFingerprintGuard,
+  createNpmAuditRuntimeSnapshot,
   createOfflineBundleSnapshot,
   inspectRedTeamBleRuntime,
   offlineBundleEvidence,
@@ -62,7 +64,7 @@ function run(id, command, args, options = {}) {
   const started = Date.now();
   const result = spawnSync(command, args, {
     cwd: options.cwd || root,
-    env: { ...process.env, ...options.env },
+    env: redTeamCheckEnvironmentFor(id, process.env, options.env),
     encoding: 'utf8',
     timeout: options.timeout || 900_000,
     maxBuffer: 24 * 1024 * 1024,
@@ -83,6 +85,34 @@ function run(id, command, args, options = {}) {
   process.stdout.write(result.stdout || '');
   process.stderr.write(result.stderr || '');
   sourceGuard.assertUnchanged(id);
+}
+
+function createNpmAuditEnvironment() {
+  fs.mkdirSync(reportDir, { recursive: true, mode: 0o700 });
+  const directory = fs.realpathSync(fs.mkdtempSync(path.join(reportDir, '.npm-audit-')));
+  fs.chmodSync(directory, 0o700);
+  const home = path.join(directory, 'home');
+  const cache = path.join(directory, 'cache');
+  const logs = path.join(directory, 'logs');
+  const userConfig = path.join(directory, 'user.npmrc');
+  const globalConfig = path.join(directory, 'global.npmrc');
+  for (const child of [home, cache, logs]) fs.mkdirSync(child, { recursive: true, mode: 0o700 });
+  fs.writeFileSync(userConfig, '', { mode: 0o600 });
+  fs.writeFileSync(globalConfig, '', { mode: 0o600 });
+  return {
+    env: {
+      HOME: home,
+      USERPROFILE: home,
+      npm_config_cache: cache,
+      npm_config_userconfig: userConfig,
+      npm_config_globalconfig: globalConfig,
+      npm_config_logs_dir: logs,
+    },
+    cleanup() {
+      fs.rmSync(directory, { recursive: true, force: true });
+      assert.strictEqual(fs.existsSync(directory), false, `npm audit environment remains after cleanup: ${directory}`);
+    },
+  };
 }
 
 function scanSecretsAndArtifacts() {
@@ -194,16 +224,40 @@ try {
     checks.push({ id: 'offline-bundle-provenance', ok: true, ...after });
   }
 
-  for (const { directory, omitDev } of [
-    { directory: '.', omitDev: true },
-    { directory: 'integrations/control-panel', omitDev: true },
-    { directory: 'integrations/control-panel/backend', omitDev: true },
-    { directory: 'integrations/control-panel/frontend', omitDev: false },
-  ]) {
-    run(`dependency-audit:${directory}`, process.platform === 'win32' ? 'npm.cmd' : 'npm', [
-      'audit', ...(omitDev ? ['--omit=dev'] : []), '--audit-level=high', '--no-fund',
-    ], { cwd: path.resolve(root, directory), timeout: 180_000 });
+  const npmAuditEnvironment = createNpmAuditEnvironment();
+  let npmAuditFailure = null;
+  try {
+    const npmAuditRuntime = createNpmAuditRuntimeSnapshot({
+      cwd: root,
+      env: redTeamCheckEnvironmentFor('dependency-audit:.', process.env, npmAuditEnvironment.env),
+      reportDir,
+    });
+    const { cleanup: cleanupNpmAuditRuntime, ...npmAuditRuntimeEvidence } = npmAuditRuntime;
+    void cleanupNpmAuditRuntime;
+    checks.push({ id: 'npm-audit-runtime-provenance', ok: true, ...npmAuditRuntimeEvidence });
+    for (const { directory, omitDev } of [
+      { directory: '.', omitDev: true },
+      { directory: 'integrations/control-panel', omitDev: true },
+      { directory: 'integrations/control-panel/backend', omitDev: true },
+      { directory: 'integrations/control-panel/frontend', omitDev: false },
+    ]) {
+      run(`dependency-audit:${directory}`, npmAuditRuntime.node, [
+        '--require', npmAuditRuntime.moduleGuard,
+        '--experimental-loader', npmAuditRuntime.esmModuleGuard,
+        npmAuditRuntime.npmCli, 'audit', ...(omitDev ? ['--omit=dev'] : []), '--audit-level=high', '--no-fund',
+      ], { cwd: path.resolve(root, directory), timeout: 180_000, env: npmAuditEnvironment.env });
+    }
+  } catch (error) {
+    npmAuditFailure = error;
   }
+  try {
+    npmAuditEnvironment.cleanup();
+  } catch (cleanupError) {
+    npmAuditFailure = npmAuditFailure
+      ? new AggregateError([npmAuditFailure, cleanupError], 'dependency audit and environment cleanup both failed')
+      : cleanupError;
+  }
+  if (npmAuditFailure) throw npmAuditFailure;
 
   cleanupOfflineBundle();
   cleanupOfflineBundle = () => {};

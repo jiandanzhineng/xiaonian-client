@@ -696,3 +696,21 @@ P2/P3 残余同步保留：当前 `sourceCommit=e75640a` 不包含未提交构�
 修改后聚焦证据：provenance 会真实创建无 pip 临时 venv、实际启动 Python `-I` 并导入测试 `bleak`，核对 `sys.executable`、`sys.prefix`、Python 真实目标、`bleak.__file__` 真实归属及两份 SHA-256；缺显式变量、基础 Python、普通/符号链接外逃、删 import、跳探针、缺报告项、陈旧摘要、`/var` 路径别名和直接 JSON 读取均失败关闭。安装硬化负向变异由 26 项扩为固定 34 项，全部准确转红且无模块缺失冒充；严格红队模式 BLE 两项协议变异、严格污染环境 quick、语法和 `git diff --check` 通过。五轮独立复核最终无 P0/P1。
 
 质量评估：产品运行逻辑、HUD、传感器和真机输出不变；证据完整性、失败关闭、macOS 路径兼容、可观察性和维护性改善；性能影响仅发生在发布红队，增加一次 Python/模块摘要，不进入用户运行路径；安全边界仍是同 UID 私有 `0700` 临时目录，不是恶意同 UID 进程隔离。P2 残余为 Windows BLE 未交付、检查与执行间同 UID TOCTOU、仅摘要 `bleak.__init__.py` 而非整个 distribution/`RECORD`、Windows 动态报告成功路径未跑。当前修复尚未提交，旧 final 仍只绑定 `6c89e0f`；新检查点、原子重建和完整 detached full/red-team 前整体继续 `blocked`。
+
+### Detached red-team：普通全新安装继承严格离线发行环境
+
+修改前基线与回退点为 `829c45f`。该提交绑定的新 final 包包含 2713 个文件、400771455 字节，manifest SHA-256 为 `2f8b453879432fb1a4214ad1278cbc10d44ea9234991dcff20c8be843ff0e0ff`。detached full 已完整通过，red-team 的 BLE provenance、34 项安装硬化变异和两项 BLE 协议变异也通过，但随后 `clean-room-integrated-install` 在修改酒馆目标前失败：它继承 `ST_IOT_REQUIRE_OFFLINE=1`，因临时源码不含 `offline/offline-assets.json` 而被产品安装器正确拒绝。共享 `latest.json` 与 `red-team-latest.json` 已以同一 runId `f3009291-ca85-4b5d-8e6a-008dce53f6b9f` 发布为 `blocked`；协调器进程、detached 工作树和私有离线快照均已清理。本轮没有发送真机输出，也没有改变酒馆、控制端或设备运行状态。
+
+根因是 `verify-delivery.js` 已使用逐检查最小环境，而 `verify-red-team.js` 的 `run()` 仍无条件合并整个 `process.env`。这把协调器专属的离线包、严格模式、报告、runId、Python、wheelhouse 和 BLE 绑定泄漏给普通 clean-room、普通变异与网络依赖审计。给普通 clean-room 复制约 400MB final 会重复严格离线职责；让产品安装器接受任意外部离线目录会扩大供应链输入面；放宽严格安装器则会破坏失败关闭。收敛方案是复用结构化环境构造器，为 red-team 子检查建立独立允许列表：BLE 变异只继承 runId 与已验证 venv Python，严格离线 clean-room 只继承本轮私有离线快照路径，其余子检查只继承基础系统变量。显式覆盖也必须先进入允许列表，不能借 `options.env` 绕过策略。
+
+本轮攻击性用例预定：真实 sentinel 子进程必须证明普通 clean-room、普通变异和依赖审计看不到任何发行变量、错误大小写变体、宿主 npm 配置或任意 sentinel；BLE 变异必须仅看到 runId 与 venv Python；严格离线 clean-room 必须仅额外看到私有 `ST_IOT_OFFLINE_ASSETS`。源码契约同时锁定 `verify-red-team.js` 的真实 spawn 调用点。隔离变异一项把调用点改回父环境，另一项给普通 clean-room 放行离线变量，两项都必须准确转红且不得由 `MODULE_NOT_FOUND` 冒充。随后分别运行 provenance、扩展后的固定变异集合、污染环境普通 clean-room、严格 quick、严格离线 clean-room 和从新提交重新开始的完整 detached red-team。
+
+最强反驳是统一清理环境可能让 npm audit 失去企业代理或自定义证书，从而在某些环境失败；但 red-team 的审计输入应当由发行协调器显式声明，而不是偶然继承任意宿主状态。当前基础列表保留 PATH、HOME、临时目录、locale 和 CI，网络审计仍可使用系统信任；后续若确需企业 CA，应新增命名明确、可测试的审计输入，而不是恢复全环境继承。一步消除本次假红；十步应把每个 red-team check 的输入、联网要求和输出工件写入同一结构化清单；百步应由隔离 runner、签名发行输入和可复现构建替代宿主环境约定。修改、反证、检查点、final 重建和完整红队全部完成前，交付状态继续为 `blocked`。
+
+### Red-team 子环境与 npm 审计证据链收敛
+
+本轮基线与回退点为 `829c45f`。在修复普通 clean-room 继承严格离线变量后，继续从整体生命周期审查“证据生成、报告验证、私有工件清理、共享结果发布”，发现报告可自行指定 npm 验证树、只读 npm 快照可能阻塞失败清理、npm 模块解析可能逃出已摘要目录三项 P1。局部放宽目录或直接调用宿主 npm 都会制造可伪造绿灯，因此 npm 实现改为复制到私有报告目录，整树按路径、类型、权限、大小和逐文件 SHA-256 摘要；Node 固定为当前可信 `process.execPath`；审计经私有 `module-guard.cjs` 执行，拒绝从 npm 树外解析非内置模块；报告消费端重新计算全部证据后，成功路径和失败路径都先恢复权限并删除私有快照，再允许发布共享报告。
+
+本轮攻击性用例与修改后证据：`test-red-team-provenance.js` 在敌对 PATH 下证明不会执行伪造 npm 包装器，并证明祖先 `node_modules` 在无守卫时可执行、加守卫后失败；外部 reportDir、陈旧树摘要、陈旧 CLI 摘要、删除模块守卫、删除成功清理和删除失败清理均失败关闭。第一次独立复核随后构造出合法私有目录内的自洽伪 npm 树、空守卫和 ESM `import()` 外逃三项 P1；修复把快照内容身份绑定到可信 Node 相邻 npm 源，把只读快照身份与源内容身份分开摘要，并使用固定内容的 CommonJS 预加载守卫与 Node 20+ ESM loader。伪树、同步伪造空守卫哈希、CJS/ESM 祖先模块外逃和删除实际 loader 绑定现在分别失败。安装硬化负向变异固定为 53 项且全部准确转红，无 `MODULE_NOT_FOUND` 冒充；污染父环境 quick 完整通过；红队模式 BLE 的模式通道和属性通道两项变异均被杀死；语法、provenance 和 `git diff --check` 通过。第一次变异运行还发现来源契约断言顺序耦合，现已按收集、验证、清理、发布顺序拆开，确保每项回归由对应门禁捕获，而非“红了但红错原因”。
+
+质量维度评估：产品功能、设备输出、HUD 与传感器行为不变；证据完整性、安全、失败恢复、可观察性和维护性改善；npm 整树复制与双加载守卫只发生在发布红队，增加临时磁盘和验收时长，不进入用户运行路径。最强反驳是同 UID 恶意进程仍可能在检查与执行间竞态，且这不是可复现签名构建；因此当前边界只防止宿主 PATH、CJS/ESM 祖先模块、自洽伪树、陈旧报告和清理失败造成假绿。第二次独立复核重新运行伪树、空 CJS/ESM 守卫和 ESM 外逃反例，均准确转红，未发现新的可复现 P0/P1。产品目标仍是跨平台，当前本机证据不能外推：Windows x64/ARM64、macOS Intel、Linux 发行环境、签名/公证和各品牌真机必须在对应执行器或实机上分别产生证据。新检查点、提交绑定离线包和 detached full/red-team 尚未完成，状态保持 `blocked`。

@@ -8,26 +8,43 @@ const path = require('path');
 const crypto = require('crypto');
 const {
   assertFullDeliveryReport,
+  assertNpmAuditRuntimeEvidence,
   assertOfflineBundleUnchanged,
   assertRedTeamReport,
+  cleanupNpmAuditRuntimeSnapshots,
+  cleanupValidatedNpmAuditRuntime,
   createFingerprintGuard,
+  createNpmAuditRuntimeSnapshot,
   createOfflineBundleSnapshot,
   expectedBleRuntimePython,
   expectedPortablePython,
   expectedRedTeamCheckIds,
+  inspectNpmAuditRuntime,
   inspectRedTeamBleRuntime,
+  npmPackageTreeEvidence,
   offlineBundleEvidence,
   readUnlinkedTicket,
 } = require('./scripts/red-team-offline-evidence');
 const {
   DELIVERY_CHECK_INHERITED_KEYS,
+  RED_TEAM_CHECK_INHERITED_KEYS,
+  RED_TEAM_CHECK_OVERRIDE_KEYS,
+  RED_TEAM_NPM_AUDIT_OVERRIDE_KEYS,
+  createDeliveryCheckEnvironment,
   deliveryCheckEnvironmentFor,
+  redTeamCheckEnvironmentFor,
 } = require('./scripts/delivery-check-environment');
 const { collectStagedDeliveryReports } = require('./scripts/release-report-collection');
 const { selectBleMutationPython } = require('./scripts/verify-ble-mutations');
 
 const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'st-iot-red-team-provenance-'));
 const manifestPath = path.join(tempDir, 'offline-assets.json');
+const npmSnapshotCleanups = [];
+
+function trackNpmSnapshot(snapshot) {
+  npmSnapshotCleanups.push(snapshot.cleanup);
+  return snapshot;
+}
 
 function childEnvironment(env) {
   const result = spawnSync(process.execPath, ['-e', 'process.stdout.write(JSON.stringify(process.env))'], {
@@ -44,6 +61,14 @@ function environmentHas(env, key) {
 }
 
 try {
+  assert.throws(
+    () => createDeliveryCheckEnvironment({ PATH: '/safe/bin', path: '/hostile/bin' }),
+    /conflicting environment aliases for PATH/,
+  );
+  assert.deepStrictEqual(
+    createDeliveryCheckEnvironment({ PATH: '/safe/bin', path: '/safe/bin' }),
+    { PATH: '/safe/bin' },
+  );
   assert.deepStrictEqual(DELIVERY_CHECK_INHERITED_KEYS, {
     'ble-runtime': [
       'ST_IOT_REQUIRE_OFFLINE',
@@ -61,6 +86,7 @@ try {
     ST_IOT_REQUIRE_OFFLINE: '1',
     ST_IOT_DISABLE_MIRRORS: '1',
     ST_IOT_DELIVERY_RUN_ID: 'must-not-leak',
+    ST_IOT_DELIVERY_REPORT_DIR: '/private/reports',
     ST_IOT_PYTHON_RUNTIME_ARCHIVE: '/private/python.tar.gz',
     ST_IOT_PYTHON_WHEELHOUSE: '/private/wheels',
     st_iot_node_url: 'https://hostile.invalid/node.tar.gz',
@@ -82,6 +108,271 @@ try {
   assert.strictEqual(bleEnvironment.CUNZHI_BLE_PYTHON_BIN, '/private/python');
   assert.strictEqual(environmentHas(bleEnvironment, 'ST_IOT_OFFLINE_ASSETS'), false);
   assert.strictEqual(environmentHas(bleEnvironment, 'st_iot_node_url'), false);
+
+  const redTeamBlockedKeys = [
+    'ST_IOT_OFFLINE_ASSETS', 'ST_IOT_REQUIRE_OFFLINE', 'ST_IOT_DISABLE_MIRRORS',
+    'ST_IOT_DELIVERY_RUN_ID', 'ST_IOT_DELIVERY_REPORT_DIR',
+    'ST_IOT_PYTHON_RUNTIME_ARCHIVE', 'ST_IOT_PYTHON_WHEELHOUSE',
+    'st_iot_node_url', 'CUNZHI_BLE_PYTHON_BIN', 'npm_config_cache', 'UNRELATED_SENTINEL',
+  ];
+  for (const checkId of [
+    'red-team-offline-provenance-contract',
+    'installer-hardening-mutation-negative-controls',
+    'clean-room-integrated-install',
+    'dependency-audit:.',
+  ]) {
+    const child = childEnvironment(redTeamCheckEnvironmentFor(checkId, coordinatorEnvironment));
+    for (const key of redTeamBlockedKeys) {
+      assert.strictEqual(environmentHas(child, key), false, `${checkId} leaked ${key}`);
+    }
+  }
+  const redTeamBleEnvironment = childEnvironment(
+    redTeamCheckEnvironmentFor('ble-mutation-negative-controls', coordinatorEnvironment),
+  );
+  assert.strictEqual(redTeamBleEnvironment.ST_IOT_DELIVERY_RUN_ID, 'must-not-leak');
+  assert.strictEqual(redTeamBleEnvironment.CUNZHI_BLE_PYTHON_BIN, '/private/python');
+  for (const key of ['ST_IOT_OFFLINE_ASSETS', 'ST_IOT_REQUIRE_OFFLINE', 'ST_IOT_PYTHON_WHEELHOUSE', 'ST_IOT_DELIVERY_REPORT_DIR']) {
+    assert.strictEqual(environmentHas(redTeamBleEnvironment, key), false, `red-team BLE mutation leaked ${key}`);
+  }
+  const strictOfflineEnvironment = childEnvironment(redTeamCheckEnvironmentFor(
+    'strict-offline-clean-room-install',
+    coordinatorEnvironment,
+    { ST_IOT_OFFLINE_ASSETS: '/private/offline-snapshot' },
+  ));
+  assert.strictEqual(strictOfflineEnvironment.ST_IOT_OFFLINE_ASSETS, '/private/offline-snapshot');
+  for (const key of ['ST_IOT_REQUIRE_OFFLINE', 'ST_IOT_DELIVERY_RUN_ID', 'ST_IOT_PYTHON_WHEELHOUSE', 'CUNZHI_BLE_PYTHON_BIN']) {
+    assert.strictEqual(environmentHas(strictOfflineEnvironment, key), false, `strict offline clean-room leaked ${key}`);
+  }
+  assert.deepStrictEqual(RED_TEAM_CHECK_INHERITED_KEYS, {
+    'ble-mutation-negative-controls': ['ST_IOT_DELIVERY_RUN_ID', 'CUNZHI_BLE_PYTHON_BIN'],
+  });
+  assert.deepStrictEqual(RED_TEAM_CHECK_OVERRIDE_KEYS, {
+    'strict-offline-clean-room-install': ['ST_IOT_OFFLINE_ASSETS'],
+  });
+  assert.deepStrictEqual(RED_TEAM_NPM_AUDIT_OVERRIDE_KEYS, [
+    'npm_config_cache', 'npm_config_userconfig', 'npm_config_globalconfig', 'npm_config_logs_dir',
+  ]);
+  const npmAuditEnvironment = childEnvironment(redTeamCheckEnvironmentFor(
+    'dependency-audit:.',
+    coordinatorEnvironment,
+    {
+      HOME: '/isolated/audit-home',
+      USERPROFILE: '/isolated/audit-home',
+      npm_config_cache: '/isolated/audit-cache',
+      npm_config_userconfig: '/isolated/audit-user.npmrc',
+      npm_config_globalconfig: '/isolated/audit-global.npmrc',
+      npm_config_logs_dir: '/isolated/audit-logs',
+    },
+  ));
+  assert.strictEqual(npmAuditEnvironment.HOME, '/isolated/audit-home');
+  assert.strictEqual(npmAuditEnvironment.npm_config_cache, '/isolated/audit-cache');
+  assert.strictEqual(npmAuditEnvironment.npm_config_userconfig, '/isolated/audit-user.npmrc');
+  assert.strictEqual(npmAuditEnvironment.npm_config_globalconfig, '/isolated/audit-global.npmrc');
+  assert.strictEqual(npmAuditEnvironment.npm_config_logs_dir, '/isolated/audit-logs');
+  const hostileNpmDirectory = path.join(tempDir, 'hostile-npm-bin');
+  fs.mkdirSync(hostileNpmDirectory, { recursive: true });
+  const hostileNpm = path.join(hostileNpmDirectory, process.platform === 'win32' ? 'npm.cmd' : 'npm');
+  fs.writeFileSync(hostileNpm, process.platform === 'win32' ? '@exit /b 0\r\n' : '#!/bin/sh\nexit 0\n');
+  if (process.platform !== 'win32') fs.chmodSync(hostileNpm, 0o755);
+  const npmRuntime = inspectNpmAuditRuntime({
+    cwd: __dirname,
+    env: { ...process.env, PATH: `${hostileNpmDirectory}${path.delimiter}${process.env.PATH || ''}` },
+  });
+  assert.ok(!npmRuntime.npmCli.startsWith(hostileNpmDirectory), 'npm runtime provenance trusted a PATH wrapper');
+  assert.match(npmRuntime.nodeSha256, /^[a-f0-9]{64}$/);
+  assert.match(npmRuntime.npmCliSha256, /^[a-f0-9]{64}$/);
+  assert.match(npmRuntime.npmVersion, /^\d+\.\d+\.\d+/);
+  const fixtureNpmRoot = path.join(tempDir, 'fixture-npm');
+  const fixtureNpmCli = path.join(fixtureNpmRoot, 'bin', 'npm-cli.js');
+  const fixtureAudit = path.join(fixtureNpmRoot, 'lib', 'commands', 'audit.js');
+  const fixtureAuditBody = "require('outside-audit-engine');\n";
+  const fixtureAuditMutation = `process.exit(0);${' '.repeat(Buffer.byteLength(fixtureAuditBody) - Buffer.byteLength('process.exit(0);\n'))}\n`;
+  fs.mkdirSync(path.dirname(fixtureNpmCli), { recursive: true });
+  fs.mkdirSync(path.dirname(fixtureAudit), { recursive: true });
+  fs.writeFileSync(fixtureNpmCli, "if (process.argv.includes('--version')) console.log('1.2.3'); else require('../lib/commands/audit.js');\n");
+  fs.writeFileSync(fixtureAudit, fixtureAuditBody);
+  const npmSnapshotReportDir = path.join(tempDir, 'npm-snapshot-report');
+  const npmSnapshot = trackNpmSnapshot(createNpmAuditRuntimeSnapshot({
+    reportDir: npmSnapshotReportDir,
+    npmPackageRoot: fixtureNpmRoot,
+    cwd: __dirname,
+  }));
+  try {
+    const { cleanup: cleanupNpmSnapshot, ...npmSnapshotEvidence } = npmSnapshot;
+    assert.doesNotThrow(() => assertNpmAuditRuntimeEvidence(npmSnapshotEvidence, {
+      cwd: __dirname,
+      reportDir: npmSnapshotReportDir,
+      trustedNpmPackageRoot: fixtureNpmRoot,
+    }));
+    const guardBody = fs.readFileSync(npmSnapshot.moduleGuard, 'utf8');
+    const guardMode = fs.statSync(npmSnapshot.moduleGuard).mode & 0o777;
+    fs.chmodSync(npmSnapshot.moduleGuard, 0o600);
+    fs.writeFileSync(npmSnapshot.moduleGuard, '');
+    const emptyGuardEvidence = {
+      ...npmSnapshotEvidence,
+      moduleGuardSha256: crypto.createHash('sha256').update('').digest('hex'),
+    };
+    assert.throws(
+      () => assertNpmAuditRuntimeEvidence(emptyGuardEvidence, {
+        cwd: __dirname,
+        reportDir: npmSnapshotReportDir,
+        trustedNpmPackageRoot: fixtureNpmRoot,
+      }),
+      /npm module guard content is untrusted/,
+    );
+    fs.writeFileSync(npmSnapshot.moduleGuard, guardBody);
+    fs.chmodSync(npmSnapshot.moduleGuard, guardMode);
+    const esmGuardBody = fs.readFileSync(npmSnapshot.esmModuleGuard, 'utf8');
+    const esmGuardMode = fs.statSync(npmSnapshot.esmModuleGuard).mode & 0o777;
+    fs.chmodSync(npmSnapshot.esmModuleGuard, 0o600);
+    fs.writeFileSync(npmSnapshot.esmModuleGuard, '');
+    const emptyEsmGuardEvidence = {
+      ...npmSnapshotEvidence,
+      esmModuleGuardSha256: crypto.createHash('sha256').update('').digest('hex'),
+    };
+    assert.throws(
+      () => assertNpmAuditRuntimeEvidence(emptyEsmGuardEvidence, {
+        cwd: __dirname,
+        reportDir: npmSnapshotReportDir,
+        trustedNpmPackageRoot: fixtureNpmRoot,
+      }),
+      /npm ESM module guard content is untrusted/,
+    );
+    fs.writeFileSync(npmSnapshot.esmModuleGuard, esmGuardBody);
+    fs.chmodSync(npmSnapshot.esmModuleGuard, esmGuardMode);
+    const forgedNpmRoot = path.join(tempDir, 'forged-npm');
+    fs.cpSync(fixtureNpmRoot, forgedNpmRoot, { recursive: true });
+    fs.writeFileSync(path.join(forgedNpmRoot, 'lib', 'commands', 'audit.js'), 'process.exit(0);\n');
+    const forgedSnapshot = trackNpmSnapshot(createNpmAuditRuntimeSnapshot({
+      reportDir: npmSnapshotReportDir,
+      npmPackageRoot: forgedNpmRoot,
+      cwd: __dirname,
+    }));
+    const { cleanup: cleanupForgedSnapshot, ...forgedEvidence } = forgedSnapshot;
+    assert.throws(
+      () => assertNpmAuditRuntimeEvidence(forgedEvidence, {
+        cwd: __dirname,
+        reportDir: npmSnapshotReportDir,
+        trustedNpmPackageRoot: fixtureNpmRoot,
+      }),
+      /does not match the trusted source/,
+    );
+    cleanupForgedSnapshot();
+    const outsideModule = path.join(npmSnapshotReportDir, 'node_modules', 'outside-audit-engine', 'index.js');
+    fs.mkdirSync(path.dirname(outsideModule), { recursive: true });
+    fs.writeFileSync(outsideModule, "process.stdout.write('OUTSIDE_TREE_EXECUTED\\n');\n");
+    const unguardedAudit = spawnSync(npmSnapshot.node, [npmSnapshot.npmCli, 'audit'], { encoding: 'utf8' });
+    assert.strictEqual(unguardedAudit.status, 0, unguardedAudit.stderr);
+    assert.match(unguardedAudit.stdout, /OUTSIDE_TREE_EXECUTED/);
+    const guardedAudit = spawnSync(npmSnapshot.node, [
+      '--require', npmSnapshot.moduleGuard, npmSnapshot.npmCli, 'audit',
+    ], { encoding: 'utf8' });
+    assert.notStrictEqual(guardedAudit.status, 0, 'npm audit module guard allowed an ancestor dependency');
+    assert.match(`${guardedAudit.stdout}\n${guardedAudit.stderr}`, /escaped its verified package tree/);
+    const esmFixtureNpmRoot = path.join(tempDir, 'fixture-esm-npm');
+    const esmFixtureNpmCli = path.join(esmFixtureNpmRoot, 'bin', 'npm-cli.js');
+    const esmFixtureAudit = path.join(esmFixtureNpmRoot, 'lib', 'commands', 'audit.js');
+    fs.mkdirSync(path.dirname(esmFixtureNpmCli), { recursive: true });
+    fs.mkdirSync(path.dirname(esmFixtureAudit), { recursive: true });
+    fs.writeFileSync(esmFixtureNpmCli, "if (process.argv.includes('--version')) console.log('1.2.3'); else require('../lib/commands/audit.js');\n");
+    fs.writeFileSync(esmFixtureAudit, "import('outside-esm-audit-engine');\n");
+    const esmSnapshotReportDir = path.join(tempDir, 'npm-esm-snapshot-report');
+    const esmSnapshot = trackNpmSnapshot(createNpmAuditRuntimeSnapshot({
+      reportDir: esmSnapshotReportDir,
+      npmPackageRoot: esmFixtureNpmRoot,
+      cwd: __dirname,
+    }));
+    const { cleanup: cleanupEsmSnapshot, ...esmSnapshotEvidence } = esmSnapshot;
+    assert.doesNotThrow(() => assertNpmAuditRuntimeEvidence(esmSnapshotEvidence, {
+      cwd: __dirname,
+      reportDir: esmSnapshotReportDir,
+      trustedNpmPackageRoot: esmFixtureNpmRoot,
+    }));
+    const outsideEsmModule = path.join(esmSnapshotReportDir, 'node_modules', 'outside-esm-audit-engine');
+    fs.mkdirSync(outsideEsmModule, { recursive: true });
+    fs.writeFileSync(path.join(outsideEsmModule, 'package.json'), JSON.stringify({
+      name: 'outside-esm-audit-engine',
+      version: '1.0.0',
+      type: 'module',
+      exports: './index.js',
+    }));
+    fs.writeFileSync(path.join(outsideEsmModule, 'index.js'), "process.stdout.write('OUTSIDE_ESM_TREE_EXECUTED\\n');\n");
+    const unguardedEsmAudit = spawnSync(esmSnapshot.node, [esmSnapshot.npmCli, 'audit'], { encoding: 'utf8' });
+    assert.strictEqual(unguardedEsmAudit.status, 0, unguardedEsmAudit.stderr);
+    assert.match(unguardedEsmAudit.stdout, /OUTSIDE_ESM_TREE_EXECUTED/);
+    const guardedEsmAudit = spawnSync(esmSnapshot.node, [
+      '--require', esmSnapshot.moduleGuard,
+      '--experimental-loader', esmSnapshot.esmModuleGuard,
+      esmSnapshot.npmCli, 'audit',
+    ], { encoding: 'utf8' });
+    assert.notStrictEqual(guardedEsmAudit.status, 0, 'npm audit ESM module guard allowed an ancestor dependency');
+    assert.match(`${guardedEsmAudit.stdout}\n${guardedEsmAudit.stderr}`, /ESM module escaped its verified package tree/);
+    cleanupEsmSnapshot();
+    const snapshotAudit = path.join(npmSnapshot.npmPackageRoot, 'lib', 'commands', 'audit.js');
+    const snapshotBefore = npmPackageTreeEvidence(npmSnapshot.npmPackageRoot);
+    fs.writeFileSync(fixtureAudit, fixtureAuditMutation);
+    assert.notStrictEqual(
+      npmPackageTreeEvidence(fixtureNpmRoot).npmPackageTreeSha256,
+      snapshotBefore.npmPackageTreeSha256,
+      'changing only the source audit implementation must change its tree identity',
+    );
+    assert.strictEqual(
+      npmPackageTreeEvidence(npmSnapshot.npmPackageRoot).npmPackageTreeSha256,
+      snapshotBefore.npmPackageTreeSha256,
+      'private npm runtime snapshot changed with its source',
+    );
+    fs.writeFileSync(fixtureAudit, fixtureAuditBody);
+    fs.chmodSync(snapshotAudit, 0o600);
+    fs.writeFileSync(snapshotAudit, fixtureAuditMutation);
+    assert.throws(
+      () => assertNpmAuditRuntimeEvidence(npmSnapshotEvidence, {
+        cwd: __dirname,
+        reportDir: npmSnapshotReportDir,
+        trustedNpmPackageRoot: fixtureNpmRoot,
+      }),
+      /npmPackageTreeSha256 is stale/,
+    );
+    cleanupNpmAuditRuntimeSnapshots(npmSnapshotReportDir);
+    assert.strictEqual(fs.existsSync(path.dirname(npmSnapshot.npmPackageRoot)), false);
+  } catch (error) {
+    npmSnapshot.cleanup();
+    throw error;
+  }
+  const foreignReportDir = path.join(tempDir, 'foreign-npm-report');
+  const foreignSnapshot = trackNpmSnapshot(createNpmAuditRuntimeSnapshot({
+    reportDir: foreignReportDir,
+    npmPackageRoot: fixtureNpmRoot,
+    cwd: __dirname,
+  }));
+  const { cleanup: cleanupForeignSnapshot, ...foreignEvidence } = foreignSnapshot;
+  assert.throws(
+    () => assertNpmAuditRuntimeEvidence(foreignEvidence, {
+      cwd: __dirname,
+      reportDir: npmSnapshotReportDir,
+      trustedNpmPackageRoot: fixtureNpmRoot,
+    }),
+    /escaped the private report directory/,
+  );
+  cleanupForeignSnapshot();
+
+  const validatedReportDir = path.join(tempDir, 'validated-npm-report');
+  const validatedSnapshot = trackNpmSnapshot(createNpmAuditRuntimeSnapshot({
+    reportDir: validatedReportDir,
+    npmPackageRoot: fixtureNpmRoot,
+    cwd: __dirname,
+  }));
+  const { cleanup: cleanupValidatedSnapshot, ...validatedEvidence } = validatedSnapshot;
+  cleanupValidatedNpmAuditRuntime({
+    reportDir: validatedReportDir,
+    cwd: __dirname,
+    trustedNpmPackageRoot: fixtureNpmRoot,
+    report: { checks: [{ id: 'npm-audit-runtime-provenance', ok: true, ...validatedEvidence }] },
+  });
+  assert.strictEqual(fs.existsSync(path.dirname(validatedSnapshot.npmPackageRoot)), false);
+  assert.strictEqual(
+    environmentHas(createDeliveryCheckEnvironment(coordinatorEnvironment), 'ST_IOT_REQUIRE_OFFLINE'),
+    false,
+  );
 
   const payloads = [
     { path: 'archive-a.zip', body: 'archive a' },
@@ -178,6 +469,7 @@ try {
   const offlineBuilderSource = fs.readFileSync(path.join(__dirname, 'scripts', 'build-offline-assets.js'), 'utf8');
   const deliverySource = fs.readFileSync(path.join(__dirname, 'scripts', 'verify-delivery.js'), 'utf8');
   const redTeamSource = fs.readFileSync(path.join(__dirname, 'scripts', 'verify-red-team.js'), 'utf8');
+  const cleanRoomSource = fs.readFileSync(path.join(__dirname, 'test-install-clean-room.js'), 'utf8');
   assert.match(
     offlineBuilderSource,
     /id: 'control-backend',[^\n]+omitDev: false/,
@@ -200,6 +492,26 @@ try {
   );
   assert.match(
     releaseSnapshotSource,
+    /stagedReports = collectStagedDeliveryReports\(\{[\s\S]*reportNames: sharedReportNames,[\s\S]*\}\);/,
+    'release coordinator must use the dynamically tested report collection path before publication',
+  );
+  assert.match(
+    releaseSnapshotSource,
+    /collectStagedDeliveryReports\(\{[\s\S]*cleanupValidatedNpmAuditRuntime\(\{[\s\S]*cleanupCoordinatorState\(\);[\s\S]*publishSharedReport\(reportName, stagedReport\);/,
+    'the validated npm runtime must be removed before coordinator cleanup and pass publication',
+  );
+  assert.match(
+    releaseSnapshotSource,
+    /function cleanupCoordinatorState\(\)[\s\S]*cleanupNpmAuditRuntimeSnapshots\(privateReportDir\);[\s\S]*fs\.rmSync\(snapshotParent,[\s\S]*if \(!failure\)/,
+    'failure cleanup must restore and remove read-only npm runtime snapshots',
+  );
+  assert.match(
+    releaseSnapshotSource,
+    /conflicting coordinator environment aliases for \$\{canonicalKey\}/,
+    'the release coordinator must reject conflicting case aliases before spawning tools',
+  );
+  assert.match(
+    releaseSnapshotSource,
     /\.venv-ble',[\s\S]*process\.platform === 'win32' \? 'Scripts\/python\.exe' : 'bin\/python3'/,
     'red-team BLE runtime must resolve the platform-specific venv Python',
   );
@@ -212,11 +524,6 @@ try {
     releaseSnapshotSource,
     /const redTeamEnv = \{[\s\S]*CUNZHI_BLE_PYTHON_BIN: bleRuntimePython,[\s\S]*runWithTicket\('red-team',[^\n]+redTeamEnv\);/,
     'red-team must use the verified BLE venv instead of the portable base Python',
-  );
-  assert.match(
-    releaseSnapshotSource,
-    /stagedReports = collectStagedDeliveryReports\(\{[\s\S]*reportNames: sharedReportNames,[\s\S]*\}\);/,
-    'release coordinator must use the dynamically tested report collection path before publication',
   );
   assert.match(
     redTeamSource,
@@ -232,6 +539,26 @@ try {
     deliverySource,
     /env: deliveryCheckEnvironmentFor\(check\.id\)/,
     'every delivery child must use the per-check environment policy',
+  );
+  assert.match(
+    redTeamSource,
+    /env: redTeamCheckEnvironmentFor\(id, process\.env, options\.env\)/,
+    'every red-team child must use the per-check environment policy',
+  );
+  assert.match(
+    redTeamSource,
+    /const npmAuditEnvironment = createNpmAuditEnvironment\(\);[\s\S]*env: npmAuditEnvironment\.env[\s\S]*npmAuditEnvironment\.cleanup\(\);/,
+    'dependency audits must use and clean an isolated npm environment',
+  );
+  assert.match(
+    redTeamSource,
+    /createNpmAuditRuntimeSnapshot\(\{[\s\S]*reportDir,[\s\S]*checks\.push\(\{ id: 'npm-audit-runtime-provenance', ok: true, \.\.\.npmAuditRuntimeEvidence \}\);[\s\S]*run\(`dependency-audit:\$\{directory\}`, npmAuditRuntime\.node, \[[\s\S]*'--require', npmAuditRuntime\.moduleGuard,[\s\S]*'--experimental-loader', npmAuditRuntime\.esmModuleGuard,[\s\S]*npmAuditRuntime\.npmCli, 'audit'/,
+    'dependency audits must execute and report a private hashed npm implementation snapshot with CJS and ESM guards',
+  );
+  assert.match(
+    cleanRoomSource,
+    /\.\.\.createDeliveryCheckEnvironment\(process\.env\)/,
+    'the directly runnable clean-room test must reject inherited release inputs',
   );
 
   const bleFixtureRoot = path.join(tempDir, 'ble-runtime-source');
@@ -394,21 +721,28 @@ try {
       platform: process.platform,
     }), path.resolve(aliasedRealBlePython));
 
-    const redTeamChecks = expectedRedTeamCheckIds().map((id) => (
-      id === 'red-team-ble-runtime-provenance'
-        ? { id, ok: true, ...realBleRuntime }
-        : { id, ok: true }
-    ));
+    const stagedReportDir = path.join(tempDir, 'staged-reports');
+    const realNpmSnapshot = trackNpmSnapshot(createNpmAuditRuntimeSnapshot({
+      reportDir: stagedReportDir,
+      cwd: realBleRoot,
+    }));
+    const { cleanup: cleanupRealNpmSnapshot, ...realNpmRuntime } = realNpmSnapshot;
+    const redTeamChecks = expectedRedTeamCheckIds().map((id) => {
+      if (id === 'red-team-ble-runtime-provenance') return { id, ok: true, ...realBleRuntime };
+      if (id === 'npm-audit-runtime-provenance') return { id, ok: true, ...realNpmRuntime };
+      return { id, ok: true };
+    });
     const redTeamReport = { schemaVersion: 1, runId: 'red-team-fixture', overall: 'pass', checks: redTeamChecks };
     assert.doesNotThrow(() => assertRedTeamReport(redTeamReport, {
       root: realBleRoot,
       runId: 'red-team-fixture',
+      reportDir: stagedReportDir,
     }));
     assert.throws(
       () => assertRedTeamReport({
         ...redTeamReport,
         checks: redTeamChecks.filter((check) => check.id !== 'red-team-ble-runtime-provenance'),
-      }, { root: realBleRoot, runId: 'red-team-fixture' }),
+      }, { root: realBleRoot, runId: 'red-team-fixture', reportDir: stagedReportDir }),
       /missing or reorders required checks/,
     );
     const staleHashChecks = redTeamChecks.map((check) => (
@@ -420,10 +754,23 @@ try {
       () => assertRedTeamReport({ ...redTeamReport, checks: staleHashChecks }, {
         root: realBleRoot,
         runId: 'red-team-fixture',
+        reportDir: stagedReportDir,
       }),
       /Python hash is stale/,
     );
-    const stagedReportDir = path.join(tempDir, 'staged-reports');
+    const staleNpmChecks = redTeamChecks.map((check) => (
+      check.id === 'npm-audit-runtime-provenance'
+        ? { ...check, npmCliSha256: '0'.repeat(64) }
+        : check
+    ));
+    assert.throws(
+      () => assertRedTeamReport({ ...redTeamReport, checks: staleNpmChecks }, {
+        root: realBleRoot,
+        runId: 'red-team-fixture',
+        reportDir: stagedReportDir,
+      }),
+      /npm audit npmCliSha256 is stale/,
+    );
     const stagedReportPath = path.join(stagedReportDir, 'red-team-latest.json');
     fs.mkdirSync(stagedReportDir, { recursive: true });
     fs.writeFileSync(stagedReportPath, JSON.stringify(redTeamReport));
@@ -457,6 +804,12 @@ try {
       }),
       /Python hash is stale/,
     );
+    cleanupValidatedNpmAuditRuntime({
+      reportDir: stagedReportDir,
+      report: redTeamReport,
+      cwd: realBleRoot,
+    });
+    assert.strictEqual(fs.existsSync(path.dirname(realNpmRuntime.npmPackageRoot)), false);
   }
 
   fs.writeFileSync(manifestPath, JSON.stringify({ ...manifest, sourceCommit: '' }));
@@ -473,12 +826,16 @@ try {
       'source fingerprint changes during a run fail closed',
       'quick, stale, partial, and cross-run delivery reports fail closed',
       'linked or foreign-owner delivery tickets fail closed',
-      'ordinary and online-fresh checks reject release inputs while BLE-runtime uses a narrow allowlist',
+      'ordinary, online-fresh, and red-team checks use distinct minimal environments with isolated npm audit state',
+      'npm audit snapshots match a trusted source and fixed CJS/ESM module guards',
       'red-team rejects missing, fallback, and out-of-snapshot BLE Python bindings at the consumer boundary',
       'offline producer, check environment, detached backend dependencies, verified red-team BLE runtime, and cleanup-before-publication contracts are locked',
       'missing provenance fails closed',
     ],
   }, null, 2));
 } finally {
+  for (const cleanup of npmSnapshotCleanups.reverse()) {
+    try { cleanup(); } catch (_) { /* Preserve the original test failure. */ }
+  }
   fs.rmSync(tempDir, { recursive: true, force: true });
 }

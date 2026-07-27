@@ -42,6 +42,25 @@ const EXPECTED_MUTATION_IDS = Object.freeze([
   'release-snapshot-cleanup-before-publication',
   'delivery-check-environment-isolation',
   'delivery-environment-inheritance-scope',
+  'environment-alias-conflict-rejection',
+  'release-snapshot-environment-alias-conflict',
+  'red-team-check-environment-isolation',
+  'red-team-environment-inheritance-scope',
+  'red-team-explicit-override-precedence',
+  'red-team-npm-audit-environment',
+  'red-team-npm-runtime-binding',
+  'red-team-npm-private-runtime-snapshot',
+  'red-team-npm-report-directory-binding',
+  'red-team-npm-trusted-source-binding',
+  'red-team-npm-fixed-guard-content',
+  'red-team-npm-module-guard',
+  'red-team-npm-esm-module-guard',
+  'red-team-npm-esm-runtime-binding',
+  'red-team-npm-tree-report-binding',
+  'red-team-required-npm-runtime-report',
+  'release-snapshot-validated-npm-cleanup',
+  'release-snapshot-failure-npm-cleanup',
+  'clean-room-test-environment-isolation',
   'red-team-private-offline-snapshot',
   'red-team-offline-identity-comparison',
 ]);
@@ -73,6 +92,7 @@ function runMutation(id, prepare, testFile, expectedOutput, options = {}) {
 
 function copyScripts(workspace) {
   fs.cpSync(path.join(rootDir, 'scripts'), path.join(workspace, 'scripts'), { recursive: true });
+  fs.copyFileSync(path.join(rootDir, 'test-install-clean-room.js'), path.join(workspace, 'test-install-clean-room.js'));
 }
 
 function copyInstallerFixture(workspace) {
@@ -457,6 +477,223 @@ try {
       "const DELIVERY_CHECK_INHERITED_KEYS = Object.freeze({\n  'fresh-plugin-install': Object.freeze(['ST_IOT_OFFLINE_ASSETS']),\n  'ble-runtime':",
     );
   }, 'test-red-team-provenance.js', /Expected values to be strictly deep-equal|fresh-plugin-install/);
+
+  runMutation('environment-alias-conflict-rejection', (workspace) => {
+    copyScripts(workspace);
+    fs.copyFileSync(path.join(rootDir, 'test-red-team-provenance.js'), path.join(workspace, 'test-red-team-provenance.js'));
+    mutate(
+      path.join(workspace, 'scripts', 'delivery-check-environment.js'),
+      `    if (previous && previous.value !== value) {
+      throw new Error(\`conflicting environment aliases for \${canonicalKey}: \${previous.key} and \${key}\`);
+    }`,
+      '    void previous;',
+    );
+  }, 'test-red-team-provenance.js', /Missing expected exception|conflicting environment aliases for PATH/);
+
+  runMutation('release-snapshot-environment-alias-conflict', (workspace) => {
+    copyScripts(workspace);
+    fs.copyFileSync(path.join(rootDir, 'test-red-team-provenance.js'), path.join(workspace, 'test-red-team-provenance.js'));
+    mutate(
+      path.join(workspace, 'scripts', 'verify-release-snapshot.js'),
+      `    if (previous && previous.value !== value) {
+      throw new Error(\`conflicting coordinator environment aliases for \${canonicalKey}: \${previous.key} and \${key}\`);
+    }`,
+      '    void previous;',
+    );
+  }, 'test-red-team-provenance.js', /release coordinator must reject conflicting case aliases/);
+
+  runMutation('red-team-check-environment-isolation', (workspace) => {
+    copyScripts(workspace);
+    fs.copyFileSync(path.join(rootDir, 'test-install-clean-room.js'), path.join(workspace, 'test-install-clean-room.js'));
+    fs.copyFileSync(path.join(rootDir, 'test-red-team-provenance.js'), path.join(workspace, 'test-red-team-provenance.js'));
+    mutate(
+      path.join(workspace, 'scripts', 'verify-red-team.js'),
+      '    env: redTeamCheckEnvironmentFor(id, process.env, options.env),',
+      '    env: { ...process.env, ...options.env },',
+    );
+  }, 'test-red-team-provenance.js', /every red-team child must use the per-check environment policy/);
+
+  runMutation('red-team-environment-inheritance-scope', (workspace) => {
+    copyScripts(workspace);
+    fs.copyFileSync(path.join(rootDir, 'test-install-clean-room.js'), path.join(workspace, 'test-install-clean-room.js'));
+    fs.copyFileSync(path.join(rootDir, 'test-red-team-provenance.js'), path.join(workspace, 'test-red-team-provenance.js'));
+    mutate(
+      path.join(workspace, 'scripts', 'delivery-check-environment.js'),
+      "const RED_TEAM_CHECK_INHERITED_KEYS = Object.freeze({\n  'ble-mutation-negative-controls':",
+      "const RED_TEAM_CHECK_INHERITED_KEYS = Object.freeze({\n  'clean-room-integrated-install': Object.freeze(['ST_IOT_OFFLINE_ASSETS']),\n  'ble-mutation-negative-controls':",
+    );
+  }, 'test-red-team-provenance.js', /clean-room-integrated-install leaked ST_IOT_OFFLINE_ASSETS/);
+
+  runMutation('red-team-explicit-override-precedence', (workspace) => {
+    copyScripts(workspace);
+    fs.copyFileSync(path.join(rootDir, 'test-red-team-provenance.js'), path.join(workspace, 'test-red-team-provenance.js'));
+    mutate(
+      path.join(workspace, 'scripts', 'delivery-check-environment.js'),
+      `  return {
+    ...createDeliveryCheckEnvironment(source, RED_TEAM_CHECK_INHERITED_KEYS[checkId] || []),
+    ...createDeliveryCheckEnvironment(overrides, overrideKeys),
+  };`,
+      `  return {
+    ...createDeliveryCheckEnvironment(overrides, overrideKeys),
+    ...createDeliveryCheckEnvironment(source, RED_TEAM_CHECK_INHERITED_KEYS[checkId] || []),
+  };`,
+    );
+  }, 'test-red-team-provenance.js', /isolated\/audit-home/);
+
+  runMutation('red-team-npm-audit-environment', (workspace) => {
+    copyScripts(workspace);
+    fs.copyFileSync(path.join(rootDir, 'test-red-team-provenance.js'), path.join(workspace, 'test-red-team-provenance.js'));
+    mutate(
+      path.join(workspace, 'scripts', 'verify-red-team.js'),
+      '      ], { cwd: path.resolve(root, directory), timeout: 180_000, env: npmAuditEnvironment.env });',
+      '      ], { cwd: path.resolve(root, directory), timeout: 180_000 });',
+    );
+  }, 'test-red-team-provenance.js', /dependency audits must use and clean an isolated npm environment/);
+
+  runMutation('red-team-npm-runtime-binding', (workspace) => {
+    copyScripts(workspace);
+    fs.copyFileSync(path.join(rootDir, 'test-red-team-provenance.js'), path.join(workspace, 'test-red-team-provenance.js'));
+    mutate(
+      path.join(workspace, 'scripts', 'verify-red-team.js'),
+      '      run(`dependency-audit:${directory}`, npmAuditRuntime.node, [',
+      "      run(`dependency-audit:${directory}`, process.platform === 'win32' ? 'npm.cmd' : 'npm', [",
+    );
+  }, 'test-red-team-provenance.js', /dependency audits must execute and report a private hashed npm implementation snapshot/);
+
+  runMutation('red-team-npm-private-runtime-snapshot', (workspace) => {
+    copyScripts(workspace);
+    fs.copyFileSync(path.join(rootDir, 'test-red-team-provenance.js'), path.join(workspace, 'test-red-team-provenance.js'));
+    mutate(
+      path.join(workspace, 'scripts', 'verify-red-team.js'),
+      '    const npmAuditRuntime = createNpmAuditRuntimeSnapshot({',
+      '    const npmAuditRuntime = inspectNpmAuditRuntime({',
+    );
+  }, 'test-red-team-provenance.js', /dependency audits must execute and report a private hashed npm implementation snapshot/);
+
+  runMutation('red-team-npm-report-directory-binding', (workspace) => {
+    copyScripts(workspace);
+    fs.copyFileSync(path.join(rootDir, 'test-red-team-provenance.js'), path.join(workspace, 'test-red-team-provenance.js'));
+    mutate(
+      path.join(workspace, 'scripts', 'red-team-offline-evidence.js'),
+      "  assert.strictEqual(path.dirname(parent), trustedReportDir, 'red-team report npm runtime escaped the private report directory');",
+      '  void trustedReportDir;',
+    );
+  }, 'test-red-team-provenance.js', /Missing expected exception|escaped the private report directory/);
+
+  runMutation('red-team-npm-trusted-source-binding', (workspace) => {
+    copyScripts(workspace);
+    fs.copyFileSync(path.join(rootDir, 'test-red-team-provenance.js'), path.join(workspace, 'test-red-team-provenance.js'));
+    mutate(
+      path.join(workspace, 'scripts', 'red-team-offline-evidence.js'),
+      `  const trustedSource = resolveNpmAuditRuntime({
+    nodeExecutable: trustedNode,
+    npmPackageRoot: trustedNpmPackageRoot,
+  });
+  for (const field of [
+    'nodeSha256', 'npmCliSha256', 'npmPackageContentSha256', 'npmPackageFileCount',
+    'npmPackageDirectoryCount', 'npmPackageTotalBytes',
+  ]) {
+    assert.strictEqual(runtime[field], trustedSource[field], \`red-team report npm audit \${field} does not match the trusted source\`);
+  }`,
+      '  void trustedNpmPackageRoot;',
+    );
+  }, 'test-red-team-provenance.js', /Missing expected exception|does not match the trusted source/);
+
+  runMutation('red-team-npm-fixed-guard-content', (workspace) => {
+    copyScripts(workspace);
+    fs.copyFileSync(path.join(rootDir, 'test-red-team-provenance.js'), path.join(workspace, 'test-red-team-provenance.js'));
+    mutate(
+      path.join(workspace, 'scripts', 'red-team-offline-evidence.js'),
+      "  assert.strictEqual(fs.readFileSync(moduleGuard, 'utf8'), NPM_AUDIT_MODULE_GUARD_SOURCE, 'red-team report npm module guard content is untrusted');",
+      '  void NPM_AUDIT_MODULE_GUARD_SOURCE;',
+    );
+    mutate(
+      path.join(workspace, 'scripts', 'red-team-offline-evidence.js'),
+      "  assert.strictEqual(fs.readFileSync(esmModuleGuard, 'utf8'), NPM_AUDIT_ESM_GUARD_SOURCE, 'red-team report npm ESM module guard content is untrusted');",
+      '  void NPM_AUDIT_ESM_GUARD_SOURCE;',
+    );
+  }, 'test-red-team-provenance.js', /Missing expected exception|module guard content is untrusted/);
+
+  runMutation('red-team-npm-module-guard', (workspace) => {
+    copyScripts(workspace);
+    fs.copyFileSync(path.join(rootDir, 'test-red-team-provenance.js'), path.join(workspace, 'test-red-team-provenance.js'));
+    mutate(
+      path.join(workspace, 'scripts', 'verify-red-team.js'),
+      "        '--require', npmAuditRuntime.moduleGuard,\n",
+      '',
+    );
+  }, 'test-red-team-provenance.js', /dependency audits must execute and report a private hashed npm implementation snapshot/);
+
+  runMutation('red-team-npm-esm-module-guard', (workspace) => {
+    copyScripts(workspace);
+    fs.copyFileSync(path.join(rootDir, 'test-red-team-provenance.js'), path.join(workspace, 'test-red-team-provenance.js'));
+    mutate(
+      path.join(workspace, 'scripts', 'red-team-offline-evidence.js'),
+      '  "  assertInside(fileURLToPath(resolved));",',
+      '  "  void resolved;",',
+    );
+  }, 'test-red-team-provenance.js', /npm audit ESM module guard allowed an ancestor dependency/);
+
+  runMutation('red-team-npm-esm-runtime-binding', (workspace) => {
+    copyScripts(workspace);
+    fs.copyFileSync(path.join(rootDir, 'test-red-team-provenance.js'), path.join(workspace, 'test-red-team-provenance.js'));
+    mutate(
+      path.join(workspace, 'scripts', 'verify-red-team.js'),
+      "        '--experimental-loader', npmAuditRuntime.esmModuleGuard,\n",
+      '',
+    );
+  }, 'test-red-team-provenance.js', /dependency audits must execute and report a private hashed npm implementation snapshot/);
+
+  runMutation('red-team-npm-tree-report-binding', (workspace) => {
+    copyScripts(workspace);
+    fs.copyFileSync(path.join(rootDir, 'test-red-team-provenance.js'), path.join(workspace, 'test-red-team-provenance.js'));
+    mutate(
+      path.join(workspace, 'scripts', 'red-team-offline-evidence.js'),
+      "    'npmPackageRoot', 'npmPackageTreeSha256', 'npmPackageContentSha256', 'npmPackageFileCount',",
+      "    'npmPackageRoot', 'npmPackageContentSha256', 'npmPackageFileCount',",
+    );
+  }, 'test-red-team-provenance.js', /Missing expected exception|npmPackageTreeSha256 is stale/);
+
+  runMutation('red-team-required-npm-runtime-report', (workspace) => {
+    copyScripts(workspace);
+    fs.copyFileSync(path.join(rootDir, 'test-red-team-provenance.js'), path.join(workspace, 'test-red-team-provenance.js'));
+    mutate(
+      path.join(workspace, 'scripts', 'verify-red-team.js'),
+      "    checks.push({ id: 'npm-audit-runtime-provenance', ok: true, ...npmAuditRuntimeEvidence });",
+      '    void npmAuditRuntime;',
+    );
+  }, 'test-red-team-provenance.js', /dependency audits must execute and report a private hashed npm implementation snapshot/);
+
+  runMutation('release-snapshot-validated-npm-cleanup', (workspace) => {
+    copyScripts(workspace);
+    fs.copyFileSync(path.join(rootDir, 'test-red-team-provenance.js'), path.join(workspace, 'test-red-team-provenance.js'));
+    mutate(
+      path.join(workspace, 'scripts', 'verify-release-snapshot.js'),
+      '    cleanupValidatedNpmAuditRuntime({ reportDir: privateReportDir, report: redTeamReport, cwd: snapshotRoot });',
+      '    void redTeamReport;',
+    );
+  }, 'test-red-team-provenance.js', /the validated npm runtime must be removed before coordinator cleanup and pass publication/);
+
+  runMutation('release-snapshot-failure-npm-cleanup', (workspace) => {
+    copyScripts(workspace);
+    fs.copyFileSync(path.join(rootDir, 'test-red-team-provenance.js'), path.join(workspace, 'test-red-team-provenance.js'));
+    mutate(
+      path.join(workspace, 'scripts', 'verify-release-snapshot.js'),
+      '    cleanupNpmAuditRuntimeSnapshots(privateReportDir);\n    fs.rmSync(snapshotParent, { recursive: true, force: true });',
+      '    fs.rmSync(snapshotParent, { recursive: true, force: true });',
+    );
+  }, 'test-red-team-provenance.js', /failure cleanup must restore and remove read-only npm runtime snapshots/);
+
+  runMutation('clean-room-test-environment-isolation', (workspace) => {
+    copyScripts(workspace);
+    fs.copyFileSync(path.join(rootDir, 'test-install-clean-room.js'), path.join(workspace, 'test-install-clean-room.js'));
+    fs.copyFileSync(path.join(rootDir, 'test-red-team-provenance.js'), path.join(workspace, 'test-red-team-provenance.js'));
+    mutate(
+      path.join(workspace, 'test-install-clean-room.js'),
+      '      ...createDeliveryCheckEnvironment(process.env),',
+      '      ...process.env,',
+    );
+  }, 'test-red-team-provenance.js', /directly runnable clean-room test must reject inherited release inputs/);
 
   runMutation('red-team-private-offline-snapshot', (workspace) => {
     copyScripts(workspace);

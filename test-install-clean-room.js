@@ -3,6 +3,7 @@ const { spawnSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { createDeliveryCheckEnvironment } = require('./scripts/delivery-check-environment');
 
 const rootDir = __dirname;
 const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'st-iot-bridge-clean-room-'));
@@ -10,6 +11,10 @@ const sourceDir = path.join(tempDir, 'source');
 const stDir = path.join(tempDir, 'SillyTavern-release');
 const controlPanelDir = path.join(sourceDir, 'integrations', 'control-panel');
 const pluginDir = path.join(stDir, 'plugins', 'st-iot-bridge');
+const homeDir = path.join(tempDir, 'home');
+const npmCacheDir = path.join(tempDir, 'npm-cache');
+const npmUserConfig = path.join(tempDir, 'user.npmrc');
+const npmGlobalConfig = path.join(tempDir, 'global.npmrc');
 const portProbe = spawnSync(process.execPath, ['-e', [
   "const net=require('net')",
   "const server=net.createServer()",
@@ -23,9 +28,14 @@ function run(command, args, options = {}) {
   return spawnSync(command, args, {
     cwd: options.cwd || rootDir,
     env: {
-      ...process.env,
+      ...createDeliveryCheckEnvironment(process.env),
       CI: '1',
       PUPPETEER_SKIP_DOWNLOAD: '1',
+      HOME: homeDir,
+      USERPROFILE: homeDir,
+      npm_config_cache: npmCacheDir,
+      npm_config_userconfig: npmUserConfig,
+      npm_config_globalconfig: npmGlobalConfig,
       SILLYTAVERN_DIR: stDir,
       ST_IOT_CONTROL_PANEL_PORT: String(isolatedControlPanelPort),
       ...options.env,
@@ -68,6 +78,9 @@ function assertImport(cwd, expression) {
 
 try {
   copyWorkingTreeSnapshot();
+  fs.mkdirSync(homeDir, { recursive: true });
+  fs.writeFileSync(npmUserConfig, '', { mode: 0o600 });
+  fs.writeFileSync(npmGlobalConfig, '', { mode: 0o600 });
   fs.mkdirSync(path.join(stDir, 'default'), { recursive: true });
   fs.mkdirSync(path.join(stDir, 'public'), { recursive: true });
   fs.writeFileSync(path.join(stDir, 'default', 'config.yaml'), 'enableServerPlugins: false\n', 'utf8');
@@ -110,6 +123,7 @@ try {
     evidenceLevel: 'fresh-install-tested',
     checked: [
       'tracked clean source snapshot',
+      'empty HOME, npm cache, and npm configuration',
       'plugin production dependencies',
       'control desktop dependencies',
       'backend dependencies',

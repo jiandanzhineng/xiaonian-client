@@ -6,7 +6,11 @@ const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { createOfflineBundleSnapshot } = require('./red-team-offline-evidence');
+const {
+  cleanupNpmAuditRuntimeSnapshots,
+  cleanupValidatedNpmAuditRuntime,
+  createOfflineBundleSnapshot,
+} = require('./red-team-offline-evidence');
 const { collectStagedDeliveryReports } = require('./release-report-collection');
 
 const root = path.resolve(__dirname, '..');
@@ -48,8 +52,16 @@ function strictRuntimeEnvironment(extra = {}) {
     'PATHEXT', 'LANG', 'LC_ALL', 'CI',
   ]);
   const clean = {};
+  const aliases = new Map();
   for (const [key, value] of Object.entries(process.env)) {
-    if (allowed.has(key.toUpperCase())) clean[key] = value;
+    const canonicalKey = key.toUpperCase();
+    if (!allowed.has(canonicalKey)) continue;
+    const previous = aliases.get(canonicalKey);
+    if (previous && previous.value !== value) {
+      throw new Error(`conflicting coordinator environment aliases for ${canonicalKey}: ${previous.key} and ${key}`);
+    }
+    if (!previous) aliases.set(canonicalKey, { key, value });
+    clean[canonicalKey] = value;
   }
   const userConfig = path.join(snapshotParent, 'user.npmrc');
   const globalConfig = path.join(snapshotParent, 'global.npmrc');
@@ -161,6 +173,7 @@ function cleanupCoordinatorState() {
     failures.push(error);
   }
   try {
+    cleanupNpmAuditRuntimeSnapshots(privateReportDir);
     fs.rmSync(snapshotParent, { recursive: true, force: true });
     if (fs.existsSync(snapshotParent)) throw new Error(`delivery coordinator state remains after cleanup: ${snapshotParent}`);
   } catch (error) {
@@ -253,6 +266,10 @@ try {
     root: snapshotRoot,
     runId,
   });
+  const redTeamReport = stagedReports.get('red-team-latest.json');
+  if (redTeamReport) {
+    cleanupValidatedNpmAuditRuntime({ reportDir: privateReportDir, report: redTeamReport, cwd: snapshotRoot });
+  }
 } catch (error) {
   failure = error;
 }
