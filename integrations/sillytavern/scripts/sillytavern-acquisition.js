@@ -242,17 +242,36 @@ function runArchiveCommand(command, args, label) {
     return result.stdout;
 }
 
-function listZipEntries(archivePath, platform = process.platform) {
+function powershellDecodedValue(value) {
+    const encoded = Buffer.from(String(value), 'utf8').toString('base64');
+    return `[System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String('${encoded}'))`;
+}
+
+function runEncodedPowerShell(script, label, runCommandImpl = runArchiveCommand) {
+    const encodedCommand = Buffer.from(script, 'utf16le').toString('base64');
+    return runCommandImpl('powershell.exe', [
+        '-NoProfile',
+        '-NonInteractive',
+        '-EncodedCommand',
+        encodedCommand,
+    ], label);
+}
+
+function listZipEntries(archivePath, platform = process.platform, {
+    runCommandImpl = runArchiveCommand,
+} = {}) {
     let output;
     if (platform === 'win32') {
         const script = [
+            '[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)',
+            `$archivePath = ${powershellDecodedValue(archivePath)}`,
             'Add-Type -AssemblyName System.IO.Compression.FileSystem',
-            '$zip = [System.IO.Compression.ZipFile]::OpenRead($args[0])',
+            '$zip = [System.IO.Compression.ZipFile]::OpenRead($archivePath)',
             'try { $zip.Entries | ForEach-Object { $_.FullName } } finally { $zip.Dispose() }',
         ].join('; ');
-        output = runArchiveCommand('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script, archivePath], '读取安装包目录');
+        output = runEncodedPowerShell(script, '读取安装包目录', runCommandImpl);
     } else {
-        output = runArchiveCommand('unzip', ['-Z1', archivePath], '读取安装包目录');
+        output = runCommandImpl('unzip', ['-Z1', archivePath], '读取安装包目录');
     }
     return output.split(/\r?\n/).map((entry) => entry.replace(/^\uFEFF/, '').trim()).filter(Boolean);
 }
@@ -274,18 +293,24 @@ function validateZipEntries(entries, expectedRoot) {
     return entries.length;
 }
 
-function extractZip(archivePath, destination, platform = process.platform) {
+function extractZip(archivePath, destination, platform = process.platform, {
+    runCommandImpl = runArchiveCommand,
+} = {}) {
     fs.mkdirSync(destination, { recursive: true });
     if (platform === 'darwin') {
-        runArchiveCommand('/usr/bin/ditto', ['-x', '-k', archivePath, destination], '解压酒馆安装包');
+        runCommandImpl('/usr/bin/ditto', ['-x', '-k', archivePath, destination], '解压酒馆安装包');
         return;
     }
     if (platform === 'win32') {
-        const script = 'Expand-Archive -LiteralPath $args[0] -DestinationPath $args[1] -Force';
-        runArchiveCommand('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script, archivePath, destination], '解压酒馆安装包');
+        const script = [
+            `$archivePath = ${powershellDecodedValue(archivePath)}`,
+            `$destinationPath = ${powershellDecodedValue(destination)}`,
+            'Expand-Archive -LiteralPath $archivePath -DestinationPath $destinationPath -Force',
+        ].join('; ');
+        runEncodedPowerShell(script, '解压酒馆安装包', runCommandImpl);
         return;
     }
-    runArchiveCommand('unzip', ['-q', archivePath, '-d', destination], '解压酒馆安装包');
+    runCommandImpl('unzip', ['-q', archivePath, '-d', destination], '解压酒馆安装包');
 }
 
 function assertNoLinksOrOversizedTree(rootDir) {
@@ -419,6 +444,7 @@ module.exports = {
     defaultCacheDir,
     defaultInstallDir,
     downloadArchive,
+    extractZip,
     installArchiveAtomically,
     listZipEntries,
     readReleaseManifest,

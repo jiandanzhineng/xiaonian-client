@@ -738,3 +738,9 @@ P2/P3 残余同步保留：当前 `sourceCommit=e75640a` 不包含未提交构�
 修改后本机证据：根插件与酒馆副本的 Electron 夹具按 `process.platform` 创建 `electron` 或 `electron.cmd`；续传夹具使用标准 `Response/ReadableStream`，只在测试观察到真实 `.partial` 大于零后注入传输错误，下一次响应再按请求范围返回剩余字节。两份安装来源测试通过，两份续传测试各连续 50 次通过且测试文件逐字一致；完整 `npm test`、普通 `npm run verify:delivery`、Python 编译、YAML 解析和 `git diff --check` 通过。产品下载器、安装器、设备控制和真机状态均未修改，也未发送设备输出。
 
 质量维度评估：功能与安全语义不变；跨平台测试真实性、确定性、可诊断性和维护性改善；运行时性能、UI、设备兼容和隐私不变。当前未知项是 Windows 原生夹具是否继续触发更深的路径问题，以及 Ubuntu 在受控中断下是否稳定；macOS 结果不能回答它们。新提交的三个原生执行器全部结束前保持 `blocked`，不得沿用上一轮 macOS 绿灯作跨平台完成结论。
+
+第二轮原生矩阵 run `30242280302` 中 macOS 与 Ubuntu 完整通过，证明平台 Electron 夹具和确定性续传反证有效；Windows 越过两项旧失败后，在首次离线酒馆安装中以 `ARCHIVE_ENTRY_LIMIT` 失败。根因位于产品路径：`listZipEntries` 和 `extractZip` 都把 PowerShell 脚本文本与文件路径作为 `-Command` 后续参数传入，再依赖 `$args[0/1]`，Windows PowerShell 进程并未形成该参数绑定，目录命令状态为零却没有条目。只让空输出重试、放宽空目录门禁或在 Windows 跳过真实归档测试都会制造假绿。收敛方案是使用 `-EncodedCommand` 传递 UTF-16LE 脚本，把 UTF-8 文件路径先转 Base64 再由 PowerShell 还原，并显式固定 UTF-8 输出；列目录与解压共用相同不可注入的编码边界。模拟反证必须覆盖空格、中文和引号路径，确认原始路径不出现在命令参数、脚本不再读取 `$args`，并锁定两个真实调用点；随后再由 Windows 原生执行器实际安装测试归档。
+
+修改后证据：两份安装器用同一 `runEncodedPowerShell` 边界传递 UTF-16LE 编码脚本，归档和目标路径先按 UTF-8 转为 Base64 常量再在子进程还原，原始路径不进入 PowerShell 参数或命令拼接；列目录显式使用无 BOM UTF-8 输出。模拟测试覆盖带空格、中文和单引号的归档/目标路径，锁定列目录与解压两个调用点，并确认脚本不再读取 `$args`。两份获取测试各连续 50 次通过；私有副本把 `-EncodedCommand` 退化为 `-Command` 后断言准确转红且夹具已清理；完整 `npm test`、55 项安装硬化变异、普通 `npm run verify:delivery`、语法、双副本和差异检查均通过。
+
+本次产品变化只影响 Windows 酒馆 ZIP 的目录读取与解压参数边界；macOS/Linux 原命令路径、设备输出、HUD、模型、BLE/MQTT 和已发布 `1d45169` macOS 离线包不变。Windows 安装正确性和路径安全性改善，证据完整性、可观察性与维护性改善；性能仅增加一次短命 Base64 编解码，影响可忽略。残余风险是本机模拟不能证明 Windows PowerShell/.NET 与 `Expand-Archive` 的真实编码行为，也未形成 Windows 正式离线资源包、签名或 BLE 真机证据；新提交的 Windows 原生任务通过前整体保持 `blocked`。

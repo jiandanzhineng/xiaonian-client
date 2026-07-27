@@ -10,6 +10,8 @@ const path = require('path');
 const {
     acquireSillyTavern,
     downloadArchive,
+    extractZip,
+    listZipEntries,
     readReleaseManifest,
     sha256File,
     validateDownloadUrl,
@@ -102,6 +104,37 @@ function listen(server) {
 
 function close(server) {
     return new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+}
+
+function testWindowsArchiveCommandEncoding() {
+    const archivePath = path.join(tempDir, "安装 包'一.zip");
+    const destination = path.join(tempDir, "展开 目录'二");
+    const calls = [];
+    const runCommandImpl = (command, args, label) => {
+        calls.push({ command, args, label });
+        return label === '读取安装包目录' ? 'SillyTavern-1.18.0/package.json\r\n' : '';
+    };
+
+    assert.deepStrictEqual(
+        listZipEntries(archivePath, 'win32', { runCommandImpl }),
+        ['SillyTavern-1.18.0/package.json'],
+    );
+    extractZip(archivePath, destination, 'win32', { runCommandImpl });
+    assert.strictEqual(calls.length, 2);
+
+    const archiveToken = Buffer.from(archivePath, 'utf8').toString('base64');
+    const destinationToken = Buffer.from(destination, 'utf8').toString('base64');
+    for (const call of calls) {
+        assert.strictEqual(call.command, 'powershell.exe');
+        assert.deepStrictEqual(call.args.slice(0, 3), ['-NoProfile', '-NonInteractive', '-EncodedCommand']);
+        assert.strictEqual(call.args.includes(archivePath), false);
+        assert.strictEqual(call.args.includes(destination), false);
+        const script = Buffer.from(call.args[3], 'base64').toString('utf16le');
+        assert.ok(script.includes(archiveToken));
+        assert.doesNotMatch(script, /\$args\s*\[/i);
+        if (call.label === '读取安装包目录') assert.match(script, /OutputEncoding/);
+        if (call.label === '解压酒馆安装包') assert.ok(script.includes(destinationToken));
+    }
 }
 
 async function testOfflineInstall() {
@@ -334,6 +367,7 @@ async function main() {
     assert.strictEqual(official.sha256, '9ff16405d8df12679049f238292cb313e6c59676bc268fb639e1db1e8d74fdc2');
     assert.throws(() => validateDownloadUrl('http://example.com/file.zip'), /必须使用 HTTPS/);
 
+    testWindowsArchiveCommandEncoding();
     await testOfflineInstall();
     await testIntegrityAndTargetProtection();
     await testHostileAndWrongArchives();
@@ -350,6 +384,7 @@ async function main() {
         evidenceLevel: 'mock-tested',
         checked: [
             'pinned official release manifest',
+            'encoded Windows archive commands and paths',
             'offline archive install and idempotency',
             'integrity failure leaves target absent',
             'occupied target is preserved',
