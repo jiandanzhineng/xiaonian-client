@@ -117,9 +117,16 @@ function checkQualityDecayLedger() {
 
 function checkDuplicateFiles() {
   for (const [left, right] of DUPLICATE_FILES) {
-    const leftBody = fs.readFileSync(path.join(ROOT, left));
-    const rightBody = fs.readFileSync(path.join(ROOT, right));
+    const leftPath = path.join(ROOT, left);
+    const rightPath = path.join(ROOT, right);
+    const leftBody = fs.readFileSync(leftPath);
+    const rightBody = fs.readFileSync(rightPath);
     if (!leftBody.equals(rightBody)) throw new Error(`delivery copies drifted: ${left} != ${right}`);
+    if (process.platform !== 'win32') {
+      const leftMode = fs.statSync(leftPath).mode & 0o111;
+      const rightMode = fs.statSync(rightPath).mode & 0o111;
+      if (leftMode !== rightMode) throw new Error(`delivery copy modes drifted: ${left} != ${right}`);
+    }
   }
 
   function treeFiles(treeRoot) {
@@ -152,10 +159,19 @@ function checkDuplicateFiles() {
     for (const relative of expectedCopyFiles) {
         const source = path.join(sourceRoot, relative);
         const relativeCopy = path.join(copyRoot, relative);
-        const sourceBody = fs.readFileSync(path.join(ROOT, source));
-        const copyBody = fs.readFileSync(path.join(ROOT, relativeCopy));
+        const sourcePath = path.join(ROOT, source);
+        const copyPath = path.join(ROOT, relativeCopy);
+        const sourceBody = fs.readFileSync(sourcePath);
+        const copyBody = fs.readFileSync(copyPath);
         if (!sourceBody.equals(copyBody)) {
           throw new Error(`delivery copies drifted: ${source} != ${relativeCopy}`);
+        }
+        if (process.platform !== 'win32') {
+          const sourceMode = fs.statSync(sourcePath).mode & 0o111;
+          const copyMode = fs.statSync(copyPath).mode & 0o111;
+          if (sourceMode !== copyMode) {
+            throw new Error(`delivery copy modes drifted: ${source} != ${relativeCopy}`);
+          }
         }
     }
   }

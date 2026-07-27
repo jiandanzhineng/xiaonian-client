@@ -267,6 +267,16 @@ real plugin dependency installation, copied UI files, enabled server plugins,
 port 8001 preservation, runtime import checks, and an idempotent redeploy. A
 test using `--skip-npm-install` is only a copy-layout test.
 
+Before a fresh SillyTavern run, offline build, or release red team, record `df`
+and the existing `st-iot-*` temporary inventory. Keep at most one current
+SillyTavern installation plus one protected migration backup that may contain
+the user's characters, chats, settings, or plugins. Do not create a third
+persistent copy. Large offline assets and dependency trees must live under one
+run-specific temporary root with guaranteed cleanup; retain only the selected
+release candidate, and delete superseded generated bundles after hashes and
+reports are recorded. A successful run that leaves an unowned temporary tree
+is a failed hygiene check and blocks the checkpoint.
+
 ## Git And Delivery
 
 Before integration, inventory branches and worktrees and compare merge bases.

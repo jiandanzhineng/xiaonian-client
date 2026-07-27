@@ -9,7 +9,12 @@ const path = require('path');
 const rootDir = path.resolve(__dirname, '..');
 const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'st-iot-installer-hardening-mutations-'));
 const results = [];
-const EXPECTED_MUTATION_IDS = Object.freeze([
+const requestedIds = new Set(String(process.argv.find((value) => value.startsWith('--only=')) || '')
+  .replace(/^--only=/, '')
+  .split(',')
+  .map((value) => value.trim())
+  .filter(Boolean));
+const ALL_MUTATION_IDS = Object.freeze([
   'legacy-electron-readiness',
   'output-parent-identity',
   'output-parent-post-rename-identity',
@@ -23,6 +28,17 @@ const EXPECTED_MUTATION_IDS = Object.freeze([
   'windows-node-snapshot',
   'node-bootstrap-test-environment-isolation',
   'installer-test-environment-isolation',
+  'installer-managed-path-symlink-guard',
+  'installer-global-lock-before-acquisition',
+  'installer-stale-lock-recovery-guard',
+  'installer-commit-boundary',
+  'installer-rollback-preserves-backup',
+  'installer-recovery-error-metadata',
+  'installer-http-timeout-tree-lock',
+  'installer-windows-timeout-recovery-probe',
+  'installer-os-process-lease',
+  'installer-persisted-transaction-recovery',
+  'installer-persisted-transaction-record-revalidation',
   'red-team-offline-provenance',
   'red-team-offline-payload-binding',
   'red-team-source-fingerprint-latch',
@@ -66,6 +82,11 @@ const EXPECTED_MUTATION_IDS = Object.freeze([
   'red-team-private-offline-snapshot',
   'red-team-offline-identity-comparison',
 ]);
+const unknownRequestedIds = [...requestedIds].filter((id) => !ALL_MUTATION_IDS.includes(id));
+assert.deepStrictEqual(unknownRequestedIds, [], `unknown mutation ids: ${unknownRequestedIds.join(', ')}`);
+const EXPECTED_MUTATION_IDS = Object.freeze(
+  requestedIds.size ? ALL_MUTATION_IDS.filter((id) => requestedIds.has(id)) : [...ALL_MUTATION_IDS],
+);
 
 function mutate(file, from, to) {
   const source = fs.readFileSync(file, 'utf8');
@@ -75,21 +96,45 @@ function mutate(file, from, to) {
 }
 
 function runMutation(id, prepare, testFile, expectedOutput, options = {}) {
+  if (!EXPECTED_MUTATION_IDS.includes(id)) return;
   const workspace = path.join(tempRoot, id);
   fs.mkdirSync(workspace, { recursive: true });
-  prepare(workspace);
-  const result = spawnSync(process.execPath, [testFile], {
-    cwd: workspace,
-    env: { ...process.env, ...(options.env || {}) },
-    encoding: 'utf8',
-    timeout: 120_000,
-    maxBuffer: 8 * 1024 * 1024,
-  });
-  const output = `${result.stdout || ''}\n${result.stderr || ''}`;
-  assert.notStrictEqual(result.status, 0, `${id} regression mutation unexpectedly passed`);
-  assert.doesNotMatch(output, /MODULE_NOT_FOUND|Cannot find module/, `${id} fixture failed before exercising the guard`);
-  assert.match(output, expectedOutput, `${id} failed for an unrelated reason`);
-  results.push(id);
+  try {
+    prepare(workspace);
+    const result = spawnSync(options.command || process.execPath, options.args || [testFile], {
+      cwd: options.cwd ? path.join(workspace, options.cwd) : workspace,
+      env: { ...process.env, ...(options.env || {}) },
+      encoding: 'utf8',
+      timeout: 120_000,
+      maxBuffer: 8 * 1024 * 1024,
+    });
+    const output = `${result.stdout || ''}\n${result.stderr || ''}`;
+    assert.notStrictEqual(result.status, 0, `${id} regression mutation unexpectedly passed`);
+    assert.doesNotMatch(output, /MODULE_NOT_FOUND|Cannot find module/, `${id} fixture failed before exercising the guard`);
+    assert.match(output, expectedOutput, `${id} failed for an unrelated reason`);
+    results.push(id);
+  } finally {
+    fs.rmSync(workspace, { recursive: true, force: true });
+  }
+}
+
+function copyInstallRouteFixture(workspace) {
+  copyScripts(workspace);
+  const backendSource = path.join(rootDir, 'integrations', 'control-panel', 'backend');
+  const backendTarget = path.join(workspace, 'integrations', 'control-panel', 'backend');
+  for (const relative of [
+    path.join('routes', 'install.js'),
+    path.join('tests', 'installRoutes.test.js'),
+    path.join('middleware', 'browserApiAccess.js'),
+    path.join('utils', 'http.js'),
+  ]) {
+    const target = path.join(backendTarget, relative);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.copyFileSync(path.join(backendSource, relative), target);
+  }
+  fs.symlinkSync(path.join(backendSource, 'node_modules'), path.join(backendTarget, 'node_modules'), 'dir');
+  fs.writeFileSync(path.join(backendTarget, 'jest.config.cjs'), "module.exports = { testEnvironment: 'node' };\n");
+  return backendTarget;
 }
 
 function copyScripts(workspace) {
@@ -266,6 +311,134 @@ try {
   }, 'test-install.js', /完整离线|offline-assets|0 !== 1|ERR_ASSERTION/i, {
     env: { ST_IOT_REQUIRE_OFFLINE: '1' },
   });
+
+  runMutation('installer-managed-path-symlink-guard', (workspace) => {
+    copyInstallerFixture(workspace);
+    mutate(
+      path.join(workspace, 'scripts', 'install-plugin.js'),
+      [
+        '        if (stat.isSymbolicLink()) {',
+        '            throw new Error(`${label}路径中不能包含符号链接：${current}`);',
+        '        }',
+      ].join('\n'),
+      '        if (stat.isSymbolicLink()) break;',
+    );
+  }, 'test-installer-sources.js', /Missing expected exception|outside must remain unchanged|false !== true/);
+
+  runMutation('installer-global-lock-before-acquisition', (workspace) => {
+    copyInstallerFixture(workspace);
+    mutate(
+      path.join(workspace, 'scripts', 'install-plugin.js'),
+      '    const installLock = await acquireGlobalInstallLock();',
+      '    const installLock = { async release() {} };',
+    );
+  }, 'test-installer-node.js', /global install lock must precede|baseline Node check must precede/);
+
+  runMutation('installer-stale-lock-recovery-guard', (workspace) => {
+    copyInstallerFixture(workspace);
+    mutate(
+      path.join(workspace, 'scripts', 'install-plugin.js'),
+      '            fs.mkdirSync(recoveryGuardPath, { mode: 0o700 });',
+      '            fs.rmSync(recoveryGuardPath, { recursive: true, force: true });\n            fs.mkdirSync(recoveryGuardPath, { mode: 0o700 });',
+    );
+  }, 'test-installer-sources.js', /Missing expected exception|stale|ENOENT/);
+
+  runMutation('installer-commit-boundary', (workspace) => {
+    copyInstallerFixture(workspace);
+    mutate(
+      path.join(workspace, 'scripts', 'install-plugin.js'),
+      "            settled = true;\n            committed = true;\n            ACTIVE_INSTALL_TRANSACTIONS.delete(transaction);\n            try {\n                writeManifest('committed');\n                fs.rmSync(backupRoot, { recursive: true, force: true });",
+      "            try {\n                writeManifest('committed');\n                fs.rmSync(backupRoot, { recursive: true, force: true });\n                settled = true;\n                committed = true;\n                ACTIVE_INSTALL_TRANSACTIONS.delete(transaction);",
+    );
+  }, 'test-installer-sources.js', /false !== true|Expected values to be strictly equal/);
+
+  runMutation('installer-rollback-preserves-backup', (workspace) => {
+    copyInstallerFixture(workspace);
+    mutate(
+      path.join(workspace, 'scripts', 'install-plugin.js'),
+      "            if (failures.length) throw recoveryError('安装失败后的文件恢复未全部完成', failures);",
+      "            if (failures.length) { fs.rmSync(backupRoot, { recursive: true, force: true }); throw recoveryError('安装失败后的文件恢复未全部完成', failures); }",
+    );
+  }, 'test-installer-sources.js', /恢复备份缺失|恢复前检查未通过|false !== true|Expected values to be strictly equal/);
+
+  runMutation('installer-recovery-error-metadata', (workspace) => {
+    copyInstallerFixture(workspace);
+    mutate(
+      path.join(workspace, 'scripts', 'install-plugin.js'),
+      '        aggregate.recoveryPaths = paths;',
+      '        void paths;',
+    );
+  }, 'test-installer-sources.js', /recoveryPaths|deep-equal|deepStrictEqual/);
+
+  runMutation('installer-http-timeout-tree-lock', (workspace) => {
+    const backendTarget = copyInstallRouteFixture(workspace);
+    mutate(
+      path.join(backendTarget, 'routes', 'install.js'),
+      '    if (activeInstall.recovering && (!terminationFinished || !terminationConfirmed)) return;',
+      '    void terminationFinished; void terminationConfirmed;',
+    );
+  }, path.join('integrations', 'control-panel', 'backend', 'tests', 'installRoutes.test.js'), /Expected: 409|INSTALL_ALREADY_RUNNING|toBe\(409\)/, {
+    command: process.execPath,
+    args: [
+      path.join(rootDir, 'integrations', 'control-panel', 'backend', 'node_modules', 'jest', 'bin', 'jest.js'),
+      '--runInBand',
+      '--testNamePattern',
+      'keeps the install lock after timeout',
+      path.join('tests', 'installRoutes.test.js'),
+    ],
+    cwd: path.join('integrations', 'control-panel', 'backend'),
+  });
+
+  runMutation('installer-windows-timeout-recovery-probe', (workspace) => {
+    const backendTarget = copyInstallRouteFixture(workspace);
+    mutate(
+      path.join(backendTarget, 'routes', 'install.js'),
+      '    if (!child.pid || recoveryProbeTimer || terminationConfirmed) return;',
+      "    if (platform === 'win32' || !child.pid || recoveryProbeTimer || terminationConfirmed) return;",
+    );
+  }, path.join('integrations', 'control-panel', 'backend', 'tests', 'installRoutes.test.js'), /toHaveBeenCalledTimes|Expected number of calls/, {
+    command: process.execPath,
+    args: [
+      path.join(rootDir, 'integrations', 'control-panel', 'backend', 'node_modules', 'jest', 'bin', 'jest.js'),
+      '--runInBand',
+      '--testNamePattern',
+      'releases a timed-out Windows install',
+      path.join('tests', 'installRoutes.test.js'),
+    ],
+    cwd: path.join('integrations', 'control-panel', 'backend'),
+  });
+
+  runMutation('installer-os-process-lease', (workspace) => {
+    copyInstallerFixture(workspace);
+    mutate(
+      path.join(workspace, 'scripts', 'install-plugin.js'),
+      '            reservations.push(await listenInstallerLease(candidate, netImpl));\n            continue;',
+      '            reservations.push(await listenInstallerLease(candidate, netImpl));\n            break;',
+    );
+  }, 'test-installer-sources.js', /leaseProbe|31 !== 0|Expected values to be strictly equal/);
+
+  runMutation('installer-persisted-transaction-recovery', (workspace) => {
+    copyInstallerFixture(workspace);
+    mutate(
+      path.join(workspace, 'scripts', 'install-plugin.js'),
+      '                copy(item.backup, item.target, { rootDir: stDir, label: `恢复 ${item.label}` });',
+      '                void item.backup;',
+    );
+  }, 'test-installer-sources.js', /interrupted install|Expected values to be strictly equal/);
+
+  runMutation('installer-persisted-transaction-record-revalidation', (workspace) => {
+    copyInstallerFixture(workspace);
+    mutate(
+      path.join(workspace, 'scripts', 'install-plugin.js'),
+      "    if (path.dirname(root) !== managedRoot || !/^transaction-[A-Za-z0-9_-]+$/.test(name)) {\n        throw new Error(`安装恢复路径不在受管事务目录中：${root}`);\n    }",
+      '    void name;',
+    );
+    mutate(
+      path.join(workspace, 'scripts', 'install-plugin.js'),
+      "    if (path.dirname(realpath) !== fs.realpathSync(managedRoot)) {\n        throw new Error(`安装恢复路径解析后超出受管事务目录：${root}`);\n    }",
+      '    void managedRoot;',
+    );
+  }, 'test-installer-sources.js', /不在受管事务目录中/);
 
   runMutation('red-team-offline-provenance', (workspace) => {
     copyScripts(workspace);

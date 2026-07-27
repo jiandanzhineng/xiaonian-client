@@ -25,12 +25,17 @@ const REQUIRED_PLUGIN_DEPS = ['express', 'node-fetch'];
 const REQUIRED_SILLYTAVERN_DEPS = ['express', 'node-persist'];
 const CONTROL_PANEL_PORT = normalizePort(process.env.ST_IOT_CONTROL_PANEL_PORT) || 3000;
 const DEFAULT_SILLYTAVERN_PORT = 8001;
+const INSTALLER_LEASE_PORT = 43879;
+const INSTALLER_LEASE_MAGIC = 'ST_IOT_BRIDGE_INSTALLER_LEASE_V1';
 const DEFAULT_NPM_REGISTRY_MIRROR = 'https://registry.npmmirror.com';
 const DEFAULT_ELECTRON_MIRROR = 'https://npmmirror.com/mirrors/electron/';
 const NPM_BACKUP_DIRNAME = '.node_modules.st-iot-backup';
 const OFFLINE_SNAPSHOT_DIRS = new Set();
+const ACTIVE_INSTALL_LOCK_RELEASES = new Set();
+const ACTIVE_INSTALL_TRANSACTIONS = new Set();
 const MANAGED_PLUGIN_FILES = ['index.js', '.env.example', 'package.json', 'package-lock.json', 'install.sh', 'install-integrated.sh', 'install-integrated.cmd', 'install-macos.command', 'install-windows.cmd', 'install-windows.ps1', 'test-smoke.js', 'test-install.js', 'test-installer-node.js', 'test-installer-runtime.js', 'test-installer-sources.js', 'test-node-bootstrap.js', 'test-sillytavern-acquisition.js'];
 const MANAGED_PLUGIN_DIRS = ['src', 'ui', 'scripts', 'docs'];
+const MANAGED_UI_FILES = ['extension.js', 'manifest.json', 'settings.html', 'style.css', 'dashboard.html'];
 
 function readOption(name) {
     const index = process.argv.indexOf(name);
@@ -110,12 +115,37 @@ function cleanupOfflineSnapshots() {
     OFFLINE_SNAPSHOT_DIRS.clear();
 }
 
-process.once('exit', cleanupOfflineSnapshots);
+function cleanupInstallLocks() {
+    for (const release of [...ACTIVE_INSTALL_LOCK_RELEASES]) {
+        try { release(); } catch (_) {}
+    }
+}
+
+function cleanupInstallTransactions() {
+    for (const transaction of [...ACTIVE_INSTALL_TRANSACTIONS]) {
+        try {
+            transaction.rollback();
+        } catch (error) {
+            console.error(`安装事务未能自动恢复：${error.message || error}`);
+        }
+    }
+    return ACTIVE_INSTALL_TRANSACTIONS.size === 0;
+}
+
+process.once('exit', () => {
+    const recovered = cleanupInstallTransactions();
+    cleanupOfflineSnapshots();
+    if (recovered) cleanupInstallLocks();
+    else console.error('安装锁因恢复未完成而保留，已阻止后续安装覆盖恢复材料。');
+});
 
 function registerOfflineCleanupSignals() {
     for (const [signal, exitCode] of [['SIGINT', 130], ['SIGTERM', 143]]) {
         process.once(signal, () => {
+            const recovered = cleanupInstallTransactions();
             cleanupOfflineSnapshots();
+            if (recovered) cleanupInstallLocks();
+            else console.error('安装锁因恢复未完成而保留，已阻止后续安装覆盖恢复材料。');
             process.exit(exitCode);
         });
     }
@@ -153,8 +183,59 @@ function isInteractive() {
         && Boolean(process.stdin.isTTY && process.stdout.isTTY);
 }
 
+function installerStateRoot() {
+    return process.platform === 'win32'
+        ? path.join(process.env.LOCALAPPDATA || os.tmpdir(), 'ST-IoT-Bridge', 'installer')
+        : path.join(os.homedir(), '.cache', 'st-iot-bridge', 'installer');
+}
+
+function installerTransactionsRoot() {
+    const root = path.join(installerStateRoot(), 'transactions');
+    fs.mkdirSync(root, { recursive: true, mode: 0o700 });
+    const stat = fs.lstatSync(root);
+    assertPrivateManagedDirectory(root, stat, { privateOnly: true });
+    return root;
+}
+
 function uniquePaths(paths) {
     return Array.from(new Set(paths.filter(Boolean).map((item) => path.resolve(item))));
+}
+
+function installErrorCode(errors, seen = new Set()) {
+    for (const error of errors.filter(Boolean)) {
+        if (seen.has(error)) continue;
+        seen.add(error);
+        if (typeof error.code === 'string' && error.code) return error.code;
+        if (Array.isArray(error.errors)) {
+            const nested = installErrorCode(error.errors, seen);
+            if (nested) return nested;
+        }
+    }
+    return '';
+}
+
+function installErrorRecoveryPaths(errors, seen = new Set()) {
+    const paths = [];
+    for (const error of errors.filter(Boolean)) {
+        if (seen.has(error)) continue;
+        seen.add(error);
+        if (typeof error.recoveryPath === 'string' && error.recoveryPath) paths.push(error.recoveryPath);
+        if (Array.isArray(error.recoveryPaths)) paths.push(...error.recoveryPaths);
+        if (Array.isArray(error.errors)) paths.push(...installErrorRecoveryPaths(error.errors, seen));
+    }
+    return uniquePaths(paths);
+}
+
+function aggregateInstallErrors(errors, message, { code = '', recoveryPaths = [] } = {}) {
+    const failures = errors.filter(Boolean);
+    const aggregate = new AggregateError(failures, message);
+    const paths = uniquePaths([...recoveryPaths, ...installErrorRecoveryPaths(failures)]);
+    aggregate.code = code || installErrorCode(failures) || 'INSTALL_FAILED';
+    if (paths.length) {
+        aggregate.recoveryPath = paths[0];
+        aggregate.recoveryPaths = paths;
+    }
+    return aggregate;
 }
 
 function isSillyTavernDir(candidate) {
@@ -304,33 +385,889 @@ async function resolveSillyTavernDir({ manifest: releaseManifest, acquire = acqu
     return result.directory;
 }
 
-function copy(source, target) {
-    fs.mkdirSync(path.dirname(target), { recursive: true });
-    fs.copyFileSync(source, target);
+function assertManagedPathWithinRoot(rootDir, targetPath, label = '安装目标') {
+    const root = path.resolve(rootDir);
+    const target = path.resolve(targetPath);
+    if (target !== root && !target.startsWith(`${root}${path.sep}`)) {
+        throw new Error(`${label}超出 SillyTavern 安装目录：${target}`);
+    }
+
+    const rootStat = fs.lstatSync(root);
+    if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
+        throw new Error(`SillyTavern 安装目录不能是符号链接或特殊文件：${root}`);
+    }
+    assertPrivateManagedDirectory(root, rootStat);
+    const realRoot = fs.realpathSync(root);
+    let current = root;
+    for (const segment of path.relative(root, target).split(path.sep).filter(Boolean)) {
+        current = path.join(current, segment);
+        let stat;
+        try {
+            stat = fs.lstatSync(current);
+        } catch (error) {
+            if (error?.code === 'ENOENT') break;
+            throw error;
+        }
+        if (stat.isSymbolicLink()) {
+            throw new Error(`${label}路径中不能包含符号链接：${current}`);
+        }
+        if (stat.isDirectory()) assertPrivateManagedDirectory(current, stat);
+        const realCurrent = fs.realpathSync(current);
+        if (realCurrent !== realRoot && !realCurrent.startsWith(`${realRoot}${path.sep}`)) {
+            throw new Error(`${label}解析后超出 SillyTavern 安装目录：${current}`);
+        }
+    }
+    return target;
 }
 
-function copyDirectory(source, target) {
-    fs.rmSync(target, { recursive: true, force: true });
-    fs.mkdirSync(path.dirname(target), { recursive: true });
-    fs.cpSync(source, target, { recursive: true, force: true });
+function assertPrivateManagedDirectory(directory, stat = fs.lstatSync(directory), { privateOnly = false } = {}) {
+    if (process.platform === 'win32' || typeof process.getuid !== 'function') return;
+    if (stat.uid !== process.getuid()) {
+        throw new Error(`安装目标目录不属于当前用户：${directory}`);
+    }
+    if ((stat.mode & 0o022) !== 0) {
+        throw new Error(`安装目标目录允许其他用户写入，已拒绝安装：${directory}`);
+    }
+    if (privateOnly && (stat.mode & 0o077) !== 0) {
+        throw new Error(`安装恢复目录权限过宽，已拒绝使用：${directory}`);
+    }
+}
+
+function managedInstallTargets(stDir) {
+    return [
+        { label: '酒馆配置', target: path.join(stDir, 'config.yaml') },
+        { label: '默认配置', target: path.join(stDir, 'default', 'config.yaml') },
+        { label: '服务端插件', target: path.join(stDir, 'plugins', PLUGIN_ID) },
+        { label: '酒馆 HUD', target: path.join(stDir, 'public', 'scripts', 'extensions', 'third-party', PLUGIN_ID) },
+        { label: '兼容版酒馆 HUD', target: path.join(stDir, 'public', 'extensions', 'third-party', PLUGIN_ID) },
+        { label: '安装状态', target: path.join(stDir, '.st-iot-bridge') },
+        { label: '安装锁', target: path.join(stDir, '.st-iot-bridge-install.lock') },
+    ];
+}
+
+function assertSillyTavernManagedPathsSafe(stDir) {
+    for (const item of managedInstallTargets(stDir)) {
+        assertManagedPathWithinRoot(stDir, item.target, item.label);
+    }
+    const pluginDir = path.join(stDir, 'plugins', PLUGIN_ID);
+    for (const entry of [...MANAGED_PLUGIN_FILES, ...MANAGED_PLUGIN_DIRS, '.env']) {
+        assertManagedPathWithinRoot(stDir, path.join(pluginDir, entry), `服务端插件 ${entry}`);
+    }
+    for (const base of [
+        path.join(stDir, 'public', 'scripts', 'extensions', 'third-party', PLUGIN_ID),
+        path.join(stDir, 'public', 'extensions', 'third-party', PLUGIN_ID),
+    ]) {
+        for (const file of MANAGED_UI_FILES) {
+            assertManagedPathWithinRoot(stDir, path.join(base, file), `酒馆 HUD ${file}`);
+        }
+    }
+    return true;
+}
+
+function readPathStat(target) {
+    try { return fs.lstatSync(target); } catch (error) {
+        if (error?.code === 'ENOENT') return null;
+        throw error;
+    }
+}
+
+function captureDirectoryIdentity(directory) {
+    const stat = fs.lstatSync(directory);
+    if (stat.isSymbolicLink() || !stat.isDirectory()) {
+        throw new Error(`安装目标父目录不是普通目录：${directory}`);
+    }
+    assertPrivateManagedDirectory(directory, stat);
+    return {
+        directory: path.resolve(directory),
+        realpath: fs.realpathSync(directory),
+        dev: stat.dev,
+        ino: stat.ino,
+    };
+}
+
+function assertDirectoryIdentity(expected) {
+    const actual = captureDirectoryIdentity(expected.directory);
+    if (actual.realpath !== expected.realpath || actual.dev !== expected.dev || actual.ino !== expected.ino) {
+        throw new Error(`安装目标父目录在写入期间发生变化：${expected.directory}`);
+    }
+}
+
+function fsyncPath(target) {
+    let descriptor;
+    try {
+        descriptor = fs.openSync(target, 'r');
+        fs.fsyncSync(descriptor);
+    } catch (error) {
+        if (!['EINVAL', 'ENOTSUP', 'EPERM', 'EISDIR'].includes(error?.code)) throw error;
+    } finally {
+        if (descriptor !== undefined) fs.closeSync(descriptor);
+    }
+}
+
+function fsyncTree(target) {
+    const stat = fs.lstatSync(target);
+    if (stat.isSymbolicLink()) throw new Error(`不能同步符号链接目录：${target}`);
+    if (stat.isDirectory()) {
+        for (const entry of fs.readdirSync(target)) fsyncTree(path.join(target, entry));
+    }
+    fsyncPath(target);
+}
+
+function hashManagedBackup(root) {
+    const digest = crypto.createHash('sha256');
+    const visit = (current, relative) => {
+        const stat = fs.lstatSync(current);
+        if (stat.isSymbolicLink()) throw new Error(`安装恢复备份不能包含符号链接：${current}`);
+        const type = stat.isDirectory() ? 'directory' : stat.isFile() ? 'file' : 'unsupported';
+        if (type === 'unsupported') throw new Error(`安装恢复备份包含特殊文件：${current}`);
+        if (type === 'file' && stat.nlink !== 1) throw new Error(`安装恢复备份不能包含硬链接：${current}`);
+        if (process.platform !== 'win32' && typeof process.getuid === 'function' && stat.uid !== process.getuid()) {
+            throw new Error(`安装恢复备份不属于当前用户：${current}`);
+        }
+        digest.update(`${type}\0${relative}\0${stat.mode & 0o777}\0`);
+        if (stat.isFile()) {
+            digest.update(fs.readFileSync(current));
+            return;
+        }
+        for (const entry of fs.readdirSync(current).sort()) {
+            visit(path.join(current, entry), relative ? `${relative}/${entry}` : entry);
+        }
+    };
+    visit(root, '');
+    return digest.digest('hex');
+}
+
+function captureInstallTransactionRoot(transactionRoot) {
+    const managedRoot = installerTransactionsRoot();
+    const root = path.resolve(String(transactionRoot || ''));
+    const name = path.basename(root);
+    if (path.dirname(root) !== managedRoot || !/^transaction-[A-Za-z0-9_-]+$/.test(name)) {
+        throw new Error(`安装恢复路径不在受管事务目录中：${root}`);
+    }
+    const stat = fs.lstatSync(root, { throwIfNoEntry: false });
+    if (!stat || stat.isSymbolicLink() || !stat.isDirectory()) {
+        throw new Error(`安装恢复路径不是普通目录：${root}`);
+    }
+    assertPrivateManagedDirectory(root, stat, { privateOnly: true });
+    const realpath = fs.realpathSync(root);
+    if (path.dirname(realpath) !== fs.realpathSync(managedRoot)) {
+        throw new Error(`安装恢复路径解析后超出受管事务目录：${root}`);
+    }
+    return { root, realpath, dev: stat.dev, ino: stat.ino };
+}
+
+function assertInstallTransactionRootIdentity(expected) {
+    const actual = captureInstallTransactionRoot(expected.root);
+    if (actual.realpath !== expected.realpath || actual.dev !== expected.dev || actual.ino !== expected.ino) {
+        throw new Error(`安装恢复目录在处理期间发生变化：${expected.root}`);
+    }
+    return actual;
+}
+
+function readPrivateTransactionFile(rootIdentity, name, label) {
+    assertInstallTransactionRootIdentity(rootIdentity);
+    const file = path.join(rootIdentity.root, name);
+    let descriptor;
+    try {
+        const pathStat = fs.lstatSync(file, { throwIfNoEntry: false });
+        if (!pathStat || pathStat.isSymbolicLink() || !pathStat.isFile()) {
+            throw new Error(`${label}必须是普通文件且不能是符号链接：${file}`);
+        }
+        descriptor = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
+        const stat = fs.fstatSync(descriptor);
+        if (!stat.isFile() || stat.nlink !== 1) {
+            throw new Error(`${label}必须是无硬链接的普通文件：${file}`);
+        }
+        if (stat.size > 1024 * 1024) throw new Error(`${label}体积异常：${file}`);
+        if (process.platform !== 'win32' && typeof process.getuid === 'function') {
+            if (stat.uid !== process.getuid()) throw new Error(`${label}不属于当前用户：${file}`);
+            if ((stat.mode & 0o077) !== 0) throw new Error(`${label}权限过宽：${file}`);
+        }
+        return fs.readFileSync(descriptor, 'utf8');
+    } finally {
+        if (descriptor !== undefined) fs.closeSync(descriptor);
+        assertInstallTransactionRootIdentity(rootIdentity);
+    }
+}
+
+function readInstallTransactionRecord(transactionRoot) {
+    const rootIdentity = captureInstallTransactionRoot(transactionRoot);
+    let manifest;
+    try {
+        manifest = JSON.parse(readPrivateTransactionFile(rootIdentity, 'transaction.json', '安装恢复清单'));
+    } catch (error) {
+        throw new Error(`恢复清单无法读取：${error.message || error}`, { cause: error });
+    }
+    const token = readPrivateTransactionFile(rootIdentity, 'owner-token', '安装恢复令牌').trim();
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(token)
+        || manifest?.token !== token) {
+        throw new Error('恢复清单 token 不匹配');
+    }
+    if (manifest?.schemaVersion !== 1) throw new Error('恢复清单版本不受支持');
+    if (!['active', 'committed'].includes(manifest?.status)) throw new Error('恢复清单状态无效');
+    if (!Number.isSafeInteger(manifest?.pid) || manifest.pid <= 0) throw new Error('恢复清单 PID 无效');
+    if (typeof manifest?.target !== 'string' || !path.isAbsolute(manifest.target)) {
+        throw new Error('恢复清单目标路径无效');
+    }
+    return {
+        root: rootIdentity.root,
+        rootIdentity,
+        manifest,
+        target: manifest.target,
+        status: manifest.status,
+        pid: manifest.pid,
+        reason: processIsAlive(manifest.pid) ? '事务所属进程仍在运行' : '事务未完成恢复',
+    };
+}
+
+function temporarySibling(target, purpose) {
+    return path.join(
+        path.dirname(target),
+        `.${path.basename(target)}.st-iot-${purpose}-${process.pid}-${crypto.randomUUID()}`,
+    );
+}
+
+function prepareManagedParent(rootDir, target, label) {
+    assertManagedPathWithinRoot(rootDir, target, label);
+    const directory = path.dirname(target);
+    fs.mkdirSync(directory, { recursive: true });
+    assertManagedPathWithinRoot(rootDir, target, label);
+    return captureDirectoryIdentity(directory);
+}
+
+function atomicWriteFile(target, content, encoding = 'utf8', { rootDir, label = '安装文件' } = {}) {
+    const root = rootDir || path.dirname(target);
+    const parentIdentity = prepareManagedParent(root, target, label);
+    const targetStat = readPathStat(target);
+    if (targetStat?.isSymbolicLink()) throw new Error(`${label}不能是符号链接：${target}`);
+    const mode = targetStat?.isFile() ? targetStat.mode : 0o600;
+    const temporary = temporarySibling(target, 'write');
+    try {
+        fs.writeFileSync(temporary, content, { encoding, mode });
+        fsyncPath(temporary);
+        assertManagedPathWithinRoot(root, target, label);
+        assertDirectoryIdentity(parentIdentity);
+        fs.renameSync(temporary, target);
+        fsyncPath(path.dirname(target));
+        assertDirectoryIdentity(parentIdentity);
+    } finally {
+        fs.rmSync(temporary, { force: true });
+    }
+}
+
+function copy(source, target, { rootDir, label = '安装文件' } = {}) {
+    const root = rootDir || path.dirname(target);
+    const parentIdentity = prepareManagedParent(root, target, label);
+    const targetStat = readPathStat(target);
+    if (targetStat?.isSymbolicLink()) throw new Error(`${label}不能是符号链接：${target}`);
+    const temporary = temporarySibling(target, 'copy');
+    try {
+        fs.copyFileSync(source, temporary, fs.constants.COPYFILE_EXCL);
+        fsyncPath(temporary);
+        assertManagedPathWithinRoot(root, target, label);
+        assertDirectoryIdentity(parentIdentity);
+        fs.renameSync(temporary, target);
+        fsyncPath(path.dirname(target));
+        assertDirectoryIdentity(parentIdentity);
+    } finally {
+        fs.rmSync(temporary, { force: true });
+    }
+}
+
+function replaceTopLevelScalar(body, key, value) {
+    const matcher = new RegExp(`^${key}:.*$`, 'gm');
+    const matches = body.match(matcher) || [];
+    if (matches.length > 1) {
+        throw new Error(`config.yaml 中存在多个顶层 ${key}，安装器不会猜测应修改哪一个。`);
+    }
+    return matches.length === 1
+        ? body.replace(matcher, `${key}: ${value}`)
+        : `${body.trimEnd()}\n\n${key}: ${value}\n`;
+}
+
+function createManagedInstallTransaction(stDir) {
+    assertSillyTavernManagedPathsSafe(stDir);
+    const backupRoot = fs.mkdtempSync(path.join(installerTransactionsRoot(), 'transaction-'));
+    const transactionToken = crypto.randomUUID();
+    const tokenPath = path.join(backupRoot, 'owner-token');
+    fs.writeFileSync(tokenPath, `${transactionToken}\n`, { mode: 0o600 });
+    fsyncPath(tokenPath);
+    const targets = managedInstallTargets(stDir)
+        .filter((item) => !item.target.endsWith(`${path.sep}default${path.sep}config.yaml`))
+        .filter((item) => !item.target.endsWith(`${path.sep}.st-iot-bridge`))
+        .filter((item) => !item.target.endsWith(`${path.sep}.st-iot-bridge-install.lock`))
+        .map((item, index) => {
+            const exists = !!readPathStat(item.target);
+            const backup = path.join(backupRoot, String(index));
+            if (exists) {
+                fs.cpSync(item.target, backup, { recursive: true, force: true });
+                fsyncTree(backup);
+            }
+            return { ...item, exists, backup, backupSha256: exists ? hashManagedBackup(backup) : '' };
+        });
+    let settled = false;
+    let committed = false;
+    const manifestPath = path.join(backupRoot, 'transaction.json');
+
+    const writeManifest = (status) => atomicWriteFile(manifestPath, `${JSON.stringify({
+        schemaVersion: 1,
+        token: transactionToken,
+        status,
+        pid: process.pid,
+        target: path.resolve(stDir),
+        createdAt: new Date().toISOString(),
+        targets: targets.map((item, index) => ({
+            index,
+            label: item.label,
+            target: item.target,
+            exists: item.exists,
+            backupSha256: item.backupSha256,
+        })),
+    }, null, 2)}\n`, 'utf8', { rootDir: backupRoot, label: '安装恢复清单' });
+
+    const recoveryError = (message, failures) => {
+        return aggregateInstallErrors(failures, `${message}；恢复备份已保留在 ${backupRoot}`, {
+            code: 'INSTALL_RECOVERY_INCOMPLETE',
+            recoveryPaths: [backupRoot],
+        });
+    };
+
+    const transaction = {
+        backupRoot,
+        get committed() { return committed; },
+        commit() {
+            if (settled) return;
+            settled = true;
+            committed = true;
+            ACTIVE_INSTALL_TRANSACTIONS.delete(transaction);
+            try {
+                writeManifest('committed');
+                fs.rmSync(backupRoot, { recursive: true, force: true });
+            } catch (error) {
+                throw recoveryError('安装已提交，但旧文件备份清理失败', [error]);
+            }
+        },
+        rollback() {
+            if (settled) return;
+            const failures = [];
+            for (const item of targets.filter((candidate) => candidate.exists)) {
+                if (!readPathStat(item.backup)) {
+                    failures.push(new Error(`恢复备份缺失：${item.backup}`));
+                }
+            }
+            if (failures.length) throw recoveryError('安装失败且恢复前检查未通过', failures);
+
+            for (const item of targets) {
+                try {
+                    assertManagedPathWithinRoot(stDir, item.target, item.label);
+                    fs.rmSync(item.target, { recursive: true, force: true });
+                    if (item.exists) {
+                        fs.mkdirSync(path.dirname(item.target), { recursive: true });
+                        fs.cpSync(item.backup, item.target, { recursive: true, force: true });
+                    }
+                } catch (error) {
+                    failures.push(error);
+                }
+            }
+            if (failures.length) throw recoveryError('安装失败后的文件恢复未全部完成', failures);
+            try {
+                fs.rmSync(backupRoot, { recursive: true, force: true });
+            } catch (error) {
+                throw recoveryError('文件已恢复，但恢复备份清理失败', [error]);
+            }
+            settled = true;
+            ACTIVE_INSTALL_TRANSACTIONS.delete(transaction);
+        },
+    };
+    writeManifest('active');
+    ACTIVE_INSTALL_TRANSACTIONS.add(transaction);
+    return transaction;
+}
+
+function interruptedInstallTransactions() {
+    const root = installerTransactionsRoot();
+    const records = [];
+    for (const name of fs.readdirSync(root).filter((entry) => entry.startsWith('transaction-'))) {
+        const transactionRoot = path.join(root, name);
+        let record;
+        try {
+            record = readInstallTransactionRecord(transactionRoot);
+        } catch (error) {
+            records.push({ root: transactionRoot, reason: error.message || String(error) });
+            continue;
+        }
+        if (record.status === 'committed' && !processIsAlive(record.pid)) {
+            try {
+                assertInstallTransactionRootIdentity(record.rootIdentity);
+                fs.rmSync(record.root, { recursive: true, force: true });
+                continue;
+            } catch (error) {
+                records.push({ root: transactionRoot, reason: `已提交备份清理失败：${error.message || error}` });
+                continue;
+            }
+        }
+        records.push(record);
+    }
+    return records;
+}
+
+function copyDirectory(source, target, { rootDir, label = '安装目录' } = {}) {
+    const root = rootDir || path.dirname(target);
+    const parentIdentity = prepareManagedParent(root, target, label);
+    const targetStat = readPathStat(target);
+    if (targetStat?.isSymbolicLink()) throw new Error(`${label}不能是符号链接：${target}`);
+    const stage = temporarySibling(target, 'directory');
+    const backup = temporarySibling(target, 'previous');
+    let backedUp = false;
+    let published = false;
+    try {
+        fs.cpSync(source, stage, { recursive: true, force: false, errorOnExist: true });
+        fsyncTree(stage);
+        assertManagedPathWithinRoot(root, target, label);
+        assertDirectoryIdentity(parentIdentity);
+        if (targetStat) {
+            fs.renameSync(target, backup);
+            backedUp = true;
+            fsyncPath(path.dirname(target));
+        }
+        fs.renameSync(stage, target);
+        published = true;
+        fsyncPath(path.dirname(target));
+        assertDirectoryIdentity(parentIdentity);
+        if (backedUp) {
+            fs.rmSync(backup, { recursive: true, force: true });
+            backedUp = false;
+            fsyncPath(path.dirname(target));
+        }
+        fsyncPath(path.dirname(target));
+    } catch (error) {
+        if (!published && backedUp && !readPathStat(target) && readPathStat(backup)) {
+            try {
+                fs.renameSync(backup, target);
+                backedUp = false;
+                fsyncPath(path.dirname(target));
+            } catch (restoreError) {
+                throw aggregateInstallErrors(
+                    [error, restoreError],
+                    `${label}发布失败且旧目录未能自动恢复；恢复材料保留在 ${backup}`,
+                    {
+                        code: 'INSTALL_DIRECTORY_RECOVERY_INCOMPLETE',
+                        recoveryPaths: [backup],
+                    },
+                );
+            }
+        }
+        if (backedUp) {
+            error.recoveryPath = error.recoveryPath || backup;
+        }
+        throw error;
+    } finally {
+        fs.rmSync(stage, { recursive: true, force: true });
+        if (!backedUp) fs.rmSync(backup, { recursive: true, force: true });
+    }
+}
+
+function recoverInterruptedInstallTransactions(records = interruptedInstallTransactions()) {
+    for (const record of records) {
+        const current = readInstallTransactionRecord(record?.root);
+        if (current.status !== 'active') {
+            throw new Error(`${current.reason || '安装恢复清单异常'}：${current.root}`);
+        }
+        if (processIsAlive(current.pid)) {
+            throw new Error(`安装事务所属进程仍在运行（PID ${current.pid}）：${current.root}`);
+        }
+
+        const { manifest } = current;
+        const stDir = path.resolve(manifest.target);
+        assertSillyTavernManagedPathsSafe(stDir);
+        const allowedTargets = new Map(managedInstallTargets(stDir)
+            .filter((item) => !item.target.endsWith(`${path.sep}default${path.sep}config.yaml`))
+            .filter((item) => !item.target.endsWith(`${path.sep}.st-iot-bridge`))
+            .filter((item) => !item.target.endsWith(`${path.sep}.st-iot-bridge-install.lock`))
+            .map((item) => [path.resolve(item.target), item]));
+        const targets = Array.isArray(manifest.targets) ? manifest.targets : [];
+        if (targets.length !== allowedTargets.size) {
+            throw new Error(`安装恢复清单目标数量不符：${current.root}`);
+        }
+
+        const prepared = targets.map((entry, expectedIndex) => {
+            if (!Number.isInteger(entry?.index) || entry.index !== expectedIndex) {
+                throw new Error(`安装恢复清单索引不连续：${current.root}`);
+            }
+            if (typeof entry.exists !== 'boolean') {
+                throw new Error(`安装恢复清单缺少原始存在状态：${current.root}`);
+            }
+            const target = path.resolve(String(entry?.target || ''));
+            const allowed = allowedTargets.get(target);
+            if (!allowed || allowed.label !== entry.label) {
+                throw new Error(`安装恢复清单包含未授权目标：${target}`);
+            }
+            const backup = path.resolve(current.root, String(entry.index));
+            if (!backup.startsWith(`${current.root}${path.sep}`)) {
+                throw new Error(`安装恢复备份路径越界：${backup}`);
+            }
+            const backupStat = readPathStat(backup);
+            if (entry.exists && (!backupStat || backupStat.isSymbolicLink() || (!backupStat.isFile() && !backupStat.isDirectory()))) {
+                throw new Error(`安装恢复备份缺失或类型不安全：${backup}`);
+            }
+            if (entry.exists && (!/^[a-f0-9]{64}$/i.test(String(entry.backupSha256 || ''))
+                || hashManagedBackup(backup) !== String(entry.backupSha256).toLowerCase())) {
+                throw new Error(`安装恢复备份摘要不匹配：${backup}`);
+            }
+            return { ...allowed, exists: !!entry.exists, backup, backupStat };
+        });
+
+        for (const item of prepared) {
+            assertInstallTransactionRootIdentity(current.rootIdentity);
+            assertManagedPathWithinRoot(stDir, item.target, item.label);
+            if (!item.exists) {
+                fs.rmSync(item.target, { recursive: true, force: true });
+            } else if (item.backupStat.isDirectory()) {
+                copyDirectory(item.backup, item.target, { rootDir: stDir, label: `恢复 ${item.label}` });
+            } else {
+                copy(item.backup, item.target, { rootDir: stDir, label: `恢复 ${item.label}` });
+            }
+        }
+        const finalRecord = readInstallTransactionRecord(current.root);
+        if (finalRecord.manifest.token !== manifest.token || finalRecord.status !== 'active') {
+            throw new Error(`安装恢复清单在处理期间发生变化：${current.root}`);
+        }
+        assertInstallTransactionRootIdentity(current.rootIdentity);
+        fs.rmSync(current.root, { recursive: true, force: true });
+        fsyncPath(path.dirname(current.root));
+    }
+    return true;
+}
+
+function processIsAlive(pid) {
+    if (!Number.isInteger(pid) || pid <= 0) return false;
+    try {
+        process.kill(pid, 0);
+        return true;
+    } catch (error) {
+        return error?.code === 'EPERM';
+    }
+}
+
+function acquireInstallLock(stDir, {
+    lockName = '.st-iot-bridge-install.lock',
+    target = stDir,
+    serializedRecovery = false,
+} = {}) {
+    const lockPath = path.join(stDir, lockName);
+    const recoveryGuardPath = `${lockPath}.recovery`;
+    const token = crypto.randomUUID();
+    const payload = { pid: process.pid, token, target: path.resolve(target), startedAt: new Date().toISOString() };
+
+    const create = () => {
+        assertManagedPathWithinRoot(stDir, lockPath, '安装锁');
+        const descriptor = fs.openSync(lockPath, 'wx', 0o600);
+        try {
+            fs.writeFileSync(descriptor, `${JSON.stringify(payload)}\n`, 'utf8');
+            fs.fsyncSync(descriptor);
+        } finally {
+            fs.closeSync(descriptor);
+        }
+        fsyncPath(path.dirname(lockPath));
+    };
+
+    try {
+        create();
+    } catch (error) {
+        if (error?.code !== 'EEXIST') throw error;
+        assertManagedPathWithinRoot(stDir, recoveryGuardPath, '安装锁恢复门');
+        try {
+            fs.mkdirSync(recoveryGuardPath, { mode: 0o700 });
+            fs.writeFileSync(path.join(recoveryGuardPath, 'owner.json'), `${JSON.stringify({ pid: process.pid, token })}\n`, { mode: 0o600 });
+        } catch (guardError) {
+            if (guardError?.code === 'EEXIST') {
+                if (!serializedRecovery) {
+                    throw new Error(`另一个安装任务正在核对异常中断状态，请稍后重试：${recoveryGuardPath}`);
+                }
+                let recoveryOwner = null;
+                try {
+                    recoveryOwner = JSON.parse(fs.readFileSync(path.join(recoveryGuardPath, 'owner.json'), 'utf8'));
+                } catch (_) {}
+                if (processIsAlive(Number(recoveryOwner?.pid))) {
+                    throw new Error(`另一个安装任务仍在恢复异常中断状态（PID ${recoveryOwner.pid}）。`);
+                }
+                fs.rmSync(recoveryGuardPath, { recursive: true, force: true });
+                fs.mkdirSync(recoveryGuardPath, { mode: 0o700 });
+                fs.writeFileSync(path.join(recoveryGuardPath, 'owner.json'), `${JSON.stringify({ pid: process.pid, token })}\n`, { mode: 0o600 });
+            } else {
+                throw guardError;
+            }
+        }
+        try {
+            const stat = fs.lstatSync(lockPath);
+            if (stat.isSymbolicLink() || !stat.isFile()) {
+                throw new Error(`安装锁不是普通文件，已拒绝继续：${lockPath}`);
+            }
+            let existing;
+            try { existing = JSON.parse(fs.readFileSync(lockPath, 'utf8')); } catch (_) {
+                throw new Error(`安装锁内容损坏，无法确认是否仍有安装任务：${lockPath}`);
+            }
+            if (processIsAlive(Number(existing?.pid))) {
+                throw new Error(`另一个安装任务仍在运行（PID ${existing.pid}），请等待完成后再试。`);
+            }
+            if (existing?.recoveryRequired && !serializedRecovery) {
+                const paths = Array.isArray(existing.recoveryPaths) ? existing.recoveryPaths.filter(Boolean) : [];
+                throw new Error(`上次安装仍需恢复，已拒绝覆盖${paths.length ? `：${paths.join('，')}` : `：${lockPath}`}`);
+            }
+            fs.unlinkSync(lockPath);
+            fsyncPath(path.dirname(lockPath));
+            create();
+        } finally {
+            fs.rmSync(recoveryGuardPath, { recursive: true, force: true });
+            fsyncPath(path.dirname(recoveryGuardPath));
+        }
+    }
+
+    let released = false;
+    const release = () => {
+        if (released) return;
+        const stat = readPathStat(lockPath);
+        if (!stat) throw new Error(`安装锁在运行期间丢失：${lockPath}`);
+        if (stat.isSymbolicLink() || !stat.isFile()) throw new Error(`安装锁在运行期间被替换：${lockPath}`);
+        const current = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
+        if (current?.token !== token || Number(current?.pid) !== process.pid) {
+            throw new Error(`安装锁所有权发生变化：${lockPath}`);
+        }
+        fs.unlinkSync(lockPath);
+        fsyncPath(path.dirname(lockPath));
+        released = true;
+        ACTIVE_INSTALL_LOCK_RELEASES.delete(release);
+    };
+    const markRecoveryRequired = (details = {}) => {
+        const stat = readPathStat(lockPath);
+        if (!stat || stat.isSymbolicLink() || !stat.isFile()) {
+            throw new Error(`无法把安装锁标记为待恢复：${lockPath}`);
+        }
+        const current = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
+        if (current?.token !== token || Number(current?.pid) !== process.pid) {
+            throw new Error(`安装锁所有权发生变化，无法记录待恢复状态：${lockPath}`);
+        }
+        atomicWriteFile(lockPath, `${JSON.stringify({ ...current, recoveryRequired: true, ...details })}\n`, 'utf8', {
+            rootDir: stDir,
+            label: '安装锁恢复状态',
+        });
+        ACTIVE_INSTALL_LOCK_RELEASES.delete(release);
+    };
+    ACTIVE_INSTALL_LOCK_RELEASES.add(release);
+    return { lockPath, token, release, markRecoveryRequired };
+}
+
+function probeInstallerLease(port, netImpl = net) {
+    return new Promise((resolve) => {
+        const socket = netImpl.createConnection({ host: '127.0.0.1', port });
+        let settled = false;
+        const finish = (value) => {
+            if (settled) return;
+            settled = true;
+            socket.destroy();
+            resolve(value);
+        };
+        socket.setTimeout(750, () => finish(false));
+        socket.once('connect', () => socket.write(`${INSTALLER_LEASE_MAGIC}:probe\n`));
+        socket.on('data', (chunk) => {
+            if (String(chunk).includes(`${INSTALLER_LEASE_MAGIC}:active`)) finish(true);
+        });
+        socket.once('error', () => finish(false));
+        socket.once('close', () => finish(false));
+    });
+}
+
+function listenInstallerLease(port, netImpl = net) {
+    return new Promise((resolve, reject) => {
+        const server = netImpl.createServer();
+        server.on('connection', (socket) => {
+            socket.setTimeout(1000, () => socket.destroy());
+            socket.once('data', (chunk) => {
+                if (String(chunk).includes(`${INSTALLER_LEASE_MAGIC}:probe`)) {
+                    socket.end(`${INSTALLER_LEASE_MAGIC}:active\n`);
+                } else {
+                    socket.destroy();
+                }
+            });
+        });
+        const fail = (error) => {
+            server.close?.(() => {});
+            reject(error);
+        };
+        server.once('error', fail);
+        server.listen({ host: '127.0.0.1', port, exclusive: true }, () => {
+            server.removeListener('error', fail);
+            resolve({
+                port: server.address().port,
+                release: () => new Promise((releaseResolve, releaseReject) => {
+                    server.close((error) => (error ? releaseReject(error) : releaseResolve()));
+                }),
+            });
+        });
+    });
+}
+
+async function acquireInstallerLease({ port, ports, netImpl = net } = {}) {
+    const candidates = Array.isArray(ports) && ports.length
+        ? ports
+        : Number.isInteger(port)
+            ? [port]
+            : Array.from({ length: 8 }, (_, index) => INSTALLER_LEASE_PORT + index);
+    const reservations = [];
+    const releaseReservations = async () => {
+        const failures = [];
+        for (const reservation of [...reservations].reverse()) {
+            try {
+                await reservation.release();
+            } catch (error) {
+                failures.push(error);
+            }
+        }
+        reservations.length = 0;
+        if (failures.length) {
+            const error = new AggregateError(failures, '安装进程租约未能完整释放');
+            error.code = 'INSTALL_LEASE_RELEASE_FAILED';
+            throw error;
+        }
+    };
+    let lastError = null;
+    for (const candidate of candidates) {
+        try {
+            reservations.push(await listenInstallerLease(candidate, netImpl));
+            continue;
+        } catch (error) {
+            lastError = error;
+            if (error?.code !== 'EADDRINUSE') {
+                try {
+                    await releaseReservations();
+                } catch (releaseError) {
+                    throw aggregateInstallErrors([error, releaseError], '安装进程租约建立与清理均失败', {
+                        code: 'INSTALL_LEASE_RELEASE_FAILED',
+                    });
+                }
+                const wrapped = new Error(`无法建立安装进程租约：${error?.message || error}`);
+                wrapped.code = error?.code || 'INSTALL_LEASE_FAILED';
+                throw wrapped;
+            }
+            if (await probeInstallerLease(candidate, netImpl)) {
+                const wrapped = new Error('另一个安装任务正在运行或恢复，请等待完成后再试。');
+                wrapped.code = 'EADDRINUSE';
+                try {
+                    await releaseReservations();
+                } catch (releaseError) {
+                    throw aggregateInstallErrors([wrapped, releaseError], '检测到另一安装任务，且本进程租约未能完整释放', {
+                        code: 'INSTALL_LEASE_RELEASE_FAILED',
+                    });
+                }
+                throw wrapped;
+            }
+        }
+    }
+    if (reservations.length) {
+        const heldPorts = reservations.map((reservation) => reservation.port);
+        let released = false;
+        return {
+            port: heldPorts[0],
+            ports: heldPorts,
+            async release() {
+                if (released) return;
+                await releaseReservations();
+                released = true;
+            },
+        };
+    }
+    const error = new Error(`安装器候选端口均被其他本机服务占用：${candidates.join('、')}`);
+    error.code = lastError?.code || 'INSTALL_LEASE_UNAVAILABLE';
+    throw error;
+}
+
+async function acquireGlobalInstallLock() {
+    const lease = await acquireInstallerLease();
+    const root = installerStateRoot();
+    try {
+        fs.mkdirSync(root, { recursive: true, mode: 0o700 });
+        assertPrivateManagedDirectory(root, fs.lstatSync(root), { privateOnly: true });
+        const fileLock = acquireInstallLock(root, {
+            lockName: 'active-install.lock',
+            target: 'all-sillytavern-targets',
+            serializedRecovery: true,
+        });
+        const interrupted = interruptedInstallTransactions();
+        if (interrupted.length) {
+            const recoveryPaths = interrupted.map((item) => item.root);
+            try {
+                recoverInterruptedInstallTransactions(interrupted);
+            } catch (recoveryError) {
+                fileLock.markRecoveryRequired({ recoveryPaths, interrupted });
+                const error = new Error(`检测到未完成的安装恢复，自动恢复未通过：${recoveryError.message || recoveryError}`);
+                error.code = 'INSTALL_RECOVERY_REQUIRED';
+                error.recoveryPath = recoveryPaths[0];
+                throw error;
+            }
+        }
+        return {
+            ...fileLock,
+            async release() {
+                fileLock.release();
+                await lease.release();
+            },
+            async markRecoveryRequired(details) {
+                fileLock.markRecoveryRequired(details);
+                await lease.release();
+            },
+        };
+    } catch (error) {
+        try { await lease.release(); } catch (_) {}
+        throw error;
+    }
+}
+
+function writeInstallState(stDir, state) {
+    const statePath = path.join(stDir, '.st-iot-bridge', 'install-state.json');
+    const body = {
+        schemaVersion: 1,
+        target: path.resolve(stDir),
+        updatedAt: new Date().toISOString(),
+        ...state,
+    };
+    atomicWriteFile(statePath, `${JSON.stringify(body, null, 2)}\n`, 'utf8', {
+        rootDir: stDir,
+        label: '安装状态',
+    });
+    return body;
+}
+
+function verifyPluginRuntime(pluginDir, { spawnImpl = spawnSync } = {}) {
+    const result = spawnImpl(process.execPath, ['-e', "require('./index.js'); console.log('plugin-import-ok')"], {
+        cwd: pluginDir,
+        env: { ...strictRuntimeEnvironment(process.env), IOT_ENABLED: 'false' },
+        encoding: 'utf8',
+        stdio: 'pipe',
+        timeout: 30_000,
+        windowsHide: true,
+    });
+    if (result.error || result.status !== 0 || !String(result.stdout || '').includes('plugin-import-ok')) {
+        const detail = String(result.stderr || result.stdout || result.error?.message || '').trim();
+        throw new Error(`插件运行导入检查失败${detail ? `：${detail}` : ''}`);
+    }
+    return true;
 }
 
 function enableServerPlugins(stDir) {
+    assertSillyTavernManagedPathsSafe(stDir);
     const configPath = path.join(stDir, 'config.yaml');
     const defaultConfigPath = path.join(stDir, 'default', 'config.yaml');
 
     if (!fs.existsSync(configPath) && fs.existsSync(defaultConfigPath)) {
-        copy(defaultConfigPath, configPath);
+        copy(defaultConfigPath, configPath, { rootDir: stDir, label: '酒馆配置' });
     }
     if (!fs.existsSync(configPath)) {
         throw new Error(`未找到 config.yaml：${configPath}`);
     }
 
     const current = fs.readFileSync(configPath, 'utf8');
-    const next = /^\s*enableServerPlugins:/m.test(current)
-        ? current.replace(/^\s*enableServerPlugins:.*$/m, 'enableServerPlugins: true')
-        : `${current.trimEnd()}\n\nenableServerPlugins: true\n`;
-    fs.writeFileSync(configPath, next, 'utf8');
+    const next = replaceTopLevelScalar(current, 'enableServerPlugins', 'true');
+    atomicWriteFile(configPath, next, 'utf8', { rootDir: stDir, label: '酒馆配置' });
 }
 
 function normalizePort(value) {
@@ -341,40 +1278,41 @@ function normalizePort(value) {
 
 function setSillyTavernPort(stDir, port) {
     if (!port) return false;
+    assertSillyTavernManagedPathsSafe(stDir);
     const configPath = path.join(stDir, 'config.yaml');
     if (!fs.existsSync(configPath)) return false;
     const current = fs.readFileSync(configPath, 'utf8');
-    const next = /^\s*port:\s*\d+\s*$/m.test(current)
-        ? current.replace(/^\s*port:\s*\d+\s*$/m, `port: ${port}`)
-        : `${current.trimEnd()}\n\n# Server port\nport: ${port}\n`;
+    const next = replaceTopLevelScalar(current, 'port', String(port));
     if (next === current) return false;
-    fs.writeFileSync(configPath, next, 'utf8');
+    atomicWriteFile(configPath, next, 'utf8', { rootDir: stDir, label: '酒馆配置' });
     console.log(`已将 SillyTavern 端口设置为 ${port}，8000 可继续留给其他本地项目。`);
     return true;
 }
 
-function copyServerPlugin(pluginDir) {
+function copyServerPlugin(pluginDir, stDir) {
     for (const file of MANAGED_PLUGIN_FILES.filter((candidate) => candidate !== 'package-lock.json')) {
-        copy(path.join(ROOT_DIR, file), path.join(pluginDir, file));
+        copy(path.join(ROOT_DIR, file), path.join(pluginDir, file), { rootDir: stDir, label: `服务端插件 ${file}` });
     }
     const lockPath = path.join(ROOT_DIR, 'package-lock.json');
-    if (fs.existsSync(lockPath)) copy(lockPath, path.join(pluginDir, 'package-lock.json'));
+    if (fs.existsSync(lockPath)) copy(lockPath, path.join(pluginDir, 'package-lock.json'), { rootDir: stDir, label: '服务端插件 package-lock.json' });
     for (const directory of MANAGED_PLUGIN_DIRS) {
-        copyDirectory(path.join(ROOT_DIR, directory), path.join(pluginDir, directory));
+        copyDirectory(path.join(ROOT_DIR, directory), path.join(pluginDir, directory), { rootDir: stDir, label: `服务端插件 ${directory}` });
     }
 
     const envPath = path.join(pluginDir, '.env');
     if (!fs.existsSync(envPath)) {
-        copy(path.join(ROOT_DIR, '.env.example'), envPath);
+        copy(path.join(ROOT_DIR, '.env.example'), envPath, { rootDir: stDir, label: '服务端插件安全配置' });
         console.log('已创建安全默认配置，真实设备控制保持关闭。');
     }
 }
 
-function deployServerPlugin(pluginDir, { installImpl = installDependencies } = {}) {
+function deployServerPlugin(pluginDir, { installImpl = installDependencies, stDir = path.dirname(path.dirname(pluginDir)) } = {}) {
+    assertManagedPathWithinRoot(stDir, pluginDir, '服务端插件');
     fs.mkdirSync(path.dirname(pluginDir), { recursive: true });
     const backupDir = fs.mkdtempSync(path.join(path.dirname(pluginDir), `.${PLUGIN_ID}-files-backup-`));
     const envExisted = fs.existsSync(path.join(pluginDir, '.env'));
     let filesModified = false;
+    let preserveBackup = false;
     try {
         for (const entry of [...MANAGED_PLUGIN_FILES, ...MANAGED_PLUGIN_DIRS]) {
             const current = path.join(pluginDir, entry);
@@ -384,34 +1322,47 @@ function deployServerPlugin(pluginDir, { installImpl = installDependencies } = {
             fs.cpSync(current, backup, { recursive: true, force: true });
         }
         filesModified = true;
-        copyServerPlugin(pluginDir);
+        copyServerPlugin(pluginDir, stDir);
         installImpl(pluginDir);
     } catch (error) {
+        const rollbackFailures = [];
         if (filesModified) {
             for (const entry of [...MANAGED_PLUGIN_FILES, ...MANAGED_PLUGIN_DIRS]) {
-                fs.rmSync(path.join(pluginDir, entry), { recursive: true, force: true });
-                const backup = path.join(backupDir, entry);
-                if (fs.existsSync(backup)) fs.cpSync(backup, path.join(pluginDir, entry), { recursive: true, force: true });
+                try {
+                    fs.rmSync(path.join(pluginDir, entry), { recursive: true, force: true });
+                    const backup = path.join(backupDir, entry);
+                    if (fs.existsSync(backup)) fs.cpSync(backup, path.join(pluginDir, entry), { recursive: true, force: true });
+                } catch (rollbackError) {
+                    rollbackFailures.push(rollbackError);
+                }
             }
-            if (!envExisted) fs.rmSync(path.join(pluginDir, '.env'), { force: true });
+            if (!envExisted) {
+                try { fs.rmSync(path.join(pluginDir, '.env'), { force: true }); } catch (rollbackError) { rollbackFailures.push(rollbackError); }
+            }
+        }
+        if (rollbackFailures.length) {
+            preserveBackup = true;
+            const aggregate = new AggregateError([error, ...rollbackFailures], `插件部署失败且旧文件未能全部恢复；恢复材料保留在 ${backupDir}`);
+            aggregate.code = 'PLUGIN_RECOVERY_INCOMPLETE';
+            aggregate.recoveryPath = backupDir;
+            throw aggregate;
         }
         throw error;
     } finally {
-        fs.rmSync(backupDir, { recursive: true, force: true });
+        if (!preserveBackup) fs.rmSync(backupDir, { recursive: true, force: true });
     }
 }
 
 function copyUiExtension(stDir) {
+    assertSillyTavernManagedPathsSafe(stDir);
     const sourceDir = path.join(ROOT_DIR, 'ui');
     const currentDir = path.join(stDir, 'public', 'scripts', 'extensions', 'third-party', PLUGIN_ID);
     const legacyDir = path.join(stDir, 'public', 'extensions', 'third-party', PLUGIN_ID);
-    const files = ['extension.js', 'manifest.json', 'settings.html', 'style.css', 'dashboard.html'];
-
-    for (const file of files) {
+    for (const file of MANAGED_UI_FILES) {
         const source = path.join(sourceDir, file);
         if (!fs.existsSync(source)) continue;
-        copy(source, path.join(currentDir, file));
-        if (fs.existsSync(legacyDir)) copy(source, path.join(legacyDir, file));
+        copy(source, path.join(currentDir, file), { rootDir: stDir, label: `酒馆 HUD ${file}` });
+        if (fs.existsSync(legacyDir)) copy(source, path.join(legacyDir, file), { rootDir: stDir, label: `兼容版酒馆 HUD ${file}` });
     }
 }
 
@@ -1152,45 +2103,203 @@ async function main() {
         return;
     }
 
-    if (requireOfflineMode()) await assertOfflineBundle();
     assertNodeVersion();
-    const stDir = await resolveSillyTavernDir();
-    validateSillyTavernInstall(stDir);
-    const nodeRequirement = assertNodeVersion({ stDir });
-    const pluginDir = path.join(stDir, 'plugins', PLUGIN_ID);
-    const sillyTavernPort = normalizePort(readOption('--sillytavern-port') || process.env.ST_IOT_SILLYTAVERN_PORT || DEFAULT_SILLYTAVERN_PORT);
+    const installLock = await acquireGlobalInstallLock();
+    let stDir = '';
+    let phase = 'preflight';
+    const completedPhases = [];
+    let pluginReady = false;
+    let controlPanelReady = false;
+    let restartRequired = false;
+    let failure = null;
 
-    console.log('ST IoT Bridge 安装器');
-    console.log(`SillyTavern：${stDir}`);
-    console.log(`Node.js：${process.version}（安装要求 ${nodeRequirement.range}）`);
+    try {
+        if (requireOfflineMode()) await assertOfflineBundle();
+        stDir = await resolveSillyTavernDir();
+        validateSillyTavernInstall(stDir);
+        assertSillyTavernManagedPathsSafe(stDir);
+        const nodeRequirement = assertNodeVersion({ stDir });
+        const pluginDir = path.join(stDir, 'plugins', PLUGIN_ID);
+        const sillyTavernPort = normalizePort(readOption('--sillytavern-port') || process.env.ST_IOT_SILLYTAVERN_PORT || DEFAULT_SILLYTAVERN_PORT);
+        writeInstallState(stDir, { status: 'running', phase });
+        console.log('ST IoT Bridge 安装器');
+        console.log(`SillyTavern：${stDir}`);
+        console.log(`Node.js：${process.version}（安装要求 ${nodeRequirement.range}）`);
 
-    prepareSillyTavernDependencies(stDir);
-    deployServerPlugin(pluginDir);
-    enableServerPlugins(stDir);
-    setSillyTavernPort(stDir, sillyTavernPort);
-    copyUiExtension(stDir);
-    const sillyTavern = await startSillyTavern(stDir, sillyTavernPort);
-    const controlPanel = await prepareControlPanel();
+        phase = 'sillytavern-dependencies';
+        writeInstallState(stDir, { status: 'running', phase });
+        prepareSillyTavernDependencies(stDir);
+        assertSillyTavernManagedPathsSafe(stDir);
+        completedPhases.push(phase);
 
-    const controlPanelStep = controlPanel.startState === 'started'
-        ? '控制终端已启动；'
-        : controlPanel.startState === 'running'
-            ? '控制终端已在运行；'
-            : controlPanel.available && !controlPanel.skipped
-                ? '控制终端已准备，请手动启动；'
-                : '启动控制终端，';
+        phase = 'plugin-and-hud';
+        writeInstallState(stDir, { status: 'running', phase, completedPhases });
+        const transaction = createManagedInstallTransaction(stDir);
+        let sillyTavern;
+        try {
+            deployServerPlugin(pluginDir, { stDir });
+            verifyPluginRuntime(pluginDir);
+            enableServerPlugins(stDir);
+            setSillyTavernPort(stDir, sillyTavernPort);
+            copyUiExtension(stDir);
+            sillyTavern = await startSillyTavern(stDir, sillyTavernPort);
+            transaction.commit();
+        } catch (error) {
+            if (!transaction.committed) {
+                try {
+                    transaction.rollback();
+                } catch (rollbackError) {
+                    const aggregate = new AggregateError([error, rollbackError], '插件安装失败且文件恢复未全部完成');
+                    aggregate.code = rollbackError?.code || error?.code || 'INSTALL_RECOVERY_INCOMPLETE';
+                    aggregate.recoveryPath = rollbackError?.recoveryPath || error?.recoveryPath || transaction.backupRoot;
+                    throw aggregate;
+                }
+            } else {
+                if (!completedPhases.includes(phase)) completedPhases.push(phase);
+                pluginReady = true;
+                restartRequired = sillyTavern?.state === 'skipped' || sillyTavern?.state === 'running';
+            }
+            throw error;
+        }
+        completedPhases.push(phase);
+        pluginReady = true;
+        restartRequired = sillyTavern.state === 'skipped' || sillyTavern.state === 'running';
+        writeInstallState(stDir, {
+            status: 'running',
+            phase,
+            completedPhases,
+            pluginReady,
+            restartRequired,
+        });
 
-    console.log('\n安装完成。');
-    const sillyTavernStep = sillyTavern.state === 'running'
-        ? '1. 重启正在运行的 SillyTavern，使服务端插件更新生效。'
-        : sillyTavern.state === 'started'
-            ? `1. SillyTavern 已启动：http://127.0.0.1:${sillyTavernPort}/。`
-            : `1. 已按要求跳过 SillyTavern 自动启动；请从 ${sillyTavernPort} 端口启动或重启，以加载本次更新。`;
-    console.log(sillyTavernStep);
-    console.log(`2. ${controlPanelStep}在“设备接入”确认真机在线。`);
-    console.log('3. 在酒馆主聊天页完成安全确认，然后使用真机 HUD。');
-    console.log('4. 控制终端左侧“使用指南”提供设备接入、模型配置和问题排查说明。');
-    console.log(`5. 需要诊断时运行：cd "${pluginDir}" && ${process.platform === 'win32' ? 'npm.cmd' : 'npm'} run doctor`);
+        phase = 'control-panel';
+        writeInstallState(stDir, { status: 'running', phase, completedPhases, pluginReady, restartRequired });
+        const controlPanel = await prepareControlPanel();
+        if (controlPanel.bleState === 'mqtt-only') {
+            const error = new Error('控制终端仅完成 MQTT，Windows 本机 BLE 运行时尚未交付，不能标记为完整安装。');
+            error.code = 'WINDOWS_BLE_RUNTIME_BLOCKED';
+            throw error;
+        }
+        completedPhases.push(phase);
+        controlPanelReady = controlPanel.available && !controlPanel.skipped && controlPanel.bleState === 'ready';
+        phase = 'complete';
+        writeInstallState(stDir, {
+            status: 'complete',
+            phase,
+            completedPhases,
+            pluginReady,
+            controlPanelReady,
+            restartRequired,
+        });
+
+        const controlPanelStep = controlPanel.startState === 'started'
+            ? '控制终端已启动；'
+            : controlPanel.startState === 'running'
+                ? '控制终端已在运行；'
+                : controlPanel.available && !controlPanel.skipped
+                    ? '控制终端已准备，请手动启动；'
+                    : '启动控制终端，';
+
+        console.log('\n安装完成。');
+        const sillyTavernStep = sillyTavern.state === 'running'
+            ? '1. 重启正在运行的 SillyTavern，使服务端插件更新生效。'
+            : sillyTavern.state === 'started'
+                ? `1. SillyTavern 已启动：http://127.0.0.1:${sillyTavernPort}/。`
+                : `1. 已按要求跳过 SillyTavern 自动启动；请从 ${sillyTavernPort} 端口启动或重启，以加载本次更新。`;
+        console.log(sillyTavernStep);
+        console.log(`2. ${controlPanelStep}在“设备接入”确认真机在线。`);
+        console.log('3. 在酒馆主聊天页完成安全确认，然后使用真机 HUD。');
+        console.log('4. 控制终端左侧“使用指南”提供设备接入、模型配置和问题排查说明。');
+        console.log(`5. 需要诊断时运行：cd "${pluginDir}" && ${process.platform === 'win32' ? 'npm.cmd' : 'npm'} run doctor`);
+    } catch (error) {
+        failure = error;
+        if (stDir) {
+            try {
+                writeInstallState(stDir, {
+                    status: 'failed',
+                    phase,
+                    completedPhases,
+                    pluginReady,
+                    controlPanelReady,
+                    restartRequired,
+                    error: error?.message || String(error),
+                    recoveryPath: error?.recoveryPath || '',
+                    recovery: '重新运行安装器会先重新检查已完成内容，再安全重试失败阶段；不会跳过完整性检查。',
+                });
+            } catch (stateError) {
+                failure = aggregateInstallErrors([failure, stateError], '安装失败且恢复状态无法写入');
+            }
+        }
+    }
+
+    const pendingTransactions = [...ACTIVE_INSTALL_TRANSACTIONS];
+    if (pendingTransactions.length) {
+        const recoveryPaths = pendingTransactions.map((transaction) => transaction.backupRoot).filter(Boolean);
+        const pendingError = new Error(`安装恢复尚未完成，恢复材料已保留：${recoveryPaths.join('，')}`);
+        pendingError.code = 'INSTALL_RECOVERY_REQUIRED';
+        pendingError.recoveryPath = recoveryPaths[0] || '';
+        pendingError.recoveryPaths = recoveryPaths;
+        failure = failure
+            ? aggregateInstallErrors([failure, pendingError], '安装失败且仍有未完成的恢复事务', {
+                code: 'INSTALL_RECOVERY_REQUIRED',
+                recoveryPaths,
+            })
+            : pendingError;
+        try {
+            await installLock.markRecoveryRequired({ recoveryPaths, target: stDir || '' });
+        } catch (lockError) {
+            failure = aggregateInstallErrors(
+                [failure, lockError],
+                '安装恢复未完成，且恢复锁状态无法安全落盘',
+                { code: 'INSTALL_RECOVERY_REQUIRED', recoveryPaths },
+            );
+        }
+        if (stDir) {
+            try {
+                writeInstallState(stDir, {
+                    status: 'failed',
+                    phase: 'recovery-required',
+                    completedPhases,
+                    pluginReady,
+                    controlPanelReady,
+                    restartRequired,
+                    recoveryPaths,
+                    error: pendingError.message,
+                    recovery: '恢复材料已锁定，完成恢复前安装器不会覆盖目标。',
+                });
+            } catch (stateError) {
+                failure = aggregateInstallErrors(
+                    [failure, stateError],
+                    '安装恢复路径已锁定，但状态文件无法更新',
+                    { code: 'INSTALL_RECOVERY_REQUIRED', recoveryPaths },
+                );
+            }
+        }
+    } else try {
+        await installLock.release();
+    } catch (lockError) {
+        failure = failure
+            ? aggregateInstallErrors([failure, lockError], '安装流程结束，但安装锁未能安全释放')
+            : lockError;
+        if (stDir) {
+            try {
+                writeInstallState(stDir, {
+                    status: 'failed',
+                    phase: 'lock-release',
+                    completedPhases,
+                    pluginReady,
+                    controlPanelReady,
+                    restartRequired,
+                    error: lockError?.message || String(lockError),
+                    recovery: '安装内容已完成，但锁状态异常；确认没有安装进程后再按错误路径处理锁文件。',
+                });
+            } catch (stateError) {
+                failure = aggregateInstallErrors([failure, stateError], '安装锁与恢复状态都未能安全收尾');
+            }
+        }
+    }
+
+    if (failure) throw failure;
 }
 
 module.exports = {
@@ -1200,6 +2309,15 @@ module.exports = {
     assertNodeVersion,
     controlPanelDependenciesReady,
     deployServerPlugin,
+    assertManagedPathWithinRoot,
+    assertSillyTavernManagedPathsSafe,
+    acquireInstallLock,
+    acquireGlobalInstallLock,
+    acquireInstallerLease,
+    aggregateInstallErrors,
+    interruptedInstallTransactions,
+    recoverInterruptedInstallTransactions,
+    createManagedInstallTransaction,
     dependencyTreeReady,
     electronPackageSpec,
     electronArchiveInCache,
@@ -1217,6 +2335,9 @@ module.exports = {
     probeSillyTavern,
     probeSillyTavernPlugin,
     resolveSillyTavernDir,
+    replaceTopLevelScalar,
+    verifyPluginRuntime,
+    writeInstallState,
     runNpmInstallWithFallback,
     shouldReuseDependencies,
     startControlPanel,

@@ -1,22 +1,42 @@
 #!/usr/bin/env node
 
 const assert = require('assert');
+const { spawnSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const originalHome = process.env.HOME;
+const originalUserProfile = process.env.USERPROFILE;
+const testHome = fs.mkdtempSync(path.join(os.tmpdir(), 'st-iot-installer-home-'));
+const cleanupTestHome = () => {
+    try { fs.rmSync(testHome, { recursive: true, force: true }); } catch (_) {}
+};
+process.env.HOME = testHome;
+process.env.USERPROFILE = testHome;
+process.once('exit', cleanupTestHome);
 const {
     DEFAULT_ELECTRON_MIRROR,
     DEFAULT_NPM_REGISTRY_MIRROR,
+    acquireInstallLock,
+    acquireInstallerLease,
+    aggregateInstallErrors,
     controlPanelDependenciesReady,
     deployServerPlugin,
+    assertSillyTavernManagedPathsSafe,
+    createManagedInstallTransaction,
     electronPackageSpec,
     electronRuntimeReady,
     npmInstallEnvironment,
     npmSourcePlan,
+    interruptedInstallTransactions,
+    recoverInterruptedInstallTransactions,
+    replaceTopLevelScalar,
     runNpmInstallWithFallback,
     shouldReuseDependencies,
     strictRuntimeEnvironment,
     validateInstallerSourceUrl,
+    verifyPluginRuntime,
+    writeInstallState,
 } = require('./scripts/install-plugin');
 
 const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'st-iot-installer-sources-'));
@@ -49,6 +69,16 @@ try {
     assert.throws(() => validateInstallerSourceUrl('http://registry.example.com/'), /必须使用 HTTPS/);
     assert.throws(() => validateInstallerSourceUrl('https://token@registry.example.com/'), /账号或密码/);
     assert.throws(() => validateInstallerSourceUrl('https://registry.example.com/?token=secret'), /查询参数或片段/);
+    const nestedConfig = 'profile:\n  port: 9999\n  enableServerPlugins: false\n';
+    const withServerPlugins = replaceTopLevelScalar(nestedConfig, 'enableServerPlugins', 'true');
+    const withPort = replaceTopLevelScalar(withServerPlugins, 'port', '8001');
+    assert.match(withPort, /profile:\n  port: 9999\n  enableServerPlugins: false/);
+    assert.match(withPort, /^enableServerPlugins: true$/m);
+    assert.match(withPort, /^port: 8001$/m);
+    assert.throws(
+        () => replaceTopLevelScalar('port: 8001\nport: 8002\n', 'port', '8001'),
+        /多个顶层 port/,
+    );
 
     const defaultPlan = npmSourcePlan({ rootDir: tempDir, env: {} });
     assert.deepStrictEqual(defaultPlan.map((attempt) => attempt.id), ['current-config', 'domestic-mirror']);
@@ -335,6 +365,279 @@ try {
     assert.strictEqual(fs.readFileSync(path.join(pluginRollbackDir, '.env'), 'utf8'), 'IOT_ENABLED=true\n');
     assert.strictEqual(fs.readFileSync(path.join(pluginRollbackDir, 'logs', 'audit.log'), 'utf8'), 'preserved audit\n');
 
+    const unsafeSillyTavern = path.join(tempDir, 'unsafe-sillytavern');
+    const outsidePlugin = path.join(tempDir, 'outside-plugin');
+    fs.mkdirSync(path.join(unsafeSillyTavern, 'default'), { recursive: true });
+    fs.mkdirSync(path.join(unsafeSillyTavern, 'public'), { recursive: true });
+    fs.mkdirSync(path.join(unsafeSillyTavern, 'plugins'), { recursive: true });
+    fs.mkdirSync(outsidePlugin, { recursive: true });
+    fs.writeFileSync(path.join(unsafeSillyTavern, 'default', 'config.yaml'), 'enableServerPlugins: false\n');
+    fs.writeFileSync(path.join(outsidePlugin, 'sentinel'), 'outside must remain unchanged');
+    fs.symlinkSync(outsidePlugin, path.join(unsafeSillyTavern, 'plugins', 'st-iot-bridge'));
+    assert.throws(
+        () => assertSillyTavernManagedPathsSafe(unsafeSillyTavern),
+        /不能包含符号链接/,
+    );
+    assert.strictEqual(fs.readFileSync(path.join(outsidePlugin, 'sentinel'), 'utf8'), 'outside must remain unchanged');
+    assert.strictEqual(fs.existsSync(path.join(outsidePlugin, 'index.js')), false);
+    const brokenLink = path.join(unsafeSillyTavern, 'public', 'scripts');
+    fs.symlinkSync(path.join(tempDir, 'missing-target'), brokenLink);
+    assert.throws(
+        () => assertSillyTavernManagedPathsSafe(unsafeSillyTavern),
+        /不能包含符号链接/,
+    );
+    fs.unlinkSync(brokenLink);
+    fs.unlinkSync(path.join(unsafeSillyTavern, 'plugins', 'st-iot-bridge'));
+
+    const managedPluginDir = path.join(unsafeSillyTavern, 'plugins', 'st-iot-bridge');
+    const outsideFile = path.join(outsidePlugin, 'outside-index.js');
+    fs.mkdirSync(managedPluginDir, { recursive: true });
+    fs.writeFileSync(outsideFile, 'outside file must remain unchanged\n');
+    fs.symlinkSync(outsideFile, path.join(managedPluginDir, 'index.js'));
+    assert.throws(
+        () => deployServerPlugin(managedPluginDir, { stDir: unsafeSillyTavern, installImpl() {} }),
+        /不能包含符号链接/,
+    );
+    assert.strictEqual(fs.readFileSync(outsideFile, 'utf8'), 'outside file must remain unchanged\n');
+
+    fs.unlinkSync(path.join(managedPluginDir, 'index.js'));
+    fs.linkSync(outsideFile, path.join(managedPluginDir, 'index.js'));
+    deployServerPlugin(managedPluginDir, { stDir: unsafeSillyTavern, installImpl() {} });
+    assert.strictEqual(fs.readFileSync(outsideFile, 'utf8'), 'outside file must remain unchanged\n');
+    assert.strictEqual(
+        fs.readFileSync(path.join(managedPluginDir, 'index.js'), 'utf8'),
+        fs.readFileSync(path.join(__dirname, 'index.js'), 'utf8'),
+    );
+
+    const transactionalSillyTavern = path.join(tempDir, 'transactional-sillytavern');
+    fs.mkdirSync(path.join(transactionalSillyTavern, 'default'), { recursive: true });
+    fs.mkdirSync(path.join(transactionalSillyTavern, 'public'), { recursive: true });
+    fs.writeFileSync(path.join(transactionalSillyTavern, 'default', 'config.yaml'), 'enableServerPlugins: false\n');
+    fs.writeFileSync(path.join(transactionalSillyTavern, 'config.yaml'), 'enableServerPlugins: false\n');
+    const transaction = createManagedInstallTransaction(transactionalSillyTavern);
+    fs.writeFileSync(path.join(transactionalSillyTavern, 'config.yaml'), 'corrupted\n');
+    fs.mkdirSync(path.join(transactionalSillyTavern, 'plugins', 'st-iot-bridge'), { recursive: true });
+    fs.writeFileSync(path.join(transactionalSillyTavern, 'plugins', 'st-iot-bridge', 'partial'), 'partial');
+    transaction.rollback();
+    assert.strictEqual(fs.readFileSync(path.join(transactionalSillyTavern, 'config.yaml'), 'utf8'), 'enableServerPlugins: false\n');
+    assert.strictEqual(fs.existsSync(path.join(transactionalSillyTavern, 'plugins', 'st-iot-bridge')), false);
+    const firstRecoveryPath = path.join(tempDir, 'recovery-a');
+    const secondRecoveryPath = path.join(tempDir, 'recovery-b');
+    const metadataError = Object.assign(new Error('recoverable failure'), {
+        code: 'INSTALL_RECOVERY_INCOMPLETE',
+        recoveryPath: firstRecoveryPath,
+    });
+    const nestedMetadataError = aggregateInstallErrors(
+        [metadataError],
+        'nested recovery failure',
+        { recoveryPaths: [secondRecoveryPath] },
+    );
+    const combinedMetadataError = aggregateInstallErrors(
+        [nestedMetadataError, new Error('state write failed')],
+        'combined recovery failure',
+    );
+    assert.strictEqual(combinedMetadataError.code, 'INSTALL_RECOVERY_INCOMPLETE');
+    assert.strictEqual(combinedMetadataError.recoveryPath, secondRecoveryPath);
+    assert.deepStrictEqual(combinedMetadataError.recoveryPaths, [secondRecoveryPath, firstRecoveryPath]);
+    const firstLock = acquireInstallLock(transactionalSillyTavern);
+    assert.throws(() => acquireInstallLock(transactionalSillyTavern), /另一个安装任务仍在运行/);
+    const childLockAttempt = spawnSync(process.execPath, ['-e', [
+        `const { acquireInstallLock } = require(${JSON.stringify(path.join(__dirname, 'scripts', 'install-plugin.js'))});`,
+        `try { acquireInstallLock(${JSON.stringify(transactionalSillyTavern)}); process.exit(0); }`,
+        `catch (error) { console.error(error.message); process.exit(23); }`,
+    ].join('\n')], { encoding: 'utf8' });
+    assert.strictEqual(childLockAttempt.status, 23);
+    assert.match(childLockAttempt.stderr, /另一个安装任务仍在运行/);
+    firstLock.release();
+
+    const staleLockPath = path.join(transactionalSillyTavern, '.st-iot-bridge-install.lock');
+    fs.writeFileSync(staleLockPath, `${JSON.stringify({ pid: 2147483647, token: 'stale' })}\n`);
+    fs.mkdirSync(`${staleLockPath}.recovery`);
+    assert.throws(
+        () => acquireInstallLock(transactionalSillyTavern),
+        /另一个安装任务正在核对异常中断状态/,
+    );
+    assert.strictEqual(JSON.parse(fs.readFileSync(staleLockPath, 'utf8')).token, 'stale');
+    fs.rmSync(`${staleLockPath}.recovery`, { recursive: true });
+    const secondLock = acquireInstallLock(transactionalSillyTavern);
+    secondLock.release();
+    assert.strictEqual(fs.existsSync(path.join(transactionalSillyTavern, '.st-iot-bridge-install.lock')), false);
+
+    const installerModulePath = path.join(__dirname, 'scripts', 'install-plugin.js');
+    const leaseProbe = spawnSync(process.execPath, ['-e', [
+        `const { spawn } = require('child_process');`,
+        `const net = require('net');`,
+        `const { acquireInstallerLease } = require(${JSON.stringify(installerModulePath)});`,
+        `(async () => {`,
+        `  const unrelated = net.createServer((socket) => socket.destroy());`,
+        `  const candidate = net.createServer();`,
+        `  const listen = (server) => new Promise((resolve, reject) => { server.once('error', reject); server.listen({ host: '127.0.0.1', port: 0 }, resolve); });`,
+        `  const close = (server) => new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));`,
+        `  await listen(unrelated);`,
+        `  await listen(candidate);`,
+        `  const ports = [unrelated.address().port, candidate.address().port];`,
+        `  await close(candidate);`,
+        `  const first = await acquireInstallerLease({ ports });`,
+        `  if (first.port !== ports[1] || first.ports.length !== 1) process.exit(30);`,
+        `  await close(unrelated);`,
+        `  const contender = spawn(process.execPath, ['-e', ${JSON.stringify([
+            `const { acquireInstallerLease } = require(${JSON.stringify(installerModulePath)});`,
+            `(async () => { try {`,
+            `const ports = JSON.parse(process.argv[1]);`,
+            `const lease = await acquireInstallerLease({ ports });`,
+            `await lease.release();`,
+            `process.exit(0); }`,
+            `catch (error) { console.error(error.message); process.exit(29); } })();`,
+        ].join('\n'))}, JSON.stringify(ports)], { stdio: ['ignore', 'ignore', 'pipe'] });`,
+        `  let contenderError = '';`,
+        `  contender.stderr.setEncoding('utf8');`,
+        `  contender.stderr.on('data', (chunk) => { contenderError += chunk; });`,
+        `  const contenderStatus = await new Promise((resolve, reject) => { contender.once('error', reject); contender.once('close', resolve); });`,
+        `  if (contenderStatus !== 29 || !/另一个安装任务/.test(contenderError)) process.exit(31);`,
+        `  await first.release();`,
+        `  const afterRelease = await acquireInstallerLease({ ports });`,
+        `  if (afterRelease.ports.length !== 2) process.exit(33);`,
+        `  await afterRelease.release();`,
+        `})().catch((error) => { console.error(error); process.exit(32); });`,
+    ].join('\n')], { encoding: 'utf8', timeout: 10_000 });
+    assert.strictEqual(leaseProbe.status, 0, JSON.stringify({
+        status: leaseProbe.status,
+        signal: leaseProbe.signal,
+        error: leaseProbe.error?.message || '',
+        stdout: leaseProbe.stdout,
+        stderr: leaseProbe.stderr,
+    }));
+
+    const commitFailureTransaction = createManagedInstallTransaction(transactionalSillyTavern);
+    const originalRmSync = fs.rmSync;
+    fs.rmSync = (target, options) => {
+        if (target === commitFailureTransaction.backupRoot) throw new Error('injected commit cleanup failure');
+        return originalRmSync(target, options);
+    };
+    try {
+        assert.throws(() => commitFailureTransaction.commit(), /安装已提交，但旧文件备份清理失败/);
+        assert.strictEqual(commitFailureTransaction.committed, true);
+        assert.strictEqual(fs.existsSync(commitFailureTransaction.backupRoot), true);
+    } finally {
+        fs.rmSync = originalRmSync;
+        fs.rmSync(commitFailureTransaction.backupRoot, { recursive: true, force: true });
+    }
+
+    const rollbackFailureTransaction = createManagedInstallTransaction(transactionalSillyTavern);
+    fs.writeFileSync(path.join(transactionalSillyTavern, 'config.yaml'), 'corrupted again\n');
+    const originalCpSync = fs.cpSync;
+    fs.cpSync = (source, target, options) => {
+        if (source.startsWith(rollbackFailureTransaction.backupRoot) && target.endsWith('config.yaml')) {
+            throw new Error('injected rollback copy failure');
+        }
+        return originalCpSync(source, target, options);
+    };
+    try {
+        let rollbackError;
+        try {
+            rollbackFailureTransaction.rollback();
+            assert.fail('rollback fault injection must fail');
+        } catch (error) {
+            rollbackError = error;
+        }
+        assert.match(rollbackError.message, /恢复备份已保留/);
+        assert.strictEqual(rollbackError.code, 'INSTALL_RECOVERY_INCOMPLETE');
+        assert.strictEqual(rollbackError.recoveryPath, rollbackFailureTransaction.backupRoot);
+        assert.deepStrictEqual(rollbackError.recoveryPaths, [rollbackFailureTransaction.backupRoot]);
+        assert.strictEqual(fs.existsSync(rollbackFailureTransaction.backupRoot), true);
+    } finally {
+        fs.cpSync = originalCpSync;
+        rollbackFailureTransaction.rollback();
+    }
+    assert.strictEqual(fs.readFileSync(path.join(transactionalSillyTavern, 'config.yaml'), 'utf8'), 'enableServerPlugins: false\n');
+    assert.strictEqual(fs.existsSync(rollbackFailureTransaction.backupRoot), false);
+
+    const crashRecoveryTransaction = createManagedInstallTransaction(transactionalSillyTavern);
+    fs.writeFileSync(path.join(transactionalSillyTavern, 'config.yaml'), 'interrupted install\n');
+    const cleanupBeforeCrash = fs.rmSync;
+    fs.rmSync = (target, options) => {
+        if (target === crashRecoveryTransaction.backupRoot) throw new Error('simulated process crash before cleanup');
+        return cleanupBeforeCrash(target, options);
+    };
+    try {
+        assert.throws(() => crashRecoveryTransaction.commit(), /旧文件备份清理失败/);
+    } finally {
+        fs.rmSync = cleanupBeforeCrash;
+    }
+    const crashManifestPath = path.join(crashRecoveryTransaction.backupRoot, 'transaction.json');
+    const crashManifest = JSON.parse(fs.readFileSync(crashManifestPath, 'utf8'));
+    fs.writeFileSync(crashManifestPath, `${JSON.stringify({ ...crashManifest, status: 'active', pid: 2147483647 }, null, 2)}\n`);
+    const interrupted = interruptedInstallTransactions().filter((item) => item.root === crashRecoveryTransaction.backupRoot);
+    assert.strictEqual(interrupted.length, 1);
+    assert.strictEqual(recoverInterruptedInstallTransactions(interrupted), true);
+    assert.strictEqual(fs.readFileSync(path.join(transactionalSillyTavern, 'config.yaml'), 'utf8'), 'enableServerPlugins: false\n');
+    assert.strictEqual(fs.existsSync(crashRecoveryTransaction.backupRoot), false);
+
+    const guardedRecoveryTransaction = createManagedInstallTransaction(transactionalSillyTavern);
+    const guardedManifestPath = path.join(guardedRecoveryTransaction.backupRoot, 'transaction.json');
+    const guardedTokenPath = path.join(guardedRecoveryTransaction.backupRoot, 'owner-token');
+    const guardedManifestBody = fs.readFileSync(guardedManifestPath, 'utf8');
+    const guardedTokenBody = fs.readFileSync(guardedTokenPath, 'utf8');
+    const externalTransactionRoot = path.join(tempDir, 'transaction-external');
+    fs.cpSync(guardedRecoveryTransaction.backupRoot, externalTransactionRoot, { recursive: true });
+    assert.throws(
+        () => recoverInterruptedInstallTransactions([{ root: externalTransactionRoot }]),
+        /不在受管事务目录中/,
+    );
+    fs.rmSync(externalTransactionRoot, { recursive: true, force: true });
+
+    if (process.platform !== 'win32') {
+        const externalManifest = path.join(tempDir, 'external-transaction.json');
+        fs.writeFileSync(externalManifest, guardedManifestBody, { mode: 0o600 });
+        fs.rmSync(guardedManifestPath);
+        fs.symlinkSync(externalManifest, guardedManifestPath);
+        assert.throws(
+            () => recoverInterruptedInstallTransactions([{ root: guardedRecoveryTransaction.backupRoot }]),
+            /恢复清单无法读取/,
+        );
+        fs.rmSync(guardedManifestPath);
+        fs.writeFileSync(guardedManifestPath, guardedManifestBody, { mode: 0o600 });
+
+        const externalToken = path.join(tempDir, 'external-owner-token');
+        fs.writeFileSync(externalToken, guardedTokenBody, { mode: 0o600 });
+        fs.rmSync(guardedTokenPath);
+        fs.linkSync(externalToken, guardedTokenPath);
+        assert.throws(
+            () => recoverInterruptedInstallTransactions([{ root: guardedRecoveryTransaction.backupRoot }]),
+            /无硬链接的普通文件/,
+        );
+        fs.rmSync(guardedTokenPath);
+        fs.rmSync(externalToken);
+        fs.writeFileSync(guardedTokenPath, guardedTokenBody, { mode: 0o600 });
+
+        fs.chmodSync(guardedManifestPath, 0o644);
+        assert.throws(
+            () => recoverInterruptedInstallTransactions([{ root: guardedRecoveryTransaction.backupRoot }]),
+            /权限过宽/,
+        );
+        fs.chmodSync(guardedManifestPath, 0o600);
+    }
+    guardedRecoveryTransaction.rollback();
+
+    if (process.platform !== 'win32' && typeof process.getuid === 'function') {
+        fs.chmodSync(transactionalSillyTavern, 0o777);
+        assert.throws(() => assertSillyTavernManagedPathsSafe(transactionalSillyTavern), /允许其他用户写入/);
+        fs.chmodSync(transactionalSillyTavern, 0o755);
+    }
+
+    const state = writeInstallState(transactionalSillyTavern, { status: 'running', phase: 'fixture' });
+    assert.strictEqual(state.status, 'running');
+    assert.deepStrictEqual(
+        JSON.parse(fs.readFileSync(path.join(transactionalSillyTavern, '.st-iot-bridge', 'install-state.json'), 'utf8')).phase,
+        'fixture',
+    );
+    assert.strictEqual(verifyPluginRuntime(managedPluginDir, {
+        spawnImpl() { return { status: 0, stdout: 'plugin-import-ok\n', stderr: '' }; },
+    }), true);
+    assert.throws(() => verifyPluginRuntime(managedPluginDir, {
+        spawnImpl() { return { status: 1, stdout: '', stderr: 'broken runtime' }; },
+    }), /插件运行导入检查失败：broken runtime/);
+
     console.log(JSON.stringify({
         ok: true,
         evidenceLevel: 'mock-tested',
@@ -347,6 +650,16 @@ try {
             'Electron readiness matches source lock, installed package, and executable version',
             'strict npm runtime ignores host scripts, proxy, and package configuration',
             'failed dependency and plugin upgrades restore the previous installation',
+            'managed paths reject symlinks and failed writes restore config and plugin targets',
+            'managed file replacement does not follow symbolic or hard links',
+            'cross-process and stale-lock recovery races fail closed',
+            'the OS lease serializes independent installer processes',
+            'transaction cleanup and rollback faults preserve recoverable backups',
+            'interrupted transactions recover from persisted manifests before retry',
+            'persisted transaction recovery revalidates managed roots, private files, links, and permissions',
+            'unsafe POSIX directory permissions fail closed',
+            'staged state and plugin runtime import fail closed',
+            'top-level YAML edits preserve nested keys and reject ambiguous duplicates',
             'invalid and credential-bearing source URLs fail closed',
             'npm exit zero cannot hide an incomplete dependency tree',
             'runtime-only installs omit development packages in install and verification',
@@ -356,4 +669,10 @@ try {
     }, null, 2));
 } finally {
     fs.rmSync(tempDir, { recursive: true, force: true });
+    process.removeListener('exit', cleanupTestHome);
+    cleanupTestHome();
+    if (originalHome === undefined) delete process.env.HOME;
+    else process.env.HOME = originalHome;
+    if (originalUserProfile === undefined) delete process.env.USERPROFILE;
+    else process.env.USERPROFILE = originalUserProfile;
 }

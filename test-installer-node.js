@@ -60,14 +60,16 @@ try {
 
 const source = fs.readFileSync(installerPath, 'utf8');
 const baselineCheck = source.indexOf('assertNodeVersion();');
-const resolveTarget = source.indexOf('const stDir = await resolveSillyTavernDir();');
+const globalLock = source.indexOf('const installLock = await acquireGlobalInstallLock();');
+const resolveTarget = source.indexOf('stDir = await resolveSillyTavernDir();');
 const targetCheck = source.indexOf('assertNodeVersion({ stDir });');
 const firstTargetMutation = Math.min(
-    ...['enableServerPlugins(stDir);', 'setSillyTavernPort(stDir,', 'copyServerPlugin(pluginDir);']
+    ...['enableServerPlugins(stDir);', 'setSillyTavernPort(stDir,', 'copyServerPlugin(pluginDir, stDir);']
         .map((needle) => source.indexOf(needle, targetCheck))
         .filter((index) => index >= 0),
 );
-assert.ok(baselineCheck >= 0 && baselineCheck < resolveTarget, 'baseline Node check must precede target resolution');
+assert.ok(baselineCheck >= 0 && baselineCheck < globalLock, 'baseline Node check must precede the global install lock');
+assert.ok(globalLock < resolveTarget, 'global install lock must precede target resolution and acquisition');
 assert.ok(resolveTarget < targetCheck, 'target requirement check must follow target resolution');
 assert.ok(targetCheck < firstTargetMutation, 'all Node checks must precede target writes');
 
