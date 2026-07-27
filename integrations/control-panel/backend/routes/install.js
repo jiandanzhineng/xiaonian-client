@@ -5,6 +5,7 @@ const { spawn, exec } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { StringDecoder } = require('string_decoder');
 const { pathToFileURL } = require('url');
 const { sendError } = require('../utils/http');
 
@@ -14,6 +15,16 @@ const {
   defaultInstallDir,
   readReleaseManifest,
 } = require(path.join(PROJECT_ROOT, 'scripts', 'sillytavern-acquisition'));
+const {
+  MANIFEST_FILENAME: OFFLINE_MANIFEST_FILENAME,
+  verifyOfflineAssetManifest,
+} = require(path.join(PROJECT_ROOT, 'scripts', 'offline-assets'));
+const {
+  INSTALLER_READY_ACK_TYPE,
+  INSTALLER_READY_MESSAGE_TYPE,
+  captureProcessIdentityAsync,
+  inspectGlobalInstallerActivity,
+} = require(path.join(PROJECT_ROOT, 'scripts', 'install-plugin'));
 
 const router = express.Router();
 
@@ -23,11 +34,417 @@ const SILLYTAVERN_PROBE_TIMEOUT_MS = 1500;
 const INSTALL_TIMEOUT_MS = 180_000;
 const MANAGED_INSTALL_TIMEOUT_MS = 20 * 60_000;
 const INSTALL_OUTPUT_LIMIT = 512 * 1024;
+const INSTALL_PROGRESS_TAIL_LIMIT = 1024;
+const INSTALL_RESULT_TTL_MS = 5 * 60_000;
+const INSTALL_RESULT_SCHEMA_VERSION = 1;
+const INSTALL_RESULT_STATE_FILENAME = 'sillytavern-install-result.json';
+const INSTALL_RESULT_STATE_MAX_BYTES = 4096;
+const OFFLINE_STATUS_CACHE_TTL_MS = 15_000;
+const EXTERNAL_INSTALL_STATUS_CACHE_TTL_MS = 250;
+const WINDOWS_PROCESS_COMMAND_TIMEOUT_MS = 5000;
+const INSTALLER_READY_PARENT_TIMEOUT_MS = 15_000;
+const INSTALLER_READY_NONCE_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PLUGIN_ID = 'st-iot-bridge';
 const REQUIRED_PLUGIN_DEPS = ['express', 'node-fetch'];
 const SILLYTAVERN_OFFICIAL_GUIDE_URL = 'https://docs.sillytavern.app/installation/';
 const SILLYTAVERN_OFFICIAL_LAUNCHER_URL = 'https://github.com/SillyTavern/SillyTavern-Launcher';
 let activeInstall = null;
+let recentInstallResult = null;
+let installTaskSequence = 0;
+let inspectOfflineBundleImpl = inspectOfflineBundle;
+let offlineVerificationInFlight = null;
+let offlineStatusCache = null;
+let inspectGlobalInstallActivityImpl = inspectGlobalInstallerActivity;
+let externalInstallInspectionInFlight = null;
+let externalInstallStatusCache = null;
+let externalInstallInspectionSequence = 0;
+let externalInstallCacheSequence = 0;
+
+const INSTALL_PROGRESS_MATCHERS = Object.freeze([
+  { phase: 'verification', percent: 92, message: '正在确认酒馆与插件状态', pattern: /SillyTavern 已(?:启动并确认|在 .*端口运行)|插件服务端更新需要重启/ },
+  { phase: 'plugin', percent: 78, message: '正在部署桥接插件', pattern: /插件依赖已就绪|已创建安全默认配置|已将 SillyTavern 端口设置|Server Plugin|UI Extension/ },
+  { phase: 'dependencies', percent: 56, message: '正在准备运行依赖', pattern: /正在使用.+准备依赖|SillyTavern 运行依赖已就绪|依赖安装/ },
+  { phase: 'verification', percent: 38, message: '正在校验安装资源', pattern: /离线发行资源校验通过|下载并校验完成|已验证本机下载缓存/ },
+  { phase: 'acquisition', percent: 22, message: '正在准备固定版本酒馆', pattern: /未找到现有 SillyTavern|正在获取酒馆/ },
+  { phase: 'preflight', percent: 12, message: '正在检查本机环境', pattern: /ST IoT Bridge 安装器|Node\.js：|SillyTavern：/ },
+]);
+
+const INSTALL_TERMINAL_CODES = new Set([
+  'INSTALL_COMPLETED',
+  'INSTALL_PROCESS_FAILED',
+  'INSTALL_SPAWN_FAILED',
+  'INSTALL_TIMEOUT',
+]);
+const INSTALL_RESULT_STATE_KEYS = Object.freeze([
+  'schemaVersion',
+  'taskId',
+  'mode',
+  'phase',
+  'percent',
+  'startedAt',
+  'finishedAt',
+  'expiresAt',
+  'code',
+  'restartRequired',
+].sort());
+
+function installResultStatePath() {
+  const dataDir = process.env.BACKEND_DATA_DIR
+    ? path.resolve(process.env.BACKEND_DATA_DIR)
+    : path.resolve(__dirname, '..', 'data');
+  return path.join(dataDir, INSTALL_RESULT_STATE_FILENAME);
+}
+
+function removePersistedInstallResult() {
+  try {
+    fs.unlinkSync(installResultStatePath());
+  } catch (error) {
+    if (error?.code !== 'ENOENT') return false;
+  }
+  return true;
+}
+
+function terminalInstallMessages(code, restartRequired = false) {
+  if (code === 'INSTALL_COMPLETED') {
+    return {
+      message: restartRequired ? '部署完成，等待酒馆重启' : '部署完成',
+      resultMessage: restartRequired
+        ? '更新已经写入；请重启现有酒馆后再打开。'
+        : '酒馆与桥接插件已经准备完成。',
+    };
+  }
+  if (code === 'INSTALL_TIMEOUT') {
+    return {
+      message: '安装超时，后台任务已结束',
+      resultMessage: '安装等待超时；请重新检查安装状态后再决定是否重试。',
+    };
+  }
+  if (code === 'INSTALL_SPAWN_FAILED') {
+    return {
+      message: '安装任务未能启动',
+      resultMessage: '安装任务未能启动；请检查本机运行环境后重试。',
+    };
+  }
+  return {
+    message: '部署未完成',
+    resultMessage: '部署未完成；请检查环境后重试。',
+  };
+}
+
+function normalizePersistedInstallResult(value, now = Date.now()) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const keys = Object.keys(value).sort();
+  if (keys.length !== INSTALL_RESULT_STATE_KEYS.length) return null;
+  if (keys.some((key, index) => key !== INSTALL_RESULT_STATE_KEYS[index])) return null;
+  if (value.schemaVersion !== INSTALL_RESULT_SCHEMA_VERSION) return null;
+  if (typeof value.taskId !== 'string' || value.taskId.length > 80 || !/^install-\d+-\d+$/.test(value.taskId)) return null;
+  if (!['managed', 'offline'].includes(value.mode)) return null;
+  if (!['complete', 'failed'].includes(value.phase)) return null;
+  if (!Number.isInteger(value.percent) || value.percent < 0 || value.percent > 100) return null;
+  if (!INSTALL_TERMINAL_CODES.has(value.code)) return null;
+  if ((value.phase === 'complete') !== (value.code === 'INSTALL_COMPLETED')) return null;
+  if (typeof value.restartRequired !== 'boolean') return null;
+  if (value.phase === 'failed' && value.restartRequired) return null;
+
+  const startedMs = Date.parse(value.startedAt);
+  const finishedMs = Date.parse(value.finishedAt);
+  const expiresMs = Date.parse(value.expiresAt);
+  if (![startedMs, finishedMs, expiresMs].every(Number.isFinite)) return null;
+  if (startedMs > finishedMs || finishedMs >= expiresMs) return null;
+  if (finishedMs > now + 30_000 || expiresMs <= now) return null;
+  if (expiresMs > now + INSTALL_RESULT_TTL_MS + 1000) return null;
+
+  const messages = terminalInstallMessages(value.code, value.restartRequired);
+  return {
+    active: false,
+    recovering: false,
+    taskId: value.taskId,
+    mode: value.mode,
+    phase: value.phase,
+    percent: value.percent,
+    ...messages,
+    startedAt: value.startedAt,
+    finishedAt: value.finishedAt,
+    expiresAt: value.expiresAt,
+    code: value.code,
+    restartRequired: value.restartRequired,
+  };
+}
+
+function readPersistedInstallResult(now = Date.now()) {
+  const statePath = installResultStatePath();
+  try {
+    const stat = fs.lstatSync(statePath, { throwIfNoEntry: false });
+    if (!stat) return null;
+    const wrongOwner = typeof process.getuid === 'function' && stat.uid !== process.getuid();
+    const broadPermissions = process.platform !== 'win32' && (stat.mode & 0o077) !== 0;
+    if (
+      !stat.isFile()
+      || stat.isSymbolicLink()
+      || stat.nlink !== 1
+      || wrongOwner
+      || broadPermissions
+      || stat.size < 2
+      || stat.size > INSTALL_RESULT_STATE_MAX_BYTES
+    ) {
+      removePersistedInstallResult();
+      return null;
+    }
+    const serialized = fs.readFileSync(statePath, 'utf8');
+    const afterRead = fs.lstatSync(statePath);
+    if (
+      !afterRead.isFile()
+      || afterRead.isSymbolicLink()
+      || afterRead.dev !== stat.dev
+      || afterRead.ino !== stat.ino
+      || afterRead.size !== stat.size
+      || Buffer.byteLength(serialized) > INSTALL_RESULT_STATE_MAX_BYTES
+    ) {
+      removePersistedInstallResult();
+      return null;
+    }
+    const result = normalizePersistedInstallResult(JSON.parse(serialized), now);
+    if (result) return result;
+  } catch (_) {
+    // Invalid or partially written state must never affect installation decisions.
+  }
+  removePersistedInstallResult();
+  return null;
+}
+
+function persistInstallResult(result) {
+  const statePath = installResultStatePath();
+  const persisted = {
+    schemaVersion: INSTALL_RESULT_SCHEMA_VERSION,
+    taskId: result.taskId,
+    mode: result.mode,
+    phase: result.phase,
+    percent: result.percent,
+    startedAt: result.startedAt,
+    finishedAt: result.finishedAt,
+    expiresAt: result.expiresAt,
+    code: result.code,
+    restartRequired: result.restartRequired === true,
+  };
+  const serialized = `${JSON.stringify(persisted)}\n`;
+  if (Buffer.byteLength(serialized) > INSTALL_RESULT_STATE_MAX_BYTES) return false;
+
+  const dataDir = path.dirname(statePath);
+  const tempPath = `${statePath}.${process.pid}.${Date.now()}.tmp`;
+  try {
+    fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+    fs.writeFileSync(tempPath, serialized, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
+    fs.renameSync(tempPath, statePath);
+    return true;
+  } catch (_) {
+    try { fs.unlinkSync(tempPath); } catch (_) {}
+    return false;
+  }
+}
+
+function warnInstallStatePersistenceFailure() {
+  console.warn('[installer-state] 终态无法保存；页面刷新后将无法恢复本次结果。');
+}
+
+function retainedInstallResult(now = Date.now()) {
+  if (!recentInstallResult) return null;
+  if (Date.parse(recentInstallResult.expiresAt) > now) return recentInstallResult;
+  recentInstallResult = null;
+  removePersistedInstallResult();
+  return null;
+}
+
+function installerProgressSnapshot(task = activeInstall || retainedInstallResult()) {
+  if (!task) {
+    return {
+      active: false,
+      recovering: false,
+      taskId: '',
+      mode: '',
+      phase: 'idle',
+      percent: 0,
+      message: '当前没有安装任务',
+      startedAt: '',
+      finishedAt: '',
+      expiresAt: '',
+      code: '',
+      restartRequired: false,
+      resultMessage: '',
+    };
+  }
+  const active = !!activeInstall && activeInstall.child === task.child;
+  return {
+    active,
+    recovering: active && task.recovering === true,
+    taskId: task.taskId || '',
+    mode: task.mode,
+    phase: task.phase,
+    percent: task.percent,
+    message: task.message,
+    startedAt: task.startedAt,
+    finishedAt: task.finishedAt || '',
+    expiresAt: task.expiresAt || '',
+    code: task.code || '',
+    restartRequired: task.restartRequired === true,
+    resultMessage: task.resultMessage || '',
+  };
+}
+
+function externalInstallerProgress(activity) {
+  const uncertain = activity?.active !== true && activity?.uncertain === true;
+  const sourcePorts = uncertain ? activity?.uncertainPorts : activity?.ports;
+  const ports = Array.from(new Set((Array.isArray(sourcePorts) ? sourcePorts : [])
+    .filter((port) => Number.isInteger(port) && port > 0 && port <= 65535)))
+    .sort((left, right) => left - right);
+  return {
+    active: true,
+    recovering: uncertain,
+    taskId: `install-external-${ports.length ? ports.join('-') : 'active'}`,
+    mode: '',
+    phase: uncertain ? 'failed' : 'preflight',
+    percent: uncertain ? 0 : 8,
+    message: uncertain ? '正在确认安装器状态' : '正在继续等待安装任务',
+    startedAt: '',
+    finishedAt: '',
+    expiresAt: '',
+    code: uncertain ? 'INSTALL_ACTIVITY_UNCERTAIN' : '',
+    restartRequired: false,
+    resultMessage: uncertain
+      ? '安装器暂时没有回应；确认状态前已禁止重复部署。'
+      : '后台已重新连接到正在运行的安装器；完成前请勿重复启动。',
+  };
+}
+
+function installActivityCheckError() {
+  const error = new Error('无法确认是否已有安装任务，已停止本次部署以避免重复写入。');
+  error.code = 'INSTALL_ACTIVITY_CHECK_FAILED';
+  error.status = 503;
+  return error;
+}
+
+function supersedingInstallActivityInspection(inspectionSequence) {
+  if (externalInstallInspectionInFlight?.sequence > inspectionSequence) {
+    return externalInstallInspectionInFlight.promise;
+  }
+  if (externalInstallCacheSequence > inspectionSequence) {
+    if (externalInstallStatusCache?.sequence === externalInstallCacheSequence) {
+      return Promise.resolve(externalInstallStatusCache.result);
+    }
+    return Promise.reject(installActivityCheckError());
+  }
+  return null;
+}
+
+async function inspectGlobalInstallActivity({ fresh = false } = {}) {
+  const now = Date.now();
+  if (!fresh && externalInstallInspectionInFlight) return externalInstallInspectionInFlight.promise;
+  if (!fresh && externalInstallStatusCache?.expiresAtMs > now) {
+    return externalInstallStatusCache.result;
+  }
+
+  const inspectionSequence = ++externalInstallInspectionSequence;
+  const rawInspection = Promise.resolve().then(() => inspectGlobalInstallActivityImpl());
+  let inspection;
+  inspection = rawInspection
+    .then((value) => {
+      const superseding = supersedingInstallActivityInspection(inspectionSequence);
+      if (superseding) return superseding;
+      const result = {
+        active: value?.active === true,
+        uncertain: value?.active !== true && value?.uncertain === true,
+        ports: Array.isArray(value?.ports) ? value.ports : [],
+        uncertainPorts: Array.isArray(value?.uncertainPorts) ? value.uncertainPorts : [],
+      };
+      externalInstallCacheSequence = inspectionSequence;
+      externalInstallStatusCache = {
+        sequence: inspectionSequence,
+        result,
+        expiresAtMs: Date.now() + EXTERNAL_INSTALL_STATUS_CACHE_TTL_MS,
+      };
+      return result;
+    }, () => {
+      const superseding = supersedingInstallActivityInspection(inspectionSequence);
+      if (superseding) return superseding;
+      externalInstallCacheSequence = inspectionSequence;
+      externalInstallStatusCache = null;
+      throw installActivityCheckError();
+    })
+    .finally(() => {
+      if (externalInstallInspectionInFlight?.promise === inspection) externalInstallInspectionInFlight = null;
+    });
+  externalInstallInspectionInFlight = { sequence: inspectionSequence, promise: inspection };
+  return inspection;
+}
+
+async function authoritativeInstallerProgress({ fresh = false } = {}) {
+  if (activeInstall) return installerProgressSnapshot(activeInstall);
+  const activity = await inspectGlobalInstallActivity({ fresh });
+  if (activity.active || activity.uncertain) return externalInstallerProgress(activity);
+  return installerProgressSnapshot();
+}
+
+async function installConflictProgress({ fresh = true } = {}) {
+  const progress = await authoritativeInstallerProgress({ fresh });
+  return progress.active ? progress : null;
+}
+
+function sendInstallAlreadyRunning(res, progress = installerProgressSnapshot(activeInstall)) {
+  const uncertain = progress?.code === 'INSTALL_ACTIVITY_UNCERTAIN';
+  return res.status(uncertain ? 503 : 409).json({
+    ok: false,
+    error: {
+      code: uncertain ? 'INSTALL_ACTIVITY_UNCERTAIN' : 'INSTALL_ALREADY_RUNNING',
+      message: uncertain
+        ? '安装器状态暂时无法确认，已禁止重复部署。'
+        : '已有安装任务正在运行，请等待完成后再试。',
+    },
+    progress,
+  });
+}
+
+function advanceInstallerProgress(task, chunk, stream = 'stdout') {
+  if (task.finishedAt) return;
+  const text = `${task.progressTails?.[stream] || ''}${String(chunk || '')}`;
+  if (task.progressTails) task.progressTails[stream] = text.slice(-INSTALL_PROGRESS_TAIL_LIMIT);
+  for (const candidate of INSTALL_PROGRESS_MATCHERS) {
+    if (!candidate.pattern.test(text) || candidate.percent < task.percent) continue;
+    task.phase = candidate.phase;
+    task.percent = candidate.percent;
+    task.message = candidate.message;
+    break;
+  }
+}
+
+function finishInstallerProgress(task, {
+  ok,
+  code,
+  message,
+  resultMessage,
+  restartRequired = false,
+} = {}) {
+  task.phase = ok ? 'complete' : 'failed';
+  if (ok) task.percent = 100;
+  task.message = message || (ok ? '部署完成' : '部署未完成');
+  task.code = code || (ok ? 'INSTALL_COMPLETED' : 'INSTALL_PROCESS_FAILED');
+  task.restartRequired = ok && restartRequired;
+  task.resultMessage = resultMessage || task.message;
+  task.finishedAt = task.finishedAt || new Date().toISOString();
+}
+
+function retainInstallerResult(task) {
+  if (!task?.finishedAt || !['complete', 'failed'].includes(task.phase)) return;
+  const expiresAt = new Date(Date.now() + (task.resultTtlMs || INSTALL_RESULT_TTL_MS)).toISOString();
+  task.expiresAt = expiresAt;
+  recentInstallResult = {
+    ...installerProgressSnapshot(task),
+    active: false,
+    recovering: false,
+    expiresAt,
+  };
+  if (!persistInstallResult(recentInstallResult)) warnInstallStatePersistenceFailure();
+}
+
+recentInstallResult = readPersistedInstallResult();
 
 function resolveInstallScriptPath() {
   return path.join(PROJECT_ROOT, 'scripts', 'install-plugin.js');
@@ -38,12 +455,63 @@ function managedInstallDir() {
   return configured ? path.resolve(configured) : defaultInstallDir();
 }
 
-function acquisitionStatus() {
-  const manifest = readReleaseManifest();
-  const candidates = bundledArchiveCandidates(PROJECT_ROOT, manifest);
-  const offlineArchive = candidates.find((candidate) => {
+async function inspectOfflineBundle({
+  assetsRoot = path.join(PROJECT_ROOT, 'offline'),
+  verifier = verifyOfflineAssetManifest,
+} = {}) {
+  const manifestPath = path.join(assetsRoot, OFFLINE_MANIFEST_FILENAME);
+  const releaseManifest = readReleaseManifest();
+  const archivePresent = [
+    path.join(assetsRoot, releaseManifest.archiveFile),
+    ...bundledArchiveCandidates(PROJECT_ROOT, releaseManifest),
+  ].some((candidate) => {
     try { return fs.statSync(candidate).isFile(); } catch (_) { return false; }
-  }) || '';
+  });
+  try {
+    if (!fs.statSync(manifestPath, { throwIfNoEntry: false })?.isFile()) {
+      return {
+        available: false,
+        verification: 'complete-manifest-sha256',
+        reasonCode: archivePresent ? 'manifest-missing' : 'bundle-not-included',
+        reason: archivePresent
+          ? '检测到单独安装包，但缺少完整离线资源清单。'
+          : '当前版本未附带完整离线资源。',
+      };
+    }
+    const result = await verifier({
+      assetsRoot,
+      sourceRoot: PROJECT_ROOT,
+      platform: process.platform,
+      arch: process.arch,
+    });
+    return {
+      available: true,
+      verification: 'complete-manifest-sha256',
+      reasonCode: 'verified',
+      reason: '完整离线资源已通过平台、清单与哈希校验。',
+      details: result,
+    };
+  } catch (error) {
+    const detail = error?.message || String(error);
+    const platformMismatch = /platform mismatch|未定义|not defined/i.test(detail);
+    return {
+      available: false,
+      verification: 'complete-manifest-sha256',
+      reasonCode: platformMismatch ? 'platform-mismatch' : 'verification-failed',
+      reason: platformMismatch
+        ? '离线包与当前设备平台不匹配。'
+        : '离线包不完整或校验未通过。',
+      verificationDetail: detail,
+    };
+  }
+}
+
+async function acquisitionStatus() {
+  const manifest = readReleaseManifest();
+  const [offline, progress] = await Promise.all([
+    verifiedOfflineBundleStatus(),
+    authoritativeInstallerProgress(),
+  ]);
   return {
     official: {
       guideUrl: SILLYTAVERN_OFFICIAL_GUIDE_URL,
@@ -53,17 +521,42 @@ function acquisitionStatus() {
     },
     managed: {
       available: fs.existsSync(resolveInstallScriptPath()),
-      busy: !!activeInstall,
-      activeMode: activeInstall?.mode || '',
+      busy: progress.active,
+      activeMode: progress.active ? progress.mode : '',
+      progress: progress.phase === 'idle' ? null : progress,
       targetDir: managedInstallDir(),
       version: manifest.version,
     },
     offline: {
-      available: !!offlineArchive,
+      ...offline,
       archiveFile: manifest.archiveFile,
-      verification: 'sha256-before-install',
     },
   };
+}
+
+async function verifiedOfflineBundleStatus({ fresh = false } = {}) {
+  const now = Date.now();
+  if (!fresh && offlineStatusCache && offlineStatusCache.expiresAtMs > now) {
+    return { ...offlineStatusCache.result, cached: true };
+  }
+  if (offlineVerificationInFlight) return offlineVerificationInFlight;
+
+  const verification = Promise.resolve()
+    .then(() => inspectOfflineBundleImpl())
+    .then((result) => {
+      const checkedAt = new Date().toISOString();
+      const value = { ...result, checkedAt, cached: false };
+      offlineStatusCache = {
+        result: value,
+        expiresAtMs: Date.now() + OFFLINE_STATUS_CACHE_TTL_MS,
+      };
+      return value;
+    })
+    .finally(() => {
+      if (offlineVerificationInFlight === verification) offlineVerificationInFlight = null;
+    });
+  offlineVerificationInFlight = verification;
+  return verification;
 }
 
 function appendInstallOutput(current, chunk) {
@@ -90,31 +583,110 @@ function waitForProcessGroupExit(pid, timeoutMs = 1500) {
   });
 }
 
-function runTaskkill(child, { spawnImpl = spawn } = {}) {
-    return new Promise((resolve) => {
-        let killer;
-        try {
+function stopProbeProcess(child) {
+  try { child?.kill?.('SIGKILL'); } catch (_) {}
+}
+
+function validateInstallerReadyMessage(message, {
+  pid,
+  platform = process.platform,
+} = {}) {
+  const invalid = () => {
+    const error = new Error('安装器就绪身份无效，尚未开始写入目标');
+    error.code = 'INSTALL_READY_HANDSHAKE_INVALID';
+    return error;
+  };
+  if (!message || message.type !== INSTALLER_READY_MESSAGE_TYPE) throw invalid();
+  if (!Number.isSafeInteger(message.pid) || message.pid <= 0 || message.pid !== pid) throw invalid();
+  if (typeof message.nonce !== 'string' || !INSTALLER_READY_NONCE_PATTERN.test(message.nonce)) throw invalid();
+  const processIdentity = typeof message.processIdentity === 'string' ? message.processIdentity : '';
+  if (processIdentity.length < 8 || processIdentity.length > 256 || /[\0\r\n]/.test(processIdentity)) throw invalid();
+  const identityMatchesPlatform = platform === 'win32'
+    ? /^windows-cim-creation:\d+$/.test(processIdentity)
+    : platform === 'linux'
+      ? /^linux-proc-start:\d+$/.test(processIdentity)
+      : /^posix-ps-lstart:.{8,220}$/.test(processIdentity);
+  if (!identityMatchesPlatform) throw invalid();
+  return { nonce: message.nonce, processIdentity };
+}
+
+async function runTaskkill(child, {
+  spawnImpl = spawn,
+  timeoutMs = WINDOWS_PROCESS_COMMAND_TIMEOUT_MS,
+  expectedIdentity = '',
+  processIdentityProbe = captureProcessIdentityAsync,
+} = {}) {
+  if (expectedIdentity) {
+    let actualIdentity = null;
+    try {
+      actualIdentity = await processIdentityProbe(child.pid, { platform: 'win32' });
+    } catch (_) {}
+    if (!actualIdentity || actualIdentity !== expectedIdentity) {
+      const changed = !!actualIdentity;
+      const error = new Error(changed
+        ? '安装进程 PID 已被其他进程复用，已拒绝向无关进程发送停止命令'
+        : '无法确认安装进程身份，已拒绝发送可能误伤其他进程的停止命令');
+      error.code = changed ? 'INSTALL_PROCESS_IDENTITY_CHANGED' : 'INSTALL_PROCESS_IDENTITY_UNAVAILABLE';
+      return { confirmed: false, error };
+    }
+  }
+  return new Promise((resolve) => {
+    let killer;
+    let timer = null;
+    let settled = false;
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      resolve(result);
+    };
+    try {
       killer = spawnImpl('taskkill', ['/pid', String(child.pid), '/t', '/f'], {
         stdio: 'ignore',
         windowsHide: true,
       });
     } catch (error) {
-      resolve({ confirmed: false, error });
+      finish({ confirmed: false, error });
       return;
     }
-    killer.once('error', (error) => resolve({ confirmed: false, error }));
-    killer.once('close', (code) => resolve({
+    killer.once('error', (error) => finish({ confirmed: false, error }));
+    killer.once('close', (code) => finish({
       confirmed: code === 0,
       error: code === 0 ? null : new Error(`taskkill 返回 ${code}`),
     }));
+    timer = setTimeout(() => {
+      const error = new Error('taskkill 超时，无法确认安装进程树已经退出');
+      error.code = 'INSTALL_TASKKILL_TIMEOUT';
+      finish({ confirmed: false, error });
+      stopProbeProcess(killer);
+    }, timeoutMs);
+    timer.unref?.();
   });
 }
 
-function probeWindowsProcessTreeExit(rootPid, { spawnImpl = spawn } = {}) {
+function probeWindowsProcessTreeExit(rootPid, {
+  spawnImpl = spawn,
+  timeoutMs = WINDOWS_PROCESS_COMMAND_TIMEOUT_MS,
+  expectedIdentity = '',
+} = {}) {
+  const expectedCreation = /^windows-cim-creation:(\d+)$/.exec(String(expectedIdentity || ''))?.[1] || '';
+  if (expectedIdentity && !expectedCreation) {
+    const error = new Error('Windows 安装进程身份格式无效');
+    error.code = 'INSTALL_PROCESS_IDENTITY_INVALID';
+    return Promise.resolve({ confirmed: false, error });
+  }
   const script = [
     "$ErrorActionPreference = 'Stop'",
     '$rootPid = ' + Number(rootPid),
-    '$all = @(Get-CimInstance Win32_Process | Select-Object ProcessId, ParentProcessId)',
+    `$expectedRootCreation = '${expectedCreation}'`,
+    '$all = @(Get-CimInstance Win32_Process | Select-Object ProcessId, ParentProcessId, CreationDate)',
+    '$rootCreation = ""',
+    'foreach ($item in $all) {',
+    '  if ([uint32]$item.ProcessId -eq [uint32]$rootPid) {',
+    '    $rootCreation = $item.CreationDate.ToUniversalTime().Ticks.ToString()',
+    '    break',
+    '  }',
+    '}',
     '$pending = New-Object System.Collections.Generic.Queue[uint32]',
     '$seen = New-Object System.Collections.Generic.HashSet[uint32]',
     '$pending.Enqueue([uint32]$rootPid)',
@@ -124,7 +696,21 @@ function probeWindowsProcessTreeExit(rootPid, { spawnImpl = spawn } = {}) {
     '  foreach ($item in $all) {',
     '    $id = [uint32]$item.ProcessId',
     '    $parent = [uint32]$item.ParentProcessId',
-    '    if (($id -eq $current -or $parent -eq $current) -and $seen.Add($id)) {',
+    '    $sameProcess = $id -eq $current',
+    '    if ($sameProcess -and $current -eq [uint32]$rootPid -and $expectedRootCreation.Length -gt 0) {',
+    '      $sameProcess = $item.CreationDate.ToUniversalTime().Ticks.ToString() -eq $expectedRootCreation',
+    '    }',
+    '    $childOfProcess = $parent -eq $current',
+    '    if ($childOfProcess -and $current -eq [uint32]$rootPid -and $expectedRootCreation.Length -gt 0) {',
+    '      [int64]$childCreation = $item.CreationDate.ToUniversalTime().Ticks',
+    '      [int64]$expectedCreationTicks = $expectedRootCreation',
+    '      if ($childCreation -lt $expectedCreationTicks) { $childOfProcess = $false }',
+    '      if ($rootCreation.Length -gt 0 -and $rootCreation -ne $expectedRootCreation) {',
+    '        [int64]$replacementCreationTicks = $rootCreation',
+    '        if ($childCreation -ge $replacementCreationTicks) { $childOfProcess = $false }',
+    '      }',
+    '    }',
+    '    if (($sameProcess -or $childOfProcess) -and $seen.Add($id)) {',
     '      $found = $true',
     '      $pending.Enqueue($id)',
     '    }',
@@ -136,9 +722,11 @@ function probeWindowsProcessTreeExit(rootPid, { spawnImpl = spawn } = {}) {
   return new Promise((resolve) => {
     let probe;
     let settled = false;
+    let timer = null;
     const finish = (result) => {
       if (settled) return;
       settled = true;
+      if (timer) clearTimeout(timer);
       resolve(result);
     };
     try {
@@ -162,14 +750,29 @@ function probeWindowsProcessTreeExit(rootPid, { spawnImpl = spawn } = {}) {
       else if (code === 3) finish({ confirmed: false, error: null });
       else finish({ confirmed: false, error: new Error(`PowerShell 进程树探测返回 ${code}`) });
     });
+    timer = setTimeout(() => {
+      const error = new Error('PowerShell 进程树探测超时');
+      error.code = 'INSTALL_PROCESS_PROBE_TIMEOUT';
+      finish({ confirmed: false, error });
+      stopProbeProcess(probe);
+    }, timeoutMs);
+    timer.unref?.();
   });
 }
 
 async function probeInstallerTreeExit(pid, {
   platform = process.platform,
   spawnImpl = spawn,
+  processIdentity = '',
 } = {}) {
-  if (platform === 'win32') return probeWindowsProcessTreeExit(pid, { spawnImpl });
+  if (platform === 'win32') {
+    if (!processIdentity) {
+      const error = new Error('无法确认 Windows 安装进程出生身份，恢复锁保持关闭');
+      error.code = 'INSTALL_PROCESS_IDENTITY_UNAVAILABLE';
+      return { confirmed: false, error };
+    }
+    return probeWindowsProcessTreeExit(pid, { spawnImpl, expectedIdentity: processIdentity });
+  }
   const confirmed = await waitForProcessGroupExit(pid, 0);
   return {
     confirmed,
@@ -180,10 +783,21 @@ async function probeInstallerTreeExit(pid, {
 async function terminateInstallerTree(child, {
   platform = process.platform,
   spawnImpl = spawn,
+  processIdentity = '',
+  processIdentityProbe = captureProcessIdentityAsync,
 } = {}) {
   if (!child) return { confirmed: false, error: new Error('安装器进程不存在') };
   if (platform === 'win32' && child.pid) {
-    return runTaskkill(child, { spawnImpl });
+    if (!processIdentity) {
+      const error = new Error('无法确认 Windows 安装进程出生身份，已拒绝发送停止命令');
+      error.code = 'INSTALL_PROCESS_IDENTITY_UNAVAILABLE';
+      return { confirmed: false, error };
+    }
+    return runTaskkill(child, {
+      spawnImpl,
+      expectedIdentity: processIdentity,
+      processIdentityProbe,
+    });
   }
 
   if (!child.pid) {
@@ -215,19 +829,21 @@ function runInstaller(res, {
   installDir,
   mode,
   timeoutMs = INSTALL_TIMEOUT_MS,
+  resultTtlMs = INSTALL_RESULT_TTL_MS,
   successMessage = '酒馆与桥接插件已准备完成。',
   restartRequired = false,
   envOverrides = {},
   platform = process.platform,
   spawnImpl = spawn,
   processTreeProbe = probeInstallerTreeExit,
+  processIdentityProbe = captureProcessIdentityAsync,
+  readyTimeoutMs = INSTALLER_READY_PARENT_TIMEOUT_MS,
 }) {
   if (activeInstall) {
-    return sendError(res, 'INSTALL_ALREADY_RUNNING', '已有安装任务正在运行，请等待完成后再试。', 409, {
-      mode: activeInstall.mode,
-      startedAt: activeInstall.startedAt,
-    });
+    return sendInstallAlreadyRunning(res);
   }
+  recentInstallResult = null;
+  removePersistedInstallResult();
 
   const childEnv = { ...process.env, CI: '1' };
   for (const [key, value] of Object.entries(envOverrides)) {
@@ -237,35 +853,75 @@ function runInstaller(res, {
   const child = spawnImpl(process.execPath, args, {
     cwd: PROJECT_ROOT,
     env: childEnv,
-    stdio: ['ignore', 'pipe', 'pipe'],
+    stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
     detached: platform !== 'win32',
   });
   const startedAt = new Date().toISOString();
-  activeInstall = { child, mode, startedAt };
+  const task = {
+    child,
+    taskId: `install-${Date.now()}-${++installTaskSequence}`,
+    mode,
+    startedAt,
+    resultTtlMs,
+    phase: 'preflight',
+    percent: 8,
+    message: mode === 'offline' ? '正在核对离线安装包' : '正在检查本机环境',
+    ackPending: false,
+    handshakeReady: false,
+    processIdentity: '',
+    progressDecoders: {
+      stdout: new StringDecoder('utf8'),
+      stderr: new StringDecoder('utf8'),
+    },
+    progressTails: { stdout: '', stderr: '' },
+  };
+  activeInstall = task;
   let stdout = '';
   let stderr = '';
   let responseSent = false;
   let childClosed = false;
+  let childCloseCode = null;
+  let childCloseSignal = null;
   let terminationFinished = false;
   let terminationConfirmed = false;
   let terminationPromise = null;
   let recoveryProbeTimer = null;
-  child.stdout.on('data', (chunk) => { stdout = appendInstallOutput(stdout, chunk); });
-  child.stderr.on('data', (chunk) => { stderr = appendInstallOutput(stderr, chunk); });
+  let readyTimer = null;
+  let installTimer = null;
+  let onInstallerMessage = null;
+  const captureOutput = (stream, chunk) => {
+    const decoded = Buffer.isBuffer(chunk)
+      ? task.progressDecoders[stream].write(chunk)
+      : String(chunk || '');
+    if (stream === 'stdout') stdout = appendInstallOutput(stdout, decoded);
+    else stderr = appendInstallOutput(stderr, decoded);
+    advanceInstallerProgress(task, decoded, stream);
+  };
+  child.stdout.on('data', (chunk) => captureOutput('stdout', chunk));
+  child.stderr.on('data', (chunk) => captureOutput('stderr', chunk));
 
   const respond = (status, payload) => {
     if (responseSent) return;
     responseSent = true;
-    clearTimeout(timer);
+    if (installTimer) clearTimeout(installTimer);
     res.status(status).json(payload);
   };
   const releaseActiveInstall = () => {
     if (recoveryProbeTimer) clearTimeout(recoveryProbeTimer);
-    if (activeInstall?.child === child) activeInstall = null;
+    if (readyTimer) clearTimeout(readyTimer);
+    if (onInstallerMessage) child.removeListener?.('message', onInstallerMessage);
+    if (activeInstall?.child === child) {
+      activeInstall = null;
+      retainInstallerResult(task);
+    }
   };
   const releaseWhenSafe = () => {
     if (!childClosed) return;
     if (activeInstall?.child !== child) return;
+    if (!task.handshakeReady) {
+      releaseActiveInstall();
+      return;
+    }
     if (activeInstall.recovering && (!terminationFinished || !terminationConfirmed)) return;
     releaseActiveInstall();
   };
@@ -274,7 +930,11 @@ function runInstaller(res, {
     recoveryProbeTimer = setTimeout(async () => {
       recoveryProbeTimer = null;
       if (activeInstall?.child !== child || terminationConfirmed) return;
-      const result = await processTreeProbe(child.pid, { platform, spawnImpl });
+      const result = await processTreeProbe(child.pid, {
+        platform,
+        spawnImpl,
+        processIdentity: task.processIdentity,
+      });
       if (result.confirmed) {
         terminationFinished = true;
         terminationConfirmed = true;
@@ -291,7 +951,14 @@ function runInstaller(res, {
   const beginTermination = () => {
     if (terminationPromise) return terminationPromise;
     if (activeInstall?.child === child) activeInstall.recovering = true;
-    terminationPromise = terminateInstallerTree(child, { platform, spawnImpl }).then((result) => {
+    terminationPromise = Promise.resolve()
+      .then(() => terminateInstallerTree(child, {
+        platform,
+        spawnImpl,
+        processIdentity: task.processIdentity,
+        processIdentityProbe,
+      }))
+      .then((result) => {
       terminationFinished = true;
       terminationConfirmed = !!result.confirmed;
       if (activeInstall?.child === child) {
@@ -301,10 +968,174 @@ function runInstaller(res, {
       releaseWhenSafe();
       if (!terminationConfirmed) scheduleRecoveryProbe();
       return result;
-    });
+      });
     return terminationPromise;
   };
-  const timer = setTimeout(() => {
+  const stopBeforeHandshake = () => {
+    if (task.handshakeReady) return false;
+    task.recovering = true;
+    try {
+      child.kill?.();
+    } catch (error) {
+      task.terminationError = error?.message || String(error);
+    }
+    return true;
+  };
+  const failReadyHandshake = ({
+    code,
+    message,
+    status = 500,
+  }) => {
+    if (task.handshakeReady || task.finishedAt) return;
+    task.ackPending = false;
+    if (readyTimer) clearTimeout(readyTimer);
+    finishInstallerProgress(task, {
+      ok: false,
+      code,
+      message: '安装器未通过就绪确认',
+      resultMessage: message,
+    });
+    stopBeforeHandshake();
+    respond(status, {
+      ok: false,
+      code,
+      message,
+      stdout,
+      stderr,
+      installDir,
+      mode,
+      progress: installerProgressSnapshot(task),
+    });
+    releaseWhenSafe();
+  };
+  const completeChildClose = () => {
+    if (!childClosed || task.ackPending) return;
+    if (!task.handshakeReady) {
+      if (!task.finishedAt) {
+        finishInstallerProgress(task, {
+          ok: false,
+          code: 'INSTALL_READY_HANDSHAKE_MISSING',
+          message: '安装器未通过就绪确认',
+          resultMessage: '安装器在就绪确认前退出，未开始写入目标。',
+        });
+      }
+      releaseWhenSafe();
+      respond(500, {
+        ok: false,
+        code: task.code,
+        exitCode: childCloseCode ?? -1,
+        signal: childCloseSignal || null,
+        stdout: stdout.trim(),
+        stderr: stderr.trim(),
+        installDir,
+        mode,
+        restartRequired: false,
+        progress: installerProgressSnapshot(task),
+        message: task.resultMessage,
+      });
+      return;
+    }
+    if (responseSent) {
+      releaseWhenSafe();
+      return;
+    }
+    const ok = childCloseCode === 0;
+    const detail = stderr.trim().split('\n').filter(Boolean).slice(-3).join('\n')
+      || stdout.trim().split('\n').filter(Boolean).slice(-3).join('\n');
+    finishInstallerProgress(task, {
+      ok,
+      code: ok ? 'INSTALL_COMPLETED' : 'INSTALL_PROCESS_FAILED',
+      message: ok
+        ? (restartRequired ? '部署完成，等待酒馆重启' : '部署完成')
+        : '部署未完成',
+      resultMessage: ok ? successMessage : (detail || '安装脚本返回失败。'),
+      restartRequired,
+    });
+    releaseWhenSafe();
+    respond(ok ? 200 : 500, {
+      ok,
+      code: task.code,
+      exitCode: childCloseCode ?? -1,
+      signal: childCloseSignal || null,
+      stdout: stdout.trim(),
+      stderr: stderr.trim(),
+      installDir,
+      mode,
+      restartRequired: task.restartRequired,
+      progress: installerProgressSnapshot(task),
+      message: task.resultMessage,
+    });
+  };
+  onInstallerMessage = (message) => {
+    if (message?.type !== INSTALLER_READY_MESSAGE_TYPE
+      || task.ackPending
+      || task.handshakeReady
+      || task.finishedAt) return;
+    let ready;
+    try {
+      ready = validateInstallerReadyMessage(message, { pid: child.pid, platform });
+    } catch (error) {
+      failReadyHandshake({ code: error.code, message: error.message });
+      return;
+    }
+    if (typeof child.send !== 'function') {
+      failReadyHandshake({
+        code: 'INSTALL_READY_CHANNEL_UNAVAILABLE',
+        message: '安装器 IPC 确认通道不可用，尚未开始写入目标。',
+      });
+      return;
+    }
+    task.ackPending = true;
+    try {
+      child.send({ type: INSTALLER_READY_ACK_TYPE, nonce: ready.nonce }, (error) => {
+        if (task.finishedAt || activeInstall?.child !== child) return;
+        task.ackPending = false;
+        if (error) {
+          failReadyHandshake({
+            code: 'INSTALL_READY_CHANNEL_CLOSED',
+            message: '安装器 IPC 确认未能送达，尚未开始写入目标。',
+          });
+          return;
+        }
+        task.processIdentity = ready.processIdentity;
+        task.handshakeReady = true;
+        if (readyTimer) clearTimeout(readyTimer);
+        completeChildClose();
+      });
+    } catch (_) {
+      task.ackPending = false;
+      failReadyHandshake({
+        code: 'INSTALL_READY_CHANNEL_CLOSED',
+        message: '安装器 IPC 确认通道已断开，尚未开始写入目标。',
+      });
+      return;
+    }
+  };
+  child.on('message', onInstallerMessage);
+  readyTimer = setTimeout(() => {
+    failReadyHandshake({
+      code: 'INSTALL_READY_HANDSHAKE_TIMEOUT',
+      message: '安装器就绪确认超时，尚未开始写入目标。',
+      status: 504,
+    });
+  }, readyTimeoutMs);
+  readyTimer.unref?.();
+
+  installTimer = setTimeout(() => {
+    if (!task.handshakeReady) {
+      failReadyHandshake({
+        code: 'INSTALL_READY_HANDSHAKE_TIMEOUT',
+        message: '安装器就绪确认超时，尚未开始写入目标。',
+        status: 504,
+      });
+      return;
+    }
+    finishInstallerProgress(task, {
+      ok: false,
+      code: 'INSTALL_TIMEOUT',
+      message: '安装超时，正在安全结束任务',
+      resultMessage: '安装等待超时，已尝试停止任务。请先重新检查安装状态；确认恢复前不要重复启动安装。',
+    });
     beginTermination();
     respond(504, {
       ok: false,
@@ -314,10 +1145,22 @@ function runInstaller(res, {
       stderr,
       installDir,
       mode,
+      progress: installerProgressSnapshot(task),
     });
   }, timeoutMs);
   child.on('error', (error) => {
-    if (child.pid) beginTermination();
+    if (task.finishedAt && responseSent) return;
+    task.ackPending = false;
+    finishInstallerProgress(task, {
+      ok: false,
+      code: 'INSTALL_SPAWN_FAILED',
+      message: '安装任务未能启动',
+      resultMessage: error?.message || String(error),
+    });
+    if (!task.handshakeReady) {
+      stopBeforeHandshake();
+      if (!child.pid) releaseActiveInstall();
+    } else if (child.pid) beginTermination();
     else releaseActiveInstall();
     respond(500, {
       ok: false,
@@ -327,27 +1170,15 @@ function runInstaller(res, {
       stderr,
       installDir,
       mode,
+      progress: installerProgressSnapshot(task),
     });
+    completeChildClose();
   });
   child.on('close', (code, signal) => {
     childClosed = true;
-    releaseWhenSafe();
-    if (responseSent) return;
-    const ok = code === 0;
-    const detail = stderr.trim().split('\n').filter(Boolean).slice(-3).join('\n')
-      || stdout.trim().split('\n').filter(Boolean).slice(-3).join('\n');
-    respond(ok ? 200 : 500, {
-      ok,
-      code: ok ? 'INSTALL_COMPLETED' : 'INSTALL_PROCESS_FAILED',
-      exitCode: code ?? -1,
-      signal: signal || null,
-      stdout: stdout.trim(),
-      stderr: stderr.trim(),
-      installDir,
-      mode,
-      restartRequired: ok && restartRequired,
-      message: ok ? successMessage : (detail || '安装脚本返回失败。'),
-    });
+    childCloseCode = code;
+    childCloseSignal = signal;
+    completeChildClose();
   });
   return undefined;
 }
@@ -594,7 +1425,10 @@ function openInBrowser(url) {
 
 router.get('/sillytavern/status', async (req, res) => {
   try {
-    const status = await detectSillyTavernRuntime();
+    const [status, acquisition] = await Promise.all([
+      detectSillyTavernRuntime(),
+      acquisitionStatus(),
+    ]);
     const installDirInfo = resolveSillyTavernDirInfo();
     const installScriptPath = resolveInstallScriptPath();
     res.json({
@@ -613,7 +1447,7 @@ router.get('/sillytavern/status', async (req, res) => {
         path: installScriptPath,
       },
       pluginFiles: installDirInfo.valid ? detectPluginFiles(installDirInfo.dir) : detectPluginFiles(''),
-      acquisition: acquisitionStatus(),
+      acquisition,
       platform: process.platform,
       arch: process.arch,
       preferredPort: SILLYTAVERN_PREFERRED_PORT,
@@ -623,19 +1457,38 @@ router.get('/sillytavern/status', async (req, res) => {
   }
 });
 
+router.get('/sillytavern/progress', async (req, res) => {
+  try {
+    res.json({ ok: true, ...await authoritativeInstallerProgress() });
+  } catch (error) {
+    sendError(res, error?.code || 'INSTALL_PROGRESS_FAILED', error?.message || '无法读取安装状态。', error?.status || 500);
+  }
+});
+
 router.post('/sillytavern/provision', async (req, res) => {
   try {
     const mode = String(req.body?.mode || 'managed').trim().toLowerCase();
     if (!['managed', 'offline'].includes(mode)) {
       return sendError(res, 'INSTALL_MODE_INVALID', '请选择自动准备或离线安装。', 400);
     }
+    const initialConflict = await installConflictProgress({ fresh: true });
+    if (initialConflict) return sendInstallAlreadyRunning(res, initialConflict);
 
-    const sources = acquisitionStatus();
-    if (!sources.managed.available) {
+    if (!fs.existsSync(resolveInstallScriptPath())) {
       return sendError(res, 'INSTALL_SCRIPT_MISSING', '本地安装组件缺失，无法继续。', 500);
     }
-    if (mode === 'offline' && !sources.offline.available) {
-      return sendError(res, 'OFFLINE_BUNDLE_UNAVAILABLE', '当前版本未附带完整离线包，请改用自动准备或官方安装。', 412);
+    if (mode === 'offline') {
+      const offline = await verifiedOfflineBundleStatus({ fresh: true });
+      if (!offline.available) {
+        return sendError(
+          res,
+          'OFFLINE_BUNDLE_UNAVAILABLE',
+          `${offline.reason || '当前版本未附带完整离线包。'} 请改用自动准备或官方安装。`,
+          412,
+        );
+      }
+      const verifiedConflict = await installConflictProgress({ fresh: true });
+      if (verifiedConflict) return sendInstallAlreadyRunning(res, verifiedConflict);
     }
 
     const configuredTarget = String(process.env.ST_IOT_SILLYTAVERN_INSTALL_DIR || '').trim();
@@ -712,6 +1565,8 @@ router.post('/sillytavern/open', async (req, res) => {
 
 router.post('/install-plugin', async (req, res) => {
   try {
+    const conflict = await installConflictProgress({ fresh: true });
+    if (conflict) return sendInstallAlreadyRunning(res, conflict);
     const requestedDir = (typeof req.body?.sillytavernDir === 'string' && req.body.sillytavernDir.trim())
       ? req.body.sillytavernDir.trim()
       : '';
@@ -733,7 +1588,6 @@ router.post('/install-plugin', async (req, res) => {
       error.status = 500;
       throw error;
     }
-    const pluginFiles = detectPluginFiles(stDir);
     const scriptArgs = [
       scriptPath,
       '--sillytavern-dir', stDir,
@@ -745,7 +1599,7 @@ router.post('/install-plugin', async (req, res) => {
     return runInstaller(res, {
       args: scriptArgs,
       installDir: stDir,
-      mode: pluginFiles.server || pluginFiles.ui ? 'redeploy' : 'install',
+      mode: 'managed',
       restartRequired: true,
       successMessage: '酒馆插件与依赖已部署；请启动或重启酒馆以加载本次更新。',
       envOverrides: { SILLYTAVERN_DIR: stDir },
@@ -756,8 +1610,40 @@ router.post('/install-plugin', async (req, res) => {
 });
 
 router.__test = {
+  INSTALLER_READY_ACK_TYPE,
+  INSTALLER_READY_MESSAGE_TYPE,
+  inspectGlobalInstallActivity,
+  inspectOfflineBundle,
+  installerProgressSnapshot,
+  normalizePersistedInstallResult,
   probeWindowsProcessTreeExit,
+  readPersistedInstallResult,
+  runTaskkill,
   runInstaller,
+  validateInstallerReadyMessage,
+  resetState() {
+    activeInstall = null;
+    recentInstallResult = null;
+    removePersistedInstallResult();
+    inspectOfflineBundleImpl = inspectOfflineBundle;
+    offlineVerificationInFlight = null;
+    offlineStatusCache = null;
+    inspectGlobalInstallActivityImpl = inspectGlobalInstallerActivity;
+    externalInstallInspectionInFlight = null;
+    externalInstallStatusCache = null;
+    externalInstallCacheSequence = ++externalInstallInspectionSequence;
+  },
+  setOfflineBundleInspector(inspector) {
+    inspectOfflineBundleImpl = inspector;
+    offlineVerificationInFlight = null;
+    offlineStatusCache = null;
+  },
+  setGlobalInstallActivityInspector(inspector) {
+    inspectGlobalInstallActivityImpl = inspector;
+    externalInstallInspectionInFlight = null;
+    externalInstallStatusCache = null;
+    externalInstallCacheSequence = ++externalInstallInspectionSequence;
+  },
 };
 
 module.exports = router;

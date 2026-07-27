@@ -38,10 +38,49 @@ const ALL_MUTATION_IDS = Object.freeze([
   'installer-stale-lock-recovery-guard',
   'installer-commit-boundary',
   'installer-rollback-preserves-backup',
+  'installer-rollback-backup-digest',
+  'installer-rollback-atomic-copy',
+  'installer-rollback-durable-stage',
+  'installer-rollback-finalize-resume',
   'installer-recovery-error-metadata',
+  'installer-recovery-lock-inventory',
+  'installer-recovery-target-uniqueness',
+  'installer-recovery-durable-stage',
+  'installer-recovery-two-phase-order',
+  'installer-recovery-finalize-empty-inventory',
+  'installer-recovery-finalize-phase',
+  'installer-recovery-partial-resume',
+  'installer-fsync-failure-closed',
+  'installer-windows-fsync-write-handle',
+  'installer-transactions-root-durability',
+  'installer-transaction-parent-durability',
+  'installer-transaction-process-identity',
+  'installer-recovery-removed-target-durability',
+  'installer-recovery-lock-field-integrity',
+  'installer-ready-before-recovery',
+  'installer-ready-before-target-work',
+  'installer-ready-no-parent-identity-probe',
+  'installer-ready-close-unlock',
+  'installer-ready-message-identity',
+  'installer-ready-ack-binding',
+  'installer-ready-ack-callback-order',
   'installer-http-timeout-tree-lock',
   'installer-windows-timeout-recovery-probe',
   'installer-os-process-lease',
+  'installer-lease-probe-absolute-deadline',
+  'installer-lease-request-fragmentation',
+  'installer-lock-process-identity',
+  'installer-activity-identity-async',
+  'installer-activity-live-lock-race',
+  'installer-activity-cache-order',
+  'installer-activity-cache-failure-order',
+  'installer-activity-inflight-order',
+  'installer-activity-inflight-cache-priority',
+  'installer-windows-process-identity',
+  'installer-windows-recovery-identity',
+  'installer-progress-authority-order',
+  'installer-progress-current-task-handoff',
+  'installer-progress-uncertain-resolution',
   'installer-persisted-transaction-recovery',
   'installer-persisted-transaction-record-revalidation',
   'disk-budget-entrypoint-binding',
@@ -106,14 +145,21 @@ function runMutation(id, prepare, testFile, expectedOutput, options = {}) {
   const workspace = path.join(tempRoot, id);
   fs.mkdirSync(workspace, { recursive: true });
   try {
-    prepare(workspace);
-    const result = spawnSync(options.command || process.execPath, options.args || [testFile], {
+    const execute = () => spawnSync(options.command || process.execPath, options.args || [testFile], {
       cwd: options.cwd ? path.join(workspace, options.cwd) : workspace,
       env: { ...process.env, ...(options.env || {}) },
       encoding: 'utf8',
       timeout: 120_000,
       maxBuffer: 8 * 1024 * 1024,
     });
+    if (options.baselinePrepare) {
+      options.baselinePrepare(workspace);
+      const baseline = execute();
+      const baselineOutput = `${baseline.stdout || ''}\n${baseline.stderr || ''}`;
+      assert.strictEqual(baseline.status, 0, `${id} unmutated fixture failed before mutation:\n${baselineOutput}`);
+    }
+    prepare(workspace);
+    const result = execute();
     const output = `${result.stdout || ''}\n${result.stderr || ''}`;
     assert.notStrictEqual(result.status, 0, `${id} regression mutation unexpectedly passed`);
     assert.doesNotMatch(output, /MODULE_NOT_FOUND|Cannot find module/, `${id} fixture failed before exercising the guard`);
@@ -141,6 +187,25 @@ function copyInstallRouteFixture(workspace) {
   fs.symlinkSync(path.join(backendSource, 'node_modules'), path.join(backendTarget, 'node_modules'), 'dir');
   fs.writeFileSync(path.join(backendTarget, 'jest.config.cjs'), "module.exports = { testEnvironment: 'node' };\n");
   return backendTarget;
+}
+
+function copyInstallerProgressFixture(workspace) {
+  const controlPanelSource = path.join(rootDir, 'integrations', 'control-panel');
+  const controlPanelTarget = path.join(workspace, 'integrations', 'control-panel');
+  for (const relative of [
+    path.join('frontend', 'src', 'views', 'SetupAssistantView.vue'),
+    path.join('tools', 'test-installer-progress-race.js'),
+  ]) {
+    const target = path.join(controlPanelTarget, relative);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.copyFileSync(path.join(controlPanelSource, relative), target);
+  }
+  fs.symlinkSync(
+    path.join(controlPanelSource, 'frontend', 'node_modules'),
+    path.join(controlPanelTarget, 'frontend', 'node_modules'),
+    'dir',
+  );
+  return controlPanelTarget;
 }
 
 function copyScripts(workspace) {
@@ -367,6 +432,42 @@ try {
     );
   }, 'test-installer-sources.js', /恢复备份缺失|恢复前检查未通过|false !== true|Expected values to be strictly equal/);
 
+  runMutation('installer-rollback-backup-digest', (workspace) => {
+    copyInstallerFixture(workspace);
+    mutate(
+      path.join(workspace, 'scripts', 'install-plugin.js'),
+      '                        if (hashManagedBackup(item.backup) !== item.backupSha256) {',
+      '                        if (false) {',
+    );
+  }, 'test-installer-sources.js', /Missing expected exception|digest failure|Expected values to be strictly equal/);
+
+  runMutation('installer-rollback-atomic-copy', (workspace) => {
+    copyInstallerFixture(workspace);
+    mutate(
+      path.join(workspace, 'scripts', 'install-plugin.js'),
+      '                        copy(item.backup, item.target, { rootDir: stDir, label: `恢复 ${item.label}` });',
+      '                        fs.cpSync(item.backup, item.target, { recursive: true, force: true });',
+    );
+  }, 'test-installer-sources.js', /rollback fault injection must fail|Missing expected exception/);
+
+  runMutation('installer-rollback-durable-stage', (workspace) => {
+    copyInstallerFixture(workspace);
+    mutate(
+      path.join(workspace, 'scripts', 'install-plugin.js'),
+      "                writeManifest('recovered');\n                const recoveredRecord = readInstallTransactionRecord(backupRoot);",
+      "                writeManifest('active');\n                const recoveredRecord = readInstallTransactionRecord(backupRoot);",
+    );
+  }, 'test-installer-sources.js', /安装恢复完成状态未能持久化|INSTALL_RECOVERY_INCOMPLETE|finalize-pending|recovered|Expected values to be strictly equal/);
+
+  runMutation('installer-rollback-finalize-resume', (workspace) => {
+    copyInstallerFixture(workspace);
+    mutate(
+      path.join(workspace, 'scripts', 'install-plugin.js'),
+      "                recoveryPhase = 'finalize-pending';\n                finalizeRecoveredInstallTransactions([recoveredRecord]);",
+      '                finalizeRecoveredInstallTransactions([recoveredRecord]);',
+    );
+  }, 'test-installer-sources.js', /finalize-pending|Expected values to be strictly equal/);
+
   runMutation('installer-recovery-error-metadata', (workspace) => {
     copyInstallerFixture(workspace);
     mutate(
@@ -375,6 +476,264 @@ try {
       '        void paths;',
     );
   }, 'test-installer-sources.js', /recoveryPaths|deep-equal|deepStrictEqual/);
+
+  runMutation('installer-recovery-lock-inventory', (workspace) => {
+    mutate(
+      path.join(workspace, 'scripts', 'install-plugin.js'),
+      "            throw new Error('安装锁恢复路径与私有事务扫描结果不一致');",
+      '            void inheritedPaths;',
+    );
+  }, 'test-installer-sources.js', /INSTALL_RECOVERY_LOCK_INVENTORY_GUARD_MISSING/, {
+    baselinePrepare: copyInstallerFixture,
+  });
+
+  runMutation('installer-recovery-target-uniqueness', (workspace) => {
+    mutate(
+      path.join(workspace, 'scripts', 'install-plugin.js'),
+      '            if (seenTargets.has(target)) {',
+      '            if (false) {',
+    );
+    mutate(
+      path.join(workspace, 'scripts', 'install-plugin.js'),
+      '        if (seenTargets.size !== allowedTargets.size\n            || [...allowedTargets.keys()].some((target) => !seenTargets.has(target))) {',
+      '        if (false) {',
+    );
+  }, 'test-installer-sources.js', /INSTALL_RECOVERY_TARGET_SET_GUARD_MISSING/, {
+    baselinePrepare: copyInstallerFixture,
+  });
+
+  runMutation('installer-recovery-durable-stage', (workspace) => {
+    mutate(
+      path.join(workspace, 'scripts', 'install-plugin.js'),
+      "            status: 'recovered',",
+      "            status: 'active',",
+    );
+  }, 'test-installer-sources.js', /INSTALL_RECOVERY_DURABLE_STAGE_GUARD_MISSING/, {
+    baselinePrepare: copyInstallerFixture,
+  });
+
+  runMutation('installer-recovery-two-phase-order', (workspace) => {
+    mutate(
+      path.join(workspace, 'scripts', 'install-plugin.js'),
+      '        if (installLock?.recoveryRequired === true) {\n            await Promise.resolve(installLock.clearRecoveryRequired());\n        }\n        finalizationStarted = true;\n        finalizeTransactions(interrupted);',
+      '        finalizationStarted = true;\n        finalizeTransactions(interrupted);\n        if (installLock?.recoveryRequired === true) {\n            await Promise.resolve(installLock.clearRecoveryRequired());\n        }',
+    );
+  }, 'test-installer-sources.js', /INSTALL_RECOVERY_TWO_PHASE_ORDER_GUARD_MISSING/, {
+    baselinePrepare: copyInstallerFixture,
+  });
+
+  runMutation('installer-recovery-finalize-empty-inventory', (workspace) => {
+    mutate(
+      path.join(workspace, 'scripts', 'install-plugin.js'),
+      '        const recoveryPaths = remainingPathsVerified && remainingPaths.length\n            ? remainingPaths\n            : fallbackPaths;',
+      '        const recoveryPaths = remainingPathsVerified\n            ? remainingPaths\n            : fallbackPaths;',
+    );
+  }, 'test-installer-sources.js', /69 !== 0|"status":69|Expected values to be strictly equal/, {
+    baselinePrepare: copyInstallerFixture,
+  });
+
+  runMutation('installer-recovery-finalize-phase', (workspace) => {
+    mutate(
+      path.join(workspace, 'scripts', 'install-plugin.js'),
+      "        const recoveryPhase = finalizationStarted ? 'finalize-pending' : 'restore';",
+      "        const recoveryPhase = 'restore';",
+    );
+  }, 'test-installer-sources.js', /69 !== 0|"status":69|Expected values to be strictly equal/, {
+    baselinePrepare: copyInstallerFixture,
+  });
+
+  runMutation('installer-recovery-partial-resume', (workspace) => {
+    mutate(
+      path.join(workspace, 'scripts', 'install-plugin.js'),
+      "        if (current.status === 'recovered') continue;",
+      "        if (false) continue;",
+    );
+  }, 'test-installer-sources.js', /INSTALL_RECOVERY_PARTIAL_RESUME_GUARD_MISSING/, {
+    baselinePrepare: copyInstallerFixture,
+  });
+
+  runMutation('installer-fsync-failure-closed', (workspace) => {
+    copyInstallerFixture(workspace);
+    mutate(
+      path.join(workspace, 'scripts', 'install-plugin.js'),
+      '    if (failures.length) {\n        const codes = failures.map((error) => error?.code).filter(Boolean).join(\', \');',
+      '    if (false) {\n        const codes = failures.map((error) => error?.code).filter(Boolean).join(\', \');',
+    );
+  }, 'test-installer-sources.js', /Missing expected exception/);
+
+  runMutation('installer-windows-fsync-write-handle', (workspace) => {
+    copyInstallerFixture(workspace);
+    mutate(
+      path.join(workspace, 'scripts', 'install-plugin.js'),
+      "        descriptor = openSync(target, platform === 'win32' ? 'r+' : 'r');",
+      "        descriptor = openSync(target, 'r');",
+    );
+  }, 'test-installer-sources.js', /r\+|Expected values to be strictly equal/);
+
+  runMutation('installer-transactions-root-durability', (workspace) => {
+    mutate(
+      path.join(workspace, 'scripts', 'install-plugin.js'),
+      '        syncPath(candidate);\n        syncPath(path.dirname(candidate));',
+      '        syncPath(candidate);',
+    );
+  }, 'test-installer-sources.js', /deep-equal|deepStrictEqual|durableSyncCalls/, {
+    baselinePrepare: copyInstallerFixture,
+  });
+
+  runMutation('installer-transaction-parent-durability', (workspace) => {
+    mutate(
+      path.join(workspace, 'scripts', 'install-plugin.js'),
+      '    syncTransactionParent(transactionsRoot);',
+      '    void transactionsRoot;',
+    );
+  }, 'test-installer-sources.js', /transactionParentSync|Expected values to be strictly equal/, {
+    baselinePrepare: copyInstallerFixture,
+  });
+
+  runMutation('installer-transaction-process-identity', (workspace) => {
+    mutate(
+      path.join(workspace, 'scripts', 'install-plugin.js'),
+      '        if (installLockOwnerIsAlive(current.manifest)) {',
+      '        if (processIsAlive(current.pid)) {',
+    );
+  }, 'test-installer-sources.js', /所属进程仍在运行|a reused live PID|Expected values to be strictly equal/, {
+    baselinePrepare: copyInstallerFixture,
+  });
+
+  runMutation('installer-recovery-removed-target-durability', (workspace) => {
+    mutate(
+      path.join(workspace, 'scripts', 'install-plugin.js'),
+      '    syncAfterRemoval(rootDir, target, label);',
+      '    void syncAfterRemoval;',
+    );
+  }, 'test-installer-sources.js', /Missing expected exception|removalSyncAttempted/, {
+    baselinePrepare: copyInstallerFixture,
+  });
+
+  runMutation('installer-recovery-lock-field-integrity', (workspace) => {
+    mutate(
+      path.join(workspace, 'scripts', 'install-plugin.js'),
+      '            recoveryRequired: true,\n            recoveryPaths,\n            recoveryPhase,',
+      '            recoveryRequired: true,\n            recoveryPaths,\n            ...details,\n            recoveryPhase,',
+    );
+  }, 'test-installer-sources.js', /must not overwrite lock field|tampered-target|Expected values to be strictly equal/, {
+    baselinePrepare: copyInstallerFixture,
+  });
+
+  runMutation('installer-ready-before-recovery', (workspace) => {
+    mutate(
+      path.join(workspace, 'scripts', 'install-plugin.js'),
+      '    const announced = await announceInstallerReady(installLock, processImpl, { timeoutMs: readyTimeoutMs });\n    const recovered = await recoverInterrupted(installLock);',
+      '    const recovered = await recoverInterrupted(installLock);\n    const announced = await announceInstallerReady(installLock, processImpl, { timeoutMs: readyTimeoutMs });',
+    );
+  }, 'test-installer-sources.js', /INSTALL_READY_BEFORE_RECOVERY_GUARD_MISSING/, {
+    baselinePrepare: copyInstallerFixture,
+  });
+
+  runMutation('installer-ready-before-target-work', (workspace) => {
+    mutate(
+      path.join(workspace, 'scripts', 'install-plugin.js'),
+      '        await prepareInstallerAfterLock(installLock);',
+      '        void installLock;',
+    );
+  }, 'test-installer-sources.js', /main must establish the installer ready boundary/, {
+    baselinePrepare: copyInstallerFixture,
+  });
+
+  runMutation('installer-ready-no-parent-identity-probe', (workspace) => {
+    mutate(
+      path.join(workspace, 'integrations', 'control-panel', 'backend', 'routes', 'install.js'),
+      '  activeInstall = task;',
+      "  activeInstall = task;\n  if (platform === 'win32' && child.pid) void processIdentityProbe(child.pid, { platform: 'win32' });",
+    );
+  }, path.join('integrations', 'control-panel', 'backend', 'tests', 'installRoutes.test.js'), /INSTALL_READY_PARENT_IDENTITY_PROBE_GUARD_MISSING/, {
+    command: process.execPath,
+    args: [
+      path.join(rootDir, 'integrations', 'control-panel', 'backend', 'node_modules', 'jest', 'bin', 'jest.js'),
+      '--runInBand',
+      '--testNamePattern',
+      'never probes or taskkills a Windows PID before ready',
+      path.join('tests', 'installRoutes.test.js'),
+    ],
+    cwd: path.join('integrations', 'control-panel', 'backend'),
+    baselinePrepare: copyInstallRouteFixture,
+  });
+
+  runMutation('installer-ready-close-unlock', (workspace) => {
+    mutate(
+      path.join(workspace, 'integrations', 'control-panel', 'backend', 'routes', 'install.js'),
+      '    if (!task.handshakeReady) {\n      releaseActiveInstall();\n      return;\n    }',
+      '    if (!task.handshakeReady) return;',
+    );
+  }, path.join('integrations', 'control-panel', 'backend', 'tests', 'installRoutes.test.js'), /INSTALL_READY_CLOSE_UNLOCK_GUARD_MISSING/, {
+    command: process.execPath,
+    args: [
+      path.join(rootDir, 'integrations', 'control-panel', 'backend', 'node_modules', 'jest', 'bin', 'jest.js'),
+      '--runInBand',
+      '--testNamePattern',
+      'never probes or taskkills a Windows PID before ready',
+      path.join('tests', 'installRoutes.test.js'),
+    ],
+    cwd: path.join('integrations', 'control-panel', 'backend'),
+    baselinePrepare: copyInstallRouteFixture,
+  });
+
+  runMutation('installer-ready-message-identity', (workspace) => {
+    mutate(
+      path.join(workspace, 'integrations', 'control-panel', 'backend', 'routes', 'install.js'),
+      ' || message.pid !== pid)',
+      ')',
+    );
+  }, path.join('integrations', 'control-panel', 'backend', 'tests', 'installRoutes.test.js'), /INSTALL_READY_MESSAGE_IDENTITY_GUARD_MISSING/, {
+    command: process.execPath,
+    args: [
+      path.join(rootDir, 'integrations', 'control-panel', 'backend', 'node_modules', 'jest', 'bin', 'jest.js'),
+      '--runInBand',
+      '--testNamePattern',
+      'rejects malformed installer ready identity',
+      path.join('tests', 'installRoutes.test.js'),
+    ],
+    cwd: path.join('integrations', 'control-panel', 'backend'),
+    baselinePrepare: copyInstallRouteFixture,
+  });
+
+  runMutation('installer-ready-ack-binding', (workspace) => {
+    mutate(
+      path.join(workspace, 'integrations', 'control-panel', 'backend', 'routes', 'install.js'),
+      'child.send({ type: INSTALLER_READY_ACK_TYPE, nonce: ready.nonce },',
+      "child.send({ type: INSTALLER_READY_ACK_TYPE, nonce: '00000000-0000-4000-8000-000000000000' },",
+    );
+  }, path.join('integrations', 'control-panel', 'backend', 'tests', 'installRoutes.test.js'), /INSTALL_READY_ACK_BINDING_GUARD_MISSING/, {
+    command: process.execPath,
+    args: [
+      path.join(rootDir, 'integrations', 'control-panel', 'backend', 'node_modules', 'jest', 'bin', 'jest.js'),
+      '--runInBand',
+      '--testNamePattern',
+      'starts explicit offline mode only after a fresh complete-bundle verification',
+      path.join('tests', 'installRoutes.test.js'),
+    ],
+    cwd: path.join('integrations', 'control-panel', 'backend'),
+    baselinePrepare: copyInstallRouteFixture,
+  });
+
+  runMutation('installer-ready-ack-callback-order', (workspace) => {
+    mutate(
+      path.join(workspace, 'integrations', 'control-panel', 'backend', 'routes', 'install.js'),
+      '    task.ackPending = true;',
+      '    task.handshakeReady = true;',
+    );
+  }, path.join('integrations', 'control-panel', 'backend', 'tests', 'installRoutes.test.js'), /INSTALL_READY_ACK_CALLBACK_ORDER_GUARD_MISSING/, {
+    command: process.execPath,
+    args: [
+      path.join(rootDir, 'integrations', 'control-panel', 'backend', 'node_modules', 'jest', 'bin', 'jest.js'),
+      '--runInBand',
+      '--testNamePattern',
+      'does not report success when close arrives before the ready ACK failure callback',
+      path.join('tests', 'installRoutes.test.js'),
+    ],
+    cwd: path.join('integrations', 'control-panel', 'backend'),
+    baselinePrepare: copyInstallRouteFixture,
+  });
 
   runMutation('installer-http-timeout-tree-lock', (workspace) => {
     const backendTarget = copyInstallRouteFixture(workspace);
@@ -422,6 +781,224 @@ try {
       '            reservations.push(await listenInstallerLease(candidate, netImpl));\n            break;',
     );
   }, 'test-installer-sources.js', /leaseProbe|31 !== 0|Expected values to be strictly equal/);
+
+  runMutation('installer-lease-probe-absolute-deadline', (workspace) => {
+    copyInstallerFixture(workspace);
+    mutate(
+      path.join(workspace, 'scripts', 'install-plugin.js'),
+      "        deadline = setTimeout(() => finish('uncertain'), INSTALLER_LEASE_PROBE_TIMEOUT_MS);",
+      '        void INSTALLER_LEASE_PROBE_TIMEOUT_MS;',
+    );
+  }, 'test-installer-sources.js', /leaseProbe|timed out|ETIMEDOUT|Expected values to be strictly equal/i);
+
+  runMutation('installer-lease-request-fragmentation', (workspace) => {
+    copyInstallerFixture(workspace);
+    mutate(
+      path.join(workspace, 'scripts', 'install-plugin.js'),
+      "                request = `${request}${String(chunk)}`.slice(-256);",
+      '                request = String(chunk).slice(-256);',
+    );
+  }, 'test-installer-sources.js', /42 !== 0|\"status\":42|Expected values to be strictly equal/);
+
+  runMutation('installer-lock-process-identity', (workspace) => {
+    copyInstallerFixture(workspace);
+    mutate(
+      path.join(workspace, 'scripts', 'install-plugin.js'),
+      '    return !actualIdentity || actualIdentity === expectedIdentity;',
+      '    return true;',
+    );
+  }, 'test-installer-sources.js', /reused live PID|true !== false|Expected values to be strictly equal/);
+
+  runMutation('installer-activity-identity-async', (workspace) => {
+    mutate(
+      path.join(workspace, 'scripts', 'install-plugin.js'),
+      [
+        '        : await inspectGlobalInstallLockAsync({',
+        '            lock: lockRecord,',
+        '            captureIdentity: options.captureIdentity,',
+        '        });',
+      ].join('\n'),
+      '        : inspectGlobalInstallLock({ stateRoot: options.stateRoot });',
+    );
+  }, 'test-installer-sources.js', /40 !== 0|\"status\":40/, {
+    baselinePrepare: copyInstallerFixture,
+  });
+
+  runMutation('installer-activity-live-lock-race', (workspace) => {
+    mutate(
+      path.join(workspace, 'scripts', 'install-plugin.js'),
+      [
+        '    const uncertain = !lease.active && (',
+        '        lock.ownerAlive',
+        '        || (lease.uncertain && lease.inactivePorts.length === 0)',
+        '    );',
+      ].join('\n'),
+      [
+        '    const uncertain = !lease.active',
+        '        && lease.uncertain',
+        '        && (lock.ownerAlive || lease.inactivePorts.length === 0);',
+      ].join('\n'),
+    );
+  }, 'test-installer-sources.js', /47 !== 0|\"status\":47/, {
+    baselinePrepare: copyInstallerFixture,
+  });
+
+  runMutation('installer-activity-cache-order', (workspace) => {
+    mutate(
+      path.join(workspace, 'integrations', 'control-panel', 'backend', 'routes', 'install.js'),
+      '      if (superseding) return superseding;',
+      '      void superseding;',
+    );
+  }, path.join('integrations', 'control-panel', 'backend', 'tests', 'installRoutes.test.js'), /INSTALL_ACTIVITY_SUCCESS_ORDER_GUARD_MISSING/, {
+    command: process.execPath,
+    args: [
+      path.join(rootDir, 'integrations', 'control-panel', 'backend', 'node_modules', 'jest', 'bin', 'jest.js'),
+      '--runInBand',
+      '--testNamePattern',
+      'does not let an older fresh activity inspection overwrite a newer cache result',
+      path.join('tests', 'installRoutes.test.js'),
+    ],
+    cwd: path.join('integrations', 'control-panel', 'backend'),
+    baselinePrepare: copyInstallRouteFixture,
+  });
+
+  runMutation('installer-activity-cache-failure-order', (workspace) => {
+    mutate(
+      path.join(workspace, 'integrations', 'control-panel', 'backend', 'routes', 'install.js'),
+      '    return Promise.reject(installActivityCheckError());',
+      '    return null;',
+    );
+  }, path.join('integrations', 'control-panel', 'backend', 'tests', 'installRoutes.test.js'), /INSTALL_ACTIVITY_FAILURE_BARRIER_MISSING/, {
+    command: process.execPath,
+    args: [
+      path.join(rootDir, 'integrations', 'control-panel', 'backend', 'node_modules', 'jest', 'bin', 'jest.js'),
+      '--runInBand',
+      '--testNamePattern',
+      'fails older callers closed after a newer fresh activity inspection fails',
+      path.join('tests', 'installRoutes.test.js'),
+    ],
+    cwd: path.join('integrations', 'control-panel', 'backend'),
+    baselinePrepare: copyInstallRouteFixture,
+  });
+
+  runMutation('installer-activity-inflight-order', (workspace) => {
+    mutate(
+      path.join(workspace, 'integrations', 'control-panel', 'backend', 'routes', 'install.js'),
+      '  externalInstallInspectionInFlight = { sequence: inspectionSequence, promise: inspection };',
+      '  if (!fresh) externalInstallInspectionInFlight = { sequence: inspectionSequence, promise: inspection };',
+    );
+  }, path.join('integrations', 'control-panel', 'backend', 'tests', 'installRoutes.test.js'), /INSTALL_ACTIVITY_INFLIGHT_ORDER_GUARD_MISSING/, {
+    command: process.execPath,
+    args: [
+      path.join(rootDir, 'integrations', 'control-panel', 'backend', 'node_modules', 'jest', 'bin', 'jest.js'),
+      '--runInBand',
+      '--testNamePattern',
+      'does not let an older shared failure discard a newer fresh activity inspection',
+      path.join('tests', 'installRoutes.test.js'),
+    ],
+    cwd: path.join('integrations', 'control-panel', 'backend'),
+    baselinePrepare: copyInstallRouteFixture,
+  });
+
+  runMutation('installer-activity-inflight-cache-priority', (workspace) => {
+    mutate(
+      path.join(workspace, 'integrations', 'control-panel', 'backend', 'routes', 'install.js'),
+      [
+        '  if (!fresh && externalInstallInspectionInFlight) return externalInstallInspectionInFlight.promise;',
+        '  if (!fresh && externalInstallStatusCache?.expiresAtMs > now) {',
+        '    return externalInstallStatusCache.result;',
+        '  }',
+      ].join('\n'),
+      [
+        '  if (!fresh && externalInstallStatusCache?.expiresAtMs > now) {',
+        '    return externalInstallStatusCache.result;',
+        '  }',
+        '  if (!fresh && externalInstallInspectionInFlight) return externalInstallInspectionInFlight.promise;',
+      ].join('\n'),
+    );
+  }, path.join('integrations', 'control-panel', 'backend', 'tests', 'installRoutes.test.js'), /INSTALL_ACTIVITY_INFLIGHT_CACHE_PRIORITY_GUARD_MISSING/, {
+    command: process.execPath,
+    args: [
+      path.join(rootDir, 'integrations', 'control-panel', 'backend', 'node_modules', 'jest', 'bin', 'jest.js'),
+      '--runInBand',
+      '--testNamePattern',
+      'prefers a newer in-flight fresh inspection over a still-valid older cache entry',
+      path.join('tests', 'installRoutes.test.js'),
+    ],
+    cwd: path.join('integrations', 'control-panel', 'backend'),
+    baselinePrepare: copyInstallRouteFixture,
+  });
+
+  runMutation('installer-windows-process-identity', (workspace) => {
+    mutate(
+      path.join(workspace, 'integrations', 'control-panel', 'backend', 'routes', 'install.js'),
+      '  if (expectedIdentity) {',
+      '  if (false) {',
+    );
+  }, path.join('integrations', 'control-panel', 'backend', 'tests', 'installRoutes.test.js'), /WINDOWS_INSTALLER_PID_REUSE_GUARD_MISSING/, {
+    command: process.execPath,
+    args: [
+      path.join(rootDir, 'integrations', 'control-panel', 'backend', 'node_modules', 'jest', 'bin', 'jest.js'),
+      '--runInBand',
+      '--testNamePattern',
+      'refuses to stop an unrelated Windows process after installer PID reuse',
+      path.join('tests', 'installRoutes.test.js'),
+    ],
+    cwd: path.join('integrations', 'control-panel', 'backend'),
+    baselinePrepare: copyInstallRouteFixture,
+  });
+
+  runMutation('installer-windows-recovery-identity', (workspace) => {
+    mutate(
+      path.join(workspace, 'integrations', 'control-panel', 'backend', 'routes', 'install.js'),
+      '        processIdentity: task.processIdentity,',
+      "        processIdentity: '',",
+    );
+  }, path.join('integrations', 'control-panel', 'backend', 'tests', 'installRoutes.test.js'), /WINDOWS_RECOVERY_PROCESS_IDENTITY_MISSING/, {
+    command: process.execPath,
+    args: [
+      path.join(rootDir, 'integrations', 'control-panel', 'backend', 'node_modules', 'jest', 'bin', 'jest.js'),
+      '--runInBand',
+      '--testNamePattern',
+      'releases a timed-out Windows install only after the process-tree probe confirms exit',
+      path.join('tests', 'installRoutes.test.js'),
+    ],
+    cwd: path.join('integrations', 'control-panel', 'backend'),
+    baselinePrepare: copyInstallRouteFixture,
+  });
+
+  runMutation('installer-progress-authority-order', (workspace) => {
+    mutate(
+      path.join(workspace, 'integrations', 'control-panel', 'frontend', 'src', 'views', 'SetupAssistantView.vue'),
+      '  if (authority > sillyTavernProgressAppliedAuthority) sillyTavernProgressAppliedAuthority = authority',
+      '  void authority',
+    );
+  }, path.join('tools', 'test-installer-progress-race.js'), /an older 409 POST response must not replace a newer authoritative task/, {
+    cwd: path.join('integrations', 'control-panel'),
+    baselinePrepare: copyInstallerProgressFixture,
+  });
+
+  runMutation('installer-progress-current-task-handoff', (workspace) => {
+    mutate(
+      path.join(workspace, 'integrations', 'control-panel', 'frontend', 'src', 'views', 'SetupAssistantView.vue'),
+      '        allowTaskSwitch: true,\n        authority,',
+      '        allowTaskSwitch: false,\n        authority,',
+    );
+  }, path.join('tools', 'test-installer-progress-race.js'), /authoritative GET must attach to the current backend task/, {
+    cwd: path.join('integrations', 'control-panel'),
+    baselinePrepare: copyInstallerProgressFixture,
+  });
+
+  runMutation('installer-progress-uncertain-resolution', (workspace) => {
+    mutate(
+      path.join(workspace, 'integrations', 'control-panel', 'frontend', 'src', 'views', 'SetupAssistantView.vue'),
+      "    && current.code === 'INSTALL_ACTIVITY_UNCERTAIN'",
+      '    && false',
+    );
+  }, path.join('tools', 'test-installer-progress-race.js'), /newer authoritative lease snapshot must resolve uncertainty/, {
+    cwd: path.join('integrations', 'control-panel'),
+    baselinePrepare: copyInstallerProgressFixture,
+  });
 
   runMutation('installer-persisted-transaction-recovery', (workspace) => {
     copyInstallerFixture(workspace);

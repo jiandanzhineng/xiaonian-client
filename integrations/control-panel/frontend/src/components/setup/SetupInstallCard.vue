@@ -82,10 +82,20 @@
         plain
         :loading="busy === 'install'"
         :disabled="busy !== ''"
-        @click="runInstall"
+        @click="runInstall('managed')"
       >
         <el-icon><Files /></el-icon>
         <span>重新部署</span>
+      </el-button>
+      <el-button
+        plain
+        :loading="busy === 'install-offline'"
+        :disabled="busy !== '' || !offlineAvailable"
+        :title="offlineAvailable ? '使用当前版本附带并校验的完整离线包' : '当前版本未附带完整离线包；不会静默联网'"
+        @click="runInstall('offline')"
+      >
+        <el-icon><Files /></el-icon>
+        <span>{{ offlineAvailable ? '离线安装' : '未附离线包' }}</span>
       </el-button>
     </div>
 
@@ -128,6 +138,10 @@ const stStatus = ref<{
   installDirReason?: string
   installScript?: { exists?: boolean; path?: string }
   pluginFiles?: { server?: boolean; ui?: boolean; dependencies?: boolean }
+  acquisition?: {
+    managed?: { available?: boolean; busy?: boolean; activeMode?: string; targetDir?: string }
+    offline?: { available?: boolean; archiveFile?: string; verification?: string; reasonCode?: string; reason?: string; verificationDetail?: string }
+  }
   platform?: string
   arch?: string
   preferredPort?: number
@@ -155,6 +169,7 @@ const pluginFilesReady = computed(() => {
   return !!installResult.value?.ok || (!!files.server && !!files.ui)
 })
 const installerAvailable = computed(() => stStatus.value?.installScript?.exists !== false)
+const offlineAvailable = computed(() => !!stStatus.value?.acquisition?.offline?.available)
 const serverPluginsEnabled = computed(() => {
   return !!props.readiness?.serverPluginsEnabled || !!props.bridge?.sillyTavern?.serverPlugins?.enabled
 })
@@ -223,7 +238,7 @@ const installLead = computed(() => {
   if (installStage.value === 'missing-script') return '本地安装脚本缺失，暂时不能一键部署。请确认项目文件完整，或使用下方手动命令检查脚本位置。'
   if (installStage.value === 'needs-plugin-restart') return '插件文件已就位，但酒馆还没有加载桥接服务。请重启酒馆，或确认 server plugins 已启用。'
   if (installStage.value === 'needs-start') return '插件已部署。下一步请启动或重启 SillyTavern，让酒馆加载本地桥接插件。'
-  return '先把本终端的酒馆插件部署到 SillyTavern；完成后再启动/重启酒馆，最后打开酒馆验证。'
+  return '一键准备酒馆与桥接插件；已有酒馆会原位更新，全新环境会获取并校验固定版本。'
 })
 const primaryBusy = computed(() => installStage.value === 'needs-install' ? 'install' : 'open-st')
 const primaryActionIcon = computed(() => ['missing-script', 'needs-install'].includes(installStage.value) ? Files : Link)
@@ -235,7 +250,7 @@ const primaryActionLabel = computed(() => {
   if (installStage.value === 'missing-script') return '无法部署'
   if (installStage.value === 'needs-plugin-restart') return '打开酒馆检查扩展'
   if (installStage.value === 'needs-start') return '打开安装目录启动'
-  return '先部署酒馆插件'
+  return '一键准备酒馆'
 })
 const showReinstallButton = computed(() => pluginFilesReady.value && installStage.value !== 'needs-install')
 const installLogLines = computed<InstallLogLine[]>(() => {
@@ -293,8 +308,8 @@ const installSteps = computed(() => {
   const bridgeDone = bridgeReachable.value
   return [
     {
-      title: '部署插件',
-      desc: filesDone ? '插件文件已就位' : (installStage.value === 'invalid-dir' ? '酒馆目录无效' : (installStage.value === 'missing-script' ? '安装脚本缺失' : '自动定位酒馆目录并复制插件')),
+      title: '准备酒馆与插件',
+      desc: filesDone ? '插件文件已就位' : (installStage.value === 'invalid-dir' ? '酒馆目录无效' : (installStage.value === 'missing-script' ? '安装脚本缺失' : '自动定位或准备酒馆并部署插件')),
       state: filesDone ? 'done' : (['missing-script', 'invalid-dir'].includes(installStage.value) ? 'blocked' : 'active'),
     },
     {
@@ -344,23 +359,31 @@ async function runPrimaryAction() {
     return
   }
   if (installStage.value === 'needs-install') {
-    await runInstall()
+    await runInstall('managed')
     return
   }
   await openSillyTavern()
 }
 
-async function runInstall() {
-  busy.value = 'install'
+async function runInstall(mode: 'managed' | 'offline' = 'managed') {
+  if (mode === 'offline' && !offlineAvailable.value) {
+    ElMessage.warning('当前版本未附带完整离线包；可改用自动准备或官方安装。')
+    return
+  }
+  busy.value = mode === 'offline' ? 'install-offline' : 'install'
   installResult.value = null
   try {
-    const response = await fetch('/api/install/install-plugin', { method: 'POST' })
+    const response = await fetch('/api/install/sillytavern/provision', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode }),
+    })
     const res: any = await response.json().catch(() => null)
     const message = res?.message || res?.error?.message || res?.error || (response.ok ? '' : `HTTP ${response.status}`)
     const output = [message, res?.stderr, res?.stdout].filter(Boolean).join('\n').trim()
     installResult.value = { ok: response.ok && !!res?.ok, installDir: res?.installDir, stdout: output }
     if (response.ok && res?.ok) {
-      ElMessage.success('酒馆插件部署完成，请重启酒馆使插件生效。')
+      ElMessage.success(res?.message || '酒馆与桥接插件已准备完成。')
     } else {
       ElMessage.error(message || '部署未完成，请查看下方日志。')
     }

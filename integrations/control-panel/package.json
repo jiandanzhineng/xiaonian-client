@@ -9,7 +9,7 @@
     "dev:frontend": "npm --prefix frontend run dev",
     "test:device-cli": "npm --prefix device-cli run test",
     "test:device-cli:mock": "npm --prefix device-cli run test:mock",
-    "verify:ui": "node tools/verify-ui-contracts.js",
+    "verify:ui": "node tools/verify-ui-contracts.js && node tools/test-installer-progress-race.js",
     "verify:perf": "node tools/verify-frontend-performance.js",
     "setup:runtime": "node tools/setup-runtime.js",
     "test:runtime-sources": "node tools/test-runtime-sources.js",

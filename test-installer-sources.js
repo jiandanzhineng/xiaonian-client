@@ -5,20 +5,24 @@ const { spawnSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const originalHome = process.env.HOME;
-const originalUserProfile = process.env.USERPROFILE;
+const originalInstallerStateRoot = process.env.ST_IOT_INSTALLER_STATE_ROOT;
 const testHome = fs.mkdtempSync(path.join(os.tmpdir(), 'st-iot-installer-home-'));
+const testInstallerStateRoot = path.join(testHome, 'installer-state');
 const cleanupTestHome = () => {
     try { fs.rmSync(testHome, { recursive: true, force: true }); } catch (_) {}
 };
-process.env.HOME = testHome;
-process.env.USERPROFILE = testHome;
+process.env.ST_IOT_INSTALLER_STATE_ROOT = testInstallerStateRoot;
 process.once('exit', cleanupTestHome);
 const {
     DEFAULT_ELECTRON_MIRROR,
     DEFAULT_NPM_REGISTRY_MIRROR,
     acquireInstallLock,
     acquireInstallerLease,
+    captureProcessIdentity,
+    installLockOwnerIsAlive,
+    installerTransactionsRoot,
+    inspectGlobalInstallLock,
+    probeActiveInstallerLease,
     aggregateInstallErrors,
     controlPanelDependenciesReady,
     deployServerPlugin,
@@ -26,6 +30,8 @@ const {
     createManagedInstallTransaction,
     electronPackageSpec,
     electronRuntimeReady,
+    finalizeRecoveredInstallTransactions,
+    fsyncPath,
     npmInstallEnvironment,
     npmSourcePlan,
     interruptedInstallTransactions,
@@ -60,6 +66,62 @@ function silentLogger() {
 }
 
 try {
+    const durableStateRoot = path.join(testHome, 'durable-installer-state');
+    const previousStateRoot = process.env.ST_IOT_INSTALLER_STATE_ROOT;
+    const durableSyncCalls = [];
+    process.env.ST_IOT_INSTALLER_STATE_ROOT = durableStateRoot;
+    try {
+        const durableTransactionsRoot = installerTransactionsRoot({
+            syncPath(target) { durableSyncCalls.push(path.resolve(target)); },
+        });
+        assert.deepStrictEqual(durableSyncCalls, [
+            path.resolve(durableStateRoot),
+            path.resolve(testHome),
+            path.resolve(durableTransactionsRoot),
+            path.resolve(durableStateRoot),
+        ]);
+        const existingSyncCalls = [];
+        installerTransactionsRoot({
+            syncPath(target) { existingSyncCalls.push(path.resolve(target)); },
+        });
+        assert.deepStrictEqual(existingSyncCalls, [
+            path.resolve(durableTransactionsRoot),
+            path.resolve(durableStateRoot),
+        ]);
+    } finally {
+        process.env.ST_IOT_INSTALLER_STATE_ROOT = previousStateRoot;
+        fs.rmSync(durableStateRoot, { recursive: true, force: true });
+    }
+
+    const fsyncOpenFlags = [];
+    assert.strictEqual(fsyncPath('/virtual/windows-directory', {
+        platform: 'win32',
+        openSync(_target, flags) { fsyncOpenFlags.push(flags); return 41; },
+        fsyncSync(descriptor) { assert.strictEqual(descriptor, 41); },
+        closeSync(descriptor) { assert.strictEqual(descriptor, 41); },
+    }), true);
+    assert.strictEqual(fsyncPath('/virtual/posix-directory', {
+        platform: 'linux',
+        openSync(_target, flags) { fsyncOpenFlags.push(flags); return 42; },
+        fsyncSync(descriptor) { assert.strictEqual(descriptor, 42); },
+        closeSync(descriptor) { assert.strictEqual(descriptor, 42); },
+    }), true);
+    assert.deepStrictEqual(fsyncOpenFlags, ['r+', 'r']);
+    for (const code of ['EINVAL', 'ENOTSUP', 'EPERM', 'EISDIR']) {
+        let descriptorClosed = false;
+        assert.throws(() => fsyncPath(`/virtual/failing-directory-${code}`, {
+            platform: 'win32',
+            openSync(_target, flags) { assert.strictEqual(flags, 'r+'); return 43; },
+            fsyncSync() { throw Object.assign(new Error(`injected ${code}`), { code }); },
+            closeSync(descriptor) { assert.strictEqual(descriptor, 43); descriptorClosed = true; },
+        }), (error) => {
+            assert.strictEqual(error.code, 'INSTALL_DURABILITY_UNAVAILABLE');
+            assert.strictEqual(Array.from(error.errors || []).some((cause) => cause.code === code), true);
+            return true;
+        });
+        assert.strictEqual(descriptorClosed, true);
+    }
+
     assert.strictEqual(shouldReuseDependencies(true, { env: {} }), true);
     assert.strictEqual(shouldReuseDependencies(true, { env: { ST_IOT_REQUIRE_OFFLINE: '1' } }), false);
     assert.strictEqual(shouldReuseDependencies(true, { force: true, env: {} }), false);
@@ -414,7 +476,22 @@ try {
     fs.mkdirSync(path.join(transactionalSillyTavern, 'public'), { recursive: true });
     fs.writeFileSync(path.join(transactionalSillyTavern, 'default', 'config.yaml'), 'enableServerPlugins: false\n');
     fs.writeFileSync(path.join(transactionalSillyTavern, 'config.yaml'), 'enableServerPlugins: false\n');
-    const transaction = createManagedInstallTransaction(transactionalSillyTavern);
+    let transactionParentSync = '';
+    const transaction = createManagedInstallTransaction(transactionalSillyTavern, {
+        syncTransactionParent(target) {
+            transactionParentSync = path.resolve(target);
+            const manifests = fs.readdirSync(target)
+                .filter((entry) => entry.startsWith('transaction-'))
+                .map((entry) => path.join(target, entry, 'transaction.json'));
+            assert.strictEqual(manifests.some((manifest) => fs.existsSync(manifest)), true);
+        },
+    });
+    assert.strictEqual(transactionParentSync, path.resolve(testInstallerStateRoot, 'transactions'));
+    assert.match(
+        JSON.parse(fs.readFileSync(path.join(transaction.backupRoot, 'transaction.json'), 'utf8')).processIdentity || '',
+        /^(?:linux-proc-start|posix-ps-lstart|windows-cim-creation):/,
+        'new transaction manifests must persist the process birth identity',
+    );
     fs.writeFileSync(path.join(transactionalSillyTavern, 'config.yaml'), 'corrupted\n');
     fs.mkdirSync(path.join(transactionalSillyTavern, 'plugins', 'st-iot-bridge'), { recursive: true });
     fs.writeFileSync(path.join(transactionalSillyTavern, 'plugins', 'st-iot-bridge', 'partial'), 'partial');
@@ -463,15 +540,377 @@ try {
     secondLock.release();
     assert.strictEqual(fs.existsSync(path.join(transactionalSillyTavern, '.st-iot-bridge-install.lock')), false);
 
+    const currentProcessIdentity = captureProcessIdentity(process.pid);
+    assert.match(currentProcessIdentity || '', /^(?:linux-proc-start|posix-ps-lstart|windows-cim-creation):/);
+    const reusedPidIdentity = process.platform === 'linux'
+        ? 'linux-proc-start:1'
+        : process.platform === 'win32'
+            ? 'windows-cim-creation:1'
+            : 'posix-ps-lstart:Thu Jan  1 00:00:00 1970';
+    assert.notStrictEqual(reusedPidIdentity, currentProcessIdentity);
+    assert.strictEqual(installLockOwnerIsAlive({
+        pid: process.pid,
+        processIdentity: currentProcessIdentity,
+    }), true);
+    assert.strictEqual(installLockOwnerIsAlive({
+        pid: process.pid,
+        processIdentity: `mismatched-${currentProcessIdentity}`,
+    }), false, 'a reused live PID must not inherit a lock from another process birth');
+    assert.strictEqual(installLockOwnerIsAlive({ pid: process.pid }), true, 'legacy PID-only locks must fail closed');
+
+    fs.writeFileSync(staleLockPath, `${JSON.stringify({
+        pid: process.pid,
+        processIdentity: `mismatched-${currentProcessIdentity}`,
+        token: 'pid-reuse-lock',
+    })}\n`, { mode: 0o600 });
+    const pidReuseLock = acquireInstallLock(transactionalSillyTavern);
+    pidReuseLock.release();
+
+    fs.writeFileSync(staleLockPath, `${JSON.stringify({ pid: 2147483647, token: 'stale-after-pid-reuse' })}\n`, { mode: 0o600 });
+    fs.mkdirSync(`${staleLockPath}.recovery`, { mode: 0o700 });
+    fs.writeFileSync(path.join(`${staleLockPath}.recovery`, 'owner.json'), `${JSON.stringify({
+        pid: process.pid,
+        processIdentity: `mismatched-${currentProcessIdentity}`,
+        token: 'reused-recovery-owner',
+    })}\n`, { mode: 0o600 });
+    const recoveredGuardLock = acquireInstallLock(transactionalSillyTavern, { serializedRecovery: true });
+    recoveredGuardLock.release();
+
+    const inheritedRecoveryPath = path.join(testInstallerStateRoot, 'transactions', 'transaction-missing');
+    fs.writeFileSync(staleLockPath, `${JSON.stringify({
+        pid: 2147483647,
+        token: 'stale-recovery-required',
+        recoveryRequired: true,
+        recoveryPaths: [inheritedRecoveryPath],
+    })}\n`, { mode: 0o600 });
+    const inheritedRecoveryLock = acquireInstallLock(transactionalSillyTavern, { serializedRecovery: true });
+    assert.strictEqual(inheritedRecoveryLock.recoveryRequired, true);
+    assert.deepStrictEqual(inheritedRecoveryLock.recoveryPaths, [inheritedRecoveryPath]);
+    assert.strictEqual(inheritedRecoveryLock.recoveryPhase, 'restore');
+    assert.deepStrictEqual(
+        JSON.parse(fs.readFileSync(staleLockPath, 'utf8')).recoveryPaths,
+        [inheritedRecoveryPath],
+    );
+    assert.strictEqual(JSON.parse(fs.readFileSync(staleLockPath, 'utf8')).recoveryPhase, 'restore');
+    inheritedRecoveryLock.release();
+
+    const immutableRecoveryLock = acquireInstallLock(transactionalSillyTavern);
+    const immutableRecoveryBefore = JSON.parse(fs.readFileSync(staleLockPath, 'utf8'));
+    immutableRecoveryLock.markRecoveryRequired({
+        recoveryPaths: [inheritedRecoveryPath],
+        recoveryPhase: 'restore',
+        target: path.resolve('tampered-target'),
+        pid: 1,
+        processIdentity: reusedPidIdentity,
+        token: 'tampered-token',
+        startedAt: '1970-01-01T00:00:00.000Z',
+    });
+    const immutableRecoveryAfter = JSON.parse(fs.readFileSync(staleLockPath, 'utf8'));
+    for (const field of ['target', 'pid', 'processIdentity', 'token', 'startedAt']) {
+        assert.strictEqual(
+            immutableRecoveryAfter[field],
+            immutableRecoveryBefore[field],
+            `recovery details must not overwrite lock field ${field}`,
+        );
+    }
+    assert.deepStrictEqual(immutableRecoveryAfter.recoveryPaths, [inheritedRecoveryPath]);
+    assert.strictEqual(immutableRecoveryAfter.recoveryPhase, 'restore');
+    immutableRecoveryLock.clearRecoveryRequired();
+    immutableRecoveryLock.release();
+
+    const isolatedGlobalStateRoot = path.join(testHome, 'global-lock-inspection');
+    const isolatedGlobalLockPath = path.join(isolatedGlobalStateRoot, 'active-install.lock');
+    fs.mkdirSync(isolatedGlobalStateRoot, { recursive: true, mode: 0o700 });
+    try {
+        const globalLockPayload = {
+            pid: process.pid,
+            processIdentity: `mismatched-${currentProcessIdentity}`,
+            token: 'isolated-global-lock',
+            target: path.resolve('all-sillytavern-targets'),
+            startedAt: new Date().toISOString(),
+        };
+        fs.writeFileSync(isolatedGlobalLockPath, `${JSON.stringify(globalLockPayload)}\n`, { mode: 0o600 });
+        assert.deepStrictEqual(inspectGlobalInstallLock({ stateRoot: isolatedGlobalStateRoot }), {
+            present: true,
+            ownerAlive: false,
+            recoveryRequired: false,
+        });
+        fs.writeFileSync(isolatedGlobalLockPath, `${JSON.stringify({
+            ...globalLockPayload,
+            processIdentity: currentProcessIdentity,
+        })}\n`, { mode: 0o600 });
+        assert.strictEqual(inspectGlobalInstallLock({ stateRoot: isolatedGlobalStateRoot }).ownerAlive, true);
+        delete globalLockPayload.processIdentity;
+        fs.writeFileSync(isolatedGlobalLockPath, `${JSON.stringify(globalLockPayload)}\n`, { mode: 0o600 });
+        assert.strictEqual(inspectGlobalInstallLock({ stateRoot: isolatedGlobalStateRoot }).ownerAlive, true);
+    } finally {
+        fs.rmSync(isolatedGlobalStateRoot, { recursive: true, force: true });
+    }
+
     const installerModulePath = path.join(__dirname, 'scripts', 'install-plugin.js');
+    const installerSource = fs.readFileSync(installerModulePath, 'utf8');
+    const mainStart = installerSource.indexOf('async function main()');
+    const mainEnd = installerSource.indexOf('\nmodule.exports = {', mainStart);
+    const mainSource = installerSource.slice(mainStart, mainEnd);
+    const readyBoundary = mainSource.indexOf('await prepareInstallerAfterLock(installLock);');
+    assert.ok(readyBoundary >= 0, 'main must establish the installer ready boundary');
+    for (const protectedWork of [
+        'await assertOfflineBundle()',
+        'await resolveSillyTavernDir()',
+        'writeInstallState(stDir',
+        'prepareSillyTavernDependencies(stDir)',
+    ]) {
+        assert.ok(
+            mainSource.indexOf(protectedWork) > readyBoundary,
+            `${protectedWork} must remain after the installer ready boundary`,
+        );
+    }
+
+    const handshakeProbe = spawnSync(process.execPath, ['-e', [
+        `const { EventEmitter } = require('events');`,
+        `const path = require('path');`,
+        `const { INSTALLER_READY_ACK_TYPE, INSTALLER_READY_MESSAGE_TYPE, prepareInstallerAfterLock, recoverInterruptedGlobalInstallTransactions } = require(${JSON.stringify(installerModulePath)});`,
+        `(async () => {`,
+        `  const lifecycle = [];`,
+        `  const processMock = new EventEmitter();`,
+        `  processMock.pid = 919191;`,
+        `  processMock.connected = true;`,
+        `  processMock.disconnect = () => { processMock.connected = false; lifecycle.push('disconnect'); };`,
+        `  processMock.send = (message, callback) => {`,
+        `    if (message.type !== INSTALLER_READY_MESSAGE_TYPE || message.pid !== processMock.pid || !message.processIdentity || !message.nonce) process.exit(51);`,
+        `    lifecycle.push('ready');`,
+        `    if (callback) callback(null);`,
+        `    setImmediate(() => processMock.emit('message', { type: INSTALLER_READY_ACK_TYPE, nonce: message.nonce }));`,
+        `  };`,
+        `  await prepareInstallerAfterLock({ processIdentity: 'linux-proc-start:9191910' }, {`,
+        `    processImpl: processMock,`,
+        `    readyTimeoutMs: 100,`,
+        `    recoverInterrupted: async () => { lifecycle.push('recover'); return true; },`,
+        `  });`,
+        `  if (lifecycle.indexOf('ready') < 0 || lifecycle.indexOf('recover') <= lifecycle.indexOf('ready')) throw new Error('INSTALL_READY_BEFORE_RECOVERY_GUARD_MISSING');`,
+        `  const silentProcess = new EventEmitter();`,
+        `  silentProcess.pid = 929292;`,
+        `  silentProcess.connected = true;`,
+        `  silentProcess.send = () => {};`,
+        `  let recoveredAfterTimeout = false;`,
+        `  try {`,
+        `    await prepareInstallerAfterLock({ processIdentity: 'linux-proc-start:9292920' }, {`,
+        `      processImpl: silentProcess,`,
+        `      readyTimeoutMs: 5,`,
+        `      recoverInterrupted: async () => { recoveredAfterTimeout = true; },`,
+        `    });`,
+        `    process.exit(53);`,
+        `  } catch (error) {`,
+        `    if (error.code !== 'INSTALL_READY_HANDSHAKE_TIMEOUT' || recoveredAfterTimeout) process.exit(54);`,
+        `  }`,
+        `  const missingRecoveryPath = path.join(process.env.ST_IOT_INSTALLER_STATE_ROOT, 'transactions', 'transaction-missing');`,
+        `  let preservedRecoveryPaths = null;`,
+        `  try {`,
+        `    await recoverInterruptedGlobalInstallTransactions({`,
+        `      recoveryRequired: true,`,
+        `      recoveryPaths: [missingRecoveryPath],`,
+        `      markRecoveryRequired: async ({ recoveryPaths }) => { preservedRecoveryPaths = recoveryPaths; },`,
+        `      clearRecoveryRequired() { process.exit(55); },`,
+        `    }, { listTransactions: () => [], recoverTransactions() { process.exit(56); } });`,
+        `    throw new Error('INSTALL_RECOVERY_LOCK_INVENTORY_GUARD_MISSING');`,
+        `  } catch (error) {`,
+        `    if (error.code !== 'INSTALL_RECOVERY_REQUIRED' || !preservedRecoveryPaths || preservedRecoveryPaths[0] !== missingRecoveryPath) process.exit(58);`,
+        `  }`,
+        `  const matchedRecoveryPath = path.join(process.env.ST_IOT_INSTALLER_STATE_ROOT, 'transactions', 'transaction-matched');`,
+        `  let recoveredMatched = false;`,
+        `  let clearedMatched = false;`,
+        `  let finalizedMatched = false;`,
+        `  const matchedResult = await recoverInterruptedGlobalInstallTransactions({`,
+        `    recoveryRequired: true,`,
+        `    recoveryPaths: [matchedRecoveryPath],`,
+        `    markRecoveryRequired() { process.exit(59); },`,
+        `    clearRecoveryRequired() { clearedMatched = true; },`,
+        `  }, {`,
+        `    listTransactions: () => [{ root: matchedRecoveryPath }],`,
+        `    recoverTransactions: () => { recoveredMatched = true; },`,
+        `    finalizeTransactions: () => { if (!clearedMatched) throw new Error('INSTALL_RECOVERY_TWO_PHASE_ORDER_GUARD_MISSING'); finalizedMatched = true; },`,
+        `  });`,
+        `  if (!matchedResult || !recoveredMatched || !clearedMatched || !finalizedMatched) process.exit(61);`,
+        `  const finalSyncPath = path.join(process.env.ST_IOT_INSTALLER_STATE_ROOT, 'transactions', 'transaction-final-sync');`,
+        `  let finalSyncListCalls = 0;`,
+        `  let preservedFinalSync = null;`,
+        `  try {`,
+        `    await recoverInterruptedGlobalInstallTransactions({`,
+        `      recoveryRequired: false,`,
+        `      recoveryPaths: [],`,
+        `      clearRecoveryRequired() { process.exit(67); },`,
+        `      markRecoveryRequired: async (details) => { preservedFinalSync = details; },`,
+        `    }, {`,
+        `      listTransactions: () => finalSyncListCalls++ === 0 ? [{ root: finalSyncPath, status: 'active' }] : [],`,
+        `      recoverTransactions() {},`,
+        `      finalizeTransactions() { throw new Error('injected final parent fsync failure'); },`,
+        `    });`,
+        `    process.exit(68);`,
+        `  } catch (error) {`,
+        `    if (error.code !== 'INSTALL_RECOVERY_REQUIRED' || preservedFinalSync?.recoveryPhase !== 'finalize-pending' || preservedFinalSync?.recoveryPaths?.[0] !== finalSyncPath) process.exit(69);`,
+        `  }`,
+        `  let clearedFinalSync = false;`,
+        `  let finalizedEmptyInventory = false;`,
+        `  const resumedFinalSync = await recoverInterruptedGlobalInstallTransactions({`,
+        `    recoveryRequired: true,`,
+        `    recoveryPhase: 'finalize-pending',`,
+        `    recoveryPaths: [finalSyncPath],`,
+        `    clearRecoveryRequired() { clearedFinalSync = true; },`,
+        `    markRecoveryRequired() { process.exit(70); },`,
+        `  }, {`,
+        `    listTransactions: () => [],`,
+        `    recoverTransactions() { process.exit(71); },`,
+        `    finalizeTransactions(records) { if (records.length) process.exit(72); finalizedEmptyInventory = true; },`,
+        `  });`,
+        `  if (!resumedFinalSync || !finalizedEmptyInventory || !clearedFinalSync) process.exit(73);`,
+        `  const survivingFinalizePath = path.join(process.env.ST_IOT_INSTALLER_STATE_ROOT, 'transactions', 'transaction-final-survivor');`,
+        `  let clearedSurvivingFinalize = false;`,
+        `  let finalizedSurvivingSubset = false;`,
+        `  const resumedSurvivingFinalize = await recoverInterruptedGlobalInstallTransactions({`,
+        `    recoveryRequired: true,`,
+        `    recoveryPhase: 'finalize-pending',`,
+        `    recoveryPaths: [finalSyncPath, survivingFinalizePath],`,
+        `    clearRecoveryRequired() { clearedSurvivingFinalize = true; },`,
+        `    markRecoveryRequired() { process.exit(77); },`,
+        `  }, {`,
+        `    listTransactions: () => [{ root: survivingFinalizePath, status: 'recovered' }],`,
+        `    recoverTransactions() { process.exit(78); },`,
+        `    finalizeTransactions(records) { if (records.length !== 1 || records[0].root !== survivingFinalizePath) process.exit(79); finalizedSurvivingSubset = true; },`,
+        `  });`,
+        `  if (!resumedSurvivingFinalize || !finalizedSurvivingSubset || !clearedSurvivingFinalize) process.exit(80);`,
+        `  const partialFinalizeA = path.join(process.env.ST_IOT_INSTALLER_STATE_ROOT, 'transactions', 'transaction-finalize-a');`,
+        `  const partialFinalizeB = path.join(process.env.ST_IOT_INSTALLER_STATE_ROOT, 'transactions', 'transaction-finalize-b');`,
+        `  let partialFinalizeListCalls = 0;`,
+        `  let preservedPartialFinalize = null;`,
+        `  try {`,
+        `    await recoverInterruptedGlobalInstallTransactions({`,
+        `      recoveryRequired: false,`,
+        `      recoveryPaths: [],`,
+        `      clearRecoveryRequired() { process.exit(74); },`,
+        `      markRecoveryRequired: async (details) => { preservedPartialFinalize = details; },`,
+        `    }, {`,
+        `      listTransactions: () => {`,
+        `        partialFinalizeListCalls += 1;`,
+        `        if (partialFinalizeListCalls === 1) return [{ root: partialFinalizeA, status: 'active' }, { root: partialFinalizeB, status: 'active' }];`,
+        `        throw new Error('injected recovery rescan failure');`,
+        `      },`,
+        `      recoverTransactions() {},`,
+        `      finalizeTransactions() { throw new Error('injected partial finalization failure'); },`,
+        `    });`,
+        `    process.exit(75);`,
+        `  } catch (error) {`,
+        `    if (error.code !== 'INSTALL_RECOVERY_REQUIRED' || preservedPartialFinalize?.recoveryPhase !== 'finalize-pending' || preservedPartialFinalize?.recoveryPaths?.length !== 2) process.exit(76);`,
+        `  }`,
+        `  const clearFailurePath = path.join(process.env.ST_IOT_INSTALLER_STATE_ROOT, 'transactions', 'transaction-clear-failure');`,
+        `  let finalizedAfterClearFailure = false;`,
+        `  let preservedAfterClearFailure = null;`,
+        `  try {`,
+        `    await recoverInterruptedGlobalInstallTransactions({`,
+        `      recoveryRequired: true,`,
+        `      recoveryPaths: [clearFailurePath],`,
+        `      clearRecoveryRequired() { throw new Error('injected clear failure'); },`,
+        `      markRecoveryRequired: async ({ recoveryPaths }) => { preservedAfterClearFailure = recoveryPaths; },`,
+        `    }, {`,
+        `      listTransactions: () => [{ root: clearFailurePath }],`,
+        `      recoverTransactions() {},`,
+        `      finalizeTransactions() { finalizedAfterClearFailure = true; },`,
+        `    });`,
+        `    process.exit(62);`,
+        `  } catch (error) {`,
+        `    if (error.code !== 'INSTALL_RECOVERY_REQUIRED' || finalizedAfterClearFailure || preservedAfterClearFailure?.[0] !== clearFailurePath) process.exit(63);`,
+        `  }`,
+        `  const partialA = path.join(process.env.ST_IOT_INSTALLER_STATE_ROOT, 'transactions', 'transaction-partial-a');`,
+        `  const partialB = path.join(process.env.ST_IOT_INSTALLER_STATE_ROOT, 'transactions', 'transaction-partial-b');`,
+        `  let finalizedPartial = false;`,
+        `  let preservedPartial = null;`,
+        `  try {`,
+        `    await recoverInterruptedGlobalInstallTransactions({`,
+        `      recoveryRequired: true,`,
+        `      recoveryPaths: [partialA, partialB],`,
+        `      clearRecoveryRequired() { process.exit(64); },`,
+        `      markRecoveryRequired: async ({ recoveryPaths }) => { preservedPartial = recoveryPaths; },`,
+        `    }, {`,
+        `      listTransactions: () => [{ root: partialA }, { root: partialB }],`,
+        `      recoverTransactions() { throw new Error('injected second transaction failure'); },`,
+        `      finalizeTransactions() { finalizedPartial = true; },`,
+        `    });`,
+        `    process.exit(65);`,
+        `  } catch (error) {`,
+        `    if (error.code !== 'INSTALL_RECOVERY_REQUIRED' || finalizedPartial || preservedPartial?.length !== 2) process.exit(66);`,
+        `  }`,
+        `})().catch((error) => { console.error(error); process.exit(50); });`,
+    ].join('\n')], { encoding: 'utf8', timeout: 2000 });
+    assert.strictEqual(handshakeProbe.status, 0, JSON.stringify({
+        status: handshakeProbe.status,
+        signal: handshakeProbe.signal,
+        error: handshakeProbe.error?.message || '',
+        stdout: handshakeProbe.stdout,
+        stderr: handshakeProbe.stderr,
+    }));
+
     const leaseProbe = spawnSync(process.execPath, ['-e', [
         `const { spawn } = require('child_process');`,
+        `const { EventEmitter } = require('events');`,
+        `const fs = require('fs');`,
         `const net = require('net');`,
-        `const { acquireInstallerLease } = require(${JSON.stringify(installerModulePath)});`,
+        `const os = require('os');`,
+        `const path = require('path');`,
+        `const { acquireInstallerLease, captureProcessIdentity, captureProcessIdentityAsync, inspectGlobalInstallerActivity, probeActiveInstallerLease } = require(${JSON.stringify(installerModulePath)});`,
         `(async () => {`,
+        `  const stateRoot = ${JSON.stringify(path.join(testHome, 'lease-probe-state'))};`,
+        `  const asyncIdentitySpawn = () => {`,
+        `    const child = new EventEmitter();`,
+        `    child.stdout = new EventEmitter();`,
+        `    child.kill = () => {};`,
+        `    setTimeout(() => {`,
+        `      child.stdout.emit('data', '6387654321\\n');`,
+        `      child.emit('close', 0);`,
+        `    }, 20);`,
+        `    return child;`,
+        `  };`,
+        `  let asyncIdentityTurnCompleted = false;`,
+        `  const asyncIdentityPromise = captureProcessIdentityAsync(process.pid, { platform: 'win32', spawnImpl: asyncIdentitySpawn });`,
+        `  setImmediate(() => { asyncIdentityTurnCompleted = true; });`,
+        `  const asyncIdentity = await asyncIdentityPromise;`,
+        `  if (!asyncIdentityTurnCompleted || asyncIdentity !== 'windows-cim-creation:6387654321') process.exit(44);`,
+        `  const leaseLockRaceRoot = ${JSON.stringify(path.join(testHome, 'lease-lock-race-state'))};`,
+        `  const leaseLockRacePath = path.join(leaseLockRaceRoot, 'active-install.lock');`,
+        `  fs.mkdirSync(leaseLockRaceRoot, { recursive: true, mode: 0o700 });`,
+        `  try {`,
+        `    const leaseLockRaceNet = { createConnection() {`,
+        `      const socket = new EventEmitter();`,
+        `      socket.destroy = () => {};`,
+        `      socket.write = () => {`,
+        `        fs.writeFileSync(leaseLockRacePath, JSON.stringify({ pid: process.pid, processIdentity: captureProcessIdentity(process.pid), token: 'lease-lock-race', target: path.resolve('all-sillytavern-targets'), startedAt: new Date().toISOString() }) + '\\n', { mode: 0o600 });`,
+        `        process.nextTick(() => socket.emit('close'));`,
+        `      };`,
+        `      process.nextTick(() => socket.emit('connect'));`,
+        `      return socket;`,
+        `    } };`,
+        `    const leaseLockRace = await inspectGlobalInstallerActivity({ ports: [43879], netImpl: leaseLockRaceNet, stateRoot: leaseLockRaceRoot, captureIdentity: async (pid) => captureProcessIdentity(pid) });`,
+        `    if (leaseLockRace.active || !leaseLockRace.uncertain || !leaseLockRace.lockOwnerAlive) process.exit(47);`,
+        `  } finally {`,
+        `    fs.rmSync(leaseLockRaceRoot, { recursive: true, force: true });`,
+        `  }`,
+        `  const splitNet = { createConnection() {`,
+        `    const socket = new EventEmitter();`,
+        `    socket.setTimeout = () => {};`,
+        `    socket.destroy = () => {};`,
+        `    socket.write = () => {`,
+        `      process.nextTick(() => socket.emit('data', Buffer.from('ST_IOT_BRIDGE_INSTALLER_LEASE_')));`,
+        `      setImmediate(() => {`,
+        `        socket.emit('data', Buffer.from('V1:active\\n'));`,
+        `        socket.emit('close');`,
+        `      });`,
+        `    };`,
+        `    process.nextTick(() => socket.emit('connect'));`,
+        `    return socket;`,
+        `  } };`,
+        `  const deterministicSplit = await probeActiveInstallerLease({ ports: [43879], netImpl: splitNet });`,
+        `  if (!deterministicSplit.active) process.exit(41);`,
         `  const unrelated = net.createServer((socket) => socket.destroy());`,
         `  const candidate = net.createServer();`,
-        `  const listen = (server) => new Promise((resolve, reject) => { server.once('error', reject); server.listen({ host: '127.0.0.1', port: 0 }, resolve); });`,
+        `  const listen = (server, port = 0) => new Promise((resolve, reject) => { server.once('error', reject); server.listen({ host: '127.0.0.1', port }, resolve); });`,
         `  const close = (server) => new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));`,
         `  await listen(unrelated);`,
         `  await listen(candidate);`,
@@ -479,6 +918,30 @@ try {
         `  await close(candidate);`,
         `  const first = await acquireInstallerLease({ ports });`,
         `  if (first.port !== ports[1] || first.ports.length !== 1) process.exit(30);`,
+        `  const activeProbe = await probeActiveInstallerLease({ ports });`,
+        `  if (!activeProbe.active || activeProbe.ports.length !== 1 || activeProbe.ports[0] !== ports[1]) process.exit(34);`,
+        `  fs.mkdirSync(stateRoot, { recursive: true, mode: 0o700 });`,
+        `  const activeLockPath = path.join(stateRoot, 'active-install.lock');`,
+        `  try {`,
+        `    fs.writeFileSync(activeLockPath, JSON.stringify({ pid: process.pid, processIdentity: captureProcessIdentity(process.pid), token: 'active-test-lock', target: path.resolve('all-sillytavern-targets'), startedAt: new Date().toISOString() }) + '\\n', { mode: 0o600 });`,
+        `    let activeIdentityCalls = 0;`,
+        `    const activeActivity = await inspectGlobalInstallerActivity({ ports: [first.port], stateRoot, captureIdentity: async () => { activeIdentityCalls += 1; return null; } });`,
+        `    if (!activeActivity.active || activeIdentityCalls !== 0) process.exit(45);`,
+        `  } finally {`,
+        `    fs.rmSync(activeLockPath, { force: true });`,
+        `  }`,
+        `  const splitRequestNet = { createConnection(options) {`,
+        `    const socket = net.createConnection(options);`,
+        `    const write = socket.write.bind(socket);`,
+        `    socket.write = () => {`,
+        `      write('ST_IOT_BRIDGE_INSTALLER_LEASE_');`,
+        `      setTimeout(() => write('V1:probe\\n'), 20);`,
+        `      return true;`,
+        `    };`,
+        `    return socket;`,
+        `  } };`,
+        `  const splitRequestProbe = await probeActiveInstallerLease({ ports: [first.port], netImpl: splitRequestNet });`,
+        `  if (!splitRequestProbe.active || splitRequestProbe.ports[0] !== first.port) process.exit(42);`,
         `  await close(unrelated);`,
         `  const contender = spawn(process.execPath, ['-e', ${JSON.stringify([
             `const { acquireInstallerLease } = require(${JSON.stringify(installerModulePath)});`,
@@ -495,6 +958,50 @@ try {
         `  const contenderStatus = await new Promise((resolve, reject) => { contender.once('error', reject); contender.once('close', resolve); });`,
         `  if (contenderStatus !== 29 || !/另一个安装任务/.test(contenderError)) process.exit(31);`,
         `  await first.release();`,
+        `  const releasedProbe = await probeActiveInstallerLease({ ports });`,
+        `  if (releasedProbe.active || releasedProbe.ports.length !== 0) process.exit(35);`,
+        `  const splitLease = net.createServer((socket) => socket.once('data', () => {`,
+        `    socket.write('ST_IOT_BRIDGE_INSTALLER_LEASE_');`,
+        `    setImmediate(() => socket.end('V1:active\\n'));`,
+        `  }));`,
+        `  await listen(splitLease, ports[0]);`,
+        `  const splitProbe = await probeActiveInstallerLease({ ports: [ports[0]] });`,
+        `  if (!splitProbe.active || splitProbe.ports[0] !== ports[0]) process.exit(36);`,
+        `  await close(splitLease);`,
+        `  const dripService = net.createServer((socket) => {`,
+        `    socket.once('data', () => {`,
+        `      const drip = setInterval(() => socket.write('x'), 100);`,
+        `      const stop = () => clearInterval(drip);`,
+        `      socket.once('close', stop);`,
+        `      socket.once('error', stop);`,
+        `    });`,
+        `  });`,
+        `  await listen(dripService, ports[0]);`,
+        `  const dripStartedAt = Date.now();`,
+        `  const dripProbe = await probeActiveInstallerLease({ ports: [ports[0]] });`,
+        `  const dripElapsedMs = Date.now() - dripStartedAt;`,
+        `  if (dripProbe.active || !dripProbe.uncertain || dripElapsedMs < 650 || dripElapsedMs > 2000) process.exit(43);`,
+        `  await close(dripService);`,
+        `  const silentService = net.createServer(() => {});`,
+        `  await listen(silentService, ports[0]);`,
+        `  const uncertainProbe = await probeActiveInstallerLease({ ports: [ports[0]] });`,
+        `  if (uncertainProbe.active || !uncertainProbe.uncertain || uncertainProbe.uncertainPorts[0] !== ports[0]) process.exit(37);`,
+        `  const blockedProbe = await inspectGlobalInstallerActivity({ ports: [ports[0]], stateRoot });`,
+        `  if (blockedProbe.active || !blockedProbe.uncertain) process.exit(38);`,
+        `  const fallbackProbe = await inspectGlobalInstallerActivity({ ports, stateRoot });`,
+        `  if (fallbackProbe.active || fallbackProbe.uncertain) process.exit(39);`,
+        `  const lockRoot = stateRoot;`,
+        `  fs.mkdirSync(lockRoot, { recursive: true, mode: 0o700 });`,
+        `  const lockPath = path.join(lockRoot, 'active-install.lock');`,
+        `  try {`,
+        `    fs.writeFileSync(lockPath, JSON.stringify({ pid: process.pid, processIdentity: captureProcessIdentity(process.pid), token: 'test-lock-token', target: path.resolve('all-sillytavern-targets'), startedAt: new Date().toISOString() }) + '\\n', { mode: 0o600 });`,
+        `    let asyncLockIdentityCalls = 0;`,
+        `    const lockedProbe = await inspectGlobalInstallerActivity({ ports, stateRoot, captureIdentity: async (pid) => { asyncLockIdentityCalls += 1; await new Promise((resolve) => setImmediate(resolve)); return captureProcessIdentity(pid); } });`,
+        `    if (lockedProbe.active || !lockedProbe.uncertain || !lockedProbe.lockOwnerAlive || asyncLockIdentityCalls !== 1) process.exit(40);`,
+        `  } finally {`,
+        `    fs.rmSync(lockPath, { force: true });`,
+        `  }`,
+        `  await close(silentService);`,
         `  const afterRelease = await acquireInstallerLease({ ports });`,
         `  if (afterRelease.ports.length !== 2) process.exit(33);`,
         `  await afterRelease.release();`,
@@ -523,14 +1030,68 @@ try {
         fs.rmSync(commitFailureTransaction.backupRoot, { recursive: true, force: true });
     }
 
+    const digestGuardTransaction = createManagedInstallTransaction(transactionalSillyTavern);
+    const digestGuardManifestPath = path.join(digestGuardTransaction.backupRoot, 'transaction.json');
+    const digestGuardManifest = JSON.parse(fs.readFileSync(digestGuardManifestPath, 'utf8'));
+    const digestGuardConfig = digestGuardManifest.targets.find(
+        (entry) => path.resolve(entry.target) === path.resolve(transactionalSillyTavern, 'config.yaml'),
+    );
+    assert.ok(digestGuardConfig, 'transaction must include the top-level config backup');
+    const digestGuardBackup = path.join(digestGuardTransaction.backupRoot, String(digestGuardConfig.index));
+    const originalDigestGuardBackup = fs.readFileSync(digestGuardBackup);
+    fs.writeFileSync(digestGuardBackup, 'tampered recovery backup\n');
+    fs.writeFileSync(path.join(transactionalSillyTavern, 'config.yaml'), 'digest guard target\n');
+    fs.mkdirSync(path.join(transactionalSillyTavern, 'plugins', 'st-iot-bridge'), { recursive: true });
+    fs.writeFileSync(path.join(transactionalSillyTavern, 'plugins', 'st-iot-bridge', 'partial'), 'must remain until preflight passes');
+    try {
+        assert.throws(() => digestGuardTransaction.rollback(), (error) => {
+            assert.strictEqual(error.code, 'INSTALL_RECOVERY_INCOMPLETE');
+            assert.match(error.message, /恢复前检查未通过/);
+            assert.strictEqual(
+                Array.from(error.errors || []).some((failure) => /恢复备份摘要不匹配/.test(failure.message || '')),
+                true,
+            );
+            return true;
+        });
+        assert.strictEqual(
+            fs.readFileSync(path.join(transactionalSillyTavern, 'config.yaml'), 'utf8'),
+            'digest guard target\n',
+            'a digest failure must happen before any managed target is changed',
+        );
+        assert.strictEqual(
+            fs.readFileSync(path.join(transactionalSillyTavern, 'plugins', 'st-iot-bridge', 'partial'), 'utf8'),
+            'must remain until preflight passes',
+        );
+        assert.strictEqual(JSON.parse(fs.readFileSync(digestGuardManifestPath, 'utf8')).status, 'active');
+    } finally {
+        if (fs.existsSync(digestGuardTransaction.backupRoot)) {
+            fs.writeFileSync(digestGuardBackup, originalDigestGuardBackup);
+            digestGuardTransaction.rollback();
+        }
+    }
+    assert.strictEqual(fs.readFileSync(path.join(transactionalSillyTavern, 'config.yaml'), 'utf8'), 'enableServerPlugins: false\n');
+    assert.strictEqual(fs.existsSync(path.join(transactionalSillyTavern, 'plugins', 'st-iot-bridge')), false);
+
     const rollbackFailureTransaction = createManagedInstallTransaction(transactionalSillyTavern);
     fs.writeFileSync(path.join(transactionalSillyTavern, 'config.yaml'), 'corrupted again\n');
-    const originalCpSync = fs.cpSync;
-    fs.cpSync = (source, target, options) => {
-        if (source.startsWith(rollbackFailureTransaction.backupRoot) && target.endsWith('config.yaml')) {
+    const rollbackFailureManifest = JSON.parse(fs.readFileSync(
+        path.join(rollbackFailureTransaction.backupRoot, 'transaction.json'),
+        'utf8',
+    ));
+    const rollbackFailureConfig = rollbackFailureManifest.targets.find(
+        (entry) => path.resolve(entry.target) === path.resolve(transactionalSillyTavern, 'config.yaml'),
+    );
+    assert.ok(rollbackFailureConfig, 'rollback fault injection requires the config backup');
+    const rollbackFailureSource = path.join(
+        rollbackFailureTransaction.backupRoot,
+        String(rollbackFailureConfig.index),
+    );
+    const originalCopyFileSync = fs.copyFileSync;
+    fs.copyFileSync = (source, target, options) => {
+        if (path.resolve(source) === path.resolve(rollbackFailureSource)) {
             throw new Error('injected rollback copy failure');
         }
-        return originalCpSync(source, target, options);
+        return originalCopyFileSync(source, target, options);
     };
     try {
         let rollbackError;
@@ -546,11 +1107,59 @@ try {
         assert.deepStrictEqual(rollbackError.recoveryPaths, [rollbackFailureTransaction.backupRoot]);
         assert.strictEqual(fs.existsSync(rollbackFailureTransaction.backupRoot), true);
     } finally {
-        fs.cpSync = originalCpSync;
+        fs.copyFileSync = originalCopyFileSync;
         rollbackFailureTransaction.rollback();
     }
     assert.strictEqual(fs.readFileSync(path.join(transactionalSillyTavern, 'config.yaml'), 'utf8'), 'enableServerPlugins: false\n');
     assert.strictEqual(fs.existsSync(rollbackFailureTransaction.backupRoot), false);
+
+    const rollbackCleanupRetry = createManagedInstallTransaction(transactionalSillyTavern);
+    fs.writeFileSync(path.join(transactionalSillyTavern, 'config.yaml'), 'cleanup retry target\n');
+    const removeBeforeRollbackCleanup = fs.rmSync;
+    let rollbackCleanupInjected = false;
+    fs.rmSync = (target, options) => {
+        if (!rollbackCleanupInjected && target === rollbackCleanupRetry.backupRoot) {
+            rollbackCleanupInjected = true;
+            throw new Error('injected rollback cleanup failure');
+        }
+        return removeBeforeRollbackCleanup(target, options);
+    };
+    try {
+        assert.throws(() => rollbackCleanupRetry.rollback(), /文件已恢复，但恢复备份清理失败/);
+    } finally {
+        fs.rmSync = removeBeforeRollbackCleanup;
+    }
+    assert.strictEqual(rollbackCleanupInjected, true);
+    assert.strictEqual(rollbackCleanupRetry.recoveryPhase, 'finalize-pending');
+    assert.strictEqual(
+        JSON.parse(fs.readFileSync(path.join(rollbackCleanupRetry.backupRoot, 'transaction.json'), 'utf8')).status,
+        'recovered',
+    );
+    assert.strictEqual(fs.readFileSync(path.join(transactionalSillyTavern, 'config.yaml'), 'utf8'), 'enableServerPlugins: false\n');
+    rollbackCleanupRetry.rollback();
+    assert.strictEqual(fs.existsSync(rollbackCleanupRetry.backupRoot), false);
+
+    const rollbackFinalSyncRetry = createManagedInstallTransaction(transactionalSillyTavern);
+    fs.writeFileSync(path.join(transactionalSillyTavern, 'config.yaml'), 'final sync retry target\n');
+    const fsyncBeforeRollbackFinalization = fs.fsyncSync;
+    let rollbackFinalSyncInjected = false;
+    fs.fsyncSync = (descriptor) => {
+        if (!rollbackFinalSyncInjected && !fs.existsSync(rollbackFinalSyncRetry.backupRoot)) {
+            rollbackFinalSyncInjected = true;
+            throw new Error('injected rollback final parent fsync failure');
+        }
+        return fsyncBeforeRollbackFinalization(descriptor);
+    };
+    try {
+        assert.throws(() => rollbackFinalSyncRetry.rollback(), /文件已恢复，但恢复备份清理失败/);
+    } finally {
+        fs.fsyncSync = fsyncBeforeRollbackFinalization;
+    }
+    assert.strictEqual(rollbackFinalSyncInjected, true);
+    assert.strictEqual(rollbackFinalSyncRetry.recoveryPhase, 'finalize-pending');
+    assert.strictEqual(fs.existsSync(rollbackFinalSyncRetry.backupRoot), false);
+    assert.strictEqual(fs.readFileSync(path.join(transactionalSillyTavern, 'config.yaml'), 'utf8'), 'enableServerPlugins: false\n');
+    rollbackFinalSyncRetry.rollback();
 
     const crashRecoveryTransaction = createManagedInstallTransaction(transactionalSillyTavern);
     fs.writeFileSync(path.join(transactionalSillyTavern, 'config.yaml'), 'interrupted install\n');
@@ -569,15 +1178,203 @@ try {
     fs.writeFileSync(crashManifestPath, `${JSON.stringify({ ...crashManifest, status: 'active', pid: 2147483647 }, null, 2)}\n`);
     const interrupted = interruptedInstallTransactions().filter((item) => item.root === crashRecoveryTransaction.backupRoot);
     assert.strictEqual(interrupted.length, 1);
-    assert.strictEqual(recoverInterruptedInstallTransactions(interrupted), true);
+    assert.strictEqual(recoverInterruptedInstallTransactions(interrupted, { finalize: false }), true);
     assert.strictEqual(fs.readFileSync(path.join(transactionalSillyTavern, 'config.yaml'), 'utf8'), 'enableServerPlugins: false\n');
+    assert.strictEqual(fs.existsSync(crashRecoveryTransaction.backupRoot), true);
+    if (JSON.parse(fs.readFileSync(crashManifestPath, 'utf8')).status !== 'recovered') {
+        throw new Error('INSTALL_RECOVERY_DURABLE_STAGE_GUARD_MISSING');
+    }
+    const recoveredAfterRestart = interruptedInstallTransactions()
+        .filter((item) => item.root === crashRecoveryTransaction.backupRoot);
+    assert.strictEqual(recoveredAfterRestart.length, 1);
+    assert.strictEqual(recoveredAfterRestart[0].status, 'recovered');
+    let finalSyncAttempted = false;
+    assert.throws(
+        () => finalizeRecoveredInstallTransactions(recoveredAfterRestart, {
+            syncPath() {
+                finalSyncAttempted = true;
+                throw new Error('injected final parent fsync failure');
+            },
+        }),
+        /injected final parent fsync failure/,
+    );
+    assert.strictEqual(finalSyncAttempted, true);
     assert.strictEqual(fs.existsSync(crashRecoveryTransaction.backupRoot), false);
+    assert.strictEqual(finalizeRecoveredInstallTransactions([]), true);
+
+    const pidReuseTransaction = createManagedInstallTransaction(transactionalSillyTavern);
+    const removeBeforePidReuse = fs.rmSync;
+    fs.rmSync = (target, options) => {
+        if (target === pidReuseTransaction.backupRoot) throw new Error('simulated process exit before transaction cleanup');
+        return removeBeforePidReuse(target, options);
+    };
+    try {
+        assert.throws(() => pidReuseTransaction.commit(), /旧文件备份清理失败/);
+    } finally {
+        fs.rmSync = removeBeforePidReuse;
+    }
+    const pidReuseManifestPath = path.join(pidReuseTransaction.backupRoot, 'transaction.json');
+    const pidReuseManifest = JSON.parse(fs.readFileSync(pidReuseManifestPath, 'utf8'));
+    const legacyPidOnlyManifest = {
+        ...pidReuseManifest,
+        status: 'active',
+        pid: process.pid,
+    };
+    delete legacyPidOnlyManifest.processIdentity;
+    fs.writeFileSync(pidReuseManifestPath, `${JSON.stringify(legacyPidOnlyManifest, null, 2)}\n`, { mode: 0o600 });
+    assert.throws(
+        () => recoverInterruptedInstallTransactions([{ root: pidReuseTransaction.backupRoot }], { finalize: false }),
+        /所属进程仍在运行/,
+        'legacy PID-only transactions must fail closed while that PID is alive',
+    );
+    fs.writeFileSync(pidReuseManifestPath, `${JSON.stringify({
+        ...legacyPidOnlyManifest,
+        processIdentity: reusedPidIdentity,
+    }, null, 2)}\n`, { mode: 0o600 });
+    assert.strictEqual(
+        recoverInterruptedInstallTransactions([{ root: pidReuseTransaction.backupRoot }], { finalize: false }),
+        true,
+    );
+    assert.strictEqual(
+        JSON.parse(fs.readFileSync(pidReuseManifestPath, 'utf8')).status,
+        'recovered',
+        'a reused live PID must not retain a transaction from a different process birth',
+    );
+    finalizeRecoveredInstallTransactions([{ root: pidReuseTransaction.backupRoot }]);
+
+    const leaveInterruptedTransaction = () => {
+        const transaction = createManagedInstallTransaction(transactionalSillyTavern);
+        const remove = fs.rmSync;
+        fs.rmSync = (target, options) => {
+            if (target === transaction.backupRoot) throw new Error('simulated crash before transaction cleanup');
+            return remove(target, options);
+        };
+        try {
+            assert.throws(() => transaction.commit(), /旧文件备份清理失败/);
+        } finally {
+            fs.rmSync = remove;
+        }
+        const manifestPath = path.join(transaction.backupRoot, 'transaction.json');
+        const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+        const activeManifest = { ...manifest, status: 'active', pid: 2147483647 };
+        fs.writeFileSync(manifestPath, `${JSON.stringify(activeManifest, null, 2)}\n`, { mode: 0o600 });
+        return { root: transaction.backupRoot, manifestPath, activeManifest };
+    };
+    const removalSyncRecovery = leaveInterruptedTransaction();
+    let removalSyncAttempted = false;
+    assert.throws(
+        () => recoverInterruptedInstallTransactions([{ root: removalSyncRecovery.root }], {
+            finalize: false,
+            syncRemovedTargetParent(stDir, target) {
+                removalSyncAttempted = true;
+                assert.strictEqual(stDir, path.resolve(transactionalSillyTavern));
+                assert.strictEqual(target.startsWith(`${path.resolve(transactionalSillyTavern)}${path.sep}`), true);
+                throw new Error('injected removed-target parent sync failure');
+            },
+        }),
+        /injected removed-target parent sync failure/,
+    );
+    assert.strictEqual(removalSyncAttempted, true);
+    assert.strictEqual(JSON.parse(fs.readFileSync(removalSyncRecovery.manifestPath, 'utf8')).status, 'active');
+    assert.strictEqual(fs.existsSync(removalSyncRecovery.root), true);
+    assert.strictEqual(
+        recoverInterruptedInstallTransactions([{ root: removalSyncRecovery.root }], { finalize: false }),
+        true,
+    );
+    finalizeRecoveredInstallTransactions([{ root: removalSyncRecovery.root }]);
+
+    const partialRecoveryA = leaveInterruptedTransaction();
+    const partialRecoveryB = leaveInterruptedTransaction();
+    const partialDuplicateSource = partialRecoveryB.activeManifest.targets[0];
+    const partialDuplicateIndex = partialRecoveryB.activeManifest.targets.length - 1;
+    fs.cpSync(
+        path.join(partialRecoveryB.root, String(partialDuplicateSource.index)),
+        path.join(partialRecoveryB.root, String(partialDuplicateIndex)),
+        { recursive: true },
+    );
+    const invalidPartialManifest = {
+        ...partialRecoveryB.activeManifest,
+        targets: partialRecoveryB.activeManifest.targets.map((entry, index) => (
+            index === partialDuplicateIndex ? { ...partialDuplicateSource, index } : entry
+        )),
+    };
+    fs.writeFileSync(
+        partialRecoveryB.manifestPath,
+        `${JSON.stringify(invalidPartialManifest, null, 2)}\n`,
+        { mode: 0o600 },
+    );
+    assert.throws(
+        () => recoverInterruptedInstallTransactions([
+            { root: partialRecoveryA.root },
+            { root: partialRecoveryB.root },
+        ], { finalize: false }),
+        /重复目标|目标集合不完整/,
+    );
+    assert.strictEqual(JSON.parse(fs.readFileSync(partialRecoveryA.manifestPath, 'utf8')).status, 'recovered');
+    assert.strictEqual(JSON.parse(fs.readFileSync(partialRecoveryB.manifestPath, 'utf8')).status, 'active');
+    fs.rmSync(path.join(partialRecoveryB.root, String(partialDuplicateIndex)), { recursive: true, force: true });
+    fs.writeFileSync(
+        partialRecoveryB.manifestPath,
+        `${JSON.stringify(partialRecoveryB.activeManifest, null, 2)}\n`,
+        { mode: 0o600 },
+    );
+    const partialRecoveryRecords = [
+        { root: partialRecoveryA.root },
+        { root: partialRecoveryB.root },
+    ];
+    try {
+        assert.strictEqual(recoverInterruptedInstallTransactions(partialRecoveryRecords, { finalize: false }), true);
+    } catch (error) {
+        throw new Error('INSTALL_RECOVERY_PARTIAL_RESUME_GUARD_MISSING', { cause: error });
+    }
+    assert.strictEqual(JSON.parse(fs.readFileSync(partialRecoveryA.manifestPath, 'utf8')).status, 'recovered');
+    assert.strictEqual(JSON.parse(fs.readFileSync(partialRecoveryB.manifestPath, 'utf8')).status, 'recovered');
+    assert.strictEqual(finalizeRecoveredInstallTransactions(partialRecoveryRecords), true);
+    assert.strictEqual(fs.existsSync(partialRecoveryA.root), false);
+    assert.strictEqual(fs.existsSync(partialRecoveryB.root), false);
+
+    const duplicateTargetTransaction = createManagedInstallTransaction(transactionalSillyTavern);
+    const duplicateManifestPath = path.join(duplicateTargetTransaction.backupRoot, 'transaction.json');
+    const duplicateManifest = JSON.parse(fs.readFileSync(duplicateManifestPath, 'utf8'));
+    const duplicateSource = duplicateManifest.targets[0];
+    const duplicateIndex = duplicateManifest.targets.length - 1;
+    assert.strictEqual(duplicateSource.exists, true);
+    fs.rmSync(path.join(duplicateTargetTransaction.backupRoot, String(duplicateIndex)), { recursive: true, force: true });
+    fs.cpSync(
+        path.join(duplicateTargetTransaction.backupRoot, String(duplicateSource.index)),
+        path.join(duplicateTargetTransaction.backupRoot, String(duplicateIndex)),
+        { recursive: true },
+    );
+    duplicateManifest.targets[duplicateIndex] = { ...duplicateSource, index: duplicateIndex };
+    duplicateManifest.pid = 2147483647;
+    fs.writeFileSync(duplicateManifestPath, `${JSON.stringify(duplicateManifest, null, 2)}\n`, { mode: 0o600 });
+    let duplicateTargetRejected = false;
+    try {
+        recoverInterruptedInstallTransactions([{ root: duplicateTargetTransaction.backupRoot }]);
+    } catch (error) {
+        duplicateTargetRejected = /重复目标|目标集合不完整/.test(error?.message || '');
+    }
+    if (!duplicateTargetRejected) throw new Error('INSTALL_RECOVERY_TARGET_SET_GUARD_MISSING');
+    assert.strictEqual(fs.existsSync(duplicateTargetTransaction.backupRoot), true);
+    duplicateTargetTransaction.rollback();
 
     const guardedRecoveryTransaction = createManagedInstallTransaction(transactionalSillyTavern);
     const guardedManifestPath = path.join(guardedRecoveryTransaction.backupRoot, 'transaction.json');
     const guardedTokenPath = path.join(guardedRecoveryTransaction.backupRoot, 'owner-token');
     const guardedManifestBody = fs.readFileSync(guardedManifestPath, 'utf8');
     const guardedTokenBody = fs.readFileSync(guardedTokenPath, 'utf8');
+    const guardedManifest = JSON.parse(guardedManifestBody);
+    fs.writeFileSync(guardedManifestPath, `${JSON.stringify({
+        ...guardedManifest,
+        processIdentity: process.platform === 'win32'
+            ? 'linux-proc-start:1'
+            : 'windows-cim-creation:1',
+    }, null, 2)}\n`, { mode: 0o600 });
+    assert.throws(
+        () => recoverInterruptedInstallTransactions([{ root: guardedRecoveryTransaction.backupRoot }]),
+        /进程出生身份无效/,
+    );
+    fs.writeFileSync(guardedManifestPath, guardedManifestBody, { mode: 0o600 });
     const externalTransactionRoot = path.join(tempDir, 'transaction-external');
     fs.cpSync(guardedRecoveryTransaction.backupRoot, externalTransactionRoot, { recursive: true });
     assert.throws(
@@ -654,8 +1451,28 @@ try {
             'managed file replacement does not follow symbolic or hard links',
             'cross-process and stale-lock recovery races fail closed',
             'the OS lease serializes independent installer processes',
+            'lease probes use absolute deadlines and parse fragmented requests and responses',
+            'installer locks bind a live PID to its process birth identity',
+            'installer IPC acknowledgement precedes recovery, acquisition, dependencies, and target writes',
+            'installer handshake timeout cannot enter recovery or target work',
+            'recovery-required locks survive takeover and must match the private transaction inventory',
+            'recovery manifests require a unique and complete managed-target set before writes',
+            'recovery completion is durably staged before lock clearing and backup deletion',
+            'finalization failures preserve a non-empty resumable candidate set',
+            'partially recovered transaction sets resume without replaying completed targets',
+            'transaction ownership binds a PID to its process birth identity',
+            'read-only lock inspection uses non-blocking platform identity probes',
+            'installer tests keep all persistent state under a disposable root',
+            'transaction directories are durably linked before target writes',
+            'every newly created transaction-state directory is linked durably from its nearest existing ancestor',
+            'critical path synchronization fails closed and Windows opens flushable write handles',
+            'instant rollback verifies every backup digest before changing any managed target',
+            'instant rollback uses atomic managed copies and preserves retryable recovery material on copy faults',
+            'instant rollback persists recovered state before cleanup and resumes cleanup or final sync faults',
             'transaction cleanup and rollback faults preserve recoverable backups',
             'interrupted transactions recover from persisted manifests before retry',
+            'removed targets are durably absent before recovery is committed',
+            'recovery metadata cannot overwrite immutable lock ownership fields',
             'persisted transaction recovery revalidates managed roots, private files, links, and permissions',
             'unsafe POSIX directory permissions fail closed',
             'staged state and plugin runtime import fail closed',
@@ -671,8 +1488,6 @@ try {
     fs.rmSync(tempDir, { recursive: true, force: true });
     process.removeListener('exit', cleanupTestHome);
     cleanupTestHome();
-    if (originalHome === undefined) delete process.env.HOME;
-    else process.env.HOME = originalHome;
-    if (originalUserProfile === undefined) delete process.env.USERPROFILE;
-    else process.env.USERPROFILE = originalUserProfile;
+    if (originalInstallerStateRoot === undefined) delete process.env.ST_IOT_INSTALLER_STATE_ROOT;
+    else process.env.ST_IOT_INSTALLER_STATE_ROOT = originalInstallerStateRoot;
 }

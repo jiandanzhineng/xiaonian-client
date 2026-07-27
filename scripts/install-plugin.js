@@ -27,6 +27,13 @@ const CONTROL_PANEL_PORT = normalizePort(process.env.ST_IOT_CONTROL_PANEL_PORT) 
 const DEFAULT_SILLYTAVERN_PORT = 8001;
 const INSTALLER_LEASE_PORT = 43879;
 const INSTALLER_LEASE_MAGIC = 'ST_IOT_BRIDGE_INSTALLER_LEASE_V1';
+const INSTALLER_READY_MESSAGE_TYPE = 'st-iot-installer-ready-v1';
+const INSTALLER_READY_ACK_TYPE = 'st-iot-installer-ready-ack-v1';
+const INSTALLER_READY_ACK_TIMEOUT_MS = 5000;
+const INSTALLER_LEASE_PROBE_TIMEOUT_MS = 750;
+const INSTALLER_LEASE_REQUEST_TIMEOUT_MS = 1000;
+const PROCESS_IDENTITY_TIMEOUT_MS = 1000;
+const WINDOWS_PROCESS_IDENTITY_TIMEOUT_MS = 5000;
 const DEFAULT_NPM_REGISTRY_MIRROR = 'https://registry.npmmirror.com';
 const DEFAULT_ELECTRON_MIRROR = 'https://npmmirror.com/mirrors/electron/';
 const NPM_BACKUP_DIRNAME = '.node_modules.st-iot-backup';
@@ -183,16 +190,24 @@ function isInteractive() {
         && Boolean(process.stdin.isTTY && process.stdout.isTTY);
 }
 
-function installerStateRoot() {
+function installerStateRoot({ stateRoot = process.env.ST_IOT_INSTALLER_STATE_ROOT } = {}) {
+    if (stateRoot) {
+        if (typeof stateRoot !== 'string' || !path.isAbsolute(stateRoot)) {
+            throw new Error('安装器状态根目录必须是绝对路径。');
+        }
+        return path.resolve(stateRoot);
+    }
     return process.platform === 'win32'
         ? path.join(process.env.LOCALAPPDATA || os.tmpdir(), 'ST-IoT-Bridge', 'installer')
         : path.join(os.homedir(), '.cache', 'st-iot-bridge', 'installer');
 }
 
-function installerTransactionsRoot() {
+function installerTransactionsRoot({ syncPath = fsyncPath } = {}) {
     const root = path.join(installerStateRoot(), 'transactions');
-    fs.mkdirSync(root, { recursive: true, mode: 0o700 });
-    const stat = fs.lstatSync(root);
+    const stat = ensureDirectoryPathDurable(root, { mode: 0o700, syncPath });
+    if (stat.isSymbolicLink() || !stat.isDirectory()) {
+        throw new Error(`安装事务根目录必须是普通目录：${root}`);
+    }
     assertPrivateManagedDirectory(root, stat, { privateOnly: true });
     return root;
 }
@@ -492,16 +507,117 @@ function assertDirectoryIdentity(expected) {
     }
 }
 
-function fsyncPath(target) {
+function fsyncPath(target, {
+    platform = process.platform,
+    openSync = fs.openSync,
+    fsyncSync = fs.fsyncSync,
+    closeSync = fs.closeSync,
+} = {}) {
     let descriptor;
+    const failures = [];
     try {
-        descriptor = fs.openSync(target, 'r');
-        fs.fsyncSync(descriptor);
+        descriptor = openSync(target, platform === 'win32' ? 'r+' : 'r');
+        fsyncSync(descriptor);
     } catch (error) {
-        if (!['EINVAL', 'ENOTSUP', 'EPERM', 'EISDIR'].includes(error?.code)) throw error;
-    } finally {
-        if (descriptor !== undefined) fs.closeSync(descriptor);
+        failures.push(error);
     }
+    if (descriptor !== undefined) {
+        try { closeSync(descriptor); } catch (error) { failures.push(error); }
+    }
+    if (failures.length) {
+        const codes = failures.map((error) => error?.code).filter(Boolean).join(', ');
+        const failure = new AggregateError(
+            failures,
+            `无法确认安装路径已持久化：${path.resolve(target)}${codes ? `（${codes}）` : ''}`,
+        );
+        failure.code = 'INSTALL_DURABILITY_UNAVAILABLE';
+        failure.path = path.resolve(target);
+        throw failure;
+    }
+    return true;
+}
+
+function ensureDirectoryPathDurable(directory, {
+    mode = 0o700,
+    syncPath = fsyncPath,
+} = {}) {
+    const target = path.resolve(directory);
+    const missing = [];
+    let cursor = target;
+    while (!readPathStat(cursor)) {
+        missing.push(cursor);
+        const parent = path.dirname(cursor);
+        if (parent === cursor) throw new Error(`无法找到安装目录的现有祖先：${target}`);
+        cursor = parent;
+    }
+    for (const candidate of missing.reverse()) {
+        try {
+            fs.mkdirSync(candidate, { mode });
+        } catch (error) {
+            if (error?.code !== 'EEXIST') throw error;
+        }
+        const stat = fs.lstatSync(candidate);
+        if (stat.isSymbolicLink() || !stat.isDirectory()) {
+            throw new Error(`安装状态路径包含非普通目录：${candidate}`);
+        }
+        syncPath(candidate);
+        syncPath(path.dirname(candidate));
+    }
+    const stat = fs.lstatSync(target);
+    if (stat.isSymbolicLink() || !stat.isDirectory()) {
+        throw new Error(`安装状态路径包含非普通目录：${target}`);
+    }
+    if (!missing.length) {
+        syncPath(target);
+        syncPath(path.dirname(target));
+    }
+    return stat;
+}
+
+function syncManagedParentAfterRemoval(rootDir, target, label, { syncPath = fsyncPath } = {}) {
+    assertManagedPathWithinRoot(rootDir, target, label);
+    const root = path.resolve(rootDir);
+    let directory = path.dirname(path.resolve(target));
+    while (!readPathStat(directory)) {
+        if (directory === root) break;
+        const parent = path.dirname(directory);
+        if (parent === directory || (parent !== root && !parent.startsWith(`${root}${path.sep}`))) {
+            throw new Error(`${label}删除后的父目录超出安装根目录：${directory}`);
+        }
+        directory = parent;
+    }
+    const stat = readPathStat(directory);
+    if (!stat || stat.isSymbolicLink() || !stat.isDirectory()) {
+        throw new Error(`${label}删除后的父目录不是普通目录：${directory}`);
+    }
+    syncPath(directory);
+}
+
+function captureManagedRemovalParent(rootDir, target, label) {
+    assertManagedPathWithinRoot(rootDir, target, label);
+    const root = path.resolve(rootDir);
+    let directory = path.dirname(path.resolve(target));
+    while (!readPathStat(directory)) {
+        if (directory === root) break;
+        const parent = path.dirname(directory);
+        if (parent === directory || (parent !== root && !parent.startsWith(`${root}${path.sep}`))) {
+            throw new Error(`${label}删除父目录超出安装根目录：${directory}`);
+        }
+        directory = parent;
+    }
+    return captureDirectoryIdentity(directory);
+}
+
+function removeManagedPath(rootDir, target, label, {
+    removeImpl = fs.rmSync,
+    syncAfterRemoval = syncManagedParentAfterRemoval,
+} = {}) {
+    const parentIdentity = captureManagedRemovalParent(rootDir, target, label);
+    assertDirectoryIdentity(parentIdentity);
+    removeImpl(target, { recursive: true, force: true });
+    assertDirectoryIdentity(parentIdentity);
+    syncAfterRemoval(rootDir, target, label);
+    assertDirectoryIdentity(parentIdentity);
 }
 
 function fsyncTree(target) {
@@ -604,11 +720,15 @@ function readInstallTransactionRecord(transactionRoot) {
         throw new Error('恢复清单 token 不匹配');
     }
     if (manifest?.schemaVersion !== 1) throw new Error('恢复清单版本不受支持');
-    if (!['active', 'committed'].includes(manifest?.status)) throw new Error('恢复清单状态无效');
+    if (!['active', 'committed', 'recovered'].includes(manifest?.status)) throw new Error('恢复清单状态无效');
     if (!Number.isSafeInteger(manifest?.pid) || manifest.pid <= 0) throw new Error('恢复清单 PID 无效');
+    if (manifest.processIdentity !== undefined && !validProcessIdentity(manifest.processIdentity)) {
+        throw new Error('恢复清单进程出生身份无效');
+    }
     if (typeof manifest?.target !== 'string' || !path.isAbsolute(manifest.target)) {
         throw new Error('恢复清单目标路径无效');
     }
+    const ownerAlive = installLockOwnerIsAlive(manifest);
     return {
         root: rootIdentity.root,
         rootIdentity,
@@ -616,7 +736,8 @@ function readInstallTransactionRecord(transactionRoot) {
         target: manifest.target,
         status: manifest.status,
         pid: manifest.pid,
-        reason: processIsAlive(manifest.pid) ? '事务所属进程仍在运行' : '事务未完成恢复',
+        processIdentity: manifest.processIdentity || '',
+        reason: ownerAlive ? '事务所属进程仍在运行' : '事务未完成恢复',
     };
 }
 
@@ -685,9 +806,18 @@ function replaceTopLevelScalar(body, key, value) {
         : `${body.trimEnd()}\n\n${key}: ${value}\n`;
 }
 
-function createManagedInstallTransaction(stDir) {
+function createManagedInstallTransaction(stDir, {
+    syncTransactionParent = fsyncPath,
+} = {}) {
     assertSillyTavernManagedPathsSafe(stDir);
-    const backupRoot = fs.mkdtempSync(path.join(installerTransactionsRoot(), 'transaction-'));
+    const processIdentity = captureProcessIdentity(process.pid);
+    if (!processIdentity) {
+        const error = new Error('无法确认当前安装事务进程的出生身份，已停止以避免错误接管。');
+        error.code = 'INSTALL_PROCESS_IDENTITY_UNAVAILABLE';
+        throw error;
+    }
+    const transactionsRoot = installerTransactionsRoot();
+    const backupRoot = fs.mkdtempSync(path.join(transactionsRoot, 'transaction-'));
     const transactionToken = crypto.randomUUID();
     const tokenPath = path.join(backupRoot, 'owner-token');
     fs.writeFileSync(tokenPath, `${transactionToken}\n`, { mode: 0o600 });
@@ -707,6 +837,7 @@ function createManagedInstallTransaction(stDir) {
         });
     let settled = false;
     let committed = false;
+    let recoveryPhase = 'restore';
     const manifestPath = path.join(backupRoot, 'transaction.json');
 
     const writeManifest = (status) => atomicWriteFile(manifestPath, `${JSON.stringify({
@@ -714,6 +845,7 @@ function createManagedInstallTransaction(stDir) {
         token: transactionToken,
         status,
         pid: process.pid,
+        processIdentity,
         target: path.resolve(stDir),
         createdAt: new Date().toISOString(),
         targets: targets.map((item, index) => ({
@@ -735,6 +867,7 @@ function createManagedInstallTransaction(stDir) {
     const transaction = {
         backupRoot,
         get committed() { return committed; },
+        get recoveryPhase() { return recoveryPhase; },
         commit() {
             if (settled) return;
             settled = true;
@@ -749,29 +882,76 @@ function createManagedInstallTransaction(stDir) {
         },
         rollback() {
             if (settled) return;
+            if (recoveryPhase === 'finalize-pending' && !readPathStat(backupRoot)) {
+                fsyncPath(transactionsRoot);
+                settled = true;
+                ACTIVE_INSTALL_TRANSACTIONS.delete(transaction);
+                return;
+            }
+            const current = readInstallTransactionRecord(backupRoot);
+            if (current.manifest.token !== transactionToken) {
+                throw recoveryError('安装失败且恢复事务所有权已变化', [new Error('恢复清单 token 不匹配')]);
+            }
+            if (current.status === 'recovered') {
+                recoveryPhase = 'finalize-pending';
+                finalizeRecoveredInstallTransactions([current]);
+                settled = true;
+                ACTIVE_INSTALL_TRANSACTIONS.delete(transaction);
+                return;
+            }
+            if (current.status !== 'active') {
+                throw recoveryError('安装失败且恢复事务状态无效', [new Error(`恢复清单状态为 ${current.status}`)]);
+            }
             const failures = [];
-            for (const item of targets.filter((candidate) => candidate.exists)) {
-                if (!readPathStat(item.backup)) {
+            const prepared = targets.map((item) => {
+                const backupStat = readPathStat(item.backup);
+                const validBackup = !item.exists || (backupStat && !backupStat.isSymbolicLink()
+                    && (backupStat.isFile() || backupStat.isDirectory()));
+                if (!validBackup) {
                     failures.push(new Error(`恢复备份缺失：${item.backup}`));
                 }
-            }
+                if (item.exists && validBackup) {
+                    try {
+                        if (hashManagedBackup(item.backup) !== item.backupSha256) {
+                            failures.push(new Error(`恢复备份摘要不匹配：${item.backup}`));
+                        }
+                    } catch (error) {
+                        failures.push(error);
+                    }
+                }
+                return { ...item, backupStat };
+            });
             if (failures.length) throw recoveryError('安装失败且恢复前检查未通过', failures);
 
-            for (const item of targets) {
+            for (const item of prepared) {
                 try {
+                    assertInstallTransactionRootIdentity(current.rootIdentity);
                     assertManagedPathWithinRoot(stDir, item.target, item.label);
-                    fs.rmSync(item.target, { recursive: true, force: true });
-                    if (item.exists) {
-                        fs.mkdirSync(path.dirname(item.target), { recursive: true });
-                        fs.cpSync(item.backup, item.target, { recursive: true, force: true });
+                    if (!item.exists) {
+                        removeManagedPath(stDir, item.target, item.label);
+                    } else if (item.backupStat.isDirectory()) {
+                        copyDirectory(item.backup, item.target, { rootDir: stDir, label: `恢复 ${item.label}` });
+                    } else {
+                        copy(item.backup, item.target, { rootDir: stDir, label: `恢复 ${item.label}` });
                     }
+                    assertInstallTransactionRootIdentity(current.rootIdentity);
                 } catch (error) {
                     failures.push(error);
                 }
             }
             if (failures.length) throw recoveryError('安装失败后的文件恢复未全部完成', failures);
+            const finalRecord = readInstallTransactionRecord(backupRoot);
+            if (finalRecord.manifest.token !== transactionToken || finalRecord.status !== 'active') {
+                throw recoveryError('安装失败后的恢复清单在处理期间发生变化', [new Error('恢复事务状态已变化')]);
+            }
             try {
-                fs.rmSync(backupRoot, { recursive: true, force: true });
+                writeManifest('recovered');
+                const recoveredRecord = readInstallTransactionRecord(backupRoot);
+                if (recoveredRecord.manifest.token !== transactionToken || recoveredRecord.status !== 'recovered') {
+                    throw new Error('安装恢复完成状态未能持久化');
+                }
+                recoveryPhase = 'finalize-pending';
+                finalizeRecoveredInstallTransactions([recoveredRecord]);
             } catch (error) {
                 throw recoveryError('文件已恢复，但恢复备份清理失败', [error]);
             }
@@ -780,6 +960,7 @@ function createManagedInstallTransaction(stDir) {
         },
     };
     writeManifest('active');
+    syncTransactionParent(transactionsRoot);
     ACTIVE_INSTALL_TRANSACTIONS.add(transaction);
     return transaction;
 }
@@ -796,7 +977,7 @@ function interruptedInstallTransactions() {
             records.push({ root: transactionRoot, reason: error.message || String(error) });
             continue;
         }
-        if (record.status === 'committed' && !processIsAlive(record.pid)) {
+        if (record.status === 'committed' && !installLockOwnerIsAlive(record.manifest)) {
             try {
                 assertInstallTransactionRootIdentity(record.rootIdentity);
                 fs.rmSync(record.root, { recursive: true, force: true });
@@ -867,13 +1048,17 @@ function copyDirectory(source, target, { rootDir, label = '安装目录' } = {})
     }
 }
 
-function recoverInterruptedInstallTransactions(records = interruptedInstallTransactions()) {
+function recoverInterruptedInstallTransactions(records = interruptedInstallTransactions(), {
+    finalize = true,
+    syncRemovedTargetParent = syncManagedParentAfterRemoval,
+} = {}) {
     for (const record of records) {
         const current = readInstallTransactionRecord(record?.root);
+        if (current.status === 'recovered') continue;
         if (current.status !== 'active') {
             throw new Error(`${current.reason || '安装恢复清单异常'}：${current.root}`);
         }
-        if (processIsAlive(current.pid)) {
+        if (installLockOwnerIsAlive(current.manifest)) {
             throw new Error(`安装事务所属进程仍在运行（PID ${current.pid}）：${current.root}`);
         }
 
@@ -890,6 +1075,7 @@ function recoverInterruptedInstallTransactions(records = interruptedInstallTrans
             throw new Error(`安装恢复清单目标数量不符：${current.root}`);
         }
 
+        const seenTargets = new Set();
         const prepared = targets.map((entry, expectedIndex) => {
             if (!Number.isInteger(entry?.index) || entry.index !== expectedIndex) {
                 throw new Error(`安装恢复清单索引不连续：${current.root}`);
@@ -902,6 +1088,10 @@ function recoverInterruptedInstallTransactions(records = interruptedInstallTrans
             if (!allowed || allowed.label !== entry.label) {
                 throw new Error(`安装恢复清单包含未授权目标：${target}`);
             }
+            if (seenTargets.has(target)) {
+                throw new Error(`安装恢复清单包含重复目标：${target}`);
+            }
+            seenTargets.add(target);
             const backup = path.resolve(current.root, String(entry.index));
             if (!backup.startsWith(`${current.root}${path.sep}`)) {
                 throw new Error(`安装恢复备份路径越界：${backup}`);
@@ -916,12 +1106,18 @@ function recoverInterruptedInstallTransactions(records = interruptedInstallTrans
             }
             return { ...allowed, exists: !!entry.exists, backup, backupStat };
         });
+        if (seenTargets.size !== allowedTargets.size
+            || [...allowedTargets.keys()].some((target) => !seenTargets.has(target))) {
+            throw new Error(`安装恢复清单目标集合不完整：${current.root}`);
+        }
 
         for (const item of prepared) {
             assertInstallTransactionRootIdentity(current.rootIdentity);
             assertManagedPathWithinRoot(stDir, item.target, item.label);
             if (!item.exists) {
-                fs.rmSync(item.target, { recursive: true, force: true });
+                removeManagedPath(stDir, item.target, item.label, {
+                    syncAfterRemoval: syncRemovedTargetParent,
+                });
             } else if (item.backupStat.isDirectory()) {
                 copyDirectory(item.backup, item.target, { rootDir: stDir, label: `恢复 ${item.label}` });
             } else {
@@ -933,9 +1129,36 @@ function recoverInterruptedInstallTransactions(records = interruptedInstallTrans
             throw new Error(`安装恢复清单在处理期间发生变化：${current.root}`);
         }
         assertInstallTransactionRootIdentity(current.rootIdentity);
-        fs.rmSync(current.root, { recursive: true, force: true });
-        fsyncPath(path.dirname(current.root));
+        atomicWriteFile(path.join(current.root, 'transaction.json'), `${JSON.stringify({
+            ...finalRecord.manifest,
+            status: 'recovered',
+            recoveredAt: new Date().toISOString(),
+        }, null, 2)}\n`, 'utf8', {
+            rootDir: current.root,
+            label: '安装恢复完成清单',
+        });
+        const recoveredRecord = readInstallTransactionRecord(current.root);
+        if (recoveredRecord.manifest.token !== manifest.token || recoveredRecord.status !== 'recovered') {
+            throw new Error(`安装恢复完成状态未能持久化：${current.root}`);
+        }
     }
+    if (finalize) finalizeRecoveredInstallTransactions(records);
+    return true;
+}
+
+function finalizeRecoveredInstallTransactions(records = interruptedInstallTransactions(), {
+    syncPath = fsyncPath,
+} = {}) {
+    for (const record of records) {
+        const current = readInstallTransactionRecord(record?.root);
+        if (current.status !== 'recovered') {
+            throw new Error(`安装事务尚未完成恢复，拒绝删除恢复材料：${current.root}`);
+        }
+        assertInstallTransactionRootIdentity(current.rootIdentity);
+        fs.rmSync(current.root, { recursive: true, force: true });
+        syncPath(path.dirname(current.root));
+    }
+    syncPath(installerTransactionsRoot());
     return true;
 }
 
@@ -949,6 +1172,172 @@ function processIsAlive(pid) {
     }
 }
 
+function validProcessIdentity(value, platform = process.platform) {
+    if (typeof value !== 'string') return false;
+    if (platform === 'linux') return /^linux-proc-start:\d+$/.test(value);
+    if (platform === 'win32') return /^windows-cim-creation:\d+$/.test(value);
+    return /^posix-ps-lstart:.{8,220}$/.test(value);
+}
+
+function captureProcessIdentity(pid, {
+    platform = process.platform,
+    spawnImpl = spawnSync,
+} = {}) {
+    if (!Number.isSafeInteger(pid) || pid <= 0) return null;
+    try {
+        if (platform === 'linux') {
+            const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8');
+            const commandEnd = stat.lastIndexOf(')');
+            if (commandEnd < 0) return null;
+            const fields = stat.slice(commandEnd + 1).trim().split(/\s+/);
+            const startTime = fields[19];
+            return /^\d+$/.test(startTime || '') ? `linux-proc-start:${startTime}` : null;
+        }
+
+        if (typeof spawnImpl !== 'function') return null;
+        if (platform === 'win32') {
+            const script = [
+                `$process = Get-CimInstance Win32_Process -Filter "ProcessId = ${pid}"`,
+                'if ($null -ne $process) { $process.CreationDate.ToUniversalTime().Ticks }',
+            ].join('; ');
+            const result = spawnImpl('powershell.exe', [
+                '-NoProfile',
+                '-NonInteractive',
+                '-Command',
+                script,
+            ], {
+                encoding: 'utf8',
+                stdio: ['ignore', 'pipe', 'ignore'],
+                timeout: WINDOWS_PROCESS_IDENTITY_TIMEOUT_MS,
+                windowsHide: true,
+                maxBuffer: 8192,
+            });
+            const creationTicks = String(result?.stdout || '').trim();
+            return !result?.error && result?.status === 0 && /^\d+$/.test(creationTicks)
+                ? `windows-cim-creation:${creationTicks}`
+                : null;
+        }
+
+        const result = spawnImpl('ps', ['-o', 'lstart=', '-p', String(pid)], {
+            encoding: 'utf8',
+            stdio: ['ignore', 'pipe', 'ignore'],
+            timeout: PROCESS_IDENTITY_TIMEOUT_MS,
+            windowsHide: true,
+            maxBuffer: 8192,
+        });
+        const startedAt = String(result?.stdout || '').trim().replace(/\s+/g, ' ');
+        return !result?.error && result?.status === 0 && startedAt
+            ? `posix-ps-lstart:${startedAt}`
+            : null;
+    } catch (_) {
+        return null;
+    }
+}
+
+function captureProcessIdentityAsync(pid, {
+    platform = process.platform,
+    spawnImpl = spawn,
+} = {}) {
+    if (!Number.isSafeInteger(pid) || pid <= 0) return Promise.resolve(null);
+    if (platform === 'linux') {
+        return fs.promises.readFile(`/proc/${pid}/stat`, 'utf8')
+            .then((stat) => {
+                const commandEnd = stat.lastIndexOf(')');
+                if (commandEnd < 0) return null;
+                const fields = stat.slice(commandEnd + 1).trim().split(/\s+/);
+                const startTime = fields[19];
+                return /^\d+$/.test(startTime || '') ? `linux-proc-start:${startTime}` : null;
+            })
+            .catch(() => null);
+    }
+    if (typeof spawnImpl !== 'function') return Promise.resolve(null);
+
+    const windows = platform === 'win32';
+    const command = windows ? 'powershell.exe' : 'ps';
+    const args = windows
+        ? [
+            '-NoProfile',
+            '-NonInteractive',
+            '-Command',
+            [
+                `$process = Get-CimInstance Win32_Process -Filter "ProcessId = ${pid}"`,
+                'if ($null -ne $process) { $process.CreationDate.ToUniversalTime().Ticks }',
+            ].join('; '),
+        ]
+        : ['-o', 'lstart=', '-p', String(pid)];
+    const timeoutMs = windows ? WINDOWS_PROCESS_IDENTITY_TIMEOUT_MS : PROCESS_IDENTITY_TIMEOUT_MS;
+
+    return new Promise((resolve) => {
+        let child;
+        let stdout = '';
+        let settled = false;
+        let timer = null;
+        const finish = (value) => {
+            if (settled) return;
+            settled = true;
+            if (timer) clearTimeout(timer);
+            resolve(value);
+        };
+        try {
+            child = spawnImpl(command, args, {
+                stdio: ['ignore', 'pipe', 'ignore'],
+                windowsHide: true,
+            });
+        } catch (_) {
+            finish(null);
+            return;
+        }
+        if (!child || typeof child.once !== 'function') {
+            finish(null);
+            return;
+        }
+        child.stdout?.on?.('data', (chunk) => {
+            stdout = `${stdout}${String(chunk)}`;
+            if (Buffer.byteLength(stdout) > 8192) {
+                try { child.kill?.(); } catch (_) {}
+                finish(null);
+            }
+        });
+        child.once('error', () => finish(null));
+        child.once('close', (code) => {
+            if (code !== 0) {
+                finish(null);
+                return;
+            }
+            const value = stdout.trim().replace(/\s+/g, ' ');
+            if (windows) {
+                finish(/^\d+$/.test(value) ? `windows-cim-creation:${value}` : null);
+            } else {
+                finish(value ? `posix-ps-lstart:${value}` : null);
+            }
+        });
+        timer = setTimeout(() => {
+            try { child.kill?.(); } catch (_) {}
+            finish(null);
+        }, timeoutMs);
+    });
+}
+
+function installLockOwnerIsAlive(owner, { captureIdentity = captureProcessIdentity } = {}) {
+    const pid = Number(owner?.pid);
+    if (!processIsAlive(pid)) return false;
+    const expectedIdentity = owner?.processIdentity;
+    if (typeof expectedIdentity !== 'string' || !expectedIdentity) {
+        return true;
+    }
+    const actualIdentity = captureIdentity(pid);
+    return !actualIdentity || actualIdentity === expectedIdentity;
+}
+
+async function installLockOwnerIsAliveAsync(owner, { captureIdentity = captureProcessIdentityAsync } = {}) {
+    const pid = Number(owner?.pid);
+    if (!processIsAlive(pid)) return false;
+    const expectedIdentity = owner?.processIdentity;
+    if (typeof expectedIdentity !== 'string' || !expectedIdentity) return true;
+    const actualIdentity = await captureIdentity(pid);
+    return !actualIdentity || actualIdentity === expectedIdentity;
+}
+
 function acquireInstallLock(stDir, {
     lockName = '.st-iot-bridge-install.lock',
     target = stDir,
@@ -957,7 +1346,17 @@ function acquireInstallLock(stDir, {
     const lockPath = path.join(stDir, lockName);
     const recoveryGuardPath = `${lockPath}.recovery`;
     const token = crypto.randomUUID();
-    const payload = { pid: process.pid, token, target: path.resolve(target), startedAt: new Date().toISOString() };
+    const processIdentity = captureProcessIdentity(process.pid);
+    if (!processIdentity) {
+        const error = new Error('无法确认当前安装进程的出生身份，已停止以避免错误接管安装锁。');
+        error.code = 'INSTALL_PROCESS_IDENTITY_UNAVAILABLE';
+        throw error;
+    }
+    const owner = { pid: process.pid, processIdentity, token };
+    let inheritedRecoveryRequired = false;
+    let inheritedRecoveryPaths = [];
+    let inheritedRecoveryPhase = '';
+    let payload = { ...owner, target: path.resolve(target), startedAt: new Date().toISOString() };
 
     const create = () => {
         assertManagedPathWithinRoot(stDir, lockPath, '安装锁');
@@ -978,7 +1377,7 @@ function acquireInstallLock(stDir, {
         assertManagedPathWithinRoot(stDir, recoveryGuardPath, '安装锁恢复门');
         try {
             fs.mkdirSync(recoveryGuardPath, { mode: 0o700 });
-            fs.writeFileSync(path.join(recoveryGuardPath, 'owner.json'), `${JSON.stringify({ pid: process.pid, token })}\n`, { mode: 0o600 });
+            fs.writeFileSync(path.join(recoveryGuardPath, 'owner.json'), `${JSON.stringify(owner)}\n`, { mode: 0o600 });
         } catch (guardError) {
             if (guardError?.code === 'EEXIST') {
                 if (!serializedRecovery) {
@@ -988,12 +1387,12 @@ function acquireInstallLock(stDir, {
                 try {
                     recoveryOwner = JSON.parse(fs.readFileSync(path.join(recoveryGuardPath, 'owner.json'), 'utf8'));
                 } catch (_) {}
-                if (processIsAlive(Number(recoveryOwner?.pid))) {
+                if (installLockOwnerIsAlive(recoveryOwner)) {
                     throw new Error(`另一个安装任务仍在恢复异常中断状态（PID ${recoveryOwner.pid}）。`);
                 }
                 fs.rmSync(recoveryGuardPath, { recursive: true, force: true });
                 fs.mkdirSync(recoveryGuardPath, { mode: 0o700 });
-                fs.writeFileSync(path.join(recoveryGuardPath, 'owner.json'), `${JSON.stringify({ pid: process.pid, token })}\n`, { mode: 0o600 });
+                fs.writeFileSync(path.join(recoveryGuardPath, 'owner.json'), `${JSON.stringify(owner)}\n`, { mode: 0o600 });
             } else {
                 throw guardError;
             }
@@ -1007,12 +1406,31 @@ function acquireInstallLock(stDir, {
             try { existing = JSON.parse(fs.readFileSync(lockPath, 'utf8')); } catch (_) {
                 throw new Error(`安装锁内容损坏，无法确认是否仍有安装任务：${lockPath}`);
             }
-            if (processIsAlive(Number(existing?.pid))) {
+            if (installLockOwnerIsAlive(existing)) {
                 throw new Error(`另一个安装任务仍在运行（PID ${existing.pid}），请等待完成后再试。`);
             }
             if (existing?.recoveryRequired && !serializedRecovery) {
                 const paths = Array.isArray(existing.recoveryPaths) ? existing.recoveryPaths.filter(Boolean) : [];
                 throw new Error(`上次安装仍需恢复，已拒绝覆盖${paths.length ? `：${paths.join('，')}` : `：${lockPath}`}`);
+            }
+            if (existing?.recoveryRequired) {
+                if (existing.recoveryPhase !== undefined
+                    && !['restore', 'finalize-pending'].includes(existing.recoveryPhase)) {
+                    throw new Error(`安装锁恢复阶段无效：${lockPath}`);
+                }
+                inheritedRecoveryRequired = true;
+                inheritedRecoveryPaths = Array.isArray(existing.recoveryPaths)
+                    ? existing.recoveryPaths.filter((item) => typeof item === 'string' && item.length > 0 && item.length <= 4096)
+                    : [];
+                inheritedRecoveryPhase = existing.recoveryPhase === 'finalize-pending'
+                    ? 'finalize-pending'
+                    : 'restore';
+                payload = {
+                    ...payload,
+                    recoveryRequired: true,
+                    recoveryPaths: [...inheritedRecoveryPaths],
+                    recoveryPhase: inheritedRecoveryPhase,
+                };
             }
             fs.unlinkSync(lockPath);
             fsyncPath(path.dirname(lockPath));
@@ -1039,6 +1457,14 @@ function acquireInstallLock(stDir, {
         ACTIVE_INSTALL_LOCK_RELEASES.delete(release);
     };
     const markRecoveryRequired = (details = {}) => {
+        const recoveryPhase = details.recoveryPhase || 'restore';
+        if (!['restore', 'finalize-pending'].includes(recoveryPhase)) {
+            throw new Error(`安装锁恢复阶段无效：${recoveryPhase}`);
+        }
+        const recoveryPaths = normalizeInstallRecoveryPaths(
+            Array.isArray(details.recoveryPaths) ? details.recoveryPaths : inheritedRecoveryPaths,
+            { label: '安装锁恢复路径', required: true },
+        );
         const stat = readPathStat(lockPath);
         if (!stat || stat.isSymbolicLink() || !stat.isFile()) {
             throw new Error(`无法把安装锁标记为待恢复：${lockPath}`);
@@ -1047,46 +1473,242 @@ function acquireInstallLock(stDir, {
         if (current?.token !== token || Number(current?.pid) !== process.pid) {
             throw new Error(`安装锁所有权发生变化，无法记录待恢复状态：${lockPath}`);
         }
-        atomicWriteFile(lockPath, `${JSON.stringify({ ...current, recoveryRequired: true, ...details })}\n`, 'utf8', {
+        atomicWriteFile(lockPath, `${JSON.stringify({
+            ...current,
+            recoveryRequired: true,
+            recoveryPaths,
+            recoveryPhase,
+        })}\n`, 'utf8', {
             rootDir: stDir,
             label: '安装锁恢复状态',
         });
+        inheritedRecoveryRequired = true;
+        inheritedRecoveryPaths = recoveryPaths;
+        inheritedRecoveryPhase = recoveryPhase;
         ACTIVE_INSTALL_LOCK_RELEASES.delete(release);
     };
+    const clearRecoveryRequired = () => {
+        const stat = readPathStat(lockPath);
+        if (!stat || stat.isSymbolicLink() || !stat.isFile()) {
+            throw new Error(`无法清除安装锁恢复状态：${lockPath}`);
+        }
+        const current = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
+        if (current?.token !== token || Number(current?.pid) !== process.pid) {
+            throw new Error(`安装锁所有权发生变化，无法清除待恢复状态：${lockPath}`);
+        }
+        const next = { ...current };
+        delete next.recoveryRequired;
+        delete next.recoveryPaths;
+        delete next.recoveryPhase;
+        atomicWriteFile(lockPath, `${JSON.stringify(next)}\n`, 'utf8', {
+            rootDir: stDir,
+            label: '安装锁恢复完成状态',
+        });
+        inheritedRecoveryRequired = false;
+        inheritedRecoveryPaths = [];
+        inheritedRecoveryPhase = '';
+    };
     ACTIVE_INSTALL_LOCK_RELEASES.add(release);
-    return { lockPath, token, release, markRecoveryRequired };
+    return {
+        lockPath,
+        token,
+        processIdentity,
+        get recoveryRequired() { return inheritedRecoveryRequired; },
+        get recoveryPaths() { return [...inheritedRecoveryPaths]; },
+        get recoveryPhase() { return inheritedRecoveryPhase; },
+        release,
+        markRecoveryRequired,
+        clearRecoveryRequired,
+    };
 }
 
-function probeInstallerLease(port, netImpl = net) {
+function inspectInstallerLeasePort(port, netImpl = net) {
     return new Promise((resolve) => {
-        const socket = netImpl.createConnection({ host: '127.0.0.1', port });
+        let socket;
         let settled = false;
+        let connected = false;
+        let response = '';
+        let deadline = null;
         const finish = (value) => {
             if (settled) return;
             settled = true;
-            socket.destroy();
+            if (deadline) clearTimeout(deadline);
+            socket?.destroy?.();
             resolve(value);
         };
-        socket.setTimeout(750, () => finish(false));
-        socket.once('connect', () => socket.write(`${INSTALLER_LEASE_MAGIC}:probe\n`));
-        socket.on('data', (chunk) => {
-            if (String(chunk).includes(`${INSTALLER_LEASE_MAGIC}:active`)) finish(true);
+        try {
+            socket = netImpl.createConnection({ host: '127.0.0.1', port });
+        } catch (_) {
+            finish('uncertain');
+            return;
+        }
+        deadline = setTimeout(() => finish('uncertain'), INSTALLER_LEASE_PROBE_TIMEOUT_MS);
+        socket.once('connect', () => {
+            connected = true;
+            socket.write(`${INSTALLER_LEASE_MAGIC}:probe\n`);
         });
-        socket.once('error', () => finish(false));
-        socket.once('close', () => finish(false));
+        socket.on('data', (chunk) => {
+            response = `${response}${String(chunk)}`.slice(-256);
+            if (response.includes(`${INSTALLER_LEASE_MAGIC}:active`)) finish('active');
+        });
+        socket.once('error', (error) => finish(error?.code === 'ECONNREFUSED' ? 'inactive' : 'uncertain'));
+        socket.once('close', () => finish(connected ? 'inactive' : 'uncertain'));
     });
+}
+
+async function probeInstallerLease(port, netImpl = net) {
+    return (await inspectInstallerLeasePort(port, netImpl)) === 'active';
+}
+
+async function probeActiveInstallerLease({ port, ports, netImpl = net } = {}) {
+    const candidates = Array.isArray(ports) && ports.length
+        ? ports
+        : Number.isInteger(port)
+            ? [port]
+            : Array.from({ length: 8 }, (_, index) => INSTALLER_LEASE_PORT + index);
+    const results = await Promise.all(candidates.map(async (candidate) => ({
+        port: candidate,
+        state: await inspectInstallerLeasePort(candidate, netImpl),
+    })));
+    const activePorts = results.filter((result) => result.state === 'active').map((result) => result.port);
+    const uncertainPorts = results.filter((result) => result.state === 'uncertain').map((result) => result.port);
+    const inactivePorts = results.filter((result) => result.state === 'inactive').map((result) => result.port);
+    return {
+        active: activePorts.length > 0,
+        uncertain: activePorts.length === 0 && uncertainPorts.length > 0,
+        ports: activePorts,
+        uncertainPorts,
+        inactivePorts,
+    };
+}
+
+function readGlobalInstallLock({ stateRoot } = {}) {
+    const root = installerStateRoot({ stateRoot });
+    const rootStat = readPathStat(root);
+    if (!rootStat) return { present: false, owner: null, recoveryRequired: false };
+    if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
+        throw new Error(`安装器状态根目录不是普通目录：${root}`);
+    }
+    assertPrivateManagedDirectory(root, rootStat, { privateOnly: true });
+
+    const lockPath = path.join(root, 'active-install.lock');
+    const stat = readPathStat(lockPath);
+    if (!stat) return { present: false, owner: null, recoveryRequired: false };
+    const wrongOwner = typeof process.getuid === 'function' && stat.uid !== process.getuid();
+    const broadPermissions = process.platform !== 'win32' && (stat.mode & 0o077) !== 0;
+    if (
+        stat.isSymbolicLink()
+        || !stat.isFile()
+        || stat.nlink !== 1
+        || wrongOwner
+        || broadPermissions
+        || stat.size < 2
+        || stat.size > 4096
+    ) {
+        throw new Error(`全局安装锁身份或权限无效：${lockPath}`);
+    }
+    const serialized = fs.readFileSync(lockPath, 'utf8');
+    const afterRead = fs.lstatSync(lockPath);
+    if (
+        afterRead.isSymbolicLink()
+        || !afterRead.isFile()
+        || afterRead.dev !== stat.dev
+        || afterRead.ino !== stat.ino
+        || afterRead.size !== stat.size
+    ) {
+        throw new Error(`全局安装锁在读取期间发生变化：${lockPath}`);
+    }
+    const value = JSON.parse(serialized);
+    const pid = Number(value?.pid);
+    const startedAt = Date.parse(value?.startedAt);
+    if (
+        !Number.isSafeInteger(pid)
+        || pid <= 0
+        || typeof value?.token !== 'string'
+        || value.token.length < 8
+        || value.token.length > 128
+        || typeof value?.target !== 'string'
+        || !path.isAbsolute(value.target)
+        || path.basename(value.target) !== 'all-sillytavern-targets'
+        || !Number.isFinite(startedAt)
+        || startedAt > Date.now() + 30_000
+        || (Object.prototype.hasOwnProperty.call(value, 'processIdentity')
+            && (typeof value.processIdentity !== 'string'
+                || value.processIdentity.length < 8
+                || value.processIdentity.length > 256))
+    ) {
+        throw new Error(`全局安装锁内容无效：${lockPath}`);
+    }
+    return {
+        present: true,
+        owner: value,
+        recoveryRequired: value.recoveryRequired === true,
+    };
+}
+
+function inspectGlobalInstallLock(options = {}) {
+    const lock = readGlobalInstallLock(options);
+    return {
+        present: lock.present,
+        ownerAlive: lock.present ? installLockOwnerIsAlive(lock.owner) : false,
+        recoveryRequired: lock.recoveryRequired,
+    };
+}
+
+async function inspectGlobalInstallLockAsync(options = {}) {
+    const lock = options.lock || readGlobalInstallLock(options);
+    return {
+        present: lock.present,
+        ownerAlive: lock.present
+            ? await installLockOwnerIsAliveAsync(lock.owner, { captureIdentity: options.captureIdentity })
+            : false,
+        recoveryRequired: lock.recoveryRequired,
+    };
+}
+
+async function inspectGlobalInstallerActivity(options = {}) {
+    const lease = await probeActiveInstallerLease(options);
+    const lockRecord = readGlobalInstallLock({ stateRoot: options.stateRoot });
+    const lock = lease.active
+        ? {
+            present: lockRecord.present,
+            ownerAlive: lockRecord.present,
+            recoveryRequired: lockRecord.recoveryRequired,
+        }
+        : await inspectGlobalInstallLockAsync({
+            lock: lockRecord,
+            captureIdentity: options.captureIdentity,
+        });
+    const uncertain = !lease.active && (
+        lock.ownerAlive
+        || (lease.uncertain && lease.inactivePorts.length === 0)
+    );
+    return {
+        ...lease,
+        uncertain,
+        lockPresent: lock.present,
+        lockOwnerAlive: lock.ownerAlive,
+        recoveryRequired: lock.recoveryRequired,
+    };
 }
 
 function listenInstallerLease(port, netImpl = net) {
     return new Promise((resolve, reject) => {
         const server = netImpl.createServer();
         server.on('connection', (socket) => {
-            socket.setTimeout(1000, () => socket.destroy());
-            socket.once('data', (chunk) => {
-                if (String(chunk).includes(`${INSTALLER_LEASE_MAGIC}:probe`)) {
+            let request = '';
+            let answered = false;
+            const deadline = setTimeout(() => socket.destroy(), INSTALLER_LEASE_REQUEST_TIMEOUT_MS);
+            const cleanup = () => clearTimeout(deadline);
+            socket.once('close', cleanup);
+            socket.once('error', cleanup);
+            socket.on('data', (chunk) => {
+                if (answered) return;
+                request = `${request}${String(chunk)}`.slice(-256);
+                if (request.includes(`${INSTALLER_LEASE_MAGIC}:probe`)) {
+                    answered = true;
+                    cleanup();
                     socket.end(`${INSTALLER_LEASE_MAGIC}:active\n`);
-                } else {
-                    socket.destroy();
                 }
             });
         });
@@ -1185,41 +1807,249 @@ async function acquireGlobalInstallLock() {
     const lease = await acquireInstallerLease();
     const root = installerStateRoot();
     try {
-        fs.mkdirSync(root, { recursive: true, mode: 0o700 });
-        assertPrivateManagedDirectory(root, fs.lstatSync(root), { privateOnly: true });
+        const rootStat = ensureDirectoryPathDurable(root, { mode: 0o700 });
+        if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
+            throw new Error(`安装器状态根目录必须是普通目录：${root}`);
+        }
+        assertPrivateManagedDirectory(root, rootStat, { privateOnly: true });
         const fileLock = acquireInstallLock(root, {
             lockName: 'active-install.lock',
             target: 'all-sillytavern-targets',
             serializedRecovery: true,
         });
-        const interrupted = interruptedInstallTransactions();
-        if (interrupted.length) {
-            const recoveryPaths = interrupted.map((item) => item.root);
-            try {
-                recoverInterruptedInstallTransactions(interrupted);
-            } catch (recoveryError) {
-                fileLock.markRecoveryRequired({ recoveryPaths, interrupted });
-                const error = new Error(`检测到未完成的安装恢复，自动恢复未通过：${recoveryError.message || recoveryError}`);
-                error.code = 'INSTALL_RECOVERY_REQUIRED';
-                error.recoveryPath = recoveryPaths[0];
-                throw error;
-            }
-        }
+        let preserveFileLock = false;
+        let leaseReleasePromise = null;
+        const releaseLease = () => {
+            if (!leaseReleasePromise) leaseReleasePromise = Promise.resolve().then(() => lease.release());
+            return leaseReleasePromise;
+        };
         return {
             ...fileLock,
+            get recoveryRequired() { return fileLock.recoveryRequired; },
+            get recoveryPaths() { return fileLock.recoveryPaths; },
+            get recoveryPhase() { return fileLock.recoveryPhase; },
             async release() {
-                fileLock.release();
-                await lease.release();
+                let releaseError = null;
+                if (!preserveFileLock) {
+                    try { fileLock.release(); } catch (error) { releaseError = error; }
+                }
+                try {
+                    await releaseLease();
+                } catch (error) {
+                    releaseError = releaseError
+                        ? aggregateInstallErrors([releaseError, error], '安装文件锁与进程租约均未能安全释放')
+                        : error;
+                }
+                if (releaseError) throw releaseError;
             },
             async markRecoveryRequired(details) {
-                fileLock.markRecoveryRequired(details);
-                await lease.release();
+                preserveFileLock = true;
+                let markError = null;
+                try { fileLock.markRecoveryRequired(details); } catch (error) { markError = error; }
+                try {
+                    await releaseLease();
+                } catch (error) {
+                    markError = markError
+                        ? aggregateInstallErrors([markError, error], '安装恢复锁与进程租约均未能安全收尾')
+                        : error;
+                }
+                if (markError) throw markError;
             },
         };
     } catch (error) {
         try { await lease.release(); } catch (_) {}
         throw error;
     }
+}
+
+function normalizeInstallRecoveryPaths(paths, {
+    label,
+    required = false,
+} = {}) {
+    if (!Array.isArray(paths) || (required && paths.length === 0)) {
+        throw new Error(`${label || '安装恢复路径'}缺失`);
+    }
+    const transactionsRoot = path.resolve(installerTransactionsRoot());
+    const normalized = paths.map((item) => {
+        if (typeof item !== 'string' || !item || item.length > 4096 || !path.isAbsolute(item)) {
+            throw new Error(`${label || '安装恢复路径'}包含无效路径`);
+        }
+        const candidate = path.resolve(item);
+        if (!candidate.startsWith(`${transactionsRoot}${path.sep}`)
+            || !path.basename(candidate).startsWith('transaction-')) {
+            throw new Error(`${label || '安装恢复路径'}不在私有事务目录中：${candidate}`);
+        }
+        return candidate;
+    });
+    if (new Set(normalized).size !== normalized.length) {
+        throw new Error(`${label || '安装恢复路径'}包含重复路径`);
+    }
+    return normalized.sort();
+}
+
+async function recoverInterruptedGlobalInstallTransactions(installLock, {
+    listTransactions = interruptedInstallTransactions,
+    recoverTransactions = recoverInterruptedInstallTransactions,
+    finalizeTransactions = finalizeRecoveredInstallTransactions,
+} = {}) {
+    const inheritedRaw = installLock?.recoveryRequired === true && Array.isArray(installLock?.recoveryPaths)
+        ? installLock.recoveryPaths
+        : [];
+    let interrupted = [];
+    let discoveredPaths = [];
+    let finalizationStarted = false;
+    let finalizationCandidates = [];
+    try {
+        const inheritedPhase = installLock?.recoveryRequired === true
+            && installLock?.recoveryPhase === 'finalize-pending'
+            ? 'finalize-pending'
+            : 'restore';
+        const inheritedPaths = installLock?.recoveryRequired === true
+            ? normalizeInstallRecoveryPaths(inheritedRaw, { label: '安装锁恢复路径', required: true })
+            : [];
+        interrupted = listTransactions();
+        discoveredPaths = normalizeInstallRecoveryPaths(
+            interrupted.map((item) => item?.root),
+            { label: '安装事务扫描结果' },
+        );
+        if (installLock?.recoveryRequired === true) {
+            if (inheritedPhase === 'finalize-pending') {
+                const inheritedSet = new Set(inheritedPaths);
+                if (discoveredPaths.some((item) => !inheritedSet.has(item))) {
+                    throw new Error('安装锁删除候选与私有事务扫描结果不一致');
+                }
+                if (interrupted.some((item) => item?.status !== 'recovered')) {
+                    throw new Error('安装锁删除阶段发现尚未完成恢复的事务');
+                }
+            } else if (inheritedPaths.length !== discoveredPaths.length
+                || inheritedPaths.some((item, index) => item !== discoveredPaths[index])) {
+                throw new Error('安装锁恢复路径与私有事务扫描结果不一致');
+            }
+        }
+        if (installLock?.recoveryRequired === true && inheritedPhase === 'finalize-pending') {
+            finalizationCandidates = inheritedPaths;
+            finalizationStarted = true;
+            finalizeTransactions(interrupted);
+            await Promise.resolve(installLock.clearRecoveryRequired());
+            return true;
+        }
+        if (!interrupted.length) return false;
+        recoverTransactions(interrupted, { finalize: false });
+        if (installLock?.recoveryRequired === true) {
+            await Promise.resolve(installLock.clearRecoveryRequired());
+        }
+        finalizationCandidates = discoveredPaths;
+        finalizationStarted = true;
+        finalizeTransactions(interrupted);
+        return true;
+    } catch (recoveryError) {
+        let remainingPaths = [];
+        let remainingPathsVerified = false;
+        if (finalizationStarted) {
+            try {
+                remainingPaths = normalizeInstallRecoveryPaths(
+                    listTransactions().map((item) => item?.root),
+                    { label: '安装恢复剩余事务' },
+                );
+                remainingPathsVerified = true;
+            } catch (_) {}
+        }
+        const fallbackPaths = uniquePaths([
+            ...finalizationCandidates,
+            ...inheritedRaw.filter((item) => typeof item === 'string' && path.isAbsolute(item)),
+            ...discoveredPaths,
+            ...interrupted
+                .map((item) => item?.root)
+                .filter((item) => typeof item === 'string' && path.isAbsolute(item)),
+        ]);
+        const recoveryPaths = remainingPathsVerified && remainingPaths.length
+            ? remainingPaths
+            : fallbackPaths;
+        const recoveryPhase = finalizationStarted ? 'finalize-pending' : 'restore';
+        if (!recoveryPaths.length) {
+            throw new Error(`检测到未完成的安装恢复，但无法确认任何私有恢复路径：${recoveryError.message || recoveryError}`, {
+                cause: recoveryError,
+            });
+        }
+        const error = new Error(`检测到未完成的安装恢复，自动恢复未通过：${recoveryError.message || recoveryError}`);
+        error.code = 'INSTALL_RECOVERY_REQUIRED';
+        error.recoveryPath = recoveryPaths[0] || '';
+        error.recoveryPaths = recoveryPaths;
+        error.recoveryPhase = recoveryPhase;
+        try {
+            await installLock.markRecoveryRequired({ recoveryPaths, recoveryPhase });
+        } catch (markError) {
+            throw aggregateInstallErrors(
+                [error, markError],
+                '检测到未完成的安装恢复，且恢复锁状态无法安全落盘',
+                { code: 'INSTALL_RECOVERY_REQUIRED', recoveryPaths, recoveryPhase },
+            );
+        }
+        throw error;
+    }
+}
+
+async function announceInstallerReady(installLock, processImpl = process, {
+    timeoutMs = INSTALLER_READY_ACK_TIMEOUT_MS,
+} = {}) {
+    if (typeof processImpl.send !== 'function') return false;
+    if (processImpl.connected !== true) {
+        const error = new Error('安装器 IPC 通道已断开，尚未开始写入目标');
+        error.code = 'INSTALL_READY_CHANNEL_CLOSED';
+        throw error;
+    }
+    const processIdentity = String(installLock?.processIdentity || '');
+    if (!processIdentity) {
+        const error = new Error('安装器就绪前无法确认当前进程出生身份');
+        error.code = 'INSTALL_PROCESS_IDENTITY_UNAVAILABLE';
+        throw error;
+    }
+    const nonce = crypto.randomUUID();
+    await new Promise((resolve, reject) => {
+        let settled = false;
+        let timer = null;
+        const finish = (error) => {
+            if (settled) return;
+            settled = true;
+            if (timer) clearTimeout(timer);
+            processImpl.removeListener?.('message', onMessage);
+            if (error) reject(error);
+            else resolve();
+        };
+        const onMessage = (message) => {
+            if (message?.type === INSTALLER_READY_ACK_TYPE && message?.nonce === nonce) finish();
+        };
+        processImpl.on('message', onMessage);
+        timer = setTimeout(() => {
+            const error = new Error('安装器就绪握手超时，尚未开始写入目标');
+            error.code = 'INSTALL_READY_HANDSHAKE_TIMEOUT';
+            finish(error);
+        }, timeoutMs);
+        try {
+            processImpl.send({
+                type: INSTALLER_READY_MESSAGE_TYPE,
+                nonce,
+                pid: processImpl.pid,
+                processIdentity,
+            }, (error) => {
+                if (error) finish(error);
+            });
+        } catch (error) {
+            finish(error);
+        }
+    });
+    try { processImpl.disconnect?.(); } catch (_) {}
+    return true;
+}
+
+async function prepareInstallerAfterLock(installLock, {
+    processImpl = process,
+    readyTimeoutMs = INSTALLER_READY_ACK_TIMEOUT_MS,
+    recoverInterrupted = recoverInterruptedGlobalInstallTransactions,
+} = {}) {
+    const announced = await announceInstallerReady(installLock, processImpl, { timeoutMs: readyTimeoutMs });
+    const recovered = await recoverInterrupted(installLock);
+    return { announced, recovered };
 }
 
 function writeInstallState(stDir, state) {
@@ -2114,6 +2944,7 @@ async function main() {
     let failure = null;
 
     try {
+        await prepareInstallerAfterLock(installLock);
         if (requireOfflineMode()) await assertOfflineBundle();
         stDir = await resolveSillyTavernDir();
         validateSillyTavernInstall(stDir);
@@ -2235,6 +3066,9 @@ async function main() {
     const pendingTransactions = [...ACTIVE_INSTALL_TRANSACTIONS];
     if (pendingTransactions.length) {
         const recoveryPaths = pendingTransactions.map((transaction) => transaction.backupRoot).filter(Boolean);
+        const recoveryPhase = pendingTransactions.every((transaction) => transaction.recoveryPhase === 'finalize-pending')
+            ? 'finalize-pending'
+            : 'restore';
         const pendingError = new Error(`安装恢复尚未完成，恢复材料已保留：${recoveryPaths.join('，')}`);
         pendingError.code = 'INSTALL_RECOVERY_REQUIRED';
         pendingError.recoveryPath = recoveryPaths[0] || '';
@@ -2246,7 +3080,7 @@ async function main() {
             })
             : pendingError;
         try {
-            await installLock.markRecoveryRequired({ recoveryPaths, target: stDir || '' });
+            await installLock.markRecoveryRequired({ recoveryPaths, recoveryPhase });
         } catch (lockError) {
             failure = aggregateInstallErrors(
                 [failure, lockError],
@@ -2306,6 +3140,9 @@ module.exports = {
     DEFAULT_ELECTRON_MIRROR,
     DEFAULT_NPM_REGISTRY_MIRROR,
     INSTALLER_MINIMUM_NODE_MAJOR,
+    INSTALLER_READY_ACK_TIMEOUT_MS,
+    INSTALLER_READY_ACK_TYPE,
+    INSTALLER_READY_MESSAGE_TYPE,
     assertNodeVersion,
     controlPanelDependenciesReady,
     deployServerPlugin,
@@ -2314,7 +3151,21 @@ module.exports = {
     acquireInstallLock,
     acquireGlobalInstallLock,
     acquireInstallerLease,
+    announceInstallerReady,
+    captureProcessIdentity,
+    captureProcessIdentityAsync,
+    installLockOwnerIsAlive,
+    installLockOwnerIsAliveAsync,
+    inspectGlobalInstallLock,
+    inspectGlobalInstallLockAsync,
+    inspectGlobalInstallerActivity,
+    installerTransactionsRoot,
+    probeActiveInstallerLease,
+    prepareInstallerAfterLock,
+    recoverInterruptedGlobalInstallTransactions,
     aggregateInstallErrors,
+    finalizeRecoveredInstallTransactions,
+    fsyncPath,
     interruptedInstallTransactions,
     recoverInterruptedInstallTransactions,
     createManagedInstallTransaction,

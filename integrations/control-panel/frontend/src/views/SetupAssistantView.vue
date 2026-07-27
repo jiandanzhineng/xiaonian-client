@@ -393,12 +393,33 @@
             </div>
 
             <div class="flow-panel__bridge-actions">
-              <el-button size="small" type="primary" plain :loading="busy === 'install-plugin'" :disabled="busy !== '' && busy !== 'install-plugin'" @click="installSillyTavernPlugin">
-                {{ sillyTavernPluginInstalled ? '重新部署插件' : '部署插件' }}
+              <el-button class="flow-panel__bridge-primary" size="small" type="primary" :loading="sillyTavernPrimaryBusy" :disabled="sillyTavernPrimaryDisabled" @click="runSillyTavernPrimaryAction">
+                {{ sillyTavernPrimaryLabel }}
               </el-button>
-              <el-button size="small" plain :loading="busy === 'open-st'" :disabled="busy !== '' && busy !== 'open-st'" @click="openSillyTavern">打开酒馆</el-button>
-              <el-button size="small" plain :loading="busy === 'apply-bridge-enabled'" :disabled="!activeDevice?.connected || (busy !== '' && busy !== 'apply-bridge-enabled')" @click="applyBridge(true)">启用桥接</el-button>
-              <el-button size="small" plain :loading="loading" @click="refreshAll(true)">刷新</el-button>
+              <el-button size="small" plain :loading="busy === 'apply-bridge-enabled'" :disabled="bridgeStatus.enabled || !activeDevice?.connected || sillyTavernActionLocked" @click="applyBridge(true)">
+                {{ bridgeStatus.enabled ? '桥接已启用' : '启用桥接' }}
+              </el-button>
+              <el-button size="small" plain :loading="sillyTavernInstallMode === 'offline' && sillyTavernInstallRunning" :disabled="!sillyTavernOfflineAvailable || sillyTavernActionLocked" :title="sillyTavernOfflineHint" @click="provisionSillyTavern('offline')">
+                {{ sillyTavernOfflineAvailable ? '离线安装' : '未附离线包' }}
+              </el-button>
+              <el-button v-if="sillyTavernPluginInstalled" size="small" plain :loading="sillyTavernInstallMode === 'managed' && sillyTavernInstallRunning" :disabled="sillyTavernActionLocked" @click="provisionSillyTavern('managed')">重新部署</el-button>
+              <el-button size="small" link :disabled="sillyTavernInstallRunning" @click="openSillyTavernOfficialGuide">官方说明</el-button>
+              <el-button size="small" link :disabled="sillyTavernInstallRunning" @click="copySillyTavernInstallCommand">复制命令</el-button>
+            </div>
+
+            <div v-if="sillyTavernInstallFeedbackVisible" class="flow-panel__install-progress" :data-tone="sillyTavernInstallTone" role="status" aria-live="polite">
+              <div class="flow-panel__install-progress-head">
+                <strong>{{ sillyTavernInstallProgress.message }}</strong>
+                <span>{{ sillyTavernInstallModeLabel }} · {{ sillyTavernInstallProgress.percent }}%</span>
+              </div>
+              <div class="flow-panel__install-track" aria-hidden="true">
+                <i :style="sillyTavernInstallProgressStyle"></i>
+              </div>
+              <p>{{ sillyTavernInstallRecoveryHint }}</p>
+              <details v-if="sillyTavernInstallError" class="flow-panel__install-detail">
+                <summary>查看失败信息</summary>
+                <pre>{{ sillyTavernInstallError }}</pre>
+              </details>
             </div>
 
             <p class="flow-panel__bridge-hint">{{ bridgeSetupHint }}</p>
@@ -1565,6 +1586,70 @@ const summary = ref<any>(null)
 let summaryRequest: Promise<any> | null = null
 const loading = ref(true)
 const busy = ref('')
+type SillyTavernInstallMode = 'managed' | 'offline'
+type SillyTavernInstallProgress = {
+  active: boolean
+  recovering: boolean
+  taskId: string
+  mode: SillyTavernInstallMode | ''
+  phase: 'idle' | 'preflight' | 'acquisition' | 'verification' | 'dependencies' | 'plugin' | 'complete' | 'failed'
+  percent: number
+  message: string
+  startedAt: string
+  finishedAt: string
+  expiresAt: string
+  code: string
+  restartRequired: boolean
+  resultMessage: string
+}
+const IDLE_SILLYTAVERN_PROGRESS: SillyTavernInstallProgress = {
+  active: false,
+  recovering: false,
+  taskId: '',
+  mode: '',
+  phase: 'idle',
+  percent: 0,
+  message: '当前没有安装任务',
+  startedAt: '',
+  finishedAt: '',
+  expiresAt: '',
+  code: '',
+  restartRequired: false,
+  resultMessage: '',
+}
+const sillyTavernInstallStatus = ref<any>(null)
+const sillyTavernInstallProgress = ref<SillyTavernInstallProgress>({ ...IDLE_SILLYTAVERN_PROGRESS })
+const sillyTavernInstallMode = ref<SillyTavernInstallMode>('managed')
+const sillyTavernInstallError = ref('')
+const sillyTavernInstallFailureCode = ref('')
+const sillyTavernRestartRequired = ref(false)
+let sillyTavernProgressTimer: number | null = null
+let sillyTavernProgressPolling = false
+let sillyTavernProgressGeneration = 0
+let sillyTavernInstallStatusGeneration = 0
+let sillyTavernProgressAuthoritySequence = 0
+let sillyTavernProgressAppliedAuthority = 0
+let sillyTavernProgressRequest: {
+  generation: number
+  authority: number
+  controller: AbortController
+  promise: Promise<void>
+} | null = null
+let sillyTavernInstallStatusRequest: {
+  generation: number
+  lifecycleGeneration: number
+  authority: number
+  controller: AbortController
+} | null = null
+let sillyTavernProvisionGeneration = 0
+let sillyTavernProvisionRequest: {
+  generation: number
+  lifecycleGeneration: number
+  authority: number
+  controller: AbortController
+} | null = null
+let sillyTavernInstallLifecycleGeneration = 0
+let sillyTavernInstallLifecycleActive = true
 const pageError = ref('')
 const notice = ref<{ text: string; type: 'success' | 'warning' | 'info' | 'error' }>({ text: '', type: 'info' })
 const welcomeCoverOpen = ref(true)
@@ -1794,29 +1879,93 @@ const bridgeSettings = computed(() => bridge.value?.settings?.settings || {})
 const bridgeStatus = computed(() => bridge.value?.status || {})
 const bridgeDoctor = computed(() => bridge.value?.doctor || {})
 const sillyTavernPluginInstalled = computed(() => {
-  const files = bridge.value?.sillyTavern?.pluginFiles || {}
-  return !!files.server && !!files.ui
+  const bridgeFiles = bridge.value?.sillyTavern?.pluginFiles || {}
+  const installFiles = sillyTavernInstallStatus.value?.pluginFiles || {}
+  return (!!bridgeFiles.server && !!bridgeFiles.ui) || (!!installFiles.server && !!installFiles.ui)
 })
 const sillyTavernBridgeReady = computed(() => !!readiness.value.bridgeReachable || !!bridge.value?.reachable)
+const sillyTavernManagedAvailable = computed(() => sillyTavernInstallStatus.value?.acquisition?.managed?.available !== false)
+const sillyTavernOfflineAvailable = computed(() => !!sillyTavernInstallStatus.value?.acquisition?.offline?.available)
+const sillyTavernOfficialGuideUrl = computed(() => String(
+  sillyTavernInstallStatus.value?.acquisition?.official?.guideUrl
+  || 'https://docs.sillytavern.app/installation/',
+))
+const sillyTavernInstallRunning = computed(() => busy.value === 'install-plugin' || sillyTavernInstallProgress.value.active)
+const sillyTavernActionLocked = computed(() => sillyTavernInstallRunning.value || busy.value !== '')
+const sillyTavernPrimaryBusy = computed(() => busy.value === 'open-st' || sillyTavernInstallRunning.value)
+const sillyTavernPrimaryDisabled = computed(() => {
+  if (sillyTavernInstallRunning.value) return true
+  if (busy.value) return true
+  return !sillyTavernPluginInstalled.value && !sillyTavernManagedAvailable.value
+})
+const sillyTavernPrimaryLabel = computed(() => {
+  if (sillyTavernInstallRunning.value) return sillyTavernInstallProgress.value.message
+  if (sillyTavernRestartRequired.value) return '重启后打开酒馆'
+  if (sillyTavernBridgeReady.value) return '打开酒馆'
+  if (sillyTavernPluginInstalled.value) return '启动并检查酒馆'
+  return '一键准备酒馆'
+})
+const sillyTavernOfflineHint = computed(() => {
+  const reason = String(sillyTavernInstallStatus.value?.acquisition?.offline?.reason || '').trim()
+  if (reason) return `${reason}${sillyTavernOfflineAvailable.value ? '' : ' 系统不会静默改成联网下载。'}`
+  return sillyTavernOfflineAvailable.value
+    ? '只使用当前版本附带并校验通过的完整离线包。'
+    : '当前版本没有附带完整离线包；不会静默改成联网下载。'
+})
+const sillyTavernInstallFeedbackVisible = computed(() => sillyTavernInstallProgress.value.phase !== 'idle' || !!sillyTavernInstallError.value)
+const sillyTavernInstallModeLabel = computed(() => sillyTavernInstallMode.value === 'offline' ? '离线安装' : '自动准备')
+const sillyTavernInstallTone = computed(() => {
+  if (sillyTavernInstallError.value || sillyTavernInstallProgress.value.phase === 'failed') return 'danger'
+  if (sillyTavernInstallProgress.value.phase === 'complete') return 'ok'
+  return 'info'
+})
+const sillyTavernInstallProgressStyle = computed(() => ({
+  width: `${Math.max(0, Math.min(100, Math.round(sillyTavernInstallProgress.value.percent || 0)))}%`,
+}))
+const sillyTavernInstallRecoveryHint = computed(() => {
+  if (!sillyTavernInstallError.value) {
+    if (sillyTavernInstallProgress.value.phase === 'complete') {
+      return sillyTavernRestartRequired.value
+        ? '更新已经写入；请重启现有酒馆，再从这里打开。'
+        : '酒馆与桥接插件已经准备完成。'
+    }
+    return sillyTavernInstallProgress.value.active ? '可以留在当前页面，安装完成后会自动更新状态。' : ''
+  }
+  if (sillyTavernInstallFailureCode.value === 'OFFLINE_BUNDLE_UNAVAILABLE') return '可改用自动准备，或查看官方安装说明；系统不会偷偷联网。'
+  if (sillyTavernInstallFailureCode.value === 'INSTALL_TIMEOUT') return '先等待后台任务安全结束并刷新状态，再决定是否重试。'
+  if (/node(?:\.js)?/i.test(sillyTavernInstallError.value)) return '安装 Node.js 20 或更高版本后重新部署。'
+  if (/space|disk|磁盘|空间/i.test(sillyTavernInstallError.value)) return '释放磁盘空间后重试；现有酒馆与用户数据不会被自动删除。'
+  return '可重新部署、查看官方说明，或复制命令在终端查看完整过程。'
+})
 const bridgePanelTone = computed(() => {
+  if (sillyTavernInstallError.value) return 'warn'
   if (sillyTavernBridgeReady.value) return 'ok'
   if (sillyTavernPluginInstalled.value) return 'warn'
   return 'idle'
 })
 const bridgePanelSummary = computed(() => {
+  if (sillyTavernInstallRunning.value) return sillyTavernInstallProgress.value.message
+  if (sillyTavernInstallError.value) return '部署未完成'
+  if (sillyTavernRestartRequired.value) return '更新完成，等待重启'
   if (sillyTavernBridgeReady.value) return '酒馆 HUD 已接入'
   if (sillyTavernPluginInstalled.value) return '插件已部署，等待酒馆加载'
-  return '先部署插件'
+  return '一键准备酒馆'
 })
 const bridgePanelMeta = computed(() => {
+  if (sillyTavernInstallRunning.value) return `${sillyTavernInstallModeLabel.value} · ${sillyTavernInstallProgress.value.percent}%`
+  if (sillyTavernInstallError.value) return sillyTavernInstallRecoveryHint.value
   if (aiConfigReady.value && sillyTavernBridgeReady.value) return '模型与酒馆均可用'
   if (!aiConfigReady.value) return '还需要保存剧情模型'
   return '酒馆未在线'
 })
 const bridgeSetupHint = computed(() => {
+  if (sillyTavernInstallError.value) return sillyTavernInstallRecoveryHint.value
+  if (sillyTavernRestartRequired.value) return '插件更新已写入现有酒馆。请先重启酒馆，让 server plugin 加载本次更新。'
   if (sillyTavernBridgeReady.value) return '酒馆桥接插件在线；聊天页 HUD 会承接设备状态，设备精灵仍可在本页对话与试运行。'
   if (sillyTavernPluginInstalled.value) return '插件文件已就位。请启动或重启 SillyTavern，让 server plugin 加载后再打开酒馆。'
-  return '首次使用需要先部署酒馆插件；安装器会保留 8000 给其他本地项目，并优先让酒馆走 8001。'
+  return sillyTavernOfflineAvailable.value
+    ? '可自动准备，也可使用已附带并校验的完整离线包；酒馆使用 8001，8000 保留给其他项目。'
+    : '首次使用选择一键准备；没有离线包时会明确提示，绝不会静默切换来源。'
 })
 const aiConfig = computed(() => summary.value?.aiConfig || {})
 const summaryAutoPilot = computed(() => summary.value?.autoPilot || null)
@@ -3260,27 +3409,527 @@ async function openSillyTavern() {
   }
 }
 
-async function installSillyTavernPlugin() {
+function normalizeSillyTavernProgress(value: any, fallback: SillyTavernInstallProgress = IDLE_SILLYTAVERN_PROGRESS): SillyTavernInstallProgress {
+  const phase = String(value?.phase || fallback.phase) as SillyTavernInstallProgress['phase']
+  const mode = String(value?.mode || fallback.mode)
+  return {
+    active: value?.active === true,
+    recovering: value?.recovering === true || (value?.active === true && phase === 'failed'),
+    taskId: String(value?.taskId || fallback.taskId || ''),
+    mode: mode === 'managed' || mode === 'offline' ? mode : '',
+    phase,
+    percent: Math.max(0, Math.min(100, Math.round(Number(value?.percent ?? fallback.percent) || 0))),
+    message: String(value?.message || fallback.message || '正在准备酒馆'),
+    startedAt: String(value?.startedAt || fallback.startedAt || ''),
+    finishedAt: String(value?.finishedAt || fallback.finishedAt || ''),
+    expiresAt: String(value?.expiresAt || fallback.expiresAt || ''),
+    code: String(value?.code || fallback.code || ''),
+    restartRequired: value?.restartRequired === true,
+    resultMessage: String(value?.resultMessage || fallback.resultMessage || ''),
+  }
+}
+
+const SILLYTAVERN_PROGRESS_PHASE_ORDER: Record<SillyTavernInstallProgress['phase'], number> = {
+  idle: 0,
+  preflight: 1,
+  acquisition: 2,
+  verification: 3,
+  dependencies: 4,
+  plugin: 5,
+  complete: 6,
+  failed: 6,
+}
+
+function sillyTavernProgressIsRecovery(progress: SillyTavernInstallProgress) {
+  return progress.active && (progress.recovering || progress.phase === 'failed')
+}
+
+function sillyTavernProgressIsTerminal(progress: SillyTavernInstallProgress) {
+  return !progress.active && (progress.phase === 'complete' || progress.phase === 'failed')
+}
+
+function nextSillyTavernProgressAuthority() {
+  return ++sillyTavernProgressAuthoritySequence
+}
+
+function commitSillyTavernProgressAuthority(authority = 0) {
+  if (authority > sillyTavernProgressAppliedAuthority) sillyTavernProgressAppliedAuthority = authority
+}
+
+function sillyTavernActivityCheckResolved(
+  current: SillyTavernInstallProgress,
+  progress: SillyTavernInstallProgress,
+) {
+  return sillyTavernProgressIsRecovery(current)
+    && current.code === 'INSTALL_ACTIVITY_UNCERTAIN'
+    && progress.active
+    && !sillyTavernProgressIsRecovery(progress)
+}
+
+function sillyTavernProgressIsStale(
+  progress: SillyTavernInstallProgress,
+  {
+    allowTaskSwitch = false,
+    allowOptimisticTaskCompletion = false,
+    authority = 0,
+  }: {
+    allowTaskSwitch?: boolean
+    allowOptimisticTaskCompletion?: boolean
+    authority?: number
+  } = {},
+) {
+  if (authority > 0 && authority < sillyTavernProgressAppliedAuthority) return true
+  const current = sillyTavernInstallProgress.value
+  if (
+    !allowOptimisticTaskCompletion
+    && current.active
+    && !current.taskId
+    && progress.taskId
+    && sillyTavernProgressIsTerminal(progress)
+  ) {
+    return true
+  }
+  if (!progress.taskId || !current.taskId) return false
+  if (progress.taskId === current.taskId) {
+    if (sillyTavernProgressIsTerminal(current) && progress.active) return true
+    if (
+      sillyTavernProgressIsTerminal(current)
+      && sillyTavernProgressIsTerminal(progress)
+      && progress.phase !== current.phase
+    ) return true
+    if (
+      sillyTavernProgressIsRecovery(current)
+      && progress.phase !== 'failed'
+      && !sillyTavernActivityCheckResolved(current, progress)
+    ) return true
+    return false
+  }
+  if (allowTaskSwitch) return false
+  return current.active || sillyTavernProgressIsTerminal(current)
+}
+
+function reconcileSillyTavernProgress(progress: SillyTavernInstallProgress) {
+  const current = sillyTavernInstallProgress.value
+  if (!progress.taskId || progress.taskId !== current.taskId) return progress
+  if (sillyTavernActivityCheckResolved(current, progress)) return progress
+
+  const next = {
+    ...progress,
+    percent: Math.max(current.percent, progress.percent),
+  }
+  if (
+    current.active
+    && progress.active
+    && (
+      progress.percent < current.percent
+      || SILLYTAVERN_PROGRESS_PHASE_ORDER[progress.phase] < SILLYTAVERN_PROGRESS_PHASE_ORDER[current.phase]
+    )
+  ) {
+    next.phase = current.phase
+    next.message = current.message
+    next.code = current.code || next.code
+    next.resultMessage = current.resultMessage || next.resultMessage
+    next.recovering = current.recovering
+  }
+  return next
+}
+
+function sillyTavernProgressPollDelay(progress: SillyTavernInstallProgress = sillyTavernInstallProgress.value) {
+  return sillyTavernProgressIsRecovery(progress) ? 2000 : 500
+}
+
+function stopSillyTavernProgressPolling() {
+  sillyTavernProgressPolling = false
+  sillyTavernProgressGeneration += 1
+  if (sillyTavernProgressTimer !== null) {
+    window.clearTimeout(sillyTavernProgressTimer)
+    sillyTavernProgressTimer = null
+  }
+  sillyTavernProgressRequest?.controller.abort()
+  sillyTavernProgressRequest = null
+}
+
+function disposeSillyTavernInstallLifecycle() {
+  sillyTavernInstallLifecycleActive = false
+  sillyTavernInstallLifecycleGeneration += 1
+  sillyTavernInstallStatusGeneration += 1
+  sillyTavernProvisionGeneration += 1
+  commitSillyTavernProgressAuthority(nextSillyTavernProgressAuthority())
+  sillyTavernInstallStatusRequest?.controller.abort()
+  sillyTavernInstallStatusRequest = null
+  sillyTavernProvisionRequest?.controller.abort()
+  sillyTavernProvisionRequest = null
+  stopSillyTavernProgressPolling()
+}
+
+function applySillyTavernProgressSnapshot(
+  value: any,
+  options: {
+    allowTaskSwitch?: boolean
+    allowOptimisticTaskCompletion?: boolean
+    authority?: number
+  } = {},
+) {
+  const explicitIdle = value?.active !== true && value?.phase === 'idle' && !value?.taskId
+  let progress = normalizeSillyTavernProgress(
+    value,
+    explicitIdle ? IDLE_SILLYTAVERN_PROGRESS : sillyTavernInstallProgress.value,
+  )
+  if (sillyTavernProgressIsStale(progress, options)) return 'stale' as const
+  progress = reconcileSillyTavernProgress(progress)
+  commitSillyTavernProgressAuthority(options.authority)
+  if (progress.mode === 'managed' || progress.mode === 'offline') sillyTavernInstallMode.value = progress.mode
+  if (sillyTavernProgressIsRecovery(progress)) {
+    sillyTavernInstallProgress.value = progress
+    sillyTavernInstallFailureCode.value = progress.code || 'INSTALL_TIMEOUT'
+    sillyTavernInstallError.value = progress.resultMessage || '安装超时，后台正在安全结束任务。'
+    return 'recovering' as const
+  }
+  if (progress.active) {
+    sillyTavernInstallProgress.value = progress
+    return 'active' as const
+  }
+
+  if (progress.phase === 'complete') {
+    sillyTavernInstallProgress.value = progress
+    sillyTavernRestartRequired.value = progress.restartRequired
+    sillyTavernInstallError.value = ''
+    sillyTavernInstallFailureCode.value = ''
+    return 'terminal' as const
+  }
+  if (progress.phase === 'failed') {
+    sillyTavernInstallProgress.value = progress
+    sillyTavernInstallFailureCode.value = progress.code || sillyTavernInstallFailureCode.value || 'SILLYTAVERN_PROVISION_FAILED'
+    if (progress.resultMessage) sillyTavernInstallError.value = progress.resultMessage
+    return 'terminal' as const
+  }
+  return 'idle' as const
+}
+
+function loadSillyTavernProgress(generation = sillyTavernProgressGeneration): Promise<void> {
+  if (!sillyTavernInstallLifecycleActive || generation !== sillyTavernProgressGeneration) return Promise.resolve()
+  if (sillyTavernProgressRequest?.generation === generation) return sillyTavernProgressRequest.promise
+
+  const lifecycleGeneration = sillyTavernInstallLifecycleGeneration
+  const authority = nextSillyTavernProgressAuthority()
+  const controller = new AbortController()
+  const request = {
+    generation,
+    authority,
+    controller,
+    promise: Promise.resolve(),
+  }
+  request.promise = (async () => {
+    try {
+      const response = await fetch('/api/install/sillytavern/progress', {
+        cache: 'no-store',
+        signal: controller.signal,
+      })
+      if (!response.ok) throw new Error(`HTTP ${response.status}`)
+      const progress: any = await response.json()
+      if (
+        controller.signal.aborted
+        || !sillyTavernInstallLifecycleActive
+        || lifecycleGeneration !== sillyTavernInstallLifecycleGeneration
+        || generation !== sillyTavernProgressGeneration
+      ) return
+      const state = applySillyTavernProgressSnapshot(progress, {
+        allowTaskSwitch: true,
+        authority,
+      })
+      if (state === 'terminal') {
+        stopSillyTavernProgressPolling()
+      } else if (state === 'idle' && busy.value !== 'install-plugin' && sillyTavernInstallProgress.value.active) {
+        const activityCheckResolved = sillyTavernInstallProgress.value.code === 'INSTALL_ACTIVITY_UNCERTAIN'
+        if (activityCheckResolved) {
+          sillyTavernInstallError.value = ''
+          sillyTavernInstallFailureCode.value = ''
+        }
+        sillyTavernInstallProgress.value = sillyTavernInstallError.value
+          ? { ...sillyTavernInstallProgress.value, active: false }
+          : { ...IDLE_SILLYTAVERN_PROGRESS }
+        stopSillyTavernProgressPolling()
+      }
+    } catch (error: any) {
+      if (error?.name !== 'AbortError') {
+        // The long-running provision request remains authoritative when this optional snapshot is unavailable.
+      }
+    } finally {
+      if (
+        sillyTavernInstallLifecycleActive
+        && lifecycleGeneration === sillyTavernInstallLifecycleGeneration
+        && sillyTavernProgressRequest === request
+      ) sillyTavernProgressRequest = null
+    }
+  })()
+  sillyTavernProgressRequest = request
+  return request.promise
+}
+
+async function runSillyTavernProgressPoll(generation: number) {
+  await loadSillyTavernProgress(generation)
+  if (
+    !sillyTavernInstallLifecycleActive
+    || !sillyTavernProgressPolling
+    || generation !== sillyTavernProgressGeneration
+  ) return
+  sillyTavernProgressTimer = window.setTimeout(() => {
+    sillyTavernProgressTimer = null
+    void runSillyTavernProgressPoll(generation)
+  }, sillyTavernProgressPollDelay())
+}
+
+function startSillyTavernProgressPolling() {
+  if (!sillyTavernInstallLifecycleActive || sillyTavernProgressPolling) return
+  sillyTavernProgressRequest?.controller.abort()
+  sillyTavernProgressPolling = true
+  const generation = ++sillyTavernProgressGeneration
+  void runSillyTavernProgressPoll(generation)
+}
+
+async function loadSillyTavernInstallStatus() {
+  if (!sillyTavernInstallLifecycleActive) return null
+  const lifecycleGeneration = sillyTavernInstallLifecycleGeneration
+  const authority = nextSillyTavernProgressAuthority()
+  const generation = ++sillyTavernInstallStatusGeneration
+  sillyTavernInstallStatusRequest?.controller.abort()
+  const controller = new AbortController()
+  const request = { generation, lifecycleGeneration, authority, controller }
+  sillyTavernInstallStatusRequest = request
+  try {
+    const response = await fetch('/api/install/sillytavern/status', {
+      cache: 'no-store',
+      signal: controller.signal,
+    })
+    if (!response.ok) throw new Error(`HTTP ${response.status}`)
+    const status: any = await response.json()
+    if (
+      controller.signal.aborted
+      || !sillyTavernInstallLifecycleActive
+      || lifecycleGeneration !== sillyTavernInstallLifecycleGeneration
+      || generation !== sillyTavernInstallStatusGeneration
+      || sillyTavernInstallStatusRequest !== request
+    ) return null
+    sillyTavernInstallStatus.value = status
+    const progress = status?.acquisition?.managed?.progress
+    if (progress) {
+      const state = applySillyTavernProgressSnapshot(progress, {
+        allowTaskSwitch: true,
+        authority,
+      })
+      if (state === 'active' || state === 'recovering') startSillyTavernProgressPolling()
+      else if (state === 'terminal') stopSillyTavernProgressPolling()
+    }
+    return status
+  } catch (error: any) {
+    if (error?.name === 'AbortError') return null
+    return null
+  } finally {
+    if (
+      sillyTavernInstallLifecycleActive
+      && lifecycleGeneration === sillyTavernInstallLifecycleGeneration
+      && sillyTavernInstallStatusRequest === request
+    ) sillyTavernInstallStatusRequest = null
+  }
+}
+
+function compactSillyTavernInstallError(result: any, responseStatus = 0) {
+  const message = result?.message || result?.error?.message || result?.error || (responseStatus ? `HTTP ${responseStatus}` : '酒馆部署失败')
+  const lines = [message, result?.stderr, result?.stdout]
+    .filter(Boolean)
+    .flatMap((value) => String(value).split(/\r?\n/))
+    .map((line) => line.trim())
+    .filter(Boolean)
+  return [...new Set(lines)].slice(-12).join('\n').slice(-4000) || '酒馆部署失败'
+}
+
+async function provisionSillyTavern(mode: SillyTavernInstallMode) {
+  if (
+    !sillyTavernInstallLifecycleActive
+    || sillyTavernInstallRunning.value
+    || (busy.value && busy.value !== 'install-plugin')
+  ) return
+  if (mode === 'offline' && !sillyTavernOfflineAvailable.value) {
+    sillyTavernInstallMode.value = mode
+    sillyTavernInstallFailureCode.value = 'OFFLINE_BUNDLE_UNAVAILABLE'
+    sillyTavernInstallError.value = '当前版本未附带完整离线包。'
+    sillyTavernInstallProgress.value = {
+      ...IDLE_SILLYTAVERN_PROGRESS,
+      active: false,
+      mode,
+      phase: 'failed',
+      percent: 0,
+      message: '离线安装不可用',
+      code: 'OFFLINE_BUNDLE_UNAVAILABLE',
+      resultMessage: sillyTavernInstallError.value,
+    }
+    ElMessage.warning(sillyTavernInstallRecoveryHint.value)
+    return
+  }
+
+  const lifecycleGeneration = sillyTavernInstallLifecycleGeneration
+  const generation = ++sillyTavernProvisionGeneration
+  const authority = nextSillyTavernProgressAuthority()
+  const controller = new AbortController()
+  const request = { generation, lifecycleGeneration, authority, controller }
+  const requestIsCurrent = () => (
+    sillyTavernInstallLifecycleActive
+    && lifecycleGeneration === sillyTavernInstallLifecycleGeneration
+    && generation === sillyTavernProvisionGeneration
+    && sillyTavernProvisionRequest === request
+    && !controller.signal.aborted
+  )
+  sillyTavernProvisionRequest?.controller.abort()
+  sillyTavernProvisionRequest = request
   busy.value = 'install-plugin'
+  sillyTavernInstallStatusGeneration += 1
+  sillyTavernInstallStatusRequest?.controller.abort()
+  sillyTavernInstallStatusRequest = null
+  sillyTavernInstallMode.value = mode
+  sillyTavernInstallError.value = ''
+  sillyTavernInstallFailureCode.value = ''
+  sillyTavernRestartRequired.value = false
   notice.value = { text: '', type: 'info' }
   pageError.value = ''
+  sillyTavernInstallProgress.value = {
+    ...IDLE_SILLYTAVERN_PROGRESS,
+    active: true,
+    mode,
+    phase: 'preflight',
+    percent: 4,
+    message: mode === 'offline' ? '正在核对离线安装包' : '正在检查本机环境',
+    startedAt: new Date().toISOString(),
+  }
+  commitSillyTavernProgressAuthority(authority)
+  startSillyTavernProgressPolling()
+
   try {
-    const response = await fetch('/api/install/install-plugin', { method: 'POST' })
+    const response = await fetch('/api/install/sillytavern/provision', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode }),
+      signal: controller.signal,
+    })
     const result: any = await response.json().catch(() => null)
-    const message = result?.message || result?.error?.message || result?.error || (response.ok ? '' : `HTTP ${response.status}`)
+    if (!requestIsCurrent() || authority < sillyTavernProgressAppliedAuthority) return
     if (!response.ok || !result?.ok) {
-      const detail = [message, result?.stderr, result?.stdout].filter(Boolean).join('\n').trim()
-      throw new Error(detail || '酒馆插件部署失败')
+      if (result?.progress?.active === true) {
+        const recovery = result.progress.phase === 'failed'
+        if (!recovery) {
+          sillyTavernInstallFailureCode.value = ''
+          sillyTavernInstallError.value = ''
+        }
+        const state = applySillyTavernProgressSnapshot(result.progress, { allowTaskSwitch: true, authority })
+        if (state === 'stale') return
+        const message = String(result?.error?.message || '已有安装任务正在运行，请等待完成。')
+        setNotice(recovery ? sillyTavernInstallRecoveryHint.value : message, recovery ? 'error' : 'info')
+        if (recovery) ElMessage.warning(sillyTavernInstallRecoveryHint.value)
+        else ElMessage.info(message)
+        return
+      }
+      sillyTavernInstallFailureCode.value = String(result?.code || result?.error?.code || 'SILLYTAVERN_PROVISION_FAILED')
+      sillyTavernInstallError.value = compactSillyTavernInstallError(result, response.status)
+      const failed = normalizeSillyTavernProgress(result?.progress, sillyTavernInstallProgress.value)
+      const failedProgress: SillyTavernInstallProgress = {
+        ...failed,
+        active: result?.progress?.active === true,
+        recovering: result?.progress?.active === true,
+        phase: 'failed',
+        message: '部署未完成',
+        code: sillyTavernInstallFailureCode.value,
+        resultMessage: sillyTavernInstallError.value,
+      }
+      if (sillyTavernProgressIsStale(failedProgress, {
+        allowTaskSwitch: true,
+        allowOptimisticTaskCompletion: true,
+        authority,
+      })) return
+      commitSillyTavernProgressAuthority(authority)
+      sillyTavernInstallProgress.value = failedProgress
+      setNotice(sillyTavernInstallRecoveryHint.value, 'error')
+      ElMessage.error(result?.message || result?.error?.message || '酒馆部署未完成')
+      return
     }
-    setNotice('酒馆插件已部署，请启动或重启酒馆后再打开。', 'success')
-    ElMessage.success('酒馆插件已部署，请启动或重启酒馆后再打开。')
-    await refreshAll(true)
+
+    const completed = normalizeSillyTavernProgress(result?.progress, sillyTavernInstallProgress.value)
+    const completedProgress: SillyTavernInstallProgress = {
+      ...completed,
+      active: false,
+      phase: 'complete',
+      percent: 100,
+      message: sillyTavernRestartRequired.value ? '部署完成，等待酒馆重启' : '部署完成',
+    }
+    if (sillyTavernProgressIsStale(completedProgress, {
+      allowTaskSwitch: true,
+      allowOptimisticTaskCompletion: true,
+      authority,
+    })) return
+    commitSillyTavernProgressAuthority(authority)
+    sillyTavernRestartRequired.value = result?.restartRequired === true
+    completedProgress.restartRequired = sillyTavernRestartRequired.value
+    completedProgress.message = sillyTavernRestartRequired.value ? '部署完成，等待酒馆重启' : '部署完成'
+    sillyTavernInstallProgress.value = completedProgress
+    const successMessage = String(result?.message || '酒馆与桥接插件已准备完成。')
+    setNotice(successMessage, 'success')
+    ElMessage.success(successMessage)
+    await Promise.all([loadSillyTavernInstallStatus(), refreshAll(true)])
+    if (!requestIsCurrent()) return
+    if (sillyTavernBridgeReady.value) sillyTavernRestartRequired.value = false
   } catch (e: any) {
-    const text = e?.message || '酒馆插件部署失败'
-    setNotice(text, 'error')
-    ElMessage.error(text)
+    if (!requestIsCurrent() || e?.name === 'AbortError') return
+    sillyTavernInstallFailureCode.value = 'INSTALL_REQUEST_FAILED'
+    sillyTavernInstallError.value = String(e?.message || '无法连接本机安装服务')
+    sillyTavernInstallProgress.value = {
+      ...sillyTavernInstallProgress.value,
+      phase: 'failed',
+      message: '部署未完成',
+    }
+    setNotice(sillyTavernInstallRecoveryHint.value, 'error')
+    ElMessage.error(sillyTavernInstallError.value)
   } finally {
-    busy.value = ''
+    if (requestIsCurrent()) {
+      sillyTavernProvisionRequest = null
+      busy.value = ''
+      if (sillyTavernInstallProgress.value.active) startSillyTavernProgressPolling()
+      else stopSillyTavernProgressPolling()
+    }
+  }
+}
+
+async function runSillyTavernPrimaryAction() {
+  if (sillyTavernPluginInstalled.value || sillyTavernBridgeReady.value || sillyTavernRestartRequired.value) {
+    if (sillyTavernRestartRequired.value) ElMessage.warning('请先重启现有酒馆，让本次更新生效。')
+    await openSillyTavern()
+    return
+  }
+  await provisionSillyTavern('managed')
+}
+
+function openSillyTavernOfficialGuide() {
+  const opened = window.open(sillyTavernOfficialGuideUrl.value, '_blank', 'noopener,noreferrer')
+  if (opened) opened.opener = null
+}
+
+async function copySillyTavernInstallCommand() {
+  const script = String(sillyTavernInstallStatus.value?.installScript?.path || 'scripts/install-plugin.js')
+  const target = String(sillyTavernInstallStatus.value?.acquisition?.managed?.targetDir || '').trim()
+  const existingInstall = sillyTavernInstallStatus.value?.installDirValid === true
+  const targetFlag = existingInstall ? '--sillytavern-dir' : '--install-sillytavern-dir'
+  const command = [
+    'node',
+    JSON.stringify(script),
+    ...(target ? [targetFlag, JSON.stringify(target)] : []),
+    ...(existingInstall ? ['--no-start-sillytavern'] : []),
+    '--skip-control-panel',
+    '--sillytavern-port',
+    '8001',
+    '--no-tty',
+  ].join(' ')
+  try {
+    await navigator.clipboard.writeText(command)
+    ElMessage.success('安装命令已复制')
+  } catch (_) {
+    ElMessage.info(command)
   }
 }
 
@@ -4485,6 +5134,7 @@ function handlePageVisibilityChange() {
 }
 
 onMounted(async () => {
+  sillyTavernInstallLifecycleActive = true
   window.addEventListener(ACTIVE_DEVICE_SYNC_EVENT, handleExternalActiveDevice as EventListener)
   window.addEventListener('resize', updateViewportLabel)
   document.addEventListener('visibilitychange', handlePageVisibilityChange)
@@ -4495,6 +5145,7 @@ onMounted(async () => {
   themeObserver.observe(document.documentElement, observerOptions)
   themeObserver.observe(document.body, observerOptions)
   systemThemeMedia.addEventListener('change', handleSystemThemeChange)
+  void loadSillyTavernInstallStatus()
   await refreshAll(false, true)
   await loadDeviceCommands()
   await initializeLiquidGlass()
@@ -4548,6 +5199,10 @@ watch(welcomeCoverOpen, () => {
   emitWelcomeCoverState()
 }, { immediate: true })
 
+watch(activeFlowPanel, (panel) => {
+  if (panel === 'bridge') void loadSillyTavernInstallStatus()
+})
+
 watch(proactiveCompanionReady, (ready) => {
   if (!proactiveCompanionEnabled.value) return
   if (!ready) {
@@ -4572,6 +5227,7 @@ watch(() => activeDevice.value?.id || '', async (nextId, prevId) => {
 
 onUnmounted(() => {
   stopPagePolling()
+  disposeSillyTavernInstallLifecycle()
   if (readGateTimer) { window.clearInterval(readGateTimer); readGateTimer = null }
   if (liveClockTimer) { window.clearInterval(liveClockTimer); liveClockTimer = null }
   welcomeCoverOpen.value = false
@@ -8525,6 +9181,87 @@ onUnmounted(() => {
   flex: 1 1 112px;
   min-height: 30px;
   margin-left: 0 !important;
+  white-space: nowrap;
+}
+.flow-panel__bridge-actions :deep(.flow-panel__bridge-primary) {
+  flex-grow: 1.4;
+  font-weight: var(--fw-title);
+}
+.flow-panel__install-progress {
+  min-width: 0;
+  padding: 7px 9px;
+  border: 1px solid rgba(45,140,255,.16);
+  border-radius: 11px;
+  background: rgba(45,140,255,.07);
+}
+.flow-panel__install-progress[data-tone='ok'] {
+  border-color: rgba(52,199,154,.22);
+  background: rgba(52,199,154,.09);
+}
+.flow-panel__install-progress[data-tone='danger'] {
+  border-color: rgba(220,90,96,.24);
+  background: rgba(220,90,96,.09);
+}
+.flow-panel__install-progress-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.flow-panel__install-progress-head strong,
+.flow-panel__install-progress-head span {
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 10px;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.flow-panel__install-progress-head span {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.flow-panel__install-track {
+  height: 4px;
+  margin-top: 5px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(31,77,122,.12);
+}
+.flow-panel__install-track i {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #087b75, #2d8cff);
+  transition: width .2s ease;
+}
+.flow-panel__install-progress[data-tone='danger'] .flow-panel__install-track i {
+  background: #c8324b;
+}
+.flow-panel__install-progress > p {
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.35;
+}
+.flow-panel__install-detail {
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 10px;
+}
+.flow-panel__install-detail summary {
+  width: fit-content;
+  cursor: pointer;
+}
+.flow-panel__install-detail pre {
+  margin: 5px 0 0;
+  color: var(--ink);
+  font: 10px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 .flow-panel__bridge-hint,
 .flow-panel__model-actions span {
@@ -12116,6 +12853,7 @@ onUnmounted(() => {
   grid-template-areas:
     "facts model"
     "actions model"
+    "progress model"
     "hint model" !important;
   align-items: start;
   gap: 4px 6px !important;
@@ -12123,6 +12861,7 @@ onUnmounted(() => {
 
 .flow-panel[data-panel='stack'][data-view='focus'] .flow-panel__bridge-facts { grid-area: facts; }
 .flow-panel[data-panel='stack'][data-view='focus'] .flow-panel__bridge-actions { grid-area: actions; }
+.flow-panel[data-panel='stack'][data-view='focus'] .flow-panel__install-progress { grid-area: progress; }
 .flow-panel[data-panel='stack'][data-view='focus'] .flow-panel__bridge-hint { grid-area: hint; margin: 0 !important; }
 .flow-panel[data-panel='stack'][data-view='focus'] .flow-panel__model { grid-area: model; margin: 0 !important; }
 
@@ -12131,6 +12870,10 @@ onUnmounted(() => {
   grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
   gap: 4px !important;
   margin-top: 3px !important;
+}
+
+.flow-panel[data-panel='stack'][data-view='focus'] .flow-panel__bridge-actions :deep(.flow-panel__bridge-primary) {
+  grid-column: span 2;
 }
 
 .flow-panel[data-panel='stack'][data-view='focus'] .flow-panel__bridge-hint,
@@ -12712,12 +13455,13 @@ onUnmounted(() => {
     grid-template-areas:
       "facts"
       "actions"
+      "progress"
       "hint"
       "model" !important;
   }
 
   .flow-panel[data-panel='stack'][data-view='focus'] .flow-panel__bridge-actions {
-    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
   }
 
   .flow-panel[data-panel='stack'][data-view='focus'] .flow-panel__bridge-actions :deep(.el-button) {

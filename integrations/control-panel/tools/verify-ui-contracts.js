@@ -5,11 +5,13 @@ const path = require('path')
 
 const root = path.resolve(__dirname, '..')
 const setupPath = path.join(root, 'frontend/src/views/SetupAssistantView.vue')
+const setupInstallPath = path.join(root, 'frontend/src/components/setup/SetupInstallCard.vue')
 const petPath = path.join(root, 'frontend/src/components/GlobalXiaoNianPet.vue')
 const realtimeHudPath = path.join(root, 'frontend/src/components/RealtimeControlHud.vue')
 const waveformPath = path.join(root, 'frontend/src/components/WaveformStudio.vue')
 const tavernHudPath = path.join(root, '../sillytavern/ui/extension.js')
 const setup = fs.readFileSync(setupPath, 'utf8')
+const setupInstall = fs.readFileSync(setupInstallPath, 'utf8')
 const pet = fs.readFileSync(petPath, 'utf8')
 const realtimeHud = fs.readFileSync(realtimeHudPath, 'utf8')
 const waveform = fs.readFileSync(waveformPath, 'utf8')
@@ -144,6 +146,11 @@ const focusedCommandListCss = sliceBetween(
   ".flow-panel[data-panel='stack'][data-view='focus'] .flow-panel__command-list {",
   ".flow-panel[data-panel='stack'][data-view='focus'] .command-row__action,",
 )
+const installerProgressLogic = sliceBetween(
+  setup,
+  'function stopSillyTavernProgressPolling()',
+  'async function loadSillyTavernInstallStatus()',
+)
 const petTemplate = sliceBetween(pet, '<template>', '</template>')
 
 assertContract(welcome.includes('XIAONIAN ATELIER'), '欢迎页需要保留更像品牌入口的 XIAONIAN ATELIER。')
@@ -203,6 +210,86 @@ assertContract(setup.includes('let summaryRequest: Promise<any> | null = null') 
 assertContract(setup.includes("document.addEventListener('visibilitychange', handlePageVisibilityChange)") && setup.includes("document.removeEventListener('visibilitychange', handlePageVisibilityChange)"), '设备接入页必须监听可见性并在卸载时清理，后台页面不能持续轮询。')
 assertContract(setup.includes('function stopPagePolling()') && setup.includes('if (!pageIsVisible()) {\n    stopPagePolling()'), '页面隐藏时必须停止汇总与传感器兜底轮询。')
 assertContract(setup.includes('let basePlaysLoaded = false') && setup.includes('if (basePlaysLoaded && !force) return'), '静态玩法目录加载成功后不应每五秒重复请求。')
+assertContract(
+  !setup.includes('/api/install/install-plugin')
+    && !setupInstall.includes('/api/install/install-plugin'),
+  '设备接入页与隐藏旧安装卡都不能再调用只支持已有酒馆的旧安装接口。',
+)
+for (const source of [setup, setupInstall]) {
+  assertContract(
+    source.includes('/api/install/sillytavern/provision')
+      && source.includes("'managed'")
+      && source.includes("'offline'"),
+    '每个酒馆安装入口都必须接入统一 provision，并保留在线与离线两条明确路径。',
+  )
+}
+assertContract(
+  setup.includes('/api/install/sillytavern/progress')
+    && setup.includes('sillyTavernInstallProgress.value.active')
+    && setup.includes('不会静默切换来源'),
+  '顶部酒馆接入必须显示真实安装阶段，并在离线包缺失时明确失败而不是静默联网。',
+)
+assertContract(
+  setup.includes('let sillyTavernProgressGeneration = 0')
+    && setup.includes('let sillyTavernInstallStatusGeneration = 0')
+    && setup.includes('let sillyTavernProgressRequest:')
+    && installerProgressLogic.includes('new AbortController()')
+    && installerProgressLogic.includes('sillyTavernProgressRequest?.generation === generation')
+    && installerProgressLogic.includes('generation !== sillyTavernProgressGeneration')
+    && installerProgressLogic.includes('sillyTavernProgressRequest?.controller.abort()')
+    && installerProgressLogic.includes('applySillyTavernProgressSnapshot(progress')
+    && setup.includes('sillyTavernProgressIsStale(progress, options)')
+    && setup.includes("progress.taskId === current.taskId")
+    && installerProgressLogic.includes('window.setTimeout(')
+    && !installerProgressLogic.includes('window.setInterval('),
+  '酒馆安装进度必须单飞轮询，并以中止信号和代次同时拒绝旧响应回写。',
+)
+assertContract(
+  setup.includes('const generation = ++sillyTavernInstallStatusGeneration')
+    && setup.includes('generation !== sillyTavernInstallStatusGeneration')
+    && setup.includes('sillyTavernInstallStatusRequest !== request')
+    && setup.includes('sillyTavernInstallStatusRequest?.controller.abort()')
+    && setup.includes("busy.value = 'install-plugin'\n  sillyTavernInstallStatusGeneration += 1"),
+  '酒馆状态探测也必须在新安装开始时失效，旧终态不能停止新任务轮询。',
+)
+assertContract(
+  setup.includes('function disposeSillyTavernInstallLifecycle()')
+    && setup.includes('sillyTavernProvisionRequest?.controller.abort()')
+    && setup.includes('disposeSillyTavernInstallLifecycle()')
+    && setup.includes('lifecycleGeneration !== sillyTavernInstallLifecycleGeneration')
+    && setup.includes('signal: controller.signal'),
+  '页面卸载必须同时中止安装进度、状态探测与长 POST，延迟响应不得重新写入或启动轮询。',
+)
+assertContract(
+  setup.includes('function reconcileSillyTavernProgress')
+    && setup.includes('percent: Math.max(current.percent, progress.percent)')
+    && setup.includes('sillyTavernProgressIsTerminal(current) && progress.active')
+    && setup.includes('!sillyTavernActivityCheckResolved(current, progress)')
+    && setup.includes("current.code === 'INSTALL_ACTIVITY_UNCERTAIN'")
+    && setup.includes('return sillyTavernProgressIsRecovery(progress) ? 2000 : 500'),
+  '同一安装任务必须保持阶段与百分比单调，终态不可复活，超时恢复态必须锁定并降频轮询。',
+)
+assertContract(
+  setup.includes('let sillyTavernProgressAuthoritySequence = 0')
+    && setup.includes('let sillyTavernProgressAppliedAuthority = 0')
+    && setup.includes('function commitSillyTavernProgressAuthority')
+    && setup.includes('authority < sillyTavernProgressAppliedAuthority')
+    && installerProgressLogic.includes('allowTaskSwitch: true,\n        authority,'),
+  '酒馆安装的 GET 与 POST 必须共享权威序号，旧响应不得覆盖较新任务，权威 GET 可承接连续任务。',
+)
+assertContract(
+  installerProgressLogic.includes("progress.phase === 'complete'")
+    && installerProgressLogic.includes("progress.phase === 'failed'")
+    && setup.includes('status?.acquisition?.managed?.progress'),
+  '酒馆安装最终成功或失败必须能从后端保留快照恢复，不能刷新后直接回到空闲。',
+)
+assertContract(
+  setup.includes('openSillyTavernOfficialGuide')
+    && setup.includes('copySillyTavernInstallCommand')
+    && setup.includes('重新部署')
+    && setup.includes('flow-panel__bridge-primary'),
+  '酒馆接入应保留一个动态主操作，并把重新部署、官方说明和命令行作为同层低优先入口。',
+)
 assertContract(
   flowCockpit.includes('class="flow-panel__dock"')
     && flowCockpit.includes('v-for="panel in openFlowPanels"')
