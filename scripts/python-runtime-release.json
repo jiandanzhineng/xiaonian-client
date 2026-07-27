@@ -1,0 +1,17 @@
+{
+  "version": "3.12.13",
+  "abi": "cp312",
+  "distribution": "astral-sh/python-build-standalone",
+  "release": "20260718",
+  "license": "Python-2.0",
+  "artifacts": {
+    "darwin-arm64": {
+      "file": "cpython-3.12.13+20260718-aarch64-apple-darwin-install_only_stripped.tar.gz",
+      "archiveRoot": "python",
+      "sha256": "9a1e9e06175c10efd8378b904b07fa21bd791ab3345d7cdffeb4a76c9ff55903",
+      "downloadUrls": [
+        "https://github.com/astral-sh/python-build-standalone/releases/download/20260718/cpython-3.12.13%2B20260718-aarch64-apple-darwin-install_only_stripped.tar.gz"
+      ]
+    }
+  }
+}

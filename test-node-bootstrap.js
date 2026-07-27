@@ -34,6 +34,8 @@ assert.match(macSource, /https:\/\/npmmirror\.com\/mirrors\/node/);
 assert.match(macSource, /if \[ "\$\{ST_IOT_DISABLE_MIRRORS:-0\}" != "1" \]; then\s+URLS\+=\("https:\/\/npmmirror\.com\/mirrors\/node/s);
 assert.match(macSource, /for URL in "\$\{URLS\[@\]\}"/);
 assert.match(macSource, /shasum -a 256/);
+assert.match(macSource, /ST_IOT_REQUIRE_OFFLINE[\s\S]*CANDIDATES\+=\("\$CACHE_FILE"\)/);
+assert.match(macSource, /ARCHIVE_SNAPSHOT[\s\S]*verify_archive "\$ARCHIVE_SNAPSHOT"/);
 assert.match(windowsSource, /ST_IOT_FORCE_PORTABLE_NODE/);
 assert.match(windowsSource, /ST_IOT_NODE_URL/);
 assert.match(windowsSource, /ST_IOT_DISABLE_MIRRORS/);
@@ -44,8 +46,24 @@ assert.match(windowsSource, /https:\/\/npmmirror\.com\/mirrors\/node/);
 assert.match(windowsSource, /if \(\$env:ST_IOT_DISABLE_MIRRORS -ne '1'\) \{\s+\$urls \+= "https:\/\/npmmirror\.com\/mirrors\/node/s);
 assert.match(windowsSource, /foreach \(\$url in \(\$urls \| Select-Object -Unique\)\)/);
 assert.match(windowsSource, /Get-FileHash/);
+assert.match(windowsSource, /ST_IOT_REQUIRE_OFFLINE -ne '1'[\s\S]*\$archiveCandidates \+= \$cacheFile/);
+assert.match(windowsSource, /\$archiveSnapshot = [\s\S]*Copy-Item -LiteralPath \$selectedArchive -Destination \$archiveSnapshot/);
+assert.match(windowsSource, /Test-ArchiveHash \$archiveSnapshot/);
+assert.match(windowsSource, /OpenRead\(\$archiveSnapshot\)/);
+assert.match(windowsSource, /Expand-Archive -LiteralPath \$archiveSnapshot/);
+assert.doesNotMatch(windowsSource, /OpenRead\(\$selectedArchive\)|Expand-Archive -LiteralPath \$selectedArchive/);
+assert.ok(
+    windowsSource.indexOf("ST_IOT_REQUIRE_OFFLINE -eq '1'") < windowsSource.indexOf('New-Item -ItemType Directory -Path $cacheDir'),
+    'strict Windows bootstrap must fail before creating cache or attempting downloads',
+);
 assert.match(integratedMac, /bootstrap-node-macos\.sh/);
+assert.match(integratedMac, /export PATH="\$\(dirname "\$NODE_BIN"\):\$PATH"/);
+assert.match(integratedMac, /ST_IOT_REQUIRE_OFFLINE=1/);
 assert.match(integratedWindows, /bootstrap-node-windows\.ps1/);
+assert.ok(
+    integratedWindows.indexOf("ST_IOT_REQUIRE_OFFLINE = '1'") < integratedWindows.indexOf('bootstrap-node-windows.ps1'),
+    'Windows entry must propagate strict offline mode before Node bootstrap',
+);
 assert.doesNotMatch(integratedMac, /请先安装 Node\.js/);
 assert.doesNotMatch(integratedWindows, /请先安装 Node\.js/);
 
@@ -66,6 +84,18 @@ try {
     });
     assert.notStrictEqual(rejected.status, 0, 'custom Node URL query credentials must fail before download');
     assert.match(rejected.stderr, /不能包含查询参数或片段/);
+
+    const strictOffline = spawnSync('bash', [tempScript], {
+        encoding: 'utf8',
+        env: {
+            ...process.env,
+            HOME: invalidSourceTemp,
+            ST_IOT_FORCE_PORTABLE_NODE: '1',
+            ST_IOT_REQUIRE_OFFLINE: '1',
+        },
+    });
+    assert.notStrictEqual(strictOffline.status, 0, 'strict offline bootstrap must not download a missing runtime');
+    assert.match(strictOffline.stderr, /已拒绝联网下载/);
 } finally {
     fs.rmSync(invalidSourceTemp, { recursive: true, force: true });
 }
@@ -80,5 +110,7 @@ console.log(JSON.stringify({
         'official Node download falls back to a hash-verified domestic mirror',
         'custom Node source is limited to HTTPS or loopback testing',
         'integrated entrypoints no longer require preinstalled Node.js',
+        'strict offline bootstrap fails closed before any network source',
+        'strict mode ignores user download caches and snapshots Node before extraction',
     ],
 }, null, 2));

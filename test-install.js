@@ -40,7 +40,7 @@ try {
     assert.match(fs.readFileSync(path.join(stDir, 'config.yaml'), 'utf8'), /^enableServerPlugins: true$/m);
     assert.match(fs.readFileSync(path.join(stDir, 'config.yaml'), 'utf8'), /^port: 8001$/m);
     assert.match(fs.readFileSync(path.join(pluginDir, '.env'), 'utf8'), /^IOT_ENABLED=false$/m);
-    for (const file of ['install-integrated.sh', 'install-integrated.cmd', 'install-macos.command', 'install-windows.cmd', 'install-windows.ps1', 'test-installer-sources.js', 'test-node-bootstrap.js', 'test-sillytavern-acquisition.js', 'scripts/install-plugin.js', 'scripts/sillytavern-acquisition.js', 'scripts/sillytavern-release.json', 'scripts/node-runtime-release.json']) {
+    for (const file of ['install-integrated.sh', 'install-integrated.cmd', 'install-macos.command', 'install-windows.cmd', 'install-windows.ps1', 'test-installer-sources.js', 'test-node-bootstrap.js', 'test-sillytavern-acquisition.js', 'scripts/install-plugin.js', 'scripts/offline-assets.js', 'scripts/sillytavern-acquisition.js', 'scripts/sillytavern-release.json', 'scripts/node-runtime-release.json', 'scripts/electron-runtime-release.json', 'scripts/python-runtime-release.json']) {
         assert.strictEqual(fs.existsSync(path.join(pluginDir, file)), true, `installer should copy ${file}`);
     }
     const copiedInstaller = fs.readFileSync(path.join(pluginDir, 'scripts', 'install-plugin.js'), 'utf8');

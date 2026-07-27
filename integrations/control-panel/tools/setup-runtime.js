@@ -19,12 +19,34 @@ function run(command, args, options = {}) {
   return result;
 }
 
+function pythonRuntimeEnvironment(env = process.env, { strict = env.ST_IOT_REQUIRE_OFFLINE === '1' } = {}) {
+  if (!strict) return { ...env };
+  const allowed = new Set([
+    'PATH', 'HOME', 'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH',
+    'TMPDIR', 'TMP', 'TEMP', 'SYSTEMROOT', 'WINDIR', 'COMSPEC',
+    'PATHEXT', 'LANG', 'LC_ALL', 'CI', 'ST_IOT_REQUIRE_OFFLINE',
+    'ST_IOT_DISABLE_MIRRORS', 'CUNZHI_BLE_PYTHON_BIN',
+    'ST_IOT_PYTHON_WHEELHOUSE',
+  ]);
+  const clean = {};
+  for (const [key, value] of Object.entries(env)) {
+    if (allowed.has(key.toUpperCase())) clean[key] = value;
+  }
+  clean.PYTHONNOUSERSITE = '1';
+  clean.PYTHONSAFEPATH = '1';
+  clean.PIP_CONFIG_FILE = process.platform === 'win32' ? 'NUL' : '/dev/null';
+  clean.PIP_DISABLE_PIP_VERSION_CHECK = '1';
+  return clean;
+}
+
 function findPython() {
   const explicit = String(process.env.CUNZHI_BLE_PYTHON_BIN || '').trim();
-  const candidates = [explicit, process.platform === 'win32' ? 'py' : 'python3', 'python'].filter(Boolean);
+  const candidates = process.env.ST_IOT_REQUIRE_OFFLINE === '1'
+    ? [explicit].filter(Boolean)
+    : [explicit, process.platform === 'win32' ? 'py' : 'python3', 'python'].filter(Boolean);
   for (const command of candidates) {
     const args = command === 'py' ? ['-3', '--version'] : ['--version'];
-    const result = run(command, args, { capture: true });
+    const result = run(command, args, { capture: true, env: pythonRuntimeEnvironment() });
     if (!result.error && result.status === 0) return { command, prefix: command === 'py' ? ['-3'] : [] };
   }
   return null;
@@ -38,7 +60,11 @@ function venvPython() {
 
 function checkRuntime({ python = venvPython(), env = process.env, runImpl = run } = {}) {
   if (!fs.existsSync(python)) return { ok: false, python, reason: 'virtual environment missing' };
-  const result = runImpl(python, ['-c', 'import bleak'], { capture: true, env });
+  const strict = env.ST_IOT_REQUIRE_OFFLINE === '1';
+  const result = runImpl(python, [...(strict ? ['-I'] : []), '-c', 'import bleak'], {
+    capture: true,
+    env: pythonRuntimeEnvironment(env, { strict }),
+  });
   return {
     ok: !result.error && result.status === 0,
     python,
@@ -87,6 +113,11 @@ function pipSourcePlan({ rootDir = ROOT_DIR, env = process.env } = {}) {
     });
   }
 
+  if (env.ST_IOT_REQUIRE_OFFLINE === '1') {
+    if (!wheelhouse) throw new Error('完整离线模式缺少 BLE wheelhouse，已拒绝联网回退。');
+    return attempts;
+  }
+
   const explicitIndexes = String(env.ST_IOT_PYPI_INDEX_URLS || '')
     .split(',')
     .map((value) => value.trim())
@@ -126,9 +157,12 @@ function installBleRequirements({
   logger = console,
 } = {}) {
   const failures = [];
+  const strict = env.ST_IOT_REQUIRE_OFFLINE === '1';
+  const attemptEnv = pythonRuntimeEnvironment(env, { strict });
   for (const source of pipSourcePlan({ rootDir, env })) {
     logger.log(`正在使用${source.label}准备 BLE 运行环境...`);
     const install = runImpl(python, [
+      ...(strict ? ['-I'] : []),
       '-m',
       'pip',
       'install',
@@ -140,9 +174,9 @@ function installBleRequirements({
       ...source.args,
       '--requirement',
       requirements,
-    ], { env: { ...env } });
+    ], { env: attemptEnv });
     const runtime = !install.error && install.status === 0
-      ? checkRuntime({ python, env, runImpl })
+      ? checkRuntime({ python, env: attemptEnv, runImpl })
       : { ok: false, reason: install.error?.message || `pip 退出代码 ${install.status ?? '未知'}` };
     if (runtime.ok) return { ok: true, source: source.id, failures };
     failures.push({ source: source.id, label: source.label, detail: runtime.reason || 'bleak 导入失败' });
@@ -168,7 +202,9 @@ function main() {
   if (!fs.existsSync(REQUIREMENTS)) throw new Error(`缺少 BLE 依赖清单：${REQUIREMENTS}`);
 
   if (!fs.existsSync(venvPython())) {
-    const create = run(python.command, [...python.prefix, '-m', 'venv', VENV_DIR]);
+    const create = run(python.command, [...python.prefix, '-m', 'venv', VENV_DIR], {
+      env: pythonRuntimeEnvironment(),
+    });
     if (create.error || create.status !== 0) throw new Error('创建 BLE Python 隔离环境失败');
   }
 
@@ -189,6 +225,7 @@ module.exports = {
   existingWheelhouse,
   installBleRequirements,
   pipSourcePlan,
+  pythonRuntimeEnvironment,
   validateIndexUrl,
 };
 

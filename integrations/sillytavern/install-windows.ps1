@@ -1,6 +1,10 @@
 $ErrorActionPreference = 'Stop'
 $rootDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $isHelp = $args -contains '--help' -or $args -contains '-h'
+if ($args -contains '--require-offline') {
+    $env:ST_IOT_REQUIRE_OFFLINE = '1'
+    $env:ST_IOT_DISABLE_MIRRORS = '1'
+}
 
 try {
     $nodeExe = & (Join-Path $rootDir 'scripts\bootstrap-node-windows.ps1') -PrintPath

@@ -56,7 +56,9 @@ CACHE_FILE="$CACHE_DIR/$ARCHIVE"
 PARTIAL_FILE="$CACHE_FILE.partial"
 SELECTED_ARCHIVE=""
 
-for candidate in "$ROOT_DIR/offline/$ARCHIVE" "$ROOT_DIR/$ARCHIVE" "$CACHE_FILE"; do
+CANDIDATES=("$ROOT_DIR/offline/$ARCHIVE" "$ROOT_DIR/$ARCHIVE")
+if [ "${ST_IOT_REQUIRE_OFFLINE:-0}" != "1" ]; then CANDIDATES+=("$CACHE_FILE"); fi
+for candidate in "${CANDIDATES[@]}"; do
   if verify_archive "$candidate"; then
     SELECTED_ARCHIVE="$candidate"
     break
@@ -64,6 +66,10 @@ for candidate in "$ROOT_DIR/offline/$ARCHIVE" "$ROOT_DIR/$ARCHIVE" "$CACHE_FILE"
 done
 
 if [ -z "$SELECTED_ARCHIVE" ]; then
+  if [ "${ST_IOT_REQUIRE_OFFLINE:-0}" = "1" ]; then
+    printf '完整离线模式缺少或无法校验随包 Node.js 运行时，已拒绝联网下载。\n' >&2
+    exit 1
+  fi
   mkdir -p "$CACHE_DIR"
   printf '正在准备本机运行环境 Node.js %s...\n' "$NODE_VERSION" >&2
   URLS=()
@@ -105,6 +111,21 @@ if [ -z "$SELECTED_ARCHIVE" ]; then
   fi
 fi
 
+ARCHIVE_STAGE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/st-iot-node-archive.XXXXXX")"
+STAGE_DIR=""
+cleanup() {
+  [ -z "$STAGE_DIR" ] || rm -rf "$STAGE_DIR"
+  rm -rf "$ARCHIVE_STAGE_DIR"
+}
+trap cleanup EXIT
+ARCHIVE_SNAPSHOT="$ARCHIVE_STAGE_DIR/$ARCHIVE"
+/bin/cp "$SELECTED_ARCHIVE" "$ARCHIVE_SNAPSHOT"
+if ! verify_archive "$ARCHIVE_SNAPSHOT"; then
+  printf 'Node.js 运行环境在使用前发生变化，已停止安装。\n' >&2
+  exit 1
+fi
+SELECTED_ARCHIVE="$ARCHIVE_SNAPSHOT"
+
 if ! /usr/bin/tar -tzf "$SELECTED_ARCHIVE" | awk '
   /^\// { exit 1 }
   /(^|\/)\.\.($|\/)/ { exit 1 }
@@ -116,10 +137,6 @@ fi
 
 mkdir -p "$ROOT_DIR/.runtime"
 STAGE_DIR="$(mktemp -d "$ROOT_DIR/.runtime/.node-stage.XXXXXX")"
-cleanup() {
-  rm -rf "$STAGE_DIR"
-}
-trap cleanup EXIT
 /usr/bin/tar -xzf "$SELECTED_ARCHIVE" -C "$STAGE_DIR"
 EXTRACTED="$STAGE_DIR/node-v${NODE_VERSION}-darwin-${NODE_ARCH}"
 if ! valid_node "$EXTRACTED/bin/node"; then

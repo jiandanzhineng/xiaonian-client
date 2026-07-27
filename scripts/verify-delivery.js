@@ -5,10 +5,14 @@ const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { createFingerprintGuard, validateDeliverySnapshotTicket } = require('./red-team-offline-evidence');
 
 const ROOT = path.resolve(__dirname, '..');
 const FULL = process.argv.includes('--full');
-const REPORT_DIR = path.join(os.homedir(), '.cache', 'st-iot-bridge', 'delivery');
+const REPORT_DIR = path.resolve(
+  process.env.ST_IOT_DELIVERY_REPORT_DIR
+    || path.join(os.homedir(), '.cache', 'st-iot-bridge', 'delivery'),
+);
 const QUALITY_LEDGER = 'integrations/control-panel/docs/agent/quality-decay-ledger.md';
 const DUPLICATE_FILES = [
   ['.env.example', 'integrations/sillytavern/.env.example'],
@@ -42,10 +46,14 @@ const SOURCE_ONLY_TREE_FILES = {
     'verify-ble-protocol.js',
     'verify-delivery.js',
     'verify-installer-node-mutation.js',
+    'verify-installer-hardening-mutations.js',
+    'red-team-offline-evidence.js',
+    'verify-release-snapshot.js',
     'verify-red-team.js',
   ]),
 };
 const EXECUTABLE_INSTALLERS = ['install-integrated.sh', 'install-integrated.cmd'];
+const RUN_ID = String(process.env.ST_IOT_DELIVERY_RUN_ID || '');
 
 function gitLines(args) {
   const result = spawnSync('git', args, { cwd: ROOT, encoding: 'utf8' });
@@ -197,6 +205,16 @@ const checks = [
     args: ['--prefix', 'integrations/control-panel', 'run', 'verify:ui'],
   },
 ];
+const sourceGuard = createFingerprintGuard(workingTreeFingerprint);
+
+if (FULL) {
+  if (!RUN_ID) {
+    throw new Error('full delivery verification must run through verify-release-snapshot.js');
+  }
+  validateDeliverySnapshotTicket({ purpose: 'full-delivery', root: ROOT, runId: RUN_ID });
+  const dirty = gitLines(['status', '--porcelain', '--untracked-files=all']);
+  if (dirty.length) throw new Error(`full delivery source snapshot is dirty: ${dirty.join(', ')}`);
+}
 
 if (FULL) {
   checks.push(
@@ -290,6 +308,7 @@ const results = [];
 for (const check of checks) {
   const result = run(check);
   results.push(result);
+  sourceGuard.assertUnchanged(`delivery check ${check.id}`);
   if (!result.ok) break;
 }
 
@@ -297,8 +316,9 @@ const report = {
   schemaVersion: 1,
   generatedAt: new Date().toISOString(),
   mode: FULL ? 'full' : 'quick',
+  runId: RUN_ID || crypto.randomUUID(),
   branch: spawnSync('git', ['branch', '--show-current'], { cwd: ROOT, encoding: 'utf8' }).stdout.trim(),
-  sourceFingerprint: workingTreeFingerprint(),
+  sourceFingerprint: sourceGuard.fingerprint,
   overall: results.length === checks.length && results.every((item) => item.ok) ? 'pass' : 'blocked',
   hardwareAcceptance: 'not-run',
   hardwareNote: 'Hardware acceptance is separate and requires command, target readback, automatic-stop readback, and final zeros.',

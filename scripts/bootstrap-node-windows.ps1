@@ -54,13 +54,17 @@ function Test-ArchiveHash([string]$File) {
 $cacheBase = if ($env:LOCALAPPDATA) { $env:LOCALAPPDATA } else { $env:TEMP }
 $cacheDir = Join-Path $cacheBase 'ST-IoT-Bridge\downloads'
 $cacheFile = Join-Path $cacheDir $archive
-$selectedArchive = @(
+$archiveCandidates = @(
     (Join-Path $rootDir "offline\$archive"),
-    (Join-Path $rootDir $archive),
-    $cacheFile
-) | Where-Object { Test-ArchiveHash $_ } | Select-Object -First 1
+    (Join-Path $rootDir $archive)
+)
+if ($env:ST_IOT_REQUIRE_OFFLINE -ne '1') { $archiveCandidates += $cacheFile }
+$selectedArchive = $archiveCandidates | Where-Object { Test-ArchiveHash $_ } | Select-Object -First 1
 
 if (-not $selectedArchive) {
+    if ($env:ST_IOT_REQUIRE_OFFLINE -eq '1') {
+        throw '完整离线模式缺少或无法校验随包 Node.js 运行时，已拒绝联网下载。'
+    }
     New-Item -ItemType Directory -Path $cacheDir -Force | Out-Null
     $partial = "$cacheFile.partial"
     Write-Host "正在准备本机运行环境 Node.js $nodeVersion..."
@@ -109,25 +113,34 @@ if (-not $selectedArchive) {
     }
 }
 
-Add-Type -AssemblyName System.IO.Compression.FileSystem
-$zip = [System.IO.Compression.ZipFile]::OpenRead($selectedArchive)
+$archiveSnapshotDir = Join-Path ([System.IO.Path]::GetTempPath()) ('st-iot-node-archive-' + [Guid]::NewGuid().ToString('N'))
+$archiveSnapshot = Join-Path $archiveSnapshotDir $archive
+$stageDir = $null
 try {
-    if ($zip.Entries.Count -eq 0) { throw 'Node.js 运行环境安装包为空。' }
-    foreach ($entry in $zip.Entries) {
-        $name = $entry.FullName.Replace('\', '/')
-        if ($name.StartsWith('/') -or $name -match '^[A-Za-z]:' -or $name.Split('/') -contains '..') {
-            throw "Node.js 运行环境包含不安全路径：$name"
-        }
+    New-Item -ItemType Directory -Path $archiveSnapshotDir -Force | Out-Null
+    Copy-Item -LiteralPath $selectedArchive -Destination $archiveSnapshot -Force
+    if (-not (Test-ArchiveHash $archiveSnapshot)) {
+        throw 'Node.js 运行环境快照未通过二次完整性校验。'
     }
-} finally {
-    $zip.Dispose()
-}
 
-$runtimeParent = Split-Path -Parent $runtimeDir
-New-Item -ItemType Directory -Path $runtimeParent -Force | Out-Null
-$stageDir = Join-Path $runtimeParent ('.node-stage.' + [Guid]::NewGuid().ToString('N'))
-try {
-    Expand-Archive -LiteralPath $selectedArchive -DestinationPath $stageDir -Force
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zip = [System.IO.Compression.ZipFile]::OpenRead($archiveSnapshot)
+    try {
+        if ($zip.Entries.Count -eq 0) { throw 'Node.js 运行环境安装包为空。' }
+        foreach ($entry in $zip.Entries) {
+            $name = $entry.FullName.Replace('\', '/')
+            if ($name.StartsWith('/') -or $name -match '^[A-Za-z]:' -or $name.Split('/') -contains '..') {
+                throw "Node.js 运行环境包含不安全路径：$name"
+            }
+        }
+    } finally {
+        $zip.Dispose()
+    }
+
+    $runtimeParent = Split-Path -Parent $runtimeDir
+    New-Item -ItemType Directory -Path $runtimeParent -Force | Out-Null
+    $stageDir = Join-Path $runtimeParent ('.node-stage.' + [Guid]::NewGuid().ToString('N'))
+    Expand-Archive -LiteralPath $archiveSnapshot -DestinationPath $stageDir -Force
     $extracted = Join-Path $stageDir $archiveRoot
     $extractedNode = Join-Path $extracted 'node.exe'
     if (-not (Test-UsableNode $extractedNode)) { throw '解压后的 Node.js 无法运行。' }
@@ -136,7 +149,8 @@ try {
     }
     Move-Item -LiteralPath $extracted -Destination $runtimeDir
 } finally {
-    Remove-Item -LiteralPath $stageDir -Recurse -Force -ErrorAction SilentlyContinue
+    if ($stageDir) { Remove-Item -LiteralPath $stageDir -Recurse -Force -ErrorAction SilentlyContinue }
+    Remove-Item -LiteralPath $archiveSnapshotDir -Recurse -Force -ErrorAction SilentlyContinue
 }
 
 Write-Output $runtimeNode

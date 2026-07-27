@@ -11,8 +11,11 @@ const {
     deployServerPlugin,
     electronPackageSpec,
     electronRuntimeReady,
+    npmInstallEnvironment,
     npmSourcePlan,
     runNpmInstallWithFallback,
+    shouldReuseDependencies,
+    strictRuntimeEnvironment,
     validateInstallerSourceUrl,
 } = require('./scripts/install-plugin');
 
@@ -37,6 +40,10 @@ function silentLogger() {
 }
 
 try {
+    assert.strictEqual(shouldReuseDependencies(true, { env: {} }), true);
+    assert.strictEqual(shouldReuseDependencies(true, { env: { ST_IOT_REQUIRE_OFFLINE: '1' } }), false);
+    assert.strictEqual(shouldReuseDependencies(true, { force: true, env: {} }), false);
+    assert.strictEqual(shouldReuseDependencies(false, { env: {} }), false);
     assert.strictEqual(validateInstallerSourceUrl('https://registry.example.com/'), 'https://registry.example.com');
     assert.strictEqual(validateInstallerSourceUrl('http://127.0.0.1:4873/'), 'http://127.0.0.1:4873');
     assert.throws(() => validateInstallerSourceUrl('http://registry.example.com/'), /必须使用 HTTPS/);
@@ -68,13 +75,71 @@ try {
     fs.mkdirSync(electronCache, { recursive: true });
     assert.notStrictEqual(npmSourcePlan({ directory: electronProject, rootDir: tempDir, env: {} })[0].id, 'offline-cache', 'empty Electron cache must not claim offline readiness');
     const electronSpec = electronPackageSpec(electronProject);
-    assert.deepStrictEqual(electronSpec, { version: '39.0.0', archive: `electron-v39.0.0-${process.platform}-${process.arch}.zip` });
-    const cachedElectronDir = path.join(electronCache, 'cache-key');
+    assert.strictEqual(electronSpec.version, '39.0.0');
+    assert.strictEqual(electronSpec.archive, `electron-v39.0.0-${process.platform}-${process.arch}.zip`);
+    assert.strictEqual(electronSpec.downloadUrl, `https://github.com/electron/electron/releases/download/v39.0.0/${electronSpec.archive}`);
+    assert.match(electronSpec.cacheDirectory, /^[a-f0-9]{64}$/);
+    const wrongElectronDir = path.join(electronCache, 'cache-key');
+    fs.mkdirSync(wrongElectronDir, { recursive: true });
+    fs.writeFileSync(path.join(wrongElectronDir, electronSpec.archive), 'wrong layout');
+    assert.notStrictEqual(npmSourcePlan({ directory: electronProject, rootDir: tempDir, env: {} })[0].id, 'offline-cache', 'recursive filename match must not impersonate Electron cache layout');
+    const cachedElectronDir = path.join(electronCache, electronSpec.cacheDirectory);
     fs.mkdirSync(cachedElectronDir, { recursive: true });
     fs.writeFileSync(path.join(cachedElectronDir, electronSpec.archive), 'cached archive');
     const electronOfflinePlan = npmSourcePlan({ directory: electronProject, rootDir: tempDir, env: {} });
     assert.strictEqual(electronOfflinePlan[0].id, 'offline-cache');
     assert.strictEqual(electronOfflinePlan[0].env.electron_config_cache, electronCache);
+    assert.strictEqual(electronOfflinePlan[0].env.ELECTRON_MIRROR, '');
+
+    const strictElectronPlan = npmSourcePlan({
+        directory: electronProject,
+        rootDir: tempDir,
+        env: { ST_IOT_REQUIRE_OFFLINE: '1' },
+    });
+    assert.deepStrictEqual(strictElectronPlan.map((attempt) => attempt.id), ['offline-cache']);
+    const strictEnvironment = npmInstallEnvironment({
+        PATH: process.env.PATH,
+        ELECTRON_CUSTOM_DIR: 'hostile-dir',
+        ELECTRON_CUSTOM_FILENAME: 'hostile.zip',
+        ELECTRON_CUSTOM_VERSION: '0.0.0',
+        ELECTRON_RUN_AS_NODE: '1',
+        npm_config_electron_custom_dir: 'hostile-npm-dir',
+        npm_config_platform: 'win32',
+        npm_config_arch: 'x64',
+        force_no_cache: 'true',
+    }, {
+        electron_config_cache: electronCache,
+        npm_config_offline: 'true',
+    }, { strict: true });
+    assert.strictEqual(strictEnvironment.PATH, process.env.PATH);
+    assert.strictEqual(strictEnvironment.electron_config_cache, electronCache);
+    assert.strictEqual(strictEnvironment.npm_config_offline, 'true');
+    for (const key of ['ELECTRON_CUSTOM_DIR', 'ELECTRON_CUSTOM_FILENAME', 'ELECTRON_CUSTOM_VERSION', 'ELECTRON_RUN_AS_NODE', 'npm_config_electron_custom_dir', 'npm_config_platform', 'npm_config_arch', 'force_no_cache']) {
+        assert.strictEqual(strictEnvironment[key], undefined, `${key} must not influence strict offline Electron consumption`);
+    }
+    const isolatedEnvironment = strictRuntimeEnvironment({
+        PATH: process.env.PATH,
+        HOME: tempDir,
+        NODE_OPTIONS: '--require=/tmp/hostile.js',
+        HTTP_PROXY: 'http://127.0.0.1:9',
+        npm_config_script_shell: '/tmp/hostile-shell',
+        npm_package_config_electron_custom_dir: 'hostile-package-config',
+    });
+    assert.strictEqual(isolatedEnvironment.PATH, process.env.PATH);
+    assert.strictEqual(isolatedEnvironment.HOME, tempDir);
+    for (const key of ['NODE_OPTIONS', 'HTTP_PROXY', 'npm_config_script_shell', 'npm_package_config_electron_custom_dir']) {
+        assert.strictEqual(isolatedEnvironment[key], undefined, `${key} must be removed from a strict runtime`);
+    }
+    assert.ok(isolatedEnvironment.npm_config_userconfig);
+    assert.ok(isolatedEnvironment.npm_config_globalconfig);
+    assert.notStrictEqual(isolatedEnvironment.npm_config_userconfig, isolatedEnvironment.npm_config_globalconfig);
+    assert.strictEqual(fs.readFileSync(isolatedEnvironment.npm_config_userconfig, 'utf8'), '');
+    assert.strictEqual(fs.readFileSync(isolatedEnvironment.npm_config_globalconfig, 'utf8'), '');
+    assert.throws(() => npmSourcePlan({
+        directory: electronProject,
+        rootDir: path.join(tempDir, 'no-offline'),
+        env: { ST_IOT_REQUIRE_OFFLINE: '1' },
+    }), /缺少可用 npm cache|缺少 Electron/);
 
     const electronDir = path.join(electronProject, 'node_modules', 'electron');
     fs.mkdirSync(path.join(electronDir, 'dist', 'Electron.app', 'Contents', 'MacOS'), { recursive: true });
@@ -86,6 +151,16 @@ try {
     const matchingElectronVersion = () => ({ status: 0, stdout: 'v39.0.0\n' });
     assert.strictEqual(electronRuntimeReady(electronProject, { spawnImpl: matchingElectronVersion }), true);
     assert.strictEqual(electronRuntimeReady(electronProject, { spawnImpl: () => ({ status: 0, stdout: 'v38.0.0\n' }) }), false);
+    const originalElectronLockBody = fs.readFileSync(path.join(electronProject, 'package-lock.json'), 'utf8');
+    const newerElectronLock = JSON.parse(originalElectronLockBody);
+    newerElectronLock.packages['node_modules/electron'].version = '39.8.10';
+    fs.writeFileSync(path.join(electronProject, 'package-lock.json'), JSON.stringify(newerElectronLock));
+    assert.strictEqual(
+        electronRuntimeReady(electronProject, { spawnImpl: matchingElectronVersion }),
+        false,
+        'an installed legacy Electron must not satisfy the current source lock',
+    );
+    fs.writeFileSync(path.join(electronProject, 'package-lock.json'), originalElectronLockBody);
     if (process.platform !== 'win32') {
         fs.chmodSync(electronExecutable, 0o644);
         assert.strictEqual(electronRuntimeReady(electronProject, { spawnImpl: matchingElectronVersion }), false, 'non-executable Electron runtime must fail closed');
@@ -219,7 +294,7 @@ try {
     }), true);
     assert.deepStrictEqual(readyChecks, [
         { directory: controlReadyDir, options: { omitDev: true } },
-        { directory: path.join(controlReadyDir, 'backend'), options: {} },
+        { directory: path.join(controlReadyDir, 'backend'), options: { omitDev: true } },
         { directory: path.join(controlReadyDir, 'frontend'), options: {} },
     ]);
 
@@ -267,7 +342,9 @@ try {
             'current registry failure falls back without changing global config',
             'domestic Electron mirror is scoped to the fallback attempt',
             'Electron packages require the exact platform archive in the binary cache',
-            'Electron readiness executes the binary and checks path, permission, and version',
+            'strict offline mode rejects every network fallback',
+            'Electron readiness matches source lock, installed package, and executable version',
+            'strict npm runtime ignores host scripts, proxy, and package configuration',
             'failed dependency and plugin upgrades restore the previous installation',
             'invalid and credential-bearing source URLs fail closed',
             'npm exit zero cannot hide an incomplete dependency tree',

@@ -11,7 +11,7 @@ const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'st-iot-node-mutation-'));
 
 try {
     const scriptsDir = path.join(tempDir, 'scripts');
-    fs.mkdirSync(scriptsDir, { recursive: true });
+    fs.cpSync(path.join(rootDir, 'scripts'), scriptsDir, { recursive: true });
     const installer = fs.readFileSync(path.join(rootDir, 'scripts', 'install-plugin.js'), 'utf8');
     const mutated = installer.replace(
         'const INSTALLER_MINIMUM_NODE_MAJOR = 20;',
@@ -27,7 +27,9 @@ try {
         timeout: 30_000,
     });
     assert.notStrictEqual(result.status, 0, 'Node 18 regression mutation unexpectedly passed');
-    assert.match(`${result.stdout}\n${result.stderr}`, /18 !== 20|Node 18 rejected/);
+    const output = `${result.stdout}\n${result.stderr}`;
+    assert.doesNotMatch(output, /MODULE_NOT_FOUND/, 'mutation fixture failed before exercising the Node version guard');
+    assert.match(output, /18 !== 20|Node 18 rejected/);
 
     console.log(JSON.stringify({
         ok: true,

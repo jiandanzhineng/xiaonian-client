@@ -1,0 +1,15 @@
+{
+  "version": "39.8.10",
+  "license": "MIT",
+  "licenseUrl": "https://github.com/electron/electron/blob/v39.8.10/LICENSE",
+  "artifacts": {
+    "darwin-arm64": {
+      "file": "electron-v39.8.10-darwin-arm64.zip",
+      "sha256": "f7e3ed2cc34dd2eba3f2a95234b576fe8082d35fb133e482102c08105f298572",
+      "downloadUrls": [
+        "https://github.com/electron/electron/releases/download/v39.8.10/electron-v39.8.10-darwin-arm64.zip",
+        "https://npmmirror.com/mirrors/electron/39.8.10/electron-v39.8.10-darwin-arm64.zip"
+      ]
+    }
+  }
+}

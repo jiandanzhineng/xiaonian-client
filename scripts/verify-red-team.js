@@ -6,10 +6,28 @@ const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const {
+  assertFullDeliveryReport,
+  assertOfflineBundleUnchanged,
+  createFingerprintGuard,
+  createOfflineBundleSnapshot,
+  offlineBundleEvidence,
+  validateDeliverySnapshotTicket,
+} = require('./red-team-offline-evidence');
 
 const root = path.resolve(__dirname, '..');
-const reportDir = path.join(os.homedir(), '.cache', 'st-iot-bridge', 'delivery');
+const reportDir = path.resolve(
+  process.env.ST_IOT_DELIVERY_REPORT_DIR
+    || path.join(os.homedir(), '.cache', 'st-iot-bridge', 'delivery'),
+);
 const checks = [];
+const REQUIRED_FULL_CHECKS = [
+  'quality-decay', 'duplicate-delivery', 'installer-modes', 'diff',
+  'plugin', 'offline-assets', 'ble-runtime-sources', 'ui-contracts',
+  'fresh-plugin-install', 'ble-runtime', 'ble-protocol', 'backend',
+  'frontend-build', 'frontend-performance',
+];
+const runId = String(process.env.ST_IOT_DELIVERY_RUN_ID || '');
 
 function gitLines(args) {
   const result = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
@@ -62,6 +80,7 @@ function run(id, command, args, options = {}) {
   }
   process.stdout.write(result.stdout || '');
   process.stderr.write(result.stderr || '');
+  sourceGuard.assertUnchanged(id);
 }
 
 function scanSecretsAndArtifacts() {
@@ -123,34 +142,84 @@ function scanBrowserSecretPersistence() {
   checks.push({ id: 'browser-secret-persistence-scan', ok: true });
 }
 
+let offlineBundle = null;
+let cleanupOfflineBundle = () => {};
+const sourceGuard = createFingerprintGuard(workingTreeFingerprint);
+
 try {
+  assert.ok(runId, 'red-team acceptance is missing the one-time delivery run id');
+  validateDeliverySnapshotTicket({ purpose: 'red-team', root, runId });
+  assert.deepStrictEqual(gitLines(['status', '--porcelain', '--untracked-files=all']), [], 'red-team source snapshot must remain clean');
   const fullReport = JSON.parse(fs.readFileSync(path.join(reportDir, 'latest.json'), 'utf8'));
-  assert.strictEqual(fullReport.overall, 'pass', 'full delivery report must pass immediately before red-team checks');
-  assert.strictEqual(fullReport.branch, spawnSync('git', ['branch', '--show-current'], { cwd: root, encoding: 'utf8' }).stdout.trim());
-  assert.strictEqual(fullReport.sourceFingerprint, workingTreeFingerprint(), 'full delivery report is stale for the current working tree');
+  assertFullDeliveryReport(fullReport, {
+    runId,
+    branch: spawnSync('git', ['branch', '--show-current'], { cwd: root, encoding: 'utf8' }).stdout.trim(),
+    sourceFingerprint: sourceGuard.fingerprint,
+    requiredChecks: REQUIRED_FULL_CHECKS,
+  });
   checks.push({ id: 'full-report-provenance', ok: true, generatedAt: fullReport.generatedAt });
 
   scanSecretsAndArtifacts();
   scanDuplicateRoutes();
   scanBrowserSecretPersistence();
+  sourceGuard.assertUnchanged('static red-team scans');
+  run('red-team-offline-provenance-contract', process.execPath, ['test-red-team-provenance.js']);
   run('installer-node-mutation-negative-control', process.execPath, ['scripts/verify-installer-node-mutation.js']);
+  run('installer-hardening-mutation-negative-controls', process.execPath, ['scripts/verify-installer-hardening-mutations.js']);
   run('ble-mutation-negative-controls', process.execPath, ['scripts/verify-ble-mutations.js']);
   run('clean-room-integrated-install', process.execPath, ['test-install-clean-room.js'], { timeout: 900_000 });
+  if (process.platform === 'darwin') {
+    const sourceOfflineAssets = path.resolve(process.env.ST_IOT_OFFLINE_ASSETS || '/tmp/st-iot-offline-assets-darwin-arm64-v2');
+    assert.ok(fs.statSync(path.join(sourceOfflineAssets, 'offline-assets.json'), { throwIfNoEntry: false })?.isFile(), `strict offline assets are missing: ${sourceOfflineAssets}`);
+    const snapshot = createOfflineBundleSnapshot(sourceOfflineAssets);
+    cleanupOfflineBundle = snapshot.cleanup;
+    const offlineAssets = snapshot.root;
+    const before = snapshot.evidence;
+    run('offline-bundle-initial-verification', process.execPath, [
+      'scripts/verify-offline-assets.js', '--assets', offlineAssets,
+    ]);
+    run('strict-offline-clean-room-install', process.execPath, ['test-install-offline-clean-room.js'], {
+      timeout: 1_800_000,
+      env: { ST_IOT_OFFLINE_ASSETS: offlineAssets },
+    });
+    run('offline-bundle-final-verification', process.execPath, [
+      'scripts/verify-offline-assets.js', '--assets', offlineAssets,
+    ]);
+    const after = offlineBundleEvidence(offlineAssets);
+    assertOfflineBundleUnchanged(before, after);
+    offlineBundle = after;
+    checks.push({ id: 'offline-bundle-provenance', ok: true, ...after });
+  }
 
-  for (const directory of ['.', 'integrations/control-panel', 'integrations/control-panel/backend', 'integrations/control-panel/frontend']) {
+  for (const { directory, omitDev } of [
+    { directory: '.', omitDev: true },
+    { directory: 'integrations/control-panel', omitDev: true },
+    { directory: 'integrations/control-panel/backend', omitDev: true },
+    { directory: 'integrations/control-panel/frontend', omitDev: false },
+  ]) {
     run(`dependency-audit:${directory}`, process.platform === 'win32' ? 'npm.cmd' : 'npm', [
-      'audit', '--omit=dev', '--audit-level=high', '--no-fund',
+      'audit', ...(omitDev ? ['--omit=dev'] : []), '--audit-level=high', '--no-fund',
     ], { cwd: path.resolve(root, directory), timeout: 180_000 });
   }
 
-  const report = { schemaVersion: 1, generatedAt: new Date().toISOString(), overall: 'pass', sourceFingerprint: workingTreeFingerprint(), checks };
+  cleanupOfflineBundle();
+  cleanupOfflineBundle = () => {};
+  sourceGuard.assertUnchanged('red-team report generation');
+  const report = { schemaVersion: 1, generatedAt: new Date().toISOString(), runId, overall: 'pass', sourceFingerprint: sourceGuard.fingerprint, offlineBundle, checks };
   fs.mkdirSync(reportDir, { recursive: true });
   fs.writeFileSync(path.join(reportDir, 'red-team-latest.json'), `${JSON.stringify(report, null, 2)}\n`, 'utf8');
   console.log(`Red-team acceptance passed with ${checks.length} checks.`);
 } catch (error) {
-  const report = { schemaVersion: 1, generatedAt: new Date().toISOString(), overall: 'blocked', sourceFingerprint: workingTreeFingerprint(), error: error.message, checks };
+  let failure = error;
+  try {
+    cleanupOfflineBundle();
+    cleanupOfflineBundle = () => {};
+  } catch (cleanupError) {
+    failure = new AggregateError([error, cleanupError], 'red-team acceptance and snapshot cleanup both failed');
+  }
+  const report = { schemaVersion: 1, generatedAt: new Date().toISOString(), runId, overall: 'blocked', sourceFingerprint: sourceGuard.fingerprint, currentSourceFingerprint: workingTreeFingerprint(), offlineBundle, error: failure.message, checks };
   fs.mkdirSync(reportDir, { recursive: true });
   fs.writeFileSync(path.join(reportDir, 'red-team-latest.json'), `${JSON.stringify(report, null, 2)}\n`, 'utf8');
-  console.error(error.message || error);
+  console.error(failure.message || failure);
   process.exitCode = 1;
 }
