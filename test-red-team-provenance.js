@@ -38,11 +38,6 @@ function environmentHas(env, key) {
 
 try {
   assert.deepStrictEqual(DELIVERY_CHECK_INHERITED_KEYS, {
-    'fresh-plugin-install': [
-      'ST_IOT_OFFLINE_ASSETS',
-      'ST_IOT_REQUIRE_OFFLINE',
-      'ST_IOT_DISABLE_MIRRORS',
-    ],
     'ble-runtime': [
       'ST_IOT_REQUIRE_OFFLINE',
       'ST_IOT_DISABLE_MIRRORS',
@@ -71,11 +66,9 @@ try {
     assert.strictEqual(environmentHas(ordinaryEnvironment, key), false, `ordinary check leaked ${key}`);
   }
   const freshEnvironment = childEnvironment(deliveryCheckEnvironmentFor('fresh-plugin-install', coordinatorEnvironment));
-  assert.strictEqual(freshEnvironment.ST_IOT_OFFLINE_ASSETS, '/private/offline-assets');
-  assert.strictEqual(freshEnvironment.ST_IOT_REQUIRE_OFFLINE, '1');
-  assert.strictEqual(freshEnvironment.ST_IOT_DISABLE_MIRRORS, '1');
-  assert.strictEqual(environmentHas(freshEnvironment, 'ST_IOT_DELIVERY_RUN_ID'), false);
-  assert.strictEqual(environmentHas(freshEnvironment, 'CUNZHI_BLE_PYTHON_BIN'), false);
+  for (const key of ['ST_IOT_OFFLINE_ASSETS', 'ST_IOT_REQUIRE_OFFLINE', 'ST_IOT_DISABLE_MIRRORS', 'ST_IOT_DELIVERY_RUN_ID', 'CUNZHI_BLE_PYTHON_BIN']) {
+    assert.strictEqual(environmentHas(freshEnvironment, key), false, `online fresh check leaked ${key}`);
+  }
   const bleEnvironment = childEnvironment(deliveryCheckEnvironmentFor('ble-runtime', coordinatorEnvironment));
   assert.strictEqual(bleEnvironment.ST_IOT_PYTHON_RUNTIME_ARCHIVE, '/private/python.tar.gz');
   assert.strictEqual(bleEnvironment.ST_IOT_PYTHON_WHEELHOUSE, '/private/wheels');
@@ -217,7 +210,7 @@ try {
       'source fingerprint changes during a run fail closed',
       'quick, stale, partial, and cross-run delivery reports fail closed',
       'linked or foreign-owner delivery tickets fail closed',
-      'ordinary, fresh-install, and BLE-runtime child environments enforce distinct allowlists',
+      'ordinary and online-fresh checks reject release inputs while BLE-runtime uses a narrow allowlist',
       'offline producer, check environment, detached backend dependencies, and cleanup-before-publication contracts are locked',
       'missing provenance fails closed',
     ],

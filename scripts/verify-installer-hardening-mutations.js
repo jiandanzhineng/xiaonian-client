@@ -341,10 +341,10 @@ try {
     fs.copyFileSync(path.join(rootDir, 'test-red-team-provenance.js'), path.join(workspace, 'test-red-team-provenance.js'));
     mutate(
       path.join(workspace, 'scripts', 'delivery-check-environment.js'),
-      "const DELIVERY_CHECK_INHERITED_KEYS = Object.freeze({\n  'fresh-plugin-install':",
-      "const DELIVERY_CHECK_INHERITED_KEYS = Object.freeze({\n  plugin: Object.freeze(['ST_IOT_OFFLINE_ASSETS']),\n  'fresh-plugin-install':",
+      "const DELIVERY_CHECK_INHERITED_KEYS = Object.freeze({\n  'ble-runtime':",
+      "const DELIVERY_CHECK_INHERITED_KEYS = Object.freeze({\n  'fresh-plugin-install': Object.freeze(['ST_IOT_OFFLINE_ASSETS']),\n  'ble-runtime':",
     );
-  }, 'test-red-team-provenance.js', /Expected values to be strictly deep-equal|plugin/);
+  }, 'test-red-team-provenance.js', /Expected values to be strictly deep-equal|fresh-plugin-install/);
 
   runMutation('red-team-private-offline-snapshot', (workspace) => {
     copyScripts(workspace);

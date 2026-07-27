@@ -97,7 +97,7 @@ try {
   console.log(JSON.stringify({
     ok: true,
     evidenceLevel: 'fresh-install-tested',
-    checked: ['empty target and host npm state', 'real dependency install', 'server plugin enablement', 'port 8001', 'UI copy and version', 'idempotent redeploy', 'plugin import'],
+    checked: ['empty target and host npm state', 'online dependency install', 'server plugin enablement', 'port 8001', 'UI copy and version', 'idempotent redeploy', 'plugin import'],
   }, null, 2));
 } finally {
   fs.rmSync(tempDir, { recursive: true, force: true });

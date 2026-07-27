@@ -656,3 +656,13 @@ P2/P3 残余同步保留：当前 `sourceCommit=e75640a` 不包含未提交构�
 独立敌对复核随后推翻了第一版局部绿灯：只静态检查 helper 存在，无法证明真实 `spawn` 使用它；`fresh-plugin-install` 若不继承私有离线包，会退回联网或宿主缓存；只删 `ST_IOT_*` 仍会泄漏 `CUNZHI_BLE_PYTHON_BIN`；Windows 大小写也可绕过。上述第一版变异证据作废，不作为提交依据。
 
 修改后聚焦证据：新增 `delivery-check-environment.js`，普通、fresh 和 BLE 三类真实 sentinel 子进程分别证明环境允许列表；未授权 `ST_IOT_*`、大小写变体、`CUNZHI_BLE_PYTHON_BIN`、npm cache 和任意 sentinel 不会进入普通检查。根目录与酒馆副本的 `test-install.js`、`test-node-bootstrap.js` 使用大小写无关清理；父进程同时注入严格离线、禁用镜像、敌对 Node URL 和错误 Python 后，四份测试均通过。同一污染环境下 quick 交付门禁完整通过；`test-install-fresh.js` 在空 HOME、空 npm cache/config 中实际安装依赖、导入插件并幂等重部署。负向变异现直接把实际安装/Node `spawn` 或交付门禁调用点改回 `process.env`，并在污染父环境中准确转红；额外放宽检查白名单也会失败。26 项变异 ID、顺序和唯一性被固定，全部无 `MODULE_NOT_FOUND` 冒充；provenance、语法、双副本和 `git diff --check` 通过。完整提交绑定包和 detached full/red-team 尚未完成，状态继续 `blocked`。
+
+### Detached full：fresh 在线检查误接严格离线协调器输入
+
+基线与回退点为 `db95b0c`。新 final 精确绑定该提交，包含 2713 个文件、400772135 字节，manifest SHA-256 为 `54fcf514ba1a50d40f49595dcc5a89ce844740a9db0ea5d459f0cd4a54bb8bb4`，逐载荷摘要为 `9a1a484d1108693dd2a9bb0ce47d59439287dba839d07f0ba6e8a1be916b7c46`。协调器从 final 离线重建 72/214/509/171 包后，full 在 `fresh-plugin-install` 准确转红：测试继承了 `ST_IOT_REQUIRE_OFFLINE=1`，但产品安装器只信任源码同包的 `offline/`，不消费协调器的外部 `ST_IOT_OFFLINE_ASSETS` 路径，因此在修改酒馆前因缺少 detached 源码内 manifest 失败。共享报告同 runId `43fa8fb8-8600-4dba-99e7-24b98e14a66a` 为 `blocked`，临时工作树与快照已清理。
+
+根因是第一轮独立复核把 full 的“空宿主在线首次安装”和 red-team 的“私有 final 拒网安装”混成一个职责。给产品安装器增加任意外部离线路径会扩大供应链输入面，也绕开真实发行布局；把 400MB final 复制进 detached 工作树又会制造受管源码修改并破坏 full 指纹。收敛方案是：普通及 `fresh-plugin-install` 均不继承协调器发行变量，fresh 继续用空 HOME、空 npm cache/config 证明在线首次安装；只有 `ble-runtime` 在 full 中继承准备 Python 所需的最小白名单。严格离线 final 仍由 `verify-red-team.js` 创建私有快照、复制到独立源码的 `offline/`，经 `sandbox-exec (deny network*)` 执行两轮完整安装和篡改恢复。
+
+最强反驳是 full 阶段会在 red-team 前先进行一次在线 fresh，单独看 full 报告不能证明离线发行；因此 full 报告和 UI 不得把该检查写成“离线”，最终交付必须同时要求随后 red-team 的 `strict-offline-clean-room-install` 与离线包前后身份。预定反证：sentinel 必须证明 fresh 看不到全部 `ST_IOT_*` 和 `CUNZHI_BLE_PYTHON_BIN`；给 fresh 新增任何发行继承键的变异必须转红；严格 quick、空缓存在线 fresh 和正式 detached full/red-team 必须重新运行。完成前状态保持 `blocked`。
+
+修改后聚焦证据：provenance 的真实子进程确认普通检查与 `fresh-plugin-install` 均看不到离线包、严格模式、runId、错误 Python 或宿主 npm 配置，只有 `ble-runtime` 获得固定五项；向 fresh 白名单加入 `ST_IOT_OFFLINE_ASSETS` 的隔离变异准确转红。严格污染父环境下 quick 完整通过，空 HOME、空 npm cache/config 的在线 fresh 再次实际安装依赖并幂等重部署，26 项变异集合与 `git diff --check` 通过。当前 final 绑定旧提交 `db95b0c`，本修复提交后必须重建并从头运行 full/red-team，不能复用旧包或旧 blocked runId。

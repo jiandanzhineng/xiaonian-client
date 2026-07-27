@@ -6,11 +6,6 @@ const BASE_ENVIRONMENT_KEYS = Object.freeze([
 ]);
 
 const DELIVERY_CHECK_INHERITED_KEYS = Object.freeze({
-  'fresh-plugin-install': Object.freeze([
-    'ST_IOT_OFFLINE_ASSETS',
-    'ST_IOT_REQUIRE_OFFLINE',
-    'ST_IOT_DISABLE_MIRRORS',
-  ]),
   'ble-runtime': Object.freeze([
     'ST_IOT_REQUIRE_OFFLINE',
     'ST_IOT_DISABLE_MIRRORS',
