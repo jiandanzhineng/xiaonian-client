@@ -76,13 +76,17 @@ describe('deviceService sensor sync', () => {
       kind: 'sphincterPressure',
       value: 81.3,
       source: 'device',
+      sourceAt: expect.any(Number),
     });
     expect(sensorStreamService.recordReading).toHaveBeenNthCalledWith(2, {
       deviceId: 'dev-1',
       kind: 'tiptoePressure',
       value: 42.2,
       source: 'device',
+      sourceAt: expect.any(Number),
     });
+    expect(sensorStreamService.recordReading.mock.calls[0][0].sourceAt)
+      .toBe(sensorStreamService.recordReading.mock.calls[1][0].sourceAt);
   });
 
   it('coalesces high-frequency device persistence without delaying live state', async () => {

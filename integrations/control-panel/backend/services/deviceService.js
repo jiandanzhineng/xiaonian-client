@@ -1,4 +1,5 @@
 // 后端设备存储与状态管理（去除 Pinia，保留原功能）
+const { EventEmitter } = require('events');
 const {
   deviceTypeMap,
   getDeviceTypeName,
@@ -12,6 +13,10 @@ const mqttClient = require('./mqttClientService');
 const nicknameService = require('./nicknameService');
 const firmwareOtaService = require('./firmwareOtaService');
 const sensorStreamService = require('./sensorStreamService');
+
+const runtimeBus = new EventEmitter();
+runtimeBus.setMaxListeners(64);
+let outputStartGuard = null;
 
 const state = {
   devices: [],
@@ -31,6 +36,103 @@ let deviceReadbackMsgId = Math.floor(Date.now() / 1000) % 2000000000;
 const DEVICE_PERSIST_DEBOUNCE_MS = Math.max(100, Number(process.env.DEVICE_PERSIST_DEBOUNCE_MS) || 1000);
 let deviceSaveTimer = null;
 let deviceSavePending = false;
+
+function actuatorEvent(deviceId, channel, active, value, details = {}) {
+  return {
+    deviceId: String(deviceId || ''),
+    channel: String(channel || 'output'),
+    active: active === true,
+    value: Number.isFinite(Number(value)) ? Number(value) : null,
+    at: Date.now(),
+    source: 'device-service',
+    ...details,
+  };
+}
+
+function capabilityActuatorEvents(deviceId, capabilityKey, actionName, input = {}) {
+  const capability = String(capabilityKey || '').toLowerCase();
+  const action = String(actionName || '').toLowerCase();
+  if (capability === 'strength') {
+    if (action === 'stop' || (action === 'set' && Number(input.value) <= 0)) {
+      return [actuatorEvent(deviceId, 'strength', false, 0, { capability, action })];
+    }
+    if (action === 'set' && Number(input.value) > 0) {
+      return [actuatorEvent(deviceId, 'strength', true, input.value, { capability, action })];
+    }
+  }
+  if (capability === 'shock') {
+    if (action === 'stop' || (action === 'start' && Number(input.voltage) <= 0)) {
+      return [actuatorEvent(deviceId, 'shock', false, 0, { capability, action })];
+    }
+    if (action === 'start' && Number(input.voltage) > 0) {
+      return [actuatorEvent(deviceId, 'shock', true, input.voltage, { capability, action })];
+    }
+  }
+  return [];
+}
+
+function operationActuatorEvents(device, operationKey, params = {}) {
+  const operation = String(operationKey || '').toLowerCase();
+  if (operation === 'stop') {
+    return [actuatorEvent(device?.id, 'all', false, 0, { operation, clearAll: true })];
+  }
+  if (operation !== 'start') return [];
+  const type = String(device?.type || '').toUpperCase();
+  if (type === 'DIANJI') {
+    return [actuatorEvent(device.id, 'shock', true, params.voltage ?? 24, { operation })];
+  }
+  if (type === 'CUNZHI01') {
+    const value = Math.max(Number(params.power) || 255, Number(params.voltage) || 24);
+    return [actuatorEvent(device.id, 'all', true, value, { operation })];
+  }
+  return [actuatorEvent(device.id, 'strength', true, params.value ?? 255, { operation })];
+}
+
+function rawMessageActuatorEvents(deviceId, message = {}) {
+  const events = [];
+  if (message?.method !== 'update') return events;
+  if (Object.prototype.hasOwnProperty.call(message, 'power')) {
+    events.push(actuatorEvent(deviceId, 'strength', Number(message.power) > 0, message.power, { raw: true }));
+  }
+  if (Object.prototype.hasOwnProperty.call(message, 'shock')) {
+    const active = Number(message.shock) > 0 && Number(message.voltage ?? 1) > 0;
+    events.push(actuatorEvent(deviceId, 'shock', active, active ? message.voltage : 0, { raw: true }));
+  }
+  return events;
+}
+
+function guardOutputStarts(events) {
+  if (typeof outputStartGuard !== 'function') return;
+  for (const event of events) {
+    if (event.active) outputStartGuard(event);
+  }
+}
+
+function emitActuatorCommands(events, dispatchedAt = Date.now()) {
+  for (const event of events) {
+    try { runtimeBus.emit('actuator-command', { ...event, dispatchedAt }); } catch (_) {}
+  }
+}
+
+function onActuatorCommand(handler) {
+  if (typeof handler !== 'function') return () => {};
+  runtimeBus.on('actuator-command', handler);
+  return () => runtimeBus.off('actuator-command', handler);
+}
+
+function onConnectionChange(handler) {
+  if (typeof handler !== 'function') return () => {};
+  runtimeBus.on('connection-change', handler);
+  return () => runtimeBus.off('connection-change', handler);
+}
+
+function setOutputStartGuard(handler) {
+  outputStartGuard = typeof handler === 'function' ? handler : null;
+  const installed = outputStartGuard;
+  return () => {
+    if (outputStartGuard === installed) outputStartGuard = null;
+  };
+}
 
 // ====== Getter 等价实现 ======
 function getDeviceById(id) {
@@ -133,10 +235,12 @@ function updateDeviceData(deviceId, data, messageMeta = {}) {
         pressure1: 'tiptoePressure',
         tiptoePressure: 'tiptoePressure',
       };
+      const recordedKinds = new Set();
       for (const [rawKey, kind] of Object.entries(map)) {
         const v = Number(incoming[rawKey]);
-        if (Number.isFinite(v) && Object.prototype.hasOwnProperty.call(changes, rawKey)) {
-          sensorStreamService.recordReading({ deviceId: device.id, kind, value: v, source: 'device' });
+        if (Number.isFinite(v) && Object.prototype.hasOwnProperty.call(incoming, rawKey) && !recordedKinds.has(kind)) {
+          recordedKinds.add(kind);
+          sensorStreamService.recordReading({ deviceId: device.id, kind, value: v, source: 'device', sourceAt: receivedAt });
         }
       }
     }

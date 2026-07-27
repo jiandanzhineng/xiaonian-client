@@ -14,6 +14,45 @@ const AUDIT_FILE = path.join(CACHE_DIR, 'safety-audit.log');
 const AUDIT_MAX = 200;
 const COOLDOWN_DEFAULTS = { min: 200, max: 60000 };
 
+const REALTIME_GUARD_PROFILES = Object.freeze({
+  sensitive: Object.freeze({
+    warningLimitPct: 65,
+    hardLimitPct: 82,
+    recoveryLimitPct: 48,
+    predictionHorizonMs: 1200,
+    minSlopePctPerSecond: 7,
+  }),
+  standard: Object.freeze({
+    warningLimitPct: 72,
+    hardLimitPct: 90,
+    recoveryLimitPct: 55,
+    predictionHorizonMs: 900,
+    minSlopePctPerSecond: 10,
+  }),
+  relaxed: Object.freeze({
+    warningLimitPct: 82,
+    hardLimitPct: 97,
+    recoveryLimitPct: 65,
+    predictionHorizonMs: 650,
+    minSlopePctPerSecond: 14,
+  }),
+});
+
+const DEFAULT_REALTIME_GUARD_CONFIG = Object.freeze({
+  enabled: true,
+  profile: 'standard',
+  predictionMode: 'enforce',
+  ...REALTIME_GUARD_PROFILES.standard,
+  sampleWindowMs: 1800,
+  minSamples: 4,
+  minMonotonicRatio: 0.75,
+  staleAfterMs: 1250,
+  recoveryHoldMs: 1500,
+  stopRetryMaxAttempts: 3,
+  stopRetryDelayMs: 250,
+  ignoreSimulated: true,
+});
+
 const DEFAULT_CONFIG = {
   enabled: false,
   deviceId: '',
@@ -27,6 +66,7 @@ const DEFAULT_CONFIG = {
   capability: 'shock',
   // 自动 stop：本地能力层有自动 stop（runTestPulse 的 setTimeout 兜底），即使异常也不留尾
   autoStopFallbackMs: 5500,
+  realtimeGuard: { ...DEFAULT_REALTIME_GUARD_CONFIG },
   updatedAt: null,
 };
 
@@ -38,6 +78,64 @@ function clampInt(value, min, max, fallback) {
   const n = Number(value);
   if (!Number.isFinite(n)) return fallback;
   return Math.max(min, Math.min(max, Math.round(n)));
+}
+
+function clampNumber(value, min, max, fallback, digits = 3) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Number(Math.max(min, Math.min(max, n)).toFixed(digits));
+}
+
+function normalizeRealtimeGuardConfig(input = {}) {
+  const source = input && typeof input === 'object' ? input : {};
+  const profile = Object.prototype.hasOwnProperty.call(REALTIME_GUARD_PROFILES, source.profile)
+    ? source.profile
+    : DEFAULT_REALTIME_GUARD_CONFIG.profile;
+  const profileDefaults = REALTIME_GUARD_PROFILES[profile];
+  const merged = { ...DEFAULT_REALTIME_GUARD_CONFIG, ...profileDefaults, ...source, profile };
+  const hardLimitPct = clampNumber(merged.hardLimitPct, 20, 100, profileDefaults.hardLimitPct);
+  const warningLimitPct = clampNumber(
+    merged.warningLimitPct,
+    1,
+    Math.max(1, hardLimitPct - 0.1),
+    Math.min(profileDefaults.warningLimitPct, hardLimitPct - 0.1),
+  );
+  const recoveryLimitPct = clampNumber(
+    merged.recoveryLimitPct,
+    0,
+    Math.max(0, warningLimitPct - 0.1),
+    Math.min(profileDefaults.recoveryLimitPct, warningLimitPct - 0.1),
+  );
+  return {
+    enabled: merged.enabled !== false,
+    profile,
+    predictionMode: ['off', 'shadow', 'enforce'].includes(merged.predictionMode)
+      ? merged.predictionMode
+      : DEFAULT_REALTIME_GUARD_CONFIG.predictionMode,
+    warningLimitPct,
+    hardLimitPct,
+    recoveryLimitPct,
+    predictionHorizonMs: clampInt(merged.predictionHorizonMs, 250, 5000, profileDefaults.predictionHorizonMs),
+    minSlopePctPerSecond: clampNumber(merged.minSlopePctPerSecond, 0.1, 1000, profileDefaults.minSlopePctPerSecond),
+    sampleWindowMs: clampInt(merged.sampleWindowMs, 500, 5000, DEFAULT_REALTIME_GUARD_CONFIG.sampleWindowMs),
+    minSamples: clampInt(merged.minSamples, 3, 12, DEFAULT_REALTIME_GUARD_CONFIG.minSamples),
+    minMonotonicRatio: clampNumber(merged.minMonotonicRatio, 0.5, 1, DEFAULT_REALTIME_GUARD_CONFIG.minMonotonicRatio),
+    staleAfterMs: clampInt(merged.staleAfterMs, 250, 10000, DEFAULT_REALTIME_GUARD_CONFIG.staleAfterMs),
+    recoveryHoldMs: clampInt(merged.recoveryHoldMs, 250, 10000, DEFAULT_REALTIME_GUARD_CONFIG.recoveryHoldMs),
+    stopRetryMaxAttempts: clampInt(
+      merged.stopRetryMaxAttempts,
+      1,
+      5,
+      DEFAULT_REALTIME_GUARD_CONFIG.stopRetryMaxAttempts,
+    ),
+    stopRetryDelayMs: clampInt(
+      merged.stopRetryDelayMs,
+      50,
+      5000,
+      DEFAULT_REALTIME_GUARD_CONFIG.stopRetryDelayMs,
+    ),
+    ignoreSimulated: true,
+  };
 }
 
 function readConfig() {
@@ -72,6 +170,7 @@ function normalizeConfig(input) {
   if (c.durationMinMs > c.durationMaxMs) c.durationMinMs = c.durationMaxMs;
   c.capability = ['shock', 'strength'].includes(c.capability) ? c.capability : DEFAULT_CONFIG.capability;
   c.autoStopFallbackMs = clampInt(c.autoStopFallbackMs, 500, 60000, DEFAULT_CONFIG.autoStopFallbackMs);
+  c.realtimeGuard = normalizeRealtimeGuardConfig(c.realtimeGuard);
   return c;
 }
 
@@ -210,4 +309,7 @@ module.exports = {
   getLastTriggerAt,
   setLastTriggerAt,
   DEFAULT_CONFIG,
+  DEFAULT_REALTIME_GUARD_CONFIG,
+  REALTIME_GUARD_PROFILES,
+  normalizeRealtimeGuardConfig,
 };

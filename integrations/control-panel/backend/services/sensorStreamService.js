@@ -90,16 +90,17 @@ function getNormalizedDeviceSnapshot(deviceId) {
   };
 }
 
-function setDeviceSnapshot(deviceId, kind, value) {
+function setDeviceSnapshot(deviceId, kind, value, receivedAt = nowMs()) {
   const cur = getDeviceSnapshot(deviceId);
   cur[kind] = value;
-  cur.lastUpdateAt = nowMs();
+  cur.lastUpdateAt = receivedAt;
   state.perDevice.set(deviceId, cur);
 }
 
 // 接收一个 raw sensor 读数，必要时产出一条 change 事件。
 // payload: { deviceId, kind: 'sphincterPressure'|'tiptoePressure'|'simulated', value: number, source?: 'device'|'simulator' }
 function recordReading(payload) {
+  const receivedAt = nowMs();
   const deviceId = String(payload?.deviceId || '').trim();
   if (!deviceId) return null;
   const kind = String(payload?.kind || '');
@@ -108,8 +109,8 @@ function recordReading(payload) {
   const holdKey = deviceId + '|' + kind;
   // 手动注入（simulator）记一个 hold 窗口，压住真机 250ms 周期上报；device 源在 hold 期内跳过
   if (source === 'simulator' && Number.isFinite(Number(payload?.value))) {
-    simHolds.set(holdKey, nowMs() + Math.max(500, Math.min(20000, Number(payload?.ttlMs) || 2500)));
-  } else if (simHolds.get(holdKey) && simHolds.get(holdKey) > nowMs()) {
+    simHolds.set(holdKey, receivedAt + Math.max(500, Math.min(20000, Number(payload?.ttlMs) || 2500)));
+  } else if (simHolds.get(holdKey) && simHolds.get(holdKey) > receivedAt) {
     return null; // hold 期内，真机上报不覆盖手动值
   } else if (simHolds.get(holdKey)) {
     simHolds.delete(holdKey);
@@ -117,13 +118,19 @@ function recordReading(payload) {
   const value = sanitizeRawValue(payload?.value);
   const prev = getDeviceSnapshot(deviceId);
   const prevValue = prev[kind] ?? 0;
-  setDeviceSnapshot(deviceId, kind, value);
-  appendSample({ at: nowMs(), kind, deviceId, value, source });
+  const candidateSourceAt = Number(payload?.sourceAt ?? payload?.at);
+  const sourceAt = Number.isFinite(candidateSourceAt) && Math.abs(candidateSourceAt - receivedAt) <= RECENT_WINDOW_MS
+    ? candidateSourceAt
+    : receivedAt;
+  setDeviceSnapshot(deviceId, kind, value, receivedAt);
+  appendSample({ at: sourceAt, sourceAt, receivedAt, kind, deviceId, value, source });
 
   // 不论是否越过变化阈值，都对外广播这一拍（样本身），供前端实时仪表与自动闭环订阅。
   const snapshot = getDeviceSnapshot(deviceId);
   bus.emit('reading', {
-    at: nowMs(),
+    at: sourceAt,
+    sourceAt,
+    receivedAt,
     deviceId,
     kind,
     value,
@@ -135,7 +142,9 @@ function recordReading(payload) {
   const delta = value - prevValue;
   if (Math.abs(delta) >= CHANGE_DELTA_THRESHOLD || prev.lastUpdateAt === 0) {
     const evt = {
-      at: nowMs(),
+      at: sourceAt,
+      sourceAt,
+      receivedAt,
       kind,
       deviceId,
       value,
