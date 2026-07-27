@@ -6,6 +6,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { createFingerprintGuard, validateDeliverySnapshotTicket } = require('./red-team-offline-evidence');
+const { deliveryCheckEnvironmentFor } = require('./delivery-check-environment');
 
 const ROOT = path.resolve(__dirname, '..');
 const FULL = process.argv.includes('--full');
@@ -47,6 +48,7 @@ const SOURCE_ONLY_TREE_FILES = {
     'verify-delivery.js',
     'verify-installer-node-mutation.js',
     'verify-installer-hardening-mutations.js',
+    'delivery-check-environment.js',
     'red-team-offline-evidence.js',
     'verify-release-snapshot.js',
     'verify-red-team.js',
@@ -287,7 +289,7 @@ function run(check) {
   }
   const result = spawnSync(check.command, check.args, {
     cwd: ROOT,
-    env: process.env,
+    env: deliveryCheckEnvironmentFor(check.id),
     stdio: 'inherit',
   });
   const ok = !result.error && result.status === 0;

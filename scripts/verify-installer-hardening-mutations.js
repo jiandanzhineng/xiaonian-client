@@ -9,6 +9,34 @@ const path = require('path');
 const rootDir = path.resolve(__dirname, '..');
 const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'st-iot-installer-hardening-mutations-'));
 const results = [];
+const EXPECTED_MUTATION_IDS = Object.freeze([
+  'legacy-electron-readiness',
+  'output-parent-identity',
+  'output-parent-post-rename-identity',
+  'output-parent-directory-binding',
+  'owned-output-identity-binding',
+  'backup-cleanup-does-not-rollback-publish',
+  'backup-cleanup-output-identity',
+  'strict-npm-environment',
+  'strict-offline-dependency-refresh',
+  'strict-python-environment',
+  'windows-node-snapshot',
+  'node-bootstrap-test-environment-isolation',
+  'installer-test-environment-isolation',
+  'red-team-offline-provenance',
+  'red-team-offline-payload-binding',
+  'red-team-source-fingerprint-latch',
+  'red-team-full-report-mode',
+  'red-team-ticket-must-be-unlinked',
+  'release-snapshot-backend-test-dependencies',
+  'offline-build-backend-test-dependencies',
+  'release-snapshot-private-report-staging',
+  'release-snapshot-cleanup-before-publication',
+  'delivery-check-environment-isolation',
+  'delivery-environment-inheritance-scope',
+  'red-team-private-offline-snapshot',
+  'red-team-offline-identity-comparison',
+]);
 
 function mutate(file, from, to) {
   const source = fs.readFileSync(file, 'utf8');
@@ -17,12 +45,13 @@ function mutate(file, from, to) {
   fs.writeFileSync(file, mutated, 'utf8');
 }
 
-function runMutation(id, prepare, testFile, expectedOutput) {
+function runMutation(id, prepare, testFile, expectedOutput, options = {}) {
   const workspace = path.join(tempRoot, id);
   fs.mkdirSync(workspace, { recursive: true });
   prepare(workspace);
   const result = spawnSync(process.execPath, [testFile], {
     cwd: workspace,
+    env: { ...process.env, ...(options.env || {}) },
     encoding: 'utf8',
     timeout: 120_000,
     maxBuffer: 8 * 1024 * 1024,
@@ -185,6 +214,28 @@ try {
     );
   }, 'test-node-bootstrap.js', /OpenRead|does not match|selectedArchive/);
 
+  runMutation('node-bootstrap-test-environment-isolation', (workspace) => {
+    copyInstallerFixture(workspace);
+    mutate(
+      path.join(workspace, 'test-node-bootstrap.js'),
+      "        env: isolatedBootstrapEnvironment({\n            HOME: invalidSourceTemp,\n            ST_IOT_FORCE_PORTABLE_NODE: '1',\n            ST_IOT_NODE_URL: 'https://downloads.example.com/node.tar.gz?token=secret',\n        }),",
+      "        env: {\n            ...process.env,\n            HOME: invalidSourceTemp,\n            ST_IOT_FORCE_PORTABLE_NODE: '1',\n            ST_IOT_NODE_URL: 'https://downloads.example.com/node.tar.gz?token=secret',\n        },",
+    );
+  }, 'test-node-bootstrap.js', /不能包含查询参数|did not match|ERR_ASSERTION/i, {
+    env: { ST_IOT_REQUIRE_OFFLINE: '1' },
+  });
+
+  runMutation('installer-test-environment-isolation', (workspace) => {
+    copyInstallerFixture(workspace);
+    mutate(
+      path.join(workspace, 'test-install.js'),
+      "        env: isolatedInstallEnvironment({\n            SILLYTAVERN_DIR: stDir,\n        }),",
+      "        env: {\n            ...process.env,\n            SILLYTAVERN_DIR: stDir,\n        },",
+    );
+  }, 'test-install.js', /完整离线|offline-assets|0 !== 1|ERR_ASSERTION/i, {
+    env: { ST_IOT_REQUIRE_OFFLINE: '1' },
+  });
+
   runMutation('red-team-offline-provenance', (workspace) => {
     copyScripts(workspace);
     fs.copyFileSync(path.join(rootDir, 'test-red-team-provenance.js'), path.join(workspace, 'test-red-team-provenance.js'));
@@ -275,6 +326,26 @@ try {
     );
   }, 'test-red-team-provenance.js', /must happen after coordinator cleanup|does not match/);
 
+  runMutation('delivery-check-environment-isolation', (workspace) => {
+    copyScripts(workspace);
+    fs.copyFileSync(path.join(rootDir, 'test-red-team-provenance.js'), path.join(workspace, 'test-red-team-provenance.js'));
+    mutate(
+      path.join(workspace, 'scripts', 'verify-delivery.js'),
+      '    env: deliveryCheckEnvironmentFor(check.id),',
+      '    env: process.env,',
+    );
+  }, 'test-red-team-provenance.js', /per-check environment policy|does not match/);
+
+  runMutation('delivery-environment-inheritance-scope', (workspace) => {
+    copyScripts(workspace);
+    fs.copyFileSync(path.join(rootDir, 'test-red-team-provenance.js'), path.join(workspace, 'test-red-team-provenance.js'));
+    mutate(
+      path.join(workspace, 'scripts', 'delivery-check-environment.js'),
+      "const DELIVERY_CHECK_INHERITED_KEYS = Object.freeze({\n  'fresh-plugin-install':",
+      "const DELIVERY_CHECK_INHERITED_KEYS = Object.freeze({\n  plugin: Object.freeze(['ST_IOT_OFFLINE_ASSETS']),\n  'fresh-plugin-install':",
+    );
+  }, 'test-red-team-provenance.js', /Expected values to be strictly deep-equal|plugin/);
+
   runMutation('red-team-private-offline-snapshot', (workspace) => {
     copyScripts(workspace);
     fs.copyFileSync(path.join(rootDir, 'test-red-team-provenance.js'), path.join(workspace, 'test-red-team-provenance.js'));
@@ -295,6 +366,8 @@ try {
     );
   }, 'test-red-team-provenance.js', /Missing expected exception|offline bundle identity changed/);
 
+  assert.strictEqual(new Set(results).size, results.length, 'installer hardening mutation ids must be unique');
+  assert.deepStrictEqual(results, EXPECTED_MUTATION_IDS, 'installer hardening mutation set or order changed');
   console.log(JSON.stringify({
     ok: true,
     evidenceLevel: 'mock-tested',

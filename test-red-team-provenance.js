@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 const assert = require('assert');
+const { spawnSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -13,11 +14,75 @@ const {
   offlineBundleEvidence,
   readUnlinkedTicket,
 } = require('./scripts/red-team-offline-evidence');
+const {
+  DELIVERY_CHECK_INHERITED_KEYS,
+  deliveryCheckEnvironmentFor,
+} = require('./scripts/delivery-check-environment');
 
 const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'st-iot-red-team-provenance-'));
 const manifestPath = path.join(tempDir, 'offline-assets.json');
 
+function childEnvironment(env) {
+  const result = spawnSync(process.execPath, ['-e', 'process.stdout.write(JSON.stringify(process.env))'], {
+    env,
+    encoding: 'utf8',
+  });
+  assert.strictEqual(result.status, 0, result.stderr || 'environment sentinel failed');
+  return JSON.parse(result.stdout);
+}
+
+function environmentHas(env, key) {
+  const expected = key.toUpperCase();
+  return Object.keys(env).some((candidate) => candidate.toUpperCase() === expected);
+}
+
 try {
+  assert.deepStrictEqual(DELIVERY_CHECK_INHERITED_KEYS, {
+    'fresh-plugin-install': [
+      'ST_IOT_OFFLINE_ASSETS',
+      'ST_IOT_REQUIRE_OFFLINE',
+      'ST_IOT_DISABLE_MIRRORS',
+    ],
+    'ble-runtime': [
+      'ST_IOT_REQUIRE_OFFLINE',
+      'ST_IOT_DISABLE_MIRRORS',
+      'ST_IOT_PYTHON_RUNTIME_ARCHIVE',
+      'ST_IOT_PYTHON_WHEELHOUSE',
+      'CUNZHI_BLE_PYTHON_BIN',
+    ],
+  });
+  const coordinatorEnvironment = {
+    PATH: process.env.PATH || '',
+    HOME: tempDir,
+    LANG: 'C',
+    ST_IOT_OFFLINE_ASSETS: '/private/offline-assets',
+    ST_IOT_REQUIRE_OFFLINE: '1',
+    ST_IOT_DISABLE_MIRRORS: '1',
+    ST_IOT_DELIVERY_RUN_ID: 'must-not-leak',
+    ST_IOT_PYTHON_RUNTIME_ARCHIVE: '/private/python.tar.gz',
+    ST_IOT_PYTHON_WHEELHOUSE: '/private/wheels',
+    st_iot_node_url: 'https://hostile.invalid/node.tar.gz',
+    CUNZHI_BLE_PYTHON_BIN: '/private/python',
+    npm_config_cache: '/host/cache',
+    UNRELATED_SENTINEL: 'must-not-leak',
+  };
+  const ordinaryEnvironment = childEnvironment(deliveryCheckEnvironmentFor('plugin', coordinatorEnvironment));
+  for (const key of ['ST_IOT_REQUIRE_OFFLINE', 'st_iot_node_url', 'CUNZHI_BLE_PYTHON_BIN', 'npm_config_cache', 'UNRELATED_SENTINEL']) {
+    assert.strictEqual(environmentHas(ordinaryEnvironment, key), false, `ordinary check leaked ${key}`);
+  }
+  const freshEnvironment = childEnvironment(deliveryCheckEnvironmentFor('fresh-plugin-install', coordinatorEnvironment));
+  assert.strictEqual(freshEnvironment.ST_IOT_OFFLINE_ASSETS, '/private/offline-assets');
+  assert.strictEqual(freshEnvironment.ST_IOT_REQUIRE_OFFLINE, '1');
+  assert.strictEqual(freshEnvironment.ST_IOT_DISABLE_MIRRORS, '1');
+  assert.strictEqual(environmentHas(freshEnvironment, 'ST_IOT_DELIVERY_RUN_ID'), false);
+  assert.strictEqual(environmentHas(freshEnvironment, 'CUNZHI_BLE_PYTHON_BIN'), false);
+  const bleEnvironment = childEnvironment(deliveryCheckEnvironmentFor('ble-runtime', coordinatorEnvironment));
+  assert.strictEqual(bleEnvironment.ST_IOT_PYTHON_RUNTIME_ARCHIVE, '/private/python.tar.gz');
+  assert.strictEqual(bleEnvironment.ST_IOT_PYTHON_WHEELHOUSE, '/private/wheels');
+  assert.strictEqual(bleEnvironment.CUNZHI_BLE_PYTHON_BIN, '/private/python');
+  assert.strictEqual(environmentHas(bleEnvironment, 'ST_IOT_OFFLINE_ASSETS'), false);
+  assert.strictEqual(environmentHas(bleEnvironment, 'st_iot_node_url'), false);
+
   const payloads = [
     { path: 'archive-a.zip', body: 'archive a' },
     { path: 'nested/archive-b.zip', body: 'archive b' },
@@ -111,6 +176,7 @@ try {
 
   const releaseSnapshotSource = fs.readFileSync(path.join(__dirname, 'scripts', 'verify-release-snapshot.js'), 'utf8');
   const offlineBuilderSource = fs.readFileSync(path.join(__dirname, 'scripts', 'build-offline-assets.js'), 'utf8');
+  const deliverySource = fs.readFileSync(path.join(__dirname, 'scripts', 'verify-delivery.js'), 'utf8');
   assert.match(
     offlineBuilderSource,
     /id: 'control-backend',[^\n]+omitDev: false/,
@@ -131,6 +197,11 @@ try {
     /cleanupCoordinatorState\(\);[\s\S]*publishSharedReport\(reportName, stagedReport\);/,
     'shared pass publication must happen after coordinator cleanup',
   );
+  assert.match(
+    deliverySource,
+    /env: deliveryCheckEnvironmentFor\(check\.id\)/,
+    'every delivery child must use the per-check environment policy',
+  );
 
   fs.writeFileSync(manifestPath, JSON.stringify({ ...manifest, sourceCommit: '' }));
   assert.throws(() => offlineBundleEvidence(tempDir), /source commit is missing/);
@@ -146,7 +217,8 @@ try {
       'source fingerprint changes during a run fail closed',
       'quick, stale, partial, and cross-run delivery reports fail closed',
       'linked or foreign-owner delivery tickets fail closed',
-      'offline producer, detached backend dependencies, and cleanup-before-publication contracts are locked',
+      'ordinary, fresh-install, and BLE-runtime child environments enforce distinct allowlists',
+      'offline producer, check environment, detached backend dependencies, and cleanup-before-publication contracts are locked',
       'missing provenance fails closed',
     ],
   }, null, 2));

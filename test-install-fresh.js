@@ -9,11 +9,24 @@ const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'st-iot-bridge-fresh-insta
 const stDir = path.join(tempDir, 'SillyTavern-release');
 const pluginDir = path.join(stDir, 'plugins', 'st-iot-bridge');
 const uiDir = path.join(stDir, 'public', 'scripts', 'extensions', 'third-party', 'st-iot-bridge');
+const homeDir = path.join(tempDir, 'home');
+const npmCacheDir = path.join(tempDir, 'npm-cache');
+const npmUserConfig = path.join(tempDir, 'user.npmrc');
+const npmGlobalConfig = path.join(tempDir, 'global.npmrc');
 
 function run(command, args, options = {}) {
   return spawnSync(command, args, {
     cwd: options.cwd || rootDir,
-    env: { ...process.env, CI: '1', SILLYTAVERN_DIR: stDir },
+    env: {
+      ...process.env,
+      CI: '1',
+      SILLYTAVERN_DIR: stDir,
+      HOME: homeDir,
+      USERPROFILE: homeDir,
+      npm_config_cache: npmCacheDir,
+      npm_config_userconfig: npmUserConfig,
+      npm_config_globalconfig: npmGlobalConfig,
+    },
     encoding: 'utf8',
     timeout: options.timeout || 180_000,
   });
@@ -37,6 +50,9 @@ function occurrences(body, pattern) {
 }
 
 try {
+  fs.mkdirSync(homeDir, { recursive: true });
+  fs.writeFileSync(npmUserConfig, '', { mode: 0o600 });
+  fs.writeFileSync(npmGlobalConfig, '', { mode: 0o600 });
   fs.mkdirSync(path.join(stDir, 'default'), { recursive: true });
   fs.mkdirSync(path.join(stDir, 'public'), { recursive: true });
   fs.writeFileSync(path.join(stDir, 'default', 'config.yaml'), 'enableServerPlugins: false\n', 'utf8');
@@ -81,7 +97,7 @@ try {
   console.log(JSON.stringify({
     ok: true,
     evidenceLevel: 'fresh-install-tested',
-    checked: ['empty target', 'real dependency install', 'server plugin enablement', 'port 8001', 'UI copy and version', 'idempotent redeploy', 'plugin import'],
+    checked: ['empty target and host npm state', 'real dependency install', 'server plugin enablement', 'port 8001', 'UI copy and version', 'idempotent redeploy', 'plugin import'],
   }, null, 2));
 } finally {
   fs.rmSync(tempDir, { recursive: true, force: true });

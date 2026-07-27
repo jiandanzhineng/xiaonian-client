@@ -67,6 +67,24 @@ assert.ok(
 assert.doesNotMatch(integratedMac, /请先安装 Node\.js/);
 assert.doesNotMatch(integratedWindows, /请先安装 Node\.js/);
 
+function isolatedBootstrapEnvironment(overrides = {}, source = process.env) {
+    const env = { ...source };
+    for (const key of Object.keys(env)) {
+        if (key.toUpperCase().startsWith('ST_IOT_')) delete env[key];
+    }
+    return { ...env, ...overrides };
+}
+
+const pollutedEnvironment = isolatedBootstrapEnvironment({}, {
+    ...process.env,
+    ST_IOT_REQUIRE_OFFLINE: '1',
+    ST_IOT_NODE_URL: 'https://hostile.invalid/node.tar.gz',
+    st_iot_disable_mirrors: '1',
+});
+assert.strictEqual(pollutedEnvironment.ST_IOT_REQUIRE_OFFLINE, undefined);
+assert.strictEqual(pollutedEnvironment.ST_IOT_NODE_URL, undefined);
+assert.strictEqual(pollutedEnvironment.st_iot_disable_mirrors, undefined);
+
 const invalidSourceTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'st-node-source-validation-'));
 try {
     const tempScriptDir = path.join(invalidSourceTemp, 'scripts');
@@ -75,24 +93,22 @@ try {
     fs.writeFileSync(tempScript, macSource, { mode: 0o755 });
     const rejected = spawnSync('bash', [tempScript], {
         encoding: 'utf8',
-        env: {
-            ...process.env,
+        env: isolatedBootstrapEnvironment({
             HOME: invalidSourceTemp,
             ST_IOT_FORCE_PORTABLE_NODE: '1',
             ST_IOT_NODE_URL: 'https://downloads.example.com/node.tar.gz?token=secret',
-        },
+        }),
     });
     assert.notStrictEqual(rejected.status, 0, 'custom Node URL query credentials must fail before download');
     assert.match(rejected.stderr, /不能包含查询参数或片段/);
 
     const strictOffline = spawnSync('bash', [tempScript], {
         encoding: 'utf8',
-        env: {
-            ...process.env,
+        env: isolatedBootstrapEnvironment({
             HOME: invalidSourceTemp,
             ST_IOT_FORCE_PORTABLE_NODE: '1',
             ST_IOT_REQUIRE_OFFLINE: '1',
-        },
+        }),
     });
     assert.notStrictEqual(strictOffline.status, 0, 'strict offline bootstrap must not download a missing runtime');
     assert.match(strictOffline.stderr, /已拒绝联网下载/);
@@ -112,5 +128,6 @@ console.log(JSON.stringify({
         'integrated entrypoints no longer require preinstalled Node.js',
         'strict offline bootstrap fails closed before any network source',
         'strict mode ignores user download caches and snapshots Node before extraction',
+        'test scenarios ignore unrelated parent ST_IOT variables',
     ],
 }, null, 2));

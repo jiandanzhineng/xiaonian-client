@@ -11,6 +11,14 @@ const uiDir = path.join(stDir, 'public', 'scripts', 'extensions', 'third-party',
 const legacyUiDir = path.join(stDir, 'public', 'extensions', 'third-party', 'st-iot-bridge');
 const pluginDir = path.join(stDir, 'plugins', 'st-iot-bridge');
 
+function isolatedInstallEnvironment(overrides = {}, inherited = process.env) {
+    const env = { ...inherited };
+    for (const key of Object.keys(env)) {
+        if (key.toUpperCase().startsWith('ST_IOT_')) delete env[key];
+    }
+    return { ...env, ...overrides };
+}
+
 function loadTopLevelFunction(source, name, nextName) {
     const start = source.indexOf(`function ${name}`);
     const end = source.indexOf(`\nfunction ${nextName}`, start);
@@ -20,6 +28,16 @@ function loadTopLevelFunction(source, name, nextName) {
 }
 
 try {
+    const pollutedEnvironment = isolatedInstallEnvironment({}, {
+        ...process.env,
+        ST_IOT_REQUIRE_OFFLINE: '1',
+        ST_IOT_NODE_URL: 'https://hostile.invalid/node.tar.gz',
+        st_iot_disable_mirrors: '1',
+    });
+    assert.strictEqual(pollutedEnvironment.ST_IOT_REQUIRE_OFFLINE, undefined);
+    assert.strictEqual(pollutedEnvironment.ST_IOT_NODE_URL, undefined);
+    assert.strictEqual(pollutedEnvironment.st_iot_disable_mirrors, undefined);
+
     fs.mkdirSync(path.join(stDir, 'default'), { recursive: true });
     fs.mkdirSync(legacyUiDir, { recursive: true });
     fs.writeFileSync(path.join(stDir, 'default', 'config.yaml'), 'enableServerPlugins: false\n');
@@ -27,10 +45,9 @@ try {
 
     const result = spawnSync(process.execPath, [path.join(rootDir, 'scripts', 'install-plugin.js'), '--sillytavern-dir', stDir, '--sillytavern-port', '8001', '--skip-npm-install', '--skip-control-panel', '--no-start-sillytavern'], {
         cwd: rootDir,
-        env: {
-            ...process.env,
+        env: isolatedInstallEnvironment({
             SILLYTAVERN_DIR: stDir,
-        },
+        }),
         encoding: 'utf8',
     });
 
@@ -190,7 +207,7 @@ try {
 
     console.log(JSON.stringify({
         ok: true,
-        checked: ['safe env initialization', 'server plugin enablement', 'port 8001 reservation', 'cross-platform installer files', 'offline-first dependency source fallback', 'complete npm dependency-tree validation', 'lightweight redeploy guard', 'new extension path', 'legacy extension compatibility', 'versioned UI cache refresh', 'every-entry safety notice', 'AI NPC director prompt', 'authoritative device inventory prompt', 'top-level device telemetry', 'persistent AI channel permissions', 'partial pause outcome execution', 'first-use permission guide', 'compact HUD input visualization', 'Tavern-only HUD display preferences', 'HUD output normalization', 'HUD command reflection', 'single-layer five-panel HUD tools', 'wide percentage rails', 'no nested HUD scrolling'],
+        checked: ['isolated installer test environment', 'safe env initialization', 'server plugin enablement', 'port 8001 reservation', 'cross-platform installer files', 'offline-first dependency source fallback', 'complete npm dependency-tree validation', 'lightweight redeploy guard', 'new extension path', 'legacy extension compatibility', 'versioned UI cache refresh', 'every-entry safety notice', 'AI NPC director prompt', 'authoritative device inventory prompt', 'top-level device telemetry', 'persistent AI channel permissions', 'partial pause outcome execution', 'first-use permission guide', 'compact HUD input visualization', 'Tavern-only HUD display preferences', 'HUD output normalization', 'HUD command reflection', 'single-layer five-panel HUD tools', 'wide percentage rails', 'no nested HUD scrolling'],
     }, null, 2));
 } finally {
     fs.rmSync(tempDir, { recursive: true, force: true });

@@ -634,3 +634,25 @@ P2/P3 残余同步保留：当前 `sourceCommit=e75640a` 不包含未提交构�
 最强反驳是把开发依赖放入离线包会增加体积和漏洞审计面，生产安装本身不需要 Jest；但完整交付门禁明确要在 detached 源码快照执行 356 项后端测试，测试运行时必须是受锁且可离线重建的验收资产。生产安装与生产漏洞审计仍保持 `omitDev`，只在验证快照缓存中包含开发依赖。一步修复生产者/消费者契约；十步应把每个 npm 面的用途和依赖范围写进 manifest；百步应拆分“运行包”和“验证包”并分别签名，避免长期把测试依赖混入用户发行载荷。修改、重建和完整红队结束前状态保持 `blocked`。
 
 修改后聚焦证据：根构建器和酒馆交付副本都把 `control-backend` 验证缓存改为 `omitDev=false`，两份文件逐字一致；provenance 契约同时锁定生产者与 detached 消费者，安装硬化变异由 21 项增至 22 项，新增的构建侧 `omitDev=true` 回归在隔离副本准确转红。离线清单单测、语法和 `git diff --check` 通过。旧 final 包仍绑定 `7107218` 且缺 `zod 3.23.8`，已撤销使用资格；只有提交本修复、重建新包并直接从发布目录完成后端全依赖离线安装与测试后，才能重启完整红队。
+
+### Detached full：Node 引导测试继承严格环境
+
+基线与回退点为 `0934259`。重建后的 final 包包含 2713 个文件和 509 个后端验证依赖，完整 Git 归档从该 cache 离线安装后 57 个套件、356 项后端测试通过；随后 detached full 在根插件 `test-node-bootstrap.js` 阶段失败。用例本要证明带查询参数的自定义 Node URL 会在下载前被拒绝，但它通过 `...process.env` 继承协调器的 `ST_IOT_REQUIRE_OFFLINE=1`，脚本先按更高优先级返回“缺少随包 Node，拒绝联网”，导致 quick 环境通过、full 环境失败。
+
+修改前隐患：测试结果依赖调用者环境，不能稳定证明目标分支；同类 `ST_IOT_*` 来源、镜像、缓存和强制运行时变量也可能让测试提前走到另一条失败路径。产品行为本身是 fail-closed，不能通过放宽严格模式修复。预定反证是构造包含敌对 `ST_IOT_REQUIRE_OFFLINE/ST_IOT_NODE_URL` 的父环境，测试专用环境生成器必须清除全部 `ST_IOT_*` 后再显式设置当前场景；删除该清理循环的隔离变异必须转红。根测试与酒馆副本保持逐字一致，并在父进程真实带 `ST_IOT_REQUIRE_OFFLINE=1` 时直接执行一次。
+
+最强反驳是清除全部 `ST_IOT_*` 可能隐藏未来本应参与测试的变量；但场景所需变量会在每个 spawn 的 overrides 中显式声明，未声明的外部变量不属于测试输入。一步保证 Node 用例可复现；十步应把所有安装器子测试迁移到统一严格环境夹具；百步应在 CI 以随机环境污染、空 HOME 和多 shell 矩阵运行。修复、变异和重新 full/red-team 前状态保持 `blocked`。
+
+修改后证据：根测试与酒馆副本新增同一 `isolatedBootstrapEnvironment`，先删除全部父级 `ST_IOT_*`，再注入 URL 拒绝或严格离线场景；合成污染断言锁定该顺序。在真实父进程同时设置 `ST_IOT_REQUIRE_OFFLINE=1` 和敌对 `ST_IOT_NODE_URL` 时，两份测试均通过；删除清理循环的新增变异准确转红，安装硬化变异总数增至 23。语法、双副本和 `git diff --check` 通过。当前 final 包仍绑定 `0934259`，本次测试源码修改提交后必须重新构建，不能通过只改 manifest 延续旧包。
+
+### 严格环境 quick：门禁向普通子测试泄漏发行变量
+
+在提交前主动用 `ST_IOT_REQUIRE_OFFLINE=1 / ST_IOT_DISABLE_MIRRORS=1` 运行 quick，Node 用例已稳定通过，但根插件和酒馆副本都在 `test-install.js` 失败：普通安装夹具继承严格模式后，安装器寻找仓库默认 `offline/offline-assets.json`，而该夹具本来只验证模拟目标和源码复制，不消费 final 包。修改前隐患是 `verify-delivery.js` 对所有检查无差别传递协调器 `ST_IOT_*`；继续逐个修测试会留下未来新增用例同样受污染，也会让某些场景意外消费真实发行资源产生假绿。
+
+收敛方案：门禁为每个子检查从基础运行变量允许列表创建环境，不再把任意宿主或协调器变量转发给测试。普通检查不继承发行输入；`fresh-plugin-install` 只继承离线包、严格离线和禁用镜像三项，并在空 HOME、空 npm cache/config 下安装；`ble-runtime` 只继承严格离线、Python 归档、wheelhouse 和已准备 Python 路径。full 票据、runId、报告目录和源码指纹只属于门禁进程；红队的严格空目录安装继续显式传递私有只读包。反证包括：严格污染父环境下 quick 与酒馆测试必须通过；真实子进程回报的环境必须符合三种白名单；破坏实际 `spawn` 或门禁调用点的变异必须转红。
+
+最强反驳是普通插件测试可能需要看到某个未来 `ST_IOT_*` 变量；正确做法是该 check 显式声明并由测试构造，不应偶然继承协调器状态。一步消除环境耦合；十步应把每个 check 的输入列入结构化清单；百步应让测试在最小白名单环境和随机污染环境各跑一次。完成前 full/red-team 保持 `blocked`。
+
+独立敌对复核随后推翻了第一版局部绿灯：只静态检查 helper 存在，无法证明真实 `spawn` 使用它；`fresh-plugin-install` 若不继承私有离线包，会退回联网或宿主缓存；只删 `ST_IOT_*` 仍会泄漏 `CUNZHI_BLE_PYTHON_BIN`；Windows 大小写也可绕过。上述第一版变异证据作废，不作为提交依据。
+
+修改后聚焦证据：新增 `delivery-check-environment.js`，普通、fresh 和 BLE 三类真实 sentinel 子进程分别证明环境允许列表；未授权 `ST_IOT_*`、大小写变体、`CUNZHI_BLE_PYTHON_BIN`、npm cache 和任意 sentinel 不会进入普通检查。根目录与酒馆副本的 `test-install.js`、`test-node-bootstrap.js` 使用大小写无关清理；父进程同时注入严格离线、禁用镜像、敌对 Node URL 和错误 Python 后，四份测试均通过。同一污染环境下 quick 交付门禁完整通过；`test-install-fresh.js` 在空 HOME、空 npm cache/config 中实际安装依赖、导入插件并幂等重部署。负向变异现直接把实际安装/Node `spawn` 或交付门禁调用点改回 `process.env`，并在污染父环境中准确转红；额外放宽检查白名单也会失败。26 项变异 ID、顺序和唯一性被固定，全部无 `MODULE_NOT_FOUND` 冒充；provenance、语法、双副本和 `git diff --check` 通过。完整提交绑定包和 detached full/red-team 尚未完成，状态继续 `blocked`。
