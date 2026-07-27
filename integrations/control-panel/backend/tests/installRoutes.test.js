@@ -10,6 +10,9 @@ jest.mock('child_process', () => ({
   spawn: jest.fn(() => ({ unref: jest.fn() })),
 }));
 
+const childProcess = require('child_process');
+const installRouter = require('../routes/install');
+
 function mockResponse(body, { status = 200, contentType = 'application/json' } = {}) {
   const text = typeof body === 'string' ? body : JSON.stringify(body);
   return {
@@ -37,7 +40,7 @@ function createChildProcessMock({ code = 0, stdout = '', stderr = '' } = {}) {
 function createApp() {
   const app = express();
   app.use(express.json());
-  app.use('/api/install', require('../routes/install'));
+  app.use('/api/install', installRouter);
   return app;
 }
 
@@ -45,11 +48,10 @@ describe('install routes', () => {
   let tempDir;
   let previousDir;
   let previousFetch;
-  let childProcess;
 
   beforeEach(() => {
-    jest.resetModules();
-    childProcess = require('child_process');
+    childProcess.exec.mockClear();
+    childProcess.spawn.mockClear();
     childProcess.exec.mockImplementation((cmd, options, callback) => callback(new Error('not listening'), ''));
     childProcess.spawn.mockImplementation(() => createChildProcessMock());
     previousFetch = global.fetch;

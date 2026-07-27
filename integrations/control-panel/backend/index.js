@@ -16,12 +16,11 @@ const { browserApiCors } = require('./middleware/browserApiAccess');
 const outputSafetyService = require('./services/outputSafetyService');
 const reportingService = require('./services/reportingService');
 const backendInstanceGuard = require('./services/backendInstanceGuard');
+const { frontendDistDir, frontendIndexPath } = require('./config/frontendPaths');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 const HOST = process.env.CONTROL_PANEL_HOST || '127.0.0.1';
-const frontendDistDir = path.resolve(__dirname, '..', 'frontend', 'dist');
-const frontendIndexPath = path.join(frontendDistDir, 'index.html');
 let frontendIndexHtml = '';
 let frontendIndexMtimeMs = 0;
 let instanceLock = null;

@@ -1,16 +1,37 @@
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const request = require('supertest');
 
-const frontendDistDir = path.resolve(__dirname, '..', '..', 'frontend', 'dist');
-const frontendIndexPath = path.join(frontendDistDir, 'index.html');
-const frontendDistExisted = fs.existsSync(frontendDistDir);
-const frontendIndexExisted = fs.existsSync(frontendIndexPath);
-const originalFrontendIndexHtml = frontendIndexExisted ? fs.readFileSync(frontendIndexPath, 'utf8') : '';
-if (!frontendIndexExisted) {
-  fs.mkdirSync(frontendDistDir, { recursive: true });
-  fs.writeFileSync(frontendIndexPath, '<!doctype html><html><body><div id="app">test-shell</div></body></html>', 'utf8');
+let mockFrontendDistDir = '';
+let mockFrontendIndexPath = '';
+let backendLoaded = false;
+
+function cleanupFrontendFixture() {
+  if (backendLoaded) {
+    try { require('../services/mqttClientService').disconnect(); } catch (_) {}
+    try { require('../services/deviceService').cleanup(); } catch (_) {}
+  }
+  if (mockFrontendDistDir) {
+    try { fs.rmSync(mockFrontendDistDir, { recursive: true, force: true }); } catch (_) {}
+  }
 }
+
+process.once('exit', cleanupFrontendFixture);
+afterAll(() => {
+  process.removeListener('exit', cleanupFrontendFixture);
+  cleanupFrontendFixture();
+});
+
+mockFrontendDistDir = fs.mkdtempSync(path.join(os.tmpdir(), 'st-backend-frontend-'));
+mockFrontendIndexPath = path.join(mockFrontendDistDir, 'index.html');
+
+jest.mock('../config/frontendPaths', () => ({
+  frontendDistDir: mockFrontendDistDir,
+  frontendIndexPath: mockFrontendIndexPath,
+}));
+
+fs.writeFileSync(mockFrontendIndexPath, '<!doctype html><html><body><div id="app">test-shell</div></body></html>', 'utf8');
 
 jest.mock('../services/mqttService', () => ({
   getAutoStartConfig: jest.fn(() => null),
@@ -40,19 +61,7 @@ jest.mock('../services/mdnsService', () => {
 });
 
 const app = require('../index');
-
-afterAll(() => {
-  require('../services/mqttClientService').disconnect();
-  require('../services/deviceService').cleanup();
-  if (frontendIndexExisted) {
-    try { fs.writeFileSync(frontendIndexPath, originalFrontendIndexHtml, 'utf8'); } catch (_) {}
-  } else {
-    try { fs.unlinkSync(frontendIndexPath); } catch (_) {}
-  }
-  if (!frontendDistExisted) {
-    try { fs.rmSync(frontendDistDir, { recursive: true, force: true }); } catch (_) {}
-  }
-});
+backendLoaded = true;
 
 jest.setTimeout(20000);
 
@@ -77,9 +86,9 @@ describe('Backend API (Express)', () => {
 
   it('refreshes the SPA shell when frontend index.html changes after backend start', async () => {
     const marker = `dynamic-shell-${Date.now()}`;
-    fs.writeFileSync(frontendIndexPath, `<!doctype html><html><body><div id="app">${marker}</div></body></html>`, 'utf8');
+    fs.writeFileSync(mockFrontendIndexPath, `<!doctype html><html><body><div id="app">${marker}</div></body></html>`, 'utf8');
     const updatedTime = new Date(Date.now() + 1000);
-    fs.utimesSync(frontendIndexPath, updatedTime, updatedTime);
+    fs.utimesSync(mockFrontendIndexPath, updatedTime, updatedTime);
 
     const res = await request(app).get('/setup');
     expect(res.status).toBe(200);

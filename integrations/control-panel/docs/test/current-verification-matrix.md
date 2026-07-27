@@ -6,17 +6,17 @@
 
 | 范围 | 证据 | 结论 |
 |---|---|---|
-| 后端完整单测 | `npm --prefix integrations/control-panel/backend test -- --runInBand` 通过：57 个 suite 通过、1 个跳过；350 个测试通过、1 个跳过、0 失败（351 total） | 旧接口、桥接、安装、传感器、玩法、安全、语音、多设备、波形、主动读回、SSE 背压和失败审计未破坏 |
+| 后端完整单测 | 交付最小环境中 `npm --prefix integrations/control-panel/backend test -- --runInBand` 通过：57 个 suite 通过、1 个跳过；356 个测试通过、1 个跳过、0 失败（357 total） | 旧接口、桥接、安装、传感器、玩法、安全、语音、多设备、波形、主动读回、SSE 背压和失败审计未破坏；安装路由固定单一模块实例，SPA 测试使用进程独立临时目录 |
 | 干净源全栈安装 | `node test-install-clean-room.js` 在动态临时目录通过 | 从只含 Git 源文件的副本真实安装酒馆、Electron、后端、前端和全新 BLE 环境；生成未纳管的前端产物，运行时可导入，第二次完整部署保持依赖、配置和构建幂等；未借用本机 `3000` 进程 |
 | 空目录酒馆获取与启动 | 用户开启加速器时下载固定 SillyTavern `1.18.0` 官方归档并核对 SHA-256；`/tmp/st-iot-empty-install-16199` 从空目录安装 829 个酒馆依赖、72 个插件依赖并在随机端口同时通过 `/csrf-token` 与插件状态；`node test-install-fresh.js` 再次通过；分块超限下载在源端发送完成前中止且删除半包，删除流式限制的变异会转红 | macOS `fresh-install-tested`：安装器已能从空目录获得、校验、原子部署并识别酒馆，普通网站与缺插件酒馆会被拒绝；资源耗尽防护为 `mock-tested`；这些证据不能外推到无加速器、Windows 或完整离线发行包 |
 | 便携 Node 引导 | macOS ARM64 在忽略系统 Node 后下载、校验并运行固定 Node `22.23.0`；npmmirror 实际下载 ARM64 归档 `50,066,935` 字节且 SHA-256 与官方固定值一致；`test-node-bootstrap.js` 锁定 macOS/Windows 四个平台归档、哈希、官方源与镜像回退 | macOS `fresh-install-tested`，Windows 仅 `mock-tested` 静态合约；镜像实测发生在加速器环境，不能外推无加速器；当前仓库也不包含完整平台归档和全部应用依赖 |
 | 依赖来源回退 | 全新 npm 项目先对不可达本机 registry 失败，再由 npmmirror 安装并通过依赖树确认 `is-number 7.0.0`；全新 Python venv 先对不可达索引失败，再由清华镜像安装并导入 `bleak 1.1.1`；离线 cache/wheelhouse、非法来源、禁用镜像和假成功均有模拟测试与负向变异 | 依赖级 `fresh-install-tested` + `mock-tested`；来源只作用本次安装，不修改全局 npm/pip。当前加速器、macOS 与小型依赖证据不能替代完整无加速器全栈安装、Electron 跨平台二进制和全部 wheel 验收 |
 | 安装升级恢复与运行身份 | 根插件和独立酒馆副本两套完整测试、控制端来源测试及 quick 交付门禁通过；四项最终隔离变异分别证明 Electron 正确缓存变量、npm 旧依赖恢复、控制端启动失败关闭和 Node 镜像禁用门禁有效。`1.1.20` 在已有酒馆原位部署后，默认安装器从停止状态自动启动 `8001`，父进程退出后仍通过酒馆、插件、控制端身份和 doctor | `mock-tested` + 现有安装运行态 `implemented`；依赖或源码升级失败会恢复旧安装，错误本地网站不会被当成控制端。此证据复用现有目录、配置和依赖，不是完整新机、无加速器、断网或 Windows 验收 |
-| 红队级交付门禁 | `blocked`：`7107218` 首次 detached full 因 final 包缺 `zod 3.23.8`；`0934259` 暴露 Node/安装用例环境污染；`db95b0c` 又因在线 fresh 被误接严格离线变量，在修改目标前失败关闭。每次协调器失败均清理临时状态并发布同 runId `blocked` | 生产者/消费者后端依赖范围已锁定；普通与在线 fresh 拒绝发行变量，只有 BLE 准备使用最小白名单；Node/安装用例清除大小写变体，真实调用点负向控制与固定 26 项变异集合通过。新干净提交绑定离线包和完整红队结束前，不得写最终通过 |
+| 红队级交付门禁 | `blocked`：`7107218` 首次 detached full 因 final 包缺 `zod 3.23.8`；`0934259` 暴露 Node/安装用例环境污染；`db95b0c` 暴露在线 fresh 误接严格离线变量；`97dfd9a` 又捕获安装路由测试的偶发 Express `404`。每次协调器失败均清理临时状态并发布同 runId `blocked` | 当前聚焦、32 进程安装路由压力、8 进程 SPA 隔离、最小环境完整后端、严格 quick、provenance 和固定 26 项变异均通过；仍须创建新检查点、重建提交绑定离线包并从头执行 detached full/red-team，才能改变阻断状态 |
 | 酒馆浏览器令牌 | 安装测试与红队静态检查通过 | 远程控制令牌仅保留在同标签页 `sessionStorage`，不回填秘密输入；旧 `localStorage` 值迁移到当前会话后立即删除 |
 | 前端生产构建 | `npm --prefix integrations/control-panel/frontend run build` 通过 | 小念桌宠、HUD、设备接入页和波形工作区可构建 |
 | 前端性能合约 | `npm --prefix integrations/control-panel run verify:perf` 通过：首屏 JS `690.68 KiB raw / 232.33 KiB gzip`，首屏 CSS `183.11 KiB raw / 26.14 KiB gzip`，全站 JS `1071.21 KiB raw / 361.83 KiB gzip`，全站 CSS `564.92 KiB raw / 87.45 KiB gzip`；波形工作区约 `10.98 KiB JS / 8.15 KiB CSS raw` | 入口 `index` 保持轻量，小念桌宠、波形工作区、酒馆 HUD、设备接入页和液态玻璃效果保持异步 chunk；清理 307 条无 DOM 对应规则和 124 条必然被覆盖的声明后，仍保留原 `600 KiB raw / 95 KiB gzip` 总 CSS 门禁 |
-| 本地部署入口 | `tests/api.test.js` 7 项通过 | 后端同一进程会在前端重新构建后刷新 `index.html`，避免 3000 继续返回旧 asset hash 造成白屏 |
+| 本地部署入口 | `tests/api.test.js` 7 项及 8 个并发独立进程通过 | 后端同一进程会在前端重新构建后刷新 `index.html`，避免 3000 继续返回旧 asset hash；测试只改写自己的临时 SPA shell，不再污染仓库构建产物或并发验证证据 |
 | 当前 3000 运行态 | LaunchAgent `local.cp.backend` 从本分支路径运行，PID `43222` 监听 `127.0.0.1:3000`；`dist/index.html` SHA-256 为 `5ca10365f02aae8dc73221a89d3d6373d1e1230acc152d8c80605e4f26417d5c`；本轮未启动 `5174` 开发服务器 | 进程工作目录、控制端独有设备适配器身份和当前前端指纹均已核对；本轮安装来源修改由安装器执行，不从运行中的后端进程外推 Windows 或断网证据 |
 | 旧 5278 自动化隔离 | `launchctl print-disabled gui/501` 显示 `com.mrling.st-iot-gateway => disabled`；旧进程不再订阅全部 MQTT 并逐帧写同一日志目录 | 8000 保留原项目、8001 保留酒馆、3000 为当前控制面板；旧自动网关不会再次争抢设备或放大日志 |
 | 新 API 运行态 | `/api/device-adapters/catalog`、`/api/voice/config`、`/api/waveforms/seeds`、`/api/game-adapters/catalog`、`/api/orchestrator/plan` 均返回 200 | 多品牌、语音、波形、游戏事件、编排器路由已在当前 3000 进程加载 |

@@ -666,3 +666,17 @@ P2/P3 残余同步保留：当前 `sourceCommit=e75640a` 不包含未提交构�
 最强反驳是 full 阶段会在 red-team 前先进行一次在线 fresh，单独看 full 报告不能证明离线发行；因此 full 报告和 UI 不得把该检查写成“离线”，最终交付必须同时要求随后 red-team 的 `strict-offline-clean-room-install` 与离线包前后身份。预定反证：sentinel 必须证明 fresh 看不到全部 `ST_IOT_*` 和 `CUNZHI_BLE_PYTHON_BIN`；给 fresh 新增任何发行继承键的变异必须转红；严格 quick、空缓存在线 fresh 和正式 detached full/red-team 必须重新运行。完成前状态保持 `blocked`。
 
 修改后聚焦证据：provenance 的真实子进程确认普通检查与 `fresh-plugin-install` 均看不到离线包、严格模式、runId、错误 Python 或宿主 npm 配置，只有 `ble-runtime` 获得固定五项；向 fresh 白名单加入 `ST_IOT_OFFLINE_ASSETS` 的隔离变异准确转红。严格污染父环境下 quick 完整通过，空 HOME、空 npm cache/config 的在线 fresh 再次实际安装依赖并幂等重部署，26 项变异集合与 `git diff --check` 通过。当前 final 绑定旧提交 `db95b0c`，本修复提交后必须重建并从头运行 full/red-team，不能复用旧包或旧 blocked runId。
+
+### Detached full：后端测试非确定性与跨进程夹具串线
+
+基线与回退点为 `97dfd9a`。绑定该提交的 detached full 在后端 57 个测试套件中出现单项失败：`installRoutes.test.js` 的“8000 被非酒馆网站占用”状态请求偶发返回 Express `404`，而不是路由应返回的 `200`。同一提交随后在当前工作树的普通环境、`deliveryCheckEnvironmentFor('backend')` 等价最小环境、聚焦文件和完整后端中均能通过，因此不得把重跑变绿称为修复，当前状态保持 `blocked`。
+
+修改前隐患与假设：安装路由测试在每个用例前调用 `jest.resetModules()`，同时保留顶层加载的 Express 与 Supertest，可能在新旧模块实例之间制造不必要的生命周期差异；该假设必须经重复压力和负向控制证伪或确认。并行启动两套完整后端测试还稳定暴露了另一个隔离缺陷：`api.test.js` 直接改写共享的 `frontend/dist/index.html`，两个进程会互相覆盖并让动态标记错位。测试门禁因此没有并发安全性，也可能让外部验证任务互相制造假红或假绿。
+
+一步目标是让安装路由夹具使用单一稳定路由实例，并让 SPA shell 测试只操作各自临时目录；十步会涉及所有改写仓库文件、全局环境、端口和进程状态的后端夹具；百步应让每项门禁拥有不可共享的工作目录、端口命名空间和可审计资源生命周期。最强反驳是正式协调器当前顺序执行测试，并发隔离似乎不是发布必需；但开发代理、CI 和人工复核可同时运行，任何共享夹具都能污染证据，故不能依赖“通常不并发”。
+
+预定反证：安装路由在普通与最小环境中重复运行，不允许任何未命中路由；两套完整后端可并发执行且各自读取自己的 SPA shell 标记；故意让两个测试共享同一路径时负向控制必须重现错位；聚焦、完整后端、quick、provenance、安装变异和最终 detached full/red-team 均需从新提交重新执行。此次不修改产品路由语义，不放宽 `404` 断言，也不把当前整机加速器环境表述为整机断网验证。
+
+修改后证据：安装测试移除每例 `jest.resetModules()`，固定单一 Router 与显式 mock 调用清理；默认及随机顺序聚焦测试、32 个并发独立安装测试进程均通过。第一版曾允许用普通环境变量替换生产静态根目录，独立敌对复核指出它可配合局域网监听暴露本机任意目录，因此该方案在提交前被否决并删除。最终实现把固定项目路径收进无外部输入的 `config/frontendPaths.js`，`api.test.js` 只通过 Jest 模块 mock 为每个进程创建私有临时 shell，并在提前注册的 `afterAll` 中逐项容错清理；修复前两套完整后端并发稳定出现 marker 串线，最终方案下 8 个并发 API 测试进程全部通过，仓库 `frontend/dist` 不再被夹具改写。`--detectOpenHandles` 聚焦组合与交付最小环境完整后端 57/57 执行套件、356/356 执行测试通过。
+
+敌对复核未发现安装处理器返回 `404` 的路径，确认原失败属于路由未挂载而非把非酒馆站点误判为成功；仍不能由有限压力测试数学证明该偶发故障永不重现。质量评估：功能与安全语义不变；证据完整性、并发隔离、安装验证稳定性和可维护性改善；性能、UX 与设备运行态不变；不再存在外部可控静态根目录。进程级信号监听清理仍是后端测试的 P2 残余，但 `--detectOpenHandles` 未发现活动句柄。最终安全方案后的严格 quick、provenance、26 项变异和 `git diff --check` 已重跑通过；新提交绑定的 final 与 detached full/red-team 尚未执行，整体交付继续为 `blocked`。
