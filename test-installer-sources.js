@@ -275,8 +275,9 @@ try {
     assert.ok(productionCalls.at(-1).includes('--omit=dev'), 'runtime dependency verification must omit development packages');
 
     const controlReadyDir = path.join(tempDir, 'control-ready');
+    const electronLauncher = process.platform === 'win32' ? 'electron.cmd' : 'electron';
     for (const relative of [
-        'node_modules/.bin/electron',
+        `node_modules/.bin/${electronLauncher}`,
         'backend/node_modules/express/package.json',
         'frontend/node_modules/vite/package.json',
     ]) {

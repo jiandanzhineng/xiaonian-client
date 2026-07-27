@@ -202,40 +202,59 @@ async function testInterruptedDownloadResume() {
     createZip(source, fixtureEntries('SillyTavern-1.18.0'));
     const data = fs.readFileSync(source);
     const expectedSha256 = crypto.createHash('sha256').update(data).digest('hex');
+    const destination = path.join(tempDir, 'resumed.zip');
+    const partialPath = `${destination}.partial`;
     const ranges = [];
     let requests = 0;
-    const server = http.createServer((request, response) => {
+    const fetchImpl = async (_url, options = {}) => {
         requests += 1;
-        ranges.push(request.headers.range || '');
-        const start = Number.parseInt(String(request.headers.range || '').match(/^bytes=(\d+)-$/)?.[1] || '0', 10);
+        const range = options.headers?.Range || '';
+        ranges.push(range);
+        const start = Number.parseInt(String(range).match(/^bytes=(\d+)-$/)?.[1] || '0', 10);
         if (requests === 1) {
-            response.writeHead(200, { 'Content-Length': data.length });
-            response.write(data.subarray(0, Math.floor(data.length / 2)), () => {
-                setTimeout(() => response.socket.destroy(), 5);
+            let interruptionTimer;
+            const body = new ReadableStream({
+                start(controller) {
+                    const startedAt = Date.now();
+                    controller.enqueue(data.subarray(0, Math.floor(data.length / 2)));
+                    interruptionTimer = setInterval(() => {
+                        const persistedBytes = fs.existsSync(partialPath) ? fs.statSync(partialPath).size : 0;
+                        if (persistedBytes > 0) {
+                            clearInterval(interruptionTimer);
+                            controller.error(new Error('simulated interrupted download'));
+                        } else if (Date.now() - startedAt >= 2_000) {
+                            clearInterval(interruptionTimer);
+                            controller.error(new Error('partial download was not persisted before interruption'));
+                        }
+                    }, 5);
+                },
+                cancel() {
+                    clearInterval(interruptionTimer);
+                },
             });
-            return;
+            return new Response(body, {
+                status: 200,
+                headers: { 'Content-Length': data.length },
+            });
         }
-        response.writeHead(start ? 206 : 200, {
-            'Content-Length': data.length - start,
-            ...(start ? { 'Content-Range': `bytes ${start}-${data.length - 1}/${data.length}` } : {}),
+        return new Response(data.subarray(start), {
+            status: start ? 206 : 200,
+            headers: {
+                'Content-Length': data.length - start,
+                ...(start ? { 'Content-Range': `bytes ${start}-${data.length - 1}/${data.length}` } : {}),
+            },
         });
-        response.end(data.subarray(start));
+    };
+    await downloadArchive({
+        urls: ['http://127.0.0.1/release.zip'],
+        destination,
+        expectedSha256,
+        retries: 3,
+        timeoutMs: 5_000,
+        fetchImpl,
     });
-    const port = await listen(server);
-    try {
-        const destination = path.join(tempDir, 'resumed.zip');
-        await downloadArchive({
-            urls: [`http://127.0.0.1:${port}/release.zip`],
-            destination,
-            expectedSha256,
-            retries: 3,
-            timeoutMs: 5_000,
-        });
-        assert.strictEqual(await sha256File(destination), expectedSha256);
-        assert.ok(ranges.slice(1).some((value) => /^bytes=[1-9]\d*-$/.test(value)), `missing resume request: ${ranges.join(',')}`);
-    } finally {
-        await close(server);
-    }
+    assert.strictEqual(await sha256File(destination), expectedSha256);
+    assert.ok(ranges.slice(1).some((value) => /^bytes=[1-9]\d*-$/.test(value)), `missing resume request: ${ranges.join(',')}`);
 }
 
 async function testServerIgnoringRangeRestartsCleanly() {
