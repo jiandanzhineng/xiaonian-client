@@ -756,3 +756,11 @@ P2/P3 残余同步保留：当前 `sourceCommit=e75640a` 不包含未提交构�
 检查点 `5f434c2` 先重建了提交绑定的 400,773,477 字节 `darwin-arm64` 离线工件，再以 runId `c3301695-1996-4355-8934-7f99781f9e77` 从 detached 干净快照通过完整交付门禁。推送后的 GitHub run `30244270504` 三项全部独立通过：macOS job `89907782288` 1m04s、Ubuntu job `89907782357` 58s、Windows job `89907782391` 2m18s；Windows 已真实完成安装器、357 项后端测试、Python 编译、前端构建和生产依赖审计，不再停在先前六项 BLE 级联失败。独立敌对复核未发现 P0/P1，并以聚焦 BLE、相邻 MQTT 与开放句柄检查确认平台和 Jest 环境恢复后无可复现污染。
 
 行动后质量评估：桌面基础兼容性、证据真实性、可诊断性和维护性改善；产品运行功能、硬件安全、UI、性能和隐私不变。三平台 job 同时提示旧代次 GitHub Actions 的 Node 20 运行时已弃用并被强制切到 Node 24，这是非阻断维护风险，需在后续核对官方新代次后升级并重跑矩阵。结论严格保持桌面基础 `mock-tested`：Windows BLE 便携运行时/wheels、系统权限、安装包与真机四证据仍为 `blocked`；桌面正式发行、移动端、鸿蒙、国产 OS、TV/车机/眼镜和边缘网关均未因本轮 CI 通过而升级证据等级。
+
+### `7a19c02` GitHub Actions 运行时与供应链收敛
+
+行动前审查：run `30244270504` 三个平台虽全部通过，但 GitHub 已明确把 `actions/checkout@v4`、`actions/setup-node@v4` 和 `actions/setup-python@v5` 的 Node 20 Action 运行时强制替换为 Node 24；继续不处理会把未来 runner 移除兼容变成突然停摆。官方 release API 在 2026-07-27 返回 checkout `v7.0.1`、setup-node `v7.0.0`、setup-python `v7.0.0`。回滚点为 `7a19c02`。受影响面是三平台源码检出、Node/npm 缓存和 Python 安装，不触碰产品运行代码或设备。
+
+方案对比：保留旧版依赖 runner 兼容，拒绝；改用 `@v7` 能消除运行时警告但标签可移动，不能满足供应链可复现，拒绝；选择锁定三个官方 release tag 当前解析到的完整 40 位提交摘要，并保留版本注释。最强反驳是大版本升级可能改变缓存键、ESM 启动或输入语义，即便 YAML 可解析也只有真实三平台 job 能证明；因此本地只做 YAML/固定摘要/重复引用审查，推送后要求 macOS、Windows、Ubuntu 各自完成全部步骤，且检查警告是否消失。一步消除旧 Action 运行时；十步把其它工作流和依赖机器人纳入统一更新；百步建立 Action 来源白名单、固定摘要自动更新提案和审核后的可复现 CI 供应链。
+
+本地修改后证据：checkout 固定到官方 `v7.0.1` tag 对应提交 `3d3c42e5aac5ba805825da76410c181273ba90b1`，setup-node 固定到官方 `v7.0.0` tag 对应 `820762786026740c76f36085b0efc47a31fe5020`，setup-python 固定到官方 `v7.0.0` tag 对应 `5fda3b95a4ea91299a34e894583c3862153e4b97`；仓库扫描只有这三处引用。系统 Ruby 2.6 兼容解析确认 YAML、`jobs.test` 和三项 OS 矩阵存在，静态守卫确认三处均为 40 位十六进制摘要，`git diff --check` 通过；本机未安装 `actionlint`，因此表达式与 Action 执行仍由新提交的三平台 GitHub 原生任务验证。产品功能、安全、UI、性能与硬件行为不变；CI 可复现性和未来兼容性预期改善，但原生任务结束前证据仍为 `implemented`。
