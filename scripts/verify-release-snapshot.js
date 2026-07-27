@@ -7,10 +7,11 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { createOfflineBundleSnapshot } = require('./red-team-offline-evidence');
+const { collectStagedDeliveryReports } = require('./release-report-collection');
 
 const root = path.resolve(__dirname, '..');
 const deliveryOnly = process.argv.includes('--delivery-only');
-const snapshotParent = fs.mkdtempSync(path.join(os.tmpdir(), 'st-iot-delivery-source-'));
+const snapshotParent = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'st-iot-delivery-source-')));
 const snapshotRoot = path.join(snapshotParent, 'source');
 const privateReportDir = path.join(snapshotParent, 'reports');
 const sharedReportDir = path.join(os.homedir(), '.cache', 'st-iot-bridge', 'delivery');
@@ -173,7 +174,7 @@ const sharedReportNames = deliveryOnly
   : ['latest.json', 'red-team-latest.json'];
 let head = '';
 let failure = null;
-const stagedReports = new Map();
+let stagedReports = new Map();
 
 for (const reportName of sharedReportNames) {
   publishSharedReport(reportName, {
@@ -226,14 +227,32 @@ try {
     CUNZHI_BLE_PYTHON_BIN: portablePython,
   });
   runWithTicket('full-delivery', head, ['scripts/verify-delivery.js', '--full'], env);
-  if (!deliveryOnly) runWithTicket('red-team', head, ['scripts/verify-red-team.js'], env);
-
-  for (const reportName of sharedReportNames) {
-    const stagedReport = JSON.parse(fs.readFileSync(path.join(privateReportDir, reportName), 'utf8'));
-    assert.strictEqual(stagedReport.overall, 'pass');
-    assert.strictEqual(stagedReport.runId, runId);
-    stagedReports.set(reportName, stagedReport);
+  if (!deliveryOnly) {
+    const bleRuntimePython = path.join(
+      snapshotRoot,
+      'integrations',
+      'control-panel',
+      '.venv-ble',
+      process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python3',
+    );
+    assert.ok(
+      fs.statSync(bleRuntimePython, { throwIfNoEntry: false })?.isFile(),
+      `full delivery did not create the BLE runtime Python: ${bleRuntimePython}`,
+    );
+    run(bleRuntimePython, ['-I', '-c', 'import bleak'], { cwd: snapshotRoot, env });
+    const redTeamEnv = {
+      ...env,
+      CUNZHI_BLE_PYTHON_BIN: bleRuntimePython,
+    };
+    runWithTicket('red-team', head, ['scripts/verify-red-team.js'], redTeamEnv);
   }
+
+  stagedReports = collectStagedDeliveryReports({
+    reportDir: privateReportDir,
+    reportNames: sharedReportNames,
+    root: snapshotRoot,
+    runId,
+  });
 } catch (error) {
   failure = error;
 }

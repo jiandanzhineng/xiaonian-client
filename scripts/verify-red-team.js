@@ -9,8 +9,10 @@ const path = require('path');
 const {
   assertFullDeliveryReport,
   assertOfflineBundleUnchanged,
+  assertRedTeamCheckSet,
   createFingerprintGuard,
   createOfflineBundleSnapshot,
+  inspectRedTeamBleRuntime,
   offlineBundleEvidence,
   validateDeliverySnapshotTicket,
 } = require('./red-team-offline-evidence');
@@ -158,6 +160,7 @@ try {
     requiredChecks: REQUIRED_FULL_CHECKS,
   });
   checks.push({ id: 'full-report-provenance', ok: true, generatedAt: fullReport.generatedAt });
+  checks.push({ id: 'red-team-ble-runtime-provenance', ok: true, ...inspectRedTeamBleRuntime({ root }) });
 
   scanSecretsAndArtifacts();
   scanDuplicateRoutes();
@@ -205,6 +208,7 @@ try {
   cleanupOfflineBundle();
   cleanupOfflineBundle = () => {};
   sourceGuard.assertUnchanged('red-team report generation');
+  assertRedTeamCheckSet(checks);
   const report = { schemaVersion: 1, generatedAt: new Date().toISOString(), runId, overall: 'pass', sourceFingerprint: sourceGuard.fingerprint, offlineBundle, checks };
   fs.mkdirSync(reportDir, { recursive: true });
   fs.writeFileSync(path.join(reportDir, 'red-team-latest.json'), `${JSON.stringify(report, null, 2)}\n`, 'utf8');

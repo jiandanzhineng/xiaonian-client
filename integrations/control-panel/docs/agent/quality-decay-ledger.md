@@ -680,3 +680,19 @@ P2/P3 残余同步保留：当前 `sourceCommit=e75640a` 不包含未提交构�
 修改后证据：安装测试移除每例 `jest.resetModules()`，固定单一 Router 与显式 mock 调用清理；默认及随机顺序聚焦测试、32 个并发独立安装测试进程均通过。第一版曾允许用普通环境变量替换生产静态根目录，独立敌对复核指出它可配合局域网监听暴露本机任意目录，因此该方案在提交前被否决并删除。最终实现把固定项目路径收进无外部输入的 `config/frontendPaths.js`，`api.test.js` 只通过 Jest 模块 mock 为每个进程创建私有临时 shell，并在提前注册的 `afterAll` 中逐项容错清理；修复前两套完整后端并发稳定出现 marker 串线，最终方案下 8 个并发 API 测试进程全部通过，仓库 `frontend/dist` 不再被夹具改写。`--detectOpenHandles` 聚焦组合与交付最小环境完整后端 57/57 执行套件、356/356 执行测试通过。
 
 敌对复核未发现安装处理器返回 `404` 的路径，确认原失败属于路由未挂载而非把非酒馆站点误判为成功；仍不能由有限压力测试数学证明该偶发故障永不重现。质量评估：功能与安全语义不变；证据完整性、并发隔离、安装验证稳定性和可维护性改善；性能、UX 与设备运行态不变；不再存在外部可控静态根目录。进程级信号监听清理仍是后端测试的 P2 残余，但 `--detectOpenHandles` 未发现活动句柄。最终安全方案后的严格 quick、provenance、26 项变异和 `git diff --check` 已重跑通过；新提交绑定的 final 与 detached full/red-team 尚未执行，整体交付继续为 `blocked`。
+
+### Detached red-team：BLE 负向变异绑定到未安装依赖的基础 Python
+
+修改前基线、回退点和源码提交均为 `6c89e0f`。绑定该提交的 final 包由协调器完整离线重建四组 Node 依赖，detached full 的 BLE runtime、BLE 协议、57 个后端套件、356 项后端测试、前端构建和性能预算均通过；随后 red-team 在 `ble-mutation-negative-controls` 准确失败，基础解释器报 `ModuleNotFoundError: No module named 'bleak'`。共享 `latest.json` 与 `red-team-latest.json` 已以同一 runId `69ca84b4-c57b-4fc2-adfb-ef8fce218ad6` 发布为 `blocked`，detached 工作树和私有离线快照均已清理。本轮没有发送真机输出，也没有改变酒馆、控制端或设备运行状态。
+
+根因是协调器先把便携基础 Python 写入 `CUNZHI_BLE_PYTHON_BIN`，full 的 `ble-runtime` 再用它创建并安装 `integrations/control-panel/.venv-ble`；但协调器启动 red-team 时复用了原环境，导致变异门禁信任显式传入、却不含 `bleak` 的基础解释器。让变异脚本静默回退会掩盖错误的显式绑定，因此收敛方案是：full 仍使用基础 Python完成 venv 建立；full 返回后，协调器按平台定位 venv Python，使用隔离模式显式导入 `bleak`；只有验证成功后才创建独立 red-team 环境，并把 `CUNZHI_BLE_PYTHON_BIN` 改绑到该 venv。找不到解释器或导入失败必须在启动 red-team 前关闭失败。
+
+相邻风险包括 Windows venv 路径与 Unix 不同、仅检查文件存在而不检查依赖、red-team 意外继续复用 full 环境、测试只锁 helper 文本却没有锁真实 `runWithTicket` 调用，以及后续重构把 red-team 又改回基础 Python。预定反证为：provenance 契约同时锁定平台路径、`-I -c 'import bleak'` 验证和 red-team 的独立环境调用；第 27 项隔离变异故意让 red-team 重新使用 full 的 `env`，必须准确转红且不得由模块缺失冒充；聚焦 BLE 变异必须显式使用本地 `.venv-ble` 通过；严格 quick、provenance、27 项变异和 `git diff --check` 通过后，再由独立敌对复核搜索所有 Python 绑定与子进程环境。
+
+最强反驳是 full 已经跑过 BLE 协议，red-team 再复用同一 venv 会降低运行时独立性；但两个阶段验证的是不同风险：full 证明安装器能从锁定 wheelhouse 建立运行环境，red-team 的变异测试需要一个确定含依赖的解释器来证明协议回归会被抓住。重新创建第二个 venv 会重复安装并扩大临时状态，不能提高对源码变异的判别力。一步修复阶段间运行时交接；十步应把每个阶段的输入输出声明为结构化工件契约；百步应将平台运行时、验证资产与用户发行资产分别签名并在隔离 runner 中校验。旧 final 绑定 `6c89e0f`，本轮提交后必须撤销使用资格、原子重建并从头运行完整 red-team；完成前交付状态保持 `blocked`。
+
+独立敌对复核共进行五轮。第一版只锁协调器源码调用，被指出中间层删除变量后 BLE 变异脚本仍可回退；第二版增加消费端显式绑定，又被指出最终报告可缺少该检查、字符串路径可经符号链接逃逸、伪造 `spawn` 不能证明真实导入；第三版增加固定检查集合、真实临时 venv 探针、便携 Python 归属和文件摘要后，又暴露 macOS `/var` 与 `/private/var` 合法别名会误判，以及协调器报告校验只有静态调用证据；第四版改为真实路径入口比较和动态报告加载后，仍被构造出死代码诱饵；第五版将完整报告遍历收敛为协调器唯一使用且动态测试的 `collectStagedDeliveryReports`，最终复核未发现可复现 P0/P1。上述反例都在提交前处理，没有沿用先前局部绿灯。
+
+修改后聚焦证据：provenance 会真实创建无 pip 临时 venv、实际启动 Python `-I` 并导入测试 `bleak`，核对 `sys.executable`、`sys.prefix`、Python 真实目标、`bleak.__file__` 真实归属及两份 SHA-256；缺显式变量、基础 Python、普通/符号链接外逃、删 import、跳探针、缺报告项、陈旧摘要、`/var` 路径别名和直接 JSON 读取均失败关闭。安装硬化负向变异由 26 项扩为固定 34 项，全部准确转红且无模块缺失冒充；严格红队模式 BLE 两项协议变异、严格污染环境 quick、语法和 `git diff --check` 通过。五轮独立复核最终无 P0/P1。
+
+质量评估：产品运行逻辑、HUD、传感器和真机输出不变；证据完整性、失败关闭、macOS 路径兼容、可观察性和维护性改善；性能影响仅发生在发布红队，增加一次 Python/模块摘要，不进入用户运行路径；安全边界仍是同 UID 私有 `0700` 临时目录，不是恶意同 UID 进程隔离。P2 残余为 Windows BLE 未交付、检查与执行间同 UID TOCTOU、仅摘要 `bleak.__init__.py` 而非整个 distribution/`RECORD`、Windows 动态报告成功路径未跑。当前修复尚未提交，旧 final 仍只绑定 `6c89e0f`；新检查点、原子重建和完整 detached full/red-team 前整体继续 `blocked`。

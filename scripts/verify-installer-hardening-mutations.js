@@ -28,6 +28,14 @@ const EXPECTED_MUTATION_IDS = Object.freeze([
   'red-team-source-fingerprint-latch',
   'red-team-full-report-mode',
   'red-team-ticket-must-be-unlinked',
+  'release-snapshot-red-team-ble-runtime-binding',
+  'red-team-ble-runtime-explicit-consumer-binding',
+  'red-team-ble-mutation-explicit-mode',
+  'red-team-ble-runtime-import-probe',
+  'red-team-ble-runtime-probe-execution',
+  'red-team-required-runtime-report',
+  'release-snapshot-red-team-report-validation',
+  'release-snapshot-report-collector-callsite',
   'release-snapshot-backend-test-dependencies',
   'offline-build-backend-test-dependencies',
   'release-snapshot-private-report-staging',
@@ -285,6 +293,110 @@ try {
       '  void stat.nlink;',
     );
   }, 'test-red-team-provenance.js', /Missing expected exception|must be unlinked/);
+
+  runMutation('release-snapshot-red-team-ble-runtime-binding', (workspace) => {
+    copyScripts(workspace);
+    fs.copyFileSync(path.join(rootDir, 'test-red-team-provenance.js'), path.join(workspace, 'test-red-team-provenance.js'));
+    mutate(
+      path.join(workspace, 'scripts', 'verify-release-snapshot.js'),
+      "    runWithTicket('red-team', head, ['scripts/verify-red-team.js'], redTeamEnv);",
+      "    runWithTicket('red-team', head, ['scripts/verify-red-team.js'], env);",
+    );
+  }, 'test-red-team-provenance.js', /red-team must use the verified BLE venv|does not match/);
+
+  runMutation('red-team-ble-runtime-explicit-consumer-binding', (workspace) => {
+    copyScripts(workspace);
+    fs.copyFileSync(path.join(rootDir, 'test-red-team-provenance.js'), path.join(workspace, 'test-red-team-provenance.js'));
+    mutate(
+      path.join(workspace, 'scripts', 'red-team-offline-evidence.js'),
+      "  const explicit = String(env.CUNZHI_BLE_PYTHON_BIN || '').trim();",
+      '  const explicit = String(env.CUNZHI_BLE_PYTHON_BIN || expected).trim();',
+    );
+  }, 'test-red-team-provenance.js', /requires an explicit CUNZHI_BLE_PYTHON_BIN binding|Missing expected exception/);
+
+  runMutation('red-team-ble-mutation-explicit-mode', (workspace) => {
+    copyScripts(workspace);
+    fs.copyFileSync(path.join(rootDir, 'test-red-team-provenance.js'), path.join(workspace, 'test-red-team-provenance.js'));
+    mutate(
+      path.join(workspace, 'scripts', 'verify-ble-mutations.js'),
+      '  if (redTeam) {',
+      '  if (false && redTeam) {',
+    );
+  }, 'test-red-team-provenance.js', /require an explicit Python binding|Missing expected exception/);
+
+  runMutation('red-team-ble-runtime-import-probe', (workspace) => {
+    copyScripts(workspace);
+    fs.copyFileSync(path.join(rootDir, 'test-red-team-provenance.js'), path.join(workspace, 'test-red-team-provenance.js'));
+    mutate(
+      path.join(workspace, 'scripts', 'red-team-offline-evidence.js'),
+      "    \"import json, sys, bleak; print(json.dumps({'executable': sys.executable, 'prefix': sys.prefix, 'bleakFile': bleak.__file__}))\",",
+      "    \"import json, sys; print(json.dumps({'executable': sys.executable, 'prefix': sys.prefix, 'bleakFile': sys.executable}))\",",
+    );
+  }, 'test-red-team-provenance.js', /import json, sys, bleak|did not match/);
+
+  runMutation('red-team-ble-runtime-probe-execution', (workspace) => {
+    copyScripts(workspace);
+    fs.copyFileSync(path.join(rootDir, 'test-red-team-provenance.js'), path.join(workspace, 'test-red-team-provenance.js'));
+    mutate(
+      path.join(workspace, 'scripts', 'red-team-offline-evidence.js'),
+      `  const result = spawnImpl(python, [
+    '-I',
+    '-c',
+    "import json, sys, bleak; print(json.dumps({'executable': sys.executable, 'prefix': sys.prefix, 'bleakFile': bleak.__file__}))",
+  ], {
+    cwd: path.resolve(root),
+    env: { ...env, PYTHONNOUSERSITE: '1', PYTHONSAFEPATH: '1' },
+    encoding: 'utf8',
+  });`,
+      `  const result = {
+    status: 0,
+    stdout: JSON.stringify({
+      executable: expected,
+      prefix: path.dirname(path.dirname(expected)),
+      bleakFile: path.join(path.dirname(path.dirname(expected)), 'lib', 'python-fixture', 'site-packages', 'bleak', '__init__.py'),
+    }),
+    stderr: '',
+  };`,
+    );
+  }, 'test-red-team-provenance.js', /Missing expected exception|provenance probe must execute/);
+
+  runMutation('red-team-required-runtime-report', (workspace) => {
+    copyScripts(workspace);
+    fs.copyFileSync(path.join(rootDir, 'test-red-team-provenance.js'), path.join(workspace, 'test-red-team-provenance.js'));
+    mutate(
+      path.join(workspace, 'scripts', 'red-team-offline-evidence.js'),
+      "    'red-team-ble-runtime-provenance',",
+      '',
+    );
+  }, 'test-red-team-provenance.js', /exactly one BLE runtime provenance check|Got unwanted exception/);
+
+  runMutation('release-snapshot-red-team-report-validation', (workspace) => {
+    copyScripts(workspace);
+    fs.copyFileSync(path.join(rootDir, 'test-red-team-provenance.js'), path.join(workspace, 'test-red-team-provenance.js'));
+    mutate(
+      path.join(workspace, 'scripts', 'release-report-collection.js'),
+      '    const report = loadStagedDeliveryReport({ reportDir, reportName, root, runId, platform });',
+      "    const report = JSON.parse(require('fs').readFileSync(require('path').join(reportDir, reportName), 'utf8'));",
+    );
+  }, 'test-red-team-provenance.js', /Missing expected exception|Python hash is stale/);
+
+  runMutation('release-snapshot-report-collector-callsite', (workspace) => {
+    copyScripts(workspace);
+    fs.copyFileSync(path.join(rootDir, 'test-red-team-provenance.js'), path.join(workspace, 'test-red-team-provenance.js'));
+    mutate(
+      path.join(workspace, 'scripts', 'verify-release-snapshot.js'),
+      `  stagedReports = collectStagedDeliveryReports({
+    reportDir: privateReportDir,
+    reportNames: sharedReportNames,
+    root: snapshotRoot,
+    runId,
+  });`,
+      `  stagedReports = new Map(sharedReportNames.map((reportName) => [
+    reportName,
+    JSON.parse(fs.readFileSync(path.join(privateReportDir, reportName), 'utf8')),
+  ]));`,
+    );
+  }, 'test-red-team-provenance.js', /must use the dynamically tested report collection path|does not match/);
 
   runMutation('release-snapshot-backend-test-dependencies', (workspace) => {
     copyScripts(workspace);
