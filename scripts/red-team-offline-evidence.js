@@ -135,9 +135,9 @@ function changeTreeMode(root, writable) {
   }
 }
 
-function createOfflineBundleSnapshot(directory) {
+function createOfflineBundleSnapshot(directory, { tempParent = os.tmpdir() } = {}) {
   const sourceRoot = path.resolve(directory);
-  const snapshotParent = fs.mkdtempSync(path.join(os.tmpdir(), 'st-iot-red-team-offline-'));
+  const snapshotParent = fs.mkdtempSync(path.join(tempParent, 'red-team-offline-'));
   const snapshotRoot = path.join(snapshotParent, 'offline');
   try {
     copyVerifiedTree(sourceRoot, snapshotRoot);

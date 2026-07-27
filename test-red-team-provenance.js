@@ -522,7 +522,7 @@ try {
   );
   assert.match(
     releaseSnapshotSource,
-    /function cleanupCoordinatorState\(\)[\s\S]*cleanupNpmAuditRuntimeSnapshots\(privateReportDir\);[\s\S]*fs\.rmSync\(snapshotParent,[\s\S]*if \(!failure\)/,
+    /function cleanupCoordinatorState\(\{ cleanupRunRoot = true \} = \{\}\)[\s\S]*cleanupNpmAuditRuntimeSnapshots\(privateReportDir\);[\s\S]*if \(cleanupRunRoot\) \{[\s\S]*managedRun\.cleanup\(\);[\s\S]*if \(!failure\)/,
     'failure cleanup must restore and remove read-only npm runtime snapshots',
   );
   assert.match(

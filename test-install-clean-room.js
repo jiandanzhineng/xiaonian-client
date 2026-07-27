@@ -1,12 +1,17 @@
 const assert = require('assert');
 const { spawnSync } = require('child_process');
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 const { createDeliveryCheckEnvironment } = require('./scripts/delivery-check-environment');
+const { GIB, createManagedRunRoot } = require('./scripts/disk-run-guard');
 
 const rootDir = __dirname;
-const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'st-iot-bridge-clean-room-'));
+const managedRun = createManagedRunRoot({
+  prefix: 'st-iot-bridge-clean-room-',
+  label: '完整干净环境安装验证',
+  estimatedBytes: 8 * GIB,
+});
+const tempDir = managedRun.root;
 const sourceDir = path.join(tempDir, 'source');
 const stDir = path.join(tempDir, 'SillyTavern-release');
 const controlPanelDir = path.join(sourceDir, 'integrations', 'control-panel');
@@ -134,5 +139,5 @@ try {
     ],
   }, null, 2));
 } finally {
-  fs.rmSync(tempDir, { recursive: true, force: true });
+  managedRun.cleanup();
 }

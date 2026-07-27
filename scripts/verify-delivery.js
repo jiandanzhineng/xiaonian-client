@@ -26,6 +26,7 @@ const DUPLICATE_FILES = [
   ['install.sh', 'integrations/sillytavern/install.sh'],
   ['package-lock.json', 'integrations/sillytavern/package-lock.json'],
   ['test-install.js', 'integrations/sillytavern/test-install.js'],
+  ['test-disk-run-guard.js', 'integrations/sillytavern/test-disk-run-guard.js'],
   ['test-installer-runtime.js', 'integrations/sillytavern/test-installer-runtime.js'],
   ['test-installer-node.js', 'integrations/sillytavern/test-installer-node.js'],
   ['test-installer-sources.js', 'integrations/sillytavern/test-installer-sources.js'],

@@ -3,18 +3,25 @@
 const assert = require('assert');
 const { spawn, spawnSync } = require('child_process');
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
+const { GIB, createManagedRunRoot } = require('./scripts/disk-run-guard');
 const { makeOfflineFixtureWritable } = require('./scripts/offline-test-fixture');
 
 const rootDir = __dirname;
 const assetsDir = path.resolve(process.env.ST_IOT_OFFLINE_ASSETS || '/tmp/st-iot-offline-assets-darwin-arm64-v2');
-const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'st-iot-offline-clean-room-'));
+const managedRun = createManagedRunRoot({
+  prefix: 'st-iot-offline-clean-room-',
+  label: '完整离线安装验证',
+  estimatedBytes: 8 * GIB,
+});
+const tempDir = managedRun.root;
 const sourceDir = path.join(tempDir, 'source');
 const homeDir = path.join(tempDir, 'home');
 const targetDir = path.join(tempDir, 'SillyTavern-release');
 const sandboxProfile = path.join(tempDir, 'deny-network.sb');
 const fakePythonPath = path.join(tempDir, 'hostile-pythonpath');
+let activeServer = null;
+let activeServerLog = null;
 
 function copyWorkingTreeSnapshot() {
   const listed = spawnSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z'], {
@@ -151,6 +158,13 @@ async function stopChild(child) {
   if (child.exitCode === null) child.kill('SIGKILL');
 }
 
+managedRun.setSignalCleanup(async () => {
+  if (activeServer) await stopChild(activeServer);
+  activeServer = null;
+  if (activeServerLog !== null) fs.closeSync(activeServerLog);
+  activeServerLog = null;
+});
+
 async function main() {
   assert.strictEqual(process.platform, 'darwin', 'offline clean-room test currently requires macOS');
   assert.ok(fs.statSync('/usr/bin/sandbox-exec', { throwIfNoEntry: false })?.isFile(), 'sandbox-exec is required');
@@ -232,19 +246,23 @@ async function main() {
   }
 
   const serverLog = fs.openSync(path.join(tempDir, 'sillytavern.log'), 'w');
+  activeServerLog = serverLog;
   const server = spawn(portableNode, ['server.js'], {
     cwd: targetDir,
     env: { ...process.env, HOME: homeDir },
     stdio: ['ignore', serverLog, serverLog],
     detached: false,
   });
+  activeServer = server;
   try {
     await waitFor(`http://127.0.0.1:${port}/csrf-token`, (body) => typeof body?.token === 'string' && body.token.length > 0);
     const status = await waitFor(`http://127.0.0.1:${port}/api/plugins/st-iot-bridge/status`, (body) => body?.ok === true);
     assert.strictEqual(status.ok, true);
   } finally {
     await stopChild(server);
+    activeServer = null;
     fs.closeSync(serverLog);
+    activeServerLog = null;
   }
 
   const manifest = JSON.parse(fs.readFileSync(path.join(sourceDir, 'offline', 'offline-assets.json'), 'utf8'));
@@ -333,8 +351,7 @@ main().catch((error) => {
   process.exitCode = 1;
 }).finally(() => {
   if (process.env.ST_IOT_KEEP_CLEAN_ROOM === '1') {
-    console.error(`clean-room preserved at ${tempDir}`);
-  } else {
-    fs.rmSync(tempDir, { recursive: true, force: true });
+    console.error('ST_IOT_KEEP_CLEAN_ROOM 已忽略；大型验证不再保留可重建依赖树。');
   }
+  managedRun.cleanup();
 });

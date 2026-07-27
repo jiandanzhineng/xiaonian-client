@@ -204,7 +204,7 @@ try {
   if (process.platform === 'darwin') {
     const sourceOfflineAssets = path.resolve(process.env.ST_IOT_OFFLINE_ASSETS || '/tmp/st-iot-offline-assets-darwin-arm64-v2');
     assert.ok(fs.statSync(path.join(sourceOfflineAssets, 'offline-assets.json'), { throwIfNoEntry: false })?.isFile(), `strict offline assets are missing: ${sourceOfflineAssets}`);
-    const snapshot = createOfflineBundleSnapshot(sourceOfflineAssets);
+    const snapshot = createOfflineBundleSnapshot(sourceOfflineAssets, { tempParent: reportDir });
     cleanupOfflineBundle = snapshot.cleanup;
     const offlineAssets = snapshot.root;
     const before = snapshot.evidence;

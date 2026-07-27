@@ -3,11 +3,16 @@
 const assert = require('assert');
 const { spawnSync } = require('child_process');
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
+const { GIB, createManagedRunRoot } = require('./disk-run-guard');
 
 const rootDir = path.resolve(__dirname, '..');
-const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'st-iot-installer-hardening-mutations-'));
+const managedRun = createManagedRunRoot({
+  prefix: 'st-iot-installer-hardening-mutations-',
+  label: '安装器攻击性变异验证',
+  estimatedBytes: 3 * GIB,
+});
+const tempRoot = managedRun.root;
 const results = [];
 const requestedIds = new Set(String(process.argv.find((value) => value.startsWith('--only=')) || '')
   .replace(/^--only=/, '')
@@ -39,6 +44,7 @@ const ALL_MUTATION_IDS = Object.freeze([
   'installer-os-process-lease',
   'installer-persisted-transaction-recovery',
   'installer-persisted-transaction-record-revalidation',
+  'disk-budget-entrypoint-binding',
   'red-team-offline-provenance',
   'red-team-offline-payload-binding',
   'red-team-source-fingerprint-latch',
@@ -151,7 +157,7 @@ function copyInstallerFixture(workspace) {
     'install-macos.command', 'install-windows.sh', 'install-windows.cmd', 'install-windows.ps1',
     'test-smoke.js', 'test-install.js', 'test-installer-node.js',
     'test-installer-runtime.js', 'test-installer-sources.js', 'test-node-bootstrap.js',
-    'test-sillytavern-acquisition.js',
+    'test-sillytavern-acquisition.js', 'test-disk-run-guard.js',
   ]) {
     const source = path.join(rootDir, file);
     if (fs.statSync(source, { throwIfNoEntry: false })?.isFile()) {
@@ -439,6 +445,15 @@ try {
       '    void managedRoot;',
     );
   }, 'test-installer-sources.js', /不在受管事务目录中/);
+
+  runMutation('disk-budget-entrypoint-binding', (workspace) => {
+    copyInstallerFixture(workspace);
+    mutate(
+      path.join(workspace, 'scripts', 'build-offline-assets.js'),
+      'createManagedRunRoot({',
+      'createManagedRunRoot /* budget bypass */ ({',
+    );
+  }, 'test-disk-run-guard.js', /missing managed disk run guard/);
 
   runMutation('red-team-offline-provenance', (workspace) => {
     copyScripts(workspace);
@@ -855,8 +870,8 @@ try {
     fs.copyFileSync(path.join(rootDir, 'test-red-team-provenance.js'), path.join(workspace, 'test-red-team-provenance.js'));
     mutate(
       path.join(workspace, 'scripts', 'verify-release-snapshot.js'),
-      '    cleanupNpmAuditRuntimeSnapshots(privateReportDir);\n    fs.rmSync(snapshotParent, { recursive: true, force: true });',
-      '    fs.rmSync(snapshotParent, { recursive: true, force: true });',
+      '    cleanupNpmAuditRuntimeSnapshots(privateReportDir);\n    if (cleanupRunRoot) {\n      managedRun.cleanup();',
+      '    if (cleanupRunRoot) {\n      managedRun.cleanup();',
     );
   }, 'test-red-team-provenance.js', /failure cleanup must restore and remove read-only npm runtime snapshots/);
 
@@ -919,5 +934,5 @@ try {
     checked: results,
   }, null, 2));
 } finally {
-  fs.rmSync(tempRoot, { recursive: true, force: true });
+  managedRun.cleanup();
 }

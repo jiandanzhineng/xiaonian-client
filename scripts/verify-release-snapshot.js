@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { GIB, createManagedRunRoot } = require('./disk-run-guard');
 const {
   cleanupNpmAuditRuntimeSnapshots,
   cleanupValidatedNpmAuditRuntime,
@@ -15,7 +16,20 @@ const { collectStagedDeliveryReports } = require('./release-report-collection');
 
 const root = path.resolve(__dirname, '..');
 const deliveryOnly = process.argv.includes('--delivery-only');
-const snapshotParent = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'st-iot-delivery-source-')));
+let managedRun = null;
+try {
+  managedRun = createManagedRunRoot({
+    prefix: 'st-iot-delivery-source-',
+    label: deliveryOnly ? '完整交付验证' : '完整交付红队验证',
+    estimatedBytes: 12 * GIB,
+  });
+} catch (error) {
+  console.error(`交付验证未启动：${error.message || error}`);
+  process.exitCode = 1;
+}
+
+if (managedRun) {
+const snapshotParent = managedRun.root;
 const snapshotRoot = path.join(snapshotParent, 'source');
 const privateReportDir = path.join(snapshotParent, 'reports');
 const sharedReportDir = path.join(os.homedir(), '.cache', 'st-iot-bridge', 'delivery');
@@ -69,6 +83,9 @@ function strictRuntimeEnvironment(extra = {}) {
   fs.writeFileSync(globalConfig, '', { mode: 0o600 });
   return {
     ...clean,
+    TMPDIR: snapshotParent,
+    TMP: snapshotParent,
+    TEMP: snapshotParent,
     npm_config_userconfig: userConfig,
     npm_config_globalconfig: globalConfig,
     ...extra,
@@ -149,7 +166,7 @@ function publishSharedReport(reportName, report) {
   fs.renameSync(temporary, path.join(sharedReportDir, reportName));
 }
 
-function cleanupCoordinatorState() {
+function cleanupCoordinatorState({ cleanupRunRoot = true } = {}) {
   const failures = [];
   if (worktreeAdded) {
     const result = spawnSync('git', ['worktree', 'remove', '--force', snapshotRoot], {
@@ -174,13 +191,17 @@ function cleanupCoordinatorState() {
   }
   try {
     cleanupNpmAuditRuntimeSnapshots(privateReportDir);
-    fs.rmSync(snapshotParent, { recursive: true, force: true });
-    if (fs.existsSync(snapshotParent)) throw new Error(`delivery coordinator state remains after cleanup: ${snapshotParent}`);
+    if (cleanupRunRoot) {
+      managedRun.cleanup();
+      if (fs.existsSync(snapshotParent)) throw new Error(`delivery coordinator state remains after cleanup: ${snapshotParent}`);
+    }
   } catch (error) {
     failures.push(error);
   }
   if (failures.length) throw new AggregateError(failures, 'delivery coordinator cleanup failed');
 }
+
+managedRun.setSignalCleanup(() => cleanupCoordinatorState({ cleanupRunRoot: false }));
 
 const sharedReportNames = deliveryOnly
   ? ['latest.json']
@@ -207,7 +228,7 @@ try {
   const sourceOfflineAssets = path.resolve(process.env.ST_IOT_OFFLINE_ASSETS || '/tmp/st-iot-offline-assets-darwin-arm64-final');
   const sourceManifest = JSON.parse(fs.readFileSync(path.join(sourceOfflineAssets, 'offline-assets.json'), 'utf8'));
   assert.strictEqual(sourceManifest.sourceCommit, head, 'offline bundle is not bound to the clean release commit');
-  const offlineSnapshot = createOfflineBundleSnapshot(sourceOfflineAssets);
+  const offlineSnapshot = createOfflineBundleSnapshot(sourceOfflineAssets, { tempParent: snapshotParent });
   cleanupOfflineBundle = offlineSnapshot.cleanup;
   offlineSnapshotRoot = offlineSnapshot.root;
   const offlineAssets = offlineSnapshot.root;
@@ -306,4 +327,5 @@ if (!failure) {
   }
   console.error(failure.stack || failure.message || String(failure));
   process.exitCode = 1;
+}
 }

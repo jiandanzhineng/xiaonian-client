@@ -1,11 +1,16 @@
 const assert = require('assert');
 const { spawnSync } = require('child_process');
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
+const { GIB, createManagedRunRoot } = require('./scripts/disk-run-guard');
 
 const rootDir = __dirname;
-const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'st-iot-bridge-fresh-install-'));
+const managedRun = createManagedRunRoot({
+  prefix: 'st-iot-bridge-fresh-install-',
+  label: '插件全新安装验证',
+  estimatedBytes: 3 * GIB,
+});
+const tempDir = managedRun.root;
 const stDir = path.join(tempDir, 'SillyTavern-release');
 const pluginDir = path.join(stDir, 'plugins', 'st-iot-bridge');
 const uiDir = path.join(stDir, 'public', 'scripts', 'extensions', 'third-party', 'st-iot-bridge');
@@ -100,5 +105,5 @@ try {
     checked: ['empty target and host npm state', 'online dependency install', 'server plugin enablement', 'port 8001', 'UI copy and version', 'idempotent redeploy', 'plugin import'],
   }, null, 2));
 } finally {
-  fs.rmSync(tempDir, { recursive: true, force: true });
+  managedRun.cleanup();
 }

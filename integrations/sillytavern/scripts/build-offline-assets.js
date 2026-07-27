@@ -16,6 +16,7 @@ const {
   downloadArchive,
   installArchiveAtomically,
 } = require('./sillytavern-acquisition');
+const { GIB, createManagedRunRoot } = require('./disk-run-guard');
 
 const SOURCE_ROOT = path.resolve(__dirname, '..');
 const NPM_MIRROR = 'https://registry.npmmirror.com';
@@ -435,11 +436,11 @@ function verifyNpmProjectOffline(projectDir, cacheDir, electronCache, omitDev) {
   run('npm', verifyArgs, { cwd: projectDir, env });
 }
 
-function buildNpmCache({ projects, cacheDir, electronCache, sbomDir, licenses }) {
+function buildNpmCache({ projects, cacheDir, electronCache, sbomDir, licenses, workRoot }) {
   fs.mkdirSync(cacheDir, { recursive: true });
   for (const project of projects) {
     log(`caching npm project ${project.id}`);
-    const working = fs.mkdtempSync(path.join(os.tmpdir(), `st-offline-${project.id}-`));
+    const working = fs.mkdtempSync(path.join(workRoot, `npm-${project.id}-`));
     try {
       copyPackageFiles(project.source, working);
       npmCiWithFallback(working, cacheDir, electronCache, project.omitDev);
@@ -518,7 +519,7 @@ function generatePythonSbom(wheels, sbomDir) {
   fs.writeFileSync(path.join(sbomDir, 'python.cdx.json'), `${JSON.stringify(sbom, null, 2)}\n`);
 }
 
-async function buildWheelhouse({ python, pythonSpec, wheelDir, licenses, metadataDir, sbomDir }) {
+async function buildWheelhouse({ python, pythonSpec, wheelDir, licenses, metadataDir, sbomDir, workRoot }) {
   fs.mkdirSync(wheelDir, { recursive: true });
   const requirements = path.join(SOURCE_ROOT, 'integrations', 'control-panel', 'backend', 'inner-tools', 'requirements.txt');
   const common = ['-m', 'pip', 'download', '--disable-pip-version-check', '--only-binary=:all:', '--dest', wheelDir, '--requirement', requirements];
@@ -534,7 +535,7 @@ async function buildWheelhouse({ python, pythonSpec, wheelDir, licenses, metadat
   }
   if (!downloaded) throw new Error('failed to build Python wheelhouse');
 
-  const checkRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'st-offline-wheel-check-'));
+  const checkRoot = fs.mkdtempSync(path.join(workRoot, 'wheel-check-'));
   try {
     run(python, ['-m', 'venv', checkRoot], { capture: false });
     const venvPython = path.join(checkRoot, 'bin', 'python3');
@@ -618,17 +619,44 @@ async function main() {
   if (fs.existsSync(output) && !hasFlag('--force')) throw new Error(`output already exists: ${output}; use --force to replace generated assets`);
 
   const specs = releaseSpecs(SOURCE_ROOT);
-  const downloadCache = path.resolve(option(
-    '--download-cache',
-    path.join(os.homedir(), 'Library', 'Caches', 'st-iot-bridge', 'offline-builder', specs.key),
-  ));
   const parent = path.dirname(output);
   const stage = path.join(parent, `.${path.basename(output)}.staging-${crypto.randomUUID()}`);
-  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'st-offline-build-'));
+  const explicitDownloadCache = option('--download-cache', '').trim();
+  const managedRun = createManagedRunRoot({
+    prefix: 'st-offline-build-',
+    label: '完整离线资源构建',
+    estimatedBytes: 10 * GIB,
+    additionalAllocations: [
+      { label: '离线包 staging 与最终输出', targetPath: parent, estimatedBytes: 6 * GIB },
+      ...(explicitDownloadCache
+        ? [{ label: '用户指定下载缓存', targetPath: explicitDownloadCache, estimatedBytes: 4 * GIB }]
+        : []),
+    ],
+  });
+  const tempRoot = managedRun.root;
+  const downloadCache = path.resolve(explicitDownloadCache || path.join(tempRoot, 'download-cache', specs.key));
   fs.mkdirSync(parent, { recursive: true });
   const outputParent = assertOutputParentIdentity(output);
   assertSafeOutputPath(output, { force: hasFlag('--force') });
   const expectedOutput = readOwnedOutputIdentity(output);
+  let stageIdentity = null;
+  const cleanupStage = () => {
+    if (!stageIdentity) return;
+    assertOutputParentIdentity(output, outputParent);
+    const bound = createDirectoryBoundFilesystem(parent, outputParent, '/usr/bin/python3');
+    try {
+      const current = bound.inspect(path.basename(stage));
+      if (current === null) return;
+      if (!current.owned || current.dev !== stageIdentity.dev || current.ino !== stageIdentity.ino) {
+        throw new Error('offline staging identity changed before cleanup');
+      }
+      bound.remove(path.basename(stage), stageIdentity);
+      stageIdentity = null;
+    } finally {
+      bound.close();
+    }
+  };
+  managedRun.setSignalCleanup(cleanupStage);
   fs.mkdirSync(stage, { recursive: true, mode: 0o700 });
   try {
     const stArchive = path.join(stage, specs.sillyTavern.archiveFile);
@@ -638,6 +666,7 @@ async function main() {
     const electronArchive = path.join(stage, electronCacheRelative(specs));
     fs.mkdirSync(path.dirname(electronArchive), { recursive: true });
     writeOutputMarker(stage);
+    stageIdentity = readOwnedOutputIdentity(stage);
     fs.copyFileSync(path.join(SOURCE_ROOT, 'offline', 'README.md'), path.join(stage, 'README.md'));
 
     await fixedDownload({
@@ -697,6 +726,7 @@ async function main() {
       sbomDir,
       licenses,
       projects: npmProjects,
+      workRoot: tempRoot,
     });
     sanitizeNpmCache(npmBuildCache);
     fs.cpSync(npmBuildCache, path.join(stage, 'npm-cache', specs.key), { recursive: true });
@@ -707,6 +737,7 @@ async function main() {
       licenses,
       metadataDir,
       sbomDir,
+      workRoot: tempRoot,
     });
     writeCoreLicenses({
       metadataDir,
@@ -731,12 +762,11 @@ async function main() {
     console.log(JSON.stringify({ ...verified, output }, null, 2));
   } finally {
     try {
-      assertOutputParentIdentity(output, outputParent);
-      fs.rmSync(stage, { recursive: true, force: true });
+      cleanupStage();
     } catch (_) {
       // Never clean a path after its parent identity changed.
     }
-    fs.rmSync(tempRoot, { recursive: true, force: true });
+    managedRun.cleanup();
   }
 }
 
