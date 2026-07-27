@@ -49,6 +49,7 @@ const fs = require('fs');
 
 describe('cunzhiBleService', () => {
   const originalJestWorker = process.env.JEST_WORKER_ID;
+  const originalPlatform = process.platform;
   const realExistsSync = fs.existsSync.bind(fs);
   let bleService;
   let cp;
@@ -57,6 +58,7 @@ describe('cunzhiBleService', () => {
   beforeEach(() => {
     jest.resetModules();
     jest.clearAllMocks();
+    Object.defineProperty(process, 'platform', { value: 'linux' });
     if (originalJestWorker === undefined) {
       delete process.env.JEST_WORKER_ID;
     } else {
@@ -74,11 +76,27 @@ describe('cunzhiBleService', () => {
   afterEach(() => {
     try { bleService.stop(); } catch (_) {}
     jest.restoreAllMocks();
+    Object.defineProperty(process, 'platform', { value: originalPlatform });
     if (originalJestWorker === undefined) {
       delete process.env.JEST_WORKER_ID;
     } else {
       process.env.JEST_WORKER_ID = originalJestWorker;
     }
+  });
+
+  it('keeps native Windows BLE disabled until its runtime is delivered', () => {
+    bleService.stop();
+    Object.defineProperty(process, 'platform', { value: 'win32' });
+    jest.resetModules();
+    cp = require('child_process');
+    bleService = require('../services/cunzhiBleService');
+
+    expect(bleService.start()).toMatchObject({
+      enabled: false,
+      running: false,
+      state: 'disabled',
+    });
+    expect(cp.spawn).not.toHaveBeenCalled();
   });
 
   it('injects BLE reports into deviceService', async () => {

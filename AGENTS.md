@@ -27,6 +27,28 @@ For substantial work, also maintain
 not the user, owns keeping its unfinished list, decisions, evidence, and next
 actions current.
 
+## Product Platform Boundary
+
+The product is not limited by the current developer machine, a CI runner, the
+desktop installer milestone, or the platforms that already have mocks. Its
+persisted target includes WebUI, SillyTavern, browser extensions, macOS,
+Windows, Linux/Unix-like systems, Android, iOS where feasible, native and
+open-source HarmonyOS including HarmonyOS NEXT, domestic operating systems,
+TVs, vehicle systems, smart glasses, Raspberry Pi/Orange Pi, and ESP-class
+gateways. New compatible endpoints may be added through the shared capability
+and permission contracts.
+
+Treat macOS/Windows/Linux CI as the current desktop foundation only. It is not
+the product boundary and is not release evidence for those desktop platforms.
+Every target platform must separately prove its package or deployment path,
+official permission lifecycle, shared-core compatibility, transport support,
+upgrade and recovery behavior, low-resource performance, and applicable
+physical-device readback. An unavailable runner or unfinished native runtime is
+recorded as `blocked`; it must never be removed from the roadmap, silently
+mapped to another platform, or called unsupported as a permanent product
+decision. A fail-closed `disabled` contract is only an honest temporary state
+until that platform's runtime is delivered.
+
 ## Think At The Extremes, Execute At Ground Level
 
 Use two deliberately different passes and never blur them together.

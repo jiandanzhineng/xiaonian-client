@@ -744,3 +744,11 @@ P2/P3 残余同步保留：当前 `sourceCommit=e75640a` 不包含未提交构�
 修改后证据：两份安装器用同一 `runEncodedPowerShell` 边界传递 UTF-16LE 编码脚本，归档和目标路径先按 UTF-8 转为 Base64 常量再在子进程还原，原始路径不进入 PowerShell 参数或命令拼接；列目录显式使用无 BOM UTF-8 输出。模拟测试覆盖带空格、中文和单引号的归档/目标路径，锁定列目录与解压两个调用点，并确认脚本不再读取 `$args`。两份获取测试各连续 50 次通过；私有副本把 `-EncodedCommand` 退化为 `-Command` 后断言准确转红且夹具已清理；完整 `npm test`、55 项安装硬化变异、普通 `npm run verify:delivery`、语法、双副本和差异检查均通过。
 
 本次产品变化只影响 Windows 酒馆 ZIP 的目录读取与解压参数边界；macOS/Linux 原命令路径、设备输出、HUD、模型、BLE/MQTT 和已发布 `1d45169` macOS 离线包不变。Windows 安装正确性和路径安全性改善，证据完整性、可观察性与维护性改善；性能仅增加一次短命 Base64 编解码，影响可忽略。残余风险是本机模拟不能证明 Windows PowerShell/.NET 与 `Expand-Archive` 的真实编码行为，也未形成 Windows 正式离线资源包、签名或 BLE 真机证据；新提交的 Windows 原生任务通过前整体保持 `blocked`。
+
+第三轮原生矩阵 run `30243062821` 证明 Windows 已真实越过完整根安装器测试，macOS/Ubuntu 全任务通过；Windows 随后在后端 `cunzhiBleService.test.js` 出现 6 项级联失败。全局审查 58 个套件后确认 56 个执行套件和 350 项测试已在 Windows 通过，失败均来自服务启动前的同一平台门槛：产品 `shouldEnable()` 明确让 `win32` 返回禁用，而测试只清除了 Jest 门槛并默认宿主不是 Windows，导致没有创建模拟子进程。它不是 POSIX 信号、路径、端口或后端生命周期的六个独立缺陷，也不能通过删除 Windows 产品门槛解决，因为仓库尚无 Windows BLE 便携 Python/wheels、安装证据或真机读回。
+
+架构收敛为分离“通用 BLE 服务逻辑”和“原生平台能力交付”：行为测试显式把当前进程平台固定到已支持的 Linux 逻辑环境，避免测试结果由 runner 身份偶然决定；另加 Windows 原生契约，要求 BLE 返回 `disabled` 且不得 spawn 子进程。这样三系统都验证同一协议逻辑，同时 Windows 不会被假写成 BLE 已交付。最强反驳是该做法让 CI 变绿却仍不提供 Windows BLE；因此结果只能升级为桌面基础测试 `mock-tested`，Windows BLE 仍为 `blocked`，后续必须单独交付 Windows Python 运行时/wheels、安装器、蓝牙权限、真机输出四证据和最终归零，不能由本轮矩阵替代。
+
+平台边界复核发现一项文档级质量衰减：长期路线图已覆盖 WebUI、酒馆、浏览器扩展、移动端、鸿蒙、国产 OS、TV、车机、眼镜和嵌入式网关，但托管台账的“当前目标”及验证矩阵的跨平台行仍只写 Windows/macOS/Linux，容易把近期桌面执行顺序误读为产品边界。修复后强制入口、路线图阶段、托管目标和验证矩阵统一区分“全端产品范围”“桌面基础 runner”“平台发行与真机验收”；Windows BLE 的 fail-closed `disabled` 只代表原生运行时尚未交付，不是永久不支持。功能、安全、性能和现有代码行为不变；范围完整性、证据语义、兼容规划与后续可维护性改善。各非桌面端仍为 `blocked`，必须靠各自安装、权限、生命周期、性能和设备证据逐端推进，不能因写入路线图而宣称实现。
+
+本机修改后证据：聚焦 BLE 套件 8/8 通过；完整后端 57 个执行套件、357 个执行测试通过，另有 1 个既有套件和 1 个既有测试跳过；`git diff --check` 通过。隔离负向副本把 `shouldEnable()` 的 Windows 门槛改为恒真后，新增原生 Windows 契约准确转红，观测到错误状态 `enabled=true / running=true / state=starting`，其余 7 项通过，证明反证命中平台假启用而不是通用 BLE 行为；隔离副本随后清理。当前证据仍只到桌面基础 `mock-tested`，等待新提交的 macOS/Windows/Ubuntu 三项原生 runner 独立结束。
