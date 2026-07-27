@@ -49,6 +49,9 @@ jobs:
     - name: Install bridge dependencies
       run: npm ci
 
+    - name: Verify workflow supply chain
+      run: node test-workflow-supply-chain.js
+
     - name: Run smoke and installer tests
       run: npm test
 

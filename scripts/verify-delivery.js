@@ -54,6 +54,7 @@ const SOURCE_ONLY_TREE_FILES = {
     'release-report-collection.js',
     'verify-release-snapshot.js',
     'verify-red-team.js',
+    'verify-workflow-supply-chain.js',
   ]),
 };
 const EXECUTABLE_INSTALLERS = ['install-integrated.sh', 'install-integrated.cmd'];
@@ -194,6 +195,7 @@ const checks = [
   { id: 'duplicate-delivery', level: 'implemented', validate: checkDuplicateFiles },
   { id: 'installer-modes', level: 'implemented', validate: checkInstallerModes },
   { id: 'diff', level: 'implemented', command: 'git', args: ['diff', '--check'] },
+  { id: 'workflow-supply-chain', level: 'mock-tested', command: 'node', args: ['test-workflow-supply-chain.js'] },
   { id: 'plugin', level: 'mock-tested', command: 'npm', args: ['test'] },
   { id: 'offline-assets', level: 'mock-tested', command: 'npm', args: ['run', 'test:offline-assets'] },
   {
