@@ -1,20 +1,22 @@
 const express = require('express');
 const http = require('http');
 
-let mockDataChangeHandler = null;
+let mockDataReportHandler = null;
 const mockUnsubscribe = jest.fn();
 const mockDevice = {
   id: 'monitor-dev',
   type: 'CUNZHI01',
   data: { pressure: 11, power: 0 },
+  lastReport: 1720000000000,
 };
 
 jest.mock('../services/deviceService', () => ({
   getDeviceById: jest.fn(() => mockDevice),
-  onDeviceDataChange: jest.fn((handler) => {
-    mockDataChangeHandler = handler;
+  onDeviceDataReport: jest.fn((handler) => {
+    mockDataReportHandler = handler;
     return mockUnsubscribe;
   }),
+  getDeviceDataReportCursor: jest.fn(() => 7),
   listDevicesForApi: jest.fn(() => [mockDevice]),
 }));
 
@@ -57,7 +59,7 @@ function makeApp() {
 
 describe('device monitor SSE', () => {
   beforeEach(() => {
-    mockDataChangeHandler = null;
+    mockDataReportHandler = null;
     mockDevice.data = { pressure: 11, power: 0 };
     jest.clearAllMocks();
   });
@@ -98,15 +100,25 @@ describe('device monitor SSE', () => {
             if (!received.includes('event: history')) return;
             if (!updateSent) {
               updateSent = true;
-              mockDevice.data = { pressure: 22, power: 0 };
-              mockDataChangeHandler?.({ deviceId: 'monitor-dev' });
+              mockDataReportHandler?.({
+                deviceId: 'monitor-dev',
+                sequence: 8,
+                receivedAt: 1720000000123,
+                incomingData: { pressure: 11 },
+                nextData: { pressure: 11, power: 0, transport: 'ble' },
+                message: { transport: 'ble' },
+              });
               return;
             }
-            if (!received.includes('event: update') || !received.includes('"pressure":22')) return;
+            if (!received.includes('event: update') || !received.includes('"sequence":8')) return;
             clearTimeout(timeout);
             try {
-              expect(deviceService.onDeviceDataChange).toHaveBeenCalledTimes(1);
+              expect(deviceService.onDeviceDataReport).toHaveBeenCalledTimes(1);
               expect(reportingService.beginLiveMonitoring).toHaveBeenCalledWith('monitor-dev');
+              expect(received).toContain('"receivedAt":1720000000123');
+              expect(received).toContain('"transport":"ble"');
+              expect(received).toContain('"updatedFields":["pressure"]');
+              expect(received).toContain('"pressure":11');
               finish();
             } catch (error) {
               finish(error);

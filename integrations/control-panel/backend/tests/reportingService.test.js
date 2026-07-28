@@ -44,9 +44,9 @@ describe('reportingService', () => {
       'mqtt-device',
       'reporting',
       'setReportDelay',
-      { ms: 250 },
+      { ms: 100 },
     );
-    await confirmDelay(250);
+    await confirmDelay(100);
 
     jest.advanceTimersByTime(60_000);
     expect(deviceService.invokeDeviceCapability).toHaveBeenLastCalledWith(
@@ -69,7 +69,7 @@ describe('reportingService', () => {
   it('keeps the fast interval while at least one live monitor remains open', async () => {
     const registration = reportingService.beginLiveMonitoring('mqtt-device');
     expect(registration).toMatchObject({ registered: true, confirmed: false, pending: true });
-    await confirmDelay(250);
+    await confirmDelay(100);
     reportingService.beginLiveMonitoring('mqtt-device');
     reportingService.endLiveMonitoring('mqtt-device');
 
@@ -99,7 +99,7 @@ describe('reportingService', () => {
       observedDelayMs: null,
     });
 
-    await confirmDelay(250);
+    await confirmDelay(100);
     jest.advanceTimersByTime(10_000);
     expect(deviceService.invokeDeviceCapability).toHaveBeenCalledTimes(2);
   });
@@ -117,13 +117,13 @@ describe('reportingService', () => {
     expect(mockDevice.data.report_delay_ms).toBe(5000);
 
     mockPendingConfirmations.shift();
-    await confirmDelay(250);
+    await confirmDelay(100);
     jest.advanceTimersByTime(10_000);
     expect(deviceService.invokeDeviceCapability).toHaveBeenCalledTimes(2);
   });
 
-  it('does not trust a persisted 250ms snapshot without fresh post-command readback', async () => {
-    mockDevice.data.report_delay_ms = 250;
+  it('does not trust a persisted 100ms snapshot without fresh post-command readback', async () => {
+    mockDevice.data.report_delay_ms = 100;
 
     const registration = reportingService.beginLiveMonitoring('mqtt-device');
 
@@ -131,20 +131,20 @@ describe('reportingService', () => {
     expect(registration).toMatchObject({ registered: true, confirmed: false, pending: true, observedDelayMs: null });
     expect(reportingService.getReportingStatus('mqtt-device')).toMatchObject({ confirmed: false, pending: true });
 
-    await confirmDelay(250);
-    expect(reportingService.getReportingStatus('mqtt-device')).toMatchObject({ confirmed: true, pending: false, observedDelayMs: 250 });
+    await confirmDelay(100);
+    expect(reportingService.getReportingStatus('mqtt-device')).toMatchObject({ confirmed: true, pending: false, observedDelayMs: 100 });
   });
 
   it('requires fresh readback when live monitoring is reopened', async () => {
     reportingService.beginLiveMonitoring('mqtt-device');
-    await confirmDelay(250);
+    await confirmDelay(100);
     reportingService.endLiveMonitoring('mqtt-device');
 
     const reopened = reportingService.beginLiveMonitoring('mqtt-device');
 
     expect(deviceService.invokeDeviceCapability).toHaveBeenCalledTimes(2);
     expect(reopened).toMatchObject({ registered: true, confirmed: false, pending: true });
-    await confirmDelay(250);
+    await confirmDelay(100);
     expect(reportingService.getReportingStatus('mqtt-device')).toMatchObject({ confirmed: true, pending: false });
   });
 
@@ -161,7 +161,7 @@ describe('reportingService', () => {
 
     expect(deviceService.invokeDeviceCapability).toHaveBeenCalledTimes(1);
     expect(reportingService.getReportingStatus('mqtt-device')).toMatchObject({ confirmed: false, pending: true });
-    await confirmDelay(250);
+    await confirmDelay(100);
     expect(reportingService.getReportingStatus('mqtt-device')).toMatchObject({ confirmed: true, pending: false });
   });
 });

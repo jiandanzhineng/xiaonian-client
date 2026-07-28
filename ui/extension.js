@@ -2,6 +2,8 @@ import { getContext } from '../../../extensions.js';
 import {
     extension_prompt_roles,
     extension_prompt_types,
+    eventSource,
+    event_types,
     getRequestHeaders,
     setExtensionPrompt,
 } from '../../../../script.js';
@@ -9,7 +11,7 @@ import {
 const PLUGIN_URL = '/api/plugins/st-iot-bridge';
 const HUD_ROOT_ID = 'st-iot-bridge-hud';
 const HUD_COLLAPSED_KEY = 'st_iot_hud_collapsed';
-const HUD_VERSION = '1.1.21';
+const HUD_VERSION = '1.1.22';
 const HUD_VERSION_KEY = 'st_iot_hud_version';
 const HUD_DISPLAY_KEY = 'st_iot_hud_display_preferences';
 const HUD_DISPLAY_DEFAULTS = Object.freeze({ dock: 'right', opacity: 94 });
@@ -53,6 +55,10 @@ let hudMonitorConnected = false;
 let hudMonitorErrorNotified = false;
 let hudMonitorPhase = 'idle';
 let hudMonitorOpenedOnce = false;
+let hudMonitorReceivedAt = 0;
+let hudMonitorSequence = 0;
+let hudMonitorTransport = '';
+let hudMonitorFieldReceivedAt = {};
 let hudQuickSelectedDeviceId = '';
 let hudQuickNotice = { text: '', tone: 'muted' };
 let hudToolsPanel = 'safety';
@@ -102,6 +108,30 @@ function compactNarrativeText(value, maxLength = 320) {
     return text.length > maxLength ? `${text.slice(0, maxLength - 1)}...` : text;
 }
 
+function buildNarrativeSensorSnapshot(target, state = {}) {
+    const sensorFields = [
+        { key: 'pressure', label: '气压', value: state?.pressure },
+        { key: 'pressure1', label: '踮脚', value: state?.pressure1 },
+    ].filter((item) => item.value !== undefined && item.value !== null && item.value !== '');
+    if (!sensorFields.length) return '';
+
+    const targetId = deviceIdOf(target);
+    const monitorMatches = targetId && targetId === hudMonitorTargetId;
+    const fallbackAt = Number(new Date(target?.lastReport || 0).getTime()) || 0;
+    const snapshotAt = monitorMatches ? hudMonitorReceivedAt : fallbackAt;
+    const now = Date.now();
+    const values = sensorFields.map((item) => {
+        const fieldAt = monitorMatches
+            ? (Number(hudMonitorFieldReceivedAt[item.key]) || snapshotAt)
+            : fallbackAt;
+        const age = fieldAt > 0 ? `${Math.max(0, now - fieldAt)}ms` : '未知';
+        return `${item.label}=${formatHudMetricNumber(item.value)}（样本年龄 ${age}）`;
+    });
+    const sequence = monitorMatches && hudMonitorSequence > 0 ? `，链路序号 ${hudMonitorSequence}` : '';
+    const transport = monitorMatches && hudMonitorTransport ? `，${hudMonitorTransport.toUpperCase()}` : '';
+    return `可信传感器快照：${values.join('；')}${sequence}${transport}。这是本次生成开始前的状态；生成期间的紧急停止由本机实时守卫逐拍执行。`;
+}
+
 function buildNarrativePrompt(status = {}, devices = [], gameContext = {}) {
     const target = activeTargetForNarrative(status, devices);
     const connection = deviceConnection(target);
@@ -129,6 +159,7 @@ function buildNarrativePrompt(status = {}, devices = [], gameContext = {}) {
     const summary = compactNarrativeText(gameContext?.summary, 240) || '当前没有活动挑战。';
     const safety = `安全硬限制：最大强度/电压 ${status.maxValue ?? '—'}，最大持续 ${status.maxDurationMs ?? '—'}ms，冷却 ${status.cooldownMs ?? '—'}ms。`;
     const reporting = state?.report_delay_ms !== undefined ? `设备字段 report_delay_ms=${state.report_delay_ms}ms。` : '';
+    const sensors = buildNarrativeSensorSnapshot(target, state);
 
     return [
         '真机桥接实时摘要。',
@@ -136,6 +167,7 @@ function buildNarrativePrompt(status = {}, devices = [], gameContext = {}) {
         `桥接${bridgeEnabled ? '已启用' : '未启用'}；目标：${targetId} / ${targetType}；可控：${online ? '是' : '否'}；能力：${caps}。`,
         safety,
         reporting,
+        sensors,
         `玩法：${summary}`,
         targetType === 'CUNZHI01' ? 'CUNZHI01：strength=震动输出，shock=电击输出，pressure/pressure1=只读传感器，reporting=遥测频率。' : '',
         '面向用户的自然语言回复必须使用简体中文，并保持角色扮演口吻。',
@@ -158,6 +190,10 @@ function syncNarrativePrompt(status = {}, devices = [], gameContext = {}) {
         false,
         extension_prompt_roles.SYSTEM,
     );
+}
+
+function syncNarrativePromptAtGeneration() {
+    syncNarrativePrompt(hudSnapshot.status, hudSnapshot.devices, hudSnapshot.gameContext);
 }
 
 function formatPartialPauseOutcome(data = {}) {
@@ -1205,7 +1241,7 @@ function renderHudInputStatus(state = {}) {
                     <strong class="st-iot-hud-input-value" data-input-value>${escapeHtml(input.value)}</strong>
                 </span>
                 <span class="st-iot-hud-input-track" data-input-track role="meter" aria-label="${escapeHtml(`${input.label} ${input.value}`)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${input.percent.toFixed(1)}">
-                    <span class="st-iot-hud-input-fill" data-input-fill style="width:${input.percent.toFixed(1)}%"></span>
+                    <span class="st-iot-hud-input-fill" data-input-fill style="transform:scaleX(${(input.percent / 100).toFixed(4)})"></span>
                     <strong class="st-iot-hud-rail-percent" data-input-percent>${input.percent.toFixed(0)}%</strong>
                 </span>
             </div>
@@ -1240,7 +1276,7 @@ function syncHudInputStatus(target, state = {}) {
             track.setAttribute('aria-label', `${input.label} ${input.value}`);
             track.setAttribute('aria-valuenow', input.percent.toFixed(1));
         }
-        if (fill) fill.style.width = `${input.percent.toFixed(1)}%`;
+        if (fill) fill.style.transform = `scaleX(${(input.percent / 100).toFixed(4)})`;
         if (percentNode) percentNode.textContent = `${input.percent.toFixed(0)}%`;
     }
 }
@@ -1449,7 +1485,7 @@ function renderHudOutputRail(state = {}, target = null) {
                     <strong class="st-iot-hud-output-value" data-output-value>${escapeHtml(Math.round(strength))}/255</strong>
                 </span>
                 <span class="st-iot-hud-output-track" data-output-track role="meter" aria-label="震动输出" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${strengthPercent.toFixed(1)}">
-                    <span class="st-iot-hud-output-fill" data-output-fill style="width:${strengthPercent.toFixed(1)}%"></span>
+                    <span class="st-iot-hud-output-fill" data-output-fill style="transform:scaleX(${(strengthPercent / 100).toFixed(4)})"></span>
                     <strong class="st-iot-hud-rail-percent" data-output-percent>${strengthPercent.toFixed(0)}%</strong>
                 </span>
             </div>
@@ -1459,7 +1495,7 @@ function renderHudOutputRail(state = {}, target = null) {
                     <strong class="st-iot-hud-output-value" data-output-value>${escapeHtml(voltage > 0 ? `${Math.round(voltage)}V` : (shockActive ? '进行中' : '0V'))}</strong>
                 </span>
                 <span class="st-iot-hud-output-track" data-output-track role="meter" aria-label="电击输出" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${shockFill.toFixed(1)}">
-                    <span class="st-iot-hud-output-fill" data-output-fill style="width:${shockFill.toFixed(1)}%"></span>
+                    <span class="st-iot-hud-output-fill" data-output-fill style="transform:scaleX(${(shockFill / 100).toFixed(4)})"></span>
                     <strong class="st-iot-hud-rail-percent" data-output-percent>${shockFill.toFixed(0)}%</strong>
                 </span>
             </div>
@@ -1499,7 +1535,7 @@ function syncHudOutputRail(target, state = {}, device = null) {
         const percentNode = row.querySelector('[data-output-percent]');
         if (valueNode) valueNode.textContent = item.value;
         if (track) track.setAttribute('aria-valuenow', item.percent.toFixed(1));
-        if (fill) fill.style.width = `${item.percent.toFixed(1)}%`;
+        if (fill) fill.style.transform = `scaleX(${(item.percent / 100).toFixed(4)})`;
         if (percentNode) percentNode.textContent = `${item.percent.toFixed(0)}%`;
     }
 }
@@ -2113,6 +2149,10 @@ function closeHudMonitorStream() {
     hudMonitorErrorNotified = false;
     hudMonitorPhase = 'idle';
     hudMonitorOpenedOnce = false;
+    hudMonitorReceivedAt = 0;
+    hudMonitorSequence = 0;
+    hudMonitorTransport = '';
+    hudMonitorFieldReceivedAt = {};
 }
 
 function extractMonitorState(payload = {}) {
@@ -2155,6 +2195,14 @@ function connectHudMonitorStream(status = {}, devices = []) {
             const state = extractMonitorState(payload);
             if (state) {
                 hudMonitorState = state;
+                const receivedAt = Number(payload.receivedAt) || Date.now();
+                hudMonitorReceivedAt = receivedAt;
+                hudMonitorSequence = Number(payload.sequence) || hudMonitorSequence;
+                hudMonitorTransport = String(payload.transport || state.transport || state.connection_source || hudMonitorTransport || '');
+                const updatedFields = Array.isArray(payload.updatedFields) && payload.updatedFields.length
+                    ? payload.updatedFields
+                    : Object.keys(state);
+                for (const field of updatedFields) hudMonitorFieldReceivedAt[String(field)] = receivedAt;
                 renderHudRealtime(hudSnapshot.status, hudSnapshot.devices);
             }
         } catch (_) {}
@@ -2781,6 +2829,7 @@ export async function init() {
     const context = getContext();
     registerFunctionTools(context);
     registerSlashCommands(context);
+    eventSource.on(event_types.GENERATION_STARTED, syncNarrativePromptAtGeneration);
     syncNarrativePrompt({}, [], {});
     startHudPolling();
     scheduleSafetyNotice();

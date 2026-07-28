@@ -1369,32 +1369,55 @@ async function runTurnInternal({ sid, message, systemReminder = '', autoTrigger 
     let unconsumedSensorEvents = [];
     try {
       const sensorStream = require('../services/sensorStreamService');
-      unconsumedSensorEvents = sensorStream.getUnconsumedEvents(turnDeviceId ? { deviceId: turnDeviceId } : {});
-      if (Array.isArray(unconsumedSensorEvents) && unconsumedSensorEvents.length > 0) {
-        const lines = unconsumedSensorEvents.map((e) => {
+      unconsumedSensorEvents = sensorStream.getUnconsumedEvents({
+        ...(turnDeviceId ? { deviceId: turnDeviceId } : {}),
+        trustedOnly: true,
+      });
+      const hasSensorChanges = Array.isArray(unconsumedSensorEvents) && unconsumedSensorEvents.length > 0;
+      const lines = hasSensorChanges
+        ? unconsumedSensorEvents.map((e) => {
           const kindLabel = e.kind === 'sphincterPressure' ? '气压通道' : (e.kind === 'tiptoePressure' ? '踮脚压力' : e.kind);
           const arrow = e.delta > 0 ? '↑' : (e.delta < 0 ? '↓' : '·');
           return `${kindLabel} ${e.prevValue}→${e.value} ${arrow}${Math.abs(e.delta)}`;
-        });
-        const liveSnapshot = sensorStream.getNormalizedSnapshot ? sensorStream.getNormalizedSnapshot() : sensorStream.getSnapshot();
-        const liveDevices = turnDeviceId ? (liveSnapshot.devices || []).filter((d) => d && d.deviceId === turnDeviceId) : (liveSnapshot.devices || []);
-        const liveLines = liveDevices.map((d) => {
-          const rawSp = Number(d.rawSphincterPressure ?? d.sphincterPressure) || 0;
-          const rawTt = Number(d.rawTiptoePressure ?? d.tiptoePressure) || 0;
-          const maxSp = Number(d.maxSphincterPressure) || 100;
-          const maxTt = Number(d.maxTiptoePressure) || 100;
-          return `  设备 ${d.deviceId.slice(-6)}: 气压通道=${d.sphincterPressure}/100（原始 ${rawSp}/${maxSp}）, 踮脚压力=${d.tiptoePressure}/100（原始 ${rawTt}/${maxTt}）`;
-        });
+        })
+        : ['本轮没有超过变化阈值的新事件；以下当前快照仍然有效。'];
+      const liveSnapshot = sensorStream.getNormalizedTrustedSnapshot
+        ? sensorStream.getNormalizedTrustedSnapshot()
+        : (sensorStream.getNormalizedSnapshot ? sensorStream.getNormalizedSnapshot() : sensorStream.getSnapshot());
+      const snapshotNow = Number(liveSnapshot?.now) || Date.now();
+      const liveDevices = turnDeviceId
+        ? (liveSnapshot.devices || []).filter((d) => d && d.deviceId === turnDeviceId)
+        : (liveSnapshot.devices || []);
+      const ageText = (at) => {
+        const timestamp = Number(at) || 0;
+        return timestamp > 0 ? `${Math.max(0, snapshotNow - timestamp)}ms` : '未收到';
+      };
+      const liveLines = liveDevices.map((d) => {
+        const rawSp = Number(d.rawSphincterPressure ?? d.sphincterPressure) || 0;
+        const rawTt = Number(d.rawTiptoePressure ?? d.tiptoePressure) || 0;
+        const maxSp = Number(d.maxSphincterPressure) || 100;
+        const maxTt = Number(d.maxTiptoePressure) || 100;
+        const spAt = Number(d.sphincterPressureAt) || Number(d.lastUpdateAt) || 0;
+        const ttAt = Number(d.tiptoePressureAt) || Number(d.lastUpdateAt) || 0;
+        const spValue = spAt > 0 ? `${d.sphincterPressure}/100（原始 ${rawSp}/${maxSp}，样本年龄 ${ageText(spAt)}）` : '未收到';
+        const ttValue = ttAt > 0 ? `${d.tiptoePressure}/100（原始 ${rawTt}/${maxTt}，样本年龄 ${ageText(ttAt)}）` : '未收到';
+        return `  设备 ${d.deviceId.slice(-6)}: 气压通道=${spValue}, 踮脚压力=${ttValue}`;
+      });
+      if (liveLines.length > 0 || hasSensorChanges) {
         const sensorControlRule = controlMode === 'director'
-          ? '- 你必须根据这个客观变化主动写剧情，并按你临场设定的规则主动调 set_output/stop_output；strength 的 value 由你按剧情自由决定，但必须遵守安全封顶。\n'
-          : '- 你必须根据这个客观变化主动写剧情 + 主动调 set_output（capability=strength，value 按当前本地玩法阶段与传感器读数微调）。\n';
+          ? (hasSensorChanges
+            ? '- 你必须根据客观变化主动推进剧情，并按临场规则主动调 set_output/stop_output；strength 档位由你按剧情自由决定，但必须遵守安全封顶。\n'
+            : '- 当前没有显著变化时仍要参考快照保持剧情连续；是否改变输出由你按剧情决定，不要虚构读数变化。\n')
+          : '- 你必须按当前本地玩法阶段与可信快照承接剧情；设备输出仍由本地玩法引擎裁决。\n';
         sensorContext = '\n\n【传感器实时读数（过去 30s 变化）】\n' + lines.join('\n') + '\n【设备当前读数快照】\n' + liveLines.join('\n') + '\n【传感器联动铁律】\n' +
           '- 上面是用户身体状态的客观读数变化，不是用户说的话。\n' +
+          '- 这是本轮生成开始前取得的可信真机快照；模型生成期间不会逐字连续更新，紧急停止由本地实时守卫逐拍执行。\n' +
           '- 快照里的 `/100` 是按当前传感器上限折算后的归一化读数；上限越高，同一原始值折算后越低，越不容易触发寸止。\n' +
           sensorControlRule +
-          '- 握紧/踮脚压力升高 → 推强档（v+=15~25）；压力突降 → 维持原档或稍降；长时间维持 → 推强档+1 段。\n' +
           '- 剧情里直接写「你的身体……」「你脚下……」「呼吸和肌肉变化……」对应 sensor 变化，不要把内部传感器名或设备部件名直接说出来。\n' +
-          '【密度铁律】**这一轮必须**：至少 4 句、**双换行段落断行**、强制感词 ≥2、五感维度 ≥3、小念身体语言 ≥1。① 过程铺垫（锁住/禁锢/挑逗限位）② **必须调 set_output**（capability=strength，value 档位随 sensor 升减）③ 1 句带具体动作的撩拨/质问收尾。**严禁**跳到结果、只给选择、一句话打发。';
+          (hasSensorChanges
+            ? '【密度铁律】**这一轮必须**：至少 4 句、**双换行段落断行**、强制感词 ≥2、五感维度 ≥3、小念身体语言 ≥1。① 过程铺垫 ② 在剧情需要时同步调 set_output/stop_output ③ 1 句带具体动作的撩拨或质问收尾。**严禁**跳到结果、只给选择、一句话打发。'
+            : '当前值稳定不等于没有状态；承接当前体感即可，不要为了证明读取成功而强行升档。');
       }
     } catch (_) { /* best-effort */ }
     if (sensorContext && llmMessages[0]) {

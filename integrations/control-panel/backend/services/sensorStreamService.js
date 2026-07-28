@@ -18,6 +18,7 @@ const state = {
   events: [],                             // [{ at, kind, deviceId, value, prevValue, delta, source }]
   samples: [],                            // [{ at, kind, deviceId, value }]
   perDevice: new Map(),                   // deviceId -> { sphincterPressure, tiptoePressure, lastUpdateAt }
+  trustedPerDevice: new Map(),            // 真机安全/AI 快照，不受仿真 hold 覆盖
   maxScales: new Map(),                   // deviceId|kind -> 归一化上限（默认 100），玩法引擎会按它折算到 0-100
   // LLM 已经消费到哪个事件序号（避免重复注入同样状态）
   consumedIndex: 0,
@@ -70,12 +71,23 @@ function getDeviceSnapshot(deviceId) {
   return state.perDevice.get(deviceId) || {
     sphincterPressure: 0,
     tiptoePressure: 0,
+    sphincterPressureAt: 0,
+    tiptoePressureAt: 0,
     lastUpdateAt: 0,
   };
 }
 
-function getNormalizedDeviceSnapshot(deviceId) {
-  const snap = getDeviceSnapshot(deviceId);
+function getTrustedDeviceSnapshot(deviceId) {
+  return state.trustedPerDevice.get(deviceId) || {
+    sphincterPressure: 0,
+    tiptoePressure: 0,
+    sphincterPressureAt: 0,
+    tiptoePressureAt: 0,
+    lastUpdateAt: 0,
+  };
+}
+
+function normalizeDeviceSnapshot(deviceId, snap) {
   const maxSphincterPressure = getMaxScale(deviceId, 'sphincterPressure');
   const maxTiptoePressure = getMaxScale(deviceId, 'tiptoePressure');
   return {
@@ -86,15 +98,37 @@ function getNormalizedDeviceSnapshot(deviceId) {
     rawTiptoePressure: snap.tiptoePressure,
     maxSphincterPressure,
     maxTiptoePressure,
+    sphincterPressureAt: Number(snap.sphincterPressureAt) || 0,
+    tiptoePressureAt: Number(snap.tiptoePressureAt) || 0,
     lastUpdateAt: snap.lastUpdateAt,
+  };
+}
+
+function getNormalizedDeviceSnapshot(deviceId) {
+  return normalizeDeviceSnapshot(deviceId, getDeviceSnapshot(deviceId));
+}
+
+function getNormalizedTrustedDeviceSnapshot(deviceId) {
+  return {
+    ...normalizeDeviceSnapshot(deviceId, getTrustedDeviceSnapshot(deviceId)),
+    trusted: true,
   };
 }
 
 function setDeviceSnapshot(deviceId, kind, value, receivedAt = nowMs()) {
   const cur = getDeviceSnapshot(deviceId);
   cur[kind] = value;
+  cur[`${kind}At`] = receivedAt;
   cur.lastUpdateAt = receivedAt;
   state.perDevice.set(deviceId, cur);
+}
+
+function setTrustedDeviceSnapshot(deviceId, kind, value, receivedAt = nowMs()) {
+  const cur = getTrustedDeviceSnapshot(deviceId);
+  cur[kind] = value;
+  cur[`${kind}At`] = receivedAt;
+  cur.lastUpdateAt = receivedAt;
+  state.trustedPerDevice.set(deviceId, cur);
 }
 
 // 接收一个 raw sensor 读数，必要时产出一条 change 事件。
@@ -105,29 +139,17 @@ function recordReading(payload) {
   if (!deviceId) return null;
   const kind = String(payload?.kind || '');
   if (!['sphincterPressure', 'tiptoePressure'].includes(kind)) return null;
-  const source = ['device', 'simulator'].includes(payload?.source) ? payload.source : 'device';
-  const holdKey = deviceId + '|' + kind;
-  // 手动注入（simulator）记一个 hold 窗口，压住真机 250ms 周期上报；device 源在 hold 期内跳过
-  if (source === 'simulator' && Number.isFinite(Number(payload?.value))) {
-    simHolds.set(holdKey, receivedAt + Math.max(500, Math.min(20000, Number(payload?.ttlMs) || 2500)));
-  } else if (simHolds.get(holdKey) && simHolds.get(holdKey) > receivedAt) {
-    return null; // hold 期内，真机上报不覆盖手动值
-  } else if (simHolds.get(holdKey)) {
-    simHolds.delete(holdKey);
-  }
-  const value = sanitizeRawValue(payload?.value);
-  const prev = getDeviceSnapshot(deviceId);
-  const prevValue = prev[kind] ?? 0;
+  const rawValue = Number(payload?.value);
+  if (!Number.isFinite(rawValue)) return null;
+  const requestedSource = String(payload?.source || '').trim().toLowerCase();
+  const trusted = requestedSource === 'device' && payload?.trusted === true;
+  const source = trusted ? 'device' : 'simulator';
+  const value = sanitizeRawValue(rawValue);
   const candidateSourceAt = Number(payload?.sourceAt ?? payload?.at);
   const sourceAt = Number.isFinite(candidateSourceAt) && Math.abs(candidateSourceAt - receivedAt) <= RECENT_WINDOW_MS
     ? candidateSourceAt
     : receivedAt;
-  setDeviceSnapshot(deviceId, kind, value, receivedAt);
-  appendSample({ at: sourceAt, sourceAt, receivedAt, kind, deviceId, value, source });
-
-  // 不论是否越过变化阈值，都对外广播这一拍（样本身），供前端实时仪表与自动闭环订阅。
-  const snapshot = getDeviceSnapshot(deviceId);
-  bus.emit('reading', {
+  const reading = {
     at: sourceAt,
     sourceAt,
     receivedAt,
@@ -135,22 +157,48 @@ function recordReading(payload) {
     kind,
     value,
     source,
+    trusted,
+  };
+
+  // Safety consumers receive the trusted physical sample before simulator display holds.
+  // This keeps test/demo injection from hiding a real threshold crossing.
+  if (trusted) {
+    setTrustedDeviceSnapshot(deviceId, kind, value, receivedAt);
+    bus.emit('trusted-reading', {
+      ...reading,
+      deviceSnapshot: getTrustedDeviceSnapshot(deviceId),
+    });
+  }
+
+  const holdKey = deviceId + '|' + kind;
+  // 手动注入（simulator）记一个 hold 窗口，压住真机 250ms 周期上报；device 源在 hold 期内跳过
+  if (source === 'simulator' && Number.isFinite(Number(payload?.value))) {
+    simHolds.set(holdKey, receivedAt + Math.max(500, Math.min(20000, Number(payload?.ttlMs) || 2500)));
+  } else if (simHolds.get(holdKey) && simHolds.get(holdKey) > receivedAt) {
+    return null; // hold 只影响展示/玩法快照；可信安全流已在上方独立送达
+  } else if (simHolds.get(holdKey)) {
+    simHolds.delete(holdKey);
+  }
+  const prev = getDeviceSnapshot(deviceId);
+  const prevValue = prev[kind] ?? 0;
+  const wasUninitialized = prev.lastUpdateAt === 0;
+  setDeviceSnapshot(deviceId, kind, value, receivedAt);
+  appendSample(reading);
+
+  // 不论是否越过变化阈值，都对外广播这一拍（样本身），供前端实时仪表与自动闭环订阅。
+  const snapshot = getDeviceSnapshot(deviceId);
+  bus.emit('reading', {
+    ...reading,
     deviceSnapshot: snapshot,
   });
 
   // 仅当变化超过阈值才记 change 事件（其它只更 sample）
   const delta = value - prevValue;
-  if (Math.abs(delta) >= CHANGE_DELTA_THRESHOLD || prev.lastUpdateAt === 0) {
+  if (Math.abs(delta) >= CHANGE_DELTA_THRESHOLD || wasUninitialized) {
     const evt = {
-      at: sourceAt,
-      sourceAt,
-      receivedAt,
-      kind,
-      deviceId,
-      value,
+      ...reading,
       prevValue,
       delta,
-      source,
     };
     appendEvent(evt);
     bus.emit('change', evt);
@@ -159,18 +207,21 @@ function recordReading(payload) {
   return null;
 }
 
-function getRecentEvents({ sinceMs = 0, deviceId = '', limit = 16 } = {}) {
+function getRecentEvents({ sinceMs = 0, deviceId = '', limit = 16, trustedOnly = false } = {}) {
   const cutoff = nowMs() - RECENT_WINDOW_MS;
   const out = state.events
     .filter((e) => e.at >= cutoff && e.at >= sinceMs)
     .filter((e) => !deviceId || e.deviceId === deviceId)
+    .filter((e) => !trustedOnly || e.trusted === true)
     .slice(-limit);
   return out;
 }
 
-function getUnconsumedEvents({ deviceId = '' } = {}) {
+function getUnconsumedEvents({ deviceId = '', trustedOnly = false } = {}) {
   const out = state.events.slice(state.consumedIndex);
-  return deviceId ? out.filter((e) => e.deviceId === deviceId) : out;
+  return out
+    .filter((e) => !deviceId || e.deviceId === deviceId)
+    .filter((e) => !trustedOnly || e.trusted === true);
 }
 
 function markConsumedUpToIndex(idx) {
@@ -207,6 +258,32 @@ function getNormalizedSnapshot() {
   };
 }
 
+function getTrustedSnapshot() {
+  return {
+    now: nowMs(),
+    recentWindowMs: RECENT_WINDOW_MS,
+    devices: Array.from(state.trustedPerDevice.entries()).map(([id, snap]) => ({
+      deviceId: id,
+      ...snap,
+      maxSphincterPressure: getMaxScale(id, 'sphincterPressure'),
+      maxTiptoePressure: getMaxScale(id, 'tiptoePressure'),
+      trusted: true,
+    })),
+    events: state.events.filter((event) => event.trusted === true).slice(-MAX_RECENT_EVENTS),
+    samples: state.samples.filter((sample) => sample.trusted === true).slice(-MAX_RECENT_SAMPLES),
+  };
+}
+
+function getNormalizedTrustedSnapshot() {
+  return {
+    now: nowMs(),
+    recentWindowMs: RECENT_WINDOW_MS,
+    devices: Array.from(state.trustedPerDevice.keys()).map((id) => getNormalizedTrustedDeviceSnapshot(id)),
+    events: state.events.filter((event) => event.trusted === true).slice(-MAX_RECENT_EVENTS),
+    samples: state.samples.filter((sample) => sample.trusted === true).slice(-MAX_RECENT_SAMPLES),
+  };
+}
+
 function reset(deviceId = '') {
   const targetId = String(deviceId || '').trim();
   if (targetId) {
@@ -220,6 +297,7 @@ function reset(deviceId = '') {
     state.events = nextEvents;
     state.samples = state.samples.filter((sample) => sample?.deviceId !== targetId);
     state.perDevice.delete(targetId);
+    state.trustedPerDevice.delete(targetId);
     state.consumedIndex = retainedConsumed;
     for (const holdKey of Array.from(simHolds.keys())) {
       if (holdKey.startsWith(targetId + '|')) simHolds.delete(holdKey);
@@ -231,6 +309,7 @@ function reset(deviceId = '') {
   state.events = [];
   state.samples = [];
   state.perDevice = new Map();
+  state.trustedPerDevice = new Map();
   state.consumedIndex = 0;
   simHolds.clear();
   bus.emit('reset', { at: nowMs() });
@@ -243,6 +322,11 @@ function onReading(handler) {
   if (typeof handler !== 'function') return () => {};
   bus.on('reading', handler);
   return () => bus.off('reading', handler);
+}
+function onTrustedReading(handler) {
+  if (typeof handler !== 'function') return () => {};
+  bus.on('trusted-reading', handler);
+  return () => bus.off('trusted-reading', handler);
 }
 function onChange(handler) {
   if (typeof handler !== 'function') return () => {};
@@ -269,7 +353,12 @@ module.exports = { holdSimValue, clearHolds, getMaxScale, setMaxScale, normalize
   getDeviceSnapshot,
   getNormalizedSnapshot,
   getNormalizedDeviceSnapshot,
+  getTrustedSnapshot,
+  getTrustedDeviceSnapshot,
+  getNormalizedTrustedSnapshot,
+  getNormalizedTrustedDeviceSnapshot,
   onReading,
+  onTrustedReading,
   onChange,
   onReset,
   reset,

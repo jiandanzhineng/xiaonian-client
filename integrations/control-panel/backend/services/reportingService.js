@@ -1,6 +1,6 @@
 const deviceService = require('./deviceService');
 
-const FAST_REPORT_MS = 250;
+const FAST_REPORT_MS = 100;
 const BALANCED_REPORT_MS = 1000;
 const DEEP_IDLE_REPORT_MS = 5000;
 const FAST_HOLD_MS = 60_000;

@@ -17,10 +17,10 @@ jest.mock('../services/reportingService', () => ({
     registered: true,
     confirmed: true,
     pending: false,
-    observedDelayMs: 250,
+    observedDelayMs: 100,
   })),
   endLiveMonitoring: jest.fn(() => true),
-  getStrategy: jest.fn(() => ({ fastReportMs: 250 })),
+  getStrategy: jest.fn(() => ({ fastReportMs: 100 })),
 }));
 
 const sensorStream = require('../services/sensorStreamService');
@@ -112,6 +112,27 @@ describe('sensor routes', () => {
         maxTiptoePressure: 140,
       }),
     ]);
+  });
+
+  it('forces HTTP sensor injection to remain untrusted even when the caller claims a device source', async () => {
+    const trustedReadings = [];
+    const off = sensorStream.onTrustedReading((reading) => trustedReadings.push(reading));
+
+    const response = await request(makeApp())
+      .post('/api/sensors/event')
+      .send({
+        deviceId: 'dev-a',
+        kind: 'sphincterPressure',
+        value: 91,
+        source: 'device',
+        trusted: true,
+      });
+
+    expect(response.status).toBe(200);
+    expect(response.body.event).toMatchObject({ source: 'simulator', trusted: false });
+    expect(trustedReadings).toHaveLength(0);
+    expect(sensorStream.getTrustedSnapshot().devices).toHaveLength(0);
+    off();
   });
 
   it('clamps scale updates to the supported slider range', async () => {

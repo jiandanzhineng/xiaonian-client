@@ -16,6 +16,7 @@ const records = new Map();
 const decisions = [];
 const pendingStops = new Set();
 let running = false;
+let closing = false;
 let dependencies = {};
 let releaseSubscriptions = [];
 let latchSequence = 0;
@@ -80,7 +81,7 @@ function clearRetryTimer(record) {
 }
 
 function latestTrustedReadings(record) {
-  return [...record.latest.values()].filter((sample) => sample?.source === 'device');
+  return [...record.latest.values()].filter((sample) => sample?.source === 'device' && sample?.trusted === true);
 }
 
 function expectedSensorKinds(record) {
@@ -100,6 +101,15 @@ function monitoredSensorKinds(record) {
   const expected = expectedSensorKinds(record);
   if (expected.length) return expected;
   return [...new Set(latestTrustedReadings(record).map((sample) => sample.kind))];
+}
+
+function currentConnectionState(record) {
+  if (record.connected === true || record.connected === false) return record.connected;
+  try {
+    const device = dependencies.deviceService?.getDeviceById?.(record.deviceId);
+    if (device?.connected === true || device?.connected === false) return device.connected;
+  } catch (_) {}
+  return null;
 }
 
 function sensorHealth(record, now, config) {
@@ -185,7 +195,9 @@ function normalizeReading(event, sensorStream) {
   const deviceId = String(event?.deviceId || '').trim();
   const kind = String(event?.kind || '');
   if (!deviceId || !SENSOR_KINDS.has(kind)) return null;
-  const source = event?.source === 'simulator' ? 'simulator' : 'device';
+  const trusted = event?.trusted === true && event?.source === 'device';
+  if (!trusted) return null;
+  const source = 'device';
   const rawValue = Number(event?.value);
   if (!Number.isFinite(rawValue)) return null;
   const scale = typeof sensorStream?.getMaxScale === 'function'
@@ -200,6 +212,7 @@ function normalizeReading(event, sensorStream) {
     deviceId,
     kind,
     source,
+    trusted,
     rawValue,
     value: Number(Number(value).toFixed(5)),
     scale: Number(scale) || 100,
@@ -215,7 +228,8 @@ function releaseLatchIfRecovered(record, now = wallNow()) {
   const sensorless = health.requiredKinds.length === 0;
   const allFresh = sensorless || (health.missingKinds.length === 0 && health.staleKinds.length === 0);
   const allBelow = allFresh && health.readings.every((sample) => sample.value <= config.recoveryLimitPct);
-  const connectionReady = record.connected !== false;
+  const connectionState = currentConnectionState(record);
+  const connectionReady = sensorless ? connectionState !== false : connectionState === true;
   if (!connectionReady || !allBelow) {
     record.belowSince = 0;
     return false;
@@ -267,6 +281,11 @@ function confirmedZeroResult(result) {
 }
 
 function scheduleStopRetry(record, decision) {
+  if (closing || !running) {
+    decision.stopStatus = 'retry-cancelled';
+    decision.nextStopRetryAt = null;
+    return;
+  }
   const config = configNow();
   if (record.stopAttemptCount >= config.stopRetryMaxAttempts) {
     record.stopRetryExhausted = true;
@@ -593,21 +612,38 @@ function assertOutputAllowed(event = {}) {
 
   const config = configNow();
   if (!config.enabled) return { allowed: true, reason: 'guard-disabled' };
-  const trusted = latestTrustedReadings(record);
-  if (!trusted.length) return { allowed: true, reason: 'no-sensor-history', monitored: false };
   const now = wallNow();
-  const latestAt = Math.max(...trusted.map((sample) => sample.receivedAt));
-  if (now - latestAt > config.staleAfterMs) {
-    latchWithoutOutput(record, 'sensor-stale-before-output', { latestSensorAt: latestAt });
+  const expected = expectedSensorKinds(record);
+  const health = sensorHealth(record, now, config);
+  const connectionState = currentConnectionState(record);
+  if (expected.length > 0 && connectionState !== true) {
+    latchWithoutOutput(record, 'device-offline-before-output', { connectionState });
+    throw guardError(record, 'REALTIME_GUARD_DEVICE_OFFLINE', '设备未确认在线，已阻止新的设备输出');
+  }
+  if (expected.length > 0 && health.missingKinds.length > 0) {
+    latchWithoutOutput(record, 'sensor-missing-before-output', { missingKinds: health.missingKinds });
+    throw guardError(record, 'REALTIME_GUARD_SENSOR_MISSING', '必需传感器尚无可信真机读数，已阻止新的设备输出');
+  }
+  if (expected.length === 0 && health.readings.length === 0) {
+    return { allowed: true, reason: 'device-declares-no-safety-sensors', monitored: false };
+  }
+  if (health.staleKinds.length > 0) {
+    const latestAt = health.readings.length
+      ? Math.max(...health.readings.map((sample) => sample.receivedAt))
+      : 0;
+    latchWithoutOutput(record, 'sensor-stale-before-output', {
+      latestSensorAt: latestAt || null,
+      staleKinds: health.staleKinds,
+    });
     throw guardError(record, 'REALTIME_GUARD_SENSOR_STALE', '传感器状态已过期，已阻止新的设备输出');
   }
-  const hard = trusted.find((sample) => sample.value >= config.hardLimitPct);
+  const hard = health.readings.find((sample) => sample.value >= config.hardLimitPct);
   if (hard) {
     latchWithoutOutput(record, 'hard-limit-before-output', { kind: hard.kind, valuePct: hard.value });
     throw guardError(record, 'REALTIME_GUARD_LIMIT_REACHED', '当前传感器读数已到本地停止边界，已阻止新的设备输出');
   }
   if (config.predictionMode === 'enforce') {
-    for (const sample of trusted) {
+    for (const sample of health.readings) {
       const trend = estimateTrend(record.samples.get(sample.kind) || [], config);
       const prediction = predictiveMatch(trend, config);
       if (!prediction.matched) continue;
@@ -620,6 +656,7 @@ function assertOutputAllowed(event = {}) {
 
 function start(options = {}) {
   if (running) return getStatus();
+  closing = false;
   dependencies = {
     sensorStream: options.sensorStream,
     deviceService: options.deviceService,
@@ -628,8 +665,8 @@ function start(options = {}) {
     getConfig: options.getConfig,
   };
   const releases = [];
-  if (typeof dependencies.sensorStream?.onReading === 'function') {
-    releases.push(dependencies.sensorStream.onReading(handleReading));
+  if (typeof dependencies.sensorStream?.onTrustedReading === 'function') {
+    releases.push(dependencies.sensorStream.onTrustedReading(handleReading));
   }
   if (typeof dependencies.deviceService?.onActuatorCommand === 'function') {
     releases.push(dependencies.deviceService.onActuatorCommand(handleActuatorCommand));
@@ -649,6 +686,7 @@ function start(options = {}) {
 }
 
 async function shutdown(options = {}) {
+  closing = true;
   const flush = options.flush !== false;
   if (flush) {
     for (const record of records.values()) {
@@ -659,9 +697,13 @@ async function shutdown(options = {}) {
   for (const release of releaseSubscriptions.splice(0)) {
     try { release(); } catch (_) {}
   }
-  for (const record of records.values()) clearStaleTimer(record);
+  for (const record of records.values()) {
+    clearStaleTimer(record);
+    clearRetryTimer(record);
+  }
   running = false;
   dependencies = {};
+  closing = false;
 }
 
 function compactRecord(record) {
@@ -699,11 +741,15 @@ function onDecision(handler) {
 }
 
 function resetForTests() {
-  for (const record of records.values()) clearStaleTimer(record);
+  for (const record of records.values()) {
+    clearStaleTimer(record);
+    clearRetryTimer(record);
+  }
   records.clear();
   decisions.splice(0);
   pendingStops.clear();
   latchSequence = 0;
+  closing = false;
 }
 
 module.exports = {

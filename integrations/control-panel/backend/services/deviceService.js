@@ -49,45 +49,6 @@ function actuatorEvent(deviceId, channel, active, value, details = {}) {
   };
 }
 
-function capabilityActuatorEvents(deviceId, capabilityKey, actionName, input = {}) {
-  const capability = String(capabilityKey || '').toLowerCase();
-  const action = String(actionName || '').toLowerCase();
-  if (capability === 'strength') {
-    if (action === 'stop' || (action === 'set' && Number(input.value) <= 0)) {
-      return [actuatorEvent(deviceId, 'strength', false, 0, { capability, action })];
-    }
-    if (action === 'set' && Number(input.value) > 0) {
-      return [actuatorEvent(deviceId, 'strength', true, input.value, { capability, action })];
-    }
-  }
-  if (capability === 'shock') {
-    if (action === 'stop' || (action === 'start' && Number(input.voltage) <= 0)) {
-      return [actuatorEvent(deviceId, 'shock', false, 0, { capability, action })];
-    }
-    if (action === 'start' && Number(input.voltage) > 0) {
-      return [actuatorEvent(deviceId, 'shock', true, input.voltage, { capability, action })];
-    }
-  }
-  return [];
-}
-
-function operationActuatorEvents(device, operationKey, params = {}) {
-  const operation = String(operationKey || '').toLowerCase();
-  if (operation === 'stop') {
-    return [actuatorEvent(device?.id, 'all', false, 0, { operation, clearAll: true })];
-  }
-  if (operation !== 'start') return [];
-  const type = String(device?.type || '').toUpperCase();
-  if (type === 'DIANJI') {
-    return [actuatorEvent(device.id, 'shock', true, params.voltage ?? 24, { operation })];
-  }
-  if (type === 'CUNZHI01') {
-    const value = Math.max(Number(params.power) || 255, Number(params.voltage) || 24);
-    return [actuatorEvent(device.id, 'all', true, value, { operation })];
-  }
-  return [actuatorEvent(device.id, 'strength', true, params.value ?? 255, { operation })];
-}
-
 function rawMessageActuatorEvents(deviceId, message = {}) {
   const events = [];
   if (message?.method !== 'update') return events;
@@ -126,6 +87,18 @@ function onConnectionChange(handler) {
   return () => runtimeBus.off('connection-change', handler);
 }
 
+function emitConnectionChange(deviceId, connected, details = {}) {
+  if (!deviceId) return;
+  try {
+    runtimeBus.emit('connection-change', {
+      deviceId: String(deviceId),
+      connected: connected === true,
+      at: Date.now(),
+      ...details,
+    });
+  } catch (_) {}
+}
+
 function setOutputStartGuard(handler) {
   outputStartGuard = typeof handler === 'function' ? handler : null;
   const installed = outputStartGuard;
@@ -137,6 +110,14 @@ function setOutputStartGuard(handler) {
 // ====== Getter 等价实现 ======
 function getDeviceById(id) {
   return state.devices.find(device => device.id === id);
+}
+
+function getExpectedSafetySensorKinds(deviceId) {
+  const device = getDeviceById(String(deviceId || ''));
+  if (!device) return [];
+  const type = String(device.type || '').toUpperCase();
+  if (type === 'CUNZHI01') return ['sphincterPressure', 'tiptoePressure'];
+  return [];
 }
 
 function connectedDevices() {
@@ -193,6 +174,9 @@ function addDevice(deviceData) {
 function removeDevice(deviceId) {
   const index = state.devices.findIndex(device => device.id === deviceId);
   if (index !== -1) {
+    if (state.devices[index]?.connected) {
+      emitConnectionChange(deviceId, false, { reason: 'removed' });
+    }
     state.devices.splice(index, 1);
     saveDevices();
 
@@ -203,6 +187,9 @@ function removeDevice(deviceId) {
 }
 
 function clearAllDevices() {
+  for (const device of state.devices) {
+    if (device?.connected) emitConnectionChange(device.id, false, { reason: 'cleared' });
+  }
   state.devices = [];
   state.selectedDeviceId = null;
   saveDevices();
@@ -212,6 +199,7 @@ function updateDeviceData(deviceId, data, messageMeta = {}) {
   const device = getDeviceById(deviceId);
   if (!device) return;
 
+  const wasConnected = device.connected === true;
   const prevData = device.data || {};
   const changes = {};
   let changed = false;
@@ -251,11 +239,25 @@ function updateDeviceData(deviceId, data, messageMeta = {}) {
         const v = Number(incoming[rawKey]);
         if (Number.isFinite(v) && Object.prototype.hasOwnProperty.call(incoming, rawKey) && !recordedKinds.has(kind)) {
           recordedKinds.add(kind);
-          sensorStreamService.recordReading({ deviceId: device.id, kind, value: v, source: 'device', sourceAt: receivedAt });
+          sensorStreamService.recordReading({
+            deviceId: device.id,
+            kind,
+            value: v,
+            source: 'device',
+            sourceAt: receivedAt,
+            trusted: messageMeta?.trustedDeviceIngress === true,
+          });
         }
       }
     }
   } catch (_) { /* best-effort */ }
+
+  if (!wasConnected) {
+    emitConnectionChange(device.id, true, {
+      reason: 'report',
+      transport: String(messageMeta?.transport || device.data?.transport || ''),
+    });
+  }
 
   // 若有差异则触发回调
   if (changed && state.dataChangeHandlers.length) {
@@ -272,6 +274,7 @@ function markDeviceOffline(deviceId) {
   if (device && device.connected) {
     device.connected = false;
     saveDevices();
+    emitConnectionChange(deviceId, false, { reason: 'report-timeout' });
     console.log(`设备 ${deviceId} 超过${state.DEVICE_OFFLINE_TIMEOUT/1000}秒未上报，已标记为离线`);
   }
 }
@@ -390,6 +393,12 @@ function emitDeviceDataReport(device, incomingData, nextData, receivedAt = Date.
     try { handler(report); } catch (_) {}
   }
   return report;
+}
+
+function onDeviceDataReport(handler) {
+  if (typeof handler !== 'function') return () => {};
+  deviceDataReportHandlers.add(handler);
+  return () => deviceDataReportHandlers.delete(handler);
 }
 
 function getDeviceDataReportCursor(deviceId) {
@@ -614,6 +623,7 @@ async function handleDeviceMessage(message) {
       method: String(payloadObj.method || ''),
       msgId: Number.isSafeInteger(Number(payloadObj.msg_id)) ? Number(payloadObj.msg_id) : undefined,
       transport: ingressTransport,
+      trustedDeviceIngress: true,
     };
 
     if (payloadObj.method === 'report') {
@@ -728,16 +738,24 @@ function notifyDeviceUpdate(id, patch = {}) {
   if (Object.keys(runtimePatch).length === 0) {
     return { ok: true, skipped: true, message: payload };
   }
-  return publishToDevice(id, payload);
+  return dispatchDeviceMessage(id, payload);
 }
 
 function publishDeviceAction(id, action, payload = {}) {
   const message = { method: 'action', action, ...payload };
-  return publishToDevice(id, message);
+  return dispatchDeviceMessage(id, message);
 }
 
 function publishDeviceMessage(id, message = {}) {
-  return publishToDevice(id, message || {});
+  return dispatchDeviceMessage(id, message || {});
+}
+
+function dispatchDeviceMessage(deviceId, message = {}) {
+  const events = rawMessageActuatorEvents(deviceId, message);
+  guardOutputStarts(events);
+  const result = publishToDevice(deviceId, message);
+  emitActuatorCommands(events);
+  return result;
 }
 
 function nextDeviceReadbackMessageId() {
@@ -842,7 +860,7 @@ function getDeviceTypesForApi() {
 
 // ====== 设备操作相关功能 ======
 function devicePublishFn(deviceId, message) {
-  return publishToDevice(deviceId, message);
+  return dispatchDeviceMessage(deviceId, message);
 }
 
 function createDispatchTracer() {
@@ -943,7 +961,12 @@ module.exports = {
   cleanup,
   // 数据变更回调
   onDeviceDataChange,
+  onDeviceDataReport,
   onDeviceRawMessage,
+  onActuatorCommand,
+  onConnectionChange,
+  setOutputStartGuard,
+  getExpectedSafetySensorKinds,
   getDeviceDataReportCursor,
   waitForDeviceState,
   readBackDeviceState,

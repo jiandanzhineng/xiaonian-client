@@ -38,6 +38,19 @@ class FakeClient:
         self.writes.append((characteristic.uuid, bytes(payload), response))
 
 
+class FakeReadClient:
+    def __init__(self, values=None, failures=None):
+        self.values = values or {}
+        self.failures = set(failures or [])
+        self.reads = []
+
+    async def read_gatt_char(self, uuid):
+        self.reads.append(uuid)
+        if uuid in self.failures:
+            raise RuntimeError("read failed")
+        return self.values[uuid]
+
+
 class CunzhiBleBridgeProtocolTest(unittest.TestCase):
     def test_live_connection_enables_ble_mode(self):
         client = FakeClient()
@@ -66,6 +79,57 @@ class CunzhiBleBridgeProtocolTest(unittest.TestCase):
                 "pressure": 80,
             }))
         self.assertEqual(client.writes, [])
+
+    def test_sensor_heartbeat_interval_stays_inside_the_guard_freshness_window(self):
+        self.assertEqual(bridge.sensor_heartbeat_interval_seconds(0.1), 0.3)
+        self.assertEqual(bridge.sensor_heartbeat_interval_seconds(0.25), 0.75)
+        self.assertEqual(bridge.sensor_heartbeat_interval_seconds(0.01), 0.25)
+        self.assertEqual(bridge.sensor_heartbeat_interval_seconds(1.0), 0.75)
+
+    def test_silent_subscribed_sensor_is_read_without_polling_its_fresh_peer(self):
+        pressure_uuid, tiptoe_uuid = bridge.SENSOR_NOTIFY_UUIDS
+        state = bridge.BridgeState("CUNZHI01", 4.0, 0.1)
+        state.notifying_uuids = set(bridge.SENSOR_NOTIFY_UUIDS)
+        state.last_sensor_report_at = {
+            pressure_uuid: 9.95,
+            tiptoe_uuid: 9.0,
+        }
+        state.client = FakeReadClient({tiptoe_uuid: b"\x00\x00\x00\x00"})
+
+        characteristics = asyncio.run(
+            bridge.collect_due_sensor_heartbeats(state, now=10.0)
+        )
+
+        self.assertEqual(characteristics, {"ff19": "00000000"})
+        self.assertEqual(state.client.reads, [tiptoe_uuid])
+        self.assertEqual(state.last_sensor_report_at[tiptoe_uuid], 10.0)
+        self.assertEqual(
+            bridge.due_sensor_heartbeat_uuids(state, now=10.1),
+            [],
+        )
+
+    def test_failed_heartbeat_probe_is_throttled_without_faking_freshness(self):
+        _, tiptoe_uuid = bridge.SENSOR_NOTIFY_UUIDS
+        state = bridge.BridgeState("CUNZHI01", 4.0, 0.1)
+        state.notifying_uuids = set(bridge.SENSOR_NOTIFY_UUIDS)
+        state.last_sensor_report_at = {tiptoe_uuid: 9.0}
+        state.client = FakeReadClient(failures={tiptoe_uuid})
+
+        characteristics = asyncio.run(
+            bridge.collect_due_sensor_heartbeats(state, now=10.0)
+        )
+
+        self.assertEqual(characteristics, {})
+        self.assertEqual(state.last_sensor_report_at[tiptoe_uuid], 9.0)
+        self.assertEqual(state.last_sensor_probe_at[tiptoe_uuid], 10.0)
+        self.assertNotIn(
+            tiptoe_uuid,
+            bridge.due_sensor_heartbeat_uuids(state, now=10.1),
+        )
+        self.assertIn(
+            tiptoe_uuid,
+            bridge.due_sensor_heartbeat_uuids(state, now=10.31),
+        )
 
 
 if __name__ == "__main__":

@@ -4,6 +4,7 @@ import asyncio
 import contextlib
 import json
 import sys
+import time
 from dataclasses import dataclass, field
 
 from bleak import BleakClient, BleakScanner
@@ -68,6 +69,9 @@ NOTIFY_UUIDS = list(dict.fromkeys([*BASE_NOTIFY_UUIDS, *SENSOR_NOTIFY_UUIDS]))
 FAST_NOTIFICATION_MAX_MS = 250
 FULL_REPORT_INTERVAL_SECONDS = 5.0
 MIN_REPORT_INTERVAL_SECONDS = 0.05
+MIN_SENSOR_HEARTBEAT_SECONDS = 0.25
+MAX_SENSOR_HEARTBEAT_SECONDS = 0.75
+SENSOR_HEARTBEAT_MULTIPLIER = 3.0
 WRITABLE_U32_PROPERTIES = frozenset({
     "sleep_time",
     "power",
@@ -132,6 +136,8 @@ class BridgeState:
     report_schedule_changed: object = field(default_factory=asyncio.Event)
     last_full_report_at: float = 0.0
     notifying_uuids: set = field(default_factory=set)
+    last_sensor_report_at: dict = field(default_factory=dict)
+    last_sensor_probe_at: dict = field(default_factory=dict)
 
 
 async def read_char_hex(client, uuid):
@@ -164,6 +170,65 @@ async def collect_report_interruptible(state, uuids=None):
 
 def report_interval_seconds(milliseconds):
     return max(MIN_REPORT_INTERVAL_SECONDS, min(99.999, milliseconds / 1000.0))
+
+
+def sensor_heartbeat_interval_seconds(report_interval):
+    interval = max(0.0, float(report_interval or 0.0)) * SENSOR_HEARTBEAT_MULTIPLIER
+    return round(max(MIN_SENSOR_HEARTBEAT_SECONDS, min(MAX_SENSOR_HEARTBEAT_SECONDS, interval)), 3)
+
+
+def record_sensor_report_times(state, characteristics, now=None):
+    observed_at = time.monotonic() if now is None else float(now)
+    for uuid in SENSOR_NOTIFY_UUIDS:
+        if short_uuid(uuid) in characteristics:
+            state.last_sensor_report_at[uuid] = observed_at
+
+
+def due_sensor_heartbeat_uuids(state, now=None):
+    if state.report_interval > report_interval_seconds(FAST_NOTIFICATION_MAX_MS):
+        return []
+    observed_at = time.monotonic() if now is None else float(now)
+    interval = sensor_heartbeat_interval_seconds(state.report_interval)
+    due = []
+    for uuid in SENSOR_NOTIFY_UUIDS:
+        if uuid not in state.notifying_uuids:
+            continue
+        last_activity = max(
+            float(state.last_sensor_report_at.get(uuid, 0.0)),
+            float(state.last_sensor_probe_at.get(uuid, 0.0)),
+        )
+        if last_activity <= 0.0 or observed_at - last_activity >= interval:
+            due.append(uuid)
+    return due
+
+
+def next_sensor_heartbeat_wait_seconds(state, now=None):
+    observed_at = time.monotonic() if now is None else float(now)
+    interval = sensor_heartbeat_interval_seconds(state.report_interval)
+    waits = []
+    for uuid in SENSOR_NOTIFY_UUIDS:
+        if uuid not in state.notifying_uuids:
+            continue
+        last_activity = max(
+            float(state.last_sensor_report_at.get(uuid, 0.0)),
+            float(state.last_sensor_probe_at.get(uuid, 0.0)),
+        )
+        waits.append(0.0 if last_activity <= 0.0 else max(0.0, interval - (observed_at - last_activity)))
+    return min(waits) if waits else FULL_REPORT_INTERVAL_SECONDS
+
+
+async def collect_due_sensor_heartbeats(state, now=None):
+    observed_at = time.monotonic() if now is None else float(now)
+    characteristics = {}
+    for uuid in due_sensor_heartbeat_uuids(state, observed_at):
+        state.last_sensor_probe_at[uuid] = observed_at
+        async with state.io_lock:
+            value = await read_char_hex(state.client, uuid)
+        if value is not None:
+            characteristics[short_uuid(uuid)] = value
+        await asyncio.sleep(0)
+    record_sensor_report_times(state, characteristics, observed_at)
+    return characteristics
 
 
 async def subscribe_property_notifications(state, uuids=None):
@@ -475,6 +540,7 @@ async def command_loop(state):
 
 
 def emit_report(state, characteristics, rssi=None):
+    record_sensor_report_times(state, characteristics)
     device_id = decode_ascii(characteristics.get("ff10")) or state.device_id or state.expected_device_id
     report_delay_ms = parse_u32_le(characteristics.get("ff1a"))
     emit({
@@ -508,6 +574,8 @@ async def stream_device(state, candidate):
         state.ble_address = getattr(device, "address", None) or ""
         ble_mode_enabled = await enable_ble_mode(client)
         state.notifying_uuids.clear()
+        state.last_sensor_report_at.clear()
+        state.last_sensor_probe_at.clear()
         notifying_uuids = await subscribe_property_notifications(state, BASE_NOTIFY_UUIDS)
 
         emit({
@@ -550,6 +618,10 @@ async def stream_device(state, candidate):
                     state,
                     None if full_report_due else fallback_uuids,
                 )
+            if fast_notifications_active:
+                characteristics.update(
+                    await collect_due_sensor_heartbeats(state, now=time.monotonic())
+                )
             report_completed = loop.time()
             if full_report_due:
                 state.last_full_report_at = report_completed
@@ -564,15 +636,20 @@ async def stream_device(state, candidate):
                     await configure_sensor_notifications(state, observed_ms)
 
             if fast_notifications_active and not fallback_uuids:
-                target_wait = FULL_REPORT_INTERVAL_SECONDS
+                target_wait = min(
+                    FULL_REPORT_INTERVAL_SECONDS,
+                    next_sensor_heartbeat_wait_seconds(state),
+                )
+                wait_seconds = target_wait
             elif fallback_uuids:
                 target_wait = state.report_interval
+                wait_seconds = max(0.0, target_wait - (loop.time() - cycle_started))
             else:
                 target_wait = max(
                     MIN_REPORT_INTERVAL_SECONDS,
                     FULL_REPORT_INTERVAL_SECONDS - (loop.time() - state.last_full_report_at),
                 )
-            wait_seconds = max(0.0, target_wait - (loop.time() - cycle_started))
+                wait_seconds = max(0.0, target_wait - (loop.time() - cycle_started))
             if wait_seconds <= 0:
                 await asyncio.sleep(0)
                 continue

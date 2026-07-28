@@ -554,21 +554,39 @@ router.get('/:id/monitor-stream', (req, res) => {
     };
     writer = createBoundedSseWriter(res, { onError: cleanup });
 
-    const initialData = { deviceId, type: device.type, data: device.data || {} };
+    const initialData = {
+      deviceId,
+      type: device.type,
+      data: device.data || {},
+      receivedAt: Number(device.lastReport) || null,
+      sequence: deviceService.getDeviceDataReportCursor?.(deviceId) || 0,
+      transport: String(device.data?.transport || device.data?.connection_source || ''),
+      updatedFields: Object.keys(device.data || {}),
+    };
     writer.sendEvent('history', initialData, `history:${deviceId}`);
     if (cleanedUp) return;
 
     const reportingRegistration = reportingService.beginLiveMonitoring(deviceId);
     reportingRegistered = reportingRegistration?.registered === true || reportingRegistration === true;
 
-    const dataChangeHandler = (eventData) => {
-      if (eventData.deviceId === deviceId) {
-        const dev = deviceService.getDeviceById(deviceId);
-        writer.sendEvent('update', { deviceId, data: dev?.data || {} }, `update:${deviceId}`);
-      }
+    const dataReportHandler = (report) => {
+      if (report?.deviceId !== deviceId) return;
+      const dev = deviceService.getDeviceById(deviceId);
+      const data = report.nextData && typeof report.nextData === 'object'
+        ? report.nextData
+        : (dev?.data || {});
+      writer.sendEvent('update', {
+        deviceId,
+        type: dev?.type || device.type,
+        data,
+        receivedAt: Number(report.receivedAt) || Date.now(),
+        sequence: Number(report.sequence) || 0,
+        transport: String(report.message?.transport || data.transport || data.connection_source || ''),
+        updatedFields: Object.keys(report.incomingData || {}),
+      }, `update:${deviceId}:${Number(report.sequence) || 0}`);
     };
 
-    unsubscribe = deviceService.onDeviceDataChange(dataChangeHandler);
+    unsubscribe = deviceService.onDeviceDataReport(dataReportHandler);
     heartbeat = setInterval(() => writer.sendComment('hb', 'heartbeat'), 15000);
     heartbeat.unref?.();
 

@@ -28,11 +28,11 @@ function snapshotForDevice(snapshot, deviceId) {
   return { ...snapshot, eventCount: events.length, devices, events, samples };
 }
 
-// POST /api/sensors/event  接收一条 sensor 读数（真机推送 / 前端仿真）
-// body: { deviceId, kind: 'sphincterPressure'|'tiptoePressure', value, source?: 'device'|'simulator' }
+// POST /api/sensors/event 只接收前端仿真。真机读数只能从 deviceService 的受信入口进入。
+// body: { deviceId, kind: 'sphincterPressure'|'tiptoePressure', value }
 router.post('/event', (req, res) => {
   try {
-    const { deviceId, kind, value, source } = req.body || {};
+    const { deviceId, kind, value } = req.body || {};
     if (!deviceId) return sendError(res, 'SENSOR_DEVICE_REQUIRED', 'deviceId 必填', 400);
     if (!['sphincterPressure', 'tiptoePressure'].includes(String(kind))) {
       return sendError(res, 'SENSOR_KIND_INVALID', 'kind 必须是 sphincterPressure / tiptoePressure', 400);
@@ -40,7 +40,13 @@ router.post('/event', (req, res) => {
     if (!Number.isFinite(Number(value))) {
       return sendError(res, 'SENSOR_VALUE_INVALID', 'value 必须是数字', 400);
     }
-    const evt = sensorStream.recordReading({ deviceId, kind, value, source });
+    const evt = sensorStream.recordReading({
+      deviceId,
+      kind,
+      value,
+      source: 'simulator',
+      trusted: false,
+    });
     res.json({ ok: true, event: evt, at: Date.now() });
   } catch (e) {
     sendError(res, 'SENSOR_EVENT_FAILED', e?.message || String(e), 500);

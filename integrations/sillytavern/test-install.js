@@ -96,6 +96,11 @@ try {
     assert.match(extensionSource, /本地玩法引擎接管真机/);
     assert.match(extensionSource, /设备清单：在线 \$\{onlineCount\} 台 \/ 共 \$\{deviceList\.length\} 条记录/);
     assert.match(extensionSource, /不得沿用旧聊天、角色设定或自行猜测/);
+    assert.match(extensionSource, /eventSource\.on\(event_types\.GENERATION_STARTED, syncNarrativePromptAtGeneration\)/);
+    assert.match(extensionSource, /可信传感器快照/);
+    assert.match(extensionSource, /样本年龄/);
+    assert.match(extensionSource, /hudMonitorReceivedAt = receivedAt/);
+    assert.match(extensionSource, /hudMonitorSequence = Number\(payload\.sequence\)/);
     assert.match(extensionSource, /deviceCount: snapshots\.length/);
     assert.match(extensionSource, /controllableOnlineCount/);
     assert.doesNotMatch(extensionSource, /普通聊天不要触发设备/);
@@ -191,6 +196,8 @@ try {
     assert.match(extensionSource, /fetchPluginReflect\('\/shock'/);
     assert.match(extensionSource, /class="st-iot-hud-rail-percent"/);
     assert.match(extensionSource, /role="meter" aria-label="震动输出"/);
+    assert.match(extensionSource, /fill\.style\.transform = `scaleX/);
+    assert.doesNotMatch(extensionSource, /fill\.style\.width/);
     const connectionPresentation = loadTopLevelFunction(
         extensionSource,
         'hudConnectionPresentation',
@@ -243,6 +250,8 @@ try {
     assert.match(styleSource, /grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
     assert.match(styleSource, /grid-auto-rows: 88px/);
     assert.match(styleSource, /min-height: 29px/);
+    assert.match(styleSource, /transform-origin: left center/);
+    assert.match(styleSource, /transition: transform 80ms linear/);
     assert.match(styleSource, /\.st-iot-hud-card-title,[\s\S]*?white-space: nowrap;/);
     assert.match(styleSource, /#st-iot-bridge-hud\[data-tools-open="1"\] \.st-iot-hud-grid\s*\{\s*display: none;/);
     assert.match(styleSource, /@media \(max-width: 430px\)[\s\S]*grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
@@ -254,7 +263,7 @@ try {
 
     console.log(JSON.stringify({
         ok: true,
-        checked: ['isolated installer test environment', 'safe env initialization', 'server plugin enablement', 'port 8001 reservation', 'cross-platform installer files', 'offline-first dependency source fallback', 'complete npm dependency-tree validation', 'lightweight redeploy guard', 'new extension path', 'legacy extension compatibility', 'versioned UI cache refresh', 'every-entry safety notice', 'AI NPC director prompt', 'authoritative device inventory prompt', 'top-level device telemetry', 'persistent AI channel permissions', 'partial pause outcome execution', 'first-use permission guide', 'compact HUD input visualization', 'visible transport and reconnect status', 'stable device picker rendering', 'incremental SSE HUD rendering', 'Tavern-only HUD display preferences', 'HUD output normalization', 'HUD command reflection', 'single-layer five-panel HUD tools', 'wide percentage rails', 'no nested HUD scrolling'],
+        checked: ['isolated installer test environment', 'safe env initialization', 'server plugin enablement', 'port 8001 reservation', 'cross-platform installer files', 'offline-first dependency source fallback', 'complete npm dependency-tree validation', 'lightweight redeploy guard', 'new extension path', 'legacy extension compatibility', 'versioned UI cache refresh', 'every-entry safety notice', 'AI NPC director prompt', 'generation-boundary sensor snapshot', 'authoritative device inventory prompt', 'top-level device telemetry', 'persistent AI channel permissions', 'partial pause outcome execution', 'first-use permission guide', 'compact HUD input visualization', 'visible transport and reconnect status', 'stable device picker rendering', 'incremental SSE HUD rendering', 'transform-only realtime rails', 'Tavern-only HUD display preferences', 'HUD output normalization', 'HUD command reflection', 'single-layer five-panel HUD tools', 'wide percentage rails', 'no nested HUD scrolling'],
     }, null, 2));
 } finally {
     fs.rmSync(tempDir, { recursive: true, force: true });

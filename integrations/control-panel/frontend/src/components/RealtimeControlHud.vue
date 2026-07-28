@@ -47,7 +47,7 @@
                     <div v-for="metric in sensorMetricItems" :key="metric.key" class="cp-realtime-control-hud__live-row" :data-tone="metric.tone">
                       <span class="cp-realtime-control-hud__live-label">{{ metric.label }}</span>
                       <span class="cp-realtime-control-hud__live-track" aria-hidden="true">
-                        <span class="cp-realtime-control-hud__live-fill" :style="{ width: `${metric.percent}%` }"></span>
+                        <span class="cp-realtime-control-hud__live-fill" :style="{ transform: `scaleX(${metric.percent / 100})` }"></span>
                       </span>
                       <strong class="cp-realtime-control-hud__live-value">{{ metric.value }}</strong>
                     </div>
@@ -60,7 +60,7 @@
                     <div v-for="metric in outputMetricItems" :key="metric.key" class="cp-realtime-control-hud__live-row" :data-tone="metric.tone">
                       <span class="cp-realtime-control-hud__live-label">{{ metric.label }}</span>
                       <span class="cp-realtime-control-hud__live-track" aria-hidden="true">
-                        <span class="cp-realtime-control-hud__live-fill" :style="{ width: `${metric.percent}%` }"></span>
+                        <span class="cp-realtime-control-hud__live-fill" :style="{ transform: `scaleX(${metric.percent / 100})` }"></span>
                       </span>
                       <strong class="cp-realtime-control-hud__live-value">{{ metric.value }}</strong>
                     </div>
@@ -951,7 +951,7 @@ function openMonitorStream(deviceId: string) {
     if (!payload || typeof payload !== 'object') return
     if (payload.data && typeof payload.data === 'object') {
       liveState.value = { ...payload.data }
-      lastUpdateAt.value = Date.now()
+      lastUpdateAt.value = Number(payload.receivedAt) || Date.now()
     }
   }
 
@@ -1729,11 +1729,13 @@ onUnmounted(() => {
 
 .cp-realtime-control-hud__live-fill {
   display: block;
+  width: 100%;
   height: 100%;
   border-radius: 2px;
   background: linear-gradient(90deg, rgba(92, 163, 255, 0.92), rgba(91, 224, 191, 0.96));
   box-shadow: 0 0 9px rgba(91, 224, 191, 0.22);
-  transition: width 0.12s linear, background 0.16s ease;
+  transform-origin: left center;
+  transition: transform 80ms linear, background 0.16s ease;
 }
 
 .cp-realtime-control-hud__live-row[data-tone="warn"] .cp-realtime-control-hud__live-fill {

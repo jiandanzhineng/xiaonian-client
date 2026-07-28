@@ -95,4 +95,50 @@ describe('sensorStreamService normalization scale', () => {
 
     expect(sensorStream.getDeviceSnapshot('dev-1').sphincterPressure).toBe(14);
   });
+
+  it('keeps trusted physical readings visible to safety and AI while a simulator hold owns the display', () => {
+    const trustedReadings = [];
+    const off = sensorStream.onTrustedReading((reading) => trustedReadings.push(reading));
+    sensorStream.holdSimValue('dev-1', 'sphincterPressure', 88, 20000);
+
+    sensorStream.recordReading({
+      deviceId: 'dev-1',
+      kind: 'sphincterPressure',
+      value: 95,
+      source: 'device',
+      trusted: true,
+    });
+
+    expect(sensorStream.getDeviceSnapshot('dev-1').sphincterPressure).toBe(88);
+    expect(sensorStream.getTrustedDeviceSnapshot('dev-1').sphincterPressure).toBe(95);
+    expect(sensorStream.getNormalizedTrustedSnapshot().devices).toEqual([
+      expect.objectContaining({
+        deviceId: 'dev-1',
+        rawSphincterPressure: 95,
+        sphincterPressure: 100,
+        trusted: true,
+      }),
+    ]);
+    expect(trustedReadings).toHaveLength(1);
+    expect(trustedReadings[0]).toMatchObject({ source: 'device', trusted: true, value: 95 });
+    off();
+  });
+
+  it('never upgrades a caller label into a trusted device sample', () => {
+    const trustedReadings = [];
+    const off = sensorStream.onTrustedReading((reading) => trustedReadings.push(reading));
+
+    sensorStream.recordReading({
+      deviceId: 'dev-1',
+      kind: 'tiptoePressure',
+      value: 77,
+      source: 'device',
+      trusted: false,
+    });
+
+    expect(trustedReadings).toHaveLength(0);
+    expect(sensorStream.getTrustedSnapshot().devices).toHaveLength(0);
+    expect(sensorStream.getDeviceSnapshot('dev-1').tiptoePressure).toBe(77);
+    off();
+  });
 });

@@ -15,6 +15,10 @@ const { BRIDGE_INTERNAL_HEADER } = require('./constants/bridgeAccess');
 const { browserApiCors } = require('./middleware/browserApiAccess');
 const outputSafetyService = require('./services/outputSafetyService');
 const reportingService = require('./services/reportingService');
+const sensorStreamService = require('./services/sensorStreamService');
+const realtimeGuardService = require('./services/realtimeGuardService');
+const deviceSpiritService = require('./services/deviceSpiritService');
+const autoPilotService = require('./services/autoPilotService');
 const backendInstanceGuard = require('./services/backendInstanceGuard');
 const { frontendDistDir, frontendIndexPath } = require('./config/frontendPaths');
 
@@ -72,6 +76,12 @@ try {
 }
 
 deviceService.initDeviceList();
+realtimeGuardService.start({
+  sensorStream: sensorStreamService,
+  deviceService,
+  outputSafetyService,
+  stopOutput: (options) => deviceSpiritService.stopOutput(options),
+});
 Promise.resolve(bleService.ensureRuntimeAndStart())
   .then((bleResult) => {
     if (bleResult.enabled) {
@@ -207,6 +217,12 @@ async function shutdown(signal) {
   if (shuttingDown) return;
   shuttingDown = true;
   logger.info(`Received ${signal}, cleaning up...`);
+  try {
+    autoPilotService.shutdown();
+  } catch (_) {}
+  try {
+    await realtimeGuardService.shutdown({ reason: `process-${String(signal).toLowerCase()}` });
+  } catch (_) {}
   try {
     await outputSafetyService.flush(`process-${String(signal).toLowerCase()}`);
   } catch (_) {}

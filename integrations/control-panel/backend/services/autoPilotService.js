@@ -12,6 +12,7 @@ const { EventEmitter } = require('events');
 const sensorStream = require('./sensorStreamService');
 const deviceSpiritService = require('./deviceSpiritService');
 const playDriver = require('./playDriverService');
+const reportingService = require('./reportingService');
 const logger = require('../utils/logger');
 
 const AUTOPILOT_MIN_INTERVAL_MS = 6000;  // 两轮自动回合之间最小间隔
@@ -37,9 +38,11 @@ const state = {
   proactiveTimer: null,
   debounceTimer: null,
   deviceId: '',
+  reportingDeviceId: '',
 };
 
 let attached = false;
+let detachSensor = null;
 
 function aiConfigured() {
   try {
@@ -72,13 +75,33 @@ function resolveConnectedDeviceId(deviceId = '') {
 }
 
 function reconcileTargetDevice() {
-  if (!state.enabled && !state.proactiveEnabled) return '';
+  if (!state.enabled && !state.proactiveEnabled) {
+    syncReportingLease('');
+    return '';
+  }
   const resolved = resolveConnectedDeviceId(state.deviceId);
   if (resolved !== state.deviceId) {
     logger.info('autoPilot', `rebind target device ${state.deviceId || '(empty)'} -> ${resolved || '(none)'}`);
     state.deviceId = resolved;
   }
+  syncReportingLease(state.deviceId);
   return state.deviceId;
+}
+
+function syncReportingLease(deviceId = '') {
+  const targetId = String(deviceId || '').trim();
+  if (state.reportingDeviceId === targetId) return;
+  if (state.reportingDeviceId) {
+    try { reportingService.endLiveMonitoring(state.reportingDeviceId); } catch (_) {}
+    state.reportingDeviceId = '';
+  }
+  if (!targetId) return;
+  try {
+    const registration = reportingService.beginLiveMonitoring(targetId);
+    if (registration?.registered === true || registration === true) state.reportingDeviceId = targetId;
+  } catch (error) {
+    logger.warn('autoPilot', `failed to acquire realtime reporting for ${targetId}`, error?.message || error);
+  }
 }
 
 function compactManualPlayStatus(status, fallbackDeviceId = '') {
@@ -151,7 +174,9 @@ function scheduleProactiveTurn(delayMs = proactiveDelay()) {
 
 function compactSensorSnapshot(deviceId = '') {
   try {
-    const snapshot = sensorStream.getNormalizedSnapshot ? sensorStream.getNormalizedSnapshot() : sensorStream.getSnapshot();
+    const snapshot = sensorStream.getNormalizedTrustedSnapshot
+      ? sensorStream.getNormalizedTrustedSnapshot()
+      : (sensorStream.getNormalizedSnapshot ? sensorStream.getNormalizedSnapshot() : sensorStream.getSnapshot());
     const targetId = String(deviceId || '').trim();
     const devices = Array.isArray(snapshot?.devices) ? snapshot.devices : [];
     const filtered = targetId ? devices.filter((d) => String(d?.deviceId || '').trim() === targetId) : devices;
@@ -171,7 +196,11 @@ function compactSensorSnapshot(deviceId = '') {
 
 function compactRecentSensorEvents(deviceId = '') {
   try {
-    const events = sensorStream.getRecentEvents({ deviceId: String(deviceId || '').trim(), limit: 6 });
+    const events = sensorStream.getRecentEvents({
+      deviceId: String(deviceId || '').trim(),
+      limit: 6,
+      trustedOnly: true,
+    });
     if (!Array.isArray(events)) return [];
     return events.map((e) => {
       const kindLabel = e.kind === 'sphincterPressure' ? '气压' : (e.kind === 'tiptoePressure' ? '踮脚' : String(e.kind || '感应'));
@@ -263,7 +292,7 @@ async function tryFire() {
   if (now - state.lastFireAt < AUTOPILOT_MIN_INTERVAL_MS) return;
   if (!canRunTurn()) return;
   const filter = state.deviceId ? { deviceId: state.deviceId } : {};
-  const unconsumed = sensorStream.getUnconsumedEvents(filter);
+  const unconsumed = sensorStream.getUnconsumedEvents({ ...filter, trustedOnly: true });
   if (!Array.isArray(unconsumed) || unconsumed.length === 0) return;
 
   await runAutoTurn({
@@ -302,7 +331,9 @@ function scheduleFire() {
 function attach() {
   if (attached) return;
   attached = true;
-  sensorStream.onChange(() => { if (state.enabled) scheduleFire(); });
+  detachSensor = sensorStream.onChange((event) => {
+    if (state.enabled && event?.trusted === true) scheduleFire();
+  });
 }
 
 function setEnabled(enabled, deviceId = '') {
@@ -314,6 +345,7 @@ function setEnabled(enabled, deviceId = '') {
     clearTimeout(state.debounceTimer);
     state.debounceTimer = null;
   }
+  reconcileTargetDevice();
   bus.emit('status', status());
   return status();
 }
@@ -327,6 +359,7 @@ function setProactiveEnabled(enabled, deviceId = '') {
     clearProactiveTimer();
     state.nextProactiveAt = 0;
   }
+  reconcileTargetDevice();
   bus.emit('status', status());
   return status();
 }
@@ -351,6 +384,7 @@ function status() {
     proactiveMaxMs: AUTOPILOT_PROACTIVE_MAX_MS,
     sessionId: AUTOPILOT_SESSION,
     deviceId: state.deviceId,
+    reportingDeviceId: state.reportingDeviceId,
     yieldingToPlay: !!yieldedPlay,
     yieldPlay: yieldedPlay,
     controlState: active
@@ -375,6 +409,22 @@ function onError(handler) {
   return () => bus.off('error', handler);
 }
 
+function shutdown() {
+  state.enabled = false;
+  state.proactiveEnabled = false;
+  state.busy = false;
+  if (state.debounceTimer) clearTimeout(state.debounceTimer);
+  state.debounceTimer = null;
+  clearProactiveTimer();
+  state.nextProactiveAt = 0;
+  syncReportingLease('');
+  state.deviceId = '';
+  if (typeof detachSensor === 'function') detachSensor();
+  detachSensor = null;
+  attached = false;
+  bus.emit('status', status());
+}
+
 module.exports = {
   setEnabled,
   setProactiveEnabled,
@@ -383,6 +433,7 @@ module.exports = {
   onOutput,
   onStatus,
   onError,
+  shutdown,
   AUTOPILOT_MIN_INTERVAL_MS,
   AUTOPILOT_DEBOUNCE_MS,
   AUTOPILOT_PROACTIVE_MIN_MS,

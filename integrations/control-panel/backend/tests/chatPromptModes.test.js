@@ -60,6 +60,7 @@ jest.mock('../services/safetyService', () => ({
 }));
 
 jest.mock('../services/sensorStreamService', () => ({
+  getNormalizedTrustedSnapshot: jest.fn(() => ({ devices: [] })),
   getNormalizedSnapshot: jest.fn(() => ({ devices: [] })),
   getSnapshot: jest.fn(() => ({ devices: [] })),
   getUnconsumedEvents: jest.fn(() => []),
@@ -85,6 +86,7 @@ jest.mock('../services/playDriverService', () => ({
 const chat = require('../routes/chat');
 const deviceSpiritService = require('../services/deviceSpiritService');
 const playDriver = require('../services/playDriverService');
+const sensorStream = require('../services/sensorStreamService');
 
 const baseArgs = {
   character: { name: '小念', persona: '测试角色', style: '短句。', rules: ['保持角色。'] },
@@ -100,6 +102,8 @@ describe('chat prompt control modes', () => {
     oldFetch = global.fetch;
     jest.clearAllMocks();
     playDriver.isRunning.mockReturnValue(false);
+    sensorStream.getNormalizedTrustedSnapshot.mockReturnValue({ devices: [] });
+    sensorStream.getUnconsumedEvents.mockReturnValue([]);
   });
 
   afterEach(() => {
@@ -183,6 +187,51 @@ describe('chat prompt control modes', () => {
     expect(prompts[0]).not.toContain('【策略匹配·剧情触发】');
     expect(prompts[0]).not.toContain('优先玩法');
     expect(prompts[0]).not.toContain('皮圈');
+  });
+
+  it('injects the current trusted snapshot even when no significant change event is pending', async () => {
+    const prompts = [];
+    const now = Date.now();
+    sensorStream.getNormalizedTrustedSnapshot.mockReturnValue({
+      now,
+      devices: [{
+        deviceId: 'dev-a',
+        sphincterPressure: 42.5,
+        tiptoePressure: 18,
+        rawSphincterPressure: 85,
+        rawTiptoePressure: 36,
+        maxSphincterPressure: 200,
+        maxTiptoePressure: 200,
+        sphincterPressureAt: now - 75,
+        tiptoePressureAt: now - 110,
+        lastUpdateAt: now - 75,
+        trusted: true,
+      }],
+    });
+    global.fetch = jest.fn(async (_url, init = {}) => {
+      const body = JSON.parse(init.body || '{}');
+      prompts.push(body.messages?.[0]?.content || '');
+      return {
+        ok: true,
+        json: async () => ({ choices: [{ message: { role: 'assistant', content: '我会看着现在的状态。' } }] }),
+      };
+    });
+
+    await chat.runTurnInternal({
+      sid: 'free-prompt',
+      message: '继续说下去',
+      aiConfig: { apiKey: 'test-key', model: 'test-model' },
+      summary: {
+        devices: [{ id: 'dev-a', connected: true, type: 'CUNZHI01' }],
+        recommendedDevice: { id: 'dev-a' },
+      },
+    });
+
+    expect(prompts[0]).toContain('【设备当前读数快照】');
+    expect(prompts[0]).toContain('气压通道=42.5/100');
+    expect(prompts[0]).toContain('样本年龄 75ms');
+    expect(prompts[0]).toContain('生成开始前取得的可信真机快照');
+    expect(prompts[0]).toContain('当前值稳定不等于没有状态');
   });
 
   it('injects local play trigger matches only after a manual play session exists', async () => {

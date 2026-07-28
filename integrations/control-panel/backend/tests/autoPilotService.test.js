@@ -21,6 +21,11 @@ jest.mock('../services/deviceService', () => ({
   ]),
 }));
 
+jest.mock('../services/reportingService', () => ({
+  beginLiveMonitoring: jest.fn(() => ({ registered: true })),
+  endLiveMonitoring: jest.fn(() => true),
+}));
+
 jest.mock('../routes/chat', () => ({
   autoPilotTurn: jest.fn(async () => ({ ok: true, reply: '推进了一拍', commands: [] })),
 }));
@@ -40,6 +45,7 @@ describe('autoPilotService device targeting', () => {
   beforeEach(() => {
     jest.resetModules();
     jest.useFakeTimers();
+    jest.clearAllMocks();
     changeHandler = null;
     const playDriver = require('../services/playDriverService');
     playDriver.isRunning.mockReturnValue(false);
@@ -47,6 +53,7 @@ describe('autoPilotService device targeting', () => {
   });
 
   afterEach(() => {
+    try { require('../services/autoPilotService').shutdown(); } catch (_) {}
     jest.useRealTimers();
   });
 
@@ -61,11 +68,11 @@ describe('autoPilotService device targeting', () => {
 
     autoPilot.setEnabled(true, 'dev-a');
     expect(typeof changeHandler).toBe('function');
-    changeHandler();
+    changeHandler({ trusted: true });
 
     await jest.advanceTimersByTimeAsync(autoPilot.AUTOPILOT_DEBOUNCE_MS + 50);
 
-    expect(sensorStream.getUnconsumedEvents).toHaveBeenCalledWith({ deviceId: 'dev-a' });
+    expect(sensorStream.getUnconsumedEvents).toHaveBeenCalledWith({ deviceId: 'dev-a', trustedOnly: true });
     expect(chat.autoPilotTurn).toHaveBeenCalledWith(expect.objectContaining({
       sid: 'setup',
       deviceId: 'dev-a',
@@ -113,11 +120,11 @@ describe('autoPilotService device targeting', () => {
     sensorStream.getUnconsumedEvents.mockReturnValue([
       { deviceId: 'dev-b', kind: 'sphincterPressure', value: 80, prevValue: 20, delta: 60 },
     ]);
-    changeHandler();
+    changeHandler({ trusted: true });
 
     await jest.advanceTimersByTimeAsync(autoPilot.AUTOPILOT_DEBOUNCE_MS + 50);
 
-    expect(sensorStream.getUnconsumedEvents).toHaveBeenCalledWith({ deviceId: 'dev-b' });
+    expect(sensorStream.getUnconsumedEvents).toHaveBeenCalledWith({ deviceId: 'dev-b', trustedOnly: true });
     expect(chat.autoPilotTurn).toHaveBeenCalledWith(expect.objectContaining({
       sid: 'setup',
       deviceId: 'dev-b',
@@ -136,7 +143,7 @@ describe('autoPilotService device targeting', () => {
     ]);
 
     autoPilot.setEnabled(true, 'dev-a');
-    changeHandler();
+    changeHandler({ trusted: true });
 
     await jest.advanceTimersByTimeAsync(autoPilot.AUTOPILOT_DEBOUNCE_MS + 50);
 
@@ -160,7 +167,7 @@ describe('autoPilotService device targeting', () => {
     ]);
 
     autoPilot.setEnabled(true, 'dev-a');
-    changeHandler();
+    changeHandler({ trusted: true });
 
     await jest.advanceTimersByTimeAsync(autoPilot.AUTOPILOT_DEBOUNCE_MS + 50);
 
@@ -191,6 +198,54 @@ describe('autoPilotService device targeting', () => {
         deviceId: 'dev-a',
       }),
     });
+  });
+
+  it('holds one realtime reporting lease and moves it with the selected device', () => {
+    const autoPilot = require('../services/autoPilotService');
+    const deviceService = require('../services/deviceService');
+    const reportingService = require('../services/reportingService');
+
+    autoPilot.setEnabled(true, 'dev-a');
+    autoPilot.status();
+    expect(reportingService.beginLiveMonitoring).toHaveBeenCalledTimes(1);
+    expect(reportingService.beginLiveMonitoring).toHaveBeenCalledWith('dev-a');
+
+    deviceService.listDevicesForApi.mockReturnValue([
+      { id: 'dev-a', connected: false },
+      { id: 'dev-b', connected: true },
+    ]);
+    autoPilot.status();
+
+    expect(reportingService.endLiveMonitoring).toHaveBeenCalledWith('dev-a');
+    expect(reportingService.beginLiveMonitoring).toHaveBeenLastCalledWith('dev-b');
+    expect(autoPilot.status()).toMatchObject({ deviceId: 'dev-b', reportingDeviceId: 'dev-b' });
+  });
+
+  it('keeps the realtime lease until both automatic modes are disabled', () => {
+    const autoPilot = require('../services/autoPilotService');
+    const reportingService = require('../services/reportingService');
+
+    autoPilot.setEnabled(true, 'dev-a');
+    autoPilot.setProactiveEnabled(true, 'dev-a');
+    autoPilot.setEnabled(false, 'dev-a');
+    expect(reportingService.endLiveMonitoring).not.toHaveBeenCalled();
+
+    autoPilot.setProactiveEnabled(false, 'dev-a');
+    expect(reportingService.endLiveMonitoring).toHaveBeenCalledTimes(1);
+    expect(reportingService.endLiveMonitoring).toHaveBeenCalledWith('dev-a');
+  });
+
+  it('ignores simulator-only change events', async () => {
+    const autoPilot = require('../services/autoPilotService');
+    const sensorStream = require('../services/sensorStreamService');
+    const chat = require('../routes/chat');
+
+    autoPilot.setEnabled(true, 'dev-a');
+    changeHandler({ trusted: false, source: 'simulator' });
+    await jest.advanceTimersByTimeAsync(autoPilot.AUTOPILOT_DEBOUNCE_MS + 50);
+
+    expect(sensorStream.getUnconsumedEvents).not.toHaveBeenCalled();
+    expect(chat.autoPilotTurn).not.toHaveBeenCalled();
   });
 
   it('runs proactive idle turns from the backend with the current sensor snapshot', async () => {

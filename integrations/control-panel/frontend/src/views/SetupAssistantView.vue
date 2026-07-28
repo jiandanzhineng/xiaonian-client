@@ -235,7 +235,7 @@
             :title="`${meter.label} ${meter.raw} ${meter.route}`"
           >
             <small>{{ meter.label }}</small>
-            <i :data-tone="meter.tone" aria-hidden="true"><b :style="{ height: meter.fill }"></b></i>
+            <i :data-tone="meter.tone" aria-hidden="true"><b :style="{ transform: `scaleY(${meter.scale})` }"></b></i>
             <em>{{ meter.percent }}</em>
           </span>
         </div>
@@ -251,7 +251,7 @@
             :title="`${meter.label} ${meter.percent} 原始 ${meter.raw}`"
           >
             <small>{{ meter.label }}</small>
-            <i :data-tone="meter.tone" aria-hidden="true"><b :style="{ height: meter.fill }"></b></i>
+            <i :data-tone="meter.tone" aria-hidden="true"><b :style="{ transform: `scaleY(${meter.scale})` }"></b></i>
             <em>{{ meter.percent }}</em>
           </span>
         </div>
@@ -483,7 +483,7 @@
                 <span class="sensor-battery-card__cap"></span>
                 <span class="sensor-battery-card__shell">
                   <span class="sensor-battery-card__ticks"></span>
-                  <span class="sensor-battery-card__fill" :style="{ height: meter.fill }"></span>
+                  <span class="sensor-battery-card__fill" :style="{ transform: `scaleY(${meter.scale})` }"></span>
                 </span>
               </div>
               <div class="sensor-battery-card__copy">
@@ -625,7 +625,7 @@
                 <span class="sensor-battery-card__cap"></span>
                 <span class="sensor-battery-card__shell">
                   <span class="sensor-battery-card__ticks"></span>
-                  <span class="sensor-battery-card__fill" :style="{ height: sensorBatteryMeters[0]?.fill || '0%' }"></span>
+                  <span class="sensor-battery-card__fill" :style="{ transform: `scaleY(${sensorBatteryMeters[0]?.scale || 0})` }"></span>
                 </span>
               </div>
               <div class="flow-panel__sensor-channel-body">
@@ -660,7 +660,7 @@
                 <span class="sensor-battery-card__cap"></span>
                 <span class="sensor-battery-card__shell">
                   <span class="sensor-battery-card__ticks"></span>
-                  <span class="sensor-battery-card__fill" :style="{ height: sensorBatteryMeters[1]?.fill || '0%' }"></span>
+                  <span class="sensor-battery-card__fill" :style="{ transform: `scaleY(${sensorBatteryMeters[1]?.scale || 0})` }"></span>
                 </span>
               </div>
               <div class="flow-panel__sensor-channel-body">
@@ -4254,6 +4254,7 @@ function sensorBatteryMeter(id: 'sp' | 'tt', label: string, value: number | null
     label,
     pct,
     fill: `${pct.toFixed(2)}%`,
+    scale: Number((pct / 100).toFixed(5)),
     percent: sensorPercentCompactLabel(value, max),
     raw: formatSensorValue(value),
     max: formatSensorValue(max),
@@ -4273,6 +4274,7 @@ function outputBatteryMeter(id: 'strength' | 'shock', label: string, value: numb
     label,
     pct,
     fill: `${pct.toFixed(2)}%`,
+    scale: Number((pct / 100).toFixed(5)),
     percent: `${Math.round(pct)}%`,
     raw: `${Math.round(safeValue)}/${Math.round(safeCeiling)}`,
     route,
@@ -4347,9 +4349,21 @@ function resetSensorPanel() {
   maxScaleTt.value = 100
 }
 
-function applySensorValues(sp: number | null, tt: number | null, source: string, at: number) {
-  if (typeof sp === 'number') { liveDisplay.sp = sp; if (spHistory.value.length >= 40) spHistory.value.shift(); spHistory.value.push(sp) }
-  if (typeof tt === 'number') { liveDisplay.tt = tt; if (ttHistory.value.length >= 40) ttHistory.value.shift(); ttHistory.value.push(tt) }
+function applySensorValues(sp: number | null, tt: number | null, source: string, at: number, updated: 'sp' | 'tt' | 'both' = 'both') {
+  if (typeof sp === 'number') {
+    liveDisplay.sp = sp
+    if (updated === 'sp' || updated === 'both') {
+      if (spHistory.value.length >= 40) spHistory.value.shift()
+      spHistory.value.push(sp)
+    }
+  }
+  if (typeof tt === 'number') {
+    liveDisplay.tt = tt
+    if (updated === 'tt' || updated === 'both') {
+      if (ttHistory.value.length >= 40) ttHistory.value.shift()
+      ttHistory.value.push(tt)
+    }
+  }
   if (source === 'device' || source === 'simulator') liveSource.value = source as 'device' | 'simulator'
   liveUpdateAt.value = at || Date.now()
   if (liveDisplay.sp !== null || liveDisplay.tt !== null) {
@@ -4386,7 +4400,7 @@ function applyReading(r: any) {
   const idx = String(r.kind) === 'tiptoePressure' ? 'tt' : 'sp'
   const cur = { sp: liveDisplay.sp, tt: liveDisplay.tt }
   cur[idx] = Number(r.value)
-  applySensorValues(cur.sp, cur.tt, r.source, Number(r.at) || Date.now())
+  applySensorValues(cur.sp, cur.tt, r.source, Number(r.receivedAt) || Number(r.at) || Date.now(), idx)
 }
 function openSensorStream() {
   if (!pageIsVisible()) return
@@ -5803,10 +5817,13 @@ onUnmounted(() => {
 }
 .flow-dashboard__battery-item b {
   position: absolute;
+  top: 2px;
+  height: auto;
   min-height: 3px;
   border-radius: 5px;
   background: linear-gradient(180deg, #6ff4c8, #1dbd8f);
-  transition: height .18s linear, background .18s ease;
+  transform-origin: center bottom;
+  transition: transform 80ms linear, background .18s ease;
 }
 .flow-dashboard__battery-item i[data-tone='warn'] b { background: linear-gradient(180deg, #ffd477, #e6a13a); }
 .flow-dashboard__battery-item i[data-tone='danger'] b { background: linear-gradient(180deg, #ff7d86, #c8324b); }
@@ -7289,7 +7306,7 @@ onUnmounted(() => {
 .sensor-battery-card__cap{width:18px;height:5px;margin-bottom:3px;border-radius:4px 4px 1px 1px;background:rgba(31,77,122,.46);box-shadow:inset 0 1px rgba(255,255,255,.45)}
 .sensor-battery-card__shell{position:relative;display:block;width:38px;height:82px;border:2px solid rgba(31,77,122,.42);border-radius:9px;background:linear-gradient(180deg,rgba(255,255,255,.72),rgba(255,255,255,.28));overflow:hidden;box-shadow:inset 0 0 0 1px rgba(255,255,255,.5),inset 0 -12px 18px rgba(31,77,122,.08)}
 .sensor-battery-card__ticks{position:absolute;inset:6px 5px;background:repeating-linear-gradient(to top,rgba(31,77,122,.13) 0,rgba(31,77,122,.13) 1px,transparent 1px,transparent 13px);z-index:2;pointer-events:none}
-.sensor-battery-card__fill{position:absolute;left:4px;right:4px;bottom:4px;min-height:3px;border-radius:5px;background:linear-gradient(180deg,#74f6cf,#1dbd8f);box-shadow:0 0 18px rgba(52,199,154,.34);transition:height .18s linear,background .18s ease,box-shadow .18s ease}
+.sensor-battery-card__fill{position:absolute;left:4px;right:4px;top:4px;bottom:4px;min-height:0;border-radius:5px;background:linear-gradient(180deg,#74f6cf,#1dbd8f);box-shadow:0 0 18px rgba(52,199,154,.34);transform-origin:center bottom;transition:transform 80ms linear,background .18s ease,box-shadow .18s ease}
 .sensor-battery-card[data-tone="warn"] .sensor-battery-card__fill{background:linear-gradient(180deg,#ffe08a,#e6a13a);box-shadow:0 0 18px rgba(230,161,58,.34)}
 .sensor-battery-card[data-tone="danger"]{border-color:rgba(220,90,96,.24);background:linear-gradient(135deg,rgba(255,245,245,.74),rgba(255,255,255,.38)),rgba(255,242,242,.42)}
 .sensor-battery-card[data-tone="danger"] .sensor-battery-card__fill{background:linear-gradient(180deg,#ff8a92,#c8324b);box-shadow:0 0 22px rgba(220,90,96,.42)}

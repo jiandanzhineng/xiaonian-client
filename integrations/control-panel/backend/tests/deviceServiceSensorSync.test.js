@@ -80,6 +80,11 @@ describe('deviceService sensor sync', () => {
       connection_source: 'mqtt',
       pressure: 12,
     });
+    expect(sensorStreamService.recordReading).toHaveBeenCalledWith(expect.objectContaining({
+      deviceId: 'mqtt-dev',
+      kind: 'sphincterPressure',
+      trusted: true,
+    }));
   });
 
   it('preserves BLE provenance only for the trusted local bridge envelope', async () => {
@@ -99,6 +104,11 @@ describe('deviceService sensor sync', () => {
       connection_source: 'local-ble',
       pressure: 18,
     });
+    expect(sensorStreamService.recordReading).toHaveBeenCalledWith(expect.objectContaining({
+      deviceId: 'CUNZHI01',
+      kind: 'sphincterPressure',
+      trusted: true,
+    }));
   });
 
   it('migrates persisted native records with reports but no transport as legacy MQTT', () => {
@@ -136,6 +146,7 @@ describe('deviceService sensor sync', () => {
       value: 81.3,
       source: 'device',
       sourceAt: expect.any(Number),
+      trusted: false,
     });
     expect(sensorStreamService.recordReading).toHaveBeenNthCalledWith(2, {
       deviceId: 'dev-1',
@@ -143,6 +154,7 @@ describe('deviceService sensor sync', () => {
       value: 42.2,
       source: 'device',
       sourceAt: expect.any(Number),
+      trusted: false,
     });
     expect(sensorStreamService.recordReading.mock.calls[0][0].sourceAt)
       .toBe(sensorStreamService.recordReading.mock.calls[1][0].sourceAt);
