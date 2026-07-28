@@ -11,7 +11,7 @@ import {
 const PLUGIN_URL = '/api/plugins/st-iot-bridge';
 const HUD_ROOT_ID = 'st-iot-bridge-hud';
 const HUD_COLLAPSED_KEY = 'st_iot_hud_collapsed';
-const HUD_VERSION = '1.1.24';
+const HUD_VERSION = '1.1.25';
 const HUD_VERSION_KEY = 'st_iot_hud_version';
 const HUD_DISPLAY_KEY = 'st_iot_hud_display_preferences';
 const HUD_DISPLAY_DEFAULTS = Object.freeze({ dock: 'right', opacity: 94 });
@@ -844,9 +844,22 @@ function isOnlineDevice(device) {
 
 function resolveHudTarget(status = {}, devices = []) {
     const list = Array.isArray(devices) ? devices : [];
-    const defaultId = status.defaultDeviceId || '';
-    return list.find((device) => (device.id || device.deviceId) === defaultId)
-        || list.find((device) => isOnlineDevice(device))
+    const defaultId = String(status.defaultDeviceId || '').trim();
+    if (defaultId) {
+        return list.find((device) => deviceIdOf(device) === defaultId) || {
+            id: defaultId,
+            name: '固定设备',
+            connected: false,
+            selectionMissing: true,
+            connection: {
+                reportedOnline: false,
+                onlineState: 'offline',
+                controlReady: false,
+                summary: '固定设备未发现',
+            },
+        };
+    }
+    return list.find((device) => isOnlineDevice(device))
         || list[0]
         || null;
 }
@@ -867,10 +880,7 @@ function resolvePreferredToolDeviceId({ explicitDeviceId = '', preferredCapabili
         return true;
     };
 
-    if (status.defaultDeviceId) {
-        const configured = devices.find((device) => deviceIdOf(device) === status.defaultDeviceId);
-        if (!configured || matches(configured)) return status.defaultDeviceId;
-    }
+    if (status.defaultDeviceId) return status.defaultDeviceId;
 
     if (currentTargetId && matches(currentTarget)) {
         return currentTargetId;
@@ -952,15 +962,7 @@ function describeHudExecution(entries = [], state = {}) {
 }
 
 function syncHudQuickSelection(status = {}, devices = []) {
-    const list = Array.isArray(devices) ? devices : [];
-    const ids = new Set(list.map((device) => deviceIdOf(device)).filter(Boolean));
-    const fallback = status.defaultDeviceId || deviceIdOf(resolveHudTarget(status, devices)) || '';
-
-    if (hudQuickSelectedDeviceId && ids.has(hudQuickSelectedDeviceId)) {
-        return;
-    }
-
-    hudQuickSelectedDeviceId = ids.has(fallback) ? fallback : (list[0] ? deviceIdOf(list[0]) : '');
+    hudQuickSelectedDeviceId = String(status.defaultDeviceId || '').trim();
 }
 
 function renderHudDevicePicker(status = {}, devices = []) {
@@ -968,6 +970,8 @@ function renderHudDevicePicker(status = {}, devices = []) {
     const selectedId = hudQuickSelectedDeviceId;
     const list = Array.isArray(devices) ? devices : [];
     const target = list.find((device) => deviceIdOf(device) === selectedId) || resolveHudTarget(status, list);
+    const selectedExists = !selectedId || list.some((device) => deviceIdOf(device) === selectedId);
+    const automaticLabel = target && !selectedId ? `自动选择 · ${deviceLabel(target)}` : '自动选择设备';
     const connection = deviceConnection(target);
     const presentation = hudConnectionPresentation(connection, target);
 
@@ -975,7 +979,8 @@ function renderHudDevicePicker(status = {}, devices = []) {
         <label class="st-iot-hud-device-picker" title="${escapeHtml(target ? `${deviceLabel(target)} · ${deviceIdOf(target)}` : '当前没有可用设备')}">
             <i class="fa-solid fa-plug" aria-hidden="true"></i>
             <select class="interactable" data-setting="default-device" aria-label="当前设备">
-                <option value="">自动选择设备</option>
+                <option value=""${selectedId ? '' : ' selected'}>${escapeHtml(automaticLabel)}</option>
+                ${selectedExists ? '' : `<option value="${escapeHtml(selectedId)}" selected>固定设备未发现</option>`}
                 ${(Array.isArray(devices) ? devices : []).map((device) => {
                     const id = deviceIdOf(device);
                     const selected = id === selectedId ? ' selected' : '';
@@ -1009,7 +1014,7 @@ function hudConnectionPresentation(connection = {}, target = null) {
     return {
         tone: target ? 'danger' : 'muted',
         label: target ? '离线' : '待接入',
-        title: target ? '设备离线，当前链路来源未知' : '尚未发现设备',
+        title: target ? (connection.summary || '设备离线，当前链路来源未知') : '尚未发现设备',
     };
 }
 
@@ -1032,17 +1037,21 @@ function syncHudRegionHtml(target, html, renderKey) {
     return true;
 }
 
-function hudDevicePickerKey(devices = []) {
-    return JSON.stringify((Array.isArray(devices) ? devices : []).map((device) => [
-        deviceIdOf(device),
-        deviceLabel(device),
-    ]));
+function hudDevicePickerKey(status = {}, devices = []) {
+    return JSON.stringify([
+        String(status.defaultDeviceId || ''),
+        (Array.isArray(devices) ? devices : []).map((device) => [
+            deviceIdOf(device),
+            deviceLabel(device),
+            isOnlineDevice(device),
+        ]),
+    ]);
 }
 
 function syncHudDevicePicker(targetBlock, status = {}, devices = []) {
     if (!targetBlock) return;
     syncHudQuickSelection(status, devices);
-    const nextKey = hudDevicePickerKey(devices);
+    const nextKey = hudDevicePickerKey(status, devices);
     let select = targetBlock.querySelector('[data-setting="default-device"]');
     const listChanged = targetBlock.dataset.devicePickerKey !== nextKey;
 
@@ -1493,7 +1502,7 @@ async function fetchPluginReflect(path, options = {}, meta = {}) {
 function renderHudOutputRail(state = {}, target = null) {
     const { strength, voltage, shockActive } = normalizeHudOutputState(state, target);
     const strengthPercent = outputPercent(strength, 255);
-    const shockFill = shockActive ? Math.max(voltage > 0 ? outputPercent(voltage, 255) : 8, 8) : 0;
+    const shockFill = shockActive ? Math.max(voltage > 0 ? outputPercent(voltage, 100) : 8, 8) : 0;
     const active = strength > 0 || shockActive;
 
     return `
@@ -1529,7 +1538,7 @@ function syncHudOutputRail(target, state = {}, device = null) {
     }
     const { strength, voltage, shockActive } = normalizeHudOutputState(state, device);
     const strengthPercent = outputPercent(strength, 255);
-    const shockPercent = shockActive ? Math.max(voltage > 0 ? outputPercent(voltage, 255) : 8, 8) : 0;
+    const shockPercent = shockActive ? Math.max(voltage > 0 ? outputPercent(voltage, 100) : 8, 8) : 0;
     const output = target.querySelector('.st-iot-hud-output');
     if (output) output.dataset.active = strength > 0 || shockActive ? '1' : '0';
     const rows = {
@@ -2193,7 +2202,7 @@ function connectHudMonitorStream(status = {}, devices = []) {
     const targetId = deviceIdOf(target);
     const gatewayBase = status.activeGatewayUrl || status.gatewayUrl || '';
 
-    if (!targetId || !gatewayBase) {
+    if (!targetId || !gatewayBase || target?.selectionMissing === true) {
         closeHudMonitorStream();
         renderHud(hudSnapshot.status, hudSnapshot.devices, hudSnapshot.logs, hudSnapshot.gameContext);
         return;

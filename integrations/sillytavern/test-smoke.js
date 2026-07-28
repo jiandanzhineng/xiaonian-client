@@ -233,6 +233,147 @@ async function main() {
         }
         process.env.IOT_CONTROL_TOKEN = '';
 
+        const { resolveTarget } = require('./src/targetResolver');
+        const routingDevices = [
+            { id: 'fixed-offline', type: 'TD01', connected: false, properties: { power: 0 } },
+            { id: 'strength-online', type: 'TD01', connected: true, properties: { power: 0 } },
+            { id: 'shock-online', type: 'DIANJI', connected: true, properties: { shock: 0, voltage: 0 } },
+            { id: 'reporting-sensor-online', type: 'QIYA', connected: true, properties: { pressure: 12, report_delay_ms: 250 } },
+        ];
+        const savedDefaultDeviceId = process.env.IOT_DEVICE_ID;
+        try {
+            process.env.IOT_DEVICE_ID = 'fixed-offline';
+            const fixedOffline = await resolveTarget({ getDevices: async () => routingDevices });
+            assert.strictEqual(fixedOffline.ok, false);
+            assert.strictEqual(fixedOffline.statusCode, 409);
+            assert.strictEqual(fixedOffline.code, 'FIXED_DEVICE_OFFLINE');
+            assert.deepStrictEqual(fixedOffline.candidates.map(item => item.id), ['strength-online', 'shock-online']);
+
+            process.env.IOT_DEVICE_ID = '';
+            const explicitOffline = await resolveTarget({
+                requestedId: 'fixed-offline',
+                requestedCapability: 'strength',
+                getDevices: async () => routingDevices,
+            });
+            assert.strictEqual(explicitOffline.ok, false);
+            assert.strictEqual(explicitOffline.code, 'SELECTED_DEVICE_OFFLINE');
+
+            const explicitMissing = await resolveTarget({
+                requestedId: 'missing-device',
+                getDevices: async () => routingDevices,
+            });
+            assert.strictEqual(explicitMissing.ok, false);
+            assert.strictEqual(explicitMissing.statusCode, 404);
+            assert.strictEqual(explicitMissing.code, 'SELECTED_DEVICE_NOT_FOUND');
+
+            const explicitSensorReporting = await resolveTarget({
+                requestedId: 'reporting-sensor-online',
+                requestedCapability: 'reporting',
+                getDevices: async () => routingDevices,
+            });
+            assert.strictEqual(explicitSensorReporting.ok, true);
+            assert.strictEqual(explicitSensorReporting.deviceId, 'reporting-sensor-online');
+
+            const explicitSensorStrength = await resolveTarget({
+                requestedId: 'reporting-sensor-online',
+                requestedCapability: 'strength',
+                getDevices: async () => routingDevices,
+            });
+            assert.strictEqual(explicitSensorStrength.ok, false);
+            assert.strictEqual(explicitSensorStrength.code, 'SELECTED_DEVICE_CAPABILITY_MISMATCH');
+
+            const explicitSensorWithoutCapability = await resolveTarget({
+                requestedId: 'reporting-sensor-online',
+                getDevices: async () => routingDevices,
+            });
+            assert.strictEqual(explicitSensorWithoutCapability.ok, false);
+            assert.strictEqual(explicitSensorWithoutCapability.code, 'SELECTED_DEVICE_NOT_CONTROLLABLE');
+
+            process.env.IOT_DEVICE_ID = 'reporting-sensor-online';
+            const fixedSensorReporting = await resolveTarget({
+                requestedCapability: 'reporting',
+                getDevices: async () => routingDevices,
+            });
+            assert.strictEqual(fixedSensorReporting.ok, true);
+            assert.strictEqual(fixedSensorReporting.deviceId, 'reporting-sensor-online');
+            assert.strictEqual(fixedSensorReporting.resolution, 'fixed-device-id');
+
+            process.env.IOT_DEVICE_ID = 'strength-online';
+            const fixedCapabilityMismatch = await resolveTarget({
+                requestedCapability: 'shock',
+                getDevices: async () => routingDevices,
+            });
+            assert.strictEqual(fixedCapabilityMismatch.ok, false);
+            assert.strictEqual(fixedCapabilityMismatch.code, 'FIXED_DEVICE_CAPABILITY_MISMATCH');
+
+            process.env.IOT_DEVICE_ID = '';
+            const automaticReporting = await resolveTarget({
+                requestedCapability: 'reporting',
+                getDevices: async () => routingDevices,
+            });
+            assert.strictEqual(automaticReporting.ok, true);
+            assert.strictEqual(automaticReporting.deviceId, 'reporting-sensor-online');
+            assert.strictEqual(automaticReporting.resolution, 'gateway-capability-match');
+
+            const automaticUnique = await resolveTarget({
+                requestedCapability: 'strength',
+                getDevices: async () => routingDevices,
+            });
+            assert.strictEqual(automaticUnique.ok, true);
+            assert.strictEqual(automaticUnique.deviceId, 'strength-online');
+            assert.strictEqual(automaticUnique.resolution, 'gateway-capability-match');
+
+            const automaticWithoutCapability = await resolveTarget({
+                getDevices: async () => [
+                    routingDevices.find(device => device.id === 'strength-online'),
+                    routingDevices.find(device => device.id === 'reporting-sensor-online'),
+                ],
+            });
+            assert.strictEqual(automaticWithoutCapability.ok, true);
+            assert.strictEqual(automaticWithoutCapability.deviceId, 'strength-online');
+            assert.strictEqual(automaticWithoutCapability.resolution, 'single-online-device');
+
+            const nestedBleOffline = await resolveTarget({
+                requestedCapability: 'strength',
+                getDevices: async () => [
+                    { id: 'nested-ble-offline', type: 'TD01', properties: { ble_connected: false, power: 0 } },
+                ],
+            });
+            assert.strictEqual(nestedBleOffline.ok, false, 'nested BLE offline state must not be mistaken for an online target');
+            assert.strictEqual(nestedBleOffline.statusCode, 400);
+
+            const constrainedMismatch = await resolveTarget({
+                requestedType: 'PJ01',
+                requestedCapability: 'strength',
+                getDevices: async () => routingDevices,
+            });
+            assert.strictEqual(constrainedMismatch.ok, false);
+            assert.strictEqual(constrainedMismatch.statusCode, 400);
+            assert.deepStrictEqual(constrainedMismatch.candidates.map(item => item.id), ['strength-online']);
+
+            const automaticAmbiguous = await resolveTarget({
+                requestedCapability: 'strength',
+                getDevices: async () => [
+                    ...routingDevices,
+                    { id: 'strength-online-2', type: 'TD01', connected: true, properties: { power: 0 } },
+                ],
+            });
+            assert.strictEqual(automaticAmbiguous.ok, false);
+            assert.strictEqual(automaticAmbiguous.statusCode, 409);
+
+            process.env.IOT_DEVICE_ID = 'fixed-offline';
+            const emergencyStopTarget = await resolveTarget({
+                requestedId: 'fixed-offline',
+                requestedCapability: 'strength',
+                allowOffline: true,
+                getDevices: async () => routingDevices,
+            });
+            assert.strictEqual(emergencyStopTarget.ok, true, 'an explicit stop must still be allowed to attempt an offline target');
+            assert.strictEqual(emergencyStopTarget.deviceId, 'fixed-offline');
+        } finally {
+            process.env.IOT_DEVICE_ID = savedDefaultDeviceId;
+        }
+
         const outputScheduler = require('./src/outputScheduler');
         let staleStopCount = 0;
         let currentStopCount = 0;
@@ -282,6 +423,7 @@ async function main() {
             { id: 'ble-only', type: 'QIYA', properties: { ble_connected: true, pressure: 9 } },
             { id: 'mqtt-with-stale-ble', type: 'TD01', connected: true, properties: { transport: 'MQTT', ble_name: 'old-pairing' } },
             { id: 'gateway-only', type: 'QIYA', properties: { pressure: 7 } },
+            { id: 'nested-ble-offline', type: 'TD01', properties: { ble_connected: false, power: 0 } },
         ];
         gateway.devices.push(...connectionFixtures);
         const connectionDevices = await requestJson(pluginServer.base, '/devices');
@@ -307,6 +449,7 @@ async function main() {
         assert.strictEqual(byConnectionId['gateway-only'].connection.summary, '网关已发现设备，但未上报在线状态');
         const connectionStatus = await requestJson(pluginServer.base, '/status');
         assert.strictEqual(connectionStatus.body.onlineDevices.find(device => device.id === 'mqtt-with-stale-ble').transport, 'mqtt');
+        assert.strictEqual(connectionStatus.body.onlineDevices.some(device => device.id === 'nested-ble-offline'), false);
         gateway.devices.splice(gateway.devices.length - connectionFixtures.length, connectionFixtures.length);
 
         const disabled = await requestJson(pluginServer.base, '/command', {
@@ -706,6 +849,10 @@ async function main() {
         assert.strictEqual(devices.body.ok, true);
         assert.ok(Array.isArray(devices.body.devices));
 
+        gateway.devices.push(
+            { id: 'fail1', type: 'TD01', connected: true, properties: { value: 0 } },
+            { id: 'busy1', type: 'TD01', connected: true, properties: { value: 0 } },
+        );
         const gatewayFailure = await requestJson(pluginServer.base, '/command', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
@@ -720,6 +867,8 @@ async function main() {
         });
         assert.strictEqual(controllerConflict.status, 409);
         assert.strictEqual(controllerConflict.body.error, '设备正在由另一个控制端控制');
+        gateway.devices.splice(gateway.devices.findIndex(device => device.id === 'fail1'), 1);
+        gateway.devices.splice(gateway.devices.findIndex(device => device.id === 'busy1'), 1);
 
         const command = await requestJson(pluginServer.base, '/command', {
             method: 'POST',
@@ -843,6 +992,14 @@ async function main() {
         assert.strictEqual(singleUnlock.status, 200);
         assert.strictEqual(singleUnlock.body.stopped[0].operation, 'unlock');
 
+        const fixedMismatchStop = await requestJson(pluginServer.base, '/stop', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ deviceCapability: 'shock' }),
+        });
+        assert.strictEqual(fixedMismatchStop.status, 409, 'a fixed strength device must not silently redirect even for a channel stop');
+        assert.strictEqual(fixedMismatchStop.body.code, 'FIXED_DEVICE_CAPABILITY_MISMATCH');
+        process.env.IOT_DEVICE_ID = '';
         const shockStopByType = await requestJson(pluginServer.base, '/stop', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
@@ -851,6 +1008,7 @@ async function main() {
         assert.strictEqual(shockStopByType.status, 200);
         assert.strictEqual(shockStopByType.body.stopped.length, 1);
         assert.strictEqual(shockStopByType.body.stopped[0].deviceId, 'shock1');
+        process.env.IOT_DEVICE_ID = 'td01';
 
         // fallback stop when gateway lists no controllable devices still stops default device
         const originalDevices = gateway.devices.splice(0, gateway.devices.length, { id: 'sensor1', type: 'QIYA', properties: { pressure: 22 } });

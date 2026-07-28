@@ -66,9 +66,10 @@ async function handleStop(req, res) {
             requestedType,
             requestedCapability,
             getDevices: gatewayClient.getDevices,
+            allowOffline: true,
         }).catch(() => ({ ok: false, statusCode: 502, error: 'Gateway unreachable' }));
         if (!target.ok) {
-            return res.status(target.statusCode || 400).json({ ok: false, error: target.error, candidates: target.candidates || [] });
+            return res.status(target.statusCode || 400).json({ ok: false, code: target.code || '', error: target.error, candidates: target.candidates || [] });
         }
         const targetType = requestedType || target.deviceType || '';
         const operation = await resolveStopOperation(target.deviceId, targetType);

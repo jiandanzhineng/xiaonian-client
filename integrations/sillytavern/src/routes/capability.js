@@ -117,10 +117,11 @@ async function handleCapability(req, res) {
         requestedType: body.deviceType,
         requestedCapability: capability,
         getDevices: gatewayClient.getDevices,
+        allowOffline: stopAction,
     }).catch(() => ({ ok: false, statusCode: 502, error: 'Gateway unreachable' }));
 
     if (!target.ok) {
-        return res.status(target.statusCode || 400).json({ ok: false, error: target.error, candidates: target.candidates || [] });
+        return res.status(target.statusCode || 400).json({ ok: false, code: target.code || '', error: target.error, candidates: target.candidates || [] });
     }
 
     const rawInput = normalizeCapabilityInput(capability, action, body);

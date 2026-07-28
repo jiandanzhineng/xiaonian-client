@@ -48,7 +48,7 @@ async function handleTestPulse(req, res) {
         getDevices: gatewayClient.getDevices,
     }).catch(() => ({ ok: false, statusCode: 502, error: 'Gateway unreachable' }));
     if (!target.ok) {
-        return res.status(target.statusCode || 400).json({ ok: false, error: target.error, candidates: target.candidates || [] });
+        return res.status(target.statusCode || 400).json({ ok: false, code: target.code || '', error: target.error, candidates: target.candidates || [] });
     }
     const deviceId = target.deviceId;
     let deviceType = body.deviceType || target.deviceType || '';

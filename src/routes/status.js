@@ -56,7 +56,7 @@ async function handleStatus(req, res) {
             gatewayClient.getControllerHubStatus().catch(() => null),
         ]);
         const list = Array.isArray(devices) ? devices : [];
-        const onlineDevices = list.filter(isOnline);
+        const onlineDevices = list.filter((device) => isOnline(device));
         const preferred = config.defaultDeviceId ? findById(list, config.defaultDeviceId) : null;
 
         res.json({
