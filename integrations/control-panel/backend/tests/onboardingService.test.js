@@ -17,6 +17,7 @@ const {
   requestBridgeJson,
   getSillyTavernAiConfig,
   saveSillyTavernAiConfig,
+  updateBridgeSafetySettings,
   createAsyncSnapshotCache,
   getBridgeSnapshot,
   invalidateOnboardingReadCaches,
@@ -193,7 +194,8 @@ describe('onboardingService', () => {
       gatewayUrl: 'http://127.0.0.1:5278',
       deviceId: 'dcda0cfa2734',
       currentSettings: {
-        maxValue: 20,
+        strengthMax: 80,
+        voltageMax: 20,
         maxDurationMs: 800,
         minDurationMs: 200,
         cooldownMs: 1500,
@@ -201,12 +203,95 @@ describe('onboardingService', () => {
     })).toEqual({
       gatewayUrl: 'http://127.0.0.1:5278',
       defaultDeviceId: 'dcda0cfa2734',
-      maxValue: 20,
+      strengthMax: 80,
+      voltageMax: 20,
       maxDurationMs: 800,
       minDurationMs: 200,
       cooldownMs: 1500,
       enabled: false,
     });
+  });
+
+  it('migrates a legacy shared bridge ceiling without exceeding the voltage protocol', () => {
+    expect(buildRecommendedBridgeSettings({
+      gatewayUrl: 'http://127.0.0.1:5278',
+      deviceId: 'legacy-device',
+      currentSettings: { maxValue: 140 },
+    })).toMatchObject({
+      strengthMax: 140,
+      voltageMax: 100,
+    });
+  });
+
+  it('preserves independent channel ceilings when the control panel updates one bridge limit', async () => {
+    let postedSettings = null;
+    const response = (body) => ({
+      ok: true,
+      status: 200,
+      headers: { getSetCookie: () => [] },
+      text: async () => JSON.stringify(body),
+    });
+    global.fetch = jest.fn(async (url, init = {}) => {
+      const target = String(url);
+      if (target.endsWith('/status')) return response({ ok: true });
+      if (target.endsWith('/csrf-token')) return response({ token: 'csrf-token' });
+      if (target.endsWith('/settings') && init.method === 'POST') {
+        postedSettings = JSON.parse(init.body);
+        return response({ ok: true, settings: postedSettings });
+      }
+      if (target.endsWith('/settings')) {
+        return response({
+          ok: true,
+          settings: {
+            maxValue: 140,
+            maxDurationMs: 5000,
+            minDurationMs: 200,
+            cooldownMs: 3000,
+          },
+        });
+      }
+      throw new Error(`Unexpected request: ${target}`);
+    });
+
+    const result = await updateBridgeSafetySettings({ voltageMax: 24 });
+
+    expect(postedSettings).toEqual({
+      strengthMax: 140,
+      voltageMax: 24,
+      maxDurationMs: 5000,
+      minDurationMs: 200,
+      cooldownMs: 3000,
+    });
+    expect(result.settings).toEqual(postedSettings);
+  });
+
+  it('rejects an invalid bridge limit before the control panel posts settings', async () => {
+    let postCount = 0;
+    const response = (body) => ({
+      ok: true,
+      status: 200,
+      headers: { getSetCookie: () => [] },
+      text: async () => JSON.stringify(body),
+    });
+    global.fetch = jest.fn(async (url, init = {}) => {
+      const target = String(url);
+      if (target.endsWith('/status')) return response({ ok: true });
+      if (target.endsWith('/csrf-token')) return response({ token: 'csrf-token' });
+      if (target.endsWith('/settings') && init.method === 'POST') {
+        postCount += 1;
+        return response({ ok: true, settings: {} });
+      }
+      if (target.endsWith('/settings')) {
+        return response({ ok: true, settings: { strengthMax: 80, voltageMax: 24 } });
+      }
+      throw new Error(`Unexpected request: ${target}`);
+    });
+
+    await expect(updateBridgeSafetySettings({ strengthMax: 'not-a-number', voltageMax: 50 }))
+      .rejects.toMatchObject({ code: 'BRIDGE_SAFETY_LIMIT_INVALID', status: 400 });
+    await expect(updateBridgeSafetySettings({ strengthMax: false, voltageMax: 50 }))
+      .rejects.toMatchObject({ code: 'BRIDGE_SAFETY_LIMIT_INVALID', status: 400 });
+    expect(postCount).toBe(0);
   });
 
   it('reports installReadyWithoutModel only when non-model steps are ready', () => {

@@ -74,7 +74,7 @@ function normalizeCapabilityInput(capability, action, body = {}) {
 
 function clampActuatorInput(capability, action, input) {
     if (capability === 'strength' && action === 'set') {
-        const value = cooldown.clamp(Number(input.value), 0, config.maxValue);
+        const value = cooldown.clamp(Number(input.value), 0, config.strengthMax);
         return {
             input: { ...input, value },
             value,
@@ -82,7 +82,7 @@ function clampActuatorInput(capability, action, input) {
     }
 
     if (capability === 'shock' && action === 'start') {
-        const voltage = cooldown.clamp(Number(input.voltage), 0, config.maxValue);
+        const voltage = cooldown.clamp(Number(input.voltage), 0, config.voltageMax);
         return {
             input: { ...input, voltage },
             value: voltage,

@@ -371,7 +371,7 @@ class GameRunner {
                 const baseValue = command.vibeIntensity !== undefined
                     ? command.vibeIntensity
                     : (typeof command.vibe === 'number' ? command.vibe : 0);
-                const value = cooldown.clamp(Number(baseValue), 0, config.maxValue);
+                const value = cooldown.clamp(Number(baseValue), 0, config.strengthMax);
                 const durationSeconds = cooldown.clamp(Number(command.vibeDuration || 5), 1, Math.ceil(config.maxDurationMs / 1000));
                 actuatorTriggered = await dispatchMomentaryCommand(target, 'strength', value, durationSeconds) || actuatorTriggered;
             }
@@ -384,7 +384,7 @@ class GameRunner {
                 const baseVoltage = command.shockIntensity !== undefined
                     ? command.shockIntensity
                     : (command.intensity !== undefined ? command.intensity : 24);
-                const voltage = cooldown.clamp(Number(baseVoltage), 0, config.maxValue);
+                const voltage = cooldown.clamp(Number(baseVoltage), 0, config.voltageMax);
                 const durationSeconds = cooldown.clamp(Number(command.shockDuration || command.duration || 3), 1, Math.ceil(config.maxDurationMs / 1000));
                 actuatorTriggered = await dispatchMomentaryCommand(target, 'shock', voltage, durationSeconds) || actuatorTriggered;
             }

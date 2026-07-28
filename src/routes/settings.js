@@ -11,6 +11,8 @@ const ENV_KEYS = [
     'IOT_GATEWAY_URL',
     'IOT_DEVICE_ID',
     'IOT_MAX_VALUE',
+    'IOT_STRENGTH_MAX',
+    'IOT_VOLTAGE_MAX',
     'IOT_MAX_DURATION_MS',
     'IOT_MIN_DURATION_MS',
     'IOT_COOLDOWN_MS',
@@ -24,7 +26,8 @@ const ENV_KEYS = [
 const FIELD_TO_ENV = {
     gatewayUrl: 'IOT_GATEWAY_URL',
     defaultDeviceId: 'IOT_DEVICE_ID',
-    maxValue: 'IOT_MAX_VALUE',
+    strengthMax: 'IOT_STRENGTH_MAX',
+    voltageMax: 'IOT_VOLTAGE_MAX',
     maxDurationMs: 'IOT_MAX_DURATION_MS',
     minDurationMs: 'IOT_MIN_DURATION_MS',
     cooldownMs: 'IOT_COOLDOWN_MS',
@@ -36,6 +39,8 @@ const FIELD_TO_ENV = {
 };
 
 function envPath() {
+    const testPath = String(process.env.ST_IOT_TEST_ENV_PATH || '').trim();
+    if (process.env.ST_IOT_SMOKE_TEST === '1' && testPath) return path.resolve(testPath);
     return path.join(__dirname, '..', '..', '.env');
 }
 
@@ -43,6 +48,8 @@ function currentSettings() {
     return {
         gatewayUrl: config.gatewayUrl,
         defaultDeviceId: config.defaultDeviceId,
+        strengthMax: config.strengthMax,
+        voltageMax: config.voltageMax,
         maxValue: config.maxValue,
         maxDurationMs: config.maxDurationMs,
         minDurationMs: config.minDurationMs,
@@ -59,7 +66,13 @@ function normalizeSettings(input) {
     const next = {};
     if (input.gatewayUrl !== undefined) next.gatewayUrl = normalizeUrl(input.gatewayUrl);
     if (input.defaultDeviceId !== undefined) next.defaultDeviceId = normalizeEnvValue(input.defaultDeviceId, 'defaultDeviceId');
-    if (input.maxValue !== undefined) next.maxValue = clampInt(input.maxValue, 0, 255, 50);
+    if (input.strengthMax !== undefined) next.strengthMax = normalizeLimit(input.strengthMax, 0, 255, 'strengthMax');
+    if (input.voltageMax !== undefined) next.voltageMax = normalizeLimit(input.voltageMax, 0, 100, 'voltageMax');
+    if (input.maxValue !== undefined) {
+        const legacyMax = normalizeLimit(input.maxValue, 0, 255, 'maxValue');
+        if (next.strengthMax === undefined) next.strengthMax = legacyMax;
+        if (next.voltageMax === undefined) next.voltageMax = Math.min(legacyMax, 100);
+    }
     if (input.maxDurationMs !== undefined) next.maxDurationMs = clampInt(input.maxDurationMs, 100, 30000, 5000);
     if (input.minDurationMs !== undefined) next.minDurationMs = clampInt(input.minDurationMs, 50, 30000, 200);
     if (input.cooldownMs !== undefined) next.cooldownMs = clampInt(input.cooldownMs, 0, 60000, 3000);
@@ -108,6 +121,18 @@ function clampInt(value, min, max, fallback) {
     const n = Number.parseInt(value, 10);
     if (!Number.isFinite(n)) return fallback;
     return Math.min(Math.max(n, min), max);
+}
+
+function normalizeLimit(value, min, max, field) {
+    const raw = typeof value === 'string' ? value.trim() : value;
+    const numericScalar = typeof raw === 'number' || typeof raw === 'string';
+    const number = !numericScalar || raw === '' ? Number.NaN : Number(raw);
+    if (!Number.isFinite(number)) {
+        const error = new Error(`${field} must be a finite number`);
+        error.statusCode = 400;
+        throw error;
+    }
+    return Math.min(Math.max(Math.round(number), min), max);
 }
 
 function normalizeBoolean(value, field) {

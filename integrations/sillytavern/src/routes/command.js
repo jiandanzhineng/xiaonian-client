@@ -35,7 +35,6 @@ async function handleCommand(req, res) {
     }
     const targetId = target.deviceId;
 
-    const validated = cooldown.validateParams(requestedValue, requestedDurationMs);
     const resolvedType = deviceType || target.deviceType || 'pwm-output';
     const binding = deviceRegistry.getDirectCommandBinding({
         deviceType: resolvedType,
@@ -43,6 +42,8 @@ async function handleCommand(req, res) {
         prefersVoltage: voltage !== undefined && value === undefined && intensity === undefined,
     });
     const outputChannel = channelForBinding(binding);
+    const outputCeiling = config.maxValueForChannel(outputChannel);
+    const validated = cooldown.validateParams(requestedValue, requestedDurationMs, outputCeiling);
     if (!requireChannelEnabled(outputChannel, res)) return;
     const outputPermit = createOutputPermit(outputChannel);
 
@@ -133,6 +134,7 @@ async function handleCommand(req, res) {
             durationMs: validated.durationMs,
             requestedDurationMs,
             wasClamped: validated.wasClamped,
+            outputCeiling,
             confirmed: false,
             verification: 'gateway-response',
             source: req.headers['x-st-source'] || 'api',
@@ -158,6 +160,7 @@ async function handleCommand(req, res) {
             durationMs: validated.durationMs,
             requestedDurationMs,
             wasClamped: validated.wasClamped,
+            outputCeiling,
             confirmed: false,
             verification: 'gateway-response',
             transport: result?.transport || result?.result?.transport || null,

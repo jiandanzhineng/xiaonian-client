@@ -65,7 +65,7 @@ async function handleTestPulse(req, res) {
     }
     const requestedValue = body.value ?? body.intensity ?? body.voltage ?? 10;
     const requestedDurationMs = body.durationMs ?? 200;
-    const value = cooldown.clamp(Number(requestedValue), 0, Math.min(config.maxValue, 10));
+    const value = cooldown.clamp(Number(requestedValue), 0, Math.min(config.strengthMax, 10));
     const durationMs = cooldown.clamp(Number(requestedDurationMs), config.minDurationMs, Math.min(config.maxDurationMs, 500));
     const strengthBinding = deviceRegistry.getBindingForCapability(deviceType, 'strength');
 

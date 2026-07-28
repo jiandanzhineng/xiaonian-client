@@ -11,7 +11,7 @@ import {
 const PLUGIN_URL = '/api/plugins/st-iot-bridge';
 const HUD_ROOT_ID = 'st-iot-bridge-hud';
 const HUD_COLLAPSED_KEY = 'st_iot_hud_collapsed';
-const HUD_VERSION = '1.1.23';
+const HUD_VERSION = '1.1.24';
 const HUD_VERSION_KEY = 'st_iot_hud_version';
 const HUD_DISPLAY_KEY = 'st_iot_hud_display_preferences';
 const HUD_DISPLAY_DEFAULTS = Object.freeze({ dock: 'right', opacity: 94 });
@@ -26,17 +26,17 @@ const NARRATIVE_PROMPT_KEY = 'st_iot_bridge_narrative_prompt';
 const HUD_SAFETY_PROFILES = {
     verify: {
         label: '测试最轻',
-        settings: { maxValue: 20, maxDurationMs: 800, cooldownMs: 1500 },
+        settings: { strengthMax: 20, voltageMax: 20, maxDurationMs: 800, cooldownMs: 1500 },
         note: '先确认真机连通，刺激最轻。',
     },
     standard: {
         label: '标准体验',
-        settings: { maxValue: 50, maxDurationMs: 5000, cooldownMs: 3000 },
+        settings: { strengthMax: 50, voltageMax: 50, maxDurationMs: 5000, cooldownMs: 3000 },
         note: '对应需求文档的基础交付强度。',
     },
     strict: {
         label: '佩戴保守',
-        settings: { maxValue: 35, maxDurationMs: 2500, cooldownMs: 4000 },
+        settings: { strengthMax: 35, voltageMax: 35, maxDurationMs: 2500, cooldownMs: 4000 },
         note: '适合佩戴时先保守一点。',
     },
 };
@@ -157,7 +157,7 @@ function buildNarrativePrompt(status = {}, devices = [], gameContext = {}) {
         ])).join(', ')
         : '无';
     const summary = compactNarrativeText(gameContext?.summary, 240) || '当前没有活动挑战。';
-    const safety = `安全硬限制：最大强度/电压 ${status.maxValue ?? '—'}，最大持续 ${status.maxDurationMs ?? '—'}ms，冷却 ${status.cooldownMs ?? '—'}ms。`;
+    const safety = `安全硬限制：震动强度 ${hudStrengthMax(status)}/255，电击电压 ${hudVoltageMax(status)}V/100V，最大持续 ${status.maxDurationMs ?? '—'}ms，冷却 ${status.cooldownMs ?? '—'}ms。`;
     const reporting = state?.report_delay_ms !== undefined ? `设备字段 report_delay_ms=${state.report_delay_ms}ms。` : '';
     const sensors = buildNarrativeSensorSnapshot(target, state);
 
@@ -741,6 +741,19 @@ function formatDurationMs(ms) {
     return `${value}ms`;
 }
 
+function hudChannelLimit(status = {}, field, max) {
+    const value = Number(status?.[field] ?? status?.maxValue);
+    return Number.isFinite(value) ? Math.max(0, Math.min(max, Math.round(value))) : 0;
+}
+
+function hudStrengthMax(status = {}) {
+    return hudChannelLimit(status, 'strengthMax', 255);
+}
+
+function hudVoltageMax(status = {}) {
+    return hudChannelLimit(status, 'voltageMax', 100);
+}
+
 function formatReportingMode(ms) {
     const value = Number(ms);
     if (!Number.isFinite(value)) return '未知';
@@ -750,7 +763,7 @@ function formatReportingMode(ms) {
 }
 
 function formatSafetySummary(status = {}) {
-    return `强度上限 ${status.maxValue ?? '—'}，单次最长 ${formatDurationMs(status.maxDurationMs)}，冷却 ${formatDurationMs(status.cooldownMs)}`;
+    return `震动 ${hudStrengthMax(status)}/255，电击 ${hudVoltageMax(status)}V，单次最长 ${formatDurationMs(status.maxDurationMs)}，冷却 ${formatDurationMs(status.cooldownMs)}`;
 }
 
 function deviceIdOf(device) {
@@ -1058,15 +1071,21 @@ function syncHudDevicePicker(targetBlock, status = {}, devices = []) {
 }
 
 function renderHudSafetyConfig(status = {}) {
+    const strengthMax = hudStrengthMax(status);
+    const voltageMax = hudVoltageMax(status);
     return `
         <div class="st-iot-hud-safety-limits">
             <div class="st-iot-hud-control-head">
                 <strong>剧情控制上限</strong>
-                <span>对剧情和共享控制同时生效</span>
+                <span>按输出通道分别生效</span>
             </div>
             <label class="st-iot-hud-safety-slider">
-                <span>输出上限 <output data-safety-output="maxValue">${escapeHtml(status.maxValue ?? 0)}</output> / 255</span>
-                <input class="interactable" data-setting="safety-max-value" type="range" min="0" max="255" value="${escapeHtml(status.maxValue ?? 0)}">
+                <span>震动强度 <output data-safety-output="strengthMax">${escapeHtml(strengthMax)}</output> / 255</span>
+                <input class="interactable" data-setting="safety-strength-max" type="range" min="0" max="255" value="${escapeHtml(strengthMax)}">
+            </label>
+            <label class="st-iot-hud-safety-slider">
+                <span>电击电压 <output data-safety-output="voltageMax">${escapeHtml(voltageMax)}</output>V / 100V</span>
+                <input class="interactable" data-setting="safety-voltage-max" type="range" min="0" max="100" value="${escapeHtml(voltageMax)}">
             </label>
             <label class="st-iot-hud-safety-slider">
                 <span>单次最长 <output data-safety-output="maxDurationMs">${escapeHtml(status.maxDurationMs ?? 100)}</output>ms</span>
@@ -1080,7 +1099,7 @@ function renderHudSafetyConfig(status = {}) {
                 <button type="button" class="st-iot-hud-btn interactable" data-action="save-safety-limits">保存上限</button>
             </div>
         </div>
-        <div class="st-iot-hud-inline-note">预设会直接覆盖上面的三个上限。</div>
+        <div class="st-iot-hud-inline-note">预设会同时覆盖两条通道、时长和冷却。</div>
         <div class="st-iot-hud-subactions">
             ${Object.entries(HUD_SAFETY_PROFILES).map(([key, profile]) => `
                 <button
@@ -1107,7 +1126,7 @@ function renderHudManualControls(target, status = {}) {
             <div class="st-iot-hud-control-row">
                 <div class="st-iot-hud-control-head">
                     <strong>强度 / 震动</strong>
-                    <span>固定 ${Math.min(10, Number(status.maxValue) || 0)} / ${Math.min(200, Number(status.maxDurationMs) || 100)}ms，自动停止</span>
+                    <span>固定 ${Math.min(10, hudStrengthMax(status))} / ${Math.min(200, Number(status.maxDurationMs) || 100)}ms，自动停止</span>
                 </div>
                 <div class="st-iot-hud-subactions">
                     <button type="button" class="st-iot-hud-btn interactable" data-action="test-vibe">轻震试运行</button>
@@ -1121,7 +1140,7 @@ function renderHudManualControls(target, status = {}) {
             <div class="st-iot-hud-control-row">
                 <div class="st-iot-hud-control-head">
                     <strong>电击 / 脉冲</strong>
-                    <span>固定 ${Math.min(5, Number(status.maxValue) || 0)}V / ${Math.min(200, Number(status.maxDurationMs) || 100)}ms，自动停止</span>
+                    <span>固定 ${Math.min(5, hudVoltageMax(status))}V / ${Math.min(200, Number(status.maxDurationMs) || 100)}ms，自动停止</span>
                 </div>
                 <div class="st-iot-hud-subactions">
                     <button type="button" class="st-iot-hud-btn interactable" data-action="test-shock">低电击试运行</button>
@@ -1596,7 +1615,7 @@ function renderHud(status = {}, devices = [], logs = [], gameContext = {}) {
 
     const safetyButton = root.querySelector('[data-action="show-safety-notice"]');
     if (safetyButton) {
-        safetyButton.title = `安全声明 · 上限 ${status.maxValue ?? 0} · ${formatDurationMs(status.maxDurationMs ?? 0)}`;
+        safetyButton.title = `安全声明 · 震动 ${hudStrengthMax(status)}/255 · 电击 ${hudVoltageMax(status)}V · ${formatDurationMs(status.maxDurationMs ?? 0)}`;
     }
 
     syncHudInputStatus(metricsBlock, state);
@@ -1607,7 +1626,7 @@ function renderHud(status = {}, devices = [], logs = [], gameContext = {}) {
         syncHudRegionHtml(
             safetyConfigBlock,
             renderHudSafetyConfig(status),
-            JSON.stringify([status.maxValue, status.maxDurationMs, status.cooldownMs]),
+            JSON.stringify([hudStrengthMax(status), hudVoltageMax(status), status.maxDurationMs, status.cooldownMs]),
         );
     }
 
@@ -1619,7 +1638,7 @@ function renderHud(status = {}, devices = [], logs = [], gameContext = {}) {
         syncHudRegionHtml(
             manualControlsBlock,
             renderHudManualControls(target, status),
-            JSON.stringify([targetId, target?.capabilities, target?.bridgeCapabilities, status.maxValue, status.maxDurationMs]),
+            JSON.stringify([targetId, target?.capabilities, target?.bridgeCapabilities, hudStrengthMax(status), hudVoltageMax(status), status.maxDurationMs]),
         );
     }
 
@@ -1949,7 +1968,8 @@ function createHud() {
         if (action === 'save-safety-limits') {
             const readSetting = (key) => Number.parseInt(root.querySelector(`[data-setting="${key}"]`)?.value || '', 10);
             const settings = {
-                maxValue: readSetting('safety-max-value'),
+                strengthMax: readSetting('safety-strength-max'),
+                voltageMax: readSetting('safety-voltage-max'),
                 maxDurationMs: readSetting('safety-max-duration'),
                 cooldownMs: readSetting('safety-cooldown'),
             };
@@ -2029,7 +2049,7 @@ function createHud() {
             try {
                 const target = resolveHudTarget(hudSnapshot.status, hudSnapshot.devices);
                 const deviceId = target?.id || target?.deviceId || '';
-                const value = Math.min(10, Number(hudSnapshot.status?.maxValue) || 0);
+                const value = Math.min(10, hudStrengthMax(hudSnapshot.status));
                 await fetchPluginReflect('/capability', {
                     method: 'POST',
                     headers: hudActionHeaders({ 'Content-Type': 'application/json' }),
@@ -2058,7 +2078,7 @@ function createHud() {
             try {
                 const target = resolveHudTarget(hudSnapshot.status, hudSnapshot.devices);
                 const deviceId = target?.id || target?.deviceId || '';
-                const intensity = Math.min(5, Number(hudSnapshot.status?.maxValue) || 0);
+                const intensity = Math.min(5, hudVoltageMax(hudSnapshot.status));
                 await fetchPluginReflect('/shock', {
                     method: 'POST',
                     headers: hudActionHeaders({ 'Content-Type': 'application/json' }),
@@ -2113,7 +2133,8 @@ function createHud() {
             return;
         }
         const outputKey = {
-            'safety-max-value': 'maxValue',
+            'safety-strength-max': 'strengthMax',
+            'safety-voltage-max': 'voltageMax',
             'safety-max-duration': 'maxDurationMs',
             'safety-cooldown': 'cooldownMs',
         }[input?.getAttribute('data-setting') || ''];

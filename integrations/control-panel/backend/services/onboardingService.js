@@ -969,10 +969,16 @@ async function saveSillyTavernAiConfig(options = {}) {
 }
 
 function buildRecommendedBridgeSettings({ gatewayUrl, deviceId, enabled = false, currentSettings = {} }) {
+  const legacyMax = bridgeNumberOr(currentSettings.maxValue, 20);
   return {
     gatewayUrl,
     defaultDeviceId: deviceId || '',
-    maxValue: Number.isFinite(Number(currentSettings.maxValue)) ? Number(currentSettings.maxValue) : 20,
+    strengthMax: Math.max(0, Math.min(255, Math.round(
+      bridgeNumberOr(currentSettings.strengthMax, legacyMax),
+    ))),
+    voltageMax: Math.max(0, Math.min(100, Math.round(
+      bridgeNumberOr(currentSettings.voltageMax, legacyMax),
+    ))),
     maxDurationMs: Number.isFinite(Number(currentSettings.maxDurationMs)) ? Number(currentSettings.maxDurationMs) : 800,
     minDurationMs: Number.isFinite(Number(currentSettings.minDurationMs)) ? Number(currentSettings.minDurationMs) : 200,
     cooldownMs: Number.isFinite(Number(currentSettings.cooldownMs)) ? Number(currentSettings.cooldownMs) : 1500,
@@ -982,10 +988,36 @@ function buildRecommendedBridgeSettings({ gatewayUrl, deviceId, enabled = false,
 
 function normalizeBridgeSafetySettings(input = {}) {
   const next = {};
-  if (input.maxValue !== undefined) next.maxValue = Math.max(0, Math.min(255, Math.round(Number(input.maxValue) || 0)));
+  if (input.strengthMax !== undefined) next.strengthMax = normalizeBridgeLimit(input.strengthMax, 0, 255, 'strengthMax');
+  if (input.voltageMax !== undefined) next.voltageMax = normalizeBridgeLimit(input.voltageMax, 0, 100, 'voltageMax');
+  if (input.maxValue !== undefined) {
+    const legacyMax = normalizeBridgeLimit(input.maxValue, 0, 255, 'maxValue');
+    if (next.strengthMax === undefined) next.strengthMax = legacyMax;
+    if (next.voltageMax === undefined) next.voltageMax = Math.min(legacyMax, 100);
+  }
   if (input.maxDurationMs !== undefined) next.maxDurationMs = Math.max(100, Math.min(30000, Math.round(Number(input.maxDurationMs) || 100)));
   if (input.cooldownMs !== undefined) next.cooldownMs = Math.max(0, Math.min(60000, Math.round(Number(input.cooldownMs) || 0)));
   return next;
+}
+
+function normalizeBridgeLimit(value, min, max, field) {
+  const raw = typeof value === 'string' ? value.trim() : value;
+  const numericScalar = typeof raw === 'number' || typeof raw === 'string';
+  const number = !numericScalar || raw === '' ? Number.NaN : Number(raw);
+  if (!Number.isFinite(number)) {
+    const error = new Error(`${field} must be a finite number`);
+    error.code = 'BRIDGE_SAFETY_LIMIT_INVALID';
+    error.status = 400;
+    throw error;
+  }
+  return Math.max(min, Math.min(max, Math.round(number)));
+}
+
+function bridgeNumberOr(value, fallback) {
+  const raw = typeof value === 'string' ? value.trim() : value;
+  const numericScalar = typeof raw === 'number' || typeof raw === 'string';
+  const number = !numericScalar || raw === '' ? Number.NaN : Number(raw);
+  return Number.isFinite(number) ? number : fallback;
 }
 
 async function getBridgeSafetySettings() {
@@ -1018,8 +1050,10 @@ async function updateBridgeSafetySettings(input = {}) {
   const current = await requestBridgeJson(bridgeProbe.baseUrl, '/settings');
   const currentSettings = current?.settings || {};
   const safety = normalizeBridgeSafetySettings(input);
+  const legacyMax = bridgeNumberOr(currentSettings.maxValue, 20);
   const nextSettings = {
-    maxValue: currentSettings.maxValue,
+    strengthMax: bridgeNumberOr(currentSettings.strengthMax, legacyMax),
+    voltageMax: bridgeNumberOr(currentSettings.voltageMax, Math.min(legacyMax, 100)),
     maxDurationMs: currentSettings.maxDurationMs,
     minDurationMs: currentSettings.minDurationMs,
     cooldownMs: currentSettings.cooldownMs,

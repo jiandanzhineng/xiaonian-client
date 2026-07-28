@@ -1055,3 +1055,31 @@ OSS 上传依赖被拆为固定输入和完整哈希锁，先安装固定 setupt
 `npm test -- --runInBand --runTestsByPath tests/aiTurnControlService.test.js tests/chatTurnCancellation.test.js tests/autoPilotService.test.js tests/chatDirectorFallback.test.js tests/playDriverService.test.js tests/chatPromptModes.test.js tests/chatPlayStreamScope.test.js` 最新为 7 个 suite、61 个测试全部通过。覆盖模型预检前取消、模型等待中急停、设备读回中急停并二次归零、本地玩法接管等待、玩法结束取消旁白、同会话最新人工回合胜出、自动来源隔离和保持拍陈旧回读。相关源码与测试 `node --check`、`git diff --check` 通过。隔离负向变异分别删除模型请求 `signal` 和设备回读后的 token 复核时，新增测试准确转红，临时副本已清理。本轮没有发送物理输出，证据层为 `mock-tested`，不得外推为真机停止验收。
 
 敌意复核结论：未发现关闭主动模式误杀人工对话、停止动作被作废机制拦截或取消回合继续写历史的路径。功能正确性、安全性、并发可恢复性、可维护性和可观察性改善；安装、跨平台、性能和秘密处理不变；物理设备在网络请求已经被设备受理但停止读回失败时能否最终归零仍为 `unknown`，由 `AI_TURN_CANCELLED_STOP_UNCONFIRMED` 失败关闭并继续阻断硬件验收。酒馆前端 function tool 尚未共享此进程内代次，酒馆 runner 服务端互斥仍是 P0；多进程需要把 epoch 下沉到共享代理协议，不能把本检查点误称为全产品控制权闭环。
+
+### `8689e2c` 后续第四轮：按物理通道拆分酒馆剧情上限
+
+行动前审查：`8689e2c` 是当前干净回退点。酒馆插件从最初只控制电击扩展到 CUNZHI01 双通道后，仍沿用单一 `IOT_MAX_VALUE / maxValue`：`strength.set` 与 `shock.start` 都按同一数值钳制，HUD 又统一标成 `/255`。控制端协议明确把震动强度限定为 `0..255`，电击电压限定为 `0..100V`；因此当前界面不但没有回答“控制哪条通道”，还给电击展示了不存在的 `255V` 语义。直接命令、capability、玩法引擎和试运行分别读取这个旧字段，任何只改 HUD 的方案都会形成表面拆分、后端仍串线的假修复。
+
+本轮使用 `ui-ux-pro-max`：重读 `SKILL.md`、`references/quick-reference.md` 与 `references/pro-rules.md`，执行 `--domain ux "safety settings separate channel limits least astonishment progressive disclosure"` 和 `--stack vue "responsive compact control panel labeled range inputs"`。数据库的精确查询只命中玻璃层级，未把无关 VisionOS 规则套进现有 HUD；采用通用规则中的可见标签、字段分组、真实单位、状态清晰、数字等宽稳定、正文可换行但控件名和单位不换行、触控目标、双主题和不增加嵌套滚动。保留现有玻璃材质与详情层，不重做视觉语言。备选 A 是只改成“强度/电压上限”，仍无法表达两条边界；备选 B 是继续一个滑块并按设备类型动态改单位，多能力设备会再次歧义；备选 C 是彻底删除旧 `maxValue`，会让旧安装和旧客户端升级即失效。采用两个独立字段并保留保守兼容视图。
+
+迁移契约：新增 `strengthMax (0..255)` 与 `voltageMax (0..100V)`，分别持久化为 `IOT_STRENGTH_MAX` 和 `IOT_VOLTAGE_MAX`。没有新字段的旧安装从 `IOT_MAX_VALUE` 等值继承，电压超过协议上限时只向下裁到 `100V`；新字段一旦存在即优先。旧客户端提交单一 `maxValue` 时同时写入两个新字段并按各自协议裁剪；兼容响应里的 `maxValue` 取两条边界中更小者，宁可让旧客户端保守降低震动，也不能因一次保存意外抬高电击。新客户端不再写旧字段。持续时间、冷却和 AI 通道权限继续共享且明确标注，不改变停止优先级。
+
+一步后果是用户能直接判断每个上限控制哪条输出，回退只需回到 `8689e2c`。十步后果覆盖 HUD、独立历史设置片段、控制端代理、预设、试运行、工具路由、玩法和审计；所有交付副本必须逐字一致。百步后果是多品牌设备可能拥有不同物理单位和额定范围，固定的两个字段最终应迁移为按设备能力描述的限制表；本轮不提前引入多品牌迁移，但以 `maxValueForChannel()` 集中能力上限选择，避免再次散落条件判断。最强反驳是新增一个滑块会增加详情高度；当前不以隐藏功能或内部滚动换取紧凑，先保持四个单行控制并在真实 HUD 连续宽度检查中验证，后续若面积超标再在同一视觉父级做无损网格收敛。
+
+预定证伪：旧环境只有 `IOT_MAX_VALUE=140` 时必须得到震动 `140`、电压 `100V`；旧 API 提交 `70` 必须迁移为 `70/70V`；新 API 提交 `strengthMax=180, voltageMax=24` 后，`/command`、`/shock`、`/capability` 和游戏命令必须分别钳到对应值且互不串扰；零值保持为明确禁用，不得回退默认；负数、超量和非数字不得扩大输出。状态、设置、控制端代理、HUD 提示、预设和试运行必须使用各自字段。删除任一通道选择的隔离负向变异必须使回归测试转红。真实视觉需在当前部署的酒馆 HUD 检查窄宽、双主题、长值、标题和单位不裁切；未取得时视觉状态保持 `blocked`。本轮不自动发送物理输出。
+
+行动中设计复核再次读取 `ui-ux-pro-max/SKILL.md`、`references/quick-reference.md` 和 `references/pro-rules.md`，实际执行 UX 查询 `hardware safety settings dual channel sliders least astonishment responsive labels` 与 Vue 查询 `forms responsive controls accessibility`。采用可见标签、语义 `<label>`、`v-model.number`、稳定数值/单位、边界有限值回退、移动优先和不增加横向滚动；拒绝密度模式、嵌套详情、隐藏单位和重做现有玻璃语言。控制端收到空值、布尔值、非数字或越界旧响应时不再把 `NaN` 写入滑块，按当前值或旧公共上限有限回退；后端代理更新一条通道时保留另一条通道，非法通道值在 POST 前失败关闭。
+
+行动后证据：`integrations/control-panel/backend/tests/onboardingService.test.js` 为 24/24 通过，证明旧 `140` 迁移为 `140/100V`、代理只改电压时保留震动上限、非法值不产生保存 POST；根插件 smoke 通过 34 类检查，新增玩法用 `40/17V` 证明两条通道独立。所有改动 JavaScript 通过 `node --check`，`verify:ui`、Vue 类型检查与生产构建、版本/manifest/资源缓存契约、12 个双交付运行文件逐字一致和 `git diff --check` 均通过。隔离副本分别把 `/command`、`/capability` 和玩法电压选择故意改回震动上限，三次均被各自语义断言准确杀死，临时副本随后清理。
+
+`1.1.24` 已使用现有安装器的跳过依赖、跳过控制端和暂不启动路径事务部署到 `/Users/apple/SillyTavern-release`；部署前后插件 `.env` SHA-256 相同，现有用户配置未被覆盖。正常重启后 `8001 /status` 明确返回 `strengthMax=255 / voltageMax=100 / maxValue=100`，已安装服务端与 HUD 文件和当前审查源码一致。本轮没有调用输出接口，因此部署只记为 `implemented`、行为记为 `mock-tested`，不能继承旧真机输出证据。应用内浏览器随后被企业本机网络策略拒绝访问 `127.0.0.1:8001`；没有改用旁路，所以窄宽、双主题、长值、标签和单位的真实视觉仍为 `blocked`。
+
+敌意复核未发现仍读取公共上限的直接命令、别名 `/shock`、能力调用、玩法或低风险试运行路径；兼容 `maxValue` 只保留在迁移、旧读取视图和默认参数。功能、安全、兼容、可维护性、可观察性和证据完整性为 `improved`；安装、性能、隐私和秘密处理为 `unchanged`；视觉 UX 为 `unknown/blocked`，物理输出为 `unknown`。最强残余风险是现有旧配置 `255` 会迁移为电击协议允许的最高 `100V`，虽然不高于旧行为和协议边界，但真实设备额定范围、佩戴安全和各品牌单位仍不能由协议数字推断；后续应迁移为设备能力声明的额定上限，并在明确授权下做最低输出四证据验收。当前磁盘约 `8.6 GiB`，低于 `12 GiB` 保留线，不运行 full、fresh、离线构建或 detached red-team。
+
+收口前发现验证隔离缺口：`test-smoke.js` 的设置接口测试使用插件目录中的真实 `.env`，正常结束虽在 `finally` 恢复，但进程中断、并发启动酒馆或在已安装插件执行该测试时，测试上限仍可能短暂暴露给真实运行进程，强制终止更会永久留下测试值。这违反测试无副作用、用户配置不可覆盖和最小惊讶原则。最小修复是不改变生产默认路径，只允许 smoke 通过明确的测试专用环境变量把设置文件指向唯一临时目录，并在退出前断言插件目录原 `.env` 的存在性和字节内容均未改变；即使测试被强制杀死，最多遗留可清理临时文件，不能污染用户配置。反对方案是继续依赖备份恢复，因为它无法覆盖 `SIGKILL`、掉电和运行进程并发读取；也不把设置存储整体重构为新抽象，以免扩大本轮行为面。
+
+最终 UI 语义复核再次读取 `ui-ux-pro-max` 的 `SKILL.md`、`references/quick-reference.md` 与 `references/pro-rules.md`，执行 UX 查询 `range slider zero state clear labels safety control least astonishment` 和 Vue 查询 `range input accessible labels responsive control`。采用原生 range、关联可见标签、状态文字与实际值一致及 `v-model.number`；拒绝新增样式、密度分支或布局变化。震动上限 `0` 的实际行为是完全禁止该通道，因此只把旧端点文案“柔和”改为“关闭”，与电击端点和失败关闭语义一致；当前浏览器视觉证据仍为 `blocked`，不能由这一字修改外推通过。
+
+最终行动证据：smoke 只有同时设置专用标记和绝对临时路径时才会改写隔离配置；根目录最终 smoke 通过，工作树 `.env` 保持不存在，已安装插件 `.env` 在测试前后保持 SHA-256 `a389cc6c3f996f123e3fbbac965bcaa1f1e211fa4a0977d6e836e6326e6d3e4f`，临时目录清单前后一致。此前还在真实 `8001` 酒馆运行时执行过已安装 smoke，同样未改变该哈希或终止酒馆。最终安装器以跳过依赖和控制端的路径重新部署并启动 `1.1.24`；父进程退出至少 15 秒后 PID `56680` 仍监听 `8001`，`/status` 返回 `strengthMax=255 / voltageMax=100 / maxValue=100 / enabled=true`，用户 `.env` 哈希仍未变化，已安装服务端与 HUD 文件和冻结源码一致。
+
+最终聚焦门禁为：插件 smoke 通过，控制端 `onboardingService.test.js` 24/24 通过，`verify:ui` 通过，改动 JavaScript 语法、双交付副本、安装副本、版本契约、秘密扫描和 `git diff --check` 通过；此前三项隔离负向变异继续作为串线反证。本轮没有调用任何真实输出接口，不能继承旧版本真机证据；应用内浏览器仍拒绝本机 `8001`，所以真实 HUD 的连续宽度、缩放、双主题、长值和单位完整性继续为 `blocked`。功能、安全、兼容、测试隔离、可维护性、可观察性和证据完整性为 `improved`；安装生命周期由瞬时改为持续证据；性能与隐私 `unchanged`；视觉 UX 和本版本物理输出仍为 `unknown/blocked`。

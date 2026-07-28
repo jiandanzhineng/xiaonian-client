@@ -42,6 +42,8 @@ async function handleStatus(req, res) {
         gatewayUrl: config.gatewayUrl,
         gatewayCandidates: config.gatewayUrls,
         activeGatewayUrl: gatewayClient.getLastHealthyGatewayUrl() || '',
+        strengthMax: config.strengthMax,
+        voltageMax: config.voltageMax,
         maxValue: config.maxValue,
         maxDurationMs: config.maxDurationMs,
         cooldownMs: config.cooldownMs,

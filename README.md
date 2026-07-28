@@ -1,6 +1,6 @@
 # ST IoT Bridge
 
-`v1.1.23` | 本地设备控制、控制终端与 SillyTavern 剧情联动的一体化交付。
+`v1.1.24` | 本地设备控制、控制终端与 SillyTavern 剧情联动的一体化交付。
 
 本项目让 SillyTavern 中的角色通过 function calling 调用本机已连接的真实设备。真实控制不会直接暴露给浏览器或模型：设备接入、控制权协调、上限钳制、自动停止、急停和审计都由本地控制终端与酒馆服务端插件处理。
 
@@ -125,7 +125,7 @@ npm run electron:dev
 
 ## 安全边界
 
-- 控制默认关闭；任何真实输出都受服务端的强度、时长、冷却和自动停止限制。
+- 控制默认关闭；任何真实输出都受服务端按通道设置的震动强度、电击电压、时长、冷却和自动停止限制。
 - 停止操作在禁用状态下仍可使用，且本机访问不需要额外令牌。
 - 非本机控制请求必须提供 `X-ST-IOT-Token`；不要把本机控制接口暴露到公网。
 - Test Pulse 使用比常规控制更保守的上限，适合验证链路而不是替代实际体验验收。
@@ -149,7 +149,7 @@ npm --prefix integrations/control-panel/backend test -- --runInBand
 npm --prefix integrations/control-panel/frontend run build
 ```
 
-`v1.1.23` 将真机上报频率收敛为后端统一调度，酒馆玩法通过自动过期租约保持高速感应，避免实时读数被其它模块改回慢速；完整证据与尚未关闭的浏览器视觉、无网、Windows、签名发行缺口见 [当前验证矩阵](integrations/control-panel/docs/test/current-verification-matrix.md)。
+`v1.1.24` 将酒馆剧情的震动强度与电击电压上限拆分，并保留旧配置的保守迁移；完整证据与尚未关闭的真机、浏览器视觉、无网、Windows、签名发行缺口见 [当前验证矩阵](integrations/control-panel/docs/test/current-verification-matrix.md)。
 
 ## 相关文档
 

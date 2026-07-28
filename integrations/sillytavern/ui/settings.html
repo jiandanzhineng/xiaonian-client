@@ -718,12 +718,20 @@
                 </div>
 
                 <div class="st-iot-range-stack">
-                    <label class="st-iot-range-card" for="iot-max-value">
+                    <label class="st-iot-range-card" for="iot-strength-max">
                         <div class="st-iot-range-top">
-                            <span>最大输出 / 电压</span>
-                            <strong id="iot-max-value-label">100</strong>
+                            <span>震动强度</span>
+                            <strong><span id="iot-strength-max-label">50</span> / 255</strong>
                         </div>
-                        <input type="range" id="iot-max-value" min="10" max="255" value="100" oninput="document.getElementById('iot-max-value-label').textContent=this.value;window.stIotUpdateSafety&&window.stIotUpdateSafety()">
+                        <input type="range" id="iot-strength-max" min="0" max="255" value="50" oninput="document.getElementById('iot-strength-max-label').textContent=this.value;window.stIotUpdateSafety&&window.stIotUpdateSafety()">
+                    </label>
+
+                    <label class="st-iot-range-card" for="iot-voltage-max">
+                        <div class="st-iot-range-top">
+                            <span>电击电压</span>
+                            <strong><span id="iot-voltage-max-label">50</span>V / 100V</strong>
+                        </div>
+                        <input type="range" id="iot-voltage-max" min="0" max="100" value="50" oninput="document.getElementById('iot-voltage-max-label').textContent=this.value;window.stIotUpdateSafety&&window.stIotUpdateSafety()">
                     </label>
 
                     <label class="st-iot-range-card" for="iot-max-duration">
@@ -953,11 +961,13 @@ function formatCompactDuration(value) {
 }
 
 function updateSafetySummary() {
-    const maxValue = Number($('iot-max-value')?.value);
+    const strengthMax = Number($('iot-strength-max')?.value);
+    const voltageMax = Number($('iot-voltage-max')?.value);
     const maxDurationMs = Number($('iot-max-duration')?.value);
     const cooldownMs = Number($('iot-cooldown')?.value);
     const summary = [
-        Number.isFinite(maxValue) ? maxValue : '—',
+        Number.isFinite(strengthMax) ? `震动 ${strengthMax}/255` : '震动 —',
+        Number.isFinite(voltageMax) ? `电击 ${voltageMax}V` : '电击 —',
         formatCompactDuration(maxDurationMs),
         formatCompactDuration(cooldownMs),
     ].join(' / ');
@@ -1273,11 +1283,14 @@ async function loadSettings() {
         const data = await readApiResponse(r);
         const settings = data.settings || {};
         preferredDeviceId = settings.defaultDeviceId || '';
-        const maxValue = settings.maxValue ?? 100;
+        const strengthMax = settings.strengthMax ?? settings.maxValue ?? 50;
+        const voltageMax = settings.voltageMax ?? Math.min(settings.maxValue ?? 50, 100);
         const maxDurationMs = settings.maxDurationMs ?? 5000;
         const cooldownMs = settings.cooldownMs ?? 3000;
-        $('iot-max-value').value = maxValue;
-        $('iot-max-value-label').textContent = maxValue;
+        $('iot-strength-max').value = strengthMax;
+        $('iot-strength-max-label').textContent = strengthMax;
+        $('iot-voltage-max').value = voltageMax;
+        $('iot-voltage-max-label').textContent = voltageMax;
         $('iot-max-duration').value = maxDurationMs;
         $('iot-max-duration-label').textContent = maxDurationMs;
         $('iot-cooldown').value = cooldownMs;
@@ -1342,7 +1355,8 @@ async function saveSettings() {
     const token = persistToken();
     const settings = {
         defaultDeviceId: $('iot-device-id').value,
-        maxValue: parseInt($('iot-max-value').value, 10),
+        strengthMax: parseInt($('iot-strength-max').value, 10),
+        voltageMax: parseInt($('iot-voltage-max').value, 10),
         maxDurationMs: parseInt($('iot-max-duration').value, 10),
         cooldownMs: parseInt($('iot-cooldown').value, 10),
         enabled: $('iot-enabled').checked,

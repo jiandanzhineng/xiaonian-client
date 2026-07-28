@@ -158,21 +158,26 @@
                   <section v-else-if="activeAdvancedPanel === 'safety'" class="cp-realtime-control-hud__pane-section">
                     <div class="cp-realtime-control-hud__pane-head"><div><h3>桥接剧情上限</h3><p>只约束酒馆剧情调用，不改动小念的独立安全设置。</p></div></div>
                     <div class="cp-realtime-control-hud__limit-panel">
-                      <div class="cp-realtime-control-hud__slider-row">
-                        <div class="cp-realtime-control-hud__slider-copy"><span>输出上限 {{ safetySettings.maxValue }} / 255</span><small>剧情调用不会越过这条边界。</small></div>
-                        <input v-model="safetySettings.maxValue" class="cp-realtime-control-hud__slider" type="range" min="0" max="255" :style="rangeVisualStyle(safetySettings.maxValue, 0, 255, '#83a8ff', '#6cf0c2')" />
-                        <div class="cp-realtime-control-hud__slider-scale"><span>柔和</span><span>255</span></div>
-                      </div>
-                      <div class="cp-realtime-control-hud__slider-row">
+                      <label class="cp-realtime-control-hud__slider-row">
+                        <div class="cp-realtime-control-hud__slider-copy"><span>震动强度 {{ safetySettings.strengthMax }} / 255</span><small>只限制震动与强度通道。</small></div>
+                        <input v-model.number="safetySettings.strengthMax" class="cp-realtime-control-hud__slider" type="range" min="0" max="255" :style="rangeVisualStyle(safetySettings.strengthMax, 0, 255, '#83a8ff', '#6cf0c2')" />
+                        <div class="cp-realtime-control-hud__slider-scale"><span>关闭</span><span>255</span></div>
+                      </label>
+                      <label class="cp-realtime-control-hud__slider-row">
+                        <div class="cp-realtime-control-hud__slider-copy"><span>电击电压 {{ safetySettings.voltageMax }}V / 100V</span><small>只限制电击通道电压。</small></div>
+                        <input v-model.number="safetySettings.voltageMax" class="cp-realtime-control-hud__slider" type="range" min="0" max="100" :style="rangeVisualStyle(safetySettings.voltageMax, 0, 100, '#ffb27a', '#ff6b6b')" />
+                        <div class="cp-realtime-control-hud__slider-scale"><span>关闭</span><span>100V</span></div>
+                      </label>
+                      <label class="cp-realtime-control-hud__slider-row">
                         <div class="cp-realtime-control-hud__slider-copy"><span>单次最长 {{ safetySettings.maxDurationMs }}ms</span><small>限制一笔桥接输出的持续时间。</small></div>
-                        <input v-model="safetySettings.maxDurationMs" class="cp-realtime-control-hud__slider" type="range" min="100" max="30000" step="100" :style="rangeVisualStyle(safetySettings.maxDurationMs, 100, 30000, '#41c4ff', '#8e7dff')" />
+                        <input v-model.number="safetySettings.maxDurationMs" class="cp-realtime-control-hud__slider" type="range" min="100" max="30000" step="100" :style="rangeVisualStyle(safetySettings.maxDurationMs, 100, 30000, '#41c4ff', '#8e7dff')" />
                         <div class="cp-realtime-control-hud__slider-scale"><span>100ms</span><span>30000ms</span></div>
-                      </div>
-                      <div class="cp-realtime-control-hud__slider-row">
+                      </label>
+                      <label class="cp-realtime-control-hud__slider-row">
                         <div class="cp-realtime-control-hud__slider-copy"><span>冷却 {{ safetySettings.cooldownMs }}ms</span><small>限制两次桥接调用的最短间隔。</small></div>
-                        <input v-model="safetySettings.cooldownMs" class="cp-realtime-control-hud__slider" type="range" min="0" max="60000" step="100" :style="rangeVisualStyle(safetySettings.cooldownMs, 0, 60000, '#ffb24b', '#ff668a')" />
+                        <input v-model.number="safetySettings.cooldownMs" class="cp-realtime-control-hud__slider" type="range" min="0" max="60000" step="100" :style="rangeVisualStyle(safetySettings.cooldownMs, 0, 60000, '#ffb24b', '#ff668a')" />
                         <div class="cp-realtime-control-hud__slider-scale"><span>0ms</span><span>60000ms</span></div>
-                      </div>
+                      </label>
                       <div class="cp-realtime-control-hud__subactions">
                         <button type="button" class="cp-realtime-control-hud__btn" :disabled="safetySaving || anyBusy" @click="saveSafetySettings">{{ safetySaving ? '保存中' : '保存桥接上限' }}</button>
                         <span class="cp-realtime-control-hud__panel-note">{{ safetySettingsNote }}</span>
@@ -314,7 +319,7 @@ const activeAdvancedPanel = ref<AdvancedPanelKey>('connection')
 const commandBusy = ref(false)
 const stopBusy = ref(false)
 const actionLogs = ref<ActionLogEntry[]>([])
-const safetySettings = ref({ maxValue: 50, maxDurationMs: 5000, cooldownMs: 3000, minDurationMs: 200 })
+const safetySettings = ref({ strengthMax: 50, voltageMax: 50, maxDurationMs: 5000, cooldownMs: 3000, minDurationMs: 200 })
 const safetySaving = ref(false)
 const safetySettingsNote = ref('正在读取桥接安全上限。')
 const liveState = ref<Record<string, any> | null>(null)
@@ -398,8 +403,8 @@ const supportsStopOperation = computed(() =>
   && selectedDeviceConfig.value!.operations!.some((operation) => operation?.key === 'stop'),
 )
 const anyBusy = computed(() => commandBusy.value || stopBusy.value)
-const strengthTestValue = computed(() => Math.max(0, Math.min(10, Number(safetySettings.value.maxValue) || 0)))
-const shockTestValue = computed(() => Math.max(0, Math.min(5, Number(safetySettings.value.maxValue) || 0)))
+const strengthTestValue = computed(() => Math.max(0, Math.min(10, Number(safetySettings.value.strengthMax) || 0)))
+const shockTestValue = computed(() => Math.max(0, Math.min(5, Number(safetySettings.value.voltageMax) || 0)))
 const testDurationMs = computed(() => Math.max(100, Math.min(200, Number(safetySettings.value.maxDurationMs) || 100)))
 
 const transportText = computed(() => {
@@ -838,12 +843,27 @@ async function loadControllerHubStatus({ silent = false } = {}) {
   }
 }
 
+function normalizeSafetyNumber(value: unknown, fallback: number, min: number, max: number) {
+  const raw = typeof value === 'string' ? value.trim() : value
+  const numericScalar = typeof raw === 'number' || typeof raw === 'string'
+  const parsed = !numericScalar || raw === ''
+    ? Number.NaN
+    : Number(raw)
+  const fallbackNumber = Number(fallback)
+  const finiteValue = Number.isFinite(parsed)
+    ? parsed
+    : (Number.isFinite(fallbackNumber) ? fallbackNumber : min)
+  return Math.max(min, Math.min(max, Math.round(finiteValue)))
+}
+
 function syncSafetySettings(value: Record<string, any>) {
+  const legacyMax = normalizeSafetyNumber(value?.maxValue, safetySettings.value.strengthMax, 0, 255)
   safetySettings.value = {
-    maxValue: Number(value?.maxValue ?? safetySettings.value.maxValue),
-    maxDurationMs: Number(value?.maxDurationMs ?? safetySettings.value.maxDurationMs),
-    cooldownMs: Number(value?.cooldownMs ?? safetySettings.value.cooldownMs),
-    minDurationMs: Number(value?.minDurationMs ?? safetySettings.value.minDurationMs),
+    strengthMax: normalizeSafetyNumber(value?.strengthMax, legacyMax, 0, 255),
+    voltageMax: normalizeSafetyNumber(value?.voltageMax, Math.min(legacyMax, 100), 0, 100),
+    maxDurationMs: normalizeSafetyNumber(value?.maxDurationMs, safetySettings.value.maxDurationMs, 100, 30000),
+    cooldownMs: normalizeSafetyNumber(value?.cooldownMs, safetySettings.value.cooldownMs, 0, 60000),
+    minDurationMs: normalizeSafetyNumber(value?.minDurationMs, safetySettings.value.minDurationMs, 50, 30000),
   }
 }
 
@@ -865,14 +885,15 @@ async function saveSafetySettings() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        maxValue: safetySettings.value.maxValue,
+        strengthMax: safetySettings.value.strengthMax,
+        voltageMax: safetySettings.value.voltageMax,
         maxDurationMs: safetySettings.value.maxDurationMs,
         cooldownMs: safetySettings.value.cooldownMs,
       }),
     })
     syncSafetySettings(result.settings || {})
     safetySettingsNote.value = '已保存，剧情调用会使用此上限。'
-    pushActionLog('更新控制上限', `输出 ${safetySettings.value.maxValue} / 最长 ${safetySettings.value.maxDurationMs}ms / 冷却 ${safetySettings.value.cooldownMs}ms`)
+    pushActionLog('更新控制上限', `震动 ${safetySettings.value.strengthMax}/255 / 电击 ${safetySettings.value.voltageMax}V / 最长 ${safetySettings.value.maxDurationMs}ms / 冷却 ${safetySettings.value.cooldownMs}ms`)
     ElMessage.success('剧情控制上限已保存')
   } catch (error: any) {
     const message = getErrorMessage(error, '保存控制上限失败')

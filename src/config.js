@@ -32,6 +32,27 @@ function intEnv(name, fallback) {
     return Number.isFinite(value) ? value : fallback;
 }
 
+function boundedIntEnv(name, fallback, min, max) {
+    return Math.min(Math.max(intEnv(name, fallback), min), max);
+}
+
+function legacyMaxValue() {
+    return boundedIntEnv('IOT_MAX_VALUE', 50, 0, 255);
+}
+
+function strengthMax() {
+    return boundedIntEnv('IOT_STRENGTH_MAX', legacyMaxValue(), 0, 255);
+}
+
+function voltageMax() {
+    return boundedIntEnv('IOT_VOLTAGE_MAX', Math.min(legacyMaxValue(), 100), 0, 100);
+}
+
+function maxValueForChannel(channel) {
+    const normalized = String(channel || '').trim().toLowerCase();
+    return normalized === 'shock' || normalized === 'voltage' ? voltageMax() : strengthMax();
+}
+
 function normalizeUrl(value) {
     const raw = String(value || '').trim();
     if (!raw) return '';
@@ -64,9 +85,16 @@ module.exports = {
     get defaultDeviceId() {
         return process.env.IOT_DEVICE_ID || '';
     },
-    get maxValue() {
-        return intEnv('IOT_MAX_VALUE', 50);
+    get strengthMax() {
+        return strengthMax();
     },
+    get voltageMax() {
+        return voltageMax();
+    },
+    get maxValue() {
+        return Math.min(strengthMax(), voltageMax());
+    },
+    maxValueForChannel,
     get maxDurationMs() {
         return intEnv('IOT_MAX_DURATION_MS', 5000);
     },

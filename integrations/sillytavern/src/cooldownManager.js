@@ -16,8 +16,8 @@ function checkCooldown() {
     return { allowed: true, remainingMs: 0 };
 }
 
-function validateParams(value, durationMs) {
-    const clamped = clamp(value, 0, config.maxValue);
+function validateParams(value, durationMs, maxValue = config.maxValue) {
+    const clamped = clamp(value, 0, maxValue);
     const clampedDuration = clamp(durationMs, config.minDurationMs, config.maxDurationMs);
     return { value: clamped, durationMs: clampedDuration, wasClamped: clamped !== value || clampedDuration !== durationMs };
 }

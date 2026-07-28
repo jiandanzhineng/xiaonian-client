@@ -1,6 +1,7 @@
 const assert = require('assert');
 const express = require('express');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 
 function sleep(ms) {
@@ -174,6 +175,15 @@ function numericOf(call) {
 }
 
 async function main() {
+    const userEnvPath = path.join(__dirname, '.env');
+    const userEnvBefore = fs.existsSync(userEnvPath) ? fs.readFileSync(userEnvPath) : null;
+    const testStateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'st-iot-bridge-smoke-'));
+    const envPath = path.join(testStateDir, '.env');
+    fs.writeFileSync(envPath, '# Isolated smoke-test settings.\n', { mode: 0o600 });
+    const previousTestEnvPath = process.env.ST_IOT_TEST_ENV_PATH;
+    const previousSmokeTest = process.env.ST_IOT_SMOKE_TEST;
+    process.env.ST_IOT_TEST_ENV_PATH = envPath;
+    process.env.ST_IOT_SMOKE_TEST = '1';
     process.env.IOT_ENABLED = 'false';
     process.env.IOT_DEVICE_ID = 'td01';
     process.env.IOT_MAX_VALUE = '50';
@@ -183,8 +193,13 @@ async function main() {
     process.env.IOT_STRENGTH_ENABLED = 'true';
     process.env.IOT_SHOCK_ENABLED = 'true';
     process.env.IOT_SAFETY_CONSENT_VERSION = '';
-    const envPath = path.join(__dirname, '.env');
-    const oldEnv = fs.existsSync(envPath) ? fs.readFileSync(envPath, 'utf8') : null;
+    const config = require('./src/config');
+    delete process.env.IOT_STRENGTH_MAX;
+    delete process.env.IOT_VOLTAGE_MAX;
+    process.env.IOT_MAX_VALUE = '140';
+    assert.strictEqual(config.strengthMax, 140, 'legacy max must migrate unchanged to the 0..255 strength channel');
+    assert.strictEqual(config.voltageMax, 100, 'legacy max must not exceed the physical 0..100V shock range');
+    process.env.IOT_MAX_VALUE = '50';
 
     const gateway = await startMockGateway();
     process.env.IOT_GATEWAY_URL = gateway.baseUrl;
@@ -320,6 +335,7 @@ async function main() {
         const settingsBefore = await requestJson(pluginServer.base, '/settings');
         assert.strictEqual(settingsBefore.status, 200);
         assert.strictEqual(settingsBefore.body.ok, true);
+        assert.strictEqual(settingsBefore.body.envPath, envPath, 'smoke settings must use isolated temporary state');
 
         const settingsSaved = await requestJson(pluginServer.base, '/settings', {
             method: 'POST',
@@ -328,12 +344,102 @@ async function main() {
         });
         assert.strictEqual(settingsSaved.status, 200);
         assert.strictEqual(settingsSaved.body.settings.maxValue, 45);
+        assert.strictEqual(settingsSaved.body.settings.strengthMax, 45);
+        assert.strictEqual(settingsSaved.body.settings.voltageMax, 45);
         assert.strictEqual(settingsSaved.body.settings.strengthEnabled, true);
         assert.strictEqual(settingsSaved.body.settings.shockEnabled, true);
         assert.strictEqual(settingsSaved.body.settings.safetyConsentVersion, '2026-07-safety-v6');
-        assert.ok(fs.readFileSync(envPath, 'utf8').includes('IOT_MAX_VALUE=45'));
+        assert.ok(fs.readFileSync(envPath, 'utf8').includes('IOT_STRENGTH_MAX=45'));
+        assert.ok(fs.readFileSync(envPath, 'utf8').includes('IOT_VOLTAGE_MAX=45'));
         assert.ok(fs.readFileSync(envPath, 'utf8').includes('IOT_STRENGTH_ENABLED=true'));
         assert.ok(fs.readFileSync(envPath, 'utf8').includes('IOT_SHOCK_ENABLED=true'));
+
+        const splitSettings = await requestJson(pluginServer.base, '/settings', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ settings: { strengthMax: 180, voltageMax: 24, maxDurationMs: 400, cooldownMs: 0 } }),
+        });
+        assert.strictEqual(splitSettings.status, 200);
+        assert.strictEqual(splitSettings.body.settings.strengthMax, 180);
+        assert.strictEqual(splitSettings.body.settings.voltageMax, 24);
+        assert.strictEqual(splitSettings.body.settings.maxValue, 24, 'legacy readers must receive the conservative common ceiling');
+
+        const splitStrengthCommand = await requestJson(pluginServer.base, '/command', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ deviceId: 'td01', deviceType: 'TD01', value: 240, durationMs: 50 }),
+        });
+        assert.strictEqual(splitStrengthCommand.status, 200);
+        assert.strictEqual(splitStrengthCommand.body.value, 180, 'direct strength command must clamp with strengthMax');
+
+        const splitShockCommand = await requestJson(pluginServer.base, '/shock', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ deviceId: 'shock1', intensity: 90, durationMs: 50 }),
+        });
+        assert.strictEqual(splitShockCommand.status, 200);
+        assert.strictEqual(splitShockCommand.body.value, 24, 'direct shock command must clamp with voltageMax, not strengthMax');
+
+        const splitStrengthCapability = await requestJson(pluginServer.base, '/capability', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ deviceId: 'td01', deviceCapability: 'strength', action: 'set', value: 220, durationMs: 50 }),
+        });
+        assert.strictEqual(splitStrengthCapability.status, 200);
+        assert.strictEqual(splitStrengthCapability.body.value, 180, 'strength capability must clamp with strengthMax');
+
+        const splitShockCapability = await requestJson(pluginServer.base, '/capability', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ deviceId: 'shock1', deviceCapability: 'shock', action: 'start', voltage: 80, durationMs: 50 }),
+        });
+        assert.strictEqual(splitShockCapability.status, 200);
+        assert.strictEqual(splitShockCapability.body.value, 24, 'shock capability must clamp with voltageMax, not strengthMax');
+
+        const zeroLimits = await requestJson(pluginServer.base, '/settings', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ settings: { strengthMax: 0, voltageMax: 0 } }),
+        });
+        assert.strictEqual(zeroLimits.status, 200);
+        assert.strictEqual(zeroLimits.body.settings.strengthMax, 0);
+        assert.strictEqual(zeroLimits.body.settings.voltageMax, 0);
+
+        const zeroStrength = await requestJson(pluginServer.base, '/command', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ deviceId: 'td01', deviceType: 'TD01', value: 10, durationMs: 50 }),
+        });
+        assert.strictEqual(zeroStrength.status, 200);
+        assert.strictEqual(zeroStrength.body.value, 0, 'an explicit zero strength ceiling must not fall back to a default');
+        await sleep(80);
+
+        const invalidLimits = await requestJson(pluginServer.base, '/settings', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ settings: { strengthMax: 'not-a-number', voltageMax: 50 } }),
+        });
+        assert.strictEqual(invalidLimits.status, 400);
+        assert.strictEqual(config.strengthMax, 0, 'invalid input must not raise the previously saved ceiling');
+        assert.strictEqual(config.voltageMax, 0, 'a partially invalid settings request must be atomic');
+
+        for (const invalidLimit of [false, null, [], {}]) {
+            const malformedLimits = await requestJson(pluginServer.base, '/settings', {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ settings: { strengthMax: invalidLimit, voltageMax: 50 } }),
+            });
+            assert.strictEqual(malformedLimits.status, 400, `non-numeric safety limit must be rejected: ${JSON.stringify(invalidLimit)}`);
+            assert.strictEqual(config.strengthMax, 0, 'malformed input must not change the saved strength ceiling');
+            assert.strictEqual(config.voltageMax, 0, 'malformed input must not partially change the voltage ceiling');
+        }
+
+        const restoredSplitLimits = await requestJson(pluginServer.base, '/settings', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ settings: { strengthMax: 50, voltageMax: 50, maxDurationMs: 500, cooldownMs: 25 } }),
+        });
+        assert.strictEqual(restoredSplitLimits.status, 200);
         const reportingManager = require('./src/reportingManager');
         const directorTouches = gateway.calls.filter(call => call.op === 'reporting-lease:touch'
             && call.body?.leaseId === 'sillytavern-director');
@@ -359,7 +465,6 @@ async function main() {
         if (process.platform !== 'win32') {
             assert.strictEqual(fs.statSync(envPath).mode & 0o777, 0o600, 'settings file must be private to the current user');
         }
-        process.env.IOT_MAX_VALUE = '50';
         process.env.IOT_MAX_DURATION_MS = '500';
 
         gateway.devices.push({ id: 'td02', type: 'TD01', properties: { value: 0 } });
@@ -907,6 +1012,19 @@ async function main() {
         assert.strictEqual(runnerCalls.length, callsBeforePausedShockGame, 'roulette-style game command must not bypass paused shock permission');
 
         process.env.IOT_SHOCK_ENABLED = 'true';
+        process.env.IOT_STRENGTH_MAX = '40';
+        process.env.IOT_VOLTAGE_MAX = '17';
+        const splitGameCallIndex = runnerCalls.length;
+        const splitGameRunner = new GameRunner();
+        await splitGameRunner.executeCommands({ reward: { intensity: 49, duration: 2 } });
+        await splitGameRunner.executeCommands({ punish: { intensity: 49, duration: 2 } });
+        const splitGameCalls = runnerCalls.slice(splitGameCallIndex);
+        assert.ok(splitGameCalls.some(call => call.op === 'strength.set' && numericOf(call) === 40),
+            'game strength output must clamp with strengthMax');
+        assert.ok(splitGameCalls.some(call => call.op === 'shock.start' && numericOf(call) === 17),
+            'game shock output must clamp with voltageMax');
+        process.env.IOT_STRENGTH_MAX = '50';
+        process.env.IOT_VOLTAGE_MAX = '50';
         const immediateRunner = new GameRunner();
         await immediateRunner.executeCommands({ reward: { intensity: 33, duration: 2 } });
         await immediateRunner.executeCommands({ punish: { intensity: 44, duration: 2 } });
@@ -1021,7 +1139,10 @@ async function main() {
         const capabilityCalls = gateway.calls.filter(call => call.op.includes('.'));
         assert.ok([...startCalls, ...capabilityCalls].every(call => {
             const numeric = numericOf(call);
-            return typeof numeric !== 'number' || numeric <= 50;
+            if (typeof numeric !== 'number') return true;
+            if (call.op === 'start' || call.op.startsWith('shock.')) return numeric <= 100;
+            if (call.op.startsWith('strength.')) return numeric <= 255;
+            return numeric <= 255;
         }));
         assert.ok(runnerCalls.some(call => call.id === 'td01' && numericOf(call) === 33));
         assert.ok(runnerCalls.some(call => call.id === 'shock1' && numericOf(call) === 44));
@@ -1090,13 +1211,18 @@ async function main() {
         console.log(JSON.stringify({ ok: true, checked: ['status', 'remote auth rejects', 'settings', 'director reporting lease', 'idempotent permission save', 'all-device channel pause', 'in-flight command revocation', 'in-flight capability revocation', 'pause failure retry', 'missing pause target fails closed', 'doctor', 'devices', 'test pulse', 'command clamp', 'gateway failure surfaces', 'cooldown', 'stop', 'capability-less device verified stop', 'partial stop failure', 'single lock stop uses unlock', 'fallback stop', 'missing stop target fails closed', 'game permission persistence', 'in-flight game revocation', 'paused active game tick', 'all game types smoke', 'manual reward/punish commands', 'game start', 'game context', 'game adjust', 'game trigger immediate execution', 'game stop preserves director sensing', 'global disable releases sensing', 'plugin exit releases leases', 'plugin restart restores sensing'], gatewayCalls: gateway.calls.length }, null, 2));
     } finally {
         if (!pluginExited) await pluginServer.plugin.exit().catch(() => {});
-        if (oldEnv === null) {
-            try { fs.unlinkSync(envPath); } catch (e) {}
-        } else {
-            fs.writeFileSync(envPath, oldEnv);
-        }
         pluginServer.server.close();
         gateway.server.close();
+        const userEnvAfter = fs.existsSync(userEnvPath) ? fs.readFileSync(userEnvPath) : null;
+        try {
+            assert.deepStrictEqual(userEnvAfter, userEnvBefore, 'smoke test must never modify the plugin user .env');
+        } finally {
+            fs.rmSync(testStateDir, { recursive: true, force: true });
+            if (previousTestEnvPath === undefined) delete process.env.ST_IOT_TEST_ENV_PATH;
+            else process.env.ST_IOT_TEST_ENV_PATH = previousTestEnvPath;
+            if (previousSmokeTest === undefined) delete process.env.ST_IOT_SMOKE_TEST;
+            else process.env.ST_IOT_SMOKE_TEST = previousSmokeTest;
+        }
     }
 }
 
