@@ -153,8 +153,19 @@ function initDeviceList() {
   if (savedDevices) {
     try {
       state.devices = JSON.parse(savedDevices);
+      let migratedTransport = false;
+      for (const device of state.devices) {
+        const data = device?.data && typeof device.data === 'object' ? device.data : {};
+        const hasExplicitTransport = Boolean(data.transport || data.connection_source);
+        const hasBleEvidence = Boolean(data.ble || data.ble_name || data.ble_address);
+        if (device?.lastReport && !hasExplicitTransport && !hasBleEvidence) {
+          device.data = { ...data, transport: 'mqtt', connection_source: 'mqtt' };
+          migratedTransport = true;
+        }
+      }
       // 检查已保存设备的离线状态
       checkDevicesOfflineStatus();
+      if (migratedTransport) saveDevices();
     } catch (error) {
       console.error('Failed to load devices from fileStorage:', error);
       state.devices = [];
@@ -569,6 +580,14 @@ async function handleDeviceMessage(message) {
       return;
     }
 
+    // The trusted ingress envelope decides the transport. Device payloads cannot
+    // claim a different route; the local BLE bridge marks its synthetic reports.
+    const ingressTransport = String(message?.transport || '').toLowerCase() === 'ble' ? 'ble' : 'mqtt';
+    const connectionPatch = {
+      transport: ingressTransport,
+      connection_source: ingressTransport === 'ble' ? 'local-ble' : 'mqtt',
+    };
+
     // 检查设备是否已存在
     let device = getDeviceById(deviceId);
 
@@ -594,10 +613,11 @@ async function handleDeviceMessage(message) {
     const messageMeta = {
       method: String(payloadObj.method || ''),
       msgId: Number.isSafeInteger(Number(payloadObj.msg_id)) ? Number(payloadObj.msg_id) : undefined,
+      transport: ingressTransport,
     };
 
     if (payloadObj.method === 'report') {
-      const updateData = { ...payloadObj };
+      const updateData = { ...payloadObj, ...connectionPatch };
       delete updateData.method; // 移除 method 字段
       delete updateData.msg_id;
       updateDeviceData(deviceId, updateData, messageMeta);
@@ -607,9 +627,9 @@ async function handleDeviceMessage(message) {
       // 对于 update 消息：仅按 key/value 更新对应属性
       const { key, value } = payloadObj || {};
       if (typeof key === 'string' && key.length > 0) {
-        updateDeviceData(deviceId, { [key]: value }, { ...messageMeta, key });
+        updateDeviceData(deviceId, { [key]: value, ...connectionPatch }, { ...messageMeta, key });
       } else {
-        const updateData = { ...payloadObj };
+        const updateData = { ...payloadObj, ...connectionPatch };
         delete updateData.method; // 移除 method 字段
         delete updateData.msg_id;
         updateDeviceData(deviceId, updateData, messageMeta);

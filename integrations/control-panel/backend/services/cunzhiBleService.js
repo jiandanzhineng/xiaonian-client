@@ -254,6 +254,7 @@ function injectReport(event) {
   state.lastReportAt = Date.now();
   deviceService.handleDeviceMessage({
     topic: `/dpub/${record.deviceId}`,
+    transport: 'ble',
     text: JSON.stringify(buildSyntheticReport(record, event.characteristics)),
   });
 }

@@ -54,11 +54,70 @@ describe('deviceService sensor sync', () => {
     sensorStreamService.recordReading.mockClear();
     mqttClient.publish.mockClear();
     fileStorage.setItem.mockClear();
+    fileStorage.getItem.mockReset().mockReturnValue(null);
   });
 
   afterEach(() => {
+    deviceService.stopOfflineCheck();
     deviceService.flushPendingDeviceSave();
     jest.useRealTimers();
+  });
+
+  it('persists the trusted MQTT ingress instead of a transport claimed by the payload', async () => {
+    await deviceService.handleDeviceMessage({
+      topic: '/dpub/mqtt-dev',
+      text: JSON.stringify({
+        method: 'report',
+        device_type: 'CUNZHI01',
+        transport: 'ble',
+        connection_source: 'local-ble',
+        pressure: 12,
+      }),
+    });
+
+    expect(deviceService.getDeviceById('mqtt-dev').data).toMatchObject({
+      transport: 'mqtt',
+      connection_source: 'mqtt',
+      pressure: 12,
+    });
+  });
+
+  it('preserves BLE provenance only for the trusted local bridge envelope', async () => {
+    await deviceService.handleDeviceMessage({
+      topic: '/dpub/CUNZHI01',
+      transport: 'ble',
+      text: JSON.stringify({
+        method: 'report',
+        device_type: 'CUNZHI01',
+        transport: 'mqtt',
+        pressure: 18,
+      }),
+    });
+
+    expect(deviceService.getDeviceById('CUNZHI01').data).toMatchObject({
+      transport: 'ble',
+      connection_source: 'local-ble',
+      pressure: 18,
+    });
+  });
+
+  it('migrates persisted native records with reports but no transport as legacy MQTT', () => {
+    fileStorage.getItem.mockReturnValueOnce(JSON.stringify([{
+      id: 'legacy-mqtt',
+      name: 'Legacy Device',
+      type: 'CUNZHI01',
+      connected: false,
+      lastReport: Date.now() - 120000,
+      data: { pressure: 9 },
+    }]));
+
+    deviceService.initDeviceList();
+
+    expect(deviceService.getDeviceById('legacy-mqtt').data).toMatchObject({
+      transport: 'mqtt',
+      connection_source: 'mqtt',
+    });
+    expect(fileStorage.setItem).toHaveBeenCalled();
   });
 
   it('only forwards sensor readings when device reports are updated', () => {

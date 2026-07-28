@@ -102,6 +102,9 @@ try {
     assert.match(extensionSource, /function normalizeHudOutputState/);
     assert.match(extensionSource, /function renderHudInputStatus/);
     assert.match(extensionSource, /function renderHudDevicePicker/);
+    assert.match(extensionSource, /function syncHudDevicePicker/);
+    assert.match(extensionSource, /function renderHudRealtime/);
+    assert.match(extensionSource, /class="st-iot-hud-link-state"/);
     assert.match(extensionSource, /function renderHudRuntimeTelemetry/);
     assert.match(extensionSource, /data-slot="runtime-telemetry"/);
     assert.match(extensionSource, /class="st-iot-hud-storyline"/);
@@ -188,6 +191,50 @@ try {
     assert.match(extensionSource, /fetchPluginReflect\('\/shock'/);
     assert.match(extensionSource, /class="st-iot-hud-rail-percent"/);
     assert.match(extensionSource, /role="meter" aria-label="震动输出"/);
+    const connectionPresentation = loadTopLevelFunction(
+        extensionSource,
+        'hudConnectionPresentation',
+        'hudRegionHasFocus',
+    );
+    assert.deepStrictEqual(connectionPresentation({
+        controlReady: true,
+        transportLabel: 'BLE',
+        summary: 'BLE 直连在线',
+    }, {}), {
+        tone: 'ok',
+        label: 'BLE',
+        title: 'BLE 直连在线',
+    });
+    assert.deepStrictEqual(connectionPresentation({
+        controlReady: false,
+        transportLabel: 'MQTT',
+        summary: 'MQTT 等待重连',
+    }, {}), {
+        tone: 'warn',
+        label: 'MQTT 重连',
+        title: 'MQTT 等待重连；设备开机后会继续尝试重连',
+    });
+    const fullRenderSource = extensionSource.slice(
+        extensionSource.indexOf('function renderHud(status'),
+        extensionSource.indexOf('function renderHudRealtime'),
+    );
+    assert.match(fullRenderSource, /syncHudDevicePicker\(targetBlock, status, devices\)/);
+    assert.doesNotMatch(fullRenderSource, /targetBlock\.innerHTML\s*=\s*renderHudDevicePicker/);
+    const monitorMessageSource = extensionSource.slice(
+        extensionSource.indexOf('const handleMonitorMessage'),
+        extensionSource.indexOf("hudMonitorSource.addEventListener('open'"),
+    );
+    assert.match(monitorMessageSource, /renderHudRealtime\(hudSnapshot\.status, hudSnapshot\.devices\)/);
+    assert.doesNotMatch(monitorMessageSource, /renderHud\(/);
+    const monitorLifecycleSource = extensionSource.slice(
+        extensionSource.indexOf("hudMonitorSource.addEventListener('open'"),
+        extensionSource.indexOf('async function refreshHudData'),
+    );
+    assert.strictEqual(
+        [...monitorLifecycleSource.matchAll(/renderHudRealtime\(/g)].length,
+        2,
+        'monitor open/error should only update real-time HUD regions',
+    );
     assert.strictEqual([...extensionSource.matchAll(/data-tools-tab="/g)].length, 5);
     assert.strictEqual([...extensionSource.matchAll(/data-tools-panel="/g)].length, 5);
     assert.doesNotMatch(extensionSource, /<details\b/);
@@ -207,7 +254,7 @@ try {
 
     console.log(JSON.stringify({
         ok: true,
-        checked: ['isolated installer test environment', 'safe env initialization', 'server plugin enablement', 'port 8001 reservation', 'cross-platform installer files', 'offline-first dependency source fallback', 'complete npm dependency-tree validation', 'lightweight redeploy guard', 'new extension path', 'legacy extension compatibility', 'versioned UI cache refresh', 'every-entry safety notice', 'AI NPC director prompt', 'authoritative device inventory prompt', 'top-level device telemetry', 'persistent AI channel permissions', 'partial pause outcome execution', 'first-use permission guide', 'compact HUD input visualization', 'Tavern-only HUD display preferences', 'HUD output normalization', 'HUD command reflection', 'single-layer five-panel HUD tools', 'wide percentage rails', 'no nested HUD scrolling'],
+        checked: ['isolated installer test environment', 'safe env initialization', 'server plugin enablement', 'port 8001 reservation', 'cross-platform installer files', 'offline-first dependency source fallback', 'complete npm dependency-tree validation', 'lightweight redeploy guard', 'new extension path', 'legacy extension compatibility', 'versioned UI cache refresh', 'every-entry safety notice', 'AI NPC director prompt', 'authoritative device inventory prompt', 'top-level device telemetry', 'persistent AI channel permissions', 'partial pause outcome execution', 'first-use permission guide', 'compact HUD input visualization', 'visible transport and reconnect status', 'stable device picker rendering', 'incremental SSE HUD rendering', 'Tavern-only HUD display preferences', 'HUD output normalization', 'HUD command reflection', 'single-layer five-panel HUD tools', 'wide percentage rails', 'no nested HUD scrolling'],
     }, null, 2));
 } finally {
     fs.rmSync(tempDir, { recursive: true, force: true });

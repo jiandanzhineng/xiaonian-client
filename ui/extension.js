@@ -9,7 +9,7 @@ import {
 const PLUGIN_URL = '/api/plugins/st-iot-bridge';
 const HUD_ROOT_ID = 'st-iot-bridge-hud';
 const HUD_COLLAPSED_KEY = 'st_iot_hud_collapsed';
-const HUD_VERSION = '1.1.20';
+const HUD_VERSION = '1.1.21';
 const HUD_VERSION_KEY = 'st_iot_hud_version';
 const HUD_DISPLAY_KEY = 'st_iot_hud_display_preferences';
 const HUD_DISPLAY_DEFAULTS = Object.freeze({ dock: 'right', opacity: 94 });
@@ -750,16 +750,22 @@ function deviceConnection(device) {
         : (typeof state.ble_connected === 'boolean' ? state.ble_connected : Boolean(state.ble_name || state.ble_address || state.ble));
 
     let transport = info.transport || state.transport || state.connection_source || '';
-    if (!transport) {
-        if (bleLinked) transport = 'BLE';
-        else if (reportedOnline) transport = 'MQTT/CP';
-        else transport = '未知';
-    }
+    let transportCode = String(info.transportCode || transport || '').trim().toLowerCase();
+    if (transportCode.includes('bluetooth') || transportCode.includes('ble')) transportCode = 'ble';
+    else if (transportCode.includes('mqtt')) transportCode = 'mqtt';
+    if (!transportCode && bleLinked) transportCode = 'ble';
+    if (!transportCode && reportedOnline) transportCode = 'mqtt';
+    const transportLabel = transportCode === 'ble'
+        ? 'BLE'
+        : (transportCode === 'mqtt' ? 'MQTT' : (String(transport || '').trim() || ''));
+    if (!transport) transport = transportLabel || '未知';
 
     let summary = info.summary || '';
     if (!summary) {
-        if (reportedOnline && transport === 'BLE') summary = 'BLE 直连在线';
-        else if (reportedOnline) summary = `${transport} 在线`;
+        if (reportedOnline && transportCode === 'ble') summary = 'BLE 直连在线';
+        else if (reportedOnline && transportLabel) summary = `${transportLabel} 在线`;
+        else if (reportedOnline) summary = '设备在线';
+        else if (transportLabel) summary = `${transportLabel} 等待重连`;
         else if (bleLinked) summary = '只有 BLE 桥接记录';
         else summary = '离线';
     }
@@ -768,6 +774,8 @@ function deviceConnection(device) {
         reportedOnline,
         bleLinked,
         transport,
+        transportCode,
+        transportLabel,
         summary,
         controlReady: info.controlReady !== undefined ? !!info.controlReady : reportedOnline,
     };
@@ -909,9 +917,10 @@ function syncHudQuickSelection(status = {}, devices = []) {
 function renderHudDevicePicker(status = {}, devices = []) {
     syncHudQuickSelection(status, devices);
     const selectedId = hudQuickSelectedDeviceId;
-    const target = resolveHudTarget(status, devices);
+    const list = Array.isArray(devices) ? devices : [];
+    const target = list.find((device) => deviceIdOf(device) === selectedId) || resolveHudTarget(status, list);
     const connection = deviceConnection(target);
-    const tone = connection.controlReady ? 'ok' : (connection.bleLinked ? 'warn' : 'danger');
+    const presentation = hudConnectionPresentation(connection, target);
 
     return `
         <label class="st-iot-hud-device-picker" title="${escapeHtml(target ? `${deviceLabel(target)} · ${deviceIdOf(target)}` : '当前没有可用设备')}">
@@ -925,8 +934,91 @@ function renderHudDevicePicker(status = {}, devices = []) {
                 }).join('')}
             </select>
         </label>
-        <span class="st-iot-hud-status-dot" data-tone="${escapeHtml(tone)}" title="${escapeHtml(connection.summary)}" aria-label="${escapeHtml(connection.summary)}"></span>
+        <span class="st-iot-hud-link-state" data-slot="connection-state" data-tone="${escapeHtml(presentation.tone)}" title="${escapeHtml(presentation.title)}" aria-label="${escapeHtml(presentation.title)}">
+            <span class="st-iot-hud-status-dot" aria-hidden="true"></span>
+            <strong data-slot="connection-label">${escapeHtml(presentation.label)}</strong>
+        </span>
     `;
+}
+
+function hudConnectionPresentation(connection = {}, target = null) {
+    const transport = connection.transportLabel || '';
+    if (connection.controlReady) {
+        return {
+            tone: 'ok',
+            label: transport || '在线',
+            title: connection.summary || `${transport || '设备'}在线`,
+        };
+    }
+    if (transport) {
+        return {
+            tone: 'warn',
+            label: `${transport} 重连`,
+            title: `${connection.summary || `${transport} 已断开`}；设备开机后会继续尝试重连`,
+        };
+    }
+    return {
+        tone: target ? 'danger' : 'muted',
+        label: target ? '离线' : '待接入',
+        title: target ? '设备离线，当前链路来源未知' : '尚未发现设备',
+    };
+}
+
+function hudRegionHasFocus(target) {
+    const active = document.activeElement;
+    return !!(target && active && (active === target || target.contains(active)));
+}
+
+function syncHudRegionHtml(target, html, renderKey) {
+    if (!target) return false;
+    const key = String(renderKey ?? html);
+    if (target.dataset.renderKey === key && target.childNodes.length > 0) return false;
+    if (hudRegionHasFocus(target)) {
+        target.dataset.pendingRenderKey = key;
+        return false;
+    }
+    target.innerHTML = html;
+    target.dataset.renderKey = key;
+    delete target.dataset.pendingRenderKey;
+    return true;
+}
+
+function hudDevicePickerKey(devices = []) {
+    return JSON.stringify((Array.isArray(devices) ? devices : []).map((device) => [
+        deviceIdOf(device),
+        deviceLabel(device),
+    ]));
+}
+
+function syncHudDevicePicker(targetBlock, status = {}, devices = []) {
+    if (!targetBlock) return;
+    syncHudQuickSelection(status, devices);
+    const nextKey = hudDevicePickerKey(devices);
+    let select = targetBlock.querySelector('[data-setting="default-device"]');
+    const listChanged = targetBlock.dataset.devicePickerKey !== nextKey;
+
+    if (!select || (listChanged && !hudRegionHasFocus(targetBlock))) {
+        targetBlock.innerHTML = renderHudDevicePicker(status, devices);
+        targetBlock.dataset.devicePickerKey = nextKey;
+        select = targetBlock.querySelector('[data-setting="default-device"]');
+    }
+
+    if (select && !hudRegionHasFocus(targetBlock) && !select.disabled && select.value !== hudQuickSelectedDeviceId) {
+        select.value = hudQuickSelectedDeviceId;
+    }
+
+    const selectedId = select?.value || hudQuickSelectedDeviceId;
+    const list = Array.isArray(devices) ? devices : [];
+    const target = list.find((device) => deviceIdOf(device) === selectedId) || resolveHudTarget(status, list);
+    const presentation = hudConnectionPresentation(deviceConnection(target), target);
+    const stateNode = targetBlock.querySelector('[data-slot="connection-state"]');
+    const labelNode = targetBlock.querySelector('[data-slot="connection-label"]');
+    if (stateNode) {
+        stateNode.dataset.tone = presentation.tone;
+        stateNode.title = presentation.title;
+        stateNode.setAttribute('aria-label', presentation.title);
+    }
+    if (labelNode) labelNode.textContent = presentation.label;
 }
 
 function renderHudSafetyConfig(status = {}) {
@@ -1083,12 +1175,13 @@ function hudInputTone(percent) {
     return 'muted';
 }
 
-function renderHudInputStatus(state = {}, liveMeta = {}) {
+function hudInputItems(state = {}) {
     const inputs = [];
-    const addInput = (label, value, ceiling = 100) => {
+    const addInput = (kind, label, value, ceiling = 100) => {
         if (value === undefined || value === null || value === '') return;
         const percent = outputPercent(value, ceiling);
         inputs.push({
+            kind,
             label,
             value: `${formatHudMetricNumber(value)}kPa`,
             percent,
@@ -1096,19 +1189,24 @@ function renderHudInputStatus(state = {}, liveMeta = {}) {
         });
     };
 
-    addInput('气压', state.pressure);
-    addInput('踮脚', state.pressure1);
+    addInput('pressure', '气压', state.pressure);
+    addInput('pressure1', '踮脚', state.pressure1);
+    return inputs;
+}
+
+function renderHudInputStatus(state = {}) {
+    const inputs = hudInputItems(state);
 
     const inputRows = inputs.length
         ? inputs.map((input) => `
-            <div class="st-iot-hud-input-row" data-tone="${escapeHtml(input.tone)}">
+            <div class="st-iot-hud-input-row" data-input-kind="${escapeHtml(input.kind)}" data-tone="${escapeHtml(input.tone)}">
                 <span class="st-iot-hud-rail-meta">
                     <span class="st-iot-hud-input-label">${escapeHtml(input.label)}</span>
-                    <strong class="st-iot-hud-input-value">${escapeHtml(input.value)}</strong>
+                    <strong class="st-iot-hud-input-value" data-input-value>${escapeHtml(input.value)}</strong>
                 </span>
-                <span class="st-iot-hud-input-track" role="meter" aria-label="${escapeHtml(`${input.label} ${input.value}`)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${input.percent.toFixed(1)}">
-                    <span class="st-iot-hud-input-fill" style="width:${input.percent.toFixed(1)}%"></span>
-                    <strong class="st-iot-hud-rail-percent">${input.percent.toFixed(0)}%</strong>
+                <span class="st-iot-hud-input-track" data-input-track role="meter" aria-label="${escapeHtml(`${input.label} ${input.value}`)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${input.percent.toFixed(1)}">
+                    <span class="st-iot-hud-input-fill" data-input-fill style="width:${input.percent.toFixed(1)}%"></span>
+                    <strong class="st-iot-hud-rail-percent" data-input-percent>${input.percent.toFixed(0)}%</strong>
                 </span>
             </div>
         `).join('')
@@ -1121,7 +1219,33 @@ function renderHudInputStatus(state = {}, liveMeta = {}) {
     `;
 }
 
-function renderHudRuntimeTelemetry(state = {}, liveMeta = {}, controller = {}) {
+function syncHudInputStatus(target, state = {}) {
+    if (!target) return;
+    const inputs = hudInputItems(state);
+    const signature = inputs.map((input) => input.kind).join('|') || 'empty';
+    if (target.dataset.inputSignature !== signature || !target.querySelector('.st-iot-hud-input')) {
+        target.innerHTML = renderHudInputStatus(state);
+        target.dataset.inputSignature = signature;
+    }
+    for (const input of inputs) {
+        const row = target.querySelector(`[data-input-kind="${input.kind}"]`);
+        if (!row) continue;
+        row.dataset.tone = input.tone;
+        const valueNode = row.querySelector('[data-input-value]');
+        const track = row.querySelector('[data-input-track]');
+        const fill = row.querySelector('[data-input-fill]');
+        const percentNode = row.querySelector('[data-input-percent]');
+        if (valueNode) valueNode.textContent = input.value;
+        if (track) {
+            track.setAttribute('aria-label', `${input.label} ${input.value}`);
+            track.setAttribute('aria-valuenow', input.percent.toFixed(1));
+        }
+        if (fill) fill.style.width = `${input.percent.toFixed(1)}%`;
+        if (percentNode) percentNode.textContent = `${input.percent.toFixed(0)}%`;
+    }
+}
+
+function hudRuntimeTelemetryModel(state = {}, liveMeta = {}, controller = {}) {
     const batteryAvailable = state.battery !== undefined && state.battery !== null;
     const battery = batteryAvailable ? Math.max(0, Math.min(100, numberOrZero(state.battery))) : 0;
     const batteryTone = !batteryAvailable ? 'muted' : (battery <= 15 ? 'danger' : (battery <= 35 ? 'warn' : 'ok'));
@@ -1140,20 +1264,58 @@ function renderHudRuntimeTelemetry(state = {}, liveMeta = {}, controller = {}) {
             : `实时链路已连接，设备上报仍为 ${hasReportDelay ? `${reportDelayMs}ms` : '待确认'}`)
         : '实时链路不可用，当前使用状态轮询';
 
+    return {
+        battery: {
+            value: battery,
+            tone: batteryTone,
+            text: batteryAvailable ? `${Math.round(battery)}%` : '--',
+            title: batteryAvailable ? `设备电量 ${Math.round(battery)}%` : '设备未上报电量',
+        },
+        live: { tone: liveTone, text: liveText, title: liveTitle },
+        controller: {
+            tone: controller.tone || 'muted',
+            text: controller.shortText || controller.text || '未知',
+            title: `当前控制权：${controller.text || '未知'}`,
+        },
+    };
+}
+
+function renderHudRuntimeTelemetry(state = {}, liveMeta = {}, controller = {}) {
+    const model = hudRuntimeTelemetryModel(state, liveMeta, controller);
+
     return `
-        <span class="st-iot-hud-runtime-chip" data-kind="battery" data-tone="${escapeHtml(batteryTone)}" title="${escapeHtml(batteryAvailable ? `设备电量 ${Math.round(battery)}%` : '设备未上报电量')}">
-            <span class="st-iot-hud-battery" aria-hidden="true"><i style="width:${battery.toFixed(1)}%"></i></span>
-            <strong>${escapeHtml(batteryAvailable ? `${Math.round(battery)}%` : '--')}</strong>
+        <span class="st-iot-hud-runtime-chip" data-kind="battery" data-tone="${escapeHtml(model.battery.tone)}" title="${escapeHtml(model.battery.title)}">
+            <span class="st-iot-hud-battery" aria-hidden="true"><i style="width:${model.battery.value.toFixed(1)}%"></i></span>
+            <strong>${escapeHtml(model.battery.text)}</strong>
         </span>
-        <span class="st-iot-hud-runtime-chip" data-kind="live" data-tone="${escapeHtml(liveTone)}" title="${escapeHtml(liveTitle)}">
+        <span class="st-iot-hud-runtime-chip" data-kind="live" data-tone="${escapeHtml(model.live.tone)}" title="${escapeHtml(model.live.title)}">
             <i class="fa-solid fa-wave-square" aria-hidden="true"></i>
-            <strong>${escapeHtml(liveText)}</strong>
+            <strong>${escapeHtml(model.live.text)}</strong>
         </span>
-        <span class="st-iot-hud-runtime-chip" data-kind="controller" data-tone="${escapeHtml(controller.tone || 'muted')}" title="${escapeHtml(`当前控制权：${controller.text || '未知'}`)}">
+        <span class="st-iot-hud-runtime-chip" data-kind="controller" data-tone="${escapeHtml(model.controller.tone)}" title="${escapeHtml(model.controller.title)}">
             <i class="fa-solid fa-circle" aria-hidden="true"></i>
-            <strong>${escapeHtml(controller.shortText || controller.text || '未知')}</strong>
+            <strong>${escapeHtml(model.controller.text)}</strong>
         </span>
     `;
+}
+
+function syncHudRuntimeTelemetry(target, state = {}, liveMeta = {}, controller = {}) {
+    if (!target) return;
+    if (!target.querySelector('[data-kind="battery"]')) {
+        target.innerHTML = renderHudRuntimeTelemetry(state, liveMeta, controller);
+    }
+    const model = hudRuntimeTelemetryModel(state, liveMeta, controller);
+    for (const kind of ['battery', 'live', 'controller']) {
+        const chip = target.querySelector(`[data-kind="${kind}"]`);
+        if (!chip) continue;
+        const item = model[kind];
+        chip.dataset.tone = item.tone;
+        chip.title = item.title;
+        const valueNode = chip.querySelector('strong');
+        if (valueNode) valueNode.textContent = item.text;
+    }
+    const batteryFill = target.querySelector('[data-kind="battery"] .st-iot-hud-battery > i');
+    if (batteryFill) batteryFill.style.width = `${model.battery.value.toFixed(1)}%`;
 }
 
 function numberOrZero(value) {
@@ -1264,7 +1426,7 @@ function reflectHudCommandResult(result = {}, meta = {}) {
     }
 
     mergeHudDeviceState(deviceId, patch);
-    renderHud(hudSnapshot.status, hudSnapshot.devices, hudSnapshot.logs, hudSnapshot.gameContext);
+    renderHudRealtime(hudSnapshot.status, hudSnapshot.devices);
 }
 
 async function fetchPluginReflect(path, options = {}, meta = {}) {
@@ -1281,28 +1443,65 @@ function renderHudOutputRail(state = {}, target = null) {
 
     return `
         <div class="st-iot-hud-output" data-active="${active ? '1' : '0'}">
-            <div class="st-iot-hud-output-row" data-tone="${strength > 0 ? 'accent' : 'muted'}">
+            <div class="st-iot-hud-output-row" data-output-kind="strength" data-tone="${strength > 0 ? 'accent' : 'muted'}">
                 <span class="st-iot-hud-rail-meta">
                     <span class="st-iot-hud-output-label">震动</span>
-                    <strong class="st-iot-hud-output-value">${escapeHtml(Math.round(strength))}/255</strong>
+                    <strong class="st-iot-hud-output-value" data-output-value>${escapeHtml(Math.round(strength))}/255</strong>
                 </span>
-                <span class="st-iot-hud-output-track" role="meter" aria-label="震动输出" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${strengthPercent.toFixed(1)}">
-                    <span class="st-iot-hud-output-fill" style="width:${strengthPercent.toFixed(1)}%"></span>
-                    <strong class="st-iot-hud-rail-percent">${strengthPercent.toFixed(0)}%</strong>
+                <span class="st-iot-hud-output-track" data-output-track role="meter" aria-label="震动输出" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${strengthPercent.toFixed(1)}">
+                    <span class="st-iot-hud-output-fill" data-output-fill style="width:${strengthPercent.toFixed(1)}%"></span>
+                    <strong class="st-iot-hud-rail-percent" data-output-percent>${strengthPercent.toFixed(0)}%</strong>
                 </span>
             </div>
-            <div class="st-iot-hud-output-row" data-tone="${shockActive ? 'danger' : 'muted'}">
+            <div class="st-iot-hud-output-row" data-output-kind="shock" data-tone="${shockActive ? 'danger' : 'muted'}">
                 <span class="st-iot-hud-rail-meta">
                     <span class="st-iot-hud-output-label">电击</span>
-                    <strong class="st-iot-hud-output-value">${escapeHtml(voltage > 0 ? `${Math.round(voltage)}V` : (shockActive ? '进行中' : '0V'))}</strong>
+                    <strong class="st-iot-hud-output-value" data-output-value>${escapeHtml(voltage > 0 ? `${Math.round(voltage)}V` : (shockActive ? '进行中' : '0V'))}</strong>
                 </span>
-                <span class="st-iot-hud-output-track" role="meter" aria-label="电击输出" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${shockFill.toFixed(1)}">
-                    <span class="st-iot-hud-output-fill" style="width:${shockFill.toFixed(1)}%"></span>
-                    <strong class="st-iot-hud-rail-percent">${shockFill.toFixed(0)}%</strong>
+                <span class="st-iot-hud-output-track" data-output-track role="meter" aria-label="电击输出" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${shockFill.toFixed(1)}">
+                    <span class="st-iot-hud-output-fill" data-output-fill style="width:${shockFill.toFixed(1)}%"></span>
+                    <strong class="st-iot-hud-rail-percent" data-output-percent>${shockFill.toFixed(0)}%</strong>
                 </span>
             </div>
         </div>
     `;
+}
+
+function syncHudOutputRail(target, state = {}, device = null) {
+    if (!target) return;
+    if (!target.querySelector('.st-iot-hud-output')) {
+        target.innerHTML = renderHudOutputRail(state, device);
+    }
+    const { strength, voltage, shockActive } = normalizeHudOutputState(state, device);
+    const strengthPercent = outputPercent(strength, 255);
+    const shockPercent = shockActive ? Math.max(voltage > 0 ? outputPercent(voltage, 255) : 8, 8) : 0;
+    const output = target.querySelector('.st-iot-hud-output');
+    if (output) output.dataset.active = strength > 0 || shockActive ? '1' : '0';
+    const rows = {
+        strength: {
+            tone: strength > 0 ? 'accent' : 'muted',
+            value: `${Math.round(strength)}/255`,
+            percent: strengthPercent,
+        },
+        shock: {
+            tone: shockActive ? 'danger' : 'muted',
+            value: voltage > 0 ? `${Math.round(voltage)}V` : (shockActive ? '进行中' : '0V'),
+            percent: shockPercent,
+        },
+    };
+    for (const [kind, item] of Object.entries(rows)) {
+        const row = target.querySelector(`[data-output-kind="${kind}"]`);
+        if (!row) continue;
+        row.dataset.tone = item.tone;
+        const valueNode = row.querySelector('[data-output-value]');
+        const track = row.querySelector('[data-output-track]');
+        const fill = row.querySelector('[data-output-fill]');
+        const percentNode = row.querySelector('[data-output-percent]');
+        if (valueNode) valueNode.textContent = item.value;
+        if (track) track.setAttribute('aria-valuenow', item.percent.toFixed(1));
+        if (fill) fill.style.width = `${item.percent.toFixed(1)}%`;
+        if (percentNode) percentNode.textContent = `${item.percent.toFixed(0)}%`;
+    }
 }
 
 function hudControllerSummary(status = {}) {
@@ -1345,55 +1544,58 @@ function renderHud(status = {}, devices = [], logs = [], gameContext = {}) {
     const storyBlock = root.querySelector('[data-slot="story"]');
 
     if (gatewayBadge) {
-        gatewayBadge.innerHTML = `<span class="st-iot-hud-badge" data-tone="${escapeHtml(gatewayTone)}">${escapeHtml(gatewayText)}</span>`;
+        syncHudRegionHtml(
+            gatewayBadge,
+            `<span class="st-iot-hud-badge" data-tone="${escapeHtml(gatewayTone)}">${escapeHtml(gatewayText)}</span>`,
+            `${gatewayTone}|${gatewayText}`,
+        );
     }
 
-    if (targetBlock) {
-        targetBlock.innerHTML = renderHudDevicePicker(status, devices);
-    }
+    syncHudDevicePicker(targetBlock, status, devices);
 
-    if (runtimeTelemetryBlock) {
-        runtimeTelemetryBlock.innerHTML = renderHudRuntimeTelemetry(state, {
-            connected: hudMonitorConnected && targetHasMonitor,
-            phase: targetHasMonitor ? hudMonitorPhase : 'idle',
-        }, controller);
-    }
+    syncHudRuntimeTelemetry(runtimeTelemetryBlock, state, {
+        connected: hudMonitorConnected && targetHasMonitor,
+        phase: targetHasMonitor ? hudMonitorPhase : 'idle',
+    }, controller);
 
     const safetyButton = root.querySelector('[data-action="show-safety-notice"]');
     if (safetyButton) {
         safetyButton.title = `安全声明 · 上限 ${status.maxValue ?? 0} · ${formatDurationMs(status.maxDurationMs ?? 0)}`;
     }
 
-    if (metricsBlock) {
-        metricsBlock.innerHTML = renderHudInputStatus(state, {
-            connected: hudMonitorConnected && targetHasMonitor,
-        });
-    }
+    syncHudInputStatus(metricsBlock, state);
 
-    if (outputBlock) {
-        outputBlock.innerHTML = renderHudOutputRail(state, target);
-    }
+    syncHudOutputRail(outputBlock, state, target);
 
     if (safetyConfigBlock) {
-        safetyConfigBlock.innerHTML = renderHudSafetyConfig(status);
+        syncHudRegionHtml(
+            safetyConfigBlock,
+            renderHudSafetyConfig(status),
+            JSON.stringify([status.maxValue, status.maxDurationMs, status.cooldownMs]),
+        );
     }
 
     if (sharedControlBlock) {
-        sharedControlBlock.innerHTML = renderSharedControlCard(status);
+        syncHudRegionHtml(sharedControlBlock, renderSharedControlCard(status), JSON.stringify(status.controllerHub || null));
     }
 
     if (manualControlsBlock) {
-        manualControlsBlock.innerHTML = renderHudManualControls(target, status);
+        syncHudRegionHtml(
+            manualControlsBlock,
+            renderHudManualControls(target, status),
+            JSON.stringify([targetId, target?.capabilities, target?.bridgeCapabilities, status.maxValue, status.maxDurationMs]),
+        );
     }
 
     if (storyBlock) {
-        storyBlock.innerHTML = `
+        const storyHtml = `
             <div class="st-iot-hud-story-summary" title="${escapeHtml(compactNarrativeText(gameContext.summary, 240) || '当前没有活动挑战。')}">${escapeHtml(compactNarrativeText(gameContext.summary, 38) || '当前没有活动挑战。')}</div>
             <div class="st-iot-hud-story-action" data-tone="${escapeHtml(execution.tone)}" title="${escapeHtml(execution.text)}">
                 <span>AI 执行</span>
                 <strong>${escapeHtml(execution.text)}</strong>
             </div>
         `;
+        syncHudRegionHtml(storyBlock, storyHtml, JSON.stringify([gameContext.summary, execution.tone, execution.text]));
     }
 
     const permissionState = {
@@ -1423,7 +1625,7 @@ function renderHud(status = {}, devices = [], logs = [], gameContext = {}) {
     if (connection.controlReady) window.setTimeout(showPermissionCoachmark, 0);
 
     if (logsBlock) {
-        logsBlock.innerHTML = entries.length
+        const logsHtml = entries.length
             ? entries.map((entry) => `
                 <div class="st-iot-hud-log">
                     <div class="st-iot-hud-log-top">
@@ -1434,8 +1636,24 @@ function renderHud(status = {}, devices = [], logs = [], gameContext = {}) {
                 </div>
             `).join('')
             : '<div class="st-iot-hud-empty">还没有最近动作。</div>';
+        syncHudRegionHtml(logsBlock, logsHtml, JSON.stringify(entries));
     }
 
+}
+
+function renderHudRealtime(status = hudSnapshot.status, devices = hudSnapshot.devices) {
+    const root = document.getElementById(HUD_ROOT_ID);
+    if (!root) return;
+    const target = resolveHudTarget(status, devices);
+    const targetId = deviceIdOf(target);
+    const state = deviceState(target);
+    const targetHasMonitor = targetId === hudMonitorTargetId;
+    syncHudRuntimeTelemetry(root.querySelector('[data-slot="runtime-telemetry"]'), state, {
+        connected: hudMonitorConnected && targetHasMonitor,
+        phase: targetHasMonitor ? hudMonitorPhase : 'idle',
+    }, hudControllerSummary(status));
+    syncHudInputStatus(root.querySelector('[data-slot="metrics"]'), state);
+    syncHudOutputRail(root.querySelector('[data-slot="output"]'), state, target);
 }
 
 function prepareHudVersionState() {
@@ -1937,7 +2155,7 @@ function connectHudMonitorStream(status = {}, devices = []) {
             const state = extractMonitorState(payload);
             if (state) {
                 hudMonitorState = state;
-                renderHud(hudSnapshot.status, hudSnapshot.devices, hudSnapshot.logs, hudSnapshot.gameContext);
+                renderHudRealtime(hudSnapshot.status, hudSnapshot.devices);
             }
         } catch (_) {}
     };
@@ -1947,14 +2165,14 @@ function connectHudMonitorStream(status = {}, devices = []) {
         hudMonitorPhase = 'connected';
         hudMonitorOpenedOnce = true;
         hudMonitorErrorNotified = false;
-        renderHud(hudSnapshot.status, hudSnapshot.devices, hudSnapshot.logs, hudSnapshot.gameContext);
+        renderHudRealtime(hudSnapshot.status, hudSnapshot.devices);
     });
     hudMonitorSource.addEventListener('history', handleMonitorMessage);
     hudMonitorSource.addEventListener('update', handleMonitorMessage);
     hudMonitorSource.onerror = () => {
         hudMonitorConnected = false;
         hudMonitorPhase = hudMonitorOpenedOnce ? 'retrying' : 'connecting';
-        renderHud(hudSnapshot.status, hudSnapshot.devices, hudSnapshot.logs, hudSnapshot.gameContext);
+        renderHudRealtime(hudSnapshot.status, hudSnapshot.devices);
         if (!hudMonitorOpenedOnce) return;
         if (!hudMonitorErrorNotified) {
             notify('真机实时流断开，已回退到轮询刷新。', 'warn');
