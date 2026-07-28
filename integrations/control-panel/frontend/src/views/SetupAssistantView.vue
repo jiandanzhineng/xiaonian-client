@@ -355,6 +355,7 @@
               <em>{{ activeDeviceLocked ? activeDeviceLockNote : '对话、玩法、感应和试运行都会落到这台设备。' }}</em>
             </div>
             <div class="flow-panel__device-actions">
+              <el-button v-if="activeDeviceTransportLabel === 'BLE'" size="small" plain @click="openProvision">连接 MQTT</el-button>
               <el-button size="small" plain :disabled="!aiConfigReady" @click="quickChip('说下当前在线设备和当前状态')">概况</el-button>
               <el-button size="small" type="primary" plain :loading="busy === 'test-pulse'" :disabled="!activeDevice.connected" @click="testPulse">试运行</el-button>
             </div>

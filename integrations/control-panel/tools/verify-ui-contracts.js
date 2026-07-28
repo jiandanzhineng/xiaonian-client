@@ -6,12 +6,14 @@ const path = require('path')
 const root = path.resolve(__dirname, '..')
 const setupPath = path.join(root, 'frontend/src/views/SetupAssistantView.vue')
 const setupInstallPath = path.join(root, 'frontend/src/components/setup/SetupInstallCard.vue')
+const provisionPath = path.join(root, 'frontend/src/views/ProvisionWizardView.vue')
 const petPath = path.join(root, 'frontend/src/components/GlobalXiaoNianPet.vue')
 const realtimeHudPath = path.join(root, 'frontend/src/components/RealtimeControlHud.vue')
 const waveformPath = path.join(root, 'frontend/src/components/WaveformStudio.vue')
 const tavernHudPath = path.join(root, '../sillytavern/ui/extension.js')
 const setup = fs.readFileSync(setupPath, 'utf8')
 const setupInstall = fs.readFileSync(setupInstallPath, 'utf8')
+const provision = fs.readFileSync(provisionPath, 'utf8')
 const pet = fs.readFileSync(petPath, 'utf8')
 const realtimeHud = fs.readFileSync(realtimeHudPath, 'utf8')
 const waveform = fs.readFileSync(waveformPath, 'utf8')
@@ -152,6 +154,41 @@ const installerProgressLogic = sliceBetween(
   'async function loadSillyTavernInstallStatus()',
 )
 const petTemplate = sliceBetween(pet, '<template>', '</template>')
+
+assertContract(
+  provision.includes('label="MQTT 目标设备"')
+    && provision.includes('自动识别（推荐）')
+    && provision.includes("device.connected ? '在线' : '离线'"),
+  'MQTT 接入必须在现有向导中列出自动识别及兼容设备的在线/离线事实，不能把人工改绑藏到诊断页。',
+)
+assertContract(
+  provision.includes("if (session.stage !== 'completed') return ''")
+    && provision.includes("session.apply?.lastResult?.mqttDevice?.id || session.device?.mqttDeviceId")
+    && provision.includes('return device?.connected ? device : null'),
+  '选择 MQTT 目标不得冒充连接成功；只有已完成会话且设备当前在线才能显示 MQTT 已连接。',
+)
+assertContract(
+  provision.includes('/mqtt-target')
+    && countOccurrences(provision, 'mqttDeviceId: mqttTargetRequestId.value') >= 3,
+  '人工目标必须保存到后端，并由保存、连接和复查三条请求共同携带，刷新后不能退回前端猜测。',
+)
+assertContract(
+  provision.includes('const confirmedTarget = currentSession.value.device.mqttDeviceId || AUTO_MQTT_TARGET')
+    && provision.includes('selectedMqttTarget.value = confirmedTarget')
+    && countOccurrences(provision, "currentSession.value?.id === editingSessionId") >= 2,
+  'MQTT 目标保存失败必须恢复最后一次后端确认值，迟到响应也不能把用户切回另一会话。',
+)
+assertContract(
+  provision.includes("error?.code === 'PROVISION_MQTT_IDENTITY_AMBIGUOUS'")
+    && provision.includes('await refreshContext()')
+    && provision.includes('无需重复写入 Wi-Fi'),
+  '多设备身份歧义必须刷新候选并支持原地选择后复查，不能只要求关闭其它设备或重跑配网。',
+)
+assertContract(
+  provision.includes("wifiForm.password = ''")
+    && provision.includes("ElMessage.success('MQTT 已连接')"),
+  'MQTT 成功后必须清空前端 Wi-Fi 密码，并只在后端确认上线后报告连接成功。',
+)
 
 assertContract(welcome.includes('XIAONIAN ATELIER'), '欢迎页需要保留更像品牌入口的 XIAONIAN ATELIER。')
 assertContract(!setup.includes('welcome-cover--canonical') && !setup.includes('Canonical welcome layout') && !setup.includes('Visual rollback'), '欢迎页右侧必须锁定在首次改版前的基线，不能重新叠加 canonical/Hermes 回退覆盖。')

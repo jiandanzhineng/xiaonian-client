@@ -14,8 +14,8 @@
           </p>
         </div>
         <div class="hero-tags">
-          <el-tag type="success" effect="plain">BLE 首配可用</el-tag>
-          <el-tag type="info" effect="plain">MQTT：正常运行通道</el-tag>
+          <el-tag :type="mqttDevice || bleConnected ? 'success' : 'warning'" effect="plain">当前链路：{{ currentTransportLabel }}</el-tag>
+          <el-tag type="info" effect="plain">MQTT：局域网运行</el-tag>
         </div>
       </div>
 
@@ -32,11 +32,12 @@
         >
           {{ scanLoading ? '扫描中...' : '扫描待配网设备' }}
         </el-button>
-        <el-button v-if="bleConnected" type="success" @click="useConnectedBle">
-          使用已连接的 BLE 设备
+        <el-button v-if="mqttDevice" type="success" disabled>MQTT 已连接</el-button>
+        <el-button v-else-if="bleConnected" type="primary" :loading="sessionBusy" @click="prepareMqttConnection">
+          {{ sessionBusy ? '正在准备...' : mqttConnectActionText }}
         </el-button>
-        <el-button v-else :loading="mqttCheckLoading" :disabled="!knownBleDevice" @click="checkMqttOnline">
-          {{ mqttCheckLoading ? '检查中...' : '检查 MQTT 回连' }}
+        <el-button v-if="bleConnected" plain @click="useConnectedBle">
+          继续使用 BLE
         </el-button>
         <el-button :icon="Monitor" @click="router.push('/devices')">返回设备管理</el-button>
       </div>
@@ -48,7 +49,7 @@
         <h3>接入第一步</h3>
         <p>BLE 负责首次接入与排查；设备完成 Wi-Fi 配置后，会通过原生 MQTT 通道进入正常运行。</p>
         <div class="embedded-status">
-          <el-tag :type="bleAvailable ? 'success' : 'danger'" effect="plain">BLE {{ bleAvailable ? '可用' : '不可用' }}</el-tag>
+          <el-tag :type="mqttDevice || bleConnected ? 'success' : 'danger'" effect="plain">当前链路 {{ currentTransportLabel }}</el-tag>
           <el-tag effect="plain">Wi-Fi {{ context?.network?.currentWifi?.ssid || '未识别' }}</el-tag>
           <el-tag :type="context?.mqtt?.broker?.running || context?.mqtt?.client?.connected ? 'success' : 'warning'" effect="plain">
             网关 MQTT {{ context?.mqtt?.broker?.running ? '已就绪' : (context?.mqtt?.client?.connected ? '已连接' : '待启动') }}
@@ -70,10 +71,11 @@
           >
             {{ scanLoading ? '扫描中...' : '扫描设备' }}
           </el-button>
-          <el-button v-if="bleConnected" type="success" @click="useConnectedBle">使用 BLE 设备</el-button>
-          <el-button v-else :loading="mqttCheckLoading" :disabled="!knownBleDevice" @click="checkMqttOnline">
-            {{ mqttCheckLoading ? '检查中...' : '检查 MQTT 回连' }}
+          <el-button v-if="mqttDevice" type="success" disabled>MQTT 已连接</el-button>
+          <el-button v-else-if="bleConnected" type="primary" :loading="sessionBusy" @click="prepareMqttConnection">
+            {{ sessionBusy ? '正在准备...' : mqttConnectActionText }}
           </el-button>
+          <el-button v-if="bleConnected" plain @click="useConnectedBle">继续使用 BLE</el-button>
         </div>
         <el-button text @click="emit('collapse')">收起</el-button>
       </div>
@@ -90,7 +92,7 @@
 
     <el-alert
       v-if="bleConnected"
-      title="设备已通过 BLE 连接，可用于首配与排查；正常剧情联动会在设备通过 MQTT 上线后运行。"
+      title="设备当前通过 BLE 连接，控制与剧情联动可用；连接 MQTT 后可改用局域网运行。"
       type="success"
       :closable="false"
       show-icon
@@ -154,7 +156,7 @@
         </el-table-column>
         <el-table-column label="操作" width="140">
           <template #default="{ row }">
-            <el-button type="primary" link @click="startProvision(row)">开始首配</el-button>
+            <el-button type="primary" link @click="startProvision(row)">连接 MQTT</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -232,6 +234,27 @@
             <div class="form-section-title">网络连接</div>
             <p class="muted form-help">{{ wifiHintText }}</p>
             <el-form label-position="top">
+              <el-form-item label="MQTT 目标设备" :error="mqttTargetError">
+                <el-select
+                  v-model="selectedMqttTarget"
+                  class="mqtt-target-select"
+                  :loading="contextLoading || mqttTargetLoading"
+                  :disabled="applyLoading || mqttCheckLoading"
+                  @change="saveMqttTarget"
+                >
+                  <el-option label="自动识别（推荐）" :value="AUTO_MQTT_TARGET" />
+                  <el-option
+                    v-for="device in compatibleMqttDevices"
+                    :key="device.id"
+                    :label="mqttCandidateLabel(device)"
+                    :value="device.id"
+                  >
+                    <span class="mqtt-option__name">{{ device.name || device.id }}</span>
+                    <span class="mqtt-option__meta">{{ device.connected ? '在线' : '离线' }} · {{ device.id }}</span>
+                  </el-option>
+                </el-select>
+                <p class="muted form-help mqtt-target-help">{{ mqttTargetHint }}</p>
+              </el-form-item>
               <el-form-item label="SSID">
                 <el-input v-model="wifiForm.ssid" placeholder="输入设备要连接的 Wi-Fi 名称">
                   <template #append>
@@ -240,7 +263,7 @@
                 </el-input>
               </el-form-item>
               <el-form-item label="密码">
-                <el-input v-model="wifiForm.password" type="password" show-password placeholder="输入 Wi-Fi 密码" />
+                <el-input v-model="wifiForm.password" type="password" show-password autocomplete="new-password" placeholder="输入 Wi-Fi 密码" />
               </el-form-item>
               <p class="muted form-help">确认后，控制端会自动准备本机 MQTT 与局域网发现服务，通过 BLE 下发 Wi-Fi，并等待设备以 MQTT 上线。</p>
               <el-alert
@@ -256,14 +279,16 @@
                   v-if="currentSession.stage !== 'awaiting_mqtt' && currentSession.stage !== 'completed'"
                   type="primary"
                   :loading="applyLoading"
+                  :disabled="!canConnectMqtt"
                   @click="connectWifiAndWaitForMqtt"
                 >
-                  {{ applyLoading ? '接入中...' : '接入并等待 MQTT' }}
+                  {{ applyLoading ? '正在连接...' : '连接 MQTT' }}
                 </el-button>
                 <el-button
                   v-if="currentSession.stage === 'awaiting_mqtt'"
                   type="primary"
                   :loading="mqttCheckLoading"
+                  :disabled="mqttTargetLoading"
                   @click="checkMqttOnline"
                 >
                   {{ mqttCheckLoading ? '检查中...' : '检查 MQTT 上线' }}
@@ -327,6 +352,9 @@ interface ProvisionDevice {
   rssi: number | null;
   connected: boolean;
   source: string;
+  mqttDeviceId?: string;
+  mqttConnected?: boolean;
+  mqttLastReport?: string | null;
 }
 
 interface SecretMask {
@@ -344,6 +372,7 @@ interface ProvisionSession {
   id: string;
   stage: string;
   transport: string;
+  mqttTargetMode: 'auto' | 'bound' | 'manual';
   createdAt: string | null;
   updatedAt: string | null;
   device: ProvisionDevice;
@@ -391,7 +420,10 @@ interface ProvisionContext {
     };
     devices?: Array<{
       id: string;
+      name: string;
       type: string;
+      protocol: string;
+      connected: boolean;
       lastReport: string | null;
     }>;
   };
@@ -426,12 +458,16 @@ const scanLoading = ref(false)
 const sessionBusy = ref(false)
 const applyLoading = ref(false)
 const mqttCheckLoading = ref(false)
+const mqttTargetLoading = ref(false)
 const applyProgress = ref('')
 const pageError = ref('')
 const applyNotice = ref('')
+const mqttTargetError = ref('')
 const scanSource = ref('')
 const scanTimeout = ref<number | null>(null)
 let applyProgressTimers: number[] = []
+const AUTO_MQTT_TARGET = '__auto__'
+const selectedMqttTarget = ref(AUTO_MQTT_TARGET)
 
 const wifiForm = reactive({
   ssid: '',
@@ -441,7 +477,41 @@ const wifiForm = reactive({
 const bleAvailable = computed(() => !!context.value?.ble?.enabled)
 const knownBleDevice = computed(() => context.value?.ble?.knownDevices?.[0] || scannedDevices.value[0] || null)
 const bleConnected = computed(() => !!knownBleDevice.value?.connected && context.value?.ble?.bridgeState === 'connected')
-const mqttDevice = computed(() => context.value?.mqtt?.devices?.[0] || null)
+const targetMqttDeviceId = computed(() => {
+  const session = currentSession.value
+  if (session) {
+    if (session.stage !== 'completed') return ''
+    return String(session.apply?.lastResult?.mqttDevice?.id || session.device?.mqttDeviceId || '').trim()
+  }
+  return String(knownBleDevice.value?.mqttDeviceId || '').trim()
+})
+const mqttDevice = computed(() => {
+  const targetId = targetMqttDeviceId.value.toUpperCase()
+  if (!targetId) return null
+  const device = context.value?.mqtt?.devices?.find((item) => String(item.id || '').toUpperCase() === targetId)
+  return device?.connected ? device : null
+})
+const mqttConnectActionText = computed(() => targetMqttDeviceId.value ? '重新连接 MQTT' : '连接 MQTT')
+const currentTransportLabel = computed(() => mqttDevice.value ? 'MQTT 已连接' : (bleConnected.value ? 'BLE 已连接' : '未连接'))
+const canConnectMqtt = computed(() => !!wifiForm.ssid.trim() && wifiForm.password.length > 0 && !applyLoading.value && !mqttTargetLoading.value)
+const mqttTargetRequestId = computed(() => selectedMqttTarget.value === AUTO_MQTT_TARGET ? '' : selectedMqttTarget.value)
+const compatibleMqttDevices = computed(() => {
+  const deviceType = String(currentSession.value?.device?.deviceType || knownBleDevice.value?.deviceType || '').toUpperCase()
+  return (context.value?.mqtt?.devices || []).filter((device) => !deviceType || String(device.type || '').toUpperCase() === deviceType)
+})
+const selectedMqttCandidate = computed(() => {
+  const targetId = mqttTargetRequestId.value.toUpperCase()
+  if (!targetId) return null
+  return compatibleMqttDevices.value.find((device) => String(device.id || '').toUpperCase() === targetId) || null
+})
+const mqttTargetHint = computed(() => {
+  if (!mqttTargetRequestId.value) {
+    return '自动识别会优先使用已保存绑定；首次出现多台兼容设备时，可在这里明确选择。'
+  }
+  const name = selectedMqttCandidate.value?.name || mqttTargetRequestId.value
+  const availability = selectedMqttCandidate.value?.connected ? '当前在线' : '当前离线'
+  return `已选择 ${name}（${availability}）；收到这台设备本轮的新上报后才会切换为 MQTT。`
+})
 
 const activeStep = computed(() => {
   if (!currentSession.value) return 0
@@ -534,6 +604,11 @@ function formatScanSource(source?: string) {
   return source || '未知'
 }
 
+function mqttCandidateLabel(device: NonNullable<ProvisionContext['mqtt']['devices']>[number]) {
+  const name = device.name || device.id
+  return `${name} · ${device.connected ? '在线' : '离线'} · ${device.id}`
+}
+
 function buildSessionLabel(session: ProvisionSession) {
   const target = session.device.deviceId || session.device.bleAddress || session.id.slice(0, 8)
   return `${target} · ${sessionStageTextFor(session.stage)}`
@@ -602,7 +677,8 @@ function syncFormsFromSession(session: ProvisionSession) {
   if (!session.wifi?.ssid) {
     prefillWifiSsidFromContext()
   }
-
+  selectedMqttTarget.value = session.device.mqttDeviceId || AUTO_MQTT_TARGET
+  mqttTargetError.value = ''
 }
 
 function mergeKnownDevicesIntoScanList() {
@@ -690,15 +766,69 @@ async function startProvision(device: ProvisionDevice) {
         bleAddress: device.bleAddress,
         bleName: device.bleName,
         deviceType: device.deviceType,
+        mqttDeviceId: device.mqttDeviceId || '',
       }),
     })
     await loadSessions(session.id)
-    ElMessage.success('首配会话已创建')
+    ElMessage.success('请填写 Wi-Fi 密码后连接 MQTT')
+    return session
   } catch (error: any) {
     pageError.value = error?.message || '创建首配会话失败'
+    return null
   } finally {
     sessionBusy.value = false
   }
+}
+
+async function saveMqttTarget() {
+  if (!currentSession.value) return
+  const editingSessionId = currentSession.value.id
+  const confirmedTarget = currentSession.value.device.mqttDeviceId || AUTO_MQTT_TARGET
+  mqttTargetLoading.value = true
+  mqttTargetError.value = ''
+  applyNotice.value = ''
+  try {
+    const session = await requestJson<ProvisionSession>(
+      `/api/provision/sessions/${encodeURIComponent(currentSession.value.id)}/mqtt-target`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mqttDeviceId: mqttTargetRequestId.value }),
+      }
+    )
+    if (currentSession.value?.id === editingSessionId) {
+      currentSession.value = session
+      selectedMqttTarget.value = session.device.mqttDeviceId || AUTO_MQTT_TARGET
+    }
+    const index = sessions.value.findIndex((item) => item.id === session.id)
+    if (index >= 0) sessions.value[index] = session
+  } catch (error: any) {
+    if (currentSession.value?.id === editingSessionId) {
+      selectedMqttTarget.value = confirmedTarget
+    }
+    mqttTargetError.value = error?.message || 'MQTT 目标保存失败'
+  } finally {
+    mqttTargetLoading.value = false
+  }
+}
+
+async function prepareMqttConnection() {
+  const device = knownBleDevice.value
+  if (!device) {
+    pageError.value = '请先扫描并连接一台 BLE 设备'
+    return
+  }
+  const address = String(device.bleAddress || '').toUpperCase()
+  const matchingSession = sessions.value.find((session) => {
+    if (address && String(session.device.bleAddress || '').toUpperCase() === address) return true
+    return session.device.deviceId === device.deviceId
+  })
+  if (matchingSession) {
+    await loadSession(matchingSession.id)
+    ElMessage.info('请确认 Wi-Fi 密码后连接 MQTT')
+    return
+  }
+  await startProvision(device)
 }
 
 async function connectWifiAndWaitForMqtt() {
@@ -716,12 +846,17 @@ async function connectWifiAndWaitForMqtt() {
         body: JSON.stringify({
           ssid: wifiForm.ssid,
           password: wifiForm.password,
+          mqttDeviceId: mqttTargetRequestId.value,
         }),
       }
     )
-    ElMessage.success(result?.mqtt?.observed ? '设备已通过 MQTT 上线' : '首配已完成')
+    wifiForm.password = ''
     await loadSessions(currentSession.value.id)
-    if (result?.mqtt?.observed) emit('provisioned')
+    await refreshContext()
+    if (result?.mqtt?.observed) {
+      ElMessage.success('MQTT 已连接')
+      emit('provisioned')
+    }
   } catch (error: any) {
     if (currentSession.value) {
       await loadSessions(currentSession.value.id)
@@ -732,6 +867,16 @@ async function connectWifiAndWaitForMqtt() {
     } else if (error?.code === 'PROVISION_FIRMWARE_BROKER_CONFIG_REQUIRED') {
       applyNotice.value = error?.message || '设备固件需要升级后才能保存 MQTT 地址'
       ElMessage.warning(applyNotice.value)
+    } else if (error?.code === 'PROVISION_MQTT_IDENTITY_AMBIGUOUS') {
+      await refreshContext()
+      applyNotice.value = '发现多台兼容设备。请在“MQTT 目标设备”中选择本机设备，再检查 MQTT 上线；无需重复写入 Wi-Fi。'
+      ElMessage.warning(applyNotice.value)
+    } else if (error?.code === 'PROVISION_MQTT_DISCOVERY_UNAVAILABLE') {
+      applyNotice.value = error?.message || '局域网发现服务未就绪，请保持电脑与设备在同一 Wi-Fi 后重试。'
+      ElMessage.warning(applyNotice.value)
+    } else if (error?.code === 'PROVISION_IN_PROGRESS') {
+      applyNotice.value = error?.message || '当前连接仍在进行，请稍候。'
+      ElMessage.info(applyNotice.value)
     } else {
       pageError.value = error?.message || '接入失败'
     }
@@ -772,13 +917,18 @@ async function checkMqttOnline() {
     const result = await requestJson<any>(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(currentSession.value ? {} : {
+      body: JSON.stringify(currentSession.value ? {
+        mqttDeviceId: mqttTargetRequestId.value,
+      } : {
         deviceId: device?.deviceId || '',
         deviceType: device?.deviceType || '',
+        bleAddress: device?.bleAddress || '',
+        mqttDeviceId: device?.mqttDeviceId || '',
       }),
     })
     if (currentSession.value) await loadSessions(currentSession.value.id)
     if (result?.mqtt?.observed) {
+      await refreshContext()
       ElMessage.success(`设备已通过 MQTT 上线${result.device?.id ? `：${result.device.id}` : ''}`)
       emit('provisioned')
       return
@@ -1060,6 +1210,33 @@ onUnmounted(() => {
 
 .session-select {
   min-width: 220px;
+}
+
+.mqtt-target-select {
+  width: 100%;
+}
+
+.mqtt-option__name,
+.mqtt-option__meta {
+  display: inline-block;
+  max-width: 52%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.mqtt-option__meta {
+  float: right;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  text-align: right;
+}
+
+.mqtt-target-help {
+  width: 100%;
+  margin: 6px 0 0;
+  line-height: 1.5;
 }
 
 .form-section {

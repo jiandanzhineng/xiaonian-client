@@ -8,6 +8,7 @@ jest.mock('../services/provisionService', () => ({
   listSessions: jest.fn(),
   getSession: jest.fn(),
   updateWifi: jest.fn(),
+  updateMqttTarget: jest.fn(),
   connectWifiAndWaitForMqtt: jest.fn(),
   updateBroker: jest.fn(),
   applySession: jest.fn(),
@@ -106,14 +107,47 @@ describe('provision routes', () => {
 
     const res = await request(createApp())
       .post('/api/provision/sessions/s1/connect')
-      .send({ ssid: 'HomeWiFi', password: 'secret123' });
+      .send({ ssid: 'HomeWiFi', password: 'secret123', mqttDeviceId: 'mqtt-a' });
 
     expect(res.status).toBe(200);
     expect(provisionService.connectWifiAndWaitForMqtt).toHaveBeenCalledWith('s1', {
       ssid: 'HomeWiFi',
       password: 'secret123',
+      mqttDeviceId: 'mqtt-a',
     });
     expect(res.body.mqtt.observed).toBe(true);
+  });
+
+  it('updates the deterministic MQTT target inside the existing session', async () => {
+    provisionService.updateMqttTarget.mockReturnValue({
+      id: 's1',
+      mqttTargetMode: 'manual',
+      device: { mqttDeviceId: 'mqtt-a' },
+    });
+
+    const res = await request(createApp())
+      .post('/api/provision/sessions/s1/mqtt-target')
+      .send({ mqttDeviceId: 'mqtt-a' });
+
+    expect(res.status).toBe(200);
+    expect(provisionService.updateMqttTarget).toHaveBeenCalledWith('s1', { mqttDeviceId: 'mqtt-a' });
+    expect(res.body.device.mqttDeviceId).toBe('mqtt-a');
+  });
+
+  it.each([
+    ['PROVISION_MQTT_TARGET_NOT_FOUND', 404],
+    ['PROVISION_MQTT_TARGET_INCOMPATIBLE', 409],
+  ])('maps %s to %s', async (code, status) => {
+    const error = new Error('目标不可用');
+    error.code = code;
+    provisionService.updateMqttTarget.mockImplementation(() => { throw error; });
+
+    const res = await request(createApp())
+      .post('/api/provision/sessions/s1/mqtt-target')
+      .send({ mqttDeviceId: 'mqtt-a' });
+
+    expect(res.status).toBe(status);
+    expect(res.body.error.code).toBe(code);
   });
 
   it('maps firmware endpoint support requirement to 409', async () => {
@@ -141,7 +175,7 @@ describe('provision routes', () => {
       .send({});
 
     expect(res.status).toBe(200);
-    expect(provisionService.checkMqttOnline).toHaveBeenCalledWith('s1');
+    expect(provisionService.checkMqttOnline).toHaveBeenCalledWith('s1', {});
     expect(res.body.mqtt.observed).toBe(false);
   });
 

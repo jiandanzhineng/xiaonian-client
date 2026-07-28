@@ -1,4 +1,5 @@
 const { execFile } = require('child_process');
+const net = require('net');
 const os = require('os');
 const util = require('util');
 const logger = require('../utils/logger');
@@ -70,6 +71,35 @@ function parseWindowsNetsh(output) {
   const text = String(output || '');
   const match = text.match(/^\s*SSID\s*:\s*(.+)$/im);
   return match ? match[1].trim() : '';
+}
+
+function parseNeighborMac(output) {
+  const match = String(output || '').match(/\b(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b/i);
+  return match ? match[0].replace(/[:-]/g, '').toLowerCase() : '';
+}
+
+async function resolveNeighborMac(ip) {
+  const target = String(ip || '').trim();
+  if (net.isIP(target) !== 4) return '';
+
+  const candidates = process.platform === 'win32'
+    ? [{ file: 'arp', args: ['-a', target] }]
+    : process.platform === 'darwin'
+      ? [
+          { file: '/usr/sbin/arp', args: ['-n', target] },
+          { file: 'arp', args: ['-n', target] },
+        ]
+      : [
+          { file: 'ip', args: ['neigh', 'show', target] },
+          { file: 'arp', args: ['-n', target] },
+        ];
+
+  for (const candidate of candidates) {
+    const output = await runCommand(candidate.file, candidate.args);
+    const mac = parseNeighborMac(output);
+    if (mac) return mac;
+  }
+  return '';
 }
 
 async function loadCurrentWifi() {
@@ -144,4 +174,10 @@ function invalidateWifiSnapshot() {
   wifiSnapshotRequest = null;
 }
 
-module.exports = { getIps, getCurrentWifi, invalidateWifiSnapshot };
+module.exports = {
+  getIps,
+  getCurrentWifi,
+  invalidateWifiSnapshot,
+  resolveNeighborMac,
+  parseNeighborMac,
+};

@@ -11,8 +11,13 @@ function errorStatus(error) {
     case 'PROVISION_NOT_READY':
       return 400;
     case 'PROVISION_SESSION_NOT_FOUND':
+    case 'PROVISION_MQTT_TARGET_NOT_FOUND':
       return 404;
     case 'PROVISION_FIRMWARE_BROKER_CONFIG_REQUIRED':
+    case 'PROVISION_IN_PROGRESS':
+    case 'PROVISION_MQTT_IDENTITY_AMBIGUOUS':
+    case 'PROVISION_MQTT_TARGET_INCOMPATIBLE':
+    case 'PROVISION_DEVICE_IDENTITY_REQUIRED':
       return 409;
     case 'PROVISION_PLATFORM_NOT_SUPPORTED':
     case 'BLE_SCAN_NOT_SUPPORTED':
@@ -21,6 +26,7 @@ function errorStatus(error) {
     case 'BLE_SCAN_FAILED':
       return 502;
     case 'PROVISION_RUNTIME_NOT_READY':
+    case 'PROVISION_MQTT_DISCOVERY_UNAVAILABLE':
       return 503;
     case 'PROVISION_MQTT_NOT_OBSERVED':
       return 504;
@@ -90,6 +96,14 @@ router.post('/sessions/:sessionId/wifi', (req, res) => {
   }
 });
 
+router.post('/sessions/:sessionId/mqtt-target', (req, res) => {
+  try {
+    res.json(provisionService.updateMqttTarget(req.params.sessionId, req.body || {}));
+  } catch (error) {
+    sendError(res, error?.code || 'PROVISION_MQTT_TARGET_UPDATE_FAILED', error?.message || String(error), errorStatus(error));
+  }
+});
+
 router.post('/sessions/:sessionId/connect', async (req, res) => {
   try {
     res.json(await provisionService.connectWifiAndWaitForMqtt(req.params.sessionId, req.body || {}));
@@ -116,7 +130,7 @@ router.post('/sessions/:sessionId/apply', async (req, res) => {
 
 router.post('/sessions/:sessionId/check-mqtt', async (req, res) => {
   try {
-    res.json(await provisionService.checkMqttOnline(req.params.sessionId));
+    res.json(await provisionService.checkMqttOnline(req.params.sessionId, req.body || {}));
   } catch (error) {
     sendError(res, error?.code || 'PROVISION_MQTT_CHECK_FAILED', error?.message || String(error), errorStatus(error));
   }

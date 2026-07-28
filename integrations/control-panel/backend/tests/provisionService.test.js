@@ -31,7 +31,17 @@ jest.mock('../services/deviceService', () => ({
 jest.mock('../services/networkService', () => ({
   getIps: jest.fn(),
   getCurrentWifi: jest.fn(),
+  resolveNeighborMac: jest.fn(),
 }));
+
+jest.mock('../utils/fileStorage', () => {
+  const values = new Map();
+  return {
+    getItem: jest.fn((key) => values.get(key) ?? null),
+    setItem: jest.fn((key, value) => values.set(key, String(value))),
+    __reset: () => values.clear(),
+  };
+});
 
 jest.mock('child_process', () => {
   const { PassThrough } = require('stream');
@@ -73,6 +83,7 @@ describe('provisionService', () => {
   let mqttService;
   let mqttClientService;
   let networkService;
+  let fileStorage;
 
   beforeEach(() => {
     jest.resetModules();
@@ -83,6 +94,8 @@ describe('provisionService', () => {
     mqttService = require('../services/mqttService');
     mqttClientService = require('../services/mqttClientService');
     networkService = require('../services/networkService');
+    fileStorage = require('../utils/fileStorage');
+    fileStorage.__reset();
     provisionService = require('../services/provisionService');
     provisionService.resetForTests();
 
@@ -136,6 +149,7 @@ describe('provisionService', () => {
       ssid: '4-101',
       source: 'networksetup-en0',
     });
+    networkService.resolveNeighborMac.mockResolvedValue('');
     mdnsService.status.mockReturnValue({
       running: true,
       ip: '192.168.1.10',
@@ -171,6 +185,44 @@ describe('provisionService', () => {
   });
 
   it('builds provisioning context with recommended MQTT host', async () => {
+    fileStorage.setItem('provision_device_bindings', JSON.stringify({
+      version: 1,
+      items: [{
+        bleAddress: 'AA-BB-CC',
+        bleDeviceId: 'CUNZHI01',
+        deviceType: 'CUNZHI01',
+        mqttDeviceId: 'ws-device',
+        source: 'fresh-mqtt-report',
+        updatedAt: Date.now(),
+      }],
+    }));
+    provisionService.resetForTests();
+    deviceService.listDevicesForApi.mockReturnValue([
+      {
+        id: 'mqtt-online',
+        name: '在线设备',
+        type: 'CUNZHI01',
+        connected: true,
+        lastReport: new Date().toISOString(),
+        data: { transport: 'mqtt' },
+      },
+      {
+        id: 'mqtt-offline',
+        name: '离线设备',
+        type: 'CUNZHI01',
+        connected: false,
+        lastReport: new Date(Date.now() - 60_000).toISOString(),
+        data: { transport: 'mqtt' },
+      },
+      {
+        id: 'ws-device',
+        name: '其它链路设备',
+        type: 'CUNZHI01',
+        connected: true,
+        lastReport: new Date().toISOString(),
+        data: { transport: 'websocket' },
+      },
+    ]);
     const context = await provisionService.getContext();
 
     expect(context.transport).toEqual({
@@ -178,6 +230,10 @@ describe('provisionService', () => {
       onboardingPath: 'ble',
     });
     expect(context.ble.knownDevices).toHaveLength(1);
+    expect(context.ble.knownDevices[0]).toMatchObject({
+      mqttDeviceId: 'ws-device',
+      mqttConnected: false,
+    });
     expect(context.mdns).toMatchObject({
       running: true,
       ip: '192.168.1.10',
@@ -191,6 +247,13 @@ describe('provisionService', () => {
       ssid: '4-101',
       source: 'networksetup-en0',
     });
+    expect(context.mqtt.devices).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: 'mqtt-online', connected: true }),
+      expect.objectContaining({ id: 'mqtt-offline', connected: false }),
+    ]));
+    expect(context.mqtt.devices).not.toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: 'ws-device' }),
+    ]));
   });
 
   it('creates a session from scanned BLE devices and completes BLUFI apply', async () => {
@@ -264,6 +327,7 @@ describe('provisionService', () => {
     const result = await applyPromise;
     expect(result.ok).toBe(true);
     expect(result.session.stage).toBe('completed');
+    expect(result.session.transport).toBe('mqtt');
 
     const stored = provisionService.getSession(created.id);
     expect(stored.stage).toBe('completed');
@@ -286,6 +350,10 @@ describe('provisionService', () => {
     const spawnArgs = cp.spawn.mock.calls[0][1];
     expect(spawnArgs).not.toContain('secret123');
     expect(child.stdin.end).toHaveBeenCalledWith('secret123\n');
+    expect(fileStorage.setItem).toHaveBeenCalledWith(
+      'provision_device_bindings',
+      expect.stringContaining('dcda0cfa2734')
+    );
   });
 
   it('does not require custom Broker acknowledgement from the original firmware', async () => {
@@ -321,7 +389,7 @@ describe('provisionService', () => {
     expect(provisionService.getSession(created.id).stage).toBe('completed');
   });
 
-  it('rechecks MQTT without running BLUFI again after Wi-Fi was written', async () => {
+  it('does not check MQTT before a provisioning attempt wrote Wi-Fi', async () => {
     const created = provisionService.createSession({ deviceId: 'CUNZHI01' });
     provisionService.updateWifi(created.id, { ssid: 'HomeWiFi', password: 'secret123' });
     deviceService.listDevicesForApi.mockReturnValue([
@@ -335,14 +403,13 @@ describe('provisionService', () => {
       },
     ]);
 
-    const result = await provisionService.checkMqttOnline(created.id, 10);
-
-    expect(result.mqtt.observed).toBe(true);
-    expect(result.session.stage).toBe('completed');
+    await expect(provisionService.checkMqttOnline(created.id, 10)).rejects.toMatchObject({
+      code: 'PROVISION_NOT_READY',
+    });
     expect(cp.spawn).not.toHaveBeenCalled();
   });
 
-  it('checks a known device MQTT return without a provisioning session', async () => {
+  it('does not infer a generic BLE model is an arbitrary MQTT device', async () => {
     deviceService.listDevicesForApi.mockReturnValue([
       {
         id: 'dcda0cfa2734',
@@ -356,8 +423,320 @@ describe('provisionService', () => {
 
     const result = await provisionService.checkMqttForDevice({ deviceId: 'CUNZHI01', deviceType: 'CUNZHI01' }, 10);
 
-    expect(result.mqtt.observed).toBe(true);
-    expect(result.device.id).toBe('dcda0cfa2734');
+    expect(result.mqtt).toMatchObject({ observed: false, reason: 'binding_required' });
+    expect(result.device).toBeNull();
     expect(cp.spawn).not.toHaveBeenCalled();
+  });
+
+  it('lets the user resolve multiple compatible MQTT candidates without repeating BLUFI', async () => {
+    const created = provisionService.createSession({ deviceId: 'CUNZHI01' });
+    provisionService.updateWifi(created.id, { ssid: 'HomeWiFi', password: 'secret123' });
+
+    const applyPromise = provisionService.applySession(created.id);
+    await new Promise((resolve) => setTimeout(resolve, 650));
+    const reportedAt = Date.now();
+    deviceService.listDevicesForApi.mockReturnValue([
+      {
+        id: 'mqtt-a',
+        name: '卧室设备',
+        type: 'CUNZHI01',
+        connected: true,
+        lastReport: new Date(reportedAt).toISOString(),
+        data: { transport: 'mqtt' },
+      },
+      {
+        id: 'mqtt-b',
+        name: '客厅设备',
+        type: 'CUNZHI01',
+        connected: true,
+        lastReport: new Date(reportedAt + 1).toISOString(),
+        data: { transport: 'mqtt' },
+      },
+    ]);
+    const child = cp.__mockChildren[0];
+    child.stdout.write(`${JSON.stringify({
+      type: 'provision_result',
+      ok: true,
+      wifi_status: { sta_state: 0, sta_state_name: 'connected', extras: {} },
+      broker_config: { requested: true, acknowledged: true },
+    })}\n`);
+    child.close(0);
+
+    await expect(applyPromise).rejects.toMatchObject({
+      code: 'PROVISION_MQTT_IDENTITY_AMBIGUOUS',
+      details: { candidateDeviceIds: ['mqtt-b', 'mqtt-a'] },
+    });
+    expect(bleService.start).toHaveBeenCalledTimes(1);
+
+    const selected = provisionService.updateMqttTarget(created.id, { mqttDeviceId: 'mqtt-a' });
+    expect(selected.device.mqttDeviceId).toBe('mqtt-a');
+    expect(selected.mqttTargetMode).toBe('manual');
+
+    deviceService.listDevicesForApi.mockReturnValue([
+      {
+        id: 'mqtt-a',
+        name: '卧室设备',
+        type: 'CUNZHI01',
+        connected: false,
+        lastReport: new Date(reportedAt).toISOString(),
+        data: { transport: 'mqtt' },
+      },
+      {
+        id: 'mqtt-b',
+        name: '客厅设备',
+        type: 'CUNZHI01',
+        connected: true,
+        lastReport: new Date(reportedAt + 1).toISOString(),
+        data: { transport: 'mqtt' },
+      },
+    ]);
+    const pendingCheck = provisionService.checkMqttOnline(created.id, 25);
+    await expect(provisionService.checkMqttOnline(created.id, 25)).rejects.toMatchObject({
+      code: 'PROVISION_IN_PROGRESS',
+    });
+    await expect(pendingCheck).resolves.toMatchObject({ mqtt: { observed: false } });
+
+    deviceService.listDevicesForApi.mockReturnValue([
+      {
+        id: 'mqtt-a',
+        name: '卧室设备',
+        type: 'CUNZHI01',
+        connected: true,
+        lastReport: new Date(Date.now()).toISOString(),
+        data: { transport: 'mqtt' },
+      },
+      {
+        id: 'mqtt-b',
+        name: '客厅设备',
+        type: 'CUNZHI01',
+        connected: true,
+        lastReport: new Date(Date.now()).toISOString(),
+        data: { transport: 'mqtt' },
+      },
+    ]);
+    const checked = await provisionService.checkMqttOnline(created.id, 10);
+    expect(checked).toMatchObject({
+      mqtt: { observed: true },
+      session: { transport: 'mqtt', stage: 'completed' },
+      device: { id: 'mqtt-a' },
+    });
+    expect(cp.spawn).toHaveBeenCalledTimes(1);
+    expect(bleService.stop).toHaveBeenCalledTimes(2);
+  });
+
+  it('rejects unknown, wrong-transport, and model-incompatible MQTT targets at every entry', () => {
+    deviceService.listDevicesForApi.mockReturnValue([
+      {
+        id: 'mqtt-other-type',
+        name: '其它协议设备',
+        type: 'DIANJI',
+        connected: true,
+        lastReport: new Date().toISOString(),
+        data: { transport: 'mqtt' },
+      },
+      {
+        id: 'ws-same-type',
+        name: 'WebSocket 设备',
+        type: 'CUNZHI01',
+        connected: true,
+        lastReport: new Date().toISOString(),
+        data: { transport: 'websocket' },
+      },
+    ]);
+    const created = provisionService.createSession({ deviceId: 'CUNZHI01' });
+
+    expect(() => provisionService.updateMqttTarget(created.id, { mqttDeviceId: 'missing' }))
+      .toThrow(expect.objectContaining({ code: 'PROVISION_MQTT_TARGET_NOT_FOUND' }));
+    expect(() => provisionService.updateMqttTarget(created.id, { mqttDeviceId: 'mqtt-other-type' }))
+      .toThrow(expect.objectContaining({ code: 'PROVISION_MQTT_TARGET_INCOMPATIBLE' }));
+    expect(() => provisionService.updateMqttTarget(created.id, { mqttDeviceId: 'ws-same-type' }))
+      .toThrow(expect.objectContaining({ code: 'PROVISION_MQTT_TARGET_INCOMPATIBLE' }));
+    expect(() => provisionService.createSession({ deviceId: 'CUNZHI01', mqttDeviceId: 'missing' }))
+      .toThrow(expect.objectContaining({ code: 'PROVISION_MQTT_TARGET_NOT_FOUND' }));
+  });
+
+  it('keeps a verified binding deterministic after the user returns to automatic selection', async () => {
+    fileStorage.setItem('provision_device_bindings', JSON.stringify({
+      version: 1,
+      items: [{
+        bleAddress: 'AA-BB-CC',
+        bleDeviceId: 'CUNZHI01',
+        deviceType: 'CUNZHI01',
+        mqttDeviceId: 'mqtt-bound',
+        source: 'fresh-mqtt-report',
+        updatedAt: Date.now(),
+      }],
+    }));
+    provisionService.resetForTests();
+    const baselineAt = Date.now() - 5_000;
+    deviceService.listDevicesForApi.mockReturnValue([
+      {
+        id: 'mqtt-bound',
+        name: '已验证设备',
+        type: 'CUNZHI01',
+        connected: false,
+        lastReport: new Date(baselineAt).toISOString(),
+        data: { transport: 'mqtt' },
+      },
+      {
+        id: 'mqtt-other',
+        name: '另一台设备',
+        type: 'CUNZHI01',
+        connected: false,
+        lastReport: new Date(baselineAt).toISOString(),
+        data: { transport: 'mqtt' },
+      },
+    ]);
+
+    const created = provisionService.createSession({ deviceId: 'CUNZHI01' });
+    expect(created).toMatchObject({
+      mqttTargetMode: 'bound',
+      device: { mqttDeviceId: 'mqtt-bound' },
+    });
+    const automatic = provisionService.updateMqttTarget(created.id, { mqttDeviceId: '' });
+    expect(automatic).toMatchObject({ mqttTargetMode: 'auto', device: { mqttDeviceId: '' } });
+    provisionService.updateWifi(created.id, { ssid: 'HomeWiFi', password: 'secret123' });
+
+    const applyPromise = provisionService.applySession(created.id);
+    await new Promise((resolve) => setTimeout(resolve, 650));
+    const reportedAt = Date.now();
+    deviceService.listDevicesForApi.mockReturnValue([
+      {
+        id: 'MQTT-BOUND',
+        name: '已验证设备',
+        type: 'CUNZHI01',
+        connected: true,
+        lastReport: new Date(reportedAt).toISOString(),
+        data: { transport: 'mqtt' },
+      },
+      {
+        id: 'mqtt-other',
+        name: '另一台设备',
+        type: 'CUNZHI01',
+        connected: true,
+        lastReport: new Date(reportedAt + 1).toISOString(),
+        data: { transport: 'mqtt' },
+      },
+    ]);
+    const child = cp.__mockChildren[0];
+    child.stdout.write(`${JSON.stringify({
+      type: 'provision_result',
+      ok: true,
+      wifi_status: { sta_state: 0, sta_state_name: 'connected', extras: {} },
+      broker_config: { requested: true, acknowledged: true },
+    })}\n`);
+    child.close(0);
+
+    await expect(applyPromise).resolves.toMatchObject({
+      device: { id: 'MQTT-BOUND' },
+      mqtt: { observed: true, identitySource: 'fresh-mqtt-report' },
+      session: { stage: 'completed', transport: 'mqtt' },
+    });
+
+    const rebound = provisionService.updateMqttTarget(created.id, { mqttDeviceId: 'mqtt-other' });
+    expect(rebound).toMatchObject({
+      stage: 'awaiting_mqtt',
+      mqttTargetMode: 'manual',
+      device: { mqttDeviceId: 'mqtt-other' },
+      apply: { lastResult: { blufi: expect.any(Object) } },
+    });
+    expect(rebound.apply.lastResult.mqttDevice).toBeUndefined();
+  });
+
+  it('starts only one BLUFI process for concurrent connect attempts and restores BLE on failure', async () => {
+    const created = provisionService.createSession({ deviceId: 'CUNZHI01' });
+    provisionService.updateWifi(created.id, { ssid: 'HomeWiFi', password: 'secret123' });
+
+    const first = provisionService.applySession(created.id);
+    await expect(provisionService.applySession(created.id)).rejects.toMatchObject({
+      code: 'PROVISION_IN_PROGRESS',
+    });
+    await new Promise((resolve) => setTimeout(resolve, 650));
+    const child = cp.__mockChildren[0];
+    child.stdout.write(`${JSON.stringify({
+      type: 'error',
+      code: 'WIFI_CONNECT_FAILED',
+      message: 'Wi-Fi 密码错误',
+    })}\n`);
+    child.close(1);
+
+    await expect(first).rejects.toMatchObject({ code: 'WIFI_CONNECT_FAILED' });
+    expect(cp.spawn).toHaveBeenCalledTimes(1);
+    expect(bleService.start).toHaveBeenCalledTimes(1);
+    expect(provisionService.getSession(created.id)).toMatchObject({
+      transport: 'ble',
+      apply: { lastError: 'Wi-Fi 密码错误' },
+    });
+  });
+
+  it('keeps BLE recoverable when binding persistence fails and never accepts a fresher wrong device', async () => {
+    const created = provisionService.createSession({ deviceId: 'CUNZHI01' });
+    provisionService.updateWifi(created.id, { ssid: 'HomeWiFi', password: 'secret123' });
+    fileStorage.setItem.mockImplementationOnce(() => {
+      throw new Error('disk full');
+    });
+
+    const applyPromise = provisionService.applySession(created.id);
+    await new Promise((resolve) => setTimeout(resolve, 650));
+    const reportedAt = Date.now();
+    deviceService.listDevicesForApi.mockReturnValue([
+      {
+        id: 'mqtt-bound',
+        name: '目标设备',
+        type: 'CUNZHI01',
+        connected: true,
+        lastReport: new Date(reportedAt).toISOString(),
+        data: { transport: 'mqtt' },
+      },
+    ]);
+    const child = cp.__mockChildren[0];
+    child.stdout.write(`${JSON.stringify({
+      type: 'provision_result',
+      ok: true,
+      wifi_status: { sta_state: 0, sta_state_name: 'connected', extras: {} },
+      broker_config: { requested: true, acknowledged: true },
+    })}\n`);
+    child.close(0);
+
+    await expect(applyPromise).rejects.toMatchObject({ code: 'PROVISION_BINDING_PERSIST_FAILED' });
+    expect(provisionService.getSession(created.id)).toMatchObject({
+      stage: 'awaiting_mqtt',
+      transport: 'ble',
+      mqttTargetMode: 'manual',
+      device: { mqttDeviceId: 'mqtt-bound' },
+    });
+    expect(bleService.start).toHaveBeenCalledTimes(1);
+
+    const recovered = await provisionService.checkMqttOnline(created.id, 10);
+    expect(recovered).toMatchObject({
+      mqtt: { observed: true },
+      device: { id: 'mqtt-bound' },
+      session: { stage: 'completed', transport: 'mqtt' },
+    });
+
+    deviceService.listDevicesForApi.mockReturnValue([
+      {
+        id: 'mqtt-bound',
+        name: '目标设备',
+        type: 'CUNZHI01',
+        connected: true,
+        lastReport: new Date(Date.now() - 5_000).toISOString(),
+        data: { transport: 'mqtt' },
+      },
+      {
+        id: 'mqtt-wrong',
+        name: '其它设备',
+        type: 'CUNZHI01',
+        connected: true,
+        lastReport: new Date().toISOString(),
+        data: { transport: 'mqtt' },
+      },
+    ]);
+    const checked = await provisionService.checkMqttForDevice({
+      deviceId: 'CUNZHI01',
+      deviceType: 'CUNZHI01',
+      bleAddress: 'AA-BB-CC',
+    }, 10);
+    expect(checked).toMatchObject({ device: null, mqtt: { observed: false } });
   });
 });

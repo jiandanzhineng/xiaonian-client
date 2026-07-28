@@ -1123,3 +1123,34 @@ AI 事实仍保持分层：酒馆插件总控、震动和电击权限均开启�
 部署证据：在确认旧 `8001` 进程确为 `/Users/apple/SillyTavern-release/server.js` 后正常退出，只运行安装器的 `--skip-npm-install --skip-control-panel --no-download-sillytavern` 原位路径；未清空酒馆、未重装依赖、未生成新酒馆副本。新进程 PID `82339` 持续监听 `8001`，插件 `/status` 返回 `enabled=true / onlineCount=1 / controllableOnlineCount=1 / defaultDeviceId=''`，唯一在线目标为 BLE `CUNZHI01`。安装前后用户 `.env` SHA-256 均为 `616c7a8c15b4715148a2b068d36e96936f846903a5e8f1571262738d24c12c9c`；已安装解析器、状态路由和 smoke 与审查源码一致，安装副本 QIYA `reporting` 自动解析成功，`npm run doctor` 全项通过。部署后真机仍为 `report_delay_ms=100 / safe=1 / game_mode=0 / power=0 / voltage=0 / shock=0`。
 
 磁盘卫生收口：确认 `/tmp/st-iot-narrative-mutation.amG4gJ` 与 `/tmp/st-iot-target-mutation.EoVq2O` 只含已完成的隔离测试仓库副本和日志后删除，共释放约 `176.4MiB`；未删除酒馆、依赖缓存、用户数据或仍可能用于恢复的其它目录。
+### `3aee3c5` 后续 MQTT 真实切换轮：连接事务与设备身份绑定
+
+行动前审查：`3aee3c5` 是当前干净回退点，最近一轮统一了酒馆 AI 快照和目标选路，但明确把 MQTT 真机保持为 `blocked`。新鲜运行证据显示本机 Broker 正监听 `0.0.0.0:1883`，本机 MQTT client 已连接并订阅 `#`；唯一在线真机仍是 BLE `CUNZHI01`，旧 MQTT 记录 `dcda0cfa2734` 已离线两天。现有配网后端已经能启动 Broker、停止 BLE、用 BLUFI 写入 Wi-Fi/Broker、等待 MQTT 并在失败时恢复 BLE，但会话成功后仍保留 `transport='ble'`，前端成功后不刷新 MQTT 环境状态，顶部在 BLE 已连接时只显示“使用 BLE 设备”，没有一个语义明确的“连接 MQTT”命令。
+
+本轮根因假设与失败基线：`waitForDeviceMqttOnline()` 在 BLE ID 等于型号占位符 `CUNZHI01` 时，会接受任意同型号的新 MQTT 记录，甚至候选只剩一台时直接判成功。现有测试 `checks a known device MQTT return without a provisioning session` 刻意把 BLE `CUNZHI01` 与任意 MQTT `dcda0cfa2734` 配成成功且当前仍绿，证明测试把错误的跨传输推断固化成了预期。BLE 特征 `ff10` 实测也是通用值 `CUNZHI01`，不能与 MQTT 的 Wi-Fi MAC 形式 ID 直接相等；按型号静默合并会在多设备环境控制错真机。另有重复 POST 可并发启动两次 BLUFI、旧会话刷新后状态失真、Broker 重启而本机订阅尚未恢复、超时后未给出可重试原因等盲区。
+
+本轮强制设计依据：重新读取 `evidence-led-delivery/SKILL.md`、`ui-ux-pro-max/SKILL.md`、`references/quick-reference.md`、`references/pro-rules.md`、本项目 `AGENTS.md`、长期路线图、验证矩阵和委托文档；执行 UX 查询 `transport switch MQTT provisioning visible progress failure recovery least astonishment` 与 Vue 查询 `async multi-step provisioning form current state command button`。采用多步骤可见进度、错误就近并给恢复动作、每个输入有可见标签、异步命令立即锁定、语义按钮、键盘焦点可见、状态不靠颜色单独表达，以及本项目既定的“状态控件显示当前事实，命令按钮描述下一动作”。保留现有嵌入式配网向导、玻璃语言和主页面滚动，不新增第二套页面、嵌套子菜单、密度模式或内部滚动。Vue 数据库建议为复杂表单引入 VeeValidate、共享状态引入 Pinia；当前表单字段少且状态只属于单页，引库会扩大包体和迁移面，故拒绝。
+
+收敛方案：以一次明确连接事务为唯一成功入口。点击“连接 MQTT”只创建或聚焦现有会话，用户在页面内明确填写 Wi-Fi；后端准备 Broker/mDNS、停止 BLE、执行 BLUFI，并只在目标设备产生本次操作之后的新 MQTT 上报时完成。首次绑定允许唯一的新鲜同型号候选，但多候选必须返回身份歧义，不按时间排序猜一台；成功后把本机 BLE 地址与 MQTT ID 持久绑定，后续重连只接受绑定 ID。会话成功时设置 `transport='mqtt'`，页面重新拉取 context 后才显示“MQTT 已连接”；失败、超时或歧义均恢复 BLE，选择状态绝不能冒充连接状态。并发重复连接失败关闭，不启动第二个 BLUFI。
+
+备选 A 是把设备选择器直接做成 BLE/MQTT toggle，否决，因为 toggle 只能表达当前状态，无法承接 Wi-Fi 凭据、45 秒事务和失败恢复；备选 B 是继续把唯一同型号 MQTT 记录当同一真机，否决，因为另一台设备恰好上报即可造成错控；备选 C 是等待固件新增配对 nonce 后再做，身份最强但会让当前可落地路径继续不可用。选择“首次唯一新鲜候选 + 本机持久绑定 + 多候选失败”的最强反对意见是第一次配对仍不是密码学身份；因此结果必须记录绑定来源，发现多个候选绝不猜测，并把固件 nonce/稳定硬件 ID 留作后续协议升级项。
+
+一步后果是当前用户能从 BLE 原位进入真实 MQTT 连接流程，回退只需回到 `3aee3c5`。十步后果覆盖断电重连、旧 MQTT 记录复活、服务重启、重复点击、多台同型号设备、酒馆和小念共享目标；所有入口应消费同一持久绑定。百步后果是多品牌适配器需要提供稳定物理身份或签名配对证明，不能长期依赖时间相关性；本轮绑定记录保留来源和时间，便于未来迁移。预演失败情形包括密码错误、Broker/mDNS 不可达、BLUFI 子进程失败、45 秒无上报、错误同型号设备先上线、两个候选同时上线、刷新后会话状态丢失、重复 POST 和成功后 BLE/MQTT 状态不一致。
+
+预定证伪：聚焦测试新增缺失 Wi-Fi、同一会话并发、BLUFI 失败恢复 BLE、超时恢复 BLE、已有绑定只接受绑定 ID、错误同型号新设备不可抢占、多候选返回歧义、唯一新鲜候选首次绑定、成功后会话为 MQTT、上下文只把目标绑定设备写成已连接，以及前端按钮文案/状态刷新合约。关键身份回归必须做负向变异，重新放回 `devices.length === 1` 或删除绑定过滤后测试应准确转红。本轮不读取钥匙串、不记录或回显密码、不执行全量安装、不下载依赖、不创建酒馆副本；用户未在新 UI 输入 Wi-Fi 密码前，不把代码测试写成真机 MQTT 已验收。
+
+需求补充与设计复核：用户明确要求所有协议兼容设备均可被发现和控制，同时保留人工确定性调整。因此“多候选一律要求关闭其它设备”不能作为最终恢复路径；本轮扩展为兼容候选列表、会话内人工选择/改绑、选择后只验证该 MQTT ID 的新上报、成功后持久绑定。自动发现不等于自动认领，选择目标也不等于链路已连接。重新执行 `ui-ux-pro-max` UX 查询 `device onboarding mqtt target selection progressive disclosure error recovery loading status` 与 Vue 查询 `responsive form select state feedback accessibility`；采用错误就近给出可执行恢复、等待超过 300ms 显示进度、提交后明确成功/失败、表单可见标签和动态状态语义。拒绝新增独立页面、嵌套菜单、全局状态库或复杂表单依赖；候选选择留在现有接入参数区，只在同一配网会话中更新。
+
+新增反事实：若人工选择只存在前端，刷新或重试后仍会回到猜测设备；若允许输入任意 ID，则协议不兼容或未发现设备也可能被绑定；若选择后立即显示已连接，则再次制造虚假成功。因此后端必须验证候选协议与型号、在当前会话保存选择、重新检查时沿用本轮基线，并把“选择目标”“等待新上报”“MQTT 已连接”建模为不同状态。攻击性测试增加：人工选择正确候选可消解歧义且无需重跑 BLUFI、选择错误协议/型号/未知 ID 被拒绝、改绑后旧绑定不能抢占、离线已知候选可被选择但在新上报前不得成功。当前配网会话仍为进程内状态，后端重启后需要重新创建会话并再次输入密码；只有成功验证后的 BLE↔MQTT 绑定会持久保留。不得把刷新可恢复夸大成中断安装或进程重启恢复。
+
+行动后实现与运行证据：MQTT 候选现在严格要求可信设备事实声明 `transport/connection_source=mqtt`，同型号 WebSocket/HTTP 记录不会出现在 MQTT 候选，也不会通过已绑定设备概况冒充 MQTT 在线；旧原生记录只在缺少任何传输字段且已有历史上报时按既有迁移规则兼容为 MQTT。会话创建、人工选择、连接和复查四个入口共同验证目标，未知 ID、错误协议和错误型号均失败关闭。自动模式会优先复用已验证绑定；无绑定首次接入仍只接受本轮由离线变在线且产生新上报的唯一候选，多候选要求人工认领。选择离线候选只保存意图，必须等同一 ID 的本轮新上报后才将会话和页面切为 MQTT。
+
+新鲜运行态只读/无输出证据：当前后端重载后 Broker 为 `0.0.0.0:1883`、本机 client 为 `connected=true` 且订阅 `#`；BLE `CUNZHI01 / 6FBE32A7-62CF-3510-B7BA-0149EEA7DDDC` 在线，旧 MQTT `dcda0cfa2734` 作为离线候选可见。通过真实 `3000` API 创建无密码会话、人工选择该离线候选并恢复自动选择均返回对应 `manual/auto` 状态，随后测试会话已删除；全程没有调用连接、BLUFI 或输出接口，设备最终仍为 `game_mode=0 / power=0 / voltage=0 / shock=0`。这证明运行进程加载了人工认领契约，不证明真机已经 MQTT 上线。
+
+自动化与反证：聚焦 `provisionService/networkService/provisionRoutes` 为 `3 suites / 26 tests`；完整后端为 `61 suites / 467 tests`，另有 `1` 项既有跳过；`verify:ui`、Vue 类型检查、生产构建、Node 语法和 `git diff --check` 通过。第一个隔离变异让自动模式忽略已验证绑定，两台同型号新上报立即令新增测试以身份歧义转红；第二个隔离变异恢复“唯一同型号 MQTT 记录即当前 BLE 真机”，原有绑定要求测试由 `observed=false` 准确转为错误的 `observed=true` 并失败。两个约 `11MiB` 临时副本均在运行后删除，无残留。
+
+本轮再次执行 `ui-ux-pro-max`，读取 `SKILL.md`、`quick-reference.md` 与 `pro-rules.md`，查询 `device onboarding target selection error recovery visible status` 和 Vue `form select loading failure restore confirmed value`。采用错误就近、异步加载反馈、后端确认值为唯一可见真值和迟到响应不得切回旧会话；因此保存失败时下拉框恢复最后一次后端确认值。拒绝为此引入表单库、状态库、新页面、嵌套菜单或密度模式。应用内浏览器被当前企业本机网络策略拒绝访问 `127.0.0.1:5174`，临时视口已恢复；本轮没有真实桌面/窄屏、双主题、缩放或长文案 DOM 证据，视觉验收保持 `blocked`。
+
+行动后六角色与质量衰减评估：首次用户能看到自动、在线和离线兼容候选并人工改绑；日常操作者仍可留在 BLE，不会因点击选择而被伪装成 MQTT；设计层没有新增页面或重复状态；攻击者/故障注入不能用未知 ID、错误协议、错误型号、重复连接、旧缓存或绑定写入失败制造成功；维护者得到统一协议过滤和同会话并发锁；未来适配器必须分别实现发现、兼容、认领和可验证上线，不能套用“非 BLE 即 MQTT”。功能、安全、证据完整性、兼容性、UX 状态语义、可维护性与可观测性为 `improved`；安装、性能、隐私和现有真机输出行为为 `unchanged`；真实视觉为 `unknown/blocked`。最大残余风险是首次无绑定身份仍依赖本轮唯一新上报或站点 IP 邻居 MAC，并非密码学配对；固件 nonce/签名硬件 ID、多协议原生执行、进程中断会话恢复和真机 MQTT 四证据继续回到未竟清单。
+
+独立敌意审查推翻了上述“旧缓存、重复连接和绑定失败均不可制造成功”的结论，本轮在修复前保持 `blocked`。审查发现：虚拟设备注入缺少来源标记，会被默认归入 MQTT；配网成功只比较通用 `lastReport`，重命名、虚拟更新、保留消息或重放可冒充本轮 MQTT 入站；已完成会话改绑没有建立新观察基线；同型号多台 BLE 设备可因先按通用 `deviceId` 匹配而拼接另一地址的绑定；锁只覆盖会话 ID，不覆盖物理 BLE 身份；运行时或 BLUFI 失败前写入的 `lastAttemptAt` 会错误开放复查；MQTT client 断开后缓存在线状态仍可显示成功；复查路径在绑定落盘失败时可能留下 BLE 停止状态。邻居缓存 MAC 也只能作为弱提示，不能作为确定身份。回退点为 `3aee3c5`；下一步证伪必须覆盖虚拟源、真实 MQTT 独立事件序号、保留消息、元数据更新、完成后改绑、同型号多 BLE、跨会话并发、失败前复查、客户端断线、复查落盘失败和最终 BLE 恢复。真正的成功条件改为：所选兼容目标在本轮事务基线之后产生非保留、可信 MQTT 入站事件，且本机 MQTT client 当时在线；人工选择只确定目标，不直接确定连接。
