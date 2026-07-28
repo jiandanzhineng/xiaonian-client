@@ -13,6 +13,7 @@ const sensorStream = require('./sensorStreamService');
 const deviceSpiritService = require('./deviceSpiritService');
 const playDriver = require('./playDriverService');
 const reportingService = require('./reportingService');
+const aiTurnControl = require('./aiTurnControlService');
 const logger = require('../utils/logger');
 
 const AUTOPILOT_MIN_INTERVAL_MS = 6000;  // 两轮自动回合之间最小间隔
@@ -258,6 +259,7 @@ async function runAutoTurn({ trigger, message, systemReminder = '' }) {
       deviceId: state.deviceId || '',
       message,
       systemReminder,
+      trigger,
     });
     if (out && out.ok) {
       state.fireCount += 1;
@@ -278,8 +280,10 @@ async function runAutoTurn({ trigger, message, systemReminder = '' }) {
       bus.emit('error', { at: Date.now(), trigger, message: (out && out.error) || 'AUTOPILOT_TURN_FAILED' });
     }
   } catch (e) {
-    bus.emit('error', { at: Date.now(), trigger, message: e?.message || String(e) });
-    logger.warn('autoPilot', 'turn failed', e?.message || e);
+    if (!aiTurnControl.isCancellationError(e)) {
+      bus.emit('error', { at: Date.now(), trigger, message: e?.message || String(e) });
+      logger.warn('autoPilot', 'turn failed', e?.message || e);
+    }
   } finally {
     state.busy = false;
     bus.emit('status', status());
@@ -337,6 +341,13 @@ function attach() {
 }
 
 function setEnabled(enabled, deviceId = '') {
+  if (!enabled) {
+    aiTurnControl.invalidateTurns({
+      sessionId: AUTOPILOT_SESSION,
+      kinds: ['sensor'],
+      reason: 'sensor-autopilot-disabled',
+    });
+  }
   state.enabled = Boolean(enabled);
   state.deviceId = (state.enabled || state.proactiveEnabled) ? resolveConnectedDeviceId(deviceId || state.deviceId || '') : '';
   if (state.enabled) {
@@ -351,6 +362,13 @@ function setEnabled(enabled, deviceId = '') {
 }
 
 function setProactiveEnabled(enabled, deviceId = '') {
+  if (!enabled) {
+    aiTurnControl.invalidateTurns({
+      sessionId: AUTOPILOT_SESSION,
+      kinds: ['proactive'],
+      reason: 'proactive-autopilot-disabled',
+    });
+  }
   state.proactiveEnabled = Boolean(enabled);
   state.deviceId = (state.enabled || state.proactiveEnabled) ? resolveConnectedDeviceId(deviceId || state.deviceId || '') : '';
   if (state.proactiveEnabled) {
@@ -410,6 +428,11 @@ function onError(handler) {
 }
 
 function shutdown() {
+  aiTurnControl.invalidateTurns({
+    sessionId: AUTOPILOT_SESSION,
+    kinds: ['sensor', 'proactive'],
+    reason: 'autopilot-shutdown',
+  });
   state.enabled = false;
   state.proactiveEnabled = false;
   state.busy = false;

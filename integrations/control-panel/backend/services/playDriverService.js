@@ -15,6 +15,7 @@ const sensorStream = require('./sensorStreamService');
 const gameEngine = require('./gameEngineService');
 const playRegistry = require('./playRegistryService');
 const logger = require('../utils/logger');
+const aiTurnControl = require('./aiTurnControlService');
 
 const RHYTHM_MS = 800;         // 一拍：贴近 games 的 loop（200ms）量级，让强度爬升/寸止判定贴合真规则
 const PULSE_HOLD_MS = 1400;    // 每拍输出保持时长 > 周期：设备连续收紧，不留短促一下就停的空隙
@@ -301,6 +302,11 @@ function applyIntent(sid, value, capability) {
 }
 
 function stop(sid, silent) {
+  aiTurnControl.invalidateTurns({
+    sessionId: String(sid || 'default'),
+    kinds: ['local-narration'],
+    reason: 'local-play-stopped',
+  });
   const d = drivers.get(sid);
   if (!d) return false;
   d.stopping = true;
@@ -328,6 +334,11 @@ function haltForEmergency(options = {}) {
     if (!d) continue;
     const boundDeviceId = String(d?.sess?.deviceId || '').trim();
     if (targetId && boundDeviceId !== targetId) continue;
+    aiTurnControl.invalidateTurns({
+      sessionId: String(sid || 'default'),
+      kinds: ['local-narration'],
+      reason: 'local-play-emergency-stop',
+    });
     d.stopping = true;
     if (d.timer) { clearInterval(d.timer); d.timer = null; }
     if (d.openingTimer) { clearTimeout(d.openingTimer); d.openingTimer = null; }

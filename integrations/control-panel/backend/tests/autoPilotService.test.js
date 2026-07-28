@@ -54,6 +54,7 @@ describe('autoPilotService device targeting', () => {
 
   afterEach(() => {
     try { require('../services/autoPilotService').shutdown(); } catch (_) {}
+    try { require('../services/aiTurnControlService').__test.reset(); } catch (_) {}
     jest.useRealTimers();
   });
 
@@ -233,6 +234,34 @@ describe('autoPilotService device targeting', () => {
     autoPilot.setProactiveEnabled(false, 'dev-a');
     expect(reportingService.endLiveMonitoring).toHaveBeenCalledTimes(1);
     expect(reportingService.endLiveMonitoring).toHaveBeenCalledWith('dev-a');
+  });
+
+  it('cancels only an in-flight sensor turn when sensor autopilot is disabled', () => {
+    const autoPilot = require('../services/autoPilotService');
+    const turnControl = require('../services/aiTurnControlService');
+
+    autoPilot.setEnabled(true, 'dev-a');
+    const sensorTurn = turnControl.beginTurn({ sessionId: 'setup', deviceId: 'dev-a', kind: 'sensor', supersede: false });
+    const manualTurn = turnControl.beginTurn({ sessionId: 'setup', deviceId: 'dev-a', kind: 'manual', supersede: false });
+
+    autoPilot.setEnabled(false, 'dev-a');
+
+    expect(sensorTurn.signal.aborted).toBe(true);
+    expect(turnControl.isTurnCurrent(manualTurn)).toBe(true);
+  });
+
+  it('cancels only an in-flight proactive turn when proactive mode is disabled', () => {
+    const autoPilot = require('../services/autoPilotService');
+    const turnControl = require('../services/aiTurnControlService');
+
+    autoPilot.setProactiveEnabled(true, 'dev-a');
+    const proactiveTurn = turnControl.beginTurn({ sessionId: 'setup', deviceId: 'dev-a', kind: 'proactive', supersede: false });
+    const manualTurn = turnControl.beginTurn({ sessionId: 'setup', deviceId: 'dev-a', kind: 'manual', supersede: false });
+
+    autoPilot.setProactiveEnabled(false, 'dev-a');
+
+    expect(proactiveTurn.signal.aborted).toBe(true);
+    expect(turnControl.isTurnCurrent(manualTurn)).toBe(true);
   });
 
   it('ignores simulator-only change events', async () => {

@@ -393,4 +393,41 @@ describe('chat director fallback device targeting', () => {
       jest.useRealTimers();
     }
   });
+
+  it('does not publish a stale hold refresh after director control is cleared', async () => {
+    jest.useFakeTimers();
+    try {
+      let resolveRefresh;
+      const refresh = new Promise((resolve) => { resolveRefresh = resolve; });
+      deviceSpiritService.runTestPulse
+        .mockResolvedValueOnce({ ok: true, deviceId: 'dev-a', value: 72, durationMs: 1200 })
+        .mockImplementationOnce(() => refresh);
+
+      const outputs = [];
+      const off = chat.__test.onOutput((payload) => outputs.push(payload));
+      await chat.__test.executeDeviceSpiritTool(
+        'set_output',
+        { capability: 'strength', value: 72, durationMs: 1200 },
+        [{ id: 'dev-a', connected: true }],
+        'setup',
+        'dev-a',
+      );
+      const countBeforeRefresh = outputs.length;
+
+      jest.advanceTimersByTime(chat.__test.DIRECTOR_HOLD_REFRESH_MS + 10);
+      await Promise.resolve();
+      expect(deviceSpiritService.runTestPulse).toHaveBeenCalledTimes(2);
+
+      chat.__test.clearDirectorForDevice('dev-a');
+      resolveRefresh({ ok: true, deviceId: 'dev-a', value: 72, durationMs: 1200 });
+      await Promise.resolve();
+      await Promise.resolve();
+      off();
+
+      expect(outputs).toHaveLength(countBeforeRefresh);
+    } finally {
+      chat.__test.clearAllDirector();
+      jest.useRealTimers();
+    }
+  });
 });

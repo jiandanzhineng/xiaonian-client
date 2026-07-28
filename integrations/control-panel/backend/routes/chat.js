@@ -10,6 +10,7 @@ const path = require('path');
 
 const router = express.Router();
 const playDriver = require('../services/playDriverService');
+const aiTurnControl = require('../services/aiTurnControlService');
 
 function immediateStopIntent(message) {
   const text = String(message || '').trim().replace(/\s+/g, '');
@@ -110,7 +111,8 @@ function sanitizeNpcReply(text) {
   return out.trim();
 }
 
-async function directorFallbackApply(text, sessionId, deviceIdHint) {
+async function directorFallbackApply(text, sessionId, deviceIdHint, turnToken = null) {
+  if (turnToken) aiTurnControl.assertTurnCurrent(turnToken);
   const sid = safeSessionId(sessionId);
   const target = parseDirectorStrengthTarget(text);
   if (!target) return null;
@@ -131,6 +133,7 @@ async function directorFallbackApply(text, sessionId, deviceIdHint) {
     stopDirectorHold(onlineId); clearDirectorWatchdog(onlineId);
     try {
       const stopped = await deviceSpiritService.stopOutput({ deviceId: onlineId, source: 'ai', recordAudit: true, note: '导演兜底·台词松开' });
+      if (turnToken) aiTurnControl.assertTurnCurrent(turnToken);
       emitOutput({ sid, deviceId: onlineId, capability: 'strength', value: 0, ceiling, route: 'director', at: Date.now() });
       return { ok: true, pct, value: 0, stopped: true, deviceId: onlineId, stop: stopped };
     } catch (error) {
@@ -146,8 +149,10 @@ async function directorFallbackApply(text, sessionId, deviceIdHint) {
       };
     }
   }
+  if (turnToken) aiTurnControl.assertTurnCurrent(turnToken);
   let r = null;
   try { r = await deviceSpiritService.runTestPulse({ deviceId: onlineId, value, durationMs: 1200, source: 'ai', capability: 'strength', sustain: true, route: 'director-fallback' }); } catch (e) { r = { ok: false, error: e?.message || String(e) }; }
+  await assertTurnAfterDeviceAction(turnToken, onlineId, 'director fallback');
   if (!(r && r.ok)) {
     return { ok: false, pct, value, ceiling, deviceId: onlineId, error: r?.error || 'DIRECTOR_FALLBACK_FAILED' };
   }
@@ -826,7 +831,7 @@ function buildFallbackSummary(messages) {
   return '[本地摘要] ' + recent.join(' | ');
 }
 
-async function summarizeWithLlm(aiConfig, messages) {
+async function summarizeWithLlm(aiConfig, messages, signal = undefined) {
   if (!aiConfig?.apiKey) return null;
   try {
     const _baseRaw = String(aiConfig.baseUrl || '').replace(/\/$/, '');
@@ -836,6 +841,7 @@ async function summarizeWithLlm(aiConfig, messages) {
       : 'https://api.openai.com/v1/chat/completions';
     const resp = await fetch(url, {
       method: 'POST',
+      signal,
       headers: {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${aiConfig.apiKey}`,
@@ -923,6 +929,9 @@ const DEVICE_SPIRIT_TOOLS = [
 ];
 
 async function callLlm(aiConfig, messages, options = {}, attempt = 0) {
+  if (options.signal?.aborted) {
+    throw options.signal.reason || aiTurnControl.cancellationError('request-aborted');
+  }
   const _baseRaw = String(aiConfig.baseUrl || '').replace(/\/$/, '');
     const _base = _baseRaw.replace(/\/chat\/completions$/i, '');
     const url = _base
@@ -957,6 +966,7 @@ async function callLlm(aiConfig, messages, options = {}, attempt = 0) {
   if (options.tool_choice) body.tool_choice = options.tool_choice;
   const resp = await fetch(url, {
     method: 'POST',
+    signal: options.signal,
     headers: {
       'Content-Type': 'application/json',
       'Authorization': `Bearer ${aiConfig.apiKey}`,
@@ -1045,6 +1055,7 @@ async function refreshDirectorHold(deviceId) {
       sustain: true,
       route: 'director-hold',
     });
+    if (directorHolds.get(deviceId) !== hold) return;
     const held = Math.max(0, Math.min(255, Math.round(Number((result && result.value) || hold.value) || 0)));
     hold.value = held;
     const payload = { deviceId, capability: 'strength', value: held, ceiling: ceilingFor('strength'), route: 'director', at: Date.now() };
@@ -1123,7 +1134,32 @@ function commandRouteForToolCall(name, result, controlMode) {
   return '';
 }
 
-async function executeDeviceSpiritTool(name, args, devices, sid, deviceIdHint = '') {
+async function assertTurnAfterDeviceAction(turnToken, deviceId, action = 'device action') {
+  if (!turnToken || aiTurnControl.isTurnCurrent(turnToken)) return;
+  clearDirectorForDevice(deviceId);
+  try {
+    await deviceSpiritService.stopOutput({
+      deviceId,
+      source: 'system',
+      runEmergencyHooks: false,
+      recordAudit: true,
+      note: `stale AI turn recovery after ${action}`,
+    });
+  } catch (stopError) {
+    const error = aiTurnControl.cancellationError(turnToken.signal?.reason?.reason || 'invalidated');
+    error.code = 'AI_TURN_CANCELLED_STOP_UNCONFIRMED';
+    error.status = 503;
+    error.stopError = {
+      code: stopError?.code || 'DEVICE_STOP_UNCONFIRMED',
+      message: stopError?.message || String(stopError),
+    };
+    throw error;
+  }
+  aiTurnControl.assertTurnCurrent(turnToken);
+}
+
+async function executeDeviceSpiritTool(name, args, devices, sid, deviceIdHint = '', turnToken = null) {
+  if (turnToken) aiTurnControl.assertTurnCurrent(turnToken);
   const sess = sid ? getPlaySession(sid) : null;
   let deviceId = String(args?.deviceId || sess?.deviceId || deviceIdHint || '');
   if (!deviceId) {
@@ -1135,7 +1171,9 @@ async function executeDeviceSpiritTool(name, args, devices, sid, deviceIdHint = 
     // 路线A：用户手点了玩法按钮（本地游戏库玩法）→ 引擎按真规则（寸止/爬升/封顶）强约束 + 持续保持。
     //   AI 是编剧，set_output 是「意图」，引擎把它钳到真规则再持续下发。寸止/阈值由引擎说了算。
     if (sess && cap === 'strength' && playDriver.isRunning(sid)) {
+      if (turnToken) aiTurnControl.assertTurnCurrent(turnToken);
       const intent = playDriver.applyIntent(sid, args?.value, cap);
+      if (turnToken) aiTurnControl.assertTurnCurrent(turnToken);
       // route=game 下，强度实际落点要等下一拍引擎 step 才知道；
       // 这里若先把 intent 目标值冒充成「当前真机输出」广播给前端，会让实时面板抢跑。
       // 因此前端只吃 play-stream 的 phase/tick（真实 current intensity），不在此处发假实时值。
@@ -1146,7 +1184,9 @@ async function executeDeviceSpiritTool(name, args, devices, sid, deviceIdHint = 
     //   不走本地游戏库阈值/寸止/爬升率。要维持就每拍再发，要松就 stop_output 或降 value。
     //   兜底看门狗：超过 DIRECTOR_IDLE_MS 没新指令就自动停，避免无人看管持续输出。
     if (cap === 'strength') {
+      if (turnToken) aiTurnControl.assertTurnCurrent(turnToken);
       const r = await deviceSpiritService.runTestPulse({ deviceId, value: args?.value, durationMs: args?.durationMs, source: 'ai', capability: cap, sustain: true, route: 'director' });
+      await assertTurnAfterDeviceAction(turnToken, deviceId, 'set_output');
       if (!(r && r.ok)) {
         const err = new Error(r?.error?.message || r?.error || 'DIRECTOR_SET_OUTPUT_FAILED');
         err.code = r?.error?.code || r?.code || 'DIRECTOR_SET_OUTPUT_FAILED';
@@ -1172,6 +1212,7 @@ async function executeDeviceSpiritTool(name, args, devices, sid, deviceIdHint = 
       waitForCompletion: true,
       route: 'director',
       onApplied: (applied) => {
+        if (turnToken && !aiTurnControl.isTurnCurrent(turnToken)) return;
         const value = Math.max(0, Math.min(255, Math.round(Number(applied?.value ?? args?.value) || 0)));
         appliedOutput = value > 0;
         if (appliedOutput) {
@@ -1179,6 +1220,7 @@ async function executeDeviceSpiritTool(name, args, devices, sid, deviceIdHint = 
         }
       },
     });
+    await assertTurnAfterDeviceAction(turnToken, deviceId, 'shock set_output');
     if (!(shockResult && shockResult.ok)) {
       const err = new Error(shockResult?.error?.message || shockResult?.error || 'SHOCK_SET_OUTPUT_FAILED');
       err.code = shockResult?.error?.code || shockResult?.code || 'SHOCK_SET_OUTPUT_FAILED';
@@ -1191,12 +1233,16 @@ async function executeDeviceSpiritTool(name, args, devices, sid, deviceIdHint = 
     return shockResult;
   }
   if (name === 'stop_output') {
+    if (turnToken) aiTurnControl.assertTurnCurrent(turnToken);
     clearDirectorWatchdog(deviceId);
     stopDirectorHold(deviceId);
     emitDirectorStop(deviceId, String(args?.capability || 'strength'), sid);
-    return deviceSpiritService.stopOutput({ deviceId, source: 'ai', recordAudit: true, note: 'AI stop_output' });
+    const stopped = await deviceSpiritService.stopOutput({ deviceId, source: 'ai', recordAudit: true, note: 'AI stop_output' });
+    if (turnToken) aiTurnControl.assertTurnCurrent(turnToken);
+    return stopped;
   }
   if (name === 'propose_play') {
+    if (turnToken) aiTurnControl.assertTurnCurrent(turnToken);
     return deviceSpiritService.proposeCustomPlay(args);
   }
   const error = new Error(`未知的工具调用: ${name}`);
@@ -1213,6 +1259,11 @@ router.post('/start-play', async (req, res) => {
     const { sessionId, playId, deviceId } = req.body || {};
     if (!playId || typeof playId !== 'string') return sendError(res, 'PLAY_ID_REQUIRED', 'playId 不能为空', 400);
     const sid = safeSessionId(sessionId);
+    aiTurnControl.invalidateTurns({ sessionId: sid, reason: 'local-play-start' });
+    const handoff = await aiTurnControl.waitForTurns({ sessionId: sid }, { timeoutMs: 3000 });
+    if (!handoff.settled) {
+      return sendError(res, 'AI_TURN_HANDOFF_PENDING', '旧的 AI 回合尚未安全退出，请稍后重试', 409);
+    }
     const summary = await onboardingService.getOnboardingSummary().catch(() => ({ devices: [], recommendedDevice: null }));
     const requestedDeviceId = String(deviceId || '').trim();
     const targetDevice = resolvePlayableDevice(summary, requestedDeviceId);
@@ -1271,6 +1322,7 @@ router.post('/start-play', async (req, res) => {
 router.post('/end-play', (req, res) => {
   try {
     const sid = safeSessionId((req.body || {}).sessionId);
+    aiTurnControl.invalidateTurns({ sessionId: sid, reason: 'local-play-end' });
     try { playDriver.stop(sid); } catch (_) {}
     endPlaySession(sid);
     res.json({ ok: true });
@@ -1336,7 +1388,19 @@ router.get('/play-stream', (req, res) => {
 
 // 通用「一轮」核心：传感器实时读数 / 双模式控制权 / 安全门 / LLM 工具调用全部在这里统一注入。
 // /send（人工消息）与 autoPilotTurn（传感器自动触发）共用这一份，避免两套 prompt 漂移。
-async function runTurnInternal({ sid, message, systemReminder = '', autoTrigger = false, aiConfig, summary, narrationMode = false, deviceIdHint = '' }) {
+async function runTurnInternal({ sid, message, systemReminder = '', autoTrigger = false, aiConfig, summary, narrationMode = false, deviceIdHint = '', turnKind = '', existingTurnToken = null }) {
+  sid = safeSessionId(sid);
+  const turnDeviceId = resolveTurnDeviceId({ sid, deviceIdHint, summary });
+  const resolvedTurnKind = String(turnKind || (narrationMode ? 'local-narration' : (autoTrigger ? 'sensor' : 'manual')));
+  const turnToken = existingTurnToken || aiTurnControl.beginTurn({
+      sessionId: sid,
+      deviceId: turnDeviceId,
+      kind: resolvedTurnKind,
+      supersede: resolvedTurnKind === 'manual' ? 'session' : 'kind',
+    });
+  aiTurnControl.assertTurnCurrent(turnToken);
+  aiTurnControl.bindTurnDevice(turnToken, turnDeviceId);
+  try {
   // 注意：history / summaryText 在此处本地加载（不与 /send 的 slash 分支共享实例）。
   const state = loadHistory(sid);
   let history = state.messages;
@@ -1345,7 +1409,8 @@ async function runTurnInternal({ sid, message, systemReminder = '', autoTrigger 
       && (history.length % SUMMARY_TRIGGER_EVERY === 0 || history.length >= MAX_RECENT_MESSAGES);
     if (shouldSummarize) {
       const early = history.slice(0, history.length - Math.floor(MAX_RECENT_MESSAGES / 2));
-      let newSummary = await summarizeWithLlm(aiConfig, early);
+      let newSummary = await summarizeWithLlm(aiConfig, early, turnToken.signal);
+      aiTurnControl.assertTurnCurrent(turnToken);
       if (!newSummary) newSummary = buildFallbackSummary(early);
       if (newSummary) {
         summaryText = summaryText ? `${summaryText}\n${clampToChars(newSummary, SUMMARY_HARD_CHARS)}` : clampToChars(newSummary, SUMMARY_HARD_CHARS);
@@ -1355,7 +1420,6 @@ async function runTurnInternal({ sid, message, systemReminder = '', autoTrigger 
 
     history.push({ role: 'user', content: message.trim() });
 
-    const turnDeviceId = resolveTurnDeviceId({ sid, deviceIdHint, summary });
     const deviceContext = buildDeviceContext(summaryDevicesOf(summary));
     const safety = (() => { try { return safetyService.getStatus(); } catch (_) { return { config: safetyService.DEFAULT_CONFIG, cooldown: { allowed: true, remainingMs: 0 } }; } })();
     const resolvedPlays = deviceSpiritService.listResolvedPlays();
@@ -1470,7 +1534,9 @@ async function runTurnInternal({ sid, message, systemReminder = '', autoTrigger 
       prependSystemContext(llmMessages, '【旁白模式·只写这一拍】此刻真机正按你在主对话里发的 set_output 意图持续保持——强度就是上面【设备真实状态】里那个数，由引擎钳制+按真规则寸止。\n- 只写「此刻这一个瞬间」：2–3 句、≤60 字，照实描当前身体的紧/松/烫/麻，结尾 1 句钩子把球抛回（「还忍得住？」「想喘口气？」）。\n- 强度在升才写收紧加重；强度为 0 / 空拍才写松开缓一口——别凭空说「加一档」如果真机其实没动。\n- 这里是旁白，**不要**新发 set_output、不要 propose_play；改强度的动作留给主对话那一轮（你那时调 set_output 才会让真机变）。\n- 严禁总结、一次写完整段、报数值、非当前真机支持的器材外形或设备声音。');
     }
     const firstLLMOptions = narrationMode ? { maxTokens: 170, temperature: 0.8 } : { tools: DEVICE_SPIRIT_TOOLS };
-    const firstMessage = await callLlm(aiConfig, llmMessages, firstLLMOptions);
+    aiTurnControl.assertTurnCurrent(turnToken);
+    const firstMessage = await callLlm(aiConfig, llmMessages, { ...firstLLMOptions, signal: turnToken.signal });
+    aiTurnControl.assertTurnCurrent(turnToken);
     const toolCalls = Array.isArray(firstMessage.tool_calls) ? firstMessage.tool_calls : [];
     const issuedCommands = [];
 
@@ -1481,11 +1547,14 @@ async function runTurnInternal({ sid, message, systemReminder = '', autoTrigger 
         tool_calls: toolCalls,
       });
       for (const tc of toolCalls) {
+        aiTurnControl.assertTurnCurrent(turnToken);
         const name = tc?.function?.name || '';
         let args = {};
         try { args = JSON.parse(tc.function?.arguments || '{}'); } catch (_) { args = {}; }
         try {
-          const result = await executeDeviceSpiritTool(name, args, summaryDevicesOf(summary), sid, turnDeviceId);
+          aiTurnControl.assertTurnCurrent(turnToken);
+          const result = await executeDeviceSpiritTool(name, args, summaryDevicesOf(summary), sid, turnDeviceId, turnToken);
+          aiTurnControl.assertTurnCurrent(turnToken);
           const capability = defaultToolCapability(args);
           const route = commandRouteForToolCall(name, result, controlMode);
           llmMessages.push({
@@ -1512,6 +1581,9 @@ async function runTurnInternal({ sid, message, systemReminder = '', autoTrigger 
           });
           issuedCommands.push({ name, args, result });
         } catch (err) {
+          if (aiTurnControl.isCancellationError(err) || !aiTurnControl.isTurnCurrent(turnToken)) {
+            throw aiTurnControl.isCancellationError(err) ? err : aiTurnControl.cancellationError('invalidated-during-tool');
+          }
           const capability = defaultToolCapability(args);
           const route = commandRouteForToolCall(name, null, controlMode);
           const toolError = {
@@ -1539,7 +1611,9 @@ async function runTurnInternal({ sid, message, systemReminder = '', autoTrigger 
           issuedCommands.push({ name, args: { ...args, capability, route }, result: toolError });
         }
       }
-      const secondMessage = await callLlm(aiConfig, llmMessages, {});
+      aiTurnControl.assertTurnCurrent(turnToken);
+      const secondMessage = await callLlm(aiConfig, llmMessages, { signal: turnToken.signal });
+      aiTurnControl.assertTurnCurrent(turnToken);
       const finalReply = sanitizeNpcReply(secondMessage.content || firstMessage.content || '');
       history.push({ role: 'assistant', content: finalReply });
       saveHistory(sid, history, summaryText);
@@ -1558,8 +1632,6 @@ async function runTurnInternal({ sid, message, systemReminder = '', autoTrigger 
     }
 
     const reply = sanitizeNpcReply(firstMessage.content || '');
-    history.push({ role: 'assistant', content: reply });
-    saveHistory(sid, history, summaryText);
     // 模型没调 set_output 时，导演模式兜底：解析台词里的强度，照比例直接持续下发到真机，让设备和对话对得上号。
     // 路线A（用户手点了玩法按钮、引擎运行中）时不走兜底——引擎按真规则持续驱动真机，
     // 兜底会另起一道「导演保持」route=B 与引擎 route=A 互相抢方向盘，导致强度在「玩法真规则/导演同步」间来回闪、设备混乱。
@@ -1568,10 +1640,19 @@ async function runTurnInternal({ sid, message, systemReminder = '', autoTrigger 
     // 表现为「聊天后 AI 不再主动控制设备」。引擎没转 = 路线B，兜底就该开。
     const driverPlayActiveForFallback = !!(typeof playDriver !== 'undefined' && playDriver.isRunning && playDriver.isRunning(sid));
     if (!narrationMode && !driverPlayActiveForFallback) {
-      try { const fb = await directorFallbackApply(reply, sid, turnDeviceId); if (fb) logger.info('chat', `director fallback sid=${sid} pct=${fb.pct} value=${fb.value} ok=${fb.ok||fb.stopped}`); } catch (e) { logger.warn('chat', `director fallback failed: ${e?.message || e}`); }
+      try {
+        const fb = await directorFallbackApply(reply, sid, turnDeviceId, turnToken);
+        if (fb) logger.info('chat', `director fallback sid=${sid} pct=${fb.pct} value=${fb.value} ok=${fb.ok||fb.stopped}`);
+      } catch (e) {
+        if (aiTurnControl.isCancellationError(e) || !aiTurnControl.isTurnCurrent(turnToken)) throw e;
+        logger.warn('chat', `director fallback failed: ${e?.message || e}`);
+      }
     } else if (!narrationMode && driverPlayActiveForFallback) {
       logger.info('chat', `director fallback skipped sid=${sid} (play running, engine is authority)`);
     }
+    aiTurnControl.assertTurnCurrent(turnToken);
+    history.push({ role: 'assistant', content: reply });
+    saveHistory(sid, history, summaryText);
     // 不论 LLM 是否调工具，sensor 事件在 LLM 看过一次后即消费
     try { const _ss2 = require('../services/sensorStreamService'); _ss2.markAllConsumed(); } catch (_) {}
     return {
@@ -1585,20 +1666,51 @@ async function runTurnInternal({ sid, message, systemReminder = '', autoTrigger 
       autoTrigger,
     };
 
+  } finally {
+    aiTurnControl.finishTurn(turnToken);
+  }
 }
 
 // 自动闭环：传感器读数变化触发的一轮，走 director 路线（AI NPC 自由导演），不套本地玩法阶段。
 // 由 autoPilotService 在「真机/仿真读数越过阈值 + 冷却通过 + AI 已配置」时调用。
-async function autoPilotTurn({ sid, message, systemReminder, narrationMode = false, deviceId = '' }) {
-  let aiConfig = {};
-  try { aiConfig = deviceSpiritService.getRawConfig() || {}; } catch (_) { aiConfig = {}; }
-  if (!aiConfig?.apiKeySaved || !aiConfig?.apiKey) return { ok: false, error: 'AI_NOT_CONFIGURED' };
-  const sum = await onboardingService.getOnboardingSummary().catch(() => ({ devices: [], recommendedDevice: null }));
-  const result = await runTurnInternal({ sid, message, systemReminder, autoTrigger: true, aiConfig, summary: sum, narrationMode, deviceIdHint: deviceId });
-  return { ok: true, ...result };
+async function autoPilotTurn({ sid, message, systemReminder, narrationMode = false, deviceId = '', trigger = '' }) {
+  const safeSid = safeSessionId(sid);
+  const resolvedTurnKind = narrationMode ? 'local-narration' : (trigger || 'sensor');
+  if (aiTurnControl.hasActiveTurns({ sessionId: safeSid, kinds: ['manual'] })) {
+    throw aiTurnControl.cancellationError('manual-turn-active');
+  }
+  const turnToken = aiTurnControl.beginTurn({
+    sessionId: safeSid,
+    deviceId,
+    kind: resolvedTurnKind,
+    supersede: 'kind',
+  });
+  try {
+    let aiConfig = {};
+    try { aiConfig = deviceSpiritService.getRawConfig() || {}; } catch (_) { aiConfig = {}; }
+    if (!aiConfig?.apiKeySaved || !aiConfig?.apiKey) return { ok: false, error: 'AI_NOT_CONFIGURED' };
+    const sum = await onboardingService.getOnboardingSummary().catch(() => ({ devices: [], recommendedDevice: null }));
+    aiTurnControl.assertTurnCurrent(turnToken);
+    const result = await runTurnInternal({
+      sid: safeSid,
+      message,
+      systemReminder,
+      autoTrigger: true,
+      aiConfig,
+      summary: sum,
+      narrationMode,
+      deviceIdHint: deviceId,
+      turnKind: resolvedTurnKind,
+      existingTurnToken: turnToken,
+    });
+    return { ok: true, ...result };
+  } finally {
+    aiTurnControl.finishTurn(turnToken);
+  }
 }
 
 router.post('/send', async (req, res) => {
+  let preflightTurn = null;
   try {
     const { message, sessionId, systemReminder } = req.body || {};
     if (typeof message !== 'string' || !message.trim()) {
@@ -1606,7 +1718,6 @@ router.post('/send', async (req, res) => {
     }
     const sid = safeSessionId(sessionId);
 
-    const summary = await onboardingService.getOnboardingSummary().catch(() => ({ devices: [], recommendedDevice: null }));
     const state = loadHistory(sid);
     let history = state.messages;
     let summaryText = state.summary;
@@ -1620,7 +1731,7 @@ router.post('/send', async (req, res) => {
       const note = naturalStop
         ? `chat.natural-stop:${naturalStop.reason}`
         : (tail ? `chat.${cmd}: ${tail}` : `chat.${cmd}`);
-      const slashDeviceId = resolveTurnDeviceId({ sid, deviceIdHint: String((req.body || {}).deviceId || ''), summary });
+      const slashDeviceId = String((req.body || {}).deviceId || '').trim();
       try {
         const stopResult = await deviceSpiritService.stopOutput({ source: 'manual', recordAudit: true, note, deviceId: slashDeviceId });
         // 重置冷却，让 AI 之后想再触发时不必等满冷却。
@@ -1656,14 +1767,30 @@ router.post('/send', async (req, res) => {
       return sendError(res, 'CHAT_AI_NOT_CONFIGURED', '请先在「剧情模型」保存 API Key', 400);
     }
 
+    const deviceIdHint = String((req.body || {}).deviceId || '').trim();
+    preflightTurn = aiTurnControl.beginTurn({
+      sessionId: sid,
+      deviceId: deviceIdHint,
+      kind: 'manual',
+      supersede: 'session',
+    });
+    const summary = await onboardingService.getOnboardingSummary().catch(() => ({ devices: [], recommendedDevice: null }));
+    aiTurnControl.assertTurnCurrent(preflightTurn);
+
     // 非斜杠消息统一走 runTurnInternal（传感器实时读数 / 双模式控制权 / 安全门在其内部注入）。
-    const result = await runTurnInternal({ sid, message, systemReminder, aiConfig, summary, deviceIdHint: String((req.body || {}).deviceId || '') });
+    const result = await runTurnInternal({ sid, message, systemReminder, aiConfig, summary, deviceIdHint, existingTurnToken: preflightTurn });
     const { autoTrigger: _at, ...resultRest } = result;
     void _at;
     return res.json({ ok: true, ...resultRest });
   } catch (error) {
     logger.warn('chat send failed', error?.message || error);
-    sendError(res, 'CHAT_SEND_FAILED', error?.message || String(error), 500);
+    if (aiTurnControl.isCancellationError(error)) {
+      sendError(res, 'CHAT_TURN_CANCELLED', '本轮已停止或由新的控制模式接管', 409);
+    } else {
+      sendError(res, 'CHAT_SEND_FAILED', error?.message || String(error), error?.status || 500);
+    }
+  } finally {
+    if (preflightTurn) aiTurnControl.finishTurn(preflightTurn);
   }
 });
 
@@ -1686,6 +1813,7 @@ router.delete('/history', (req, res) => {
 
 try {
   deviceSpiritService.onEmergencyStop((options = {}) => {
+    aiTurnControl.invalidateTurns({ reason: 'emergency-stop' });
     clearDirectorForDevice(options.deviceId);
     endPlaySessionsForDevice(options.deviceId);
   });
