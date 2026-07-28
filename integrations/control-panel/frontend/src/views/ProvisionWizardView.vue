@@ -156,7 +156,7 @@
         </el-table-column>
         <el-table-column label="操作" width="140">
           <template #default="{ row }">
-            <el-button type="primary" link @click="startProvision(row)">连接 MQTT</el-button>
+            <el-button type="primary" link :disabled="provisionActionInProgress()" @click="startProvision(row)">连接 MQTT</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -174,6 +174,7 @@
               clearable
               size="small"
               class="session-select"
+              :disabled="provisionActionInProgress()"
               @change="handleSessionChange"
             >
               <el-option
@@ -187,7 +188,7 @@
               v-if="currentSession && !embedded"
               link
               type="danger"
-              :disabled="sessionBusy"
+              :disabled="provisionActionInProgress()"
               @click="removeCurrentSession"
             >
               删除当前会话
@@ -224,6 +225,15 @@
           class="page-alert"
         />
 
+        <el-alert
+          v-if="currentSession.stage === 'completed' && !mqttDevice"
+          title="MQTT 连接已中断；请重新连接，或返回设备管理恢复 BLE。"
+          type="warning"
+          :closable="false"
+          show-icon
+          class="page-alert"
+        />
+
         <section class="wizard-form-card">
           <div class="wizard-form-card__head section-title-row">
             <span>接入参数</span>
@@ -242,7 +252,7 @@
                   :disabled="applyLoading || mqttCheckLoading"
                   @change="saveMqttTarget"
                 >
-                  <el-option label="自动识别（推荐）" :value="AUTO_MQTT_TARGET" />
+                  <el-option label="使用已验证绑定（推荐）" :value="AUTO_MQTT_TARGET" />
                   <el-option
                     v-for="device in compatibleMqttDevices"
                     :key="device.id"
@@ -276,7 +286,7 @@
               />
               <div class="inline-actions">
                 <el-button
-                  v-if="currentSession.stage !== 'awaiting_mqtt' && currentSession.stage !== 'completed'"
+                  v-if="currentSession.stage !== 'awaiting_mqtt' && (currentSession.stage !== 'completed' || !mqttDevice)"
                   type="primary"
                   :loading="applyLoading"
                   :disabled="!canConnectMqtt"
@@ -466,8 +476,12 @@ const mqttTargetError = ref('')
 const scanSource = ref('')
 const scanTimeout = ref<number | null>(null)
 let applyProgressTimers: number[] = []
+let contextRefreshTimer: number | null = null
+let contextRefreshRequest: Promise<void> | null = null
+const CONTEXT_REFRESH_INTERVAL_MS = 2_000
 const AUTO_MQTT_TARGET = '__auto__'
 const selectedMqttTarget = ref(AUTO_MQTT_TARGET)
+const selectedBleDeviceKey = ref('')
 
 const wifiForm = reactive({
   ssid: '',
@@ -475,7 +489,19 @@ const wifiForm = reactive({
 })
 
 const bleAvailable = computed(() => !!context.value?.ble?.enabled)
-const knownBleDevice = computed(() => context.value?.ble?.knownDevices?.[0] || scannedDevices.value[0] || null)
+const knownBleDevice = computed(() => {
+  const devices = scannedDevices.value
+  const sessionKey = currentSession.value ? bleDeviceKey(currentSession.value.device) : ''
+  if (sessionKey) {
+    const sessionDevice = devices.find((device) => bleDeviceKey(device) === sessionKey)
+    if (sessionDevice) return sessionDevice
+  }
+  if (selectedBleDeviceKey.value) {
+    const selected = devices.find((device) => bleDeviceKey(device) === selectedBleDeviceKey.value)
+    if (selected) return selected
+  }
+  return devices.length === 1 ? devices[0] : null
+})
 const bleConnected = computed(() => !!knownBleDevice.value?.connected && context.value?.ble?.bridgeState === 'connected')
 const targetMqttDeviceId = computed(() => {
   const session = currentSession.value
@@ -506,7 +532,7 @@ const selectedMqttCandidate = computed(() => {
 })
 const mqttTargetHint = computed(() => {
   if (!mqttTargetRequestId.value) {
-    return '自动识别会优先使用已保存绑定；首次出现多台兼容设备时，可在这里明确选择。'
+    return '自动模式只使用已验证绑定；首次发现设备时，请在这里明确选择一次。'
   }
   const name = selectedMqttCandidate.value?.name || mqttTargetRequestId.value
   const availability = selectedMqttCandidate.value?.connected ? '当前在线' : '当前离线'
@@ -524,7 +550,7 @@ const activeStep = computed(() => {
     case 'awaiting_mqtt':
       return 3
     case 'completed':
-      return 4
+      return mqttDevice.value ? 4 : 3
     default:
       return 0
   }
@@ -536,13 +562,14 @@ const sessionStageText = computed(() => {
   if (stage === 'ready_to_apply') return '可开始首配'
   if (stage === 'awaiting_mqtt') return 'Wi-Fi 已写入，等待 MQTT 上线'
   if (stage === 'firmware_update_required') return '需要升级设备固件'
-  if (stage === 'completed') return 'MQTT 已上线'
+  if (stage === 'completed') return mqttDevice.value ? 'MQTT 已上线' : 'MQTT 已断开'
   return '未开始'
 })
 
 const sessionStageTagType = computed<'info' | 'warning' | 'success'>(() => {
   const stage = currentSession.value?.stage
-  if (stage === 'ready_to_apply' || stage === 'completed') return 'success'
+  if (stage === 'ready_to_apply' || (stage === 'completed' && mqttDevice.value)) return 'success'
+  if (stage === 'completed') return 'warning'
   if (stage === 'firmware_update_required') return 'warning'
   return 'info'
 })
@@ -609,9 +636,33 @@ function mqttCandidateLabel(device: NonNullable<ProvisionContext['mqtt']['device
   return `${name} · ${device.connected ? '在线' : '离线'} · ${device.id}`
 }
 
+function normalizeBleAddress(value?: string) {
+  const address = String(value || '').trim().toUpperCase()
+  const compact = address.replace(/[:-]/g, '')
+  return /^(?:[0-9A-F]{2}){3,8}$/.test(compact) ? compact : address
+}
+
+function bleDeviceKey(device?: Partial<ProvisionDevice>) {
+  const address = normalizeBleAddress(device?.bleAddress)
+  if (address) return `ble:${address}`
+  const deviceId = String(device?.deviceId || '').trim().toUpperCase()
+  const deviceType = String(device?.deviceType || '').trim().toUpperCase()
+  return deviceId || deviceType ? `unresolved:${deviceType}:${deviceId}` : ''
+}
+
 function buildSessionLabel(session: ProvisionSession) {
   const target = session.device.deviceId || session.device.bleAddress || session.id.slice(0, 8)
-  return `${target} · ${sessionStageTextFor(session.stage)}`
+  const stage = session.stage === 'completed'
+    ? (isSessionMqttOnline(session) ? 'MQTT 在线' : 'MQTT 待恢复')
+    : sessionStageTextFor(session.stage)
+  return `${target} · ${stage}`
+}
+
+function isSessionMqttOnline(session: ProvisionSession) {
+  const targetId = String(session.apply?.lastResult?.mqttDevice?.id || session.device?.mqttDeviceId || '').toUpperCase()
+  return !!targetId && !!context.value?.mqtt?.devices?.some((device) => (
+    String(device.id || '').toUpperCase() === targetId && device.connected
+  ))
 }
 
 function sessionStageTextFor(stage: string) {
@@ -678,36 +729,91 @@ function syncFormsFromSession(session: ProvisionSession) {
     prefillWifiSsidFromContext()
   }
   selectedMqttTarget.value = session.device.mqttDeviceId || AUTO_MQTT_TARGET
+  selectedBleDeviceKey.value = bleDeviceKey(session.device)
   mqttTargetError.value = ''
 }
 
 function mergeKnownDevicesIntoScanList() {
   const knownDevices = context.value?.ble?.knownDevices || []
-  if (!knownDevices.length) return
+  const knownByKey = new Map<string, ProvisionDevice>()
+  for (const item of knownDevices) {
+    const key = bleDeviceKey(item) || `source:${item.deviceId}:${item.source}`
+    knownByKey.set(key, item)
+  }
 
   const merged = new Map<string, ProvisionDevice>()
   for (const item of scannedDevices.value) {
-    merged.set(item.deviceId || item.bleAddress, item)
+    const key = bleDeviceKey(item) || `source:${item.deviceId}:${item.source}`
+    const live = knownByKey.get(key)
+    merged.set(key, live
+      ? { ...item, ...live }
+      : { ...item, connected: false, mqttConnected: false })
   }
   for (const item of knownDevices) {
-    const key = item.deviceId || item.bleAddress
+    const key = bleDeviceKey(item) || `source:${item.deviceId}:${item.source}`
     if (!merged.has(key)) merged.set(key, item)
   }
   scannedDevices.value = Array.from(merged.values())
+  if (!selectedBleDeviceKey.value && scannedDevices.value.length === 1) {
+    selectedBleDeviceKey.value = bleDeviceKey(scannedDevices.value[0])
+  }
 }
 
-async function refreshContext() {
-  contextLoading.value = true
-  pageError.value = ''
+async function refreshContext(options: { silent?: boolean } = {}) {
+  if (contextRefreshRequest) return contextRefreshRequest
+  const silent = options.silent === true
+  const request = (async () => {
+    if (!silent) {
+      contextLoading.value = true
+      pageError.value = ''
+    }
+    try {
+      context.value = await requestJson<ProvisionContext>('/api/provision/context')
+      prefillWifiSsidFromContext()
+      mergeKnownDevicesIntoScanList()
+    } catch (error: any) {
+      if (!silent) pageError.value = error?.message || '环境信息获取失败'
+    } finally {
+      if (!silent) contextLoading.value = false
+    }
+  })()
+  contextRefreshRequest = request
   try {
-    context.value = await requestJson<ProvisionContext>('/api/provision/context')
-    prefillWifiSsidFromContext()
-    mergeKnownDevicesIntoScanList()
-  } catch (error: any) {
-    pageError.value = error?.message || '环境信息获取失败'
+    await request
   } finally {
-    contextLoading.value = false
+    if (contextRefreshRequest === request) contextRefreshRequest = null
   }
+}
+
+function provisionActionInProgress() {
+  return scanLoading.value
+    || sessionBusy.value
+    || applyLoading.value
+    || mqttCheckLoading.value
+    || mqttTargetLoading.value
+}
+
+function stopContextPolling() {
+  if (contextRefreshTimer === null) return
+  window.clearInterval(contextRefreshTimer)
+  contextRefreshTimer = null
+}
+
+function startContextPolling() {
+  if (contextRefreshTimer !== null || document.hidden) return
+  contextRefreshTimer = window.setInterval(() => {
+    if (document.hidden || provisionActionInProgress()) return
+    void refreshContext({ silent: true })
+  }, CONTEXT_REFRESH_INTERVAL_MS)
+}
+
+function handleVisibilityChange() {
+  if (document.hidden) {
+    stopContextPolling()
+    return
+  }
+  if (!provisionActionInProgress()) void refreshContext({ silent: true })
+  startContextPolling()
 }
 
 async function loadSessions(sessionId?: string) {
@@ -755,6 +861,7 @@ async function scanDevices() {
 
 async function startProvision(device: ProvisionDevice) {
   sessionBusy.value = true
+  selectedBleDeviceKey.value = bleDeviceKey(device)
   pageError.value = ''
   applyNotice.value = ''
   try {
@@ -820,7 +927,7 @@ async function prepareMqttConnection() {
   }
   const address = String(device.bleAddress || '').toUpperCase()
   const matchingSession = sessions.value.find((session) => {
-    if (address && String(session.device.bleAddress || '').toUpperCase() === address) return true
+    if (address) return String(session.device.bleAddress || '').toUpperCase() === address
     return session.device.deviceId === device.deviceId
   })
   if (matchingSession) {
@@ -833,43 +940,48 @@ async function prepareMqttConnection() {
 
 async function connectWifiAndWaitForMqtt() {
   if (!currentSession.value) return
+  const operationSessionId = currentSession.value.id
+  const operationMqttTarget = mqttTargetRequestId.value
   applyLoading.value = true
   startApplyProgress()
   pageError.value = ''
   applyNotice.value = ''
   try {
     const result = await requestJson<any>(
-      `/api/provision/sessions/${encodeURIComponent(currentSession.value.id)}/connect`,
+      `/api/provision/sessions/${encodeURIComponent(operationSessionId)}/connect`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ssid: wifiForm.ssid,
           password: wifiForm.password,
-          mqttDeviceId: mqttTargetRequestId.value,
+          mqttDeviceId: operationMqttTarget,
         }),
       }
     )
-    wifiForm.password = ''
-    await loadSessions(currentSession.value.id)
+    const stillViewingOperation = currentSession.value?.id === operationSessionId
+    await loadSessions(stillViewingOperation ? operationSessionId : currentSession.value?.id)
     await refreshContext()
-    if (result?.mqtt?.observed) {
+    if (result?.mqtt?.observed && stillViewingOperation) {
       ElMessage.success('MQTT 已连接')
       emit('provisioned')
     }
   } catch (error: any) {
-    if (currentSession.value) {
-      await loadSessions(currentSession.value.id)
-    }
+    const stillViewingOperation = currentSession.value?.id === operationSessionId
+    await loadSessions(stillViewingOperation ? operationSessionId : currentSession.value?.id)
+    if (!stillViewingOperation) return
     if (error?.code === 'PROVISION_MQTT_NOT_OBSERVED') {
       applyNotice.value = error?.message || 'Wi-Fi 已写入，但暂未观察到 MQTT 上线'
       ElMessage.warning(applyNotice.value)
     } else if (error?.code === 'PROVISION_FIRMWARE_BROKER_CONFIG_REQUIRED') {
       applyNotice.value = error?.message || '设备固件需要升级后才能保存 MQTT 地址'
       ElMessage.warning(applyNotice.value)
-    } else if (error?.code === 'PROVISION_MQTT_IDENTITY_AMBIGUOUS') {
+    } else if (
+      error?.code === 'PROVISION_MQTT_IDENTITY_AMBIGUOUS'
+      || error?.code === 'PROVISION_MQTT_IDENTITY_CONFIRMATION_REQUIRED'
+    ) {
       await refreshContext()
-      applyNotice.value = '发现多台兼容设备。请在“MQTT 目标设备”中选择本机设备，再检查 MQTT 上线；无需重复写入 Wi-Fi。'
+      applyNotice.value = '已发现兼容设备。请在“MQTT 目标设备”中明确选择本机设备，再检查 MQTT 上线；无需重复写入 Wi-Fi。'
       ElMessage.warning(applyNotice.value)
     } else if (error?.code === 'PROVISION_MQTT_DISCOVERY_UNAVAILABLE') {
       applyNotice.value = error?.message || '局域网发现服务未就绪，请保持电脑与设备在同一 Wi-Fi 后重试。'
@@ -881,6 +993,7 @@ async function connectWifiAndWaitForMqtt() {
       pageError.value = error?.message || '接入失败'
     }
   } finally {
+    wifiForm.password = ''
     applyLoading.value = false
     clearApplyProgress()
   }
@@ -906,19 +1019,22 @@ function startApplyProgress() {
 }
 
 async function checkMqttOnline() {
+  const operationSessionId = currentSession.value?.id || ''
+  const operationDeviceKey = bleDeviceKey(knownBleDevice.value || undefined)
+  const operationMqttTarget = mqttTargetRequestId.value
   mqttCheckLoading.value = true
   pageError.value = ''
   applyNotice.value = ''
   try {
-    const url = currentSession.value
-      ? `/api/provision/sessions/${encodeURIComponent(currentSession.value.id)}/check-mqtt`
+    const url = operationSessionId
+      ? `/api/provision/sessions/${encodeURIComponent(operationSessionId)}/check-mqtt`
       : '/api/provision/check-mqtt'
     const device = knownBleDevice.value
     const result = await requestJson<any>(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(currentSession.value ? {
-        mqttDeviceId: mqttTargetRequestId.value,
+      body: JSON.stringify(operationSessionId ? {
+        mqttDeviceId: operationMqttTarget,
       } : {
         deviceId: device?.deviceId || '',
         deviceType: device?.deviceType || '',
@@ -926,17 +1042,36 @@ async function checkMqttOnline() {
         mqttDeviceId: device?.mqttDeviceId || '',
       }),
     })
-    if (currentSession.value) await loadSessions(currentSession.value.id)
-    if (result?.mqtt?.observed) {
+    const stillViewingOperation = operationSessionId
+      ? currentSession.value?.id === operationSessionId
+      : bleDeviceKey(knownBleDevice.value || undefined) === operationDeviceKey
+    if (operationSessionId) {
+      await loadSessions(stillViewingOperation ? operationSessionId : currentSession.value?.id)
+    }
+    if (result?.mqtt?.observed && stillViewingOperation) {
       await refreshContext()
       ElMessage.success(`设备已通过 MQTT 上线${result.device?.id ? `：${result.device.id}` : ''}`)
       emit('provisioned')
       return
     }
+    if (!stillViewingOperation) return
     applyNotice.value = 'Wi-Fi 已写入，设备暂未通过 MQTT 回到控制端。请确认设备与电脑处于同一网络后再检查，无需重复写入 Wi-Fi。'
     ElMessage.info('暂未观察到 MQTT 上线')
   } catch (error: any) {
-    pageError.value = error?.message || 'MQTT 上线检查失败'
+    const stillViewingOperation = operationSessionId
+      ? currentSession.value?.id === operationSessionId
+      : bleDeviceKey(knownBleDevice.value || undefined) === operationDeviceKey
+    if (!stillViewingOperation) return
+    if (
+      error?.code === 'PROVISION_MQTT_IDENTITY_AMBIGUOUS'
+      || error?.code === 'PROVISION_MQTT_IDENTITY_CONFIRMATION_REQUIRED'
+    ) {
+      await refreshContext()
+      applyNotice.value = '请先在“MQTT 目标设备”中明确选择本机设备，再重新检查；无需重复写入 Wi-Fi。'
+      ElMessage.warning(applyNotice.value)
+    } else {
+      pageError.value = error?.message || 'MQTT 上线检查失败'
+    }
   } finally {
     mqttCheckLoading.value = false
   }
@@ -974,6 +1109,8 @@ async function handleSessionChange(sessionId: string) {
 }
 
 onMounted(async () => {
+  document.addEventListener('visibilitychange', handleVisibilityChange)
+  startContextPolling()
   await refreshContext()
   try {
     await loadSessions()
@@ -984,6 +1121,8 @@ onMounted(async () => {
 
 onUnmounted(() => {
   clearApplyProgress()
+  stopContextPolling()
+  document.removeEventListener('visibilitychange', handleVisibilityChange)
 })
 </script>
 

@@ -255,6 +255,8 @@ function injectReport(event) {
   deviceService.handleDeviceMessage({
     topic: `/dpub/${record.deviceId}`,
     transport: 'ble',
+    ingressSource: 'local-ble-bridge',
+    trustedDeviceIngress: true,
     text: JSON.stringify(buildSyntheticReport(record, event.characteristics)),
   });
 }

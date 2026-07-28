@@ -216,9 +216,12 @@ function updateDeviceData(deviceId, data, messageMeta = {}) {
   // 合并数据
   device.data = { ...prevData, ...incoming };
   const receivedAt = Date.now();
-  device.lastReport = receivedAt;
-  if (!device.connected) {
-    device.connected = true;
+  const affectsPresence = messageMeta?.affectsPresence !== false;
+  if (affectsPresence) {
+    device.lastReport = receivedAt;
+    if (!device.connected) {
+      device.connected = true;
+    }
   }
   scheduleDevicesSave();
 
@@ -245,14 +248,17 @@ function updateDeviceData(deviceId, data, messageMeta = {}) {
             value: v,
             source: 'device',
             sourceAt: receivedAt,
-            trusted: messageMeta?.trustedDeviceIngress === true,
+            trusted: messageMeta?.trustedDeviceIngress === true
+              && messageMeta?.retained !== true
+              && messageMeta?.duplicate !== true
+              && messageMeta?.replayed !== true,
           });
         }
       }
     }
   } catch (_) { /* best-effort */ }
 
-  if (!wasConnected) {
+  if (affectsPresence && !wasConnected) {
     emitConnectionChange(device.id, true, {
       reason: 'report',
       transport: String(messageMeta?.transport || device.data?.transport || ''),
@@ -403,6 +409,17 @@ function onDeviceDataReport(handler) {
 
 function getDeviceDataReportCursor(deviceId) {
   return deviceDataReportSequences.get(String(deviceId || '')) || 0;
+}
+
+function getLastDeviceDataReport(deviceId) {
+  const report = lastDeviceDataReports.get(String(deviceId || ''));
+  if (!report) return null;
+  return {
+    ...report,
+    incomingData: { ...(report.incomingData || {}) },
+    nextData: { ...(report.nextData || {}) },
+    message: { ...(report.message || {}) },
+  };
 }
 
 function valuesMatch(actual, expected, tolerance = 0) {
@@ -589,16 +606,50 @@ async function handleDeviceMessage(message) {
       return;
     }
 
-    // The trusted ingress envelope decides the transport. Device payloads cannot
-    // claim a different route; the local BLE bridge marks its synthetic reports.
-    const ingressTransport = String(message?.transport || '').toLowerCase() === 'ble' ? 'ble' : 'mqtt';
+    // Only the local ingress envelope decides provenance. Payload fields cannot
+    // turn a virtual or unknown source into a physical MQTT/BLE report.
+    const requestedTransport = String(message?.transport || '').trim().toLowerCase();
+    const ingressTransport = ['mqtt', 'ble', 'virtual', 'mock', 'websocket', 'http'].includes(requestedTransport)
+      ? requestedTransport
+      : 'unknown';
+    const trustedDeviceIngress = message?.trustedDeviceIngress === true
+      && (ingressTransport === 'mqtt' || ingressTransport === 'ble');
+    const connectionSource = ingressTransport === 'ble'
+      ? 'local-ble'
+      : ingressTransport === 'mqtt'
+        ? 'mqtt'
+        : ingressTransport;
     const connectionPatch = {
       transport: ingressTransport,
-      connection_source: ingressTransport === 'ble' ? 'local-ble' : 'mqtt',
+      connection_source: connectionSource,
+      virtual: ingressTransport === 'virtual' || ingressTransport === 'mock',
     };
+
+    // Retained and replayed MQTT frames are historical delivery artifacts, not
+    // authoritative device state. Drop them before creation, merge, or broadcast.
+    if (
+      ingressTransport === 'mqtt'
+      && (
+        message?.packet?.retain === true
+        || message?.packet?.dup === true
+        || message?.replayed === true
+      )
+    ) {
+      logger.debug('Device', '忽略 MQTT 保留、重复或重放帧');
+      return;
+    }
 
     // 检查设备是否已存在
     let device = getDeviceById(deviceId);
+
+    if (
+      (ingressTransport === 'virtual' || ingressTransport === 'mock')
+      && device
+      && device.data?.virtual !== true
+    ) {
+      logger.warn('Device', `忽略与实体设备 ID 冲突的虚拟消息: ${deviceId}`);
+      return;
+    }
 
     if (!device) {
       // 设备不存在，自动添加（仅在 report 消息时添加）
@@ -623,7 +674,24 @@ async function handleDeviceMessage(message) {
       method: String(payloadObj.method || ''),
       msgId: Number.isSafeInteger(Number(payloadObj.msg_id)) ? Number(payloadObj.msg_id) : undefined,
       transport: ingressTransport,
-      trustedDeviceIngress: true,
+      ingressSource: String(message?.ingressSource || ''),
+      trustedDeviceIngress,
+      connectionEpoch: Math.max(0, Number(message?.connectionEpoch) || 0),
+      retained: message?.packet?.retain === true,
+      duplicate: message?.packet?.dup === true,
+      replayed: message?.replayed === true,
+      qos: Number.isFinite(Number(message?.packet?.qos)) ? Number(message.packet.qos) : undefined,
+      packetMessageId: Number.isSafeInteger(Number(message?.packet?.messageId))
+        ? Number(message.packet.messageId)
+        : undefined,
+      affectsPresence: message?.packet?.retain !== true
+        && message?.packet?.dup !== true
+        && message?.replayed !== true
+        && (
+        trustedDeviceIngress
+        || ingressTransport === 'virtual'
+        || ingressTransport === 'mock'
+      ),
     };
 
     if (payloadObj.method === 'report') {
@@ -646,7 +714,12 @@ async function handleDeviceMessage(message) {
       }
     }
     // report/update 已在 updateDeviceData 中更新；其它设备消息仍维持在线时间。
-    if (device && payloadObj.method !== 'report' && payloadObj.method !== 'update') {
+    if (
+      device
+      && messageMeta.affectsPresence
+      && payloadObj.method !== 'report'
+      && payloadObj.method !== 'update'
+    ) {
       device.lastReport = Date.now();
       if (!device.connected) {
         logger.info('Device', '设备已连接');
@@ -691,7 +764,6 @@ function updateDeviceMeta(id, patch = {}) {
   if (typeof patch.name === 'string') {
     dev.name = patch.name;
   }
-  dev.lastReport = Date.now();
   saveDevices();
   return dev;
 }
@@ -716,7 +788,16 @@ function isLocalBleShadowDevice(device) {
   );
 }
 
-function publishToDevice(deviceId, message) {
+function publishViaMqtt(deviceId, message) {
+  const topic = `/drecv/${deviceId}`;
+  mqttClient.publish(topic, message);
+  return { ok: true, topic, message, transport: 'mqtt' };
+}
+
+function publishToDevice(deviceId, message, options = {}) {
+  if (String(options.transport || '').trim().toLowerCase() === 'mqtt') {
+    return publishViaMqtt(deviceId, message);
+  }
   const device = getDeviceById(deviceId);
   const bleResult = tryPublishViaBle(deviceId, message);
   if (bleResult) return bleResult;
@@ -726,9 +807,7 @@ function publishToDevice(deviceId, message) {
     error.status = 503;
     throw error;
   }
-  const topic = `/drecv/${deviceId}`;
-  mqttClient.publish(topic, message);
-  return { ok: true, topic, message, transport: 'mqtt' };
+  return publishViaMqtt(deviceId, message);
 }
 
 function notifyDeviceUpdate(id, patch = {}) {
@@ -762,6 +841,76 @@ function nextDeviceReadbackMessageId() {
   deviceReadbackMsgId = (deviceReadbackMsgId + 1) % 2000000000;
   if (deviceReadbackMsgId <= 0) deviceReadbackMsgId = 1;
   return deviceReadbackMsgId;
+}
+
+function probeDeviceProperty(deviceId, key = 'report_delay_ms', options = {}) {
+  const normalizedDeviceId = String(deviceId || '').trim();
+  const normalizedKey = String(key || '').trim();
+  if (!normalizedDeviceId || !normalizedKey) {
+    const error = new Error('设备活性探测需要 deviceId 和属性名');
+    error.code = 'DEVICE_PROBE_INVALID';
+    error.status = 400;
+    return Promise.reject(error);
+  }
+
+  const timeoutMs = Math.max(50, Math.min(5000, Number(options.timeoutMs) || 1200));
+  const afterSequence = Math.max(
+    getDeviceDataReportCursor(normalizedDeviceId),
+    Number(options.afterSequence) || 0,
+  );
+  const expectedEpoch = Math.max(0, Number(options.connectionEpoch) || 0);
+  const msgId = nextDeviceReadbackMessageId();
+
+  return new Promise((resolve, reject) => {
+    let timer = null;
+    let settled = false;
+    const finish = (fn, value) => {
+      if (settled) return;
+      settled = true;
+      deviceDataReportHandlers.delete(handleReport);
+      if (timer) clearTimeout(timer);
+      fn(value);
+    };
+    const handleReport = (report) => {
+      const message = report?.message || {};
+      if (!report || report.deviceId !== normalizedDeviceId || report.sequence <= afterSequence) return;
+      if (Number(message.msgId) !== msgId || message.key !== normalizedKey) return;
+      if (message.transport !== 'mqtt' || message.trustedDeviceIngress !== true) return;
+      if (message.retained === true || message.duplicate === true || message.replayed === true) return;
+      if (expectedEpoch && Number(message.connectionEpoch) !== expectedEpoch) return;
+      if (!Object.prototype.hasOwnProperty.call(report.incomingData || {}, normalizedKey)) return;
+      finish(resolve, {
+        deviceId: normalizedDeviceId,
+        key: normalizedKey,
+        value: report.incomingData[normalizedKey],
+        msgId,
+        sequence: report.sequence,
+        receivedAt: report.receivedAt,
+        message: { ...message },
+      });
+    };
+
+    deviceDataReportHandlers.add(handleReport);
+    timer = setTimeout(() => {
+      const error = new Error(`设备 ${normalizedDeviceId} 未回应本轮 MQTT 活性探测`);
+      error.code = 'DEVICE_PROBE_TIMEOUT';
+      error.status = 504;
+      error.deviceId = normalizedDeviceId;
+      error.key = normalizedKey;
+      error.msgId = msgId;
+      finish(reject, error);
+    }, timeoutMs);
+
+    try {
+      publishToDevice(normalizedDeviceId, {
+        method: 'get',
+        key: normalizedKey,
+        msg_id: msgId,
+      }, { transport: 'mqtt' });
+    } catch (error) {
+      finish(reject, error);
+    }
+  });
 }
 
 function delay(ms) {
@@ -968,8 +1117,10 @@ module.exports = {
   setOutputStartGuard,
   getExpectedSafetySensorKinds,
   getDeviceDataReportCursor,
+  getLastDeviceDataReport,
   waitForDeviceState,
   readBackDeviceState,
+  probeDeviceProperty,
   // 新增：MQTT消息处理
   handleDeviceMessage,
   // API 适配器与业务方法

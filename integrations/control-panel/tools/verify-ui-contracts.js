@@ -154,12 +154,13 @@ const installerProgressLogic = sliceBetween(
   'async function loadSillyTavernInstallStatus()',
 )
 const petTemplate = sliceBetween(pet, '<template>', '</template>')
+const provisionMounted = sliceBetween(provision, 'onMounted(async () => {', 'onUnmounted(() => {')
 
 assertContract(
   provision.includes('label="MQTT 目标设备"')
-    && provision.includes('自动识别（推荐）')
+    && provision.includes('使用已验证绑定（推荐）')
     && provision.includes("device.connected ? '在线' : '离线'"),
-  'MQTT 接入必须在现有向导中列出自动识别及兼容设备的在线/离线事实，不能把人工改绑藏到诊断页。',
+  'MQTT 接入必须在现有向导中列出已验证绑定及兼容设备的在线/离线事实，不能把首次认领或人工改绑藏到诊断页。',
 )
 assertContract(
   provision.includes("if (session.stage !== 'completed') return ''")
@@ -169,8 +170,9 @@ assertContract(
 )
 assertContract(
   provision.includes('/mqtt-target')
-    && countOccurrences(provision, 'mqttDeviceId: mqttTargetRequestId.value') >= 3,
-  '人工目标必须保存到后端，并由保存、连接和复查三条请求共同携带，刷新后不能退回前端猜测。',
+    && provision.includes('mqttDeviceId: mqttTargetRequestId.value')
+    && countOccurrences(provision, 'mqttDeviceId: operationMqttTarget') >= 2,
+  '人工目标必须保存到后端，并由保存、连接和复查三条请求共同携带；长请求应冻结发起时的目标，刷新后不能退回前端猜测。',
 )
 assertContract(
   provision.includes('const confirmedTarget = currentSession.value.device.mqttDeviceId || AUTO_MQTT_TARGET')
@@ -180,14 +182,51 @@ assertContract(
 )
 assertContract(
   provision.includes("error?.code === 'PROVISION_MQTT_IDENTITY_AMBIGUOUS'")
+    && provision.includes("error?.code === 'PROVISION_MQTT_IDENTITY_CONFIRMATION_REQUIRED'")
     && provision.includes('await refreshContext()')
     && provision.includes('无需重复写入 Wi-Fi'),
-  '多设备身份歧义必须刷新候选并支持原地选择后复查，不能只要求关闭其它设备或重跑配网。',
+  '首次单设备确认和多设备身份歧义都必须刷新候选并支持原地选择后复查，不能自动认领、要求关闭其它设备或重跑配网。',
 )
 assertContract(
   provision.includes("wifiForm.password = ''")
     && provision.includes("ElMessage.success('MQTT 已连接')"),
   'MQTT 成功后必须清空前端 Wi-Fi 密码，并只在后端确认上线后报告连接成功。',
+)
+assertContract(
+  !provision.includes('context.value?.ble?.knownDevices?.[0] || scannedDevices.value[0]')
+    && provision.includes("const selectedBleDeviceKey = ref('')")
+    && provision.includes('const sessionKey = currentSession.value ? bleDeviceKey(currentSession.value.device)')
+    && provision.includes('return devices.length === 1 ? devices[0] : null'),
+  '多 BLE 设备时顶部操作必须跟随当前会话或用户选择；只有唯一候选可以自动聚焦，不能默认拿列表第一台。',
+)
+assertContract(
+  provision.includes("currentSession.stage === 'completed' && !mqttDevice")
+    && provision.includes("mqttDevice.value ? 'MQTT 已上线' : 'MQTT 已断开'")
+    && provision.includes('MQTT 连接已中断；请重新连接，或返回设备管理恢复 BLE。'),
+  '已完成会话的 MQTT 事实失效后必须显示断开和恢复动作，不能继续展示陈旧成功状态。',
+)
+assertContract(
+  provision.includes('const CONTEXT_REFRESH_INTERVAL_MS = 2_000')
+    && provision.includes('if (contextRefreshRequest) return contextRefreshRequest')
+    && provision.includes('void refreshContext({ silent: true })')
+    && provision.includes('if (document.hidden || provisionActionInProgress()) return')
+    && provision.includes("document.addEventListener('visibilitychange', handleVisibilityChange)")
+    && provision.includes("document.removeEventListener('visibilitychange', handleVisibilityChange)")
+    && provisionMounted.indexOf("document.addEventListener('visibilitychange', handleVisibilityChange)")
+      < provisionMounted.indexOf('await refreshContext()'),
+  'MQTT 当前状态必须静默复查、请求去重并在后台或操作期间暂停，不能长期显示陈旧成功或放大请求。',
+)
+assertContract(
+  provision.includes(':disabled="provisionActionInProgress()"')
+    && provision.includes('const operationSessionId = currentSession.value.id')
+    && provision.includes('result?.mqtt?.observed && stillViewingOperation'),
+  '首配和复查运行中必须锁定会话切换，并将异步结果绑定到发起会话，不能把 A 的结果显示到 B。',
+)
+assertContract(
+  provision.includes('const knownByKey = new Map<string, ProvisionDevice>()')
+    && provision.includes('? { ...item, ...live }')
+    && provision.includes(': { ...item, connected: false, mqttConnected: false }'),
+  '实时 BLE 事实必须覆盖旧扫描记录；实时列表已无该设备时不得继续显示陈旧连接。',
 )
 
 assertContract(welcome.includes('XIAONIAN ATELIER'), '欢迎页需要保留更像品牌入口的 XIAONIAN ATELIER。')

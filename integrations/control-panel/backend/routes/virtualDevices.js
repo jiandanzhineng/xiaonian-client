@@ -10,7 +10,7 @@ router.post('/', (req, res) => {
     const dev = vds.createDevice({ id, type, properties: properties || {} });
     res.json({ ok: true, id: dev.id, type: dev.type, properties: dev.properties });
   } catch (e) {
-    const code = e.code === 'VIRTUAL_DEVICE_EXISTS' ? 409 : 500;
+    const code = e.code === 'VIRTUAL_DEVICE_EXISTS' || e.code === 'VIRTUAL_DEVICE_ID_CONFLICT' ? 409 : 500;
     sendError(res, e.code || 'CREATE_FAILED', e.message, code);
   }
 });

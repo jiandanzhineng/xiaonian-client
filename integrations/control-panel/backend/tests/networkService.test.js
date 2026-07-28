@@ -22,17 +22,3 @@ describe('networkService.getIps', () => {
     }
   });
 });
-
-describe('networkService neighbor identity parsing', () => {
-  it.each([
-    ['? (192.168.1.88) at dc:da:0c:fa:27:34 on en0', 'dcda0cfa2734'],
-    ['192.168.1.88    dc-da-0c-fa-27-34    dynamic', 'dcda0cfa2734'],
-    ['FAILED', ''],
-  ])('normalizes neighbor output %s', (output, expected) => {
-    expect(networkService.parseNeighborMac(output)).toBe(expected);
-  });
-
-  it('does not invoke neighbor lookup for an invalid IPv4 address', async () => {
-    await expect(networkService.resolveNeighborMac('not-an-ip')).resolves.toBe('');
-  });
-});

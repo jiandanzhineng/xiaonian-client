@@ -22,6 +22,11 @@ jest.mock('../services/mqttClientService', () => ({
   publish: jest.fn(),
 }));
 
+jest.mock('../services/cunzhiBleService', () => ({
+  canHandleDevice: jest.fn(() => false),
+  publishDeviceMessage: jest.fn(() => null),
+}));
+
 jest.mock('../services/nicknameService', () => ({
   getNickname: jest.fn(() => ''),
 }));
@@ -44,7 +49,9 @@ jest.mock('../services/sensorStreamService', () => ({
 const deviceService = require('../services/deviceService');
 const sensorStreamService = require('../services/sensorStreamService');
 const mqttClient = require('../services/mqttClientService');
+const bleService = require('../services/cunzhiBleService');
 const fileStorage = require('../utils/fileStorage');
+const virtualDeviceService = require('../services/virtualDeviceService');
 
 describe('deviceService sensor sync', () => {
   beforeEach(() => {
@@ -53,6 +60,8 @@ describe('deviceService sensor sync', () => {
     deviceService.state.dataChangeHandlers = [];
     sensorStreamService.recordReading.mockClear();
     mqttClient.publish.mockClear();
+    bleService.canHandleDevice.mockReset().mockReturnValue(false);
+    bleService.publishDeviceMessage.mockReset().mockReturnValue(null);
     fileStorage.setItem.mockClear();
     fileStorage.getItem.mockReset().mockReturnValue(null);
   });
@@ -66,6 +75,9 @@ describe('deviceService sensor sync', () => {
   it('persists the trusted MQTT ingress instead of a transport claimed by the payload', async () => {
     await deviceService.handleDeviceMessage({
       topic: '/dpub/mqtt-dev',
+      transport: 'mqtt',
+      ingressSource: 'mqtt-client',
+      trustedDeviceIngress: true,
       text: JSON.stringify({
         method: 'report',
         device_type: 'CUNZHI01',
@@ -91,6 +103,8 @@ describe('deviceService sensor sync', () => {
     await deviceService.handleDeviceMessage({
       topic: '/dpub/CUNZHI01',
       transport: 'ble',
+      ingressSource: 'local-ble-bridge',
+      trustedDeviceIngress: true,
       text: JSON.stringify({
         method: 'report',
         device_type: 'CUNZHI01',
@@ -109,6 +123,206 @@ describe('deviceService sensor sync', () => {
       kind: 'sphincterPressure',
       trusted: true,
     }));
+  });
+
+  it('keeps virtual reports untrusted and outside the MQTT transport', () => {
+    virtualDeviceService.createDevice({
+      id: 'virtual-provision-guard',
+      type: 'CUNZHI01',
+      properties: { pressure: 9, report_delay_ms: 0 },
+    });
+
+    const device = deviceService.getDeviceById('virtual-provision-guard');
+    const report = deviceService.getLastDeviceDataReport('virtual-provision-guard');
+    expect(device.data).toMatchObject({
+      transport: 'virtual',
+      connection_source: 'virtual',
+      virtual: true,
+    });
+    expect(report.message).toMatchObject({
+      transport: 'virtual',
+      ingressSource: 'virtual-device',
+      trustedDeviceIngress: false,
+    });
+
+    virtualDeviceService.deleteDevice('virtual-provision-guard');
+  });
+
+  it('prevents virtual devices from taking over or deleting a physical device identity', async () => {
+    await deviceService.handleDeviceMessage({
+      topic: '/dpub/physical-identity',
+      transport: 'ble',
+      ingressSource: 'local-ble-bridge',
+      trustedDeviceIngress: true,
+      text: JSON.stringify({
+        method: 'report',
+        device_type: 'CUNZHI01',
+        pressure: 21,
+      }),
+    });
+
+    expect(() => virtualDeviceService.createDevice({
+      id: 'physical-identity',
+      type: 'CUNZHI01',
+      properties: { pressure: 99 },
+    })).toThrow(expect.objectContaining({ code: 'VIRTUAL_DEVICE_ID_CONFLICT' }));
+
+    virtualDeviceService.createDevice({
+      id: 'virtual-then-physical',
+      type: 'CUNZHI01',
+      properties: { pressure: 9, report_delay_ms: 0 },
+    });
+    await deviceService.handleDeviceMessage({
+      topic: '/dpub/virtual-then-physical',
+      transport: 'mqtt',
+      ingressSource: 'mqtt-client',
+      trustedDeviceIngress: true,
+      connectionEpoch: 1,
+      text: JSON.stringify({
+        method: 'report',
+        device_type: 'CUNZHI01',
+        pressure: 22,
+      }),
+    });
+
+    virtualDeviceService.setProperties('virtual-then-physical', { pressure: 99 });
+    expect(deviceService.getDeviceById('virtual-then-physical').data).toMatchObject({
+      transport: 'mqtt',
+      virtual: false,
+      pressure: 22,
+    });
+    expect(virtualDeviceService.deleteDevice('virtual-then-physical')).toBe(true);
+    expect(deviceService.getDeviceById('virtual-then-physical')).not.toBeNull();
+  });
+
+  it.each([
+    ['retained', { packet: { retain: true, qos: 1, messageId: 42 } }],
+    ['duplicate', { packet: { dup: true, qos: 1, messageId: 43 } }],
+    ['replayed', { replayed: true }],
+  ])('drops %s MQTT frames before they can overwrite authoritative BLE state', async (_, staleMeta) => {
+    const deviceId = 'shared-authority-device';
+    await deviceService.handleDeviceMessage({
+      topic: `/dpub/${deviceId}`,
+      transport: 'ble',
+      ingressSource: 'local-ble-bridge',
+      trustedDeviceIngress: true,
+      text: JSON.stringify({
+        method: 'report',
+        device_type: 'CUNZHI01',
+        pressure: 12,
+        power: 0,
+      }),
+    });
+    const beforeDevice = JSON.parse(JSON.stringify(deviceService.getDeviceById(deviceId)));
+    const beforeReport = deviceService.getLastDeviceDataReport(deviceId);
+    const beforeCursor = deviceService.getDeviceDataReportCursor(deviceId);
+    const beforeSensorCalls = sensorStreamService.recordReading.mock.calls.length;
+    const rawHandler = jest.fn();
+    deviceService.onDeviceRawMessage(rawHandler);
+
+    await deviceService.handleDeviceMessage({
+      topic: `/dpub/${deviceId}`,
+      transport: 'mqtt',
+      ingressSource: 'mqtt-client',
+      trustedDeviceIngress: true,
+      connectionEpoch: 2,
+      ...staleMeta,
+      text: JSON.stringify({
+        method: 'report',
+        device_type: 'CUNZHI01',
+        pressure: 99,
+        power: 255,
+      }),
+    });
+
+    expect(deviceService.getDeviceById(deviceId)).toEqual(beforeDevice);
+    expect(deviceService.getLastDeviceDataReport(deviceId)).toEqual(beforeReport);
+    expect(deviceService.getDeviceDataReportCursor(deviceId)).toBe(beforeCursor);
+    expect(sensorStreamService.recordReading).toHaveBeenCalledTimes(beforeSensorCalls);
+    expect(rawHandler).not.toHaveBeenCalled();
+  });
+
+  it('does not create a device from a retained MQTT report', async () => {
+    await deviceService.handleDeviceMessage({
+      topic: '/dpub/retained-only-device',
+      transport: 'mqtt',
+      ingressSource: 'mqtt-client',
+      trustedDeviceIngress: true,
+      packet: { retain: true, qos: 1, messageId: 44 },
+      text: JSON.stringify({ method: 'report', device_type: 'CUNZHI01', power: 255 }),
+    });
+
+    expect(deviceService.getDeviceById('retained-only-device')).toBeUndefined();
+    expect(deviceService.getLastDeviceDataReport('retained-only-device')).toBeNull();
+  });
+
+  it('proves MQTT liveness only with a correlated response from the current MQTT connection', async () => {
+    deviceService.addDevice({ id: 'mqtt-probe', name: 'Probe Device', type: 'CUNZHI01' });
+    bleService.canHandleDevice.mockReturnValue(true);
+    bleService.publishDeviceMessage.mockReturnValue({ ok: true, transport: 'ble' });
+
+    let settled = false;
+    const pending = deviceService.probeDeviceProperty('mqtt-probe', 'report_delay_ms', {
+      connectionEpoch: 7,
+      timeoutMs: 500,
+    }).then((result) => {
+      settled = true;
+      return result;
+    });
+    const request = mqttClient.publish.mock.calls[0][1];
+
+    expect(mqttClient.publish).toHaveBeenCalledWith('/drecv/mqtt-probe', expect.objectContaining({
+      method: 'get',
+      key: 'report_delay_ms',
+      msg_id: expect.any(Number),
+    }));
+    expect(bleService.publishDeviceMessage).not.toHaveBeenCalled();
+
+    const rejectedReplies = [
+      { transport: 'mqtt', connectionEpoch: 7, key: 'report_delay_ms' },
+      { transport: 'mqtt', connectionEpoch: 7, key: 'pressure', msgId: request.msg_id },
+      { transport: 'mqtt', connectionEpoch: 6, key: 'report_delay_ms', msgId: request.msg_id },
+      { transport: 'ble', connectionEpoch: 7, key: 'report_delay_ms', msgId: request.msg_id },
+    ];
+    for (const reply of rejectedReplies) {
+      await deviceService.handleDeviceMessage({
+        topic: '/dpub/mqtt-probe',
+        transport: reply.transport,
+        ingressSource: reply.transport === 'mqtt' ? 'mqtt-client' : 'local-ble-bridge',
+        trustedDeviceIngress: true,
+        connectionEpoch: reply.connectionEpoch,
+        text: JSON.stringify({
+          method: 'update',
+          key: reply.key,
+          value: 100,
+          ...(reply.msgId ? { msg_id: reply.msgId } : {}),
+        }),
+      });
+      await Promise.resolve();
+      expect(settled).toBe(false);
+    }
+
+    await deviceService.handleDeviceMessage({
+      topic: '/dpub/mqtt-probe',
+      transport: 'mqtt',
+      ingressSource: 'mqtt-client',
+      trustedDeviceIngress: true,
+      connectionEpoch: 7,
+      text: JSON.stringify({
+        method: 'update',
+        key: 'report_delay_ms',
+        value: 100,
+        msg_id: request.msg_id,
+      }),
+    });
+
+    await expect(pending).resolves.toMatchObject({
+      deviceId: 'mqtt-probe',
+      key: 'report_delay_ms',
+      value: 100,
+      msgId: request.msg_id,
+      message: { transport: 'mqtt', connectionEpoch: 7 },
+    });
   });
 
   it('migrates persisted native records with reports but no transport as legacy MQTT', () => {

@@ -36,6 +36,9 @@ describe('provision routes', () => {
       transport: {
         acceptancePath: 'ble_or_mqtt',
         onboardingPath: 'ble',
+        runtimePrimary: 'mqtt',
+        fallback: 'ble',
+        handoff: 'ble_to_mqtt',
       },
     });
 
@@ -43,6 +46,7 @@ describe('provision routes', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.transport.acceptancePath).toBe('ble_or_mqtt');
+    expect(res.body.transport.runtimePrimary).toBe('mqtt');
   });
 
   it('forwards scan query params to service', async () => {
@@ -137,6 +141,8 @@ describe('provision routes', () => {
   it.each([
     ['PROVISION_MQTT_TARGET_NOT_FOUND', 404],
     ['PROVISION_MQTT_TARGET_INCOMPATIBLE', 409],
+    ['PROVISION_MQTT_IDENTITY_CONFIRMATION_REQUIRED', 409],
+    ['PROVISION_BLE_RECOVERY_FAILED', 503],
   ])('maps %s to %s', async (code, status) => {
     const error = new Error('目标不可用');
     error.code = code;

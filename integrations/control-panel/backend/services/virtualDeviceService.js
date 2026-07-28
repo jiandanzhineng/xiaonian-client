@@ -35,12 +35,24 @@ class VirtualDevice {
 
   _injectPropertyUpdate(newProps, oldProps) {
     const payload = { method: 'update', ...newProps };
-    deviceService.handleDeviceMessage({ topic: `/dpub/${this.id}`, text: JSON.stringify(payload) });
+    deviceService.handleDeviceMessage({
+      topic: `/dpub/${this.id}`,
+      text: JSON.stringify(payload),
+      transport: 'virtual',
+      ingressSource: 'virtual-device',
+      trustedDeviceIngress: false,
+    });
   }
 
   _injectMessage(msg) {
     const payload = { ...msg };
-    deviceService.handleDeviceMessage({ topic: `/dpub/${this.id}`, text: JSON.stringify(payload) });
+    deviceService.handleDeviceMessage({
+      topic: `/dpub/${this.id}`,
+      text: JSON.stringify(payload),
+      transport: 'virtual',
+      ingressSource: 'virtual-device',
+      trustedDeviceIngress: false,
+    });
   }
 
   startReport(delayMs) {
@@ -67,11 +79,19 @@ function createDevice({ id, type, properties = {} }) {
     err.code = 'VIRTUAL_DEVICE_EXISTS';
     throw err;
   }
+  if (deviceService.getDeviceById(id)) {
+    const err = new Error(`设备 ID 已被实体设备占用: ${id}`);
+    err.code = 'VIRTUAL_DEVICE_ID_CONFLICT';
+    throw err;
+  }
   const vdev = new VirtualDevice({ id, type, properties });
 
   deviceService.handleDeviceMessage({
     topic: `/dpub/${id}`,
     text: JSON.stringify({ method: 'report', device_type: type, ...properties }),
+    transport: 'virtual',
+    ingressSource: 'virtual-device',
+    trustedDeviceIngress: false,
   });
 
   const reportDelay = properties.report_delay_ms || getDefaultReportDelay(type);
@@ -97,7 +117,8 @@ function deleteDevice(id) {
   if (!vdev) return false;
   vdev.destroy();
   virtualDevices.delete(id);
-  deviceService.deleteDeviceById(id);
+  const sharedDevice = deviceService.getDeviceById(id);
+  if (sharedDevice?.data?.virtual === true) deviceService.deleteDeviceById(id);
   return true;
 }
 

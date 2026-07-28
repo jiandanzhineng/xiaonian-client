@@ -1,5 +1,6 @@
 const mqtt = require('mqtt');
 const os = require('os');
+const { createHash } = require('crypto');
 const logService = require('./logService');
 
 /**
@@ -12,6 +13,11 @@ const logService = require('./logService');
 
 const BROKER_URL = process.env.MQTT_CLIENT_URL || 'mqtt://127.0.0.1:1883';
 const CLIENT_ID = process.env.MQTT_CLIENT_ID || `fb-client-${os.hostname()}-${Date.now()}`;
+const INBOUND_REPLAY_WINDOW_MS = Math.max(
+  10_000,
+  Math.min(10 * 60_000, Number(process.env.MQTT_INBOUND_REPLAY_WINDOW_MS) || 2 * 60_000)
+);
+const MAX_INBOUND_FINGERPRINTS = 4096;
 
 let state = {
   client: null,
@@ -21,7 +27,42 @@ let state = {
   subscriptions: new Set(),
   handlers: [],
   heartbeatTimer: null,
+  connectionEpoch: 0,
+  inboundFingerprints: new Map(),
 };
+
+function rememberInboundFingerprint(topic, text, packet = {}) {
+  const now = Date.now();
+  for (const [key, seenAt] of state.inboundFingerprints) {
+    if (now - seenAt <= INBOUND_REPLAY_WINDOW_MS) break;
+    state.inboundFingerprints.delete(key);
+  }
+
+  const digest = createHash('sha256').update(String(text || '')).digest('hex');
+  const keys = [];
+  const packetMessageId = Number(packet?.messageId);
+  if (Number(packet?.qos) > 0 && Number.isSafeInteger(packetMessageId)) {
+    keys.push(`packet:${state.connectionEpoch}:${topic}:${packetMessageId}:${digest}`);
+  }
+  try {
+    const applicationMessageId = Number(JSON.parse(text)?.msg_id);
+    if (Number.isSafeInteger(applicationMessageId)) {
+      keys.push(`application:${state.connectionEpoch}:${topic}:${applicationMessageId}:${digest}`);
+    }
+  } catch (_) {}
+
+  let replayed = packet?.dup === true;
+  for (const key of keys) {
+    const seenAt = state.inboundFingerprints.get(key);
+    if (seenAt && now - seenAt <= INBOUND_REPLAY_WINDOW_MS) replayed = true;
+    state.inboundFingerprints.delete(key);
+    state.inboundFingerprints.set(key, now);
+  }
+  while (state.inboundFingerprints.size > MAX_INBOUND_FINGERPRINTS) {
+    state.inboundFingerprints.delete(state.inboundFingerprints.keys().next().value);
+  }
+  return replayed;
+}
 
 function init() {
   if (state.client) return state.client;
@@ -40,6 +81,7 @@ function init() {
   state.connecting = true;
 
   client.on('connect', () => {
+    state.connectionEpoch += 1;
     state.connected = true;
     state.connecting = false;
     state.lastError = null;
@@ -72,11 +114,23 @@ function init() {
 
   client.on('message', (topic, payload, packet) => {
     const text = safePayloadToString(payload);
+    const replayed = rememberInboundFingerprint(topic, text, packet);
+    const envelope = {
+      topic,
+      payload,
+      text,
+      packet,
+      transport: 'mqtt',
+      ingressSource: 'mqtt-client',
+      trustedDeviceIngress: true,
+      connectionEpoch: state.connectionEpoch,
+      replayed,
+    };
     // 内部日志（截断以防过长）
     // logger.debug('MQTT message', { topic, payload: text.slice(0, 500) });
     // 调用用户注册的处理器
     for (const fn of state.handlers) {
-      try { fn({ topic, payload, text, packet }); } catch (e) {
+      try { fn(envelope); } catch (e) {
         logService.warn('mqttClient', `MQTT handler error: ${e?.message || e}`);
       }
     }
@@ -215,6 +269,7 @@ function status() {
     connecting: state.connecting,
     subscriptions: Array.from(state.subscriptions),
     handlerCount: state.handlers.length,
+    connectionEpoch: state.connectionEpoch,
     lastError: state.lastError || null,
   };
 }

@@ -20,7 +20,10 @@ const MAX_CONNECT_TIMEOUT = 120;
 const DEFAULT_MQTT_PORT = 1883;
 const DEFAULT_MQTT_ONLINE_WAIT_MS = 45_000;
 const DEFAULT_MQTT_RECHECK_WAIT_MS = 8_000;
+const MAX_MQTT_RECHECK_WAIT_MS = 30_000;
 const MQTT_ONLINE_POLL_MS = 1_000;
+const MQTT_LIVENESS_PROBE_TIMEOUT_MS = 1_200;
+const MQTT_LIVENESS_PROBE_KEY = 'report_delay_ms';
 const DEVICE_BINDINGS_KEY = 'provision_device_bindings';
 
 const state = {
@@ -29,6 +32,8 @@ const state = {
   bindings: new Map(),
   bindingsLoaded: false,
   activeApplications: new Set(),
+  activeDeviceApplications: new Map(),
+  activeRuntimeApplication: '',
 };
 
 function iso(value) {
@@ -45,6 +50,12 @@ function clampConnectTimeout(value) {
   const number = Number(value);
   if (!Number.isFinite(number)) return DEFAULT_CONNECT_TIMEOUT;
   return Math.max(MIN_CONNECT_TIMEOUT, Math.min(MAX_CONNECT_TIMEOUT, number));
+}
+
+function clampMqttRecheckWait(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return DEFAULT_MQTT_RECHECK_WAIT_MS;
+  return Math.max(0, Math.min(MAX_MQTT_RECHECK_WAIT_MS, number));
 }
 
 function normalizeString(value) {
@@ -161,7 +172,9 @@ function isPlaceholderDeviceId(deviceId, deviceType) {
 }
 
 function normalizeBleAddress(value) {
-  return normalizeString(value).toUpperCase();
+  const address = normalizeString(value).toUpperCase();
+  const compact = address.replace(/[:-]/g, '');
+  return /^(?:[0-9A-F]{2}){3,8}$/.test(compact) ? compact : address;
 }
 
 function bindingKey(device = {}) {
@@ -171,6 +184,16 @@ function bindingKey(device = {}) {
   const deviceType = normalizeString(device.deviceType || device.device_type);
   if (deviceId && !isPlaceholderDeviceId(deviceId, deviceType)) return `id:${normalizeUpper(deviceId)}`;
   return '';
+}
+
+function operationDeviceKey(device = {}) {
+  const stableKey = bindingKey(device);
+  if (stableKey) return stableKey;
+  const deviceId = normalizeUpper(device.deviceId || device.device_id || device.bleDeviceId);
+  const deviceType = normalizeUpper(device.deviceType || device.device_type);
+  return deviceId || deviceType
+    ? `unresolved:${deviceType || 'UNKNOWN'}:${deviceId || 'UNKNOWN'}`
+    : '';
 }
 
 function loadBindings() {
@@ -248,6 +271,7 @@ function isBleBackedDevice(device = {}) {
 
 function deviceTransport(device = {}) {
   const data = device?.data && typeof device.data === 'object' ? device.data : {};
+  if (data.virtual === true || device?.isVirtual === true) return 'virtual';
   const explicit = normalizeString(data.transport || data.connection_source || data.protocol).toLowerCase();
   if (explicit === 'local-ble' || explicit === 'ble-shadow') return 'ble';
   if (explicit) return explicit;
@@ -267,13 +291,47 @@ function listDevicesSnapshot() {
   return stateDevices.map((device) => deviceService.toApiDevice ? deviceService.toApiDevice(device) : device);
 }
 
+function getLastIngressReport(deviceId) {
+  if (typeof deviceService.getLastDeviceDataReport !== 'function') return null;
+  return deviceService.getLastDeviceDataReport(deviceId);
+}
+
+function isTrustedMqttReport(report = {}, options = {}) {
+  const baselineSequence = Math.max(0, Number(options.baselineSequence) || 0);
+  const sinceTs = Math.max(0, Number(options.sinceTs) || 0);
+  const connectionEpoch = Math.max(0, Number(options.connectionEpoch) || 0);
+  return !!(
+    report
+    && Number(report.sequence) > baselineSequence
+    && Number(report.receivedAt) >= sinceTs
+    && normalizeString(report?.message?.transport).toLowerCase() === 'mqtt'
+    && report?.message?.trustedDeviceIngress === true
+    && report?.message?.retained !== true
+    && report?.message?.duplicate !== true
+    && report?.message?.replayed !== true
+    && (!connectionEpoch || Number(report?.message?.connectionEpoch) === connectionEpoch)
+  );
+}
+
+function isMqttRuntimeOnline(device = {}) {
+  const clientStatus = mqttClientService.status();
+  if (!device?.connected || !clientStatus?.connected) return false;
+  const report = getLastIngressReport(device.id);
+  const offlineTimeout = Math.max(1_000, Number(deviceService?.state?.DEVICE_OFFLINE_TIMEOUT) || 60_000);
+  return isTrustedMqttReport(report, {
+    baselineSequence: Math.max(0, Number(report?.sequence) - 1),
+    sinceTs: Date.now() - offlineTimeout,
+    connectionEpoch: clientStatus.connectionEpoch,
+  });
+}
+
 function toMqttCandidate(device = {}) {
   return {
     id: normalizeString(device.id),
     name: normalizeString(device.nickname || device.name),
     type: normalizeString(device.type),
     protocol: 'mqtt',
-    connected: !!device.connected,
+    connected: isMqttRuntimeOnline(device),
     lastReport: iso(toTimestamp(device.lastReport)),
   };
 }
@@ -361,6 +419,7 @@ function sanitizeSession(session) {
     apply: {
       supported: !!applyRuntime.available,
       lastAttemptAt: iso(session.apply?.lastAttemptAt),
+      provisionedAt: iso(session.apply?.provisionedAt),
       lastError: session.apply?.lastError || null,
       lastResult: session.apply?.lastResult || null,
     },
@@ -404,18 +463,35 @@ function getLastScanSnapshot() {
 }
 
 function findCandidate(input = {}) {
-  const deviceId = normalizeString(input.deviceId);
-  const bleAddress = normalizeString(input.bleAddress).toUpperCase();
+  const deviceId = normalizeUpper(input.deviceId);
+  const bleAddress = normalizeBleAddress(input.bleAddress);
   const pools = [
     ...(state.lastScan?.devices || []),
     ...listBridgeDevices(),
   ];
 
-  return pools.find((device) => {
-    if (deviceId && normalizeString(device.deviceId) === deviceId) return true;
-    if (bleAddress && normalizeString(device.bleAddress).toUpperCase() === bleAddress) return true;
-    return false;
-  }) || null;
+  if (bleAddress) {
+    return pools.find((device) => (
+      normalizeBleAddress(device.bleAddress) === bleAddress
+      && (!deviceId || normalizeUpper(device.deviceId) === deviceId)
+    )) || null;
+  }
+  if (!deviceId) return null;
+
+  const matches = pools.filter((device) => normalizeUpper(device.deviceId) === deviceId);
+  const unique = new Map();
+  for (const device of matches) {
+    const address = normalizeBleAddress(device.bleAddress);
+    const key = address || `${normalizeUpper(device.deviceId)}:${normalizeUpper(device.bleName)}:${normalizeString(device.source)}`;
+    if (!unique.has(key) || (!unique.get(key)?.connected && device.connected)) unique.set(key, device);
+  }
+  if (unique.size > 1) {
+    const error = new Error('发现多台同型号 BLE 设备，请明确选择设备地址后继续');
+    error.code = 'PROVISION_BLE_IDENTITY_AMBIGUOUS';
+    error.status = 409;
+    throw error;
+  }
+  return unique.values().next().value || null;
 }
 
 async function runBleScanOnce({ deviceId = '', scanTimeout = DEFAULT_SCAN_TIMEOUT } = {}) {
@@ -528,7 +604,7 @@ async function getContext() {
     return {
       ...device,
       mqttDeviceId: boundMqttId,
-      mqttConnected: !!mqttDevice?.connected,
+      mqttConnected: isMqttRuntimeOnline(mqttDevice),
       mqttLastReport: mqttDevice ? iso(toTimestamp(mqttDevice.lastReport)) : null,
     };
   });
@@ -538,6 +614,9 @@ async function getContext() {
     transport: {
       acceptancePath: 'ble_or_mqtt',
       onboardingPath: 'ble',
+      runtimePrimary: 'mqtt',
+      fallback: 'ble',
+      handoff: 'ble_to_mqtt',
     },
     ble: {
       enabled: !!bleStatus.enabled,
@@ -562,7 +641,7 @@ async function getContext() {
       runtime.available
         ? '真实首配会通过标准 BLUFI 写入 Wi-Fi，并自动准备本机 MQTT 发现路径。'
         : '当前环境未找到可用的 BLUFI 首配运行时。',
-      'BLE 已连接的真机可直接用于控制与剧情联动；MQTT 是脱离本机蓝牙后的可选无线接入方式。',
+      'MQTT 是完成首配后的日常主链路；BLE 负责发现、首次接入与断线恢复。',
     ],
   };
 }
@@ -632,9 +711,11 @@ function createSession(input = {}) {
     broker: null,
     apply: {
       lastAttemptAt: null,
+      provisionedAt: null,
       lastError: null,
       lastResult: null,
     },
+    mqttObservation: null,
   };
 
   state.sessions.set(session.id, session);
@@ -662,11 +743,86 @@ function getSession(sessionId) {
 
 function assertSessionIdle(sessionId) {
   const key = normalizeString(sessionId);
-  if (!state.activeApplications.has(key)) return;
+  const session = state.sessions.get(key);
+  if (!session) return;
+  const deviceKey = session ? operationDeviceKey(session.device) : '';
+  const activeOwner = deviceKey ? state.activeDeviceApplications.get(deviceKey) : '';
+  const runtimeOwner = normalizeString(state.activeRuntimeApplication);
+  if (
+    !state.activeApplications.has(key)
+    && (!activeOwner || activeOwner === key)
+    && (!runtimeOwner || runtimeOwner === key)
+  ) return;
+  if (!state.activeApplications.has(key) && session?.wifi) session.wifi.password = '';
   const error = new Error('这台设备正在连接 MQTT，请等待当前步骤完成');
   error.code = 'PROVISION_IN_PROGRESS';
   error.status = 409;
   throw error;
+}
+
+function acquireSessionOperation(sessionId) {
+  const key = normalizeString(sessionId);
+  assertSessionIdle(key);
+  const session = getSessionById(key);
+  const deviceKey = operationDeviceKey(session.device);
+  state.activeApplications.add(key);
+  if (deviceKey) state.activeDeviceApplications.set(deviceKey, key);
+  state.activeRuntimeApplication = key;
+  return () => {
+    state.activeApplications.delete(key);
+    if (deviceKey && state.activeDeviceApplications.get(deviceKey) === key) {
+      state.activeDeviceApplications.delete(deviceKey);
+    }
+    if (state.activeRuntimeApplication === key) state.activeRuntimeApplication = '';
+  };
+}
+
+function validBleFallbackStatus(status = {}) {
+  return status?.enabled !== false
+    && status?.running === true
+    && status?.state !== 'error'
+    && status?.state !== 'disabled'
+    && status?.state !== 'runtime-missing';
+}
+
+function buildBleRecoveryError(originalError, recoveryStatus = {}, recoveryCause = null) {
+  const recoveryMessage = normalizeString(recoveryCause?.message || recoveryStatus?.lastError);
+  const error = new Error(recoveryMessage
+    ? `MQTT 接管未完成，BLE 恢复也失败：${recoveryMessage}`
+    : 'MQTT 接管未完成，BLE 恢复也失败；请检查蓝牙权限和本机运行环境');
+  error.code = 'PROVISION_BLE_RECOVERY_FAILED';
+  error.status = 503;
+  error.details = {
+    originalCode: originalError?.code || 'PROVISION_FAILED',
+    originalMessage: originalError?.message || String(originalError || ''),
+    recoveryState: normalizeString(recoveryStatus?.state) || 'unavailable',
+    recoveryError: recoveryMessage || null,
+  };
+  error.cause = recoveryCause || originalError;
+  return error;
+}
+
+function restoreBleFallback(originalError, options = {}) {
+  let recoveryStatus = options.forceStart === true ? null : bleService.status();
+  if (validBleFallbackStatus(recoveryStatus)) return recoveryStatus;
+  try {
+    recoveryStatus = bleService.start();
+  } catch (recoveryCause) {
+    throw buildBleRecoveryError(originalError, recoveryStatus, recoveryCause);
+  }
+  if (!validBleFallbackStatus(recoveryStatus)) {
+    throw buildBleRecoveryError(originalError, recoveryStatus);
+  }
+  return recoveryStatus;
+}
+
+function invalidateProvisioningEvidence(session) {
+  session.transport = 'ble';
+  session.stationIp = '';
+  session.mqttObservation = null;
+  session.apply.provisionedAt = null;
+  session.apply.lastError = null;
+  session.apply.lastResult = null;
 }
 
 function updateWifi(sessionId, input = {}) {
@@ -684,8 +840,7 @@ function updateWifi(sessionId, input = {}) {
 
   session.wifi = { ssid, password };
   session.updatedAt = Date.now();
-  session.apply.lastError = null;
-  session.apply.lastResult = null;
+  invalidateProvisioningEvidence(session);
   updateSessionStage(session);
   return sanitizeSession(session);
 }
@@ -708,8 +863,13 @@ function updateMqttTarget(sessionId, input = {}) {
     const previousResult = session.apply.lastResult || {};
     const blufi = previousResult.blufi || previousResult?.error?.blufiResult || null;
     session.apply.lastResult = blufi ? { blufi } : null;
-    if (session.stage === 'completed') {
-      session.stage = session.apply.lastAttemptAt ? 'awaiting_mqtt' : 'ready_to_apply';
+    session.transport = 'ble';
+    if (session.apply.provisionedAt) {
+      beginMqttObservation(session, Date.now());
+      session.stage = 'awaiting_mqtt';
+    } else {
+      session.mqttObservation = null;
+      updateSessionStage(session);
     }
   }
   return sanitizeSession(session);
@@ -732,16 +892,14 @@ function updateBroker(sessionId, input = {}) {
   if (!host) {
     session.broker = null;
     session.updatedAt = Date.now();
-    session.apply.lastError = null;
-    session.apply.lastResult = null;
+    invalidateProvisioningEvidence(session);
     updateSessionStage(session);
     return sanitizeSession(session);
   }
 
   session.broker = validateBrokerEndpoint(input);
   session.updatedAt = Date.now();
-  session.apply.lastError = null;
-  session.apply.lastResult = null;
+  invalidateProvisioningEvidence(session);
   updateSessionStage(session);
   return sanitizeSession(session);
 }
@@ -856,8 +1014,10 @@ async function runProvisioningScript(session, runtime, connectTimeout, broker) {
   }
 
   return await new Promise((resolve, reject) => {
+    const password = String(session.wifi.password || '');
+    session.wifi.password = '';
     const child = spawn(runtime.pythonBin, args, { stdio: ['pipe', 'pipe', 'pipe'] });
-    child.stdin.end(`${String(session.wifi.password || '')}\n`);
+    child.stdin.end(`${password}\n`);
     let stdoutBuffer = '';
     let stderr = '';
     let provisionResult = null;
@@ -918,12 +1078,22 @@ function captureMqttBaseline(deviceType) {
     if (expectedType && normalizeUpper(device.type) !== expectedType) continue;
     const id = normalizeString(device.id);
     if (!id) continue;
+    const report = getLastIngressReport(id);
     baseline.set(normalizeUpper(id), {
-      connected: !!device.connected,
-      lastReport: toTimestamp(device.lastReport),
+      connected: isMqttRuntimeOnline(device),
+      sequence: Math.max(0, Number(report?.sequence) || 0),
     });
   }
   return baseline;
+}
+
+function beginMqttObservation(session, startedAt = Date.now()) {
+  session.mqttObservation = {
+    startedAt,
+    baseline: captureMqttBaseline(session?.device?.deviceType),
+    connectionEpoch: Math.max(0, Number(mqttClientService.status()?.connectionEpoch) || 0),
+  };
+  return session.mqttObservation;
 }
 
 function expectedMqttDeviceId(session) {
@@ -952,40 +1122,118 @@ function buildIdentityAmbiguousError(devices) {
   return error;
 }
 
+function buildIdentityConfirmationRequiredError(device) {
+  const deviceId = normalizeString(device?.id);
+  const error = new Error(`发现新的 MQTT 设备 ${deviceId}，请在“MQTT 目标设备”中明确选择后再检查上线`);
+  error.code = 'PROVISION_MQTT_IDENTITY_CONFIRMATION_REQUIRED';
+  error.status = 409;
+  error.details = { candidateDeviceIds: deviceId ? [deviceId] : [] };
+  return error;
+}
+
+async function confirmMqttCandidateLiveness(device, options = {}) {
+  const deviceId = normalizeString(device?.id);
+  const connectionEpoch = Math.max(0, Number(options.connectionEpoch) || 0);
+  const deadline = Number(options.deadline);
+  const remainingMs = Number.isFinite(deadline)
+    ? Math.max(50, deadline - Date.now())
+    : MQTT_LIVENESS_PROBE_TIMEOUT_MS;
+  const timeoutMs = Math.min(MQTT_LIVENESS_PROBE_TIMEOUT_MS, remainingMs);
+
+  try {
+    const probe = await deviceService.probeDeviceProperty(deviceId, MQTT_LIVENESS_PROBE_KEY, {
+      connectionEpoch,
+      timeoutMs,
+    });
+    const clientStatus = mqttClientService.status();
+    if (!clientStatus?.connected) {
+      const error = new Error('本机 MQTT 订阅已断开，无法确认设备当前在线');
+      error.code = 'PROVISION_RUNTIME_NOT_READY';
+      error.status = 503;
+      throw error;
+    }
+    if (connectionEpoch && Number(clientStatus.connectionEpoch) !== connectionEpoch) {
+      const error = new Error('本机 MQTT 连接已重新建立，本轮设备活性确认已失效；请重新检查');
+      error.code = 'PROVISION_MQTT_CONNECTION_CHANGED';
+      error.status = 503;
+      throw error;
+    }
+    return probe;
+  } catch (cause) {
+    if (cause?.code === 'PROVISION_RUNTIME_NOT_READY' || cause?.code === 'PROVISION_MQTT_CONNECTION_CHANGED') {
+      throw cause;
+    }
+    const error = new Error(`已发现设备 ${deviceId}，但未收到本轮 MQTT 只读应答，未执行链路接管`);
+    error.code = 'PROVISION_MQTT_LIVENESS_NOT_CONFIRMED';
+    error.status = 504;
+    error.details = {
+      deviceId,
+      key: MQTT_LIVENESS_PROBE_KEY,
+      connectionEpoch,
+      causeCode: cause?.code || 'MQTT_PROBE_FAILED',
+    };
+    error.cause = cause;
+    throw error;
+  }
+}
+
 async function waitForDeviceMqttOnline(session, options = {}) {
   const sinceTs = Number(options.sinceTs) || Date.now();
-  const timeoutMs = Math.max(0, Number(options.timeoutMs) || DEFAULT_MQTT_ONLINE_WAIT_MS);
+  const requestedTimeout = Number(options.timeoutMs);
+  const timeoutMs = Number.isFinite(requestedTimeout)
+    ? Math.max(0, requestedTimeout)
+    : DEFAULT_MQTT_ONLINE_WAIT_MS;
   const baseline = options.baseline instanceof Map ? options.baseline : new Map();
-  const stationIp = normalizeString(options.stationIp);
+  const observationEpoch = Math.max(0, Number(options.connectionEpoch) || 0);
   const deadline = Date.now() + timeoutMs;
   const expectedType = normalizeString(session?.device?.deviceType);
   let expected = expectedMqttDeviceId(session);
 
   while (Date.now() <= deadline) {
-    if (!expected && stationIp && typeof networkService.resolveNeighborMac === 'function') {
-      const neighborId = await networkService.resolveNeighborMac(stationIp).catch(() => '');
-      if (neighborId) expected = { id: neighborId, source: 'station-neighbor' };
+    const clientStatus = mqttClientService.status();
+    if (!clientStatus?.connected) {
+      const error = new Error('本机 MQTT 订阅已断开，无法确认设备当前在线');
+      error.code = 'PROVISION_RUNTIME_NOT_READY';
+      error.status = 503;
+      throw error;
+    }
+    if (observationEpoch && Number(clientStatus.connectionEpoch) !== observationEpoch) {
+      const error = new Error('本机 MQTT 连接已重新建立，本轮旧观察窗口已失效；请重新检查设备上线状态');
+      error.code = 'PROVISION_MQTT_CONNECTION_CHANGED';
+      error.status = 503;
+      throw error;
     }
 
     const devices = listDevicesSnapshot()
       .filter((device) => {
         if (!device?.connected || !isMqttBackedDevice(device)) return false;
         if (expectedType && normalizeUpper(device.type) !== normalizeUpper(expectedType)) return false;
-        const reportAt = toTimestamp(device.lastReport);
-        if (reportAt < sinceTs) return false;
+        const report = getLastIngressReport(device.id);
         const previous = baseline.get(normalizeUpper(device.id));
-        if (previous && reportAt <= Number(previous.lastReport || 0)) return false;
-        return true;
+        return isTrustedMqttReport(report, {
+          baselineSequence: previous?.sequence,
+          sinceTs,
+          connectionEpoch: observationEpoch || clientStatus.connectionEpoch,
+        });
       })
-      .sort((a, b) => toTimestamp(b.lastReport) - toTimestamp(a.lastReport));
+      .sort((a, b) => (
+        Number(getLastIngressReport(b.id)?.receivedAt || 0)
+        - Number(getLastIngressReport(a.id)?.receivedAt || 0)
+      ));
 
     if (expected) {
       const exact = devices.find((device) => normalizeUpper(device.id) === normalizeUpper(expected.id));
-      if (exact) return { device: exact, identitySource: expected.source };
+      if (exact) {
+        const liveness = await confirmMqttCandidateLiveness(exact, {
+          connectionEpoch: observationEpoch || clientStatus.connectionEpoch,
+          deadline,
+        });
+        return { device: exact, identitySource: expected.source, liveness };
+      }
     } else {
       const eligible = devices.filter((device) => !baseline.get(normalizeUpper(device.id))?.connected);
       if (eligible.length > 1) throw buildIdentityAmbiguousError(eligible);
-      if (eligible.length === 1) return { device: eligible[0], identitySource: 'fresh-unique' };
+      if (eligible.length === 1) throw buildIdentityConfirmationRequiredError(eligible[0]);
     }
 
     if (Date.now() >= deadline) break;
@@ -1027,37 +1275,40 @@ function completeSession(session, mqttDevice, blufiResult = null, identitySource
     mqttDevice,
     identitySource,
     observedAt: iso(Date.now()),
+    ingressSequence: Number(getLastIngressReport(mqttDeviceId)?.sequence) || null,
   };
+  session.mqttObservation = null;
 }
 
 async function checkMqttOnline(sessionId, timeoutOrOptions = DEFAULT_MQTT_RECHECK_WAIT_MS) {
   const key = normalizeString(sessionId);
-  assertSessionIdle(key);
   const options = typeof timeoutOrOptions === 'number'
     ? { timeoutMs: timeoutOrOptions }
     : (timeoutOrOptions || {});
-  const timeoutMs = Number.isFinite(Number(options.timeoutMs))
-    ? Math.max(0, Number(options.timeoutMs))
-    : DEFAULT_MQTT_RECHECK_WAIT_MS;
+  const timeoutMs = clampMqttRecheckWait(options.timeoutMs);
   if (Object.prototype.hasOwnProperty.call(options, 'mqttDeviceId')) {
     updateMqttTarget(key, { mqttDeviceId: options.mqttDeviceId });
   }
-  state.activeApplications.add(key);
+  const release = acquireSessionOperation(key);
   try {
     const session = getSessionById(key);
-    if (!session.wifi?.ssid || !session.apply?.lastAttemptAt) {
+    if (!session.wifi?.ssid || !session.apply?.provisionedAt || !session.mqttObservation) {
       const error = new Error('首配参数未填写完整，无法检查 MQTT 上线状态');
       error.code = 'PROVISION_NOT_READY';
       error.status = 400;
       throw error;
     }
 
+    const clientStatus = await waitForMqttClientReady(Math.min(8_000, Math.max(1, timeoutMs)));
+    if (Number(session.mqttObservation.connectionEpoch) !== Number(clientStatus.connectionEpoch)) {
+      beginMqttObservation(session, Date.now());
+    }
     const checkedAt = Date.now();
     const matched = await waitForDeviceMqttOnline(session, {
-      sinceTs: session.apply.lastAttemptAt,
-      baseline: session.mqttBaseline,
+      sinceTs: session.mqttObservation.startedAt,
+      baseline: session.mqttObservation.baseline,
+      connectionEpoch: session.mqttObservation.connectionEpoch,
       timeoutMs,
-      stationIp: session.stationIp,
     });
     if (!matched) {
       session.stage = 'awaiting_mqtt';
@@ -1070,16 +1321,37 @@ async function checkMqttOnline(sessionId, timeoutOrOptions = DEFAULT_MQTT_RECHEC
       };
     }
 
+    try {
+      completeSession(session, matched.device, null, matched.identitySource);
+    } catch (error) {
+      try {
+        restoreBleFallback(error);
+        session.transport = 'ble';
+      } catch (recoveryError) {
+        session.transport = 'unavailable';
+        session.updatedAt = Date.now();
+        session.apply.lastError = recoveryError.message;
+        session.apply.lastResult = {
+          ...(session.apply.lastResult || {}),
+          recovery: recoveryError.details,
+        };
+        throw recoveryError;
+      }
+      throw error;
+    }
     if (bleService.status().running) bleService.stop();
-    completeSession(session, matched.device, null, matched.identitySource);
     return {
       ok: true,
       session: sanitizeSession(session),
       device: matched.device,
-      mqtt: { observed: true, observedAt: iso(Date.now()) },
+      mqtt: {
+        observed: true,
+        observedAt: iso(Date.now()),
+        identitySource: matched.identitySource,
+      },
     };
   } finally {
-    state.activeApplications.delete(key);
+    release();
   }
 }
 
@@ -1098,20 +1370,35 @@ async function checkMqttForDevice(input = {}, timeoutMs = DEFAULT_MQTT_RECHECK_W
     deviceId,
     deviceType,
     bleAddress: normalizeString(input.bleAddress || candidate?.bleAddress),
-    mqttDeviceId: normalizeString(input.mqttDeviceId || candidate?.mqttDeviceId),
+    mqttDeviceId: '',
   };
-  if (!expectedMqttDeviceId({ device })) {
+  const binding = getDeviceBinding(device);
+  if (!binding?.mqttDeviceId) {
     return {
       ok: true,
       device: null,
       mqtt: { observed: false, checkedAt: iso(Date.now()), reason: 'binding_required' },
     };
   }
+  const requestedMqttDeviceId = normalizeString(input.mqttDeviceId);
+  if (requestedMqttDeviceId && normalizeUpper(requestedMqttDeviceId) !== normalizeUpper(binding.mqttDeviceId)) {
+    const error = new Error('该 MQTT 目标尚未与当前 BLE 设备完成验证绑定');
+    error.code = 'PROVISION_MQTT_TARGET_INCOMPATIBLE';
+    error.status = 409;
+    throw error;
+  }
+  device.mqttDeviceId = binding.mqttDeviceId;
+  assertMqttTargetCompatible(device, binding.mqttDeviceId);
 
+  const boundedTimeoutMs = clampMqttRecheckWait(timeoutMs);
+  const clientStatus = await waitForMqttClientReady(Math.min(8_000, Math.max(1, boundedTimeoutMs)));
   const checkedAt = Date.now();
-  const matched = await waitForDeviceMqttOnline({ device }, {
-    sinceTs: checkedAt - 2_000,
-    timeoutMs,
+  const baseline = captureMqttBaseline(deviceType);
+  const matched = await waitForDeviceMqttOnline({ device, mqttTargetMode: 'bound' }, {
+    sinceTs: checkedAt,
+    baseline,
+    connectionEpoch: clientStatus.connectionEpoch,
+    timeoutMs: boundedTimeoutMs,
   });
   return {
     ok: true,
@@ -1134,34 +1421,45 @@ async function applySessionUnlocked(sessionId) {
   const connectTimeout = clampConnectTimeout(session.connectTimeout);
   const applyStartedAt = Date.now();
   session.apply.lastAttemptAt = applyStartedAt;
+  session.apply.provisionedAt = null;
   session.apply.lastError = null;
   session.apply.lastResult = null;
   session.updatedAt = applyStartedAt;
+  session.transport = 'ble';
+  session.stationIp = '';
+  session.mqttObservation = null;
 
-  const runtimeReady = await ensureRuntimeReady();
-  const brokerEndpoint = await resolveBrokerEndpoint(session, runtimeReady.brokerStatus);
-  runtimeReady.brokerStatus = await mqttService.start({
-    port: brokerEndpoint.port,
-    bind: brokerEndpoint.host,
-    persist: true,
-  });
-  await waitForMqttClientReady();
-  const bleWasRunning = !!bleService.status().running;
-  let shouldResumeBle = bleWasRunning;
-  session.mqttBaseline = captureMqttBaseline(session.device.deviceType);
+  let runtimeReady = null;
+  let brokerEndpoint = null;
+  let blufiResult = null;
+  let shouldResumeBle = false;
+  let handoffError = null;
 
   try {
-    if (bleWasRunning) {
+    runtimeReady = await ensureRuntimeReady();
+    brokerEndpoint = await resolveBrokerEndpoint(session, runtimeReady.brokerStatus);
+    runtimeReady.brokerStatus = await mqttService.start({
+      port: brokerEndpoint.port,
+      bind: brokerEndpoint.host,
+      persist: true,
+    });
+    await waitForMqttClientReady();
+    shouldResumeBle = !!bleService.status().running;
+    beginMqttObservation(session, applyStartedAt);
+
+    if (shouldResumeBle) {
       bleService.stop();
       await sleep(500);
     }
 
-    const blufiResult = await runProvisioningScript(
+    blufiResult = await runProvisioningScript(
       session,
       runtimeReady.runtime,
       connectTimeout,
       brokerEndpoint,
     );
+    session.apply.provisionedAt = Date.now();
+    session.apply.lastResult = { blufi: blufiResult };
     session.stationIp = normalizeString(blufiResult?.wifi_status?.extras?.station_ip);
     const brokerAcknowledged = blufiResult?.broker_config?.acknowledged === true;
     const mdnsReady = !!mdnsService.status()?.running;
@@ -1174,9 +1472,9 @@ async function applySessionUnlocked(sessionId) {
       throw error;
     }
     const matched = await waitForDeviceMqttOnline(session, {
-      sinceTs: applyStartedAt,
-      baseline: session.mqttBaseline,
-      stationIp: session.stationIp,
+      sinceTs: session.mqttObservation.startedAt,
+      baseline: session.mqttObservation.baseline,
+      connectionEpoch: session.mqttObservation.connectionEpoch,
     });
 
     if (!matched) {
@@ -1205,29 +1503,47 @@ async function applySessionUnlocked(sessionId) {
       broker: runtimeReady.brokerStatus,
     };
   } catch (error) {
-    if (
-      error?.code === 'PROVISION_MQTT_IDENTITY_AMBIGUOUS'
-      || error?.code === 'PROVISION_BINDING_PERSIST_FAILED'
-    ) session.stage = 'awaiting_mqtt';
+    handoffError = error;
+    if (session.apply.provisionedAt) {
+      session.stage = 'awaiting_mqtt';
+    } else {
+      session.mqttObservation = null;
+      updateSessionStage(session);
+    }
+    session.transport = shouldResumeBle ? 'recovering' : 'ble';
     session.updatedAt = Date.now();
     session.apply.lastError = error?.message || String(error);
-    session.apply.lastResult = error?.details ? { error: error.details } : null;
+    session.apply.lastResult = error?.details
+      ? { error: error.details }
+      : (blufiResult ? { blufi: blufiResult } : null);
     throw error;
   } finally {
+    if (session.wifi) session.wifi.password = '';
     if (shouldResumeBle) {
-      try { bleService.start(); } catch (_) {}
+      try {
+        restoreBleFallback(handoffError, { forceStart: true });
+        session.transport = 'ble';
+      } catch (recoveryError) {
+        session.transport = 'unavailable';
+        session.updatedAt = Date.now();
+        session.apply.lastError = recoveryError.message;
+        session.apply.lastResult = {
+          ...(session.apply.lastResult || {}),
+          recovery: recoveryError.details,
+        };
+        throw recoveryError;
+      }
     }
   }
 }
 
 async function applySession(sessionId) {
   const key = normalizeString(sessionId);
-  assertSessionIdle(key);
-  state.activeApplications.add(key);
+  const release = acquireSessionOperation(key);
   try {
     return await applySessionUnlocked(key);
   } finally {
-    state.activeApplications.delete(key);
+    release();
   }
 }
 
@@ -1237,6 +1553,8 @@ function resetForTests() {
   state.bindings.clear();
   state.bindingsLoaded = false;
   state.activeApplications.clear();
+  state.activeDeviceApplications.clear();
+  state.activeRuntimeApplication = '';
 }
 
 module.exports = {

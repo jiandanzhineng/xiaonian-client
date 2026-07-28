@@ -66,6 +66,68 @@ describe('mqttClientService', () => {
     );
   });
 
+  it('marks inbound broker messages as trusted MQTT envelopes', () => {
+    initConnectedClient();
+    const handler = jest.fn();
+    mqttClientService.onMessage(handler);
+    const packet = { retain: false, qos: 0 };
+
+    client.handlers.message('/dpub/dev01', Buffer.from('{"method":"report"}'), packet);
+
+    expect(handler).toHaveBeenCalledWith(expect.objectContaining({
+      topic: '/dpub/dev01',
+      text: '{"method":"report"}',
+      packet,
+      transport: 'mqtt',
+      ingressSource: 'mqtt-client',
+      trustedDeviceIngress: true,
+      connectionEpoch: 1,
+      replayed: false,
+    }));
+  });
+
+  it('marks repeated packet and application message identities as replayed', () => {
+    initConnectedClient();
+    const handler = jest.fn();
+    mqttClientService.onMessage(handler);
+    const payload = Buffer.from('{"method":"update","msg_id":77,"key":"power","value":0}');
+
+    client.handlers.message('/dpub/dev01', payload, { retain: false, dup: false, qos: 1, messageId: 9 });
+    client.handlers.message('/dpub/dev01', payload, { retain: false, dup: false, qos: 1, messageId: 9 });
+    client.handlers.message('/dpub/dev01', payload, { retain: false, dup: false, qos: 1, messageId: 10 });
+
+    expect(handler.mock.calls.map(([message]) => message.replayed)).toEqual([false, true, true]);
+  });
+
+  it('does not carry application replay identities across payload changes or reconnects', () => {
+    initConnectedClient();
+    const handler = jest.fn();
+    mqttClientService.onMessage(handler);
+
+    client.handlers.message(
+      '/dpub/dev01',
+      Buffer.from('{"method":"update","msg_id":77,"key":"power","value":0}'),
+      { retain: false, dup: false, qos: 0 },
+    );
+    client.handlers.message(
+      '/dpub/dev01',
+      Buffer.from('{"method":"update","msg_id":77,"key":"power","value":1}'),
+      { retain: false, dup: false, qos: 0 },
+    );
+    client.handlers.connect();
+    client.handlers.message(
+      '/dpub/dev01',
+      Buffer.from('{"method":"update","msg_id":77,"key":"power","value":0}'),
+      { retain: false, dup: false, qos: 0 },
+    );
+
+    expect(handler.mock.calls.map(([message]) => [message.connectionEpoch, message.replayed])).toEqual([
+      [1, false],
+      [1, false],
+      [2, false],
+    ]);
+  });
+
   it('records full outbound audit log for string payloads', () => {
     initConnectedClient();
 
