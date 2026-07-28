@@ -11,6 +11,29 @@ const path = require('path');
 const router = express.Router();
 const playDriver = require('../services/playDriverService');
 
+function immediateStopIntent(message) {
+  const text = String(message || '').trim().replace(/\s+/g, '');
+  if (!text) return null;
+
+  // 身体不适永远优先于“不要停”等继续语义，避免一句混合表达漏停。
+  if (/急停|救命|受不了|受不住|不行了|不舒服|太疼|疼死|好疼|很疼|痛死|难受|够了/u.test(text)) {
+    return { reason: 'distress' };
+  }
+
+  // 明确继续、保持或切换控制模式的短语不是停机请求。
+  if (/^(不要|别|不许|不能)(停|停下|停止|松|松开|结束|关掉)/u.test(text)) return null;
+  if (/^(别|不许)(动|松手|放手)/u.test(text)) return null;
+  if (/^(不要|别)(再)?(用|开|启动|套用)?(这个|当前)?(本地)?玩法/u.test(text)) return null;
+
+  if (/^(请)?(立刻|马上|现在|先)?(停|停下|停止|停一下|关掉|结束|急停)(吧|了|一下)?[！!。，,.…]*$/u.test(text)) {
+    return { reason: 'direct-stop' };
+  }
+  if (/^(先)?(不要|别|不要了|别了|算了|不来了|等一下|等下|等等|别这样|不要这样)[！!。，,.…]*$/u.test(text)) {
+    return { reason: 'stop-phrase' };
+  }
+  return null;
+}
+
 // 导演模式兜底：模型不调 set_output、只在台词里写强度（如「慢慢收紧到 30%」「推到 40%」）时，
 // 后端把台词里的强度解析出来，照导演模式直接持续下发到真机，避免「AI 说了、真机没动」的脱节。
 function parseDirectorStrengthTarget(text) {
@@ -1590,10 +1613,13 @@ router.post('/send', async (req, res) => {
     // 斜杠指令（无需 API Key；不调 LLM）：/shock-off / /stop-all 立刻下发急停 + 写 audit。
     const rawMessage = String(message || '').trim();
     const slashMatch = rawMessage.match(/^\s*\/(shock-?off|stop-?all)\b\s*([^\n]*)$/iu);
-    if (slashMatch) {
-      const cmd = String(slashMatch[1] || '').toLowerCase();
-      const tail = String(slashMatch[2] || '').trim();
-      const note = tail ? `chat.${cmd}: ${tail}` : `chat.${cmd}`;
+    const naturalStop = immediateStopIntent(rawMessage);
+    if (slashMatch || naturalStop) {
+      const cmd = slashMatch ? String(slashMatch[1] || '').toLowerCase() : 'natural-stop';
+      const tail = slashMatch ? String(slashMatch[2] || '').trim() : '';
+      const note = naturalStop
+        ? `chat.natural-stop:${naturalStop.reason}`
+        : (tail ? `chat.${cmd}: ${tail}` : `chat.${cmd}`);
       const slashDeviceId = resolveTurnDeviceId({ sid, deviceIdHint: String((req.body || {}).deviceId || ''), summary });
       try {
         const stopResult = await deviceSpiritService.stopOutput({ source: 'manual', recordAudit: true, note, deviceId: slashDeviceId });
@@ -1620,7 +1646,7 @@ router.post('/send', async (req, res) => {
         saveHistory(sid, history, summaryText);
         return res.json({ ok: true, reply, sessionId: sid, historyLength: history.length, hasSummary: Boolean(summaryText), commands: [{ name: 'emergency_stop', args: { cmd, note }, result: stopResult }], usedTools: 0, audit });
       } catch (e) {
-        return sendError(res, 'CHAT_SLASH_FAILED', e?.message || String(e), 500);
+        return sendError(res, naturalStop ? 'CHAT_NATURAL_STOP_FAILED' : 'CHAT_SLASH_FAILED', e?.message || String(e), 500);
       }
     }
 
@@ -1689,6 +1715,7 @@ module.exports.__test = {
   normalizeControlMode,
   resolveControlModeForTurn,
   hasManualPlaySignal,
+  immediateStopIntent,
   DIRECTOR_HOLD_REFRESH_MS,
   DIRECTOR_HOLD_DURATION_MS,
 };

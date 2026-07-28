@@ -109,6 +109,43 @@ describe('chat slash commands', () => {
     expect(response.body.reply).toContain('已急停');
   });
 
+  it.each([
+    ['停', 'direct-stop'],
+    ['不要了', 'stop-phrase'],
+    ['我真的受不了了', 'distress'],
+    ['太疼，马上停', 'distress'],
+  ])('stops deterministic natural-language safety phrase %s before AI config', async (message, reason) => {
+    const app = express();
+    app.use(express.json());
+    app.use('/api/chat', chatRouter);
+
+    const response = await request(app)
+      .post('/api/chat/send')
+      .send({ message, sessionId: 'setup', deviceId: 'dev-a' });
+
+    expect(response.status).toBe(200);
+    expect(deviceSpiritService.stopOutput).toHaveBeenCalledWith(expect.objectContaining({
+      source: 'manual',
+      note: `chat.natural-stop:${reason}`,
+      deviceId: 'dev-a',
+      recordAudit: true,
+    }));
+    expect(response.body.commands[0]).toMatchObject({
+      name: 'emergency_stop',
+      args: { cmd: 'natural-stop' },
+    });
+  });
+
+  it.each([
+    '不要停',
+    '别停下来',
+    '别松手',
+    '不许动',
+    '不要本地玩法，你自己掌控',
+  ])('does not misclassify explicit continuation or mode switch %s', (message) => {
+    expect(chatRouter.__test.immediateStopIntent(message)).toBeNull();
+  });
+
   it('clears the stale play session binding after slash stop so the next turn can follow the new device', async () => {
     chatRouter.__test.startPlaySession('setup', {
       id: 'pressure-edging',
