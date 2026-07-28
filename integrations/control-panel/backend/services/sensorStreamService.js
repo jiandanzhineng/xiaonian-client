@@ -61,6 +61,12 @@ function sanitizeRawValue(value) {
   // 保留 0.1 精度，且只做非负钳制；归一化上限只作为玩法折算尺，不应反过来改写原始读数。
   return Math.max(0, Number(num.toFixed(1)));
 }
+function sanitizeDisplayValue(value) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return 0;
+  // 显示层保留真机浮点细节；安全、玩法与 AI 事件继续使用上方去噪后的 value。
+  return Math.max(0, Number(num.toFixed(3)));
+}
 function setMaxScale(deviceId, kind, max) {
   const m = Math.max(20, Math.min(500, Number((Number(max) || 100).toFixed(1))));
   state.maxScales.set(maxScaleKey(deviceId, kind), m);
@@ -156,6 +162,7 @@ function recordReading(payload) {
     deviceId,
     kind,
     value,
+    displayValue: sanitizeDisplayValue(rawValue),
     source,
     trusted,
   };

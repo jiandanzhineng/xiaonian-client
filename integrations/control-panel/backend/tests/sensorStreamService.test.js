@@ -28,6 +28,28 @@ describe('sensorStreamService normalization scale', () => {
     expect(sensorStream.normalizeValue(12.34, 98)).toBe(12.59184);
   });
 
+  it('preserves fine device precision for display without changing the decision value', () => {
+    const readings = [];
+    const off = sensorStream.onReading((reading) => readings.push(reading));
+
+    sensorStream.recordReading({
+      deviceId: 'dev-1',
+      kind: 'sphincterPressure',
+      value: 78.86360931396484,
+      source: 'device',
+      trusted: true,
+    });
+
+    expect(readings).toHaveLength(1);
+    expect(readings[0]).toMatchObject({
+      value: 78.9,
+      displayValue: 78.864,
+      trusted: true,
+    });
+    expect(sensorStream.getDeviceSnapshot('dev-1').sphincterPressure).toBe(78.9);
+    off();
+  });
+
   it('keeps normalization scales at 0.1 precision', () => {
     expect(sensorStream.setMaxScale('dev-1', 'sphincterPressure', 80.4)).toBe(80.4);
     expect(sensorStream.getMaxScale('dev-1', 'sphincterPressure')).toBe(80.4);

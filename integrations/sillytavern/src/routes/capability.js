@@ -5,7 +5,6 @@ const deviceRegistry = require('../deviceRegistry');
 const { resolveTarget } = require('../targetResolver');
 const { requireControlAccess } = require('../auth');
 const { appendAuditLog } = require('../auditLog');
-const reportingManager = require('../reportingManager');
 const { requireSideEffectAccess } = require('../safetyConsent');
 const outputScheduler = require('../outputScheduler');
 const {
@@ -208,10 +207,6 @@ async function handleCapability(req, res) {
 
         if (isActuator) {
             cooldown.recordTrigger();
-            reportingManager.noteRealtimeActivity({
-                deviceId: target.deviceId,
-                deviceType: target.deviceType || body.deviceType || null,
-            }).catch(() => {});
         }
 
         appendAuditLog({

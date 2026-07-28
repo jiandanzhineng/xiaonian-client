@@ -200,6 +200,22 @@ async function invokeCapabilityAction(deviceId, capability, action, input = {}, 
     });
 }
 
+async function touchReportingLease(deviceId, { leaseId, ttlMs } = {}) {
+    return requestGateway(`/api/devices/${encodeURIComponent(deviceId)}/reporting-lease`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ leaseId, ttlMs }),
+    });
+}
+
+async function releaseReportingLease(deviceId, { leaseId } = {}) {
+    return requestGateway(`/api/devices/${encodeURIComponent(deviceId)}/reporting-lease`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ leaseId }),
+    });
+}
+
 async function runVerifiedTestPulse({ deviceId = '', value = 10, durationMs = 200, capability = 'strength' } = {}) {
     return requestGateway('/api/device-spirit/test-pulse', {
         method: 'POST',
@@ -262,6 +278,8 @@ module.exports = {
     getDeviceTypeConfig,
     getDeviceCapabilities,
     invokeCapabilityAction,
+    touchReportingLease,
+    releaseReportingLease,
     runVerifiedTestPulse,
     stopDeviceOutput,
     getControllerHubStatus,

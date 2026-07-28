@@ -2,6 +2,9 @@
 // Proxies AI character function calls to the local control panel gateway API.
 
 async function init(router) {
+    const config = require('./src/config');
+    const reportingManager = require('./src/reportingManager');
+    const { isSafetyConsentAccepted } = require('./src/safetyConsent');
     const { handleCommand } = require('./src/routes/command');
     const handleCapability = require('./src/routes/capability');
     const { handleShock } = require('./src/routes/shock');
@@ -41,14 +44,22 @@ async function init(router) {
     router.post('/game/adjust', handleGameAdjust);
     router.post('/game/trigger', handleGameTrigger);
 
+    if (config.enabled && isSafetyConsentAccepted(config)) {
+        reportingManager.setDirectorPinnedFast(true).catch((error) => {
+            console.warn('[st-iot-bridge] Realtime sensor lease will retry:', error?.message || error);
+        });
+    }
+
     console.log('[st-iot-bridge] Plugin loaded');
 }
 
 async function exit() {
     const { flushPendingStops } = require('./src/outputScheduler');
+    const reportingManager = require('./src/reportingManager');
     const { runner } = require('./src/routes/game');
     runner.stop();
     await flushPendingStops('plugin-exit');
+    await reportingManager.shutdown();
     console.log('[st-iot-bridge] Plugin exiting');
 }
 

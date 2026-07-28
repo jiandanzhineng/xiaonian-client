@@ -37,6 +37,7 @@ class GameRunner {
         this.gameType = null;
         this.intervalId = null;
         this.listeners = [];
+        this.lifecycleListeners = new Set();
         this.lastResult = null;
         this.consecutiveErrors = 0;
         this.maxConsecutiveErrors = 10;
@@ -46,6 +47,18 @@ class GameRunner {
 
     onStateChange(fn) {
         this.listeners.push(fn);
+    }
+
+    onLifecycleChange(fn) {
+        if (typeof fn !== 'function') return () => {};
+        this.lifecycleListeners.add(fn);
+        return () => this.lifecycleListeners.delete(fn);
+    }
+
+    emitLifecycle(event) {
+        for (const fn of this.lifecycleListeners) {
+            try { fn(event); } catch {}
+        }
     }
 
     start(type, gameConfig = {}) {
@@ -62,6 +75,7 @@ class GameRunner {
         this.generation += 1;
 
         this.intervalId = setInterval(() => this.tick(), TICK_INTERVAL);
+        this.emitLifecycle({ running: true, type });
         return {
             ok: true,
             type,
@@ -72,6 +86,8 @@ class GameRunner {
     }
 
     stop() {
+        const wasRunning = Boolean(this.activeGame || this.intervalId);
+        const stoppedType = this.gameType;
         this.generation += 1;
         if (this.intervalId) clearInterval(this.intervalId);
         if (this.activeGame && typeof this.activeGame.stop === 'function') {
@@ -80,6 +96,7 @@ class GameRunner {
         this.activeGame = null;
         this.gameType = null;
         this.intervalId = null;
+        if (wasRunning) this.emitLifecycle({ running: false, type: stoppedType });
     }
 
     async tick() {

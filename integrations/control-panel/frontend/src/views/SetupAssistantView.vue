@@ -4069,6 +4069,15 @@ const liveClock = ref(Date.now())
 let liveClockTimer: number | null = null
 let sensorEventSource: EventSource | null = null
 let sensorStreamDeviceId = ''
+type PendingSensorFrame = {
+  deviceId: string
+  sp?: number
+  tt?: number
+  source: string
+  at: number
+}
+let pendingSensorFrame: PendingSensorFrame | null = null
+let sensorRenderFrame: number | null = null
 const autoPilotEnabled = ref(false)
 const autoPilotBusy = ref(false)
 const autoPilotFireCount = ref(0)
@@ -4212,7 +4221,7 @@ function toneOf(v: number | null, max: number = 100): 'ok' | 'warn' | 'danger' |
 function formatSensorValue(v: number | null): string {
   if (v === null || v === undefined || Number.isNaN(v as number)) return '--'
   const n = Number(v)
-  return Number.isInteger(n) ? String(n) : n.toFixed(1)
+  return Number.isInteger(n) ? String(n) : n.toFixed(2)
 }
 const SENSOR_PERCENT_DIGITS = 5
 const EDGING_PLAY_IDS = new Set(['pressure-edging', 'pressure-edging-v2', 'pressure-edge-3stage', 'pressure-pulse', 'pressure-lock'])
@@ -4241,7 +4250,7 @@ function sensorPercentLabel(v: number | null, max: number = 100): string {
 }
 function sensorPercentCompactLabel(v: number | null, max: number = 100): string {
   const pct = normalizedValue(v, max)
-  return pct === null ? '--' : `${pct.toFixed(1)}%`
+  return pct === null ? '--' : `${pct.toFixed(2)}%`
 }
 function sensorPctNumber(v: number | null, max: number = 100): number {
   const pct = normalizedValue(v, max)
@@ -4338,6 +4347,7 @@ const sensorRefreshLabel = computed(() => {
 })
 const sensorLiveTone = computed(() => toneOf(liveDisplay.sp, maxScaleSp.value) === 'danger' || toneOf(liveDisplay.tt, maxScaleTt.value) === 'danger' ? 'danger' : sensorAlive.value ? 'ok' : 'idle')
 function resetSensorPanel() {
+  cancelSensorRenderFrame()
   liveDisplay.sp = null
   liveDisplay.tt = null
   liveSource.value = ''
@@ -4398,9 +4408,43 @@ function applyReading(r: any) {
   if (!r || !r.deviceId) return
   if (activeDevice.value && r.deviceId !== activeDevice.value.id) return
   const idx = String(r.kind) === 'tiptoePressure' ? 'tt' : 'sp'
-  const cur = { sp: liveDisplay.sp, tt: liveDisplay.tt }
-  cur[idx] = Number(r.value)
-  applySensorValues(cur.sp, cur.tt, r.source, Number(r.receivedAt) || Number(r.at) || Date.now(), idx)
+  const value = Number(r.displayValue ?? r.value)
+  if (!Number.isFinite(value)) return
+  const deviceId = String(r.deviceId)
+  const at = Number(r.receivedAt) || Number(r.at) || Date.now()
+  if (!pendingSensorFrame || pendingSensorFrame.deviceId !== deviceId) {
+    pendingSensorFrame = { deviceId, source: String(r.source || ''), at }
+  }
+  pendingSensorFrame[idx] = value
+  pendingSensorFrame.source = String(r.source || pendingSensorFrame.source || '')
+  pendingSensorFrame.at = Math.max(pendingSensorFrame.at, at)
+  if (sensorRenderFrame !== null) return
+  sensorRenderFrame = window.requestAnimationFrame(flushSensorRenderFrame)
+}
+function flushSensorRenderFrame() {
+  sensorRenderFrame = null
+  const frame = pendingSensorFrame
+  pendingSensorFrame = null
+  if (!frame) return
+  if (activeDevice.value && frame.deviceId !== activeDevice.value.id) return
+  const hasSp = typeof frame.sp === 'number'
+  const hasTt = typeof frame.tt === 'number'
+  if (!hasSp && !hasTt) return
+  const updated = hasSp && hasTt ? 'both' : hasSp ? 'sp' : 'tt'
+  applySensorValues(
+    hasSp ? frame.sp! : liveDisplay.sp,
+    hasTt ? frame.tt! : liveDisplay.tt,
+    frame.source,
+    frame.at,
+    updated,
+  )
+}
+function cancelSensorRenderFrame() {
+  if (sensorRenderFrame !== null) {
+    window.cancelAnimationFrame(sensorRenderFrame)
+    sensorRenderFrame = null
+  }
+  pendingSensorFrame = null
 }
 function openSensorStream() {
   if (!pageIsVisible()) return
@@ -4442,6 +4486,7 @@ function openSensorStream() {
 }
 function closeSensorStream() {
   if (sensorEventSource) { try { sensorEventSource.close() } catch (_) {}; sensorEventSource = null }
+  cancelSensorRenderFrame()
   sensorStreamDeviceId = ''
   sensorReportDelayMs.value = null
 }
@@ -5823,7 +5868,7 @@ onUnmounted(() => {
   border-radius: 5px;
   background: linear-gradient(180deg, #6ff4c8, #1dbd8f);
   transform-origin: center bottom;
-  transition: transform 80ms linear, background .18s ease;
+  transition: transform 40ms linear, background .18s ease;
 }
 .flow-dashboard__battery-item i[data-tone='warn'] b { background: linear-gradient(180deg, #ffd477, #e6a13a); }
 .flow-dashboard__battery-item i[data-tone='danger'] b { background: linear-gradient(180deg, #ff7d86, #c8324b); }
@@ -7306,7 +7351,7 @@ onUnmounted(() => {
 .sensor-battery-card__cap{width:18px;height:5px;margin-bottom:3px;border-radius:4px 4px 1px 1px;background:rgba(31,77,122,.46);box-shadow:inset 0 1px rgba(255,255,255,.45)}
 .sensor-battery-card__shell{position:relative;display:block;width:38px;height:82px;border:2px solid rgba(31,77,122,.42);border-radius:9px;background:linear-gradient(180deg,rgba(255,255,255,.72),rgba(255,255,255,.28));overflow:hidden;box-shadow:inset 0 0 0 1px rgba(255,255,255,.5),inset 0 -12px 18px rgba(31,77,122,.08)}
 .sensor-battery-card__ticks{position:absolute;inset:6px 5px;background:repeating-linear-gradient(to top,rgba(31,77,122,.13) 0,rgba(31,77,122,.13) 1px,transparent 1px,transparent 13px);z-index:2;pointer-events:none}
-.sensor-battery-card__fill{position:absolute;left:4px;right:4px;top:4px;bottom:4px;min-height:0;border-radius:5px;background:linear-gradient(180deg,#74f6cf,#1dbd8f);box-shadow:0 0 18px rgba(52,199,154,.34);transform-origin:center bottom;transition:transform 80ms linear,background .18s ease,box-shadow .18s ease}
+.sensor-battery-card__fill{position:absolute;left:4px;right:4px;top:4px;bottom:4px;min-height:0;border-radius:5px;background:linear-gradient(180deg,#74f6cf,#1dbd8f);box-shadow:0 0 18px rgba(52,199,154,.34);transform-origin:center bottom;transition:transform 40ms linear,background .18s ease,box-shadow .18s ease}
 .sensor-battery-card[data-tone="warn"] .sensor-battery-card__fill{background:linear-gradient(180deg,#ffe08a,#e6a13a);box-shadow:0 0 18px rgba(230,161,58,.34)}
 .sensor-battery-card[data-tone="danger"]{border-color:rgba(220,90,96,.24);background:linear-gradient(135deg,rgba(255,245,245,.74),rgba(255,255,255,.38)),rgba(255,242,242,.42)}
 .sensor-battery-card[data-tone="danger"] .sensor-battery-card__fill{background:linear-gradient(180deg,#ff8a92,#c8324b);box-shadow:0 0 22px rgba(220,90,96,.42)}

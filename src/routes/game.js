@@ -6,6 +6,11 @@ const { requireSideEffectAccess } = require('../safetyConsent');
 const { flushPendingStops } = require('../outputScheduler');
 
 const runner = new GameRunner();
+let reportingRelease = Promise.resolve(false);
+runner.onLifecycleChange((event) => {
+    if (event?.running !== false) return;
+    reportingRelease = reportingManager.setSessionPinnedFast(false).catch(() => false);
+});
 
 function interpretState(state) {
     const last = state.lastResult || {};
@@ -33,15 +38,17 @@ async function handleGameStart(req, res) {
     }
     const result = runner.start(type, gameConfig || {});
     if (!result.ok) return res.status(422).json(result);
-    reportingManager.setSessionPinnedFast(true);
-    res.json(result);
+    const realtimeReporting = await reportingManager.setSessionPinnedFast(true);
+    res.json({ ...result, realtimeReporting });
 }
 
 async function handleGameStop(req, res) {
     if (!requireControlAccess(req, res)) return;
+    const wasRunning = runner.getState().running === true;
     runner.stop();
     const stopped = await flushPendingStops('game-stop');
-    reportingManager.setSessionPinnedFast(false);
+    if (wasRunning) await reportingRelease;
+    else await reportingManager.setSessionPinnedFast(false);
     res.json({ ok: stopped.every((item) => item.ok), message: 'Game stopped', stopped });
 }
 

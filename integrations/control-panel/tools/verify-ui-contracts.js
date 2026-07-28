@@ -379,6 +379,15 @@ assertContract(
   '顶部跟随 HUD 必须用感应/输出双轨承接实时状态。',
 )
 assertContract(
+  setup.includes('const value = Number(r.displayValue ?? r.value)')
+    && setup.includes('sensorRenderFrame = window.requestAnimationFrame(flushSensorRenderFrame)')
+    && setup.includes('function cancelSensorRenderFrame()')
+    && setup.includes('cancelSensorRenderFrame()\n  sensorStreamDeviceId =')
+    && setup.includes('`${pct.toFixed(2)}%`')
+    && (setup.match(/transition:\s*transform 40ms linear/g) || []).length >= 2,
+  '感应流必须保留细微真机读数、逐帧合并双通道更新，并让数字与电池在下一拍前完成追随。',
+)
+assertContract(
   !realtimeHud.includes('cp-realtime-control-hud__metric-card')
     && !realtimeHud.includes('cp-realtime-control-hud__metric-grid'),
   '顶部跟随 HUD 不能退回“一个读数一张卡”的旧布局。',

@@ -55,6 +55,11 @@ function releaseControlWhenIdle(deviceId) {
   if (!outputSafetyService.hasPendingDevice(deviceId)) controllerHubService.releaseDevice(deviceId);
 }
 
+function reportingLeaseId(req) {
+  const value = String(req.body?.leaseId || '').trim();
+  return /^[A-Za-z0-9._:-]{1,96}$/.test(value) ? value : '';
+}
+
 // 查询设备列表
 router.get('/', (req, res) => {
   try {
@@ -343,6 +348,37 @@ router.delete('/:id', (req, res) => {
   }
 });
 
+// Realtime consumers lease fast reporting from the backend instead of writing
+// report_delay_ms themselves. The TTL recovers automatically after a crash.
+router.get('/:id/reporting-status', (req, res) => {
+  const id = String(req.params.id || '').trim();
+  if (!deviceService.getDeviceById(id)) return sendError(res, 'DEVICE_NOT_FOUND', '设备不存在', 404);
+  return res.json({ ok: true, reporting: reportingService.getReportingStatus(id) });
+});
+
+router.post('/:id/reporting-lease', async (req, res) => {
+  const id = String(req.params.id || '').trim();
+  const leaseId = reportingLeaseId(req);
+  if (!leaseId) return sendError(res, 'REPORTING_LEASE_ID_INVALID', '实时租约标识无效', 400);
+  if (!deviceService.getDeviceById(id)) return sendError(res, 'DEVICE_NOT_FOUND', '设备不存在', 404);
+  if (!deviceService.deviceHasCapabilities(id, ['reporting'])) {
+    return sendError(res, 'DEVICE_REPORTING_UNSUPPORTED', '当前设备不支持实时感应上报', 400);
+  }
+  const initial = reportingService.touchLiveLease(id, leaseId, req.body?.ttlMs);
+  const status = initial?.confirmed === true
+    ? initial
+    : await reportingService.waitForFastReporting(id);
+  const confirmed = status?.confirmed === true && status?.desiredDelayMs === reportingService.getStrategy().fastReportMs;
+  return res.status(confirmed ? 200 : 202).json({ ok: confirmed, accepted: true, reporting: status || initial });
+});
+
+router.delete('/:id/reporting-lease', (req, res) => {
+  const id = String(req.params.id || '').trim();
+  const leaseId = reportingLeaseId(req);
+  if (!leaseId) return sendError(res, 'REPORTING_LEASE_ID_INVALID', '实时租约标识无效', 400);
+  return res.json({ ok: true, released: reportingService.releaseLiveLease(id, leaseId) });
+});
+
 // 执行设备操作
 router.post('/:id/operations/:operationKey', (req, res) => {
   const { id, operationKey } = req.params;
@@ -376,8 +412,9 @@ router.post('/:id/operations/:operationKey', (req, res) => {
   });
   
   try {
+    if (intent.kind === 'start') reportingService.noteDeviceActivity(id);
     const result = deviceService.executeDeviceOperation(id, operationKey, params);
-    reportingService.noteDeviceActivity(id);
+    if (intent.kind !== 'start') reportingService.noteDeviceActivity(id);
     let hardStop = null;
     if (intent.kind === 'start') {
       const durationMs = outputSafetyService.durationFromRequest(req);
@@ -476,8 +513,9 @@ router.post('/:id/capabilities/:capability/actions/:action', (req, res) => {
   }
 
   try {
+    if (intent.kind === 'start') reportingService.noteDeviceActivity(id);
     const result = deviceService.invokeDeviceCapability(id, capability, action, input);
-    if (capability !== 'reporting') reportingService.noteDeviceActivity(id);
+    if (capability !== 'reporting' && intent.kind !== 'start') reportingService.noteDeviceActivity(id);
     let hardStop = null;
     if (intent.kind === 'start') {
       const durationMs = outputSafetyService.durationFromRequest(req);

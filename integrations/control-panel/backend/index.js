@@ -76,6 +76,7 @@ try {
 }
 
 deviceService.initDeviceList();
+reportingService.start();
 realtimeGuardService.start({
   sensorStream: sensorStreamService,
   deviceService,

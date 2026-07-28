@@ -4,6 +4,8 @@ const path = require('path');
 const config = require('../config');
 const { requireControlAccess } = require('../auth');
 const { pauseOutputChannels } = require('../channelControlService');
+const reportingManager = require('../reportingManager');
+const { isSafetyConsentAccepted } = require('../safetyConsent');
 
 const ENV_KEYS = [
     'IOT_GATEWAY_URL',
@@ -163,24 +165,32 @@ async function handlePostSettings(req, res) {
     const body = req.body || {};
     try {
         const settings = normalizeSettings(body.settings || body);
+        const wasControlAllowed = config.enabled && isSafetyConsentAccepted(config);
         writeEnv(settings);
+        const controlAllowed = config.enabled && isSafetyConsentAccepted(config);
+        const controlRevoked = wasControlAllowed && !controlAllowed;
+        const stopAllControl = settings.enabled === false || controlRevoked;
         const channelsToPause = [];
-        if (settings.enabled === false || settings.strengthEnabled === false) channelsToPause.push('strength');
-        if (settings.enabled === false || settings.shockEnabled === false) channelsToPause.push('shock');
+        if (stopAllControl || settings.strengthEnabled === false) channelsToPause.push('strength');
+        if (stopAllControl || settings.shockEnabled === false) channelsToPause.push('shock');
+
+        let reportingUpdate;
+        if (stopAllControl) {
+            const { runner } = require('./game');
+            runner.stop();
+            reportingUpdate = reportingManager.shutdown();
+        } else {
+            reportingUpdate = reportingManager.setDirectorPinnedFast(controlAllowed);
+        }
 
         let pause = null;
         if (channelsToPause.length) {
-            if (settings.enabled === false) {
-                const { runner } = require('./game');
-                const reportingManager = require('../reportingManager');
-                runner.stop();
-                reportingManager.setSessionPinnedFast(false);
-            }
             pause = await pauseOutputChannels(channelsToPause, {
                 source: req.headers['x-st-source'] || 'settings',
-                reason: settings.enabled === false ? 'global-permission-pause' : 'channel-permission-pause',
+                reason: stopAllControl ? 'global-permission-pause' : 'channel-permission-pause',
             });
         }
+        await reportingUpdate;
 
         const saved = currentSettings();
         if (pause && !pause.ok) {

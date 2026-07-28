@@ -24,6 +24,16 @@ async function startMockGateway() {
         res.json(devices);
     });
 
+    app.post('/api/devices/:id/reporting-lease', (req, res) => {
+        calls.push({ id: req.params.id, op: 'reporting-lease:touch', body: req.body || {} });
+        res.json({ ok: true, reporting: { registered: true, desiredDelayMs: 100 } });
+    });
+
+    app.delete('/api/devices/:id/reporting-lease', (req, res) => {
+        calls.push({ id: req.params.id, op: 'reporting-lease:release', body: req.body || {} });
+        res.json({ ok: true, released: true });
+    });
+
     app.post('/api/devices/:id/operations/:op', (req, res) => {
         if (req.params.id === 'timeout1') {
             return res.status(504).json({
@@ -146,7 +156,7 @@ async function startPluginServer() {
     app.use('/api/plugins/st-iot-bridge', router);
     const server = app.listen(0, '127.0.0.1');
     await new Promise(resolve => server.once('listening', resolve));
-    return { server, base: `http://127.0.0.1:${server.address().port}/api/plugins/st-iot-bridge` };
+    return { server, plugin, base: `http://127.0.0.1:${server.address().port}/api/plugins/st-iot-bridge` };
 }
 
 async function requestJson(base, path, options = {}) {
@@ -179,6 +189,7 @@ async function main() {
     const gateway = await startMockGateway();
     process.env.IOT_GATEWAY_URL = gateway.baseUrl;
     const pluginServer = await startPluginServer();
+    let pluginExited = false;
 
     try {
         const { requireControlAccess } = require('./src/auth');
@@ -323,6 +334,28 @@ async function main() {
         assert.ok(fs.readFileSync(envPath, 'utf8').includes('IOT_MAX_VALUE=45'));
         assert.ok(fs.readFileSync(envPath, 'utf8').includes('IOT_STRENGTH_ENABLED=true'));
         assert.ok(fs.readFileSync(envPath, 'utf8').includes('IOT_SHOCK_ENABLED=true'));
+        const reportingManager = require('./src/reportingManager');
+        const directorTouches = gateway.calls.filter(call => call.op === 'reporting-lease:touch'
+            && call.body?.leaseId === 'sillytavern-director');
+        assert.strictEqual(directorTouches.length, 1, 'enabling AI control must acquire one director reporting lease');
+        assert.strictEqual(directorTouches[0].id, 'sensor1');
+        assert.deepStrictEqual(reportingManager.getStatus(), {
+            director: { active: true, deviceId: 'sensor1', leaseId: 'sillytavern-director' },
+            game: { active: false, deviceId: '', leaseId: 'sillytavern-game' },
+        });
+
+        const touchCountBeforeIdempotentSave = gateway.calls.filter(call => call.op === 'reporting-lease:touch').length;
+        const idempotentSettingsSave = await requestJson(pluginServer.base, '/settings', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ settings: { enabled: true, safetyConsentVersion: '2026-07-safety-v6' } }),
+        });
+        assert.strictEqual(idempotentSettingsSave.status, 200);
+        assert.strictEqual(
+            gateway.calls.filter(call => call.op === 'reporting-lease:touch').length,
+            touchCountBeforeIdempotentSave,
+            'saving an unchanged permission state must not duplicate the lease touch',
+        );
         if (process.platform !== 'win32') {
             assert.strictEqual(fs.statSync(envPath).mode & 0o777, 0o600, 'settings file must be private to the current user');
         }
@@ -903,6 +936,7 @@ async function main() {
         gatewayClient.stopDeviceOutput = originalStopDeviceOutput;
 
         // all game types smoke
+        const gameStartCallIndex = gateway.calls.length;
         const gameStart = await requestJson(pluginServer.base, '/game/start', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
@@ -910,6 +944,13 @@ async function main() {
         });
         assert.strictEqual(gameStart.status, 200);
         assert.strictEqual(gameStart.body.ok, true);
+        assert.strictEqual(gameStart.body.realtimeReporting, true);
+        const gameLeaseTouches = gateway.calls.slice(gameStartCallIndex)
+            .filter(call => call.op === 'reporting-lease:touch')
+            .map(call => call.body?.leaseId);
+        assert.deepStrictEqual(gameLeaseTouches, ['sillytavern-game']);
+        assert.strictEqual(reportingManager.getStatus().director.active, true);
+        assert.strictEqual(reportingManager.getStatus().game.active, true);
 
         const invalidGameStart = await requestJson(pluginServer.base, '/game/start', {
             method: 'POST',
@@ -952,9 +993,21 @@ async function main() {
         assert.strictEqual(context.body.ok, true);
         assert.ok(typeof context.body.summary === 'string');
 
+        const gameStopCallIndex = gateway.calls.length;
         const gameStop = await requestJson(pluginServer.base, '/game/stop', { method: 'POST' });
         assert.strictEqual(gameStop.status, 200);
         assert.strictEqual(gameStop.body.ok, true);
+        const gameStopLeaseReleases = gateway.calls.slice(gameStopCallIndex)
+            .filter(call => call.op === 'reporting-lease:release')
+            .map(call => call.body?.leaseId);
+        assert.deepStrictEqual(gameStopLeaseReleases, ['sillytavern-game']);
+        assert.strictEqual(reportingManager.getStatus().director.active, true, 'stopping local gameplay must preserve AI sensing');
+        assert.strictEqual(reportingManager.getStatus().game.active, false);
+        assert.ok(!gateway.calls.some(call => call.op === 'reporting.setReportDelay'));
+
+        const reportingManagerSource = fs.readFileSync(path.join(__dirname, 'src', 'reportingManager.js'), 'utf8');
+        assert.ok(reportingManagerSource.includes('touchReportingLease'));
+        assert.ok(!reportingManagerSource.includes("invokeCapabilityAction(deviceId, 'reporting', 'setReportDelay'"));
 
         const adjustWithoutGame = await requestJson(pluginServer.base, '/game/adjust', {
             method: 'POST',
@@ -987,8 +1040,56 @@ async function main() {
             { ts: new Date(now).toISOString(), kind: 'verified-output', ok: true, confirmed: true, verification: 'device-readback', deviceId: 'td01' },
             { ts: new Date(now).toISOString(), kind: 'verified-stop', ok: true, confirmed: true, verification: 'device-readback', deviceId: 'td01' },
         ], 'td01', now), { hasControlEvidence: true, hasStopEvidence: true });
-        console.log(JSON.stringify({ ok: true, checked: ['status', 'remote auth rejects', 'settings', 'all-device channel pause', 'in-flight command revocation', 'in-flight capability revocation', 'pause failure retry', 'missing pause target fails closed', 'doctor', 'devices', 'test pulse', 'command clamp', 'gateway failure surfaces', 'cooldown', 'stop', 'capability-less device verified stop', 'partial stop failure', 'single lock stop uses unlock', 'fallback stop', 'missing stop target fails closed', 'game permission persistence', 'in-flight game revocation', 'paused active game tick', 'all game types smoke', 'manual reward/punish commands', 'game start', 'game context', 'game adjust', 'game trigger immediate execution', 'game stop'], gatewayCalls: gateway.calls.length }, null, 2));
+
+        const disableCallIndex = gateway.calls.length;
+        const disableControl = await requestJson(pluginServer.base, '/settings', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ settings: { enabled: false } }),
+        });
+        assert.strictEqual(disableControl.status, 200);
+        assert.strictEqual(disableControl.body.settings.enabled, false);
+        const disableLeaseReleases = gateway.calls.slice(disableCallIndex)
+            .filter(call => call.op === 'reporting-lease:release')
+            .map(call => call.body?.leaseId);
+        assert.deepStrictEqual(disableLeaseReleases, ['sillytavern-director']);
+        assert.strictEqual(reportingManager.getStatus().director.active, false);
+        assert.strictEqual(reportingManager.getStatus().game.active, false);
+
+        const reenableControl = await requestJson(pluginServer.base, '/settings', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ settings: { enabled: true } }),
+        });
+        assert.strictEqual(reenableControl.status, 200);
+        assert.strictEqual(reportingManager.getStatus().director.active, true);
+        assert.strictEqual(await reportingManager.setSessionPinnedFast(true), true);
+
+        const exitCallIndex = gateway.calls.length;
+        await pluginServer.plugin.exit();
+        pluginExited = true;
+        const exitLeaseReleases = gateway.calls.slice(exitCallIndex)
+            .filter(call => call.op === 'reporting-lease:release')
+            .map(call => call.body?.leaseId)
+            .sort();
+        assert.deepStrictEqual(exitLeaseReleases, ['sillytavern-director', 'sillytavern-game']);
+        assert.strictEqual(reportingManager.getStatus().director.active, false);
+        assert.strictEqual(reportingManager.getStatus().game.active, false);
+
+        const restartCallIndex = gateway.calls.length;
+        pluginExited = false;
+        await pluginServer.plugin.init(express.Router());
+        await reportingManager.setDirectorPinnedFast(true);
+        const restartTouches = gateway.calls.slice(restartCallIndex)
+            .filter(call => call.op === 'reporting-lease:touch')
+            .map(call => call.body?.leaseId);
+        assert.deepStrictEqual(restartTouches, ['sillytavern-director'], 'plugin restart must restore AI sensing without opening the HUD');
+        await pluginServer.plugin.exit();
+        pluginExited = true;
+
+        console.log(JSON.stringify({ ok: true, checked: ['status', 'remote auth rejects', 'settings', 'director reporting lease', 'idempotent permission save', 'all-device channel pause', 'in-flight command revocation', 'in-flight capability revocation', 'pause failure retry', 'missing pause target fails closed', 'doctor', 'devices', 'test pulse', 'command clamp', 'gateway failure surfaces', 'cooldown', 'stop', 'capability-less device verified stop', 'partial stop failure', 'single lock stop uses unlock', 'fallback stop', 'missing stop target fails closed', 'game permission persistence', 'in-flight game revocation', 'paused active game tick', 'all game types smoke', 'manual reward/punish commands', 'game start', 'game context', 'game adjust', 'game trigger immediate execution', 'game stop preserves director sensing', 'global disable releases sensing', 'plugin exit releases leases', 'plugin restart restores sensing'], gatewayCalls: gateway.calls.length }, null, 2));
     } finally {
+        if (!pluginExited) await pluginServer.plugin.exit().catch(() => {});
         if (oldEnv === null) {
             try { fs.unlinkSync(envPath); } catch (e) {}
         } else {

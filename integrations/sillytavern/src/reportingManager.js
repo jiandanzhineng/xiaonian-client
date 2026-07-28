@@ -2,114 +2,179 @@ const config = require('./config');
 const gatewayClient = require('./gatewayClient');
 const deviceRegistry = require('./deviceRegistry');
 
-const deviceState = new Map();
-let sessionPinnedFast = false;
+const LEASE_TTL_MS = 10_000;
+const HEARTBEAT_MS = 3_000;
+const CLAIM_DEFINITIONS = Object.freeze({
+    director: Object.freeze({ leaseId: 'sillytavern-director' }),
+    game: Object.freeze({ leaseId: 'sillytavern-game' }),
+});
 
-function now() {
-    return Date.now();
-}
+const claims = new Map(Object.entries(CLAIM_DEFINITIONS).map(([owner, definition]) => [owner, {
+    owner,
+    leaseId: definition.leaseId,
+    active: false,
+    generation: 0,
+    deviceId: '',
+    heartbeatTimer: null,
+    transitionPromise: null,
+}]));
+let renewalQueue = Promise.resolve();
 
 function supportsReporting(deviceType) {
     if (!deviceType) return false;
     return deviceRegistry.matchesCapability({ type: deviceType }, 'reporting');
 }
 
-function clearIdleTimer(record) {
-    if (record?.idleTimer) {
-        clearTimeout(record.idleTimer);
-        record.idleTimer = null;
+function isOnline(device) {
+    return device && device.connected !== false;
+}
+
+function preferredReportingDevice(devices) {
+    const candidates = (Array.isArray(devices) ? devices : []).filter((device) => {
+        const id = deviceRegistry.deviceIdOf(device);
+        const type = device?.type || device?.deviceType || '';
+        return id && isOnline(device) && supportsReporting(type);
+    });
+    if (config.defaultDeviceId) {
+        const preferred = candidates.find((device) => deviceRegistry.deviceIdOf(device) === config.defaultDeviceId);
+        if (preferred) return preferred;
     }
+    return candidates[0] || null;
 }
 
-async function setDeviceReportDelay(deviceId, ms) {
-    return gatewayClient.invokeCapabilityAction(deviceId, 'reporting', 'setReportDelay', { ms });
+function claimFor(owner) {
+    const claim = claims.get(owner);
+    if (!claim) throw new Error(`Unknown realtime reporting owner: ${owner}`);
+    return claim;
 }
 
-async function switchReportDelay(deviceId, deviceType, ms) {
-    if (!deviceId || !supportsReporting(deviceType)) return false;
-    const record = deviceState.get(deviceId) || { deviceType, currentMs: null, lastTouchedAt: 0, idleTimer: null };
-    record.deviceType = deviceType;
-
-    if (record.currentMs === ms) {
-        deviceState.set(deviceId, record);
-        return true;
-    }
-
-    await setDeviceReportDelay(deviceId, ms);
-    record.currentMs = ms;
-    deviceState.set(deviceId, record);
-    return true;
+function clearHeartbeat(claim) {
+    if (!claim.heartbeatTimer) return;
+    clearTimeout(claim.heartbeatTimer);
+    claim.heartbeatTimer = null;
 }
 
-async function restoreIdleIfNeeded(deviceId) {
-    const record = deviceState.get(deviceId);
-    if (!record) return false;
-    clearIdleTimer(record);
-
-    if (sessionPinnedFast) {
-        deviceState.set(deviceId, record);
-        return false;
-    }
-
-    const inactiveForMs = now() - (record.lastTouchedAt || 0);
-    if (inactiveForMs < config.reportHoldMs) {
-        scheduleIdleRestore(deviceId, record, config.reportHoldMs - inactiveForMs);
-        return false;
-    }
-
-    if (inactiveForMs < config.deepIdleHoldMs) {
-        const switched = await switchReportDelay(deviceId, record.deviceType, config.idleReportMs).catch(() => false);
-        scheduleIdleRestore(deviceId, record, config.deepIdleHoldMs - inactiveForMs);
-        return switched;
-    }
-
-    return switchReportDelay(deviceId, record.deviceType, config.deepIdleReportMs).catch(() => false);
+function enqueue(task) {
+    const run = renewalQueue.then(task, task);
+    renewalQueue = run.catch(() => false);
+    return run;
 }
 
-function scheduleIdleRestore(deviceId, record, delayMs = config.reportHoldMs) {
-    clearIdleTimer(record);
-    record.idleTimer = setTimeout(() => {
-        restoreIdleIfNeeded(deviceId).catch(() => {});
-    }, Math.max(250, delayMs));
-    deviceState.set(deviceId, record);
+function trackTransition(claim, promise) {
+    const tracked = Promise.resolve(promise).finally(() => {
+        if (claim.transitionPromise === tracked) claim.transitionPromise = null;
+    });
+    claim.transitionPromise = tracked;
+    return tracked;
 }
 
-async function noteRealtimeActivity({ deviceId, deviceType }) {
-    if (!deviceId || !supportsReporting(deviceType)) return false;
-    const record = deviceState.get(deviceId) || { deviceType, currentMs: null, lastTouchedAt: 0, idleTimer: null };
-    record.deviceType = deviceType;
-    record.lastTouchedAt = now();
-    deviceState.set(deviceId, record);
-
-    await switchReportDelay(deviceId, deviceType, config.realtimeReportMs).catch(() => false);
-    scheduleIdleRestore(deviceId, record);
-    return true;
+async function releaseLease(deviceId, leaseId) {
+    if (!deviceId) return true;
+    const result = await gatewayClient.releaseReportingLease(deviceId, { leaseId }).catch(() => null);
+    return result?.ok === true;
 }
 
-async function setSessionPinnedFast(active) {
-    sessionPinnedFast = active === true;
-    if (sessionPinnedFast) {
+async function renewClaimLease(owner, generation) {
+    const claim = claimFor(owner);
+    if (!claim.active || generation !== claim.generation) return false;
+
+    return enqueue(async () => {
+        if (!claim.active || generation !== claim.generation) return false;
         const devices = await gatewayClient.getDevices().catch(() => []);
-        const preferred = (Array.isArray(devices) ? devices : []).find((device) => {
-            const id = deviceRegistry.deviceIdOf(device);
-            return id && (!config.defaultDeviceId || id === config.defaultDeviceId);
-        });
+        if (!claim.active || generation !== claim.generation) return false;
 
-        if (preferred) {
-            await noteRealtimeActivity({
-                deviceId: deviceRegistry.deviceIdOf(preferred),
-                deviceType: preferred.type || preferred.deviceType || '',
-            });
+        const preferred = preferredReportingDevice(devices);
+        const targetId = deviceRegistry.deviceIdOf(preferred);
+        if (!targetId) {
+            const previousId = claim.deviceId;
+            claim.deviceId = '';
+            if (previousId) await releaseLease(previousId, claim.leaseId);
+            return false;
         }
-        return;
+
+        if (claim.deviceId && claim.deviceId !== targetId) {
+            await releaseLease(claim.deviceId, claim.leaseId);
+            claim.deviceId = '';
+        }
+
+        const result = await gatewayClient.touchReportingLease(targetId, {
+            leaseId: claim.leaseId,
+            ttlMs: LEASE_TTL_MS,
+        }).catch(() => null);
+        if (!claim.active || generation !== claim.generation) {
+            await releaseLease(targetId, claim.leaseId);
+            return false;
+        }
+        if (result?.ok !== true) return false;
+        claim.deviceId = targetId;
+        return true;
+    });
+}
+
+function scheduleHeartbeat(owner, generation) {
+    const claim = claimFor(owner);
+    clearHeartbeat(claim);
+    if (!claim.active || generation !== claim.generation) return;
+    claim.heartbeatTimer = setTimeout(async () => {
+        claim.heartbeatTimer = null;
+        await renewClaimLease(owner, generation);
+        scheduleHeartbeat(owner, generation);
+    }, HEARTBEAT_MS);
+    claim.heartbeatTimer.unref?.();
+}
+
+async function setClaimPinnedFast(owner, active) {
+    const claim = claimFor(owner);
+    const nextActive = active === true;
+    if (claim.active === nextActive) {
+        if (claim.transitionPromise) return claim.transitionPromise;
+        return nextActive ? Boolean(claim.deviceId) : true;
     }
 
-    for (const [deviceId] of deviceState) {
-        restoreIdleIfNeeded(deviceId).catch(() => {});
+    const generation = ++claim.generation;
+    claim.active = nextActive;
+    clearHeartbeat(claim);
+
+    if (claim.active) {
+        return trackTransition(claim, (async () => {
+            const acquired = await renewClaimLease(owner, generation);
+            scheduleHeartbeat(owner, generation);
+            return acquired;
+        })());
     }
+
+    return trackTransition(claim, enqueue(async () => {
+        const targetId = claim.deviceId;
+        claim.deviceId = '';
+        return releaseLease(targetId, claim.leaseId);
+    }));
+}
+
+function setDirectorPinnedFast(active) {
+    return setClaimPinnedFast('director', active);
+}
+
+function setSessionPinnedFast(active) {
+    return setClaimPinnedFast('game', active);
+}
+
+function getStatus() {
+    return Object.fromEntries(Array.from(claims.entries()).map(([owner, claim]) => [owner, {
+        active: claim.active,
+        deviceId: claim.deviceId,
+        leaseId: claim.leaseId,
+    }]));
+}
+
+async function shutdown() {
+    const results = await Promise.all(Array.from(claims.keys()).map((owner) => setClaimPinnedFast(owner, false)));
+    const drained = await renewalQueue.catch(() => false);
+    return results.every(Boolean) && drained !== false;
 }
 
 module.exports = {
-    noteRealtimeActivity,
+    getStatus,
+    setDirectorPinnedFast,
     setSessionPinnedFast,
+    shutdown,
 };
