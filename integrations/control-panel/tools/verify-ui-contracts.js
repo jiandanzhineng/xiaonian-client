@@ -207,6 +207,25 @@ assertContract(setup.includes('.welcome-cover__legal-read-note {\n  position: ab
 assertContract(setup.includes('.setup-page--welcome .welcome-cover__legal-close {\n  position: absolute !important;') && setup.includes('left: auto !important;'), '免责声明关闭按钮必须固定在玻璃外壳右上角，不能被通用子元素规则挤回正文流。')
 assertContract(setup.includes('.setup-page--welcome .welcome-cover__legal-meta {\n    justify-content: space-between !important;'), '窄屏法律页眉必须让英文标识与阅读提示各守一侧，不能发生文字交叠。')
 assertContract(setup.includes('let summaryRequest: Promise<any> | null = null') && setup.includes('if (summaryRequest === request) summaryRequest = null'), '同一页面并发刷新必须共享 onboarding 请求，不能放大酒馆与网关探测。')
+assertContract(
+  setup.includes("const aiConfigNeedsSync = computed(() => aiConfig.value?.syncRequired === true)")
+    && setup.includes("const aiConfigLocalOnly = computed(() => aiConfig.value?.source === 'local'")
+    && setup.includes("aiConfigNeedsSync.value ? '待同步'")
+    && setup.includes("'本机可用'")
+    && setup.includes('if (aiConfigNeedsSync.value) return false'),
+  '控制端与酒馆模型未同源时必须显示待同步；酒馆离线时只能显示本机可用，不能冒充两端已同步。',
+)
+assertContract(
+  setup.includes("aiConfig.value?.source !== 'sillytavern-pending-local'")
+    && setup.includes("aiForm.apiKey = ''")
+    && setup.includes(':placeholder="aiKeyPlaceholder"'),
+  '只有同一服务的本地密钥可以留空沿用；切换模型服务必须清空密钥并明确要求重填。',
+)
+assertContract(
+  setup.includes('剧情模型已同步到控制端与酒馆。')
+    && !setup.includes('与酒馆配置相互独立。'),
+  '模型保存反馈和旧版说明必须使用同源语义，不能继续宣称两套配置彼此独立。',
+)
 assertContract(setup.includes("document.addEventListener('visibilitychange', handlePageVisibilityChange)") && setup.includes("document.removeEventListener('visibilitychange', handlePageVisibilityChange)"), '设备接入页必须监听可见性并在卸载时清理，后台页面不能持续轮询。')
 assertContract(setup.includes('function stopPagePolling()') && setup.includes('if (!pageIsVisible()) {\n    stopPagePolling()'), '页面隐藏时必须停止汇总与传感器兜底轮询。')
 assertContract(setup.includes('let basePlaysLoaded = false') && setup.includes('if (basePlaysLoaded && !force) return'), '静态玩法目录加载成功后不应每五秒重复请求。')

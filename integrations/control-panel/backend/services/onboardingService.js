@@ -276,6 +276,45 @@ function listAiProviderOptions() {
   }));
 }
 
+function isLocalAiConfigReady(config) {
+  if (!config || typeof config !== 'object') return false;
+  const provider = getAiProviderConfig(config.provider || 'openai');
+  if (!String(config.model || '').trim() || config.functionCalling === false || !config.apiKeySaved) return false;
+  return !provider.baseUrlField || Boolean(normalizeUrl(config.baseUrl || ''));
+}
+
+function isSillyTavernAiConfigReady(config) {
+  if (!config || typeof config !== 'object') return false;
+  const provider = getAiProviderConfig(config.provider || 'openai');
+  if (!String(config.model || '').trim() || config.functionCalling !== true || !config.apiKeySaved) return false;
+  return !provider.baseUrlField || Boolean(normalizeUrl(config.baseUrl || ''));
+}
+
+function aiConfigsMatch(localConfig, sillyTavernConfig) {
+  if (!isLocalAiConfigReady(localConfig) || !isSillyTavernAiConfigReady(sillyTavernConfig)) return false;
+  const localProvider = getAiProviderConfig(localConfig.provider || 'openai');
+  const tavernProvider = getAiProviderConfig(sillyTavernConfig.provider || 'openai');
+  if (localProvider.id !== tavernProvider.id) return false;
+  if (String(localConfig.model || '').trim() !== String(sillyTavernConfig.model || '').trim()) return false;
+  if (localProvider.baseUrlField && normalizeUrl(localConfig.baseUrl || '') !== normalizeUrl(sillyTavernConfig.baseUrl || '')) return false;
+  return true;
+}
+
+function publicLocalAiConfig(config, fallback = {}) {
+  const provider = getAiProviderConfig(config?.provider || 'openai');
+  return {
+    ...fallback,
+    provider: provider.id,
+    providerLabel: provider.label,
+    model: String(config?.model || provider.defaultModel || ''),
+    baseUrl: String(config?.baseUrl || ''),
+    functionCalling: config?.functionCalling !== false,
+    apiKeySaved: !!config?.apiKeySaved,
+    keyOptional: !!provider.keyOptional,
+    providers: listAiProviderOptions(),
+  };
+}
+
 function parseJsonText(text) {
   if (!text) return {};
   try {
@@ -673,33 +712,27 @@ function summarizeAiConfig(settingsPayload, secretState, sillyTavernOrigin, atte
     apiKeySaved,
     keyOptional: provider.keyOptional,
     providers: listAiProviderOptions(),
+    source: 'sillytavern',
+    syncRequired: false,
+    syncTarget: '',
   };
 }
 
 async function loadSillyTavernAiConfig() {
   const probe = await resolveHealthySillyTavernOrigin();
+  const localConfig = readLocalDeviceSpirit();
   if (!probe.ok) {
     // 酒馆不通：回退本地 device-spirit.json，避免前端「请先保存模型」永不亮起。
     // 设备精灵 chat 链路本身就读这个本地文件，summary 与之对齐即可保持一致。
-    const ds = readLocalDeviceSpirit();
-    const provider = ds?.provider
-      ? (getAiProviderConfig(ds.provider) || AI_PROVIDER_CATALOG[0])
-      : AI_PROVIDER_CATALOG[0];
-    return {
+    return publicLocalAiConfig(localConfig, {
       reachable: false,
       origin: probe.origin,
       attempts: probe.attempts,
       mainApi: 'openai',
-      provider: ds?.provider || 'openai',
-      providerLabel: ds?.providerLabel || provider.label,
-      model: String(ds?.model || ''),
-      baseUrl: String(ds?.baseUrl || ''),
-      functionCalling: ds?.functionCalling !== false,
-      apiKeySaved: !!ds?.apiKeySaved,
-      keyOptional: !!provider.keyOptional,
-      providers: listAiProviderOptions(),
       source: 'local',
-    };
+      syncRequired: false,
+      syncTarget: '',
+    });
   }
 
   const [settingsPayload, secretState] = await Promise.all([
@@ -715,7 +748,39 @@ async function loadSillyTavernAiConfig() {
     }),
   ]);
 
-  return summarizeAiConfig(settingsPayload, secretState, probe.origin, probe.attempts);
+  const sillyTavernConfig = summarizeAiConfig(settingsPayload, secretState, probe.origin, probe.attempts);
+  const localReady = isLocalAiConfigReady(localConfig);
+  const sillyTavernReady = isSillyTavernAiConfigReady(sillyTavernConfig);
+
+  if (localReady && !aiConfigsMatch(localConfig, sillyTavernConfig)) {
+    return publicLocalAiConfig(localConfig, {
+      reachable: true,
+      origin: probe.origin,
+      attempts: probe.attempts,
+      mainApi: sillyTavernConfig.mainApi,
+      source: 'local-pending-sync',
+      syncRequired: true,
+      syncTarget: 'sillytavern',
+    });
+  }
+
+  if (!localReady && sillyTavernReady) {
+    return {
+      ...sillyTavernConfig,
+      source: 'sillytavern-pending-local',
+      syncRequired: true,
+      syncTarget: 'local',
+    };
+  }
+
+  if (localReady && sillyTavernReady) {
+    return {
+      ...sillyTavernConfig,
+      source: 'synchronized',
+    };
+  }
+
+  return sillyTavernConfig;
 }
 
 function getSillyTavernAiConfig(options = {}) {
@@ -725,29 +790,55 @@ function getSillyTavernAiConfig(options = {}) {
 async function saveSillyTavernAiConfig(options = {}) {
   invalidateOnboardingReadCaches({ gateway: false, bridge: false });
   const provider = getAiProviderConfig(options.provider || 'openai');
+  const localConfig = readLocalDeviceSpirit();
+  const sameLocalProvider = getAiProviderConfig(localConfig?.provider || 'openai').id === provider.id;
+  const incomingApiKey = String(options.apiKey || '').trim();
+  const reusableApiKey = sameLocalProvider && localConfig?.apiKeySaved
+    ? String(localConfig.apiKey || '').trim()
+    : '';
+  const apiKey = incomingApiKey || reusableApiKey;
+  const normalizedModel = String(options.model || '').trim()
+    || (sameLocalProvider ? String(localConfig?.model || '').trim() : '')
+    || provider.defaultModel;
+  const normalizedBaseUrl = provider.baseUrlField
+    ? normalizeUrl(options.baseUrl || (sameLocalProvider ? localConfig?.baseUrl : '') || '')
+    : '';
+
+  if (!normalizedModel) {
+    const error = new Error('请填写模型名称');
+    error.code = 'AI_MODEL_REQUIRED';
+    error.status = 400;
+    throw error;
+  }
+  if (provider.baseUrlField && !normalizedBaseUrl) {
+    const error = new Error('自定义兼容接口需要填写接口地址');
+    error.code = 'AI_BASE_URL_REQUIRED';
+    error.status = 400;
+    throw error;
+  }
+  if (!apiKey) {
+    const error = new Error(sameLocalProvider
+      ? '请填写模型密钥后保存'
+      : '切换模型服务后需要重新填写该服务的密钥');
+    error.code = 'AI_API_KEY_REQUIRED';
+    error.status = 400;
+    throw error;
+  }
+
   const probe = await resolveHealthySillyTavernOrigin();
   if (!probe.ok) {
     // 酒馆未启动：把剧情模型配置写入本地 device-spirit.json，让设备精灵可以直接使用；
     // 启动酒馆后再次保存会同步到酒馆设置。
-    if (provider.id === 'custom') {
-      const baseUrl = normalizeUrl(options.baseUrl || '');
-      if (!baseUrl) {
-        const error = new Error('自定义兼容接口需要填写接口地址');
-        error.code = 'AI_BASE_URL_REQUIRED';
-        error.status = 400;
-        throw error;
-      }
-    }
     let saved;
     try {
       saved = await writeLocalDeviceSpirit({
         provider: provider.id,
-        model: options.model,
-        apiKey: options.apiKey,
-        baseUrl: options.baseUrl,
+        model: normalizedModel,
+        apiKey,
+        baseUrl: normalizedBaseUrl,
       });
     } catch (innerError) {
-      const error = new Error(`酒馆未启动且本地写入失败: ${innerError?.message || innerError}`);
+      const error = new Error('酒馆未启动，且本地剧情模型配置写入失败');
       error.code = 'LOCAL_AI_CONFIG_SAVE_FAILED';
       error.status = 500;
       error.cause = innerError;
@@ -761,7 +852,8 @@ async function saveSillyTavernAiConfig(options = {}) {
       providerLabel: provider.label,
       model: String(saved?.model || provider.defaultModel || ''),
       functionCalling: true,
-      apiKeyUpdated: !!options.apiKey,
+      apiKeyUpdated: !!incomingApiKey,
+      apiKeyReused: !incomingApiKey && !!reusableApiKey,
       notice: '酒馆未启动，剧情模型已写入本地缓存；启动酒馆后再次保存即可同步到酒馆。',
       aiConfig: await getSillyTavernAiConfig({ force: true }),
     };
@@ -788,7 +880,6 @@ async function saveSillyTavernAiConfig(options = {}) {
     },
   };
   const nextOaiSettings = nextSettings.oai_settings;
-  const normalizedModel = String(options.model || '').trim() || provider.defaultModel || String(nextOaiSettings[provider.modelField] || '').trim();
 
   nextOaiSettings.chat_completion_source = provider.chatSource;
   nextOaiSettings.function_calling = true;
@@ -811,18 +902,25 @@ async function saveSillyTavernAiConfig(options = {}) {
   nextOaiSettings.custom_url = '';
 
   if (provider.baseUrlField) {
-    const baseUrl = normalizeUrl(options.baseUrl || '');
-    if (!baseUrl) {
-      const error = new Error('自定义兼容接口需要填写接口地址');
-      error.code = 'AI_BASE_URL_REQUIRED';
-      error.status = 400;
-      throw error;
-    }
-    nextOaiSettings[provider.baseUrlField] = baseUrl;
+    nextOaiSettings[provider.baseUrlField] = normalizedBaseUrl;
   }
 
-  const apiKey = String(options.apiKey || '').trim();
-  if (apiKey) {
+  try {
+    await writeLocalDeviceSpirit({
+      provider: provider.id,
+      model: normalizedModel,
+      apiKey,
+      baseUrl: normalizedBaseUrl,
+    });
+  } catch (innerError) {
+    const error = new Error('本地剧情模型配置写入失败，酒馆尚未修改');
+    error.code = 'LOCAL_AI_CONFIG_SAVE_FAILED';
+    error.status = 500;
+    error.cause = innerError;
+    throw error;
+  }
+
+  try {
     await requestSillyTavernJson(probe.origin, '/api/secrets/write', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -832,23 +930,41 @@ async function saveSillyTavernAiConfig(options = {}) {
         label: `Control Panel · ${provider.label}`,
       }),
     });
+
+    await requestSillyTavernJson(probe.origin, '/api/settings/save', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(nextSettings),
+    });
+  } catch (innerError) {
+    invalidateOnboardingReadCaches({ gateway: false, bridge: false });
+    const error = new Error('本地剧情模型已保存，但同步到酒馆失败。请确认酒馆运行正常后重试。');
+    error.code = 'SILLYTAVERN_AI_CONFIG_SYNC_FAILED';
+    error.status = Number(innerError?.status || innerError?.statusCode) || 502;
+    error.cause = innerError;
+    throw error;
   }
 
-  await requestSillyTavernJson(probe.origin, '/api/settings/save', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(nextSettings),
-  });
+  invalidateOnboardingReadCaches({ gateway: false, bridge: false });
+  const aiConfig = await getSillyTavernAiConfig({ force: true });
+  if (aiConfig?.syncRequired) {
+    const error = new Error('配置已写入，但未能确认控制端与酒馆状态一致。请重试同步。');
+    error.code = 'AI_CONFIG_SYNC_UNCONFIRMED';
+    error.status = 502;
+    throw error;
+  }
 
   return {
     ok: true,
     origin: probe.origin,
+    source: 'synchronized',
     provider: provider.id,
     providerLabel: provider.label,
     model: normalizedModel,
     functionCalling: true,
-    apiKeyUpdated: !!apiKey,
-    aiConfig: await getSillyTavernAiConfig({ force: true }),
+    apiKeyUpdated: !!incomingApiKey,
+    apiKeyReused: !incomingApiKey && !!reusableApiKey,
+    aiConfig,
   };
 }
 

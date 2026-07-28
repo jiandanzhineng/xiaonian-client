@@ -1,3 +1,9 @@
+jest.mock('../services/deviceSpiritService', () => ({
+  getRawConfig: jest.fn(),
+  saveConfig: jest.fn(),
+}));
+
+const deviceSpiritService = require('../services/deviceSpiritService');
 const {
   isBleShadowDevice,
   pickRecommendedDevice,
@@ -9,6 +15,7 @@ const {
   isManagedReportDelay,
   resolveSillyTavernOrigin,
   requestBridgeJson,
+  getSillyTavernAiConfig,
   saveSillyTavernAiConfig,
   createAsyncSnapshotCache,
   getBridgeSnapshot,
@@ -23,6 +30,22 @@ describe('onboardingService', () => {
     jest.useFakeTimers();
     jest.setSystemTime(new Date('2026-07-25T12:00:00.000Z'));
     invalidateOnboardingReadCaches();
+    deviceSpiritService.getRawConfig.mockReturnValue({
+      provider: 'deepseek',
+      providerLabel: 'DeepSeek',
+      model: 'deepseek-v4-flash',
+      baseUrl: '',
+      apiKey: 'local-secret-key',
+      apiKeySaved: true,
+      functionCalling: true,
+      ready: true,
+    });
+    deviceSpiritService.saveConfig.mockImplementation(async (input = {}) => ({
+      ...input,
+      apiKeySaved: !!input.apiKey,
+      functionCalling: true,
+      ready: !!input.apiKey,
+    }));
   });
 
   afterEach(() => {
@@ -366,9 +389,199 @@ describe('onboardingService', () => {
     expect(secondCall[1].headers.get('Content-Type')).toBe('application/json');
   });
 
+  it('marks a usable local model as pending sync when SillyTavern is not configured', async () => {
+    const response = (body) => ({
+      ok: true,
+      status: 200,
+      headers: {},
+      text: async () => JSON.stringify(body),
+    });
+    global.fetch = jest.fn(async (url) => {
+      const target = String(url);
+      if (target.endsWith('/csrf-token')) return response({ token: 'csrf-token' });
+      if (target.endsWith('/api/settings/get')) {
+        return response({
+          settings: {
+            main_api: 'openai',
+            oai_settings: {
+              chat_completion_source: 'openai',
+              openai_model: 'gpt-4-turbo',
+              function_calling: false,
+            },
+          },
+        });
+      }
+      if (target.endsWith('/api/secrets/read')) return response({});
+      throw new Error(`Unexpected request: ${target}`);
+    });
+
+    const result = await getSillyTavernAiConfig({ force: true });
+
+    expect(result).toMatchObject({
+      reachable: true,
+      provider: 'deepseek',
+      model: 'deepseek-v4-flash',
+      apiKeySaved: true,
+      source: 'local-pending-sync',
+      syncRequired: true,
+      syncTarget: 'sillytavern',
+    });
+    expect(JSON.stringify(result)).not.toContain('local-secret-key');
+  });
+
+  it('reuses only the matching local provider key and synchronizes both stores', async () => {
+    let currentSettings = {
+      main_api: 'openai',
+      oai_settings: {
+        chat_completion_source: 'openai',
+        openai_model: 'gpt-4-turbo',
+        function_calling: false,
+      },
+    };
+    let secretSaved = false;
+    let secretWriteBody = null;
+    const response = (body) => ({
+      ok: true,
+      status: 200,
+      headers: {},
+      text: async () => JSON.stringify(body),
+    });
+    global.fetch = jest.fn(async (url, init = {}) => {
+      const target = String(url);
+      if (target.endsWith('/csrf-token')) return response({ token: 'csrf-token' });
+      if (target.endsWith('/api/settings/get')) return response({ settings: currentSettings });
+      if (target.endsWith('/api/secrets/read')) {
+        return response(secretSaved ? { api_key_deepseek: ['Control Panel'] } : {});
+      }
+      if (target.endsWith('/api/secrets/write')) {
+        secretWriteBody = JSON.parse(init.body);
+        secretSaved = true;
+        return response({ ok: true });
+      }
+      if (target.endsWith('/api/settings/save')) {
+        currentSettings = JSON.parse(init.body);
+        return response({ ok: true });
+      }
+      throw new Error(`Unexpected request: ${target}`);
+    });
+
+    const result = await saveSillyTavernAiConfig({
+      provider: 'deepseek',
+      model: 'deepseek-v4-flash',
+      apiKey: '',
+    });
+
+    expect(deviceSpiritService.saveConfig).toHaveBeenCalledWith(expect.objectContaining({
+      provider: 'deepseek',
+      model: 'deepseek-v4-flash',
+      apiKey: 'local-secret-key',
+    }));
+    expect(secretWriteBody).toMatchObject({ key: 'api_key_deepseek', value: 'local-secret-key' });
+    expect(result).toMatchObject({
+      ok: true,
+      source: 'synchronized',
+      apiKeyUpdated: false,
+      apiKeyReused: true,
+      aiConfig: { source: 'synchronized', syncRequired: false },
+    });
+    expect(JSON.stringify(result)).not.toContain('local-secret-key');
+  });
+
+  it('requires a new key when switching model providers', async () => {
+    global.fetch = jest.fn();
+
+    await expect(saveSillyTavernAiConfig({
+      provider: 'openrouter',
+      model: 'openrouter/auto',
+      apiKey: '',
+    })).rejects.toMatchObject({
+      code: 'AI_API_KEY_REQUIRED',
+      status: 400,
+    });
+
+    expect(deviceSpiritService.saveConfig).not.toHaveBeenCalled();
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it('fails closed when a completed write cannot be read back as synchronized', async () => {
+    let currentSettings = {
+      main_api: 'openai',
+      oai_settings: {
+        chat_completion_source: 'openai',
+        openai_model: 'gpt-4-turbo',
+        function_calling: false,
+      },
+    };
+    const response = (body) => ({
+      ok: true,
+      status: 200,
+      headers: {},
+      text: async () => JSON.stringify(body),
+    });
+    global.fetch = jest.fn(async (url, init = {}) => {
+      const target = String(url);
+      if (target.endsWith('/csrf-token')) return response({ token: 'csrf-token' });
+      if (target.endsWith('/api/settings/get')) return response({ settings: currentSettings });
+      if (target.endsWith('/api/secrets/read')) return response({});
+      if (target.endsWith('/api/secrets/write')) return response({ ok: true });
+      if (target.endsWith('/api/settings/save')) {
+        currentSettings = JSON.parse(init.body);
+        return response({ ok: true });
+      }
+      throw new Error(`Unexpected request: ${target}`);
+    });
+
+    await expect(saveSillyTavernAiConfig({
+      provider: 'deepseek',
+      model: 'deepseek-v4-flash',
+      apiKey: '',
+    })).rejects.toMatchObject({
+      code: 'AI_CONFIG_SYNC_UNCONFIRMED',
+      status: 502,
+    });
+
+    expect(deviceSpiritService.saveConfig).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not expose a submitted key when SillyTavern rejects synchronization', async () => {
+    const submittedKey = 'fresh-secret-never-return';
+    const response = (body, ok = true, status = 200) => ({
+      ok,
+      status,
+      headers: {},
+      text: async () => JSON.stringify(body),
+    });
+    global.fetch = jest.fn(async (url) => {
+      const target = String(url);
+      if (target.endsWith('/csrf-token')) return response({ token: 'csrf-token' });
+      if (target.endsWith('/api/settings/get')) return response({ settings: { oai_settings: {} } });
+      if (target.endsWith('/api/secrets/write')) {
+        return response({ error: { message: `rejected ${submittedKey}` } }, false, 500);
+      }
+      throw new Error(`Unexpected request: ${target}`);
+    });
+
+    let failure;
+    try {
+      await saveSillyTavernAiConfig({
+        provider: 'deepseek',
+        model: 'deepseek-v4-flash',
+        apiKey: submittedKey,
+      });
+    } catch (error) {
+      failure = error;
+    }
+
+    expect(failure).toMatchObject({
+      code: 'SILLYTAVERN_AI_CONFIG_SYNC_FAILED',
+      status: 500,
+    });
+    expect(failure.message).not.toContain(submittedKey);
+  });
+
   it('turns off visible thoughts when saving a story model configuration', async () => {
     const savedSettings = [];
-    const currentSettings = {
+    let currentSettings = {
       main_api: 'openai',
       oai_settings: {
         chat_completion_source: 'custom',
@@ -388,8 +601,10 @@ describe('onboardingService', () => {
       if (String(url).endsWith('/csrf-token')) return response({ token: 'csrf-token' });
       if (String(url).endsWith('/api/settings/get')) return response({ settings: currentSettings });
       if (String(url).endsWith('/api/secrets/read')) return response({ api_key_deepseek: ['saved'] });
+      if (String(url).endsWith('/api/secrets/write')) return response({ ok: true });
       if (String(url).endsWith('/api/settings/save')) {
-        savedSettings.push(JSON.parse(init.body));
+        currentSettings = JSON.parse(init.body);
+        savedSettings.push(currentSettings);
         return response({ ok: true });
       }
       throw new Error(`Unexpected request: ${url}`);

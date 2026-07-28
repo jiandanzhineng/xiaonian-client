@@ -94,7 +94,7 @@
             </div>
             <div>
               <dt>模型</dt>
-              <dd>{{ aiConfigReady ? '已保存' : '待配置' }}</dd>
+              <dd>{{ aiConfigStatusText }}</dd>
             </div>
             <div>
               <dt>酒馆</dt>
@@ -116,7 +116,7 @@
         <article>
           <span>MODEL</span>
           <strong>模型配置</strong>
-          <p>{{ aiConfigReady ? '密钥入库，本地留存；酒馆承接，小念同频。' : '自备密钥，本地留存；保存之后，小念同频。' }}</p>
+          <p>{{ aiConfigLocalOnly ? '本地就绪，酒馆待启；启动之后，一键同频。' : (aiConfigReady ? '密钥入库，两端同源；酒馆承接，小念同频。' : (aiConfigNeedsSync ? '本地已存，一键同步；两端同源，小念同频。' : '自备密钥，本地留存；保存之后，小念同频。')) }}</p>
         </article>
         <article>
           <span>TAVERN</span>
@@ -427,7 +427,7 @@
             <div class="flow-panel__model">
               <div class="flow-panel__subhead">
                 <span>剧情模型</span>
-                <strong>{{ aiConfigReady ? '已保存' : '待填写' }}</strong>
+                <strong>{{ aiConfigStatusText }}</strong>
               </div>
               <div v-if="!showAiConfigForm" class="model-summary model-summary--panel" role="status" aria-label="当前剧情模型配置">
                 <div class="model-summary__main">
@@ -452,11 +452,11 @@
                     @click="aiForm.model = m; markAiDirty()"
                   >{{ m }}</button>
                 </div>
-                <el-input v-model="aiForm.apiKey" size="small" type="password" show-password placeholder="模型密钥（留空沿用已保存）" @input="markAiDirty" />
+                <el-input v-model="aiForm.apiKey" size="small" type="password" show-password :placeholder="aiKeyPlaceholder" @input="markAiDirty" />
                 <el-input v-if="selectedAiProvider.baseUrlField" v-model="aiForm.baseUrl" size="small" placeholder="兼容接口地址" @input="markAiDirty" />
               </div>
               <div class="flow-panel__model-actions">
-                <span>{{ showAiConfigForm ? (aiConfig.apiKeySaved ? '留空密钥即沿用现有配置；你也可以切换自己的兼容接口。' : '保存模型后，小念、自动闭环和酒馆 HUD 才会启动；屏幕理解取决于你选择的模型能力。') : '小念、酒馆 HUD、自动闭环和语音/屏幕能力共用这份模型配置。' }}</span>
+                <span>{{ aiConfigHelperText }}</span>
                 <el-button v-if="showAiConfigForm" size="small" type="primary" :loading="busy === 'save-ai'" @click="saveAiConfig">保存模型</el-button>
                 <el-button v-if="showAiConfigForm && aiConfigReady && !aiFormDirty" size="small" plain @click="aiConfigExpanded = false">收起</el-button>
               </div>
@@ -799,7 +799,7 @@
               <div class="hero-compact__chips" aria-label="当前状态">
                 <span class="hero-compact__chip" data-state="ok">在线 {{ onlineCount }} 台</span>
                 <span class="hero-compact__chip" :data-state="readiness.strictAuditPass ? 'ok' : 'warn'">{{ strictAuditChipText }}</span>
-                <span class="hero-compact__chip" :data-state="aiConfigReady ? 'ok' : 'warn'">{{ aiConfigReady ? '模型已保存' : '模型待保存' }}</span>
+                <span class="hero-compact__chip" :data-state="aiConfigReady ? 'ok' : 'warn'">模型{{ aiConfigStatusText }}</span>
               </div>
               <div class="hero-actions hero-actions--compact">
                 <el-button type="primary" @click="scrollToSection('setup-chat-card')">去设备精灵</el-button>
@@ -849,7 +849,7 @@
                   <span class="metric-tile__label">剧情模型</span>
                   <span class="metric-tile__status">{{ metricLabel(3) }}</span>
                 </div>
-                <strong>{{ aiConfigReady ? '已配置' : '待配置' }}</strong>
+                <strong>{{ aiConfigStatusText }}</strong>
                 <em>{{ metricHint(3) }}</em>
               </div>
             </div>
@@ -893,7 +893,7 @@
           </div>
           <div class="head-actions">
             <el-tag :type="aiConfigReady ? 'success' : 'warning'" effect="plain" round>
-              {{ aiConfigReady ? '在线 · 就绪' : '请先保存模型' }}
+              {{ aiConfigReady ? '在线 · 就绪' : (aiConfigNeedsSync ? '请先同步模型' : '请先保存模型') }}
             </el-tag>
             <button type="button" class="tavern-entry-button" aria-label="打开酒馆" @click="handleSillyTavernEntry">
               <small>STORY</small>
@@ -1270,7 +1270,7 @@
 
         <div class="bridge-section" id="ai-config-card">
           <h3 class="bridge-section__title">剧情模型（设备精灵）</h3>
-          <p class="bridge-section__hint">设备精灵使用您自己的模型密钥，与酒馆配置相互独立。</p>
+          <p class="bridge-section__hint">设备精灵与酒馆共用您保存的模型配置；密钥只写入本机，不在页面回显。</p>
           <div v-if="!showAiConfigForm" class="model-summary" role="status" aria-label="当前剧情模型配置">
             <div class="model-summary__main">
               <span>当前模型</span>
@@ -1294,11 +1294,11 @@
                 @click="aiForm.model = m; markAiDirty()"
               >{{ m }}</button>
             </div>
-            <el-input v-model="aiForm.apiKey" type="password" show-password placeholder="模型密钥" @input="markAiDirty" />
+            <el-input v-model="aiForm.apiKey" type="password" show-password :placeholder="aiKeyPlaceholder" @input="markAiDirty" />
             <el-input v-if="selectedAiProvider.baseUrlField" v-model="aiForm.baseUrl" placeholder="兼容接口地址" @input="markAiDirty" />
           </div>
           <div class="bridge-section__actions bridge-section__actions--row">
-            <span class="bridge-section__hint">{{ showAiConfigForm ? (aiConfig.apiKeySaved ? '模型密钥已安全保存；留空表示沿用现有密钥。' : '请填写模型密钥后保存。') : '模型已保存，设备精灵和自动闭环可直接使用。' }}</span>
+            <span class="bridge-section__hint">{{ aiConfigHelperText }}</span>
             <el-button v-if="showAiConfigForm" type="primary" :loading="busy === 'save-ai'" @click="saveAiConfig">保存配置</el-button>
             <el-button v-if="showAiConfigForm && aiConfigReady && !aiFormDirty" plain @click="aiConfigExpanded = false">收起</el-button>
           </div>
@@ -1968,6 +1968,9 @@ const bridgeSetupHint = computed(() => {
     : '首次使用选择一键准备；没有离线包时会明确提示，绝不会静默切换来源。'
 })
 const aiConfig = computed(() => summary.value?.aiConfig || {})
+const aiConfigNeedsSync = computed(() => aiConfig.value?.syncRequired === true)
+const aiConfigSyncTarget = computed(() => String(aiConfig.value?.syncTarget || ''))
+const aiConfigLocalOnly = computed(() => aiConfig.value?.source === 'local' && aiConfig.value?.reachable === false)
 const summaryAutoPilot = computed(() => summary.value?.autoPilot || null)
 const summaryControllerHub = computed(() => summary.value?.controllerHub || null)
 const summaryLocalPlay = computed(() => summary.value?.localPlay || null)
@@ -1988,6 +1991,12 @@ const selectedAiProvider = computed(() =>
   aiProviderOptions.value.find((item: any) => item.id === aiForm.provider) || aiProviderOptions.value[0] || AI_PROVIDER_FALLBACKS[0],
 )
 const selectedAiProviderLabel = computed(() => String(selectedAiProvider.value?.label || selectedAiProvider.value?.id || aiForm.provider || '模型服务'))
+const canReuseLocalAiKey = computed(() => {
+  if (String(aiForm.provider || '') !== String(aiConfig.value?.provider || '')) return false
+  if (!aiConfig.value?.apiKeySaved) return false
+  return aiConfig.value?.source !== 'sillytavern-pending-local'
+})
+const aiKeyPlaceholder = computed(() => canReuseLocalAiKey.value ? '模型密钥（留空沿用已保存）' : '模型密钥（必填）')
 const showAiConfigForm = computed(() => !aiConfigReady.value || aiConfigExpanded.value || aiFormDirty.value)
 const aiModelSummary = computed(() => {
   const model = String(aiForm.model || aiConfig.value?.model || '').trim() || '未填写模型'
@@ -2324,12 +2333,13 @@ const commandPanelMeta = computed(() => {
   return `${commandStats.value.latestRoute} · ${commandStats.value.latestNote}`
 })
 const aiConfigReady = computed(() => {
+  if (aiConfigNeedsSync.value) return false
   const provider = String(aiConfig.value?.provider || '')
   const hasModel = String(aiConfig.value?.model || '').trim().length > 0
   const functionCalling = aiConfig.value?.functionCalling === true
 
   if (provider === 'custom') {
-    return hasModel && String(aiConfig.value?.baseUrl || '').trim().length > 0 && functionCalling
+    return hasModel && String(aiConfig.value?.baseUrl || '').trim().length > 0 && !!aiConfig.value?.apiKeySaved && functionCalling
   }
 
   return hasModel && !!aiConfig.value?.apiKeySaved && functionCalling
@@ -2350,12 +2360,25 @@ const strictAuditHint = computed(() => {
   return readiness.value.strictAuditPass ? '已通过试运行' : '建议先做一次低风险试运行，并确认设备回停。'
 })
 const setupHeroCompactHint = computed(() => {
+  if (aiConfigNeedsSync.value) return '设备已在线，剧情模型还需同步一次；保存后控制端与酒馆会使用同一份配置。'
   if (!aiConfigReady.value) return '设备在线了。下一步只需要保存剧情模型，然后就能让小念对话控设备；重新配网先收起来。'
   if (!readiness.value.strictAuditPass) return strictAuditHint.value
   return '设备和模型都准备好了。普通对话和自动闭环由小念自由推进；手动玩法由本地节奏接管。'
 })
-const aiConfigStatusText = computed(() => aiConfigReady.value ? '已保存' : '待填写')
+const aiConfigStatusText = computed(() => aiConfigNeedsSync.value ? '待同步' : (aiConfigLocalOnly.value && aiConfigReady.value ? '本机可用' : (aiConfigReady.value ? '已同步' : '待填写')))
 const aiConfigTagType = computed(() => aiConfigReady.value ? 'success' : 'warning')
+const aiConfigHelperText = computed(() => {
+  if (aiConfigLocalOnly.value && !showAiConfigForm.value) return '剧情模型已在本机可用；启动酒馆后再次保存即可同步。'
+  if (!showAiConfigForm.value) return '小念、酒馆 HUD、自动闭环和语音/屏幕能力共用这份模型配置。'
+  if (aiConfigNeedsSync.value && aiConfigSyncTarget.value === 'sillytavern') {
+    return '本地模型已保存；点击保存即可同步到酒馆，密钥留空会沿用本地配置。'
+  }
+  if (aiConfigNeedsSync.value && aiConfigSyncTarget.value === 'local') {
+    return '酒馆已有模型；请重新填写密钥，保存后控制端与酒馆即可共用。'
+  }
+  if (canReuseLocalAiKey.value) return '模型密钥已安全保存；留空表示沿用同一服务的密钥。'
+  return '请填写模型密钥；切换模型服务后不会沿用上一家的密钥。'
+})
 const coreControlReady = computed(() => readiness.value.deviceReady && aiConfigReady.value)
 const overallReadyText = computed(() => {
   if (setupHeroLoading.value) return '读取中'
@@ -2407,7 +2430,7 @@ function metricHint(idx: number): string {
   if (idx === 0) return onlineCount.value > 0 ? '设备已上线' : '请先接入设备'
   if (idx === 1) return bridgeStatus.value?.enabled ? '桥接已启用' : '请启用桥接'
   if (idx === 2) return strictAuditHint.value
-  if (idx === 3) return aiConfigReady.value ? '模型与密钥已保存' : '请填写您的模型与密钥'
+  if (idx === 3) return aiConfigNeedsSync.value ? '请同步控制端与酒馆配置' : (aiConfigReady.value ? '模型与密钥已同步' : '请填写您的模型与密钥')
   return ''
 }
 
@@ -2552,6 +2575,7 @@ function onAiProviderChange(providerId: string) {
     ? String(providerMeta?.defaultModel || candidates[0] || '')
     : String(providerMeta?.defaultModel || currentModel || '')
   aiForm.baseUrl = providerMeta?.baseUrlField ? aiForm.baseUrl : ''
+  aiForm.apiKey = ''
   markAiDirty()
 }
 
@@ -3938,14 +3962,17 @@ async function saveAiConfig() {
   notice.value = { text: '', type: 'info' }
   pageError.value = ''
   try {
-    await apiPost('/api/onboarding/ai-config/save', {
+    const result = await apiPost('/api/onboarding/ai-config/save', {
       provider: aiForm.provider,
       model: aiForm.model,
       apiKey: aiForm.apiKey,
       baseUrl: aiForm.baseUrl,
     })
-    setNotice('剧情模型配置已同步到酒馆。', 'success')
-    ElMessage.success('剧情模型配置已同步到酒馆。')
+    const message = result?.source === 'local'
+      ? '剧情模型已保存在本机；酒馆启动后可继续同步。'
+      : '剧情模型已同步到控制端与酒馆。'
+    setNotice(message, 'success')
+    ElMessage.success(message)
     aiForm.apiKey = ''
     aiFormDirty.value = false
     await refreshAll(true, true)
