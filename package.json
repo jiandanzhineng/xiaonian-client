@@ -4,7 +4,8 @@
   "description": "SillyTavern IoT device gateway bridge - server plugin + UI extension",
   "main": "index.js",
   "scripts": {
-    "test": "node test-disk-run-guard.js && node test-installer-node.js && node test-installer-runtime.js && node test-installer-sources.js && node test-node-bootstrap.js && node test-sillytavern-acquisition.js && node test-smoke.js && node test-install.js",
+    "test": "node test-disk-run-guard.js && node test-installer-node.js && node test-installer-runtime.js && node test-installer-sources.js && node test-install-targets.js && node test-node-bootstrap.js && node test-sillytavern-acquisition.js && node test-smoke.js && node test-install.js",
+    "test:install-targets": "node test-install-targets.js",
     "test:acquisition": "node test-sillytavern-acquisition.js",
     "verify:acquisition:mutation": "node scripts/verify-acquisition-mutation.js",
     "test:install": "node test-install.js",

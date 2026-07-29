@@ -2981,9 +2981,35 @@ async function prepareControlPanel() {
 }
 
 function printHelp() {
-    console.log('用法：node scripts/install-plugin.js [--require-offline] [--sillytavern-dir <已有目录>] [--install-sillytavern-dir <新目录>] [--sillytavern-archive <离线包>] [--sillytavern-url <镜像>] [--no-download-sillytavern] [--sillytavern-port <端口>] [--skip-npm-install] [--skip-sillytavern-npm-install] [--force-npm-install] [--skip-control-panel] [--no-start-control-panel] [--no-start-sillytavern] [--no-tty]');
+    console.log('用法：node scripts/install-plugin.js [--require-offline] [--sillytavern-dir <已有目录>] [--install-sillytavern-dir <新目录>] [--sillytavern-archive <离线包>] [--sillytavern-url <镜像>] [--no-download-sillytavern] [--sillytavern-port <端口>] [--skip-npm-install] [--skip-sillytavern-npm-install] [--force-npm-install] [--skip-control-panel] [--no-start-control-panel] [--no-start-sillytavern] [--no-tty] [--list-targets] [--target <机型档位>]');
     console.log('不传目录时，安装器会先查找现有酒馆；找不到则优先使用离线包，否则下载固定官方版本。');
+    console.log('不传 --target 时按当前电脑自动选择机型档位；用 --list-targets 查看全部档位。');
 }
+
+// 机型档位只影响「准备哪个平台的离线/便携运行时」。默认按当前电脑检测，
+// 显式 --target 用于给另一台机器准备离线包。选到不存在的档位必须直接失败，
+// 不能静默回退成本机档位——否则用户以为在给 Windows 备包，实际拿到 Mac 归档。
+function resolveInstallTarget() {
+    const installTargets = require('./install-targets.js');
+    const requested = readOption('--target') || process.env.ST_IOT_INSTALL_TARGET || '';
+    if (requested) {
+        const selected = installTargets.resolveTargetSelection(requested);
+        console.log(`机型档位：${selected.label}（${selected.key}）｜${selected.statusNote}`);
+        if (selected.key !== installTargets.detectCurrentTarget()) {
+            console.log('注意：所选档位与当前电脑不一致，适合为另一台机器准备离线资源；在本机继续安装可能无法运行该运行时。');
+        }
+        return selected;
+    }
+    const detection = installTargets.recommendTarget();
+    if (!detection.supported) {
+        console.log(`当前环境为 ${detection.detected}，没有对应的固定运行时档位；将使用系统已有的 Node.js 继续。`);
+        console.log('可用 --list-targets 查看现有档位，或用 --target 指定要准备的档位。');
+        return null;
+    }
+    console.log(`机型档位：${detection.recommended.label}（${detection.recommended.key}）｜${detection.recommended.statusNote}`);
+    return detection.recommended;
+}
+
 
 async function main() {
     if (hasOption('--help') || hasOption('-h')) {
@@ -2991,7 +3017,13 @@ async function main() {
         return;
     }
 
+    if (hasOption('--list-targets')) {
+        console.log(require('./install-targets.js').formatTargetMenu());
+        return;
+    }
+
     assertNodeVersion();
+    resolveInstallTarget();
     const installLock = await acquireGlobalInstallLock();
     let stDir = '';
     let phase = 'preflight';

@@ -1301,4 +1301,39 @@ HUD 改动局限于既有"控制"标签页新增一张卡片（复用现有 `st-
 
 下一步按已批准规划：真机验收导演兜底否定台词与正向台词各一轮，再处理在途回合作废与停止/双模式互斥。
 
+## 2026-07-29：跨平台机型档位检测与手动选择
+
+基线提交与回退点：`49812dd`（上一轮否定语义修复）。
+
+### 修改前隐患
+
+`install-plugin.js` 内部已经在用 `process.platform`/`process.arch` 做 Electron 缓存 key 和离线包 key（如第 2302/2328/2721 行），`node-runtime-release.json` 也已锁定 `darwin-arm64`/`darwin-x64`/`win32-arm64`/`win32-x64` 四档的官方归档文件名与 SHA-256。但这些能力完全在内部——没有任何面向用户的命令、菜单或提示告诉用户"检测到你是哪一档、还能选哪几档"。用户只能靠双击对应平台的入口脚本（`install-macos.command`/`install-windows.cmd`），无法为另一台机器（比如给同事的 Windows ARM 笔记本）预先选定要准备的档位。
+
+### 改动内容
+
+新增 `scripts/install-targets.js`，档位清单从 `node-runtime-release.json` 的 `artifacts` 键读取（不自建清单，避免和真实可用的离线归档脱节）：
+
+- `listTargets()`：列出全部档位，每项带中文标签和如实的验收状态（`fresh-install-tested`/`mock-tested`/`untested`）。
+- `detectCurrentTarget()` / `recommendTarget()`：检测当前 `platform-arch`，命中已知档位才给推荐；不支持的组合（如 `linux-riscv64`）明确返回 `supported=false`，不瞎猜最接近的档位。
+- `resolveTargetSelection()`：接受档位键或序号，未知输入直接抛错并列出可选项——不静默回退到当前机器。
+- `formatTargetMenu()`：渲染成终端可读的中文菜单，标出"检测到你的电脑是这一档"。
+
+接入 `install-plugin.js`：新增 `--list-targets`（打印菜单后退出）和 `--target <档位>`（指定要准备的档位，跨机型时打印警告，不静默替换）；`main()` 启动时调用 `resolveInstallTarget()` 打印当前生效的档位。`--help` 同步更新。
+
+### 改动后证据
+
+- `node test-install-targets.js`：5 项合约测试全部通过（清单与 release 清单一致、检测/推荐、手动选择拒绝未知输入、状态标注真实性、菜单渲染）。
+- 负向变异：把"未知档位抛错"改成"静默回退到当前机器检测值"，对应用例准确转红；恢复后全绿。
+- 真实调用 `node scripts/install-plugin.js --list-targets` 输出符合预期；`--target win32-x64` 在 macOS 上正确打印跨机型警告；`--target linux-riscv64` 正确拒绝并列出可选项。
+- 既有安装器测试无回归：`test-smoke.js`、`test-install.js`、`test-installer-node.js`、`test-installer-runtime.js`、`test-installer-sources.js`、`test-node-bootstrap.js` 全部通过。
+
+### 质量维度评估
+
+用户体验改善（用户第一次能看到"有哪些档位、系统选了哪个、能不能换"，而不是只能靠猜哪个脚本对应自己的电脑）；安装持平（默认行为不变，新增的是可选提示与可选标志）；功能正确性、安全、可维护性、性能、可观测性、兼容性均持平，未改变现有安装分支逻辑。没有删除或降级任何既有能力。
+
+### 残余风险与下一步
+
+第一，这只是"选档位"的提示层，不是"选档位后自动下载对应离线归档"——选了 `--target win32-x64` 之后，安装器是否真的会为该档位去抓取/校验对应的 Node 归档，本轮未验证，需要走一遍 `--target` 配合 `offline:build` 的联动才能确认。第二，`win32-x64`/`win32-arm64` 的状态标注是 `mock-tested`，本轮没有改变这一事实，只是把它显示出来而不是藏在代码里——用户看到"尚未在该机型实机验收"字样后，仍需要真机验证矩阵里对应项推进才能改口径。第三，Rosetta 下 `process.arch` 仍会报 `x64`，本模块如实按检测值走，不做二次判断去猜"这台 Apple 芯片 Mac 是不是在 Rosetta 里跑的 Node"，如果这类场景需要更准的推荐，需要后续单独加检测。第四，Linux 档位在菜单里完全不出现（因为 `node-runtime-release.json` 没锁定），若要支持 Linux 用户手动选择，需要先在该文件补上对应归档与 SHA-256，而不是先加菜单项。
+
+
 
