@@ -65,6 +65,18 @@ let hudToolsPanel = 'safety';
 let safetyNoticeTimer = null;
 let safetyNoticeScheduled = false;
 let safetyNoticeAutoPresented = false;
+let provisionState = {
+    context: null,
+    scanning: false,
+    scanDevices: [],
+    scanError: '',
+    session: null,
+    sessionError: '',
+    notice: { text: '', tone: 'muted' },
+    panelOpen: false,
+};
+let provisionPollTimer = null;
+let provisionActionInFlight = false;
 
 const TOOL_SNAPSHOT_STATE_KEYS = [
     'ver', 'device_type', 'battery', 'value', 'intensity', 'power', 'strength', 'vibe', 'vibration',
@@ -265,6 +277,9 @@ function normalizePluginError(response, text, data = {}) {
     }
     if (/Gateway unreachable/i.test(raw)) {
         return '控制网关当前不可达，请确认控制面板仍在运行。';
+    }
+    if (/BLE bridge script path is empty/i.test(raw)) {
+        return 'BLE 首配脚本路径未配置，请检查控制面板的 BLE 桥接设置。';
     }
     if (/^<!DOCTYPE html>/i.test(raw) || /^<html/i.test(raw)) {
         return `请求失败（HTTP ${response.status}）`;
@@ -724,6 +739,13 @@ function escapeHtml(value) {
         .replace(/'/g, '&#39;');
 }
 
+function isUserInteractingWithin(container) {
+    if (!container) return false;
+    const active = document.activeElement;
+    if (!active || active === document.body) return false;
+    return container.contains(active);
+}
+
 function formatTime(value) {
     if (!value) return '—';
     try {
@@ -1121,6 +1143,147 @@ function renderHudSafetyConfig(status = {}) {
             `).join('')}
         </div>
     `;
+}
+
+const PROVISION_STAGE_LABELS = {
+    scanning: '正在扫描 BLE 设备',
+    created: '会话已创建，待选择 Wi-Fi',
+    awaiting_wifi: '待填写 Wi-Fi 信息',
+    connecting: '正在写入 Wi-Fi 并等待设备上线',
+    // 后端在 Wi-Fi 信息齐备后进入该阶段，由兜底分支渲染「应用配置」按钮。
+    // 缺这条映射会让状态栏直接显示英文 key。
+    ready_to_apply: 'Wi-Fi 已就绪，可应用配置',
+    awaiting_mqtt: '等待设备通过 MQTT 上线',
+    firmware_update_required: '设备固件需要先升级才能配置 broker',
+    completed: '配网完成',
+    failed: '配网失败',
+};
+
+function provisionStageLabel(stage) {
+    return PROVISION_STAGE_LABELS[stage] || stage || '未知阶段';
+}
+
+function renderHudProvisioning() {
+    const { scanning, scanDevices, scanError, session, sessionError, notice } = provisionState;
+    const noticeHtml = notice.text
+        ? `<div class="st-iot-hud-inline-note" data-tone="${escapeHtml(notice.tone || 'muted')}">${escapeHtml(notice.text)}</div>`
+        : '';
+
+    if (session) {
+        return `${noticeHtml}${renderProvisionSessionCard(session, sessionError)}`;
+    }
+
+    const deviceRows = scanDevices.length
+        ? scanDevices.map((device) => {
+            const label = device.name || device.bleName || device.deviceId || device.bleAddress || '未知设备';
+            const address = device.bleAddress || device.deviceId || '';
+            return `
+                <div class="st-iot-hud-provision-device">
+                    <div>
+                        <div class="st-iot-hud-target-name">${escapeHtml(label)}</div>
+                        <div class="st-iot-hud-target-meta st-iot-hud-mono">${escapeHtml(address)}</div>
+                    </div>
+                    <button
+                        type="button"
+                        class="st-iot-hud-btn interactable"
+                        data-action="provision-create-session"
+                        data-device-id="${escapeHtml(device.deviceId || '')}"
+                        data-ble-address="${escapeHtml(device.bleAddress || '')}"
+                        data-ble-name="${escapeHtml(device.bleName || device.name || '')}"
+                    >开始配网</button>
+                </div>
+            `;
+        }).join('')
+        : '<div class="st-iot-hud-empty">尚未扫描到 BLE 设备，点击下方按钮开始扫描。</div>';
+
+    const scanErrorHtml = scanError
+        ? `<div class="st-iot-hud-inline-note" data-tone="danger">${escapeHtml(scanError)}</div>`
+        : '';
+
+    return `
+        ${noticeHtml}
+        <div class="st-iot-hud-inline-note">扫描附近的 BLE 设备，通过 Wi-Fi/MQTT 完成配网，无需打开管理面板。</div>
+        <div class="st-iot-hud-subactions">
+            <button type="button" class="st-iot-hud-btn interactable ${scanning ? 'is-loading' : ''}" data-action="provision-scan" ${scanning ? 'disabled aria-busy="true"' : ''}>
+                ${scanning ? '扫描中…（真实 BLE 硬件扫描，约 4-15 秒）' : '扫描 BLE 设备'}
+            </button>
+        </div>
+        ${scanErrorHtml}
+        <div class="st-iot-hud-provision-list">${deviceRows}</div>
+    `;
+}
+
+function renderProvisionSessionCard(session, sessionError) {
+    const stage = session.stage || '';
+    const errorHtml = sessionError
+        ? `<div class="st-iot-hud-inline-note" data-tone="danger">${escapeHtml(sessionError)}</div>`
+        : '';
+    const deviceLabelText = session.device?.bleName || session.device?.name || session.device?.deviceId || session.id;
+
+    const header = `
+        <div class="st-iot-hud-target-top">
+            <div>
+                <div class="st-iot-hud-target-name">${escapeHtml(deviceLabelText)}</div>
+                <div class="st-iot-hud-target-meta">${escapeHtml(provisionStageLabel(stage))}</div>
+            </div>
+            <button type="button" class="st-iot-hud-btn interactable" data-action="provision-cancel-session">取消</button>
+        </div>
+    `;
+
+    let body = '';
+    if (stage === 'awaiting_wifi' || stage === 'created') {
+        body = `
+            <div class="st-iot-hud-provision-field">
+                <input class="st-iot-hud-select interactable" data-provision-field="ssid" type="text" placeholder="Wi-Fi 名称 (SSID)" value="${escapeHtml(session.wifi?.ssid || '')}">
+            </div>
+            <div class="st-iot-hud-provision-field">
+                <input class="st-iot-hud-select interactable" data-provision-field="password" type="password" placeholder="Wi-Fi 密码">
+            </div>
+            <div class="st-iot-hud-subactions">
+                <button type="button" class="st-iot-hud-btn interactable" data-action="provision-save-wifi">保存 Wi-Fi</button>
+                <button type="button" class="st-iot-hud-btn interactable" data-action="provision-connect">写入并连接</button>
+            </div>
+        `;
+    } else if (stage === 'connecting' || stage === 'awaiting_mqtt') {
+        body = `
+            <div class="st-iot-hud-inline-note">设备正在联网，通常需要几十秒。也可以手动重新检查 MQTT 在线状态。</div>
+            <div class="st-iot-hud-subactions">
+                <button type="button" class="st-iot-hud-btn interactable" data-action="provision-check-mqtt">重新检查 MQTT</button>
+            </div>
+        `;
+    } else if (stage === 'firmware_update_required') {
+        body = `
+            <div class="st-iot-hud-inline-note" data-tone="warn">当前固件需要先配置目标 broker 才能继续。</div>
+            <div class="st-iot-hud-provision-field">
+                <input class="st-iot-hud-select interactable" data-provision-field="broker-host" type="text" placeholder="Broker 地址" value="${escapeHtml(session.broker?.host || '')}">
+            </div>
+            <div class="st-iot-hud-provision-field">
+                <input class="st-iot-hud-select interactable" data-provision-field="broker-port" type="text" placeholder="端口" value="${escapeHtml(session.broker?.port || '')}">
+            </div>
+            <div class="st-iot-hud-subactions">
+                <button type="button" class="st-iot-hud-btn interactable" data-action="provision-save-broker">保存 Broker</button>
+            </div>
+        `;
+    } else if (stage === 'completed') {
+        body = `
+            <div class="st-iot-hud-inline-note" data-tone="ok">设备已完成配网，可以在设备列表里查看在线状态。</div>
+        `;
+    } else if (stage === 'failed') {
+        body = `
+            <div class="st-iot-hud-inline-note" data-tone="danger">${escapeHtml(session.apply?.lastError || '配网失败，请重试或检查设备状态。')}</div>
+            <div class="st-iot-hud-subactions">
+                <button type="button" class="st-iot-hud-btn interactable" data-action="provision-apply">重新应用</button>
+            </div>
+        `;
+    } else {
+        body = `
+            <div class="st-iot-hud-subactions">
+                <button type="button" class="st-iot-hud-btn interactable" data-action="provision-apply">应用配置</button>
+            </div>
+        `;
+    }
+
+    return `${header}${errorHtml}${body}`;
 }
 
 function renderHudManualControls(target, status = {}) {
@@ -1627,6 +1790,8 @@ function renderHud(status = {}, devices = [], logs = [], gameContext = {}) {
     const metricsBlock = root.querySelector('[data-slot="metrics"]');
     const outputBlock = root.querySelector('[data-slot="output"]');
     const safetyConfigBlock = root.querySelector('[data-slot="safety-config"]');
+    const quickConfigBlock = root.querySelector('[data-slot="quick-config"]');
+    const provisioningBlock = root.querySelector('[data-slot="ble-provisioning"]');
     const sharedControlBlock = root.querySelector('[data-slot="shared-control"]');
     const aiAutonomyBlock = root.querySelector('[data-slot="ai-autonomy"]');
     const manualControlsBlock = root.querySelector('[data-slot="manual-controls"]');
@@ -1663,6 +1828,13 @@ function renderHud(status = {}, devices = [], logs = [], gameContext = {}) {
             renderHudSafetyConfig(status),
             JSON.stringify([hudStrengthMax(status), hudVoltageMax(status), status.maxDurationMs, status.cooldownMs]),
         );
+    }
+
+    if (provisioningBlock) {
+        provisioningBlock.hidden = !provisionState.panelOpen;
+        if (provisionState.panelOpen && !isUserInteractingWithin(provisioningBlock)) {
+            provisioningBlock.innerHTML = renderHudProvisioning();
+        }
     }
 
     if (sharedControlBlock) {
@@ -1858,6 +2030,9 @@ function createHud() {
                     <div class="st-iot-hud-runtime-main" data-slot="target"></div>
                     <div class="st-iot-hud-runtime-telemetry" data-slot="runtime-telemetry"></div>
                     <div class="st-iot-hud-runtime-actions">
+                        <button type="button" class="st-iot-hud-icon-btn interactable" data-action="toggle-provision-panel" title="BLE 配网" aria-label="BLE 配网" aria-expanded="false">
+                            <i class="fa-solid fa-wifi" aria-hidden="true"></i>
+                        </button>
                         <button type="button" class="st-iot-hud-icon-btn st-iot-hud-safety-link interactable" data-action="show-safety-notice" title="查看安全声明" aria-label="查看安全声明">
                             <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
                         </button>
@@ -1866,6 +2041,7 @@ function createHud() {
                         </button>
                     </div>
                 </div>
+                <section class="st-iot-hud-provision-panel" data-slot="ble-provisioning" hidden></section>
                 <section class="st-iot-hud-storyline">
                     <div class="st-iot-hud-card-title">剧情承接</div>
                     <div data-slot="story"></div>
@@ -1963,6 +2139,13 @@ function createHud() {
             return;
         }
 
+        if (action === 'toggle-provision-panel') {
+            provisionState.panelOpen = !provisionState.panelOpen;
+            button.setAttribute('aria-expanded', provisionState.panelOpen ? 'true' : 'false');
+            renderProvisioningSlot();
+            return;
+        }
+
         if (action === 'show-safety-notice') {
             showSafetyNotice({ force: true });
             return;
@@ -2040,6 +2223,181 @@ function createHud() {
                 button.classList.remove('is-loading');
                 button.removeAttribute('aria-busy');
                 button.disabled = false;
+            }
+            return;
+        }
+
+        if (action === 'provision-scan') {
+            if (provisionActionInFlight) return;
+            provisionActionInFlight = true;
+            provisionState.scanning = true;
+            provisionState.scanError = '';
+            renderProvisioningSlot();
+            try {
+                const result = await fetchPlugin('/provision/devices', { headers: iotAuthHeaders() });
+                provisionState.scanDevices = Array.isArray(result.devices) ? result.devices : [];
+                if (!provisionState.scanDevices.length) {
+                    provisionState.scanError = '没有扫描到附近的 BLE 设备，请确认设备处于配网模式。';
+                }
+            } catch (error) {
+                provisionState.scanError = error.message || 'BLE 扫描失败。';
+                notify(provisionState.scanError, 'error');
+            } finally {
+                provisionState.scanning = false;
+                provisionActionInFlight = false;
+                renderProvisioningSlot();
+            }
+            return;
+        }
+
+        if (action === 'provision-create-session') {
+            if (provisionActionInFlight) return;
+            provisionActionInFlight = true;
+            const deviceId = button.getAttribute('data-device-id') || '';
+            const bleAddress = button.getAttribute('data-ble-address') || '';
+            const bleName = button.getAttribute('data-ble-name') || '';
+            try {
+                const result = await fetchPlugin('/provision/sessions', {
+                    method: 'POST',
+                    headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
+                    body: JSON.stringify({ deviceId, bleAddress, bleName }),
+                });
+                provisionState.session = result.session || result;
+                provisionState.sessionError = '';
+                provisionState.notice = { text: '已创建配网会话，请填写 Wi-Fi 信息。', tone: 'ok' };
+                startProvisionPolling();
+            } catch (error) {
+                notify(error.message || '创建配网会话失败。', 'error');
+            } finally {
+                provisionActionInFlight = false;
+                renderProvisioningSlot();
+            }
+            return;
+        }
+
+        if (action === 'provision-cancel-session') {
+            const sessionId = provisionState.session?.id;
+            stopProvisionPolling();
+            provisionState.session = null;
+            provisionState.sessionError = '';
+            provisionState.notice = { text: '', tone: 'muted' };
+            renderProvisioningSlot();
+            if (sessionId) {
+                fetchPlugin(`/provision/sessions/${encodeURIComponent(sessionId)}`, {
+                    method: 'DELETE',
+                    headers: iotAuthHeaders(),
+                }).catch(() => {});
+            }
+            return;
+        }
+
+        if (action === 'provision-save-wifi' || action === 'provision-connect') {
+            const sessionId = provisionState.session?.id;
+            if (!sessionId || provisionActionInFlight) return;
+            provisionActionInFlight = true;
+            const container = button.closest('[data-slot="ble-provisioning"]') || document;
+            const ssid = container.querySelector('[data-provision-field="ssid"]')?.value || '';
+            const password = container.querySelector('[data-provision-field="password"]')?.value || '';
+            const path = action === 'provision-connect'
+                ? `/provision/sessions/${encodeURIComponent(sessionId)}/connect`
+                : `/provision/sessions/${encodeURIComponent(sessionId)}/wifi`;
+            try {
+                const result = await fetchPlugin(path, {
+                    method: 'POST',
+                    headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
+                    body: JSON.stringify({ ssid, password }),
+                });
+                provisionState.session = result.session || result;
+                provisionState.sessionError = '';
+                if (action === 'provision-connect') {
+                    provisionState.notice = { text: '已写入 Wi-Fi，正在等待设备联网。', tone: 'ok' };
+                    startProvisionPolling();
+                } else {
+                    provisionState.notice = { text: 'Wi-Fi 信息已保存。', tone: 'ok' };
+                }
+            } catch (error) {
+                provisionState.sessionError = error.message || 'Wi-Fi 信息保存失败。';
+                notify(provisionState.sessionError, 'error');
+            } finally {
+                provisionActionInFlight = false;
+                renderProvisioningSlot();
+            }
+            return;
+        }
+
+        if (action === 'provision-save-broker') {
+            const sessionId = provisionState.session?.id;
+            if (!sessionId || provisionActionInFlight) return;
+            provisionActionInFlight = true;
+            const container = button.closest('[data-slot="ble-provisioning"]') || document;
+            const host = container.querySelector('[data-provision-field="broker-host"]')?.value || '';
+            const port = container.querySelector('[data-provision-field="broker-port"]')?.value || '';
+            try {
+                const result = await fetchPlugin(`/provision/sessions/${encodeURIComponent(sessionId)}/broker`, {
+                    method: 'POST',
+                    headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
+                    body: JSON.stringify({ host, port: Number(port) || port }),
+                });
+                provisionState.session = result.session || result;
+                provisionState.sessionError = '';
+                provisionState.notice = { text: 'Broker 配置已保存。', tone: 'ok' };
+            } catch (error) {
+                provisionState.sessionError = error.message || 'Broker 配置保存失败。';
+                notify(provisionState.sessionError, 'error');
+            } finally {
+                provisionActionInFlight = false;
+                renderProvisioningSlot();
+            }
+            return;
+        }
+
+        if (action === 'provision-apply') {
+            const sessionId = provisionState.session?.id;
+            if (!sessionId || provisionActionInFlight) return;
+            provisionActionInFlight = true;
+            try {
+                const result = await fetchPlugin(`/provision/sessions/${encodeURIComponent(sessionId)}/apply`, {
+                    method: 'POST',
+                    headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
+                    body: JSON.stringify({}),
+                });
+                provisionState.session = result.session || result;
+                provisionState.sessionError = '';
+                provisionState.notice = { text: '配置已应用。', tone: 'ok' };
+                await refreshHudData();
+            } catch (error) {
+                provisionState.sessionError = error.message || '应用配置失败。';
+                notify(provisionState.sessionError, 'error');
+            } finally {
+                provisionActionInFlight = false;
+                renderProvisioningSlot();
+            }
+            return;
+        }
+
+        if (action === 'provision-check-mqtt') {
+            const sessionId = provisionState.session?.id;
+            if (!sessionId || provisionActionInFlight) return;
+            provisionActionInFlight = true;
+            try {
+                const result = await fetchPlugin(`/provision/sessions/${encodeURIComponent(sessionId)}/check-mqtt`, {
+                    method: 'POST',
+                    headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
+                    body: JSON.stringify({}),
+                });
+                provisionState.session = result.session || result;
+                provisionState.sessionError = '';
+                // 手动检查成功说明链路已恢复：若自动轮询此前已放弃，这里重新拉起，
+                // 否则用户得一直手点到设备上线。
+                if (!provisionPollTimer && !PROVISION_TERMINAL_STAGES.has(provisionState.session?.stage)) {
+                    startProvisionPolling();
+                }
+            } catch (error) {
+                provisionState.sessionError = error.message || 'MQTT 状态检查失败。';
+                notify(provisionState.sessionError, 'error');
+            } finally {
+                provisionActionInFlight = false;
+                renderProvisioningSlot();
             }
             return;
         }
@@ -2405,6 +2763,59 @@ function startHudPolling() {
         }, 900);
         shouldAnnounceHud = false;
     }
+}
+
+function renderProvisioningSlot() {
+    const root = document.getElementById(HUD_ROOT_ID);
+    const slot = root?.querySelector('[data-slot="ble-provisioning"]');
+    if (!slot) return;
+    slot.hidden = !provisionState.panelOpen;
+    if (provisionState.panelOpen && !isUserInteractingWithin(slot)) {
+        slot.innerHTML = renderHudProvisioning();
+    }
+}
+
+const PROVISION_TERMINAL_STAGES = new Set(['completed', 'failed', 'firmware_update_required']);
+// 配网等待期间允许的连续失败次数。设备联网要几十秒，期间桥接偶发抖动很正常，
+// 一次失败就永久停掉自动轮询会让用户以为卡死、只能反复手点「重新检查」。
+const PROVISION_POLL_MAX_FAILURES = 5;
+
+function stopProvisionPolling() {
+    if (provisionPollTimer) {
+        clearInterval(provisionPollTimer);
+        provisionPollTimer = null;
+    }
+}
+
+function startProvisionPolling() {
+    stopProvisionPolling();
+    const sessionId = provisionState.session?.id;
+    if (!sessionId) return;
+    let consecutiveFailures = 0;
+
+    provisionPollTimer = window.setInterval(async () => {
+        try {
+            const result = await fetchPlugin(`/provision/sessions/${encodeURIComponent(sessionId)}`, {
+                headers: iotAuthHeaders(),
+            });
+            consecutiveFailures = 0;
+            provisionState.session = result.session || result;
+            provisionState.sessionError = '';
+            renderProvisioningSlot();
+            if (PROVISION_TERMINAL_STAGES.has(provisionState.session?.stage)) {
+                stopProvisionPolling();
+            }
+        } catch (error) {
+            consecutiveFailures += 1;
+            // 只有连续失败到上限才真正放弃，并明确告诉用户可以手动重试；
+            // 偶发单次失败继续轮询，不打断等待流程。
+            if (consecutiveFailures >= PROVISION_POLL_MAX_FAILURES) {
+                stopProvisionPolling();
+                provisionState.sessionError = `${error.message || '配网状态刷新失败。'}（已停止自动刷新，可点「重新检查 MQTT」重试）`;
+                renderProvisioningSlot();
+            }
+        }
+    }, 2000);
 }
 
 function registerFunctionTools(context) {
