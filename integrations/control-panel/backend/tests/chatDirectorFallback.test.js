@@ -76,6 +76,40 @@ describe('chat director fallback device targeting', () => {
     expect(chat.__test.parseDirectorStrength('慢慢推到 100.00001%')).toBeNull();
   });
 
+  // 反向输出安全回归：旧实现只做正向关键词匹配，「我停下，不再加重」曾被解析成 78%
+  // 并经 runTestPulse 真实下发到设备——AI 说停、真机反而加重。否定语义必须让语义档失效。
+  describe('negated narration must never yield a non-zero output', () => {
+    const mustBeNull = [
+      '我不会加重的，放心',
+      '这次不狠狠来了',
+      '别用力',
+      '没有收紧',
+      '不是拉满',
+      '我不打算收紧',
+      '没在用力',
+      '今天天气不错',
+    ];
+    it.each(mustBeNull)('yields no target for %p', (text) => {
+      expect(chat.__test.parseDirectorStrengthTarget(text)).toBeNull();
+    });
+
+    // 归零语义优先于否定：宁可多停一次，不可漏停。
+    const mustBeZero = ['我停下，不再加重', '松开', '算了，不玩了', '0%'];
+    it.each(mustBeZero)('yields zero for %p', (text) => {
+      expect(chat.__test.parseDirectorStrength(text)).toBe(0);
+    });
+
+    // 正向档位不能被否定检测误伤。
+    it('keeps positive semantic and explicit numeric targets intact', () => {
+      expect(chat.__test.parseDirectorStrength('狠狠加重')).toBe(78);
+      expect(chat.__test.parseDirectorStrength('拉满')).toBe(92);
+      expect(chat.__test.parseDirectorStrength('收紧')).toBe(55);
+      expect(chat.__test.parseDirectorStrength('轻轻碰一下')).toBe(22);
+      // 显式数字即便句中带否定也按字面钳制执行。
+      expect(chat.__test.parseDirectorStrength('不要超过 20%')).toBe(20);
+    });
+  });
+
   it('parses raw 0-255 strength values without the old 0-50 scaling', () => {
     expect(chat.__test.parseDirectorStrengthTarget('把强度 120 保持住。')).toEqual({
       kind: 'value',
