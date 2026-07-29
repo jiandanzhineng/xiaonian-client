@@ -275,14 +275,39 @@ function updateDeviceData(deviceId, data, messageMeta = {}) {
   }
 }
 
+// 把传输层「已连接」标记清成离线态。断连后这些字段若停在 true/旧值，
+// 会和顶层 connected=false 互相矛盾，让接口看起来仍然在线。
+// 返回是否真的改动过，供调用方决定要不要落盘。
+function clearTransportConnectionFlags(device) {
+  if (!device || !device.data || typeof device.data !== 'object') return false;
+  let changed = false;
+  if (device.data.ble_connected === true) {
+    device.data.ble_connected = false;
+    changed = true;
+  }
+  // rssi 是瞬时量，断连后留旧值同样有误导性。
+  if (device.data.ble && typeof device.data.ble === 'object' && device.data.ble.rssi !== null) {
+    device.data.ble.rssi = null;
+    changed = true;
+  }
+  return changed;
+}
+
 function markDeviceOffline(deviceId) {
   const device = getDeviceById(deviceId);
-  if (device && device.connected) {
+  if (!device) return;
+  // 注意不要只在 connected 为真时才清标记：已经处于
+  // 「connected=false 但 ble_connected=true」错位状态的设备也必须被收敛，
+  // 否则那份矛盾状态会一直留在接口里。
+  const flagsChanged = clearTransportConnectionFlags(device);
+  if (device.connected) {
     device.connected = false;
     saveDevices();
     emitConnectionChange(deviceId, false, { reason: 'report-timeout' });
     console.log(`设备 ${deviceId} 超过${state.DEVICE_OFFLINE_TIMEOUT/1000}秒未上报，已标记为离线`);
+    return;
   }
+  if (flagsChanged) saveDevices();
 }
 
 function checkDevicesOfflineStatus() {
@@ -293,7 +318,11 @@ function checkDevicesOfflineStatus() {
       if (timeSinceLastReport > state.DEVICE_OFFLINE_TIMEOUT) {
         markDeviceOffline(device.id);
       }
+      return;
     }
+    // 已经是 connected=false 却仍带着 ble_connected=true 的设备（例如进程重启前
+    // 就已错位、或断连事件先于标记清理到达）在这里一并收敛，避免矛盾状态长期驻留。
+    if (!device.connected && clearTransportConnectionFlags(device)) saveDevices();
   });
 }
 

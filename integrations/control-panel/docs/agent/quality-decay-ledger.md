@@ -1435,3 +1435,43 @@ HUD 改动局限于既有"控制"标签页新增一张卡片（复用现有 `st-
 
 
 
+## 2026-07-29：断连后传输层标记陈旧 + AI 守卫真机验收
+
+基线提交与回退点：`5c3eea2`。本轮含一项缺陷修复与一次真机验收。
+
+### 修改前隐患
+
+排查真机是否在线时被接口数据误导：`CUNZHI01` 顶层 `connected=false`，但同一条记录里 `data.ble_connected=true`、电量 `100%`、气压 `77.89033508300781`。这三个字段看起来像"设备在线只是数据没刷新"，实际上 `lastReport` 停在 5 小时前、SSE 订阅 6 秒零 `update`、高速上报租约申请后 `confirmed=false`／`observedDelayMs=null`（HTTP 202），设备确实离线。
+
+根因在 `deviceService.markDeviceOffline`：它只把顶层 `device.connected` 置为 `false`，从不清理 `device.data.ble_connected`。而该字段由 `cunzhiBleService.buildSyntheticReport` 硬编码为 `true`，断连路径 `markDisconnected` 也只改内部 `record.connected`。于是断连后 `data` 里留下一个永久为真的"已连接"标记，与顶层状态互相矛盾。
+
+两个次要问题同源：`data.ble.rssi` 断连后仍是旧值（瞬时量留存同样误导）；`markDeviceOffline` 与 `checkDevicesOfflineStatus` 都只在 `device.connected` 为真时才处理，因此**已经错位**的设备（如本次现场）永远不会被收敛。
+
+### 改动内容
+
+抽出 `clearTransportConnectionFlags(device)`，把 `ble_connected` 置 `false`、`ble.rssi` 置 `null`，返回是否改动过以便决定落盘。`markDeviceOffline` 改为先无条件收敛标记，再按原逻辑处理 `connected` 翻转；`checkDevicesOfflineStatus` 对 `connected=false` 的设备也调用一次收敛。设备重新上报时，`mergeReport` 的 `{ ...prevData, ...incoming }` 会让 BLE 上报自带的 `ble_connected: true` 覆盖回来，因此修复不会造成"连上却显示离线"——这一点单独写了反向断言。
+
+### 改动后证据
+
+- 新增 `tests/deviceServiceOfflineFlags.test.js` `5/5` 通过：断连清标记、已错位状态被收敛、周期巡检收敛、**重新上报后标记恢复**、非 BLE 设备不受影响。
+- 完整后端套件 `62 suites passed / 1 skipped`，`516 passed / 1 skipped / 0 failed`（上一轮 511）。
+- 负向变异：`clearTransportConnectionFlags` 直接 `return false` 后，`4 项`转红、非 BLE 那项正确保持绿；恢复后 `5/5`。
+- 真实运行进程：`launchctl kickstart` 重启 `local.cp.backend`（新 PID `146`）加载修复后，`CUNZHI01` 为 `connected=true` + `ble_connected=true` 的一致状态（此时设备已恢复上报，标记本就该为真）。
+
+### 真机验收（`hardware-tested`）
+
+设备在本轮中途恢复上报，因此在用户明确同意下完成了前两轮修复的真机验收。基线：每 3 秒上报、气压 `78.0-78.6` 真实波动、四字段全零、`safe=1`。
+
+零输出验证（不产生任何输出）：经 `/api/device-spirit/test-pulse` 发送六类残缺意图，全部按对应错误码拒绝——`value=0` → `SPIRIT_AI_INTENT_ZERO`、缺失 → `MISSING`、`"abc"` → `INVALID`、`-5` → `NEGATIVE`、`999` → `OUT_OF_RANGE`、`true` → `INVALID`。六次拒绝后设备 `power/shock/voltage/game_mode` 连续三次采样全零、`safe=1`、上报持续推进（证明设备活着而非"没反应"），六条 `intent-reject|rejected` 全部落入安全审计且 `clampReason` 与错误码一一对应。
+
+否定台词验证：四条台词经修复后的解析器分别得 `pct:0`（「我停下，不再加重」命中归零词，安全方向）与三个 `null`（「别用力」「不是拉满」「我不会加重的，放心」不改变输出）。修复前这四条分别是 `78/78/92/78`。
+
+最低强度闭环：`strength=1 / 500ms`、`source=ai`，取得四证据——目标序号 `4910` 回读 `power=1`（`observed` 与 `expected` 一致）、自动回停序号 `4936` 四字段归零、独立最终读回连续三次全零 `safe=1`、审计一条 `set|ok`。
+
+### 质量维度评估
+
+证据可信度改善（前两轮修复从 `mock-tested` 升为 `hardware-tested`；同时消除了一处会让排查者误判在线状态的数据矛盾）；可观测性改善（断连后接口不再自相矛盾）；功能正确性改善（离线状态收敛完整）；安全持平（本轮未改安全逻辑，但真机证实了上两轮的守卫确实零输出）；安装、兼容性、用户体验、性能、可维护性持平。没有删除或降级任何既有能力。
+
+### 残余风险与下一步
+
+第一，真机验收只覆盖 **strength 通道的最低档**，没有测试电击（shock）通道，也没有测试中高强度，不能外推。第二，这次的 `set_output` 是**通过 API 直接触发**的，**不是由真实模型经 function calling 发起**——酒馆 `oai_settings.function_calling=false` 这一阻断未解除，"AI 角色自主决定并控制设备"的端到端闭环仍是独立 `blocked` 项。本轮验证的是"守卫层在真机上确实零输出"和"合法最低意图能完整闭环"，不等于"AI 已能自主控制真机"。第三，不外推到其它固件、MQTT 通道或第三方品牌。第四，`ble_connected` 修复只覆盖 BLE；若其它传输层将来引入同类"已连接"标记，需一并纳入 `clearTransportConnectionFlags`。第五，磁盘可用空间进一步降至约 `4.7 GiB`（低于 `12 GiB` 保留线），离线包构建、fresh install 与红队协调器仍为 `blocked`。
