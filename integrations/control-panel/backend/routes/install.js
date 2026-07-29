@@ -20,6 +20,10 @@ const {
   verifyOfflineAssetManifest,
 } = require(path.join(PROJECT_ROOT, 'scripts', 'offline-assets'));
 const {
+  listMachineProfiles,
+  resolveRequestedProfile,
+} = require('../services/machineProfileService');
+const {
   INSTALLER_READY_ACK_TYPE,
   INSTALLER_READY_MESSAGE_TYPE,
   captureProcessIdentityAsync,
@@ -1423,6 +1427,16 @@ function openInBrowser(url) {
   }
 }
 
+// 机型档位：当前机器识别结果 + 可手动选择的全部档位。
+// 用户可能在为另一台机器准备安装，所以既给推荐也给完整列表。
+router.get('/machine-profiles', (req, res) => {
+  try {
+    return res.json({ ok: true, ...listMachineProfiles() });
+  } catch (error) {
+    return sendError(res, 'MACHINE_PROFILES_FAILED', error?.message || String(error), 500);
+  }
+});
+
 router.get('/sillytavern/status', async (req, res) => {
   try {
     const [status, acquisition] = await Promise.all([
@@ -1471,6 +1485,13 @@ router.post('/sillytavern/provision', async (req, res) => {
     if (!['managed', 'offline'].includes(mode)) {
       return sendError(res, 'INSTALL_MODE_INVALID', '请选择自动准备或离线安装。', 400);
     }
+    // 机型档位：缺省用检测值；显式传入时必须在白名单内（该值会参与拼接离线资源路径）。
+    let machineProfile;
+    try {
+      machineProfile = resolveRequestedProfile(req.body?.profileKey);
+    } catch (error) {
+      return sendError(res, error?.code || 'MACHINE_PROFILE_INVALID', error?.message || String(error), error?.status || 400);
+    }
     const initialConflict = await installConflictProgress({ fresh: true });
     if (initialConflict) return sendInstallAlreadyRunning(res, initialConflict);
 
@@ -1502,6 +1523,11 @@ router.post('/sillytavern/provision', async (req, res) => {
     args.push('--no-tty', '--skip-control-panel', '--sillytavern-port', String(SILLYTAVERN_PREFERRED_PORT));
     if (installDirInfo.valid) args.push('--no-start-sillytavern');
     if (mode === 'offline') args.push('--require-offline');
+    // 把机型档位透传给安装器。
+    // 注意：安装器目前用 process.argv.includes() 查标志，尚未消费这个参数——
+    // 在线安装本来就按当前机器实际环境装依赖，所以此刻它只影响离线包选档
+    // （第二步接入）。在线路径下传与不传行为一致。
+    args.push('--machine-profile', machineProfile.key);
 
     return runInstaller(res, {
       args,

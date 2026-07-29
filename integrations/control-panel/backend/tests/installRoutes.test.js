@@ -1690,6 +1690,59 @@ describe('install routes', () => {
     });
   });
 
+  // 机型选择器：检测推荐 + 手动选档。档位标识会参与拼接离线资源路径，
+  // 必须白名单校验，不能让任意字符串进来。
+  describe('machine profiles', () => {
+    it('reports the detected profile and the full selectable list', async () => {
+      const res = await request(createApp()).get('/api/install/machine-profiles');
+
+      expect(res.status).toBe(200);
+      expect(res.body.ok).toBe(true);
+      // 推荐档必须与真实运行环境一致，不能是硬编码的某台机器。
+      expect(res.body.detectedKey).toBe(`${process.platform}-${process.arch}`);
+      expect(res.body.platform).toBe(process.platform);
+      expect(res.body.arch).toBe(process.arch);
+      // 列表要能覆盖用户为另一台机器挑选的需求。
+      const keys = res.body.profiles.map((profile) => profile.key);
+      expect(keys).toEqual(expect.arrayContaining([
+        'darwin-arm64', 'darwin-x64', 'win32-x64', 'win32-arm64', 'linux-x64',
+      ]));
+      // 有且只有一个推荐档。
+      expect(res.body.profiles.filter((profile) => profile.recommended)).toHaveLength(1);
+      // Mac 两档共用一个包（pyobjc 是 universal binary），不重复打包。
+      const macBundles = res.body.profiles
+        .filter((profile) => profile.platform === 'darwin')
+        .map((profile) => profile.bundleKey);
+      expect(new Set(macBundles).size).toBe(1);
+    });
+
+    it('rejects an unknown or path-traversing profile key', async () => {
+      for (const bad of ['../../etc/passwd', 'darwin-arm64; rm -rf /', 'made-up']) {
+        const res = await request(createApp())
+          .post('/api/install/sillytavern/provision')
+          .send({ mode: 'managed', profileKey: bad });
+
+        expect(res.status).toBe(400);
+        expect(res.body.error).toMatchObject({ code: 'MACHINE_PROFILE_INVALID' });
+      }
+      // 被拒时不得启动安装器。
+      const spawnedInstaller = childProcess.spawn.mock.calls
+        .filter((call) => Array.isArray(call[1]) && call[1].some((arg) => String(arg).includes('install-plugin')));
+      expect(spawnedInstaller).toHaveLength(0);
+    });
+
+    it('accepts a valid non-recommended profile so users can prepare another machine', async () => {
+      const other = process.platform === 'win32' ? 'darwin-arm64' : 'win32-x64';
+
+      const res = await request(createApp())
+        .post('/api/install/sillytavern/provision')
+        .send({ mode: 'managed', profileKey: other });
+
+      // 合法档位不应被机型校验拦下（后续可能因环境原因失败，但不是 400 机型错误）。
+      expect(res.body?.error?.code).not.toBe('MACHINE_PROFILE_INVALID');
+    });
+  });
+
   it('rejects an invalid SillyTavern directory before spawning the installer', async () => {
     const invalidDir = path.join(tempDir, 'not-sillytavern');
     fs.mkdirSync(invalidDir, { recursive: true });

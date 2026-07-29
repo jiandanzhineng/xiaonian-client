@@ -393,6 +393,30 @@
               </span>
             </div>
 
+            <div v-if="machineProfiles.length" class="flow-panel__machine-profile">
+              <label class="flow-panel__machine-profile-label" for="machine-profile-select">安装机型</label>
+              <el-select
+                id="machine-profile-select"
+                v-model="selectedMachineProfile"
+                size="small"
+                :disabled="sillyTavernActionLocked"
+                class="flow-panel__machine-profile-select"
+              >
+                <el-option
+                  v-for="profile in machineProfiles"
+                  :key="profile.key"
+                  :value="profile.key"
+                  :label="profile.recommended ? `${profile.label} ✓ 推荐（检测到你的电脑）` : profile.label"
+                />
+              </el-select>
+              <span v-if="machineProfileIsOverridden" class="flow-panel__machine-profile-note">
+                你选的不是本机机型（本机是 {{ detectedMachineLabel }}）。这适用于为另一台电脑准备离线包；本机在线安装仍按实际环境进行。
+              </span>
+              <span v-else-if="!machineProfileSupported" class="flow-panel__machine-profile-note">
+                没能识别你的系统类型，请手动选择与你电脑相符的一项。
+              </span>
+            </div>
+
             <div class="flow-panel__bridge-actions">
               <el-button class="flow-panel__bridge-primary" size="small" type="primary" :loading="sillyTavernPrimaryBusy" :disabled="sillyTavernPrimaryDisabled" @click="runSillyTavernPrimaryAction">
                 {{ sillyTavernPrimaryLabel }}
@@ -1888,6 +1912,40 @@ const sillyTavernPluginInstalled = computed(() => {
 const sillyTavernBridgeReady = computed(() => !!readiness.value.bridgeReachable || !!bridge.value?.reachable)
 const sillyTavernManagedAvailable = computed(() => sillyTavernInstallStatus.value?.acquisition?.managed?.available !== false)
 const sillyTavernOfflineAvailable = computed(() => !!sillyTavernInstallStatus.value?.acquisition?.offline?.available)
+
+// 机型档位：默认跟随检测结果，用户可改选（例如为另一台电脑准备安装）。
+type MachineProfile = { key: string; label: string; platform: string; arch: string; bundleKey: string; recommended: boolean }
+const machineProfiles = ref<MachineProfile[]>([])
+const detectedMachineKey = ref('')
+const machineProfileSupported = ref(true)
+const selectedMachineProfile = ref('')
+
+const detectedMachineLabel = computed(() => (
+  machineProfiles.value.find((profile) => profile.key === detectedMachineKey.value)?.label || ''
+))
+// 选了非本机档位时要明确提示，避免用户以为改了这里就能改变本机安装结果。
+const machineProfileIsOverridden = computed(() => (
+  !!selectedMachineProfile.value
+  && !!detectedMachineKey.value
+  && selectedMachineProfile.value !== detectedMachineKey.value
+))
+
+async function loadMachineProfiles() {
+  try {
+    const response = await fetch('/api/install/machine-profiles', { cache: 'no-store' })
+    const res: any = await response.json().catch(() => null)
+    if (!response.ok || !res?.ok) return
+    machineProfiles.value = Array.isArray(res?.profiles) ? res.profiles : []
+    detectedMachineKey.value = String(res?.detectedKey || '')
+    machineProfileSupported.value = res?.supported !== false
+    // 默认选中检测到的档位；识别不出来时留空，交由后端在提交时报错说明。
+    if (!selectedMachineProfile.value) selectedMachineProfile.value = detectedMachineKey.value
+  } catch (_) {
+    // 档位列表拉取失败不该阻断安装流程：留空即让后端按检测值处理。
+    machineProfiles.value = []
+  }
+}
+
 const sillyTavernOfficialGuideUrl = computed(() => String(
   sillyTavernInstallStatus.value?.acquisition?.official?.guideUrl
   || 'https://docs.sillytavern.app/installation/',
@@ -3846,7 +3904,7 @@ async function provisionSillyTavern(mode: SillyTavernInstallMode) {
     const response = await fetch('/api/install/sillytavern/provision', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ mode }),
+      body: JSON.stringify({ mode, profileKey: selectedMachineProfile.value || undefined }),
       signal: controller.signal,
     })
     const result: any = await response.json().catch(() => null)
@@ -5301,7 +5359,17 @@ watch(welcomeCoverOpen, () => {
 }, { immediate: true })
 
 watch(activeFlowPanel, (panel) => {
-  if (panel === 'bridge') void loadSillyTavernInstallStatus()
+  if (panel === 'bridge') {
+    void loadSillyTavernInstallStatus()
+    void loadMachineProfiles()
+  }
+})
+
+// 机型档位是静态的机器信息，与安装生命周期无关，挂载时就取一次。
+// 只依赖上面的 watch 不够：面板初始就可能已是 bridge，此时 watch 不会触发，
+// 下拉会停在空值。
+onMounted(() => {
+  void loadMachineProfiles()
 })
 
 watch(proactiveCompanionReady, (ready) => {
@@ -9276,6 +9344,30 @@ onUnmounted(() => {
   border-color: rgba(230,161,58,.24);
   background: rgba(230,161,58,.12);
 }
+.flow-panel__machine-profile {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.flow-panel__machine-profile-label {
+  font-size: 12px;
+  opacity: 0.85;
+  white-space: nowrap;
+}
+.flow-panel__machine-profile-select {
+  /* 档位标签较长（含「✓ 推荐（检测到你的电脑）」），留足宽度避免截断 */
+  flex: 1 1 240px;
+  min-width: 200px;
+}
+.flow-panel__machine-profile-note {
+  flex: 1 1 100%;
+  font-size: 12px;
+  line-height: 1.5;
+  opacity: 0.75;
+}
+
 .flow-panel__bridge-actions {
   display: flex;
   flex-wrap: wrap;
