@@ -10,6 +10,46 @@
         "https://github.com/electron/electron/releases/download/v39.8.10/electron-v39.8.10-darwin-arm64.zip",
         "https://npmmirror.com/mirrors/electron/39.8.10/electron-v39.8.10-darwin-arm64.zip"
       ]
+    },
+    "darwin-x64": {
+      "file": "electron-v39.8.10-darwin-x64.zip",
+      "sha256": "de5389b3a1a8803fa50e2a2c2a9a8816f1fd5d996ac66a217c04396109d42e6b",
+      "downloadUrls": [
+        "https://github.com/electron/electron/releases/download/v39.8.10/electron-v39.8.10-darwin-x64.zip",
+        "https://npmmirror.com/mirrors/electron/39.8.10/electron-v39.8.10-darwin-x64.zip"
+      ]
+    },
+    "win32-x64": {
+      "file": "electron-v39.8.10-win32-x64.zip",
+      "sha256": "4478410a35a8399b7745085096695a37877f176755182a71e27eddc245cd98d5",
+      "downloadUrls": [
+        "https://github.com/electron/electron/releases/download/v39.8.10/electron-v39.8.10-win32-x64.zip",
+        "https://npmmirror.com/mirrors/electron/39.8.10/electron-v39.8.10-win32-x64.zip"
+      ]
+    },
+    "win32-arm64": {
+      "file": "electron-v39.8.10-win32-arm64.zip",
+      "sha256": "bff199e35ef75181dd65db2386df20444e876b8adc604d0778099a2baa3dc0b7",
+      "downloadUrls": [
+        "https://github.com/electron/electron/releases/download/v39.8.10/electron-v39.8.10-win32-arm64.zip",
+        "https://npmmirror.com/mirrors/electron/39.8.10/electron-v39.8.10-win32-arm64.zip"
+      ]
+    },
+    "linux-x64": {
+      "file": "electron-v39.8.10-linux-x64.zip",
+      "sha256": "92e8b031fa5327c78a972279fd75fc8503fcd1773401809f4557e4de583eabd1",
+      "downloadUrls": [
+        "https://github.com/electron/electron/releases/download/v39.8.10/electron-v39.8.10-linux-x64.zip",
+        "https://npmmirror.com/mirrors/electron/39.8.10/electron-v39.8.10-linux-x64.zip"
+      ]
+    },
+    "linux-arm64": {
+      "file": "electron-v39.8.10-linux-arm64.zip",
+      "sha256": "8d01f0063ce2cc83a68b5c723db813c2bb8621ff63ba2ddec786a589baef7247",
+      "downloadUrls": [
+        "https://github.com/electron/electron/releases/download/v39.8.10/electron-v39.8.10-linux-arm64.zip",
+        "https://npmmirror.com/mirrors/electron/39.8.10/electron-v39.8.10-linux-arm64.zip"
+      ]
     }
   }
 }
