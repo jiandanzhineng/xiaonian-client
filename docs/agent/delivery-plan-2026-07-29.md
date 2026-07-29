@@ -42,18 +42,20 @@ Edge 1.5G、Homebrew 1.1G），属于用户整机环境，不擅自删除，需�
    工具链已存在（`offline:build`/`offline:verify`/`test:offline-install`），
    不是从零开发，是要实际跑一次并在断网环境验收。
 
-6. **[待办]** 跨平台架构选择器
-   `install-plugin.js` 已在用 `process.arch` 做 Electron 缓存与离线包 key，
-   `node-runtime-release.json` 已锁定 4 个平台档位
-   （darwin-arm64/darwin-x64/win32-arm64/win32-x64）。
-   缺的只是面向用户的「检测当前环境 → 推荐 → 可手动改选」界面层，
-   属于暴露已有能力，不是新建能力。
+6. **[已完成]** 跨平台架构选择器
+   `scripts/install-targets.js` + `--list-targets`/`--target`。
+   档位清单与 `node-runtime-release.json` 同源，未知档位拒绝而非静默回退，
+   每档如实标注验收状态。5 项合约测试 + 变异对照，已挂入 `npm test`。
+   残余：未验证「选定档位后是否真为该档位抓取并校验 Node 归档」。
 
-7. **[阻断]** 零基础新手文档（部分依赖第 5 步产出）
-   现有 `docs/INSTALL.md` 假设用户已装好 SillyTavern 与 Node.js 20+，
-   未解释终端是什么。需补「第一次打开终端」级别的图文步骤，
-   以及「酒馆打不开」的分支排查（端口 8001 被占、插件未加载、
-   酒馆未重启导致服务端插件未生效）。
+7. **[已完成 / 部分阻断]** 零基础新手文档
+   `docs/INSTALL-FIRST-TIME.md`：从「什么是终端」讲起，
+   「酒馆打不开」按真实故障树分五步（doctor → 进程是否存在 →
+   端口占用 → 插件未重启 → 地址拼写）。文档内每条命令均本机实跑验证，
+   其中「酒馆未启动」是当前机器的真实现场。
+   残余：未在真实 Windows 机器核对 Windows 侧命令与弹窗文案；
+   未做真人可用性测试；无 Linux 章节（需先锁定 Linux 运行时档位）。
+
 
 8. **[待办]** 出交付委托文档
    必须如实标注上述所有 `blocked` 项，不得把工具链存在写成已验收。

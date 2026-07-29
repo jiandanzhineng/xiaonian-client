@@ -10,6 +10,7 @@
 - `integrations/sillytavern/`：可独立安装的 SillyTavern 服务端插件和 UI 扩展源码。
 - 根目录：用于直接安装酒馆插件的同一份插件源码、安装脚本、冒烟测试和诊断工具。
 - `docs/REQUIREMENTS.md`：产品边界和验收基线。
+- `docs/INSTALL-FIRST-TIME.md`：从"什么是终端"讲起的零基础安装与排查指南。
 - `docs/INSTALL.md`：面向 macOS 与 Windows 的新手安装说明。
 - `docs/RELEASE_NOTES.md`：版本功能说明、验证记录与已知后续事项。
 
@@ -154,6 +155,7 @@ npm --prefix integrations/control-panel/frontend run build
 ## 相关文档
 
 - [产品要求与验收基线](docs/REQUIREMENTS.md)
+- [零基础安装与排查指南](docs/INSTALL-FIRST-TIME.md)
 - [macOS 与 Windows 新手安装指南](docs/INSTALL.md)
 - [发布说明与验证记录](docs/RELEASE_NOTES.md)
 - [控制终端架构](integrations/control-panel/docs/architecture/ARCHITECTURE.md)
