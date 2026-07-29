@@ -45,6 +45,66 @@ function clampNumber(value, min, max, fallback) {
   return Math.max(min, Math.min(max, Math.round(n)));
 }
 
+// AI 意图完整性校验：只用于 source='ai' 的输出路径，失败关闭。
+// 拒绝的都是「模型没有表达出一个明确的正强度」的情况——这类意图不应该
+// 经 fallback 变成 10 或经 Math.max(1,...) 变成 1，而应该直接不动设备。
+// value=0 单独给 SPIRIT_AI_INTENT_ZERO：模型想归零应该调 stop_output，
+// 用 set_output(0) 表达停止是语义错误，照字面抬到 1 反而会输出。
+function assertAiOutputIntent(options, device, capability) {
+  const raw = options?.value;
+  const fail = (code, message) => {
+    try {
+      safetyService.recordAudit({
+        source: 'ai',
+        deviceId: device?.id || '',
+        action: 'intent-reject',
+        capability,
+        voltage: null,
+        durationMs: null,
+        rawVoltage: Number.isFinite(Number(raw)) ? Number(raw) : null,
+        rawDurationMs: Number.isFinite(Number(options?.durationMs)) ? Number(options.durationMs) : null,
+        clampReason: code,
+        status: 'rejected',
+        note: message,
+      });
+    } catch (_) { /* 审计失败不能掩盖拒绝本身 */ }
+    const err = new Error(message);
+    err.code = code;
+    err.status = 400;
+    throw err;
+  };
+
+  // 布尔和数组会被 Number() 静默转成 0/1/NaN，必须在数值判断前挡掉。
+  if (typeof raw === 'boolean' || Array.isArray(raw)) {
+    fail('SPIRIT_AI_INTENT_INVALID', `AI 输出意图的 value 类型非法：${JSON.stringify(raw)}`);
+  }
+  if (raw === undefined || raw === null || raw === '') {
+    fail('SPIRIT_AI_INTENT_MISSING', 'AI 输出意图缺少 value，拒绝执行');
+  }
+  const n = Number(raw);
+  if (!Number.isFinite(n)) {
+    fail('SPIRIT_AI_INTENT_INVALID', `AI 输出意图的 value 不是有效数字：${JSON.stringify(raw)}`);
+  }
+  if (n === 0) {
+    fail('SPIRIT_AI_INTENT_ZERO', 'AI 输出意图为 0；要停止请调用 stop_output，不下发零强度脉冲');
+  }
+  if (n < 0) {
+    fail('SPIRIT_AI_INTENT_NEGATIVE', `AI 输出意图为负值 ${n}，拒绝执行`);
+  }
+  if (n > MAX_VALUE) {
+    fail('SPIRIT_AI_INTENT_OUT_OF_RANGE', `AI 输出意图 ${n} 超出上限 ${MAX_VALUE}，拒绝执行`);
+  }
+  // durationMs 允许缺省（走既有默认），但显式给了就必须合法——
+  // 显式传 0 或负数是残缺意图，不能静默变成默认 200ms。
+  const rawDuration = options?.durationMs;
+  if (rawDuration !== undefined && rawDuration !== null && rawDuration !== '') {
+    const d = Number(rawDuration);
+    if (!Number.isFinite(d) || d <= 0) {
+      fail('SPIRIT_AI_INTENT_INVALID', `AI 输出意图的 durationMs 非法：${JSON.stringify(rawDuration)}`);
+    }
+  }
+}
+
 function sanitizeNarrativeText(value, maxLength = 200) {
   return String(value || '')
     .replace(/皮圈/g, '设备输出')
@@ -900,6 +960,14 @@ async function runTestPulse(options = {}) {
   const safeSource = String(options?.source || 'manual');
   const cooldown = safetyService.checkCooldown();
   const auditCapability = clampCapOrDefault(options?.capability, safetyCfg.capability);
+  // AI 路径的 value 必须是完整合法意图，不能靠 clampNumber 的 fallback 兜。
+  // clampNumber(value, 1, 255, 10) 对非有限数返回 10、对 0 和负数抬到 1，
+  // 在手动试运行下合理（用户点了按钮就该有输出），但对模型调用不安全：
+  // 损坏的工具 JSON、缺失 value、value=0、负数或非数字都会变成非零物理输出。
+  // 模型给出残缺或非法参数时必须拒绝执行，而不是猜一个强度。
+  if (safeSource === 'ai') {
+    assertAiOutputIntent(options, device, auditCapability);
+  }
   if (safeSource === 'ai' && !cooldown.allowed) {
     safetyService.recordAudit({
       source: safeSource,

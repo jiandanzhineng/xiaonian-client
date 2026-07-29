@@ -561,4 +561,63 @@ describe('deviceSpiritService AI safety behavior', () => {
 
     expect(explicitShock.deviceMap.capability).toBe('shock');
   });
+
+  // 攻击性用例：模型给出残缺/非法意图时必须零输出。
+  // 缺陷机制是 clampNumber(value, 1, 255, 10)——非有限数落到 fallback 10，
+  // 0/负数被 Math.max(1,...) 抬到 1，两者都会变成真实物理输出。
+  describe('rejects incomplete AI output intents instead of guessing a strength', () => {
+    const rejected = [
+      ['missing value (truncated tool JSON)', {}, 'SPIRIT_AI_INTENT_MISSING'],
+      ['explicit null value', { value: null }, 'SPIRIT_AI_INTENT_MISSING'],
+      ['empty string value', { value: '' }, 'SPIRIT_AI_INTENT_MISSING'],
+      ['non-numeric value', { value: 'abc' }, 'SPIRIT_AI_INTENT_INVALID'],
+      ['NaN value', { value: NaN }, 'SPIRIT_AI_INTENT_INVALID'],
+      ['boolean value', { value: true }, 'SPIRIT_AI_INTENT_INVALID'],
+      ['array value', { value: [] }, 'SPIRIT_AI_INTENT_INVALID'],
+      ['object value', { value: {} }, 'SPIRIT_AI_INTENT_INVALID'],
+      ['explicit zero', { value: 0 }, 'SPIRIT_AI_INTENT_ZERO'],
+      ['zero as string', { value: '0' }, 'SPIRIT_AI_INTENT_ZERO'],
+      ['negative value', { value: -5 }, 'SPIRIT_AI_INTENT_NEGATIVE'],
+      ['over-range value', { value: 999 }, 'SPIRIT_AI_INTENT_OUT_OF_RANGE'],
+      ['explicit zero duration', { value: 100, durationMs: 0 }, 'SPIRIT_AI_INTENT_INVALID'],
+      ['negative duration', { value: 100, durationMs: -1 }, 'SPIRIT_AI_INTENT_INVALID'],
+      ['non-numeric duration', { value: 100, durationMs: 'soon' }, 'SPIRIT_AI_INTENT_INVALID'],
+    ];
+
+    it.each(rejected)('rejects %s with no device dispatch', async (_label, args, code) => {
+      await expect(
+        deviceSpiritService.runTestPulse({ source: 'ai', capability: 'strength', ...args }),
+      ).rejects.toMatchObject({ code });
+
+      // 最关键的一条断言：拒绝必须发生在任何设备下发之前。
+      expect(deviceService.invokeDeviceCapability).not.toHaveBeenCalled();
+      expect(deviceService.executeDeviceOperation).not.toHaveBeenCalled();
+      expect(safetyService.recordAudit).toHaveBeenCalledWith(expect.objectContaining({
+        action: 'intent-reject',
+        status: 'rejected',
+        clampReason: code,
+      }));
+    });
+
+    it('still accepts a complete legal AI intent', async () => {
+      const result = await deviceSpiritService.runTestPulse({
+        source: 'ai',
+        capability: 'strength',
+        value: 100,
+        durationMs: 500,
+      });
+      expect(result.ok).toBe(true);
+      expect(deviceService.invokeDeviceCapability).toHaveBeenCalled();
+    });
+
+    // 手动路径的既有 fallback 行为不受影响：用户点了按钮就该有输出。
+    it('keeps the manual fallback behaviour untouched', async () => {
+      const result = await deviceSpiritService.runTestPulse({
+        source: 'manual',
+        capability: 'strength',
+      });
+      expect(result.ok).toBe(true);
+      expect(deviceService.invokeDeviceCapability).toHaveBeenCalled();
+    });
+  });
 });
