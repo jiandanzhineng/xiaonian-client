@@ -1521,6 +1521,91 @@ router.post('/sillytavern/provision', async (req, res) => {
   }
 });
 
+// 从酒馆自己的 config.yaml 读端口。不能假定 8001——用户可能按酒馆默认装成 8000，
+// 也可能自己改成任意值；写死端口会让探测和启动都打偏，表现为「装好了却说未启动」。
+// 只做最小解析（顶层 `port: <数字>`），不引 YAML 依赖：这里只需要一个整数，
+// 解析不出来就交回调用方走默认候选，不猜。
+function readSillyTavernConfiguredPort(stDir) {
+  if (!stDir) return null;
+  for (const relative of [['config.yaml'], ['default', 'config.yaml']]) {
+    const file = path.join(stDir, ...relative);
+    let text = '';
+    try {
+      if (!fs.existsSync(file)) continue;
+      text = fs.readFileSync(file, 'utf8');
+    } catch (_) { continue; }
+    // 顶层键必须顶格，避免匹配到嵌套块里的同名键。
+    const match = text.match(/^port:[ \t]*([0-9]{2,5})[ \t]*(?:#.*)?$/m);
+    if (!match) continue;
+    const port = Number(match[1]);
+    if (Number.isInteger(port) && port > 0 && port <= 65535) return port;
+  }
+  return null;
+}
+
+// 该机器上要探测哪些端口：酒馆配置里的端口优先，再补内置候选。
+function sillyTavernPortCandidates(stDir) {
+  const configured = readSillyTavernConfiguredPort(stDir);
+  const ordered = configured ? [configured, ...SILLYTAVERN_DEFAULT_PORTS] : [...SILLYTAVERN_DEFAULT_PORTS];
+  return [...new Set(ordered)];
+}
+
+// 在后台拉起酒馆并等它真正就绪。
+// 小白点按钮的路径必须端到端可用：不能只打开安装目录再让他自己想办法启动。
+// 复用安装器的判定语义——端口被别的网站占用要明确报错而不是硬上，
+// 启动后必须确认「确实是酒馆」且「桥接插件已加载」，否则算失败并回收进程。
+async function launchSillyTavern(stDir, port, timeoutMs = 60000) {
+  const child = spawn(process.execPath, ['server.js'], {
+    cwd: stDir,
+    detached: true,
+    stdio: 'ignore',
+    env: process.env,
+  });
+  child.unref();
+
+  // 记录 PID，便于后续排查与回收；写不进去不影响启动本身。
+  try {
+    const stateDir = path.join(stDir, '.st-iot-bridge');
+    fs.mkdirSync(stateDir, { recursive: true });
+    fs.writeFileSync(path.join(stateDir, 'sillytavern.pid'), `${child.pid}\n`, 'utf8');
+  } catch (_) { /* PID 记录失败不阻断 */ }
+
+  const origin = `http://127.0.0.1:${port}`;
+  const deadline = Date.now() + timeoutMs;
+  let lastReason = 'startup-timeout';
+  while (Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    if (!(await checkPortListening(port))) continue;
+    const probe = await probeSillyTavernOrigin(origin);
+    if (!probe.isSillyTavern) {
+      lastReason = probe.reason || 'not-sillytavern';
+      continue;
+    }
+    // 端口是酒馆了，再确认服务端插件已加载——插件没加载时桥接依然不可达，
+    // 此时报成功会把用户推回同一个死循环。
+    const pluginOk = await probeBridgePlugin(origin);
+    if (pluginOk.ok) {
+      return { ok: true, pid: child.pid, port, url: origin };
+    }
+    lastReason = 'plugin-not-loaded';
+  }
+  return { ok: false, reason: lastReason, pid: child.pid, port };
+}
+
+// 桥接插件是否已在该 origin 上加载。
+async function probeBridgePlugin(origin) {
+  try {
+    const response = await fetchWithTimeout(`${origin}/api/plugins/${PLUGIN_ID}/status`, {
+      headers: { Accept: 'application/json' },
+    });
+    if (!response.ok) return { ok: false, status: response.status || 0 };
+    const data = parseJsonText(await response.text().catch(() => ''));
+    return { ok: !!data, status: response.status || 200 };
+  } catch (error) {
+    return { ok: false, reason: error?.code || 'unreachable' };
+  }
+}
+
 router.post('/sillytavern/open', async (req, res) => {
   try {
     const status = await detectSillyTavernRuntime();
@@ -1538,25 +1623,83 @@ router.post('/sillytavern/open', async (req, res) => {
       });
     }
     const installDirInfo = resolveSillyTavernDirInfo();
-    if (installDirInfo.valid) {
-      openInBrowser(pathToFileURL(installDirInfo.dir).toString());
+
+    // 没找到有效安装目录：这是唯一必须请用户介入的情况（还没装酒馆，
+    // 或装在了非常规路径）。给出可操作出路，不留「请先启动」这种死胡同。
+    if (!installDirInfo.valid) {
+      return res.json({
+        ok: true,
+        reachable: false,
+        url: '',
+        installDir: installDirInfo.dir,
+        installDirValid: false,
+        installDirReason: installDirInfo.reason,
+        installDirCandidates: installDirInfo.candidates,
+        blockedByOtherService: status.blockedByOtherService,
+        runtime: status,
+        action: 'need-install',
+        notice: '没有找到酒馆。可以点「一键安装酒馆」自动装好，或者如果你已经装过，请指定它所在的文件夹。',
+      });
     }
-    const notice = status.blockedByOtherService
-      ? '检测到 8000 端口有其他本地网站，但不是 SillyTavern；已保留 8000，并建议让酒馆使用 8001。请启动 SillyTavern 后刷新。'
-      : (installDirInfo.valid
-        ? '酒馆未启动；请用 8001 启动 SillyTavern 后刷新此页。'
-        : '未检测到有效 SillyTavern 安装目录，请先安装 SillyTavern 或手动指定目录。');
-    res.json({
+
+    // 决定要在哪个端口启动：优先用酒馆自己 config.yaml 里配的端口。
+    const port = sillyTavernPortCandidates(installDirInfo.dir)[0];
+
+    // 只有「目标端口」被别的程序占用才算阻断。
+    // 注意不能用 status.blockedByOtherService——那表示任意候选端口上有别的网站，
+    // 常见情况是 8000 跑着别的服务而酒馆配在 8001，此时启动路径完全通畅，
+    // 拿它当全局阻断会把能启动的机器也拒掉。
+    const targetOccupant = (status.candidates || []).find((candidate) => candidate.port === port);
+    const targetBlocked = !!targetOccupant?.portListening && targetOccupant?.isSillyTavern === false;
+    if (targetBlocked) {
+      return res.json({
+        ok: true,
+        reachable: false,
+        url: '',
+        installDir: installDirInfo.dir,
+        installDirValid: true,
+        blockedByOtherService: true,
+        port,
+        runtime: status,
+        action: 'port-conflict',
+        notice: `酒馆要用的 ${port} 端口被电脑上另一个程序占用了。请关掉那个程序后再点一次，或在酒馆的 config.yaml 里换一个端口。`,
+      });
+    }
+
+    // 目标端口可用——直接替用户启动，不再要求他自己去开。
+    // 超时可通过环境变量收窄，供测试与低配机器调整；默认 60 秒覆盖首次启动装依赖。
+    const launchTimeoutMs = Math.max(3000, Number(process.env.ST_IOT_TAVERN_START_TIMEOUT_MS) || 60000);
+    const launched = await launchSillyTavern(installDirInfo.dir, port, launchTimeoutMs);
+    if (launched.ok) {
+      openInBrowser(launched.url);
+      return res.json({
+        ok: true,
+        reachable: true,
+        url: launched.url,
+        port: launched.port,
+        blockedByOtherService: false,
+        action: 'started',
+        notice: '酒馆已经启动好了，正在打开。',
+      });
+    }
+
+    // 启动失败按原因分开说，每种都给下一步，避免又变成一句「请启动酒馆」。
+    const reasonNotice = {
+      'plugin-not-loaded': '酒馆启动了，但设备插件还没加载。请点「重新部署」把插件装好，然后再启动一次。',
+      'startup-timeout': '酒馆启动超时了。可能是第一次启动要装依赖，请稍等一会儿再点一次；如果一直不行，看下面的诊断报告。',
+    }[launched.reason] || `酒馆没能启动成功（${launched.reason}）。请点下方「导出诊断报告」，把文件发给维护者。`;
+
+    return res.json({
       ok: true,
       reachable: false,
       url: '',
       installDir: installDirInfo.dir,
-      installDirValid: installDirInfo.valid,
-      installDirReason: installDirInfo.reason,
-      blockedByOtherService: status.blockedByOtherService,
+      installDirValid: true,
+      port: launched.port,
+      launchReason: launched.reason,
       runtime: status,
-      action: installDirInfo.valid ? 'opened-install-dir' : 'none',
-      notice,
+      action: 'start-failed',
+      notice: reasonNotice,
     });
   } catch (error) {
     sendError(res, 'SILLYTAVERN_OPEN_FAILED', error?.message || String(error), 500);

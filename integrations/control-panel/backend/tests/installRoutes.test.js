@@ -176,6 +176,7 @@ describe('install routes', () => {
 
   afterEach(() => {
     installRouter.__test.resetState();
+    delete process.env.ST_IOT_TAVERN_START_TIMEOUT_MS;
     if (previousDir === undefined) delete process.env.SILLYTAVERN_DIR;
     else process.env.SILLYTAVERN_DIR = previousDir;
     if (previousManagedDir === undefined) delete process.env.ST_IOT_SILLYTAVERN_INSTALL_DIR;
@@ -1475,7 +1476,99 @@ describe('install routes', () => {
     ]));
   });
 
+  // 小白点「启动酒馆」的路径必须端到端可用，且不能假定任何一台特定机器的配置。
+  // 覆盖：酒馆自配端口（非 8001）、还没装酒馆、启动后插件未加载、启动超时。
+  describe('starts SillyTavern for the user instead of dead-ending', () => {
+    it('reads the port from the user config instead of assuming 8001', async () => {
+      // 用户按酒馆默认装成 8000，且自己改过配置。
+      fs.writeFileSync(path.join(tempDir, 'config.yaml'), 'listen: false\nport: 9123\n', 'utf8');
+      let started = false;
+      mockListeningPorts([]);
+      childProcess.exec.mockImplementation((cmd, options, callback) => {
+        const match = String(cmd).match(/(?:TCP:|:)(\d+)/);
+        const port = match ? Number(match[1]) : 0;
+        if (started && port === 9123) {
+          callback(null, `node 123 apple 9u IPv4 TCP *:${port} (LISTEN)`);
+          return;
+        }
+        callback(new Error('not listening'), '');
+      });
+      childProcess.spawn.mockImplementation((cmd, args) => {
+        if (Array.isArray(args) && args.includes('server.js')) started = true;
+        return createChildProcessMock();
+      });
+      global.fetch.mockImplementation(async (url) => {
+        const target = String(url);
+        if (!started) throw new Error('connection refused');
+        if (target.includes(':9123/csrf-token')) return mockResponse(JSON.stringify({ token: 'tk' }), { contentType: 'application/json' });
+        if (target.includes(':9123/api/plugins/st-iot-bridge/status')) return mockResponse(JSON.stringify({ ok: true }), { contentType: 'application/json' });
+        throw new Error('connection refused');
+      });
+
+      const res = await request(createApp()).post('/api/install/sillytavern/open').send({});
+
+      expect(res.status).toBe(200);
+      expect(res.body.action).toBe('started');
+      expect(res.body.reachable).toBe(true);
+      expect(res.body.port).toBe(9123);
+      // 必须在用户配置的端口上启动，不是内置的 8001。
+      const spawned = childProcess.spawn.mock.calls.find((call) => Array.isArray(call[1]) && call[1].includes('server.js'));
+      expect(spawned).toBeTruthy();
+    });
+
+    it('asks to install rather than telling the user to start a tavern that is not there', async () => {
+      delete process.env.SILLYTAVERN_DIR;
+      process.env.SILLYTAVERN_DIR = path.join(tempDir, 'does-not-exist');
+      mockListeningPorts([]);
+      global.fetch.mockImplementation(async () => { throw new Error('connection refused'); });
+
+      const res = await request(createApp()).post('/api/install/sillytavern/open').send({});
+
+      expect(res.status).toBe(200);
+      expect(res.body.action).toBe('need-install');
+      expect(res.body.installDirValid).toBe(false);
+      // 不能再出现「请先启动酒馆」这种无出路的话。
+      expect(res.body.notice).not.toContain('请先启动');
+      expect(res.body.notice).toContain('一键安装');
+    });
+
+    it('reports plugin-not-loaded distinctly so the user knows to redeploy', async () => {
+      process.env.ST_IOT_TAVERN_START_TIMEOUT_MS = '4000';
+      let started = false;
+      childProcess.exec.mockImplementation((cmd, options, callback) => {
+        const match = String(cmd).match(/(?:TCP:|:)(\d+)/);
+        const port = match ? Number(match[1]) : 0;
+        if (started && port === 8001) {
+          callback(null, `node 123 apple 9u IPv4 TCP *:${port} (LISTEN)`);
+          return;
+        }
+        callback(new Error('not listening'), '');
+      });
+      childProcess.spawn.mockImplementation((cmd, args) => {
+        if (Array.isArray(args) && args.includes('server.js')) started = true;
+        return createChildProcessMock();
+      });
+      global.fetch.mockImplementation(async (url) => {
+        const target = String(url);
+        if (!started) throw new Error('connection refused');
+        if (target.endsWith('/csrf-token')) return mockResponse(JSON.stringify({ token: 'tk' }), { contentType: 'application/json' });
+        // 酒馆起来了，但插件没加载。
+        return mockResponse('not found', { status: 404, contentType: 'text/plain' });
+      });
+
+      const res = await request(createApp()).post('/api/install/sillytavern/open').send({});
+
+      expect(res.status).toBe(200);
+      expect(res.body.action).toBe('start-failed');
+      expect(res.body.launchReason).toBe('plugin-not-loaded');
+      expect(res.body.notice).toContain('重新部署');
+    });
+  });
+
   it('refuses to open a listening non-SillyTavern website as SillyTavern', async () => {
+    // 让酒馆配置端口正好落在被别的网站占用的 8000 上，才构成真正的目标端口冲突。
+    // 只有 8000 被占、而酒馆配在 8001 时不算冲突——那种情况应当正常启动。
+    fs.writeFileSync(path.join(tempDir, 'config.yaml'), 'port: 8000\n', 'utf8');
     mockListeningPorts([8000]);
     global.fetch.mockImplementation(async (url) => {
       if (String(url).endsWith('/csrf-token')) return mockResponse('<html>not json</html>', { status: 404, contentType: 'text/html' });
@@ -1487,10 +1580,48 @@ describe('install routes', () => {
     expect(res.status).toBe(200);
     expect(res.body.reachable).toBe(false);
     expect(res.body.blockedByOtherService).toBe(true);
-    expect(res.body.action).toBe('opened-install-dir');
+    // 目标端口被别的网站占用时报 port-conflict 并说明是哪个端口。
+    // 核心安全属性：绝不把那个网站当酒馆打开，也绝不在冲突端口上硬启动酒馆。
+    expect(res.body.action).toBe('port-conflict');
+    expect(res.body.notice).toContain('8000');
+    expect(res.body.notice).toContain('占用');
     const openedTargets = childProcess.spawn.mock.calls.map((call) => call[1]).flat();
     expect(openedTargets).not.toContain('http://127.0.0.1:8000');
-    expect(openedTargets.some((target) => String(target).startsWith('file://'))).toBe(true);
+    // 冲突时不得启动酒馆进程。
+    expect(openedTargets).not.toContain('server.js');
+  });
+
+  it('still starts when another site occupies a different port than the tavern uses', async () => {
+    // 8000 上有别的网站，但酒馆配在 8001——启动路径通畅，不该被误判为冲突。
+    fs.writeFileSync(path.join(tempDir, 'config.yaml'), 'port: 8001\n', 'utf8');
+    let started = false;
+    childProcess.exec.mockImplementation((cmd, options, callback) => {
+      const match = String(cmd).match(/(?:TCP:|:)(\d+)/);
+      const port = match ? Number(match[1]) : 0;
+      if (port === 8000 || (started && port === 8001)) {
+        callback(null, `node 123 apple 9u IPv4 TCP *:${port} (LISTEN)`);
+        return;
+      }
+      callback(new Error('not listening'), '');
+    });
+    childProcess.spawn.mockImplementation((cmd, args) => {
+      if (Array.isArray(args) && args.includes('server.js')) started = true;
+      return createChildProcessMock();
+    });
+    global.fetch.mockImplementation(async (url) => {
+      const target = String(url);
+      if (target.includes(':8000')) return mockResponse('<html>other site</html>', { status: 404, contentType: 'text/html' });
+      if (!started) throw new Error('connection refused');
+      if (target.includes(':8001/csrf-token')) return mockResponse(JSON.stringify({ token: 'tk' }), { contentType: 'application/json' });
+      if (target.includes(':8001/api/plugins/st-iot-bridge/status')) return mockResponse(JSON.stringify({ ok: true }), { contentType: 'application/json' });
+      throw new Error('connection refused');
+    });
+
+    const res = await request(createApp()).post('/api/install/sillytavern/open').send({});
+
+    expect(res.status).toBe(200);
+    expect(res.body.action).toBe('started');
+    expect(res.body.port).toBe(8001);
   });
 
   it('opens SillyTavern only after the csrf-token probe matches', async () => {

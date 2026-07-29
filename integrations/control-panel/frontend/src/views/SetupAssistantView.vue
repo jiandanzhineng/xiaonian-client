@@ -403,6 +403,7 @@
               <el-button size="small" plain :loading="sillyTavernInstallMode === 'offline' && sillyTavernInstallRunning" :disabled="!sillyTavernOfflineAvailable || sillyTavernActionLocked" :title="sillyTavernOfflineHint" @click="provisionSillyTavern('offline')">
                 {{ sillyTavernOfflineAvailable ? '离线安装' : '未附离线包' }}
               </el-button>
+              <el-button v-if="sillyTavernPluginInstalled && !sillyTavernBridgeReady" size="small" type="primary" :loading="busy === 'open-st'" :disabled="sillyTavernActionLocked" @click="openSillyTavern">启动酒馆</el-button>
               <el-button v-if="sillyTavernPluginInstalled" size="small" plain :loading="sillyTavernInstallMode === 'managed' && sillyTavernInstallRunning" :disabled="sillyTavernActionLocked" @click="provisionSillyTavern('managed')">重新部署</el-button>
               <el-button size="small" link :disabled="sillyTavernInstallRunning" @click="openSillyTavernOfficialGuide">官方说明</el-button>
               <el-button size="small" link :disabled="sillyTavernInstallRunning" @click="copySillyTavernInstallCommand">复制命令</el-button>
@@ -2805,14 +2806,22 @@ async function handleProvisioned() {
   scrollToSection('setup-chat-card')
 }
 
-function handleSillyTavernEntry() {
+async function handleSillyTavernEntry() {
   if (!sillyTavernBridgeReady.value) {
+    // 插件还没部署：这一步确实得先部署，展开面板让用户点「部署」按钮。
+    if (!sillyTavernPluginInstalled.value) {
+      openWelcomePanel('bridge')
+      const message = '还需要先把设备插件装进酒馆。请点下方的「部署酒馆插件」，装好后我会自动帮你启动酒馆。'
+      setNotice(message, 'warning')
+      ElMessage.warning(message)
+      return
+    }
+    // 插件已部署、只是酒馆没跑：直接替用户启动，不再让他自己去开。
+    // 后端 /open 会读酒馆自己的 config.yaml 端口、判端口占用、
+    // 启动后确认「是酒馆」且「插件已加载」，失败时按原因给出下一步。
     openWelcomePanel('bridge')
-    const message = sillyTavernPluginInstalled.value
-      ? '请先启动或重启酒馆，让桥接插件在线后再打开。'
-      : '请先按下方步骤部署酒馆插件，部署完成后再启动酒馆。'
-    setNotice(message, 'warning')
-    ElMessage.warning(message)
+    setNotice('酒馆还没启动，正在帮你启动，第一次可能要等十几秒…', 'info')
+    await openSillyTavern()
     return
   }
   void openSillyTavern()
@@ -3418,15 +3427,20 @@ async function openSillyTavern() {
   try {
     const res: any = await apiPost('/api/install/sillytavern/open', {})
     if (res?.reachable) {
-      setNotice(`酒馆已打开：${res.url}`, 'success')
-      ElMessage.success(`酒馆已打开：${res.url}`)
-    } else {
-      const hint = res?.notice || (res?.installDir
-        ? `未检测到酒馆运行；已为您打开安装目录 ${res.installDir}，请双击 Start 脚本后再点「打开酒馆」。`
-        : '未检测到酒馆运行，请先安装并启动 SillyTavern。')
-      setNotice(hint, 'warning')
-      ElMessage.warning(hint)
+      const message = res?.action === 'started'
+        ? `酒馆已经启动好了，正在打开：${res.url}`
+        : `酒馆已打开：${res.url}`
+      setNotice(message, 'success')
+      ElMessage.success(message)
+      // 启动后桥接才刚上线，刷新一次让页面状态跟上，
+      // 否则用户会看到「已启动」但其它区块仍显示待启动。
+      if (res?.action === 'started') await refreshAll(true, false)
+      return
     }
+    // 后端已按原因给出可操作的 notice，直接用它，不再自己拼「请双击 Start 脚本」这种指令。
+    const hint = res?.notice || '还没检测到酒馆在运行。'
+    setNotice(hint, 'warning')
+    ElMessage.warning(hint)
   } catch (e: any) {
     ElMessage.error(e?.message || '打开酒馆失败')
   } finally {
