@@ -1184,3 +1184,53 @@ AI 事实仍保持分层：酒馆插件总控、震动和电击权限均开启�
 行动后证据：聚焦 `deviceServiceSensorSync/mqttClientService/provisionService/provisionRoutes` 为 `4 suites / 55 tests`；完整后端为 `61 suites / 481 tests`，另有 `1` 项既有跳过；`verify:ui`、Vue 类型检查、Vite 生产构建和 `git diff --check` 通过。新增攻击性用例覆盖不同物理设备并发仍只能启动一个 BLUFI、BLE 启动失败不得伪装回退、虚拟设备不得占用或删除实体 ID、应用编号在新载荷或新连接代次可合法复用。此前两项隔离负向变异继续提供旧帧门禁和首次身份确认的失败证据；本轮没有创建大型副本、没有下载依赖、没有输入 Wi-Fi 密码、没有运行 BLUFI，也没有发送物理输出。修复后独立 reviewer 结论为“无新增 P0/P1 阻断”。
 
 行动后质量衰减评估：功能正确性、安全失败关闭、并发完整性、身份边界、状态语义、可观测性、兼容性和可维护性为 `improved`；前端视觉语言、性能预算、安装器、隐私和既有真机 BLE 行为为 `unchanged`；真实 MQTT、Windows/Linux 原生 BLE、HUD 响应式视觉和多品牌真机仍为 `blocked/unknown`。匿名 Broker 主动伪造不是本轮应用补丁能关闭的残余小项，而是 `release-blocking`：必须由设备凭据、签名 nonce、Broker ACL 和固件支持共同解决。回退点保持 `5f7ac9b`（更早稳定点 `3aee3c5`）；当前提交只能称为 MQTT 接管逻辑的 `mock-tested` 安全检查点，不能称为真机 MQTT 或整项目交付完成。
+
+## 2026-07-29：酒馆 AI 自主控制开关与诊断报告导出
+
+基线提交与回退点：`f9aea48`。该提交是坞站生产环境实际运行的 `codex/st-iot-bridge-test` 分支尖端，携带 BLE/MQTT 加固、42 个玩法库和双平台安装脚本；本轮在此基础上重新实现（非合并/cherry-pick）此前在另一分支上做过的两项功能，以保留该分支独有的能力不被覆盖。工作树开始时干净，改动前根目录与 `integrations/sillytavern` 两份副本逐字一致。
+
+### 修改前评估
+
+`codex/st-iot-bridge-test` 分支上完全没有区分"模型主动发起"与"人工手动操作"这两类请求来源的门控维度：任何携带 `x-st-source: llm-tool` 头的 `/capability`、`/command` 调用，只要通道本身 `enabled`，就会无差别触发真实物理输出（震动、电击）。用户只能通过关闭整个通道（`toggleHudAiPermission`）来阻止 AI 触发输出，代价是同时关闭人工手动控制该通道的能力，没有"允许人工控制、禁止模型主动发起"的中间态。同时插件没有任何面向用户的自助诊断能力：用户怀疑插件自身有 bug 或行为不符预期时，只能翻查散落的审计日志文件或让开发者远程排查，没有一个端点或按钮能一次性打包环境信息、`doctor` 自检结果、交付检查结果和近期审计日志供反馈。
+
+既有测试盲区：`test-smoke.js` 此前从未验证过"请求来源"这一维度，capability/command 路由的聚焦测试全部走同一种请求头组合；停止类动作（`stop`/`off`/`zero`）是否应该豁免任何未来的来源门控也没有被断言锁定，一旦后续误把停止动作也纳入门控，测试不会转红。诊断端点因为不存在，自然也没有任何契约测试。
+
+一阶段只增加 `aiAutonomy` 二态配置（`active`/`passive`）和一个只读诊断端点；十阶段会影响 HUD"控制"和"记录"两个标签页的渲染与交互、settings 的字段校验、以及 `/status` 的暴露字段；百阶段应该收敛为统一的"请求来源分类器"，让未来任何新增的物理输出路由都自动继承来源门控，而不是逐路由手写判断。最强反驳是给 AI 单独加一层门控意义有限——用户随时可以直接关闭通道；但通道开关是全有全无的，而 `aiAutonomy` 允许用户继续手动控制设备（例如手动触发一次震动测试)，同时阻止模型在对话中自主发起，这是通道开关做不到的中间态，因此保留独立维度而不是合并进现有开关。
+
+### 本轮设计规则调用
+
+HUD 改动局限于既有"控制"标签页新增一张卡片（复用现有 `st-iot-hud-target-*`/`st-iot-hud-btn`/`st-iot-hud-badge` 样式类和 `syncHudRegionHtml` diff 渲染模式）和"记录"标签页新增一个导出按钮，未引入新页面、弹窗、密度模式或前端依赖。按钮文案区分当前状态与下一步动作（"切换为 AI 被动"/"切换为 AI 主动"），符合既有"命令按钮命名下一步动作、徽章展示当前状态"的约定；导出走浏览器原生 `Blob`/`URL.createObjectURL` 下载，不新增第三方库。因内置浏览器在本轮未部署到可访问的真实酒馆运行页面，未重新执行 `ui-ux-pro-max` 视口/主题/缩放矩阵，视觉验收对这两张新卡片保持 `blocked`，只做了语法检查和逻辑走查。
+
+### 预定攻击性用例
+
+- 被动模式下，携带 `x-st-source: llm-tool` 的 `capability`（`strength`/`set`）和 `command` 调用必须返回 `403`，且响应体包含 `aiAutonomy: 'passive'`。
+- 被动模式下，不携带该请求头的手动调用（HUD/脚本直连）不受影响，仍返回 `200`。
+- 被动模式下，携带该请求头的 `stop` 类动作（capability 的 `action: 'stop'`）必须始终放行，不返回 `403`——停止能力不应被自主性门控削弱，否则会制造"用户想紧急停止却被拦截"的更危险场景。
+- `/status` 必须暴露当前 `aiAutonomy` 取值，供 HUD 渲染徽章。
+- `/diagnostics` 端点必须返回 `ok: true`，且 `doctor.checks`、`recentAuditLogs` 为数组，`plugin.name` 非空，`settings.aiAutonomy` 与当前配置一致。
+- 若删除 capability/command 路由中的门控判断分支，聚焦测试应准确从 `403` 断言转红，证明该断言不是摆设。
+
+### 完成证据与行动后复核
+
+`implemented`：新增 `config.aiAutonomy`（读取 `IOT_AI_AUTONOMY` 环境变量，非 `passive` 一律归一为 `active`）；`safetyConsent.js` 新增 `isLlmToolRequest`/`requireAiAutonomyAccess` 两个导出（后者暂未在路由中直接调用，因 capability/command 两个路由的审计日志字段结构不同，改为在各自路由内联判断以先落盘审计日志再拒绝，但函数保留导出供未来复用）；`capability.js` 在 `requireChannelEnabled` 通道级检查之后、`createOutputPermit` 竞态锁获取之前插入门控，`command.js` 在 `resolveTarget` 确定目标之后立即插入门控，两处判断条件均为 `isActuator && !isStopAction && isLlmToolRequest(req) && config.aiAutonomy !== 'active'`；`settings.js` 新增 `aiAutonomy` 字段的读取、写入、校验（仅接受 `active`/`passive`，非法值抛 `400`）；`status.js` 暴露该字段。新增 `src/routes/diagnostics.js`，聚合 `doctor` 自检、内联 `audit` 检查、环境信息、当前设置摘要、最近 50 条审计日志（含单独的失败子集）和审计日志文件路径，只受既有 `requireControlAccess` 保护，不新增权限层级。HUD 新增 `renderAiAutonomyCard` 卡片（挂载于"控制"标签页新 `data-slot="ai-autonomy"`）和"记录"标签页的"导出诊断报告"按钮，两者均复用既有 loading/disabled 交互模式和 `notify()` 反馈。根目录与 `integrations/sillytavern` 两份副本已用 `diff -rq`/`diff -q` 逐文件核对完全一致，包括新文件 `diagnostics.js`。
+
+`mock-tested`：`test-smoke.js` 新增聚焦断言覆盖：默认 `aiAutonomy` 为 `active`；通过 `/settings` 切换为 `passive` 后 `config.aiAutonomy` 同步更新；携带 `x-st-source: llm-tool` 的 `capability`（`strength`/`set`）调用返回 `403` 且 `body.aiAutonomy === 'passive'`；不携带该请求头的等价手动调用返回 `200`；携带该请求头的 `stop` 动作不返回 `403`；携带该请求头的 `command` 调用返回 `403`；`/status` 正确暴露 `aiAutonomy: 'passive'`；`/diagnostics` 返回 `ok: true` 且 `doctor.checks`/`recentAuditLogs` 为数组、`plugin.name` 非空、`settings.aiAutonomy` 与当前配置一致；切回 `active` 后设置正确回落。`node --check` 对 `index.js`、`ui/extension.js`、`src/routes/diagnostics.js` 等全部改动文件语法检查通过。完整 `npm test`（`test-disk-run-guard`、`test-installer-node`、`test-installer-runtime`、`test-installer-sources`、`test-node-bootstrap`、`test-sillytavern-acquisition`、`test-smoke`、`test-install` 共 8 个测试文件）以退出码 `0` 全部通过，`test-smoke.js` 自身报告 `gatewayCalls: 62`、`checked` 数组含 34 项既有与新增场景。本轮补做一次隔离负向变异：临时把 `capability.js` 与 `command.js` 中的门控条件改写为 `false && (...)` 使其永不触发，重跑 `test-smoke.js` 后准确以 `AssertionError: passive autonomy must block llm-tool capability calls (200 !== 403)` 转红,证明该断言依赖真实门控逻辑而非字符串或结构假门禁；随后用备份文件还原,`diff -q` 确认与变异前逐字一致,重跑测试恢复全绿退出码 `0`,变异过程中未产生任何持久副本或残留改动。
+
+### 质量维度评估
+
+| 维度 | 状态 | 说明 |
+|---|---|---|
+| 功能正确性 | `improved` | 新增来源门控和诊断导出，均有聚焦测试覆盖 |
+| 安全 | `improved` | 被动模式下模型来源的物理输出请求失败关闭为 `403`；停止动作豁免，避免"想紧急停止却被拦截" |
+| 证据可信度 | `improved` | `mock-tested` 并补做隔离负向变异验证转红；仍未做真机验证 |
+| 安装 | `unchanged` | 未触及安装脚本、依赖或部署路径 |
+| 兼容性 | `unchanged` | 不影响现有通道开关、BLE/MQTT 加固和玩法库逻辑，两者为并列维度 |
+| 用户体验 | `improved` | HUD 新增可见的 AI 主动/被动徽章和一键诊断导出，降低用户自助排查门槛 |
+| 性能 | `unchanged` | 门控判断为常数时间字符串比较，诊断端点为低频只读聚合 |
+| 可维护性 | `improved` | 来源判断集中在 `isLlmToolRequest`，未来新增物理输出路由可复用 |
+| 可观测性 | `improved` | 门控拦截和诊断导出均写入/汇总审计日志 |
+| 安全防护 | `unchanged` | 诊断端点复用既有 `requireControlAccess`，未新增独立权限层级 |
+
+### 丢失与残余
+
+本轮没有删除或降级任何既有能力，通道开关、竞态锁（`createOutputPermit`）、审计日志结构均未改动。残余风险有三项需要如实记录：第一，`/diagnostics` 端点会返回最近审计日志和环境信息，若审计日志字段未来混入敏感内容（如设备物理地址、用户自定义设备命名），导出文件会原样携带，目前没有做字段脱敏，用户导出后如果分享给他人排查，需要自行注意；第二，`aiAutonomy` 字段的写入权限与其它 `settings` 字段一致，只受 `requireControlAccess` 保护，没有比"控制"类操作更高的独立权限层级，如果用户认为"允许/禁止 AI 自主发起物理输出"应该比调整普通参数更谨慎，当前实现没有反映这种优先级差异；第三，也是最容易被忽略的一点——被动模式下模型收到的是一个 `403` JSON 响应，但对话文本层面无法保证 NPC 角色会诚实告知用户"我被拦截了、我并没有真的执行这个动作"，模型完全可能在被拒绝后仍然在叙事文本中声称已经完成了该物理动作，造成用户以为设备已经响应而实际没有的错觉；本轮未处理这一层"角色是否如实反馈拦截结果"的问题，需要在 prompt 层或后续功能中单独解决，不能算作本次交付的一部分。回退点为 `f9aea48`；下一步若要进一步提升证据等级，应补一次真实酒馆环境下的 HUD 交互截图/操作记录。

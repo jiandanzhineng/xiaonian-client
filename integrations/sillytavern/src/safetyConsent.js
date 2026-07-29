@@ -20,8 +20,26 @@ function requireSideEffectAccess(config, res) {
     return true;
 }
 
+function isLlmToolRequest(req) {
+    return String(req.headers['x-st-source'] || '').trim().toLowerCase() === 'llm-tool';
+}
+
+function requireAiAutonomyAccess(config, req, res) {
+    if (!isLlmToolRequest(req)) return true;
+    if (config.aiAutonomy === 'active') return true;
+
+    res.status(403).json({
+        ok: false,
+        error: 'AI autonomy is passive; model-initiated device control is disabled',
+        aiAutonomy: config.aiAutonomy,
+    });
+    return false;
+}
+
 module.exports = {
     REQUIRED_SAFETY_CONSENT_VERSION,
     isSafetyConsentAccepted,
     requireSideEffectAccess,
+    isLlmToolRequest,
+    requireAiAutonomyAccess,
 };

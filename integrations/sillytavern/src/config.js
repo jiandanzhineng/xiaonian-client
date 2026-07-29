@@ -119,6 +119,10 @@ module.exports = {
     get safetyConsentVersion() {
         return process.env.IOT_SAFETY_CONSENT_VERSION || '';
     },
+    get aiAutonomy() {
+        const raw = String(process.env.IOT_AI_AUTONOMY || 'active').trim().toLowerCase();
+        return raw === 'passive' ? 'passive' : 'active';
+    },
     get realtimeReportMs() {
         return intEnv('IOT_REALTIME_REPORT_MS', 250);
     },

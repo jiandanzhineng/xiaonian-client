@@ -21,6 +21,7 @@ const ENV_KEYS = [
     'IOT_SHOCK_ENABLED',
     'IOT_CONTROL_TOKEN',
     'IOT_SAFETY_CONSENT_VERSION',
+    'IOT_AI_AUTONOMY',
 ];
 
 const FIELD_TO_ENV = {
@@ -36,6 +37,7 @@ const FIELD_TO_ENV = {
     shockEnabled: 'IOT_SHOCK_ENABLED',
     controlToken: 'IOT_CONTROL_TOKEN',
     safetyConsentVersion: 'IOT_SAFETY_CONSENT_VERSION',
+    aiAutonomy: 'IOT_AI_AUTONOMY',
 };
 
 function envPath() {
@@ -59,6 +61,7 @@ function currentSettings() {
         shockEnabled: config.shockEnabled,
         controlTokenConfigured: Boolean(config.controlToken),
         safetyConsentVersion: config.safetyConsentVersion,
+        aiAutonomy: config.aiAutonomy,
     };
 }
 
@@ -83,6 +86,7 @@ function normalizeSettings(input) {
     if (input.safetyConsentVersion !== undefined) {
         next.safetyConsentVersion = normalizeEnvValue(input.safetyConsentVersion, 'safetyConsentVersion');
     }
+    if (input.aiAutonomy !== undefined) next.aiAutonomy = normalizeAiAutonomy(input.aiAutonomy);
     if (next.minDurationMs !== undefined && next.maxDurationMs !== undefined && next.minDurationMs > next.maxDurationMs) {
         next.minDurationMs = next.maxDurationMs;
     }
@@ -139,6 +143,14 @@ function normalizeBoolean(value, field) {
     if (value === true || value === 'true') return true;
     if (value === false || value === 'false') return false;
     const error = new Error(`${field} must be true or false`);
+    error.statusCode = 400;
+    throw error;
+}
+
+function normalizeAiAutonomy(value) {
+    const raw = String(value || '').trim().toLowerCase();
+    if (raw === 'active' || raw === 'passive') return raw;
+    const error = new Error('aiAutonomy must be "active" or "passive"');
     error.statusCode = 400;
     throw error;
 }

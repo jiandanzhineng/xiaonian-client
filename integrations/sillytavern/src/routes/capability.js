@@ -5,7 +5,7 @@ const deviceRegistry = require('../deviceRegistry');
 const { resolveTarget } = require('../targetResolver');
 const { requireControlAccess } = require('../auth');
 const { appendAuditLog } = require('../auditLog');
-const { requireSideEffectAccess } = require('../safetyConsent');
+const { requireSideEffectAccess, isLlmToolRequest } = require('../safetyConsent');
 const outputScheduler = require('../outputScheduler');
 const {
     createOutputPermit,
@@ -132,6 +132,25 @@ async function handleCapability(req, res) {
     const requestedDurationMs = isActuator && body.durationMs !== undefined ? Number(body.durationMs) : 0;
 
     if (isActuator && !requireChannelEnabled(normalizeChannel(capability), res)) return;
+
+    if (isActuator && !stopAction && isLlmToolRequest(req) && config.aiAutonomy !== 'active') {
+        appendAuditLog({
+            kind: 'capability',
+            ok: false,
+            deviceId: target.deviceId,
+            deviceType: target.deviceType || body.deviceType || null,
+            capability,
+            action,
+            source: req.headers['x-st-source'] || 'api',
+            error: 'AI autonomy is passive; model-initiated device control is disabled',
+        });
+        return res.status(403).json({
+            ok: false,
+            error: 'AI autonomy is passive; model-initiated device control is disabled',
+            aiAutonomy: config.aiAutonomy,
+        });
+    }
+
     const outputPermit = isActuator ? createOutputPermit(capability) : null;
 
     if (isActuator) {

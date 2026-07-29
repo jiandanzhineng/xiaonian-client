@@ -539,6 +539,65 @@ async function main() {
         assert.strictEqual(splitShockCapability.status, 200);
         assert.strictEqual(splitShockCapability.body.value, 24, 'shock capability must clamp with voltageMax, not strengthMax');
 
+        assert.strictEqual(config.aiAutonomy, 'active', 'aiAutonomy must default to active');
+
+        const passiveSettings = await requestJson(pluginServer.base, '/settings', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ settings: { aiAutonomy: 'passive' } }),
+        });
+        assert.strictEqual(passiveSettings.status, 200);
+        assert.strictEqual(passiveSettings.body.settings.aiAutonomy, 'passive');
+        assert.strictEqual(config.aiAutonomy, 'passive');
+
+        const blockedLlmCapability = await requestJson(pluginServer.base, '/capability', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', 'x-st-source': 'llm-tool' },
+            body: JSON.stringify({ deviceId: 'td01', deviceCapability: 'strength', action: 'set', value: 50, durationMs: 50 }),
+        });
+        assert.strictEqual(blockedLlmCapability.status, 403, 'passive autonomy must block llm-tool capability calls');
+        assert.strictEqual(blockedLlmCapability.body.aiAutonomy, 'passive');
+
+        const allowedManualCapability = await requestJson(pluginServer.base, '/capability', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ deviceId: 'td01', deviceCapability: 'strength', action: 'set', value: 50, durationMs: 50 }),
+        });
+        assert.strictEqual(allowedManualCapability.status, 200, 'passive autonomy must not block manual (non llm-tool) calls');
+
+        const allowedStopCapability = await requestJson(pluginServer.base, '/capability', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', 'x-st-source': 'llm-tool' },
+            body: JSON.stringify({ deviceId: 'td01', deviceCapability: 'strength', action: 'stop' }),
+        });
+        assert.notStrictEqual(allowedStopCapability.status, 403, 'passive autonomy must still allow llm-tool stop calls');
+
+        const blockedLlmCommand = await requestJson(pluginServer.base, '/command', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', 'x-st-source': 'llm-tool' },
+            body: JSON.stringify({ deviceId: 'td01', deviceType: 'TD01', value: 20, durationMs: 50 }),
+        });
+        assert.strictEqual(blockedLlmCommand.status, 403, 'passive autonomy must block llm-tool command calls');
+
+        const statusPassive = await requestJson(pluginServer.base, '/status');
+        assert.strictEqual(statusPassive.body.aiAutonomy, 'passive');
+
+        const diagnostics = await requestJson(pluginServer.base, '/diagnostics');
+        assert.strictEqual(diagnostics.status, 200);
+        assert.strictEqual(diagnostics.body.ok, true);
+        assert.strictEqual(diagnostics.body.settings.aiAutonomy, 'passive');
+        assert.ok(Array.isArray(diagnostics.body.doctor?.checks));
+        assert.ok(Array.isArray(diagnostics.body.recentAuditLogs));
+        assert.ok(diagnostics.body.plugin?.name);
+
+        const activeSettings = await requestJson(pluginServer.base, '/settings', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ settings: { aiAutonomy: 'active' } }),
+        });
+        assert.strictEqual(activeSettings.status, 200);
+        assert.strictEqual(activeSettings.body.settings.aiAutonomy, 'active');
+
         const zeroLimits = await requestJson(pluginServer.base, '/settings', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },

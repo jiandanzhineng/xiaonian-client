@@ -15,6 +15,7 @@ async function init(router) {
     const handleTestPulse = require('./src/routes/testPulse');
     const handleDoctor = require('./src/routes/doctor');
     const handleAudit = require('./src/routes/audit');
+    const handleDiagnostics = require('./src/routes/diagnostics');
     const {
         handleSharedControlStatus,
         handleSharedControlClaim,
@@ -37,6 +38,7 @@ async function init(router) {
     router.post('/settings', handlePostSettings);
     router.get('/doctor', handleDoctor);
     router.get('/audit', handleAudit);
+    router.get('/diagnostics', handleDiagnostics);
     router.post('/game/start', handleGameStart);
     router.post('/game/stop', handleGameStop);
     router.get('/game/state', handleGameState);

@@ -37,6 +37,7 @@ async function handleStatus(req, res) {
         configuredEnabled: config.enabled,
         strengthEnabled: config.strengthEnabled,
         shockEnabled: config.shockEnabled,
+        aiAutonomy: config.aiAutonomy,
         safetyConsentAccepted: isSafetyConsentAccepted(config),
         safetyConsentRequiredVersion: REQUIRED_SAFETY_CONSENT_VERSION,
         gatewayUrl: config.gatewayUrl,

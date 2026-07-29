@@ -6,7 +6,7 @@ const deviceRegistry = require('../deviceRegistry');
 const config = require('../config');
 const { resolveTarget } = require('../targetResolver');
 const { appendAuditLog } = require('../auditLog');
-const { requireSideEffectAccess } = require('../safetyConsent');
+const { requireSideEffectAccess, isLlmToolRequest } = require('../safetyConsent');
 const outputScheduler = require('../outputScheduler');
 const {
     channelForBinding,
@@ -34,6 +34,22 @@ async function handleCommand(req, res) {
         return res.status(target.statusCode || 400).json({ ok: false, code: target.code || '', error: target.error, candidates: target.candidates || [] });
     }
     const targetId = target.deviceId;
+
+    if (isLlmToolRequest(req) && config.aiAutonomy !== 'active') {
+        appendAuditLog({
+            kind: 'command',
+            ok: false,
+            deviceId: targetId,
+            deviceType: target.deviceType || deviceType || null,
+            source: req.headers['x-st-source'] || 'api',
+            error: 'AI autonomy is passive; model-initiated device control is disabled',
+        });
+        return res.status(403).json({
+            ok: false,
+            error: 'AI autonomy is passive; model-initiated device control is disabled',
+            aiAutonomy: config.aiAutonomy,
+        });
+    }
 
     const resolvedType = deviceType || target.deviceType || 'pwm-output';
     const binding = deviceRegistry.getDirectCommandBinding({

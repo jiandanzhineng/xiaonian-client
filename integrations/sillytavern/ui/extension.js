@@ -1226,6 +1226,31 @@ function renderSharedControlCard(status = {}) {
     `;
 }
 
+function renderAiAutonomyCard(status = {}) {
+    const autonomy = status.aiAutonomy === 'passive' ? 'passive' : 'active';
+    const isActive = autonomy === 'active';
+    const badgeTone = isActive ? 'accent' : 'ok';
+    const badgeText = isActive ? 'AI 主动' : 'AI 被动';
+    const note = isActive
+        ? 'AI 角色可以在对话中主动触发设备输出（震动/电击等）。'
+        : 'AI 角色只能停止输出，不能主动发起新的设备输出；由你手动控制。';
+    const disabledAttr = status.gatewayReachable === false ? ' disabled' : '';
+
+    return `
+        <div class="st-iot-hud-target-top">
+            <div>
+                <div class="st-iot-hud-target-name">AI 自主控制</div>
+                <div class="st-iot-hud-target-meta">决定角色是否能主动下发设备指令</div>
+            </div>
+            <span class="st-iot-hud-badge" data-tone="${escapeHtml(badgeTone)}">${escapeHtml(badgeText)}</span>
+        </div>
+        <div class="st-iot-hud-target-note">${escapeHtml(note)}</div>
+        <div class="st-iot-hud-subactions">
+            <button type="button" class="st-iot-hud-btn interactable" data-action="toggle-ai-autonomy"${disabledAttr}>${isActive ? '切换为 AI 被动' : '切换为 AI 主动'}</button>
+        </div>
+    `;
+}
+
 function formatHudMetricNumber(value) {
     const number = Number(value);
     if (!Number.isFinite(number)) return '0';
@@ -1603,6 +1628,7 @@ function renderHud(status = {}, devices = [], logs = [], gameContext = {}) {
     const outputBlock = root.querySelector('[data-slot="output"]');
     const safetyConfigBlock = root.querySelector('[data-slot="safety-config"]');
     const sharedControlBlock = root.querySelector('[data-slot="shared-control"]');
+    const aiAutonomyBlock = root.querySelector('[data-slot="ai-autonomy"]');
     const manualControlsBlock = root.querySelector('[data-slot="manual-controls"]');
     const logsBlock = root.querySelector('[data-slot="logs"]');
     const storyBlock = root.querySelector('[data-slot="story"]');
@@ -1641,6 +1667,10 @@ function renderHud(status = {}, devices = [], logs = [], gameContext = {}) {
 
     if (sharedControlBlock) {
         syncHudRegionHtml(sharedControlBlock, renderSharedControlCard(status), JSON.stringify(status.controllerHub || null));
+    }
+
+    if (aiAutonomyBlock) {
+        syncHudRegionHtml(aiAutonomyBlock, renderAiAutonomyCard(status), JSON.stringify([status.aiAutonomy, status.gatewayReachable]));
     }
 
     if (manualControlsBlock) {
@@ -1790,6 +1820,21 @@ async function updateHudAiPermissionSettings(settings) {
     }
 }
 
+async function exportHudDiagnostics() {
+    const report = await fetchPlugin('/diagnostics', { headers: hudActionHeaders() });
+    const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    link.href = url;
+    link.download = `st-iot-bridge-diagnostics-${stamp}.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+}
+
+
 function createHud() {
     const root = document.createElement('aside');
     root.id = HUD_ROOT_ID;
@@ -1864,6 +1909,7 @@ function createHud() {
                         </section>
                         <section class="st-iot-hud-tools-panel" data-tools-panel="control" role="tabpanel" hidden>
                             <div data-slot="shared-control"></div>
+                            <div data-slot="ai-autonomy"></div>
                         </section>
                         <section class="st-iot-hud-tools-panel" data-tools-panel="channels" role="tabpanel" hidden>
                             <div data-slot="manual-controls"></div>
@@ -1872,6 +1918,9 @@ function createHud() {
                             <div data-slot="display-controls">${renderHudDisplayControls()}</div>
                         </section>
                         <section class="st-iot-hud-tools-panel" data-tools-panel="logs" role="tabpanel" hidden>
+                            <div class="st-iot-hud-subactions">
+                                <button type="button" class="st-iot-hud-btn interactable" data-action="export-diagnostics"><i class="fa-solid fa-file-export" aria-hidden="true"></i> 导出诊断报告</button>
+                            </div>
                             <div class="st-iot-hud-logs" data-slot="logs"></div>
                         </section>
                     </div>
@@ -1966,6 +2015,44 @@ function createHud() {
                 }
             } catch (error) {
                 notify(error.message || 'AI 控制权限切换失败。', 'error');
+            } finally {
+                button.classList.remove('is-loading');
+                button.removeAttribute('aria-busy');
+                button.disabled = false;
+            }
+            return;
+        }
+
+        if (action === 'toggle-ai-autonomy') {
+            const current = hudSnapshot.status?.aiAutonomy === 'passive' ? 'passive' : 'active';
+            const next = current === 'active' ? 'passive' : 'active';
+            button.disabled = true;
+            button.classList.add('is-loading');
+            button.setAttribute('aria-busy', 'true');
+            try {
+                await updateHudAiPermissionSettings({ aiAutonomy: next });
+                notify(next === 'active'
+                    ? 'AI 已切换为主动模式，角色可以自主触发设备输出。'
+                    : 'AI 已切换为被动模式，角色不能再主动发起设备输出。', 'success');
+            } catch (error) {
+                notify(error.message || 'AI 自主模式切换失败。', 'error');
+            } finally {
+                button.classList.remove('is-loading');
+                button.removeAttribute('aria-busy');
+                button.disabled = false;
+            }
+            return;
+        }
+
+        if (action === 'export-diagnostics') {
+            button.disabled = true;
+            button.classList.add('is-loading');
+            button.setAttribute('aria-busy', 'true');
+            try {
+                await exportHudDiagnostics();
+                notify('诊断报告已导出。', 'success');
+            } catch (error) {
+                notify(error.message || '诊断报告导出失败。', 'error');
             } finally {
                 button.classList.remove('is-loading');
                 button.removeAttribute('aria-busy');
