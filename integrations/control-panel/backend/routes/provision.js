@@ -53,6 +53,7 @@ router.get('/devices', async (req, res) => {
     res.json(await provisionService.scanDevices({
       deviceId: req.query.deviceId,
       scanTimeout,
+      force: req.query.force,
     }));
   } catch (error) {
     sendError(res, error?.code || 'PROVISION_SCAN_FAILED', error?.message || String(error), errorStatus(error));

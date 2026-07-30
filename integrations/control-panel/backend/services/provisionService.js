@@ -649,17 +649,22 @@ async function getContext() {
 async function scanDevices(options = {}) {
   const deviceId = normalizeString(options.deviceId);
   const scanTimeout = clampScanTimeout(options.scanTimeout);
-  const bridgeDevices = listBridgeDevices()
-    .filter((device) => !deviceId || device.deviceId === deviceId);
+  const force = options.force === '1' || options.force === 'true' || options.force === true;
 
-  if (bridgeDevices.length > 0) {
-    setLastScan(bridgeDevices, 'ble-bridge', scanTimeout);
-    return {
-      transport: 'ble',
-      source: 'ble-bridge',
-      scanTimeout,
-      devices: bridgeDevices,
-    };
+  // force=1 时跳过缓存，直接走真实 BLE 扫描；否则优先用桥接层缓存。
+  if (!force) {
+    const bridgeDevices = listBridgeDevices()
+      .filter((device) => !deviceId || device.deviceId === deviceId);
+
+    if (bridgeDevices.length > 0) {
+      setLastScan(bridgeDevices, 'ble-bridge', scanTimeout);
+      return {
+        transport: 'ble',
+        source: 'ble-bridge',
+        scanTimeout,
+        devices: bridgeDevices,
+      };
+    }
   }
 
   const result = await runBleScanOnce({ deviceId, scanTimeout });

@@ -2,6 +2,7 @@
 
 const express = require('express');
 const safetyService = require('../services/safetyService');
+const realtimeGuardService = require('../services/realtimeGuardService');
 const deviceSpiritService = require('../services/deviceSpiritService');
 let playDriverRef = null; function playDriver() { if (!playDriverRef) { try { playDriverRef = require('../services/playDriverService'); } catch (_) {} } return playDriverRef; }
 const { sendError } = require('../utils/http');
@@ -48,6 +49,14 @@ router.get('/status', (req, res) => {
     res.json({ ok: true, ...safetyService.getStatus() });
   } catch (error) {
     sendError(res, error?.code || 'SAFETY_STATUS_READ_FAILED', error?.message || String(error), statusOf(error));
+  }
+});
+
+router.get('/guard-status', (req, res) => {
+  try {
+    res.json({ ok: true, ...realtimeGuardService.getStatus() });
+  } catch (error) {
+    sendError(res, error?.code || 'SAFETY_GUARD_STATUS_READ_FAILED', error?.message || String(error), statusOf(error));
   }
 });
 
