@@ -82,6 +82,7 @@ realtimeGuardService.start({
   deviceService,
   outputSafetyService,
   stopOutput: (options) => deviceSpiritService.stopOutput(options),
+  reportingService,
 });
 Promise.resolve(bleService.ensureRuntimeAndStart())
   .then((bleResult) => {

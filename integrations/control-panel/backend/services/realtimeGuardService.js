@@ -48,6 +48,7 @@ function getRecord(deviceId) {
       retryTimer: null,
       latched: false,
       latch: null,
+      reportingBoosted: false,
       stopping: false,
       stopAttemptCount: 0,
       stopRetryExhausted: false,
@@ -78,6 +79,22 @@ function clearRetryTimer(record) {
   if (!record?.retryTimer) return;
   clearTimeout(record.retryTimer);
   record.retryTimer = null;
+}
+
+function ensureReportingBoost(record) {
+  if (record.reportingBoosted) return;
+  const reportingService = dependencies.reportingService;
+  if (typeof reportingService?.beginLiveMonitoring !== 'function') return;
+  reportingService.beginLiveMonitoring(record.deviceId);
+  record.reportingBoosted = true;
+}
+
+function releaseReportingBoost(record) {
+  if (!record.reportingBoosted) return;
+  record.reportingBoosted = false;
+  const reportingService = dependencies.reportingService;
+  if (typeof reportingService?.endLiveMonitoring !== 'function') return;
+  reportingService.endLiveMonitoring(record.deviceId);
 }
 
 function latestTrustedReadings(record) {
@@ -246,6 +263,7 @@ function releaseLatchIfRecovered(record, now = wallNow()) {
   record.stopConfirmedAt = 0;
   record.belowSince = 0;
   record.releasedAt = now;
+  releaseReportingBoost(record);
   recordDecision(record, {
     type: 'recovered',
     reason: 'recovery-and-satisfied',
@@ -267,6 +285,7 @@ function latchWithoutOutput(record, reason, details = {}) {
     record.stopAttemptCount = 0;
     record.stopRetryExhausted = false;
     record.belowSince = 0;
+    ensureReportingBoost(record);
     recordDecision(record, { type: 'blocked-before-output', reason, latchId: record.latch.id, ...details });
   }
   return record.latch;
@@ -404,6 +423,7 @@ function triggerStop(record, trigger = {}) {
   record.stopRetryExhausted = false;
   record.stopConfirmedAt = 0;
   record.belowSince = 0;
+  ensureReportingBoost(record);
   record.latch = {
     id: `latch-${++latchSequence}`,
     at: wallNow(),
@@ -663,6 +683,7 @@ function start(options = {}) {
     outputSafetyService: options.outputSafetyService,
     stopOutput: options.stopOutput,
     getConfig: options.getConfig,
+    reportingService: options.reportingService,
   };
   const releases = [];
   if (typeof dependencies.sensorStream?.onTrustedReading === 'function') {
@@ -700,6 +721,7 @@ async function shutdown(options = {}) {
   for (const record of records.values()) {
     clearStaleTimer(record);
     clearRetryTimer(record);
+    releaseReportingBoost(record);
   }
   running = false;
   dependencies = {};

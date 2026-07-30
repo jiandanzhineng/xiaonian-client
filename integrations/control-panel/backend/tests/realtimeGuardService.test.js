@@ -18,6 +18,10 @@ function createHarness(options = {}) {
       observed: { power: 0, shock: 0, voltage: 0 },
     },
   }));
+  const reportingService = options.reportingService || {
+    beginLiveMonitoring: jest.fn(),
+    endLiveMonitoring: jest.fn(),
+  };
 
   const sensorStream = {
     getMaxScale: jest.fn(() => 100),
@@ -65,6 +69,7 @@ function createHarness(options = {}) {
     deviceService,
     stopOutput,
     getConfig: () => ({ realtimeGuard }),
+    reportingService,
   });
 
   function emitReading(deviceId, kind, value, overrides = {}) {
@@ -89,6 +94,7 @@ function createHarness(options = {}) {
   return {
     devices,
     stopOutput,
+    reportingService,
     emitReading,
     startOutput,
     get outputGuard() { return outputGuard; },
@@ -226,5 +232,29 @@ describe('realtimeGuardService', () => {
     await guard.shutdown({ flush: false });
     await jest.advanceTimersByTimeAsync(5000);
     expect(stopOutput).toHaveBeenCalledTimes(1);
+  });
+
+  it('boosts device reporting while latched so stale sensors can recover, and releases it after recovery', async () => {
+    const harness = createHarness();
+    harness.emitReading('dev-a', 'sphincterPressure', 20);
+    harness.emitReading('dev-a', 'tiptoePressure', 20);
+    harness.startOutput();
+
+    await jest.advanceTimersByTimeAsync(1251);
+    await settlePromises();
+
+    expect(guard.getStatus().devices[0].latched).toBe(true);
+    expect(harness.reportingService.beginLiveMonitoring).toHaveBeenCalledWith('dev-a');
+    expect(harness.reportingService.endLiveMonitoring).not.toHaveBeenCalled();
+
+    harness.emitReading('dev-a', 'sphincterPressure', 20);
+    harness.emitReading('dev-a', 'tiptoePressure', 20);
+    await jest.advanceTimersByTimeAsync(251);
+    await settlePromises();
+    harness.emitReading('dev-a', 'sphincterPressure', 20);
+    harness.emitReading('dev-a', 'tiptoePressure', 20);
+
+    expect(guard.getStatus().devices[0].latched).toBe(false);
+    expect(harness.reportingService.endLiveMonitoring).toHaveBeenCalledWith('dev-a');
   });
 });
