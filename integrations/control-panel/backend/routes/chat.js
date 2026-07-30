@@ -5,6 +5,7 @@ const onboardingService = require('../services/onboardingService');
 const deviceSpiritService = require('../services/deviceSpiritService');
 const playRegistryService = require('../services/playRegistryService');
 const safetyService = require('../services/safetyService');
+const reportingService = require('../services/reportingService');
 const fs = require('fs');
 const path = require('path');
 
@@ -1087,15 +1088,29 @@ async function refreshDirectorHold(deviceId) {
   }
 }
 function startDirectorHold(deviceId, value, sid = '') {
-  stopDirectorHold(deviceId);
+  const already = directorHolds.has(deviceId);
+  const oldHold = directorHolds.get(deviceId);
+  if (oldHold) { clearInterval(oldHold.timer); directorHolds.delete(deviceId); }
   const safeSid = safeSessionId(sid);
   const t = setInterval(() => { void refreshDirectorHold(deviceId); }, DIRECTOR_HOLD_REFRESH_MS);
   if (typeof t?.unref === 'function') t.unref();
   directorHolds.set(deviceId, { value, timer: t, sid: safeSid, busy: false });
+  // 剧情对话正在持续控制真机：上报速率必须跟手，不能等 latch 触发才提速，
+  // 否则安全联锁看到的传感器读数会滞后于真机实际状态。同一场保持期内刷新档位
+  // 不应重复计数，因此只在真正从「无 hold」变为「有 hold」时才 begin。
+  if (!already && typeof reportingService?.beginLiveMonitoring === 'function') {
+    reportingService.beginLiveMonitoring(deviceId);
+  }
 }
 function stopDirectorHold(deviceId) {
   const h = directorHolds.get(deviceId);
-  if (h) { clearInterval(h.timer); directorHolds.delete(deviceId); }
+  if (h) {
+    clearInterval(h.timer);
+    directorHolds.delete(deviceId);
+    if (typeof reportingService?.endLiveMonitoring === 'function') {
+      reportingService.endLiveMonitoring(deviceId);
+    }
+  }
 }
 function clearDirectorForDevice(deviceId = '') {
   const targetId = String(deviceId || '').trim();
@@ -1108,6 +1123,9 @@ function clearDirectorForDevice(deviceId = '') {
     try { clearInterval(hold.timer); } catch (_) {}
     directorHolds.delete(targetId);
     cleared = true;
+    if (typeof reportingService?.endLiveMonitoring === 'function') {
+      reportingService.endLiveMonitoring(targetId);
+    }
   }
   const timerEntry = directorTimers.get(targetId);
   const timer = timerEntry && timerEntry.timer ? timerEntry.timer : timerEntry;
@@ -1120,12 +1138,18 @@ function clearDirectorForDevice(deviceId = '') {
 }
 function clearAllDirector() {
   const cleared = directorHolds.size > 0 || directorTimers.size > 0;
-  for (const h of directorHolds.values()) { try { clearInterval(h.timer); } catch (_) {} }
+  for (const [deviceId, h] of directorHolds.entries()) {
+    try { clearInterval(h.timer); } catch (_) {}
+    if (typeof reportingService?.endLiveMonitoring === 'function') {
+      reportingService.endLiveMonitoring(deviceId);
+    }
+  }
   directorHolds.clear();
   for (const entry of directorTimers.values()) { try { clearTimeout(entry && entry.timer ? entry.timer : entry); } catch (_) {} }
   directorTimers.clear();
   return cleared;
 }
+
 
 function defaultToolCapability(args) {
   return String(args?.capability || 'strength');

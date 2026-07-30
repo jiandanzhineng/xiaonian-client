@@ -42,9 +42,15 @@ jest.mock('../services/playDriverService', () => ({
   haltAll: jest.fn(),
 }));
 
+jest.mock('../services/reportingService', () => ({
+  beginLiveMonitoring: jest.fn(),
+  endLiveMonitoring: jest.fn(),
+}));
+
 const chat = require('../routes/chat');
 const onboardingService = require('../services/onboardingService');
 const deviceSpiritService = require('../services/deviceSpiritService');
+const reportingService = require('../services/reportingService');
 
 describe('chat director fallback device targeting', () => {
   afterEach(() => {
@@ -463,5 +469,104 @@ describe('chat director fallback device targeting', () => {
       chat.__test.clearAllDirector();
       jest.useRealTimers();
     }
+  });
+
+  // 剧情对话正在持续控制真机时，上报速率必须一直保持快档，不能等 latch 触发才提速。
+  it('boosts device reporting while director hold is active and releases it on stop_output', async () => {
+    deviceSpiritService.runTestPulse.mockResolvedValue({
+      ok: true,
+      deviceId: 'dev-a',
+      value: 72,
+      durationMs: 1200,
+    });
+    deviceSpiritService.stopOutput.mockResolvedValue({ ok: true, deviceId: 'dev-a' });
+
+    await chat.__test.executeDeviceSpiritTool(
+      'set_output',
+      { capability: 'strength', value: 72, durationMs: 1200 },
+      [{ id: 'dev-a', connected: true }],
+      'setup',
+      'dev-a',
+    );
+
+    expect(reportingService.beginLiveMonitoring).toHaveBeenCalledWith('dev-a');
+    expect(reportingService.beginLiveMonitoring).toHaveBeenCalledTimes(1);
+    expect(reportingService.endLiveMonitoring).not.toHaveBeenCalled();
+
+    // 同一场对话里 AI 再调一次 set_output 刷新档位，不应重复叠加引用计数。
+    await chat.__test.executeDeviceSpiritTool(
+      'set_output',
+      { capability: 'strength', value: 90, durationMs: 1200 },
+      [{ id: 'dev-a', connected: true }],
+      'setup',
+      'dev-a',
+    );
+    expect(reportingService.beginLiveMonitoring).toHaveBeenCalledTimes(1);
+
+    await chat.__test.executeDeviceSpiritTool(
+      'stop_output',
+      { capability: 'strength' },
+      [{ id: 'dev-a', connected: true }],
+      'setup',
+      'dev-a',
+    );
+
+    expect(reportingService.endLiveMonitoring).toHaveBeenCalledWith('dev-a');
+    expect(reportingService.endLiveMonitoring).toHaveBeenCalledTimes(1);
+  });
+
+  it('releases the reporting boost when director hold auto-stops from the idle watchdog', async () => {
+    jest.useFakeTimers();
+    try {
+      deviceSpiritService.runTestPulse.mockResolvedValue({
+        ok: true,
+        deviceId: 'dev-a',
+        value: 72,
+        durationMs: 1200,
+      });
+      deviceSpiritService.stopOutput.mockResolvedValue({ ok: true, deviceId: 'dev-a' });
+
+      await chat.__test.executeDeviceSpiritTool(
+        'set_output',
+        { capability: 'strength', value: 72, durationMs: 1200 },
+        [{ id: 'dev-a', connected: true }],
+        'setup',
+        'dev-a',
+      );
+      expect(reportingService.beginLiveMonitoring).toHaveBeenCalledTimes(1);
+
+      jest.advanceTimersByTime(12000);
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(reportingService.endLiveMonitoring).toHaveBeenCalledWith('dev-a');
+      expect(reportingService.endLiveMonitoring).toHaveBeenCalledTimes(1);
+    } finally {
+      chat.__test.clearAllDirector();
+      jest.useRealTimers();
+    }
+  });
+
+  it('releases the reporting boost when clearDirectorForDevice cleans up an active hold', async () => {
+    deviceSpiritService.runTestPulse.mockResolvedValue({
+      ok: true,
+      deviceId: 'dev-a',
+      value: 72,
+      durationMs: 1200,
+    });
+
+    await chat.__test.executeDeviceSpiritTool(
+      'set_output',
+      { capability: 'strength', value: 72, durationMs: 1200 },
+      [{ id: 'dev-a', connected: true }],
+      'setup',
+      'dev-a',
+    );
+    expect(reportingService.beginLiveMonitoring).toHaveBeenCalledTimes(1);
+
+    chat.__test.clearDirectorForDevice('dev-a');
+
+    expect(reportingService.endLiveMonitoring).toHaveBeenCalledWith('dev-a');
+    expect(reportingService.endLiveMonitoring).toHaveBeenCalledTimes(1);
   });
 });
