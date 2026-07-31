@@ -1508,3 +1508,44 @@ HUD 改动局限于既有"控制"标签页新增一张卡片（复用现有 `st-
 ### 丢失与残余
 
 未丢失任何既有能力。残余风险：第一，本轮只验证了 `command.js`（`trigger_shock`）路径的真机行为，`capability.js`（`set_device_strength` 等）路径的判定值同样已修正但未做独立真机复测，只有 `test-smoke.js` 覆盖。第二，"CP（control-panel gateway）不可达时的友好错误"这条验收标准，此前只做过代码审查确认，尚未做真实停机验证（受限于同机运行的 control-panel backend 被另一并行会话依赖）。第三，MQTT 接入的设备（当前离线）尚未做过与本次 BLE 设备 `CUNZHI01` 同等的真机电击闭环验证。第二、三项计划在后续动作中处理，处理前不应视为已验收。
+## 2026-07-31：gatewayClient 请求挂起无超时
+
+基线提交与回退点：`f42016e`。本轮为单项缺陷修复，来自真机停机排查中的发现。
+
+### 修改前隐患
+
+`src/gatewayClient.js` 与 `integrations/sillytavern/src/gatewayClient.js` 里的 `requestGateway` 用 `globalThis.fetch`／`node-fetch` 向 control-panel backend（默认 `http://127.0.0.1:3000`）发请求，完全没有设置超时——没有 `AbortController`／`AbortSignal.timeout`。
+
+真机验证过的具体场景：把 control-panel backend 进程用 `SIGSTOP` 挂起（进程存在、TCP 连接被 accept 但内核不主动处理/关闭，不产生 `ECONNREFUSED` 或 RST）。此时经酒馆插件发起 `POST /api/plugins/st-iot-bridge/command`，请求挂起超过 8 秒没有任何响应（`curl -m 8` 验证到超时，拿不到任何 HTTP 状态码）。这与"CP 完全下线"不同——后者 `fetch` 会立刻 `ECONNREFUSED`，现有 `catch` 分支能正常兜底成"Gateway unreachable"；而"CP 假死"这种更隐蔽的情况此前完全没有处理，请求会无限挂起，上层 `command.js`/`capability.js` 的 `res.status(...).json(...)` 永远不会被调用，调用方（SillyTavern 侧）会收到一个悬而不决的 HTTP 请求。
+
+### 修改内容
+
+新增 `fetchWithTimeout(url, init)`，用 `AbortController` 包一层：`setTimeout` 到期即 `controller.abort()`，捕获到 `err.name === 'AbortError'` 时转成结构化错误——`message='Gateway request timed out'`、`statusCode=504`、`code='GATEWAY_TIMEOUT'`、`retryable=false`。`requestGateway` 里原来直接调 `fetchImpl` 的那一行改为调 `fetchWithTimeout`。超时时长走 `config.gatewayTimeoutMs`，遵循既有 `intEnv(name, fallback)` 模式，环境变量 `IOT_GATEWAY_TIMEOUT_MS`，默认 `8000`（宽松值，避免误伤稍慢的正常网络）。
+
+`retryable=false` 是刻意的：`requestGateway` 内部循环对捕获到的普通异常一律当作"可重试，换下一个候选 URL 再试"，但候选列表里硬编码了两个兜底端口（`127.0.0.1:3000`、`127.0.0.1:5278`）。如果超时也被当成可重试，遇到"配置的主网关假死但兜底端口上跑着别的无关服务"这种环境噪音，会把超时错误的语义吞掉、暴露出兜底端口返回的不相关错误。超时是一个明确信号——已经等了 `gatewayTimeoutMs` 还没回应，应该立即以 504 收场，不应该再叠加等待去试探其它候选。
+
+根目录 `src/gatewayClient.js` 与 `integrations/sillytavern/src/gatewayClient.js`、`src/config.js` 与 `integrations/sillytavern/src/config.js` 两两保持字节级同步（`diff` 确认无差异）。`test-smoke.js` 同理同步（根目录与 `integrations/sillytavern/` 各一份）。
+
+### 本轮攻击性用例
+
+`test-smoke.js` 新增用真实 mock HTTP server 模拟"永远不响应"的场景，不依赖真机 `SIGSTOP`（不可移植）：在 mock gateway 的 `POST /api/devices/:id/operations/:op` 路由里，`id === 'hang1'` 时直接 `return`（不调用 `res.json`/`res.end`，连接保持打开、永不响应），复现"进程存在、连接被 accept、但没人处理"的假死语义。测试里临时把 `IOT_GATEWAY_TIMEOUT_MS` 调到 `300`（避免真跑 8 秒默认值拖慢测试），对 `hang1` 发起 `requestGateway` 调用，断言：
+
+- 返回的错误 `statusCode === 504`、`code === 'GATEWAY_TIMEOUT'`、`message === 'Gateway request timed out'`；
+- 从发起请求到抛出异常的实际耗时 `< 2000ms`（远小于"无限挂起"，验证确实是配置的超时值起作用，不是凑巧因为其它路径提前失败）。
+
+### 修改后证据
+
+- 新增用例在完整 `test-smoke.js` 套件内跑通：`node test-smoke.js` 与 `node integrations/sillytavern/test-smoke.js` 均 `ok: true`，`checked` 列表新增 `stalled gateway backend times out`，其余既有 34 项断言无回归（`command clamp`、`gateway failure surfaces`、`cooldown`、`stop` 等）。
+- 单独跑该用例，从发起请求到收到 504 结构化错误的实际耗时在数十毫秒到 300ms 出头（贴近配置的 `300ms` 测试超时，不是 8 秒默认值，也不是无限挂起）。
+- `diff` 确认 `src/gatewayClient.js` 与 `integrations/sillytavern/src/gatewayClient.js`、`src/config.js` 与 `integrations/sillytavern/src/config.js`、`test-smoke.js` 与 `integrations/sillytavern/test-smoke.js` 三对文件在本轮改动范围内逐字节一致。
+- 独立跑过 `test-disk-run-guard.js`、`test-installer-node.js`、`test-installer-runtime.js`、`test-installer-sources.js`、`test-install-targets.js`、`test-sillytavern-acquisition.js`、`test-install.js`，均退出码 `0`，确认本轮改动未影响这些既有套件。
+- 负向变异：临时把 `fetchWithTimeout` 里 `error.retryable = false` 去掉（恢复成默认可重试），新增用例在本机环境下确实转红——因为本机 `127.0.0.1:3000` 端口上跑着一个无关的真实服务，超时后重试会打到那个端口拿到一个不相关的 404，而不是超时错误，印证了"修改内容"里对 `retryable=false` 必要性的说明并非纸面推理。恢复该行后用例转绿。
+
+### 质量维度评估
+
+功能正确性改善（网关假死场景从"永久挂起、调用方拿不到任何响应"变为"在配置的超时时长内以结构化 504 收场"）；可观测性改善（超时有独立 `code=GATEWAY_TIMEOUT`，可与"网关下线"`Gateway unreachable`、"网关拒绝"等其它失败区分）；安全持平（本轮不涉及设备输出、钳制或安全联锁逻辑，纯粹是网络层容错）；可维护性持平（新增一个独立辅助函数，未改动既有重试/候选 URL 选择逻辑的整体结构，只是让超时这一类异常明确标记为不可重试）；安装、兼容性、用户体验、性能持平——超时默认值 `8000ms` 足够宽松，不会在正常网络延迟下误判。没有删除或降级任何既有能力。
+
+### 丢失与残余
+
+第一，本轮全部证据在 mock 层，**没有用真机或真实 SIGSTOP 挂起的 control-panel backend 进程重新验证**——任务要求测试用可信的 mock HTTP server 模拟而非依赖不可移植的真机 SIGSTOP，本轮遵照执行，但这意味着"真实进程假死"与"mock 路由不响应"之间的等价性没有在本轮重新用真机复核，只是复述了任务描述中给出的、此前已用真机验证过的故障现象。第二，`command.js`/`capability.js` 等路由文件本身未改动——本轮验证依赖的是它们已有的 `catch (err) { ... res.status(err.statusCode || 502).json(...) }` 兜底逻辑能正确处理 `err.statusCode=504`，这一点已用 `requestGateway` 直接调用的方式验证了错误对象形状正确，但没有额外新增一条"经完整 `/command` HTTP 路由、结束到收到 504 JSON 响应"的端到端断言（现有 `gatewayFailure`/`timeout1` 用例已经验证过这条链路对其它错误形状生效，本轮判断没必要重复该模式，但如实记录为未覆盖分支）。第三，`gatewayUrls()` 里硬编码的两个兜底端口（`127.0.0.1:3000`、`127.0.0.1:5278`）本身的设计——"探测失败时无差别尝试所有候选"——本轮未评估是否也应该给非超时的连接类异常（如 `ECONNREFUSED`）加区分处理，只针对超时异常做了 `retryable=false`，其它异常路径的重试语义维持原样，是否还有类似的环境噪音风险未逐一审查。第四，未处理"网关响应头已发送但正文流式挂起"这种更细粒度的假死（本轮覆盖的是"连接被 accept 后完全没有任何响应"，等价于任务描述的 SIGSTOP 场景，未覆盖"响应已开始但正文卡住"）。第五，`index.js` 文件在 `origin/main` 上存在与本任务无关的既有 duplicate-delivery 漂移（历史遗留问题），以及 `src/gatewayClient.js` 相对 `integrations/sillytavern/src/gatewayClient.js` 缺失一组 provision 相关函数（`getProvisionContext` 等，由上一个提交 `dc4cb6d` 引入时未同步根目录副本）——这两处都是本次改动之前就存在的独立漂移，本轮未修复，按任务要求不在本次范围内"顺手修复"，如实记录以便后续单独处理。
+
