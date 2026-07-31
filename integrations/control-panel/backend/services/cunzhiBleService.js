@@ -485,23 +485,46 @@ function ensureRuntimeAndStart(options = {}) {
   return runtimeRepairPromise;
 }
 
+const BLE_STOP_GRACE_MS = 3000;
+
 function stop() {
   if (!state.child) {
     resetRuntimeState();
     state.bridgeState = state.enabled ? 'stopped' : 'disabled';
-    return status();
+    return Promise.resolve(status());
   }
 
-  try {
-    state.child.kill('SIGTERM');
-  } catch (error) {
-    state.lastError = error?.message || String(error);
-    logger.warn('Ble', `Failed to stop BLE bridge - ${state.lastError}`);
-  }
+  const child = state.child;
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(killTimer);
+      state.bridgeState = state.enabled ? 'stopped' : 'disabled';
+      resolve(status());
+    };
 
-  resetRuntimeState();
-  state.bridgeState = state.enabled ? 'stopped' : 'disabled';
-  return status();
+    child.once('exit', finish);
+
+    const killTimer = setTimeout(() => {
+      if (settled) return;
+      logger.warn('Ble', `BLE bridge did not exit within ${BLE_STOP_GRACE_MS}ms, sending SIGKILL`);
+      try {
+        child.kill('SIGKILL');
+      } catch (error) {
+        state.lastError = error?.message || String(error);
+      }
+    }, BLE_STOP_GRACE_MS);
+
+    try {
+      child.kill('SIGTERM');
+    } catch (error) {
+      state.lastError = error?.message || String(error);
+      logger.warn('Ble', `Failed to stop BLE bridge - ${state.lastError}`);
+      finish();
+    }
+  });
 }
 
 function isBridgeReady() {

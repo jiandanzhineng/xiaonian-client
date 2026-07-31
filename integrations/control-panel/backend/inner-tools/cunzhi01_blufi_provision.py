@@ -325,11 +325,11 @@ class BlufiProvisioner:
             more_fragments = index < len(chunks) - 1
             frame_ctrl = FRAME_CTRL_FRAG if more_fragments else 0x00
             type_byte = (subtype << 2) | frame_type
-            header = bytes([type_byte, frame_ctrl, self.seq & 0xFF, len(chunk) & 0xFF])
             if more_fragments:
                 body = total_len.to_bytes(2, "little", signed=False) + chunk
             else:
                 body = chunk
+            header = bytes([type_byte, frame_ctrl, self.seq & 0xFF, len(body) & 0xFF])
             await self._write_frame(header + body)
             self.seq = (self.seq + 1) % 256
 
