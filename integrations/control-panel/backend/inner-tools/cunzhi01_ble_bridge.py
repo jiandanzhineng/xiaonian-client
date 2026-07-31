@@ -3,7 +3,9 @@ import argparse
 import asyncio
 import contextlib
 import json
+import signal
 import sys
+import threading
 import time
 from dataclasses import dataclass, field
 
@@ -393,9 +395,26 @@ async def find_candidate(expected_device_id, scan_timeout):
     return None
 
 
+async def daemon_readline(stream):
+    """Read one line on a daemon thread so a blocked readline() never keeps the process alive."""
+    loop = asyncio.get_running_loop()
+    future = loop.create_future()
+
+    def worker():
+        try:
+            line = stream.readline()
+        except Exception as exc:
+            loop.call_soon_threadsafe(future.set_exception, exc)
+            return
+        loop.call_soon_threadsafe(future.set_result, line)
+
+    threading.Thread(target=worker, daemon=True).start()
+    return await future
+
+
 async def command_loop(state):
     while not state.stopped:
-        line = await asyncio.to_thread(sys.stdin.readline)
+        line = await daemon_readline(sys.stdin)
         if line == "":
             await asyncio.sleep(0.2)
             continue
@@ -676,6 +695,15 @@ async def main():
         report_interval=args.report_interval,
     )
 
+    def request_shutdown():
+        state.stopped = True
+        state.report_schedule_changed.set()
+
+    loop = asyncio.get_running_loop()
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        with contextlib.suppress(NotImplementedError):
+            loop.add_signal_handler(sig, request_shutdown)
+
     if args.scan_once:
         try:
             devices = await discover_candidates(
@@ -743,10 +771,6 @@ async def main():
                         "ble_address": state.ble_address,
                         "message": "BLE device disconnected",
                     })
-                if state.client:
-                    with contextlib.suppress(Exception):
-                        if state.client.is_connected:
-                            await state.client.disconnect()
                 state.client = None
                 state.notifying_uuids.clear()
                 state.device_id = None
@@ -756,8 +780,8 @@ async def main():
     finally:
         state.stopped = True
         command_task.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await command_task
+        with contextlib.suppress(asyncio.CancelledError, asyncio.TimeoutError):
+            await asyncio.wait_for(command_task, timeout=2.0)
 
 
 if __name__ == "__main__":

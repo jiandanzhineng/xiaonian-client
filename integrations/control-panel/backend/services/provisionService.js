@@ -1344,7 +1344,7 @@ async function checkMqttOnline(sessionId, timeoutOrOptions = DEFAULT_MQTT_RECHEC
       }
       throw error;
     }
-    if (bleService.status().running) bleService.stop();
+    if (bleService.status().running) await bleService.stop();
     return {
       ok: true,
       session: sanitizeSession(session),
@@ -1453,8 +1453,7 @@ async function applySessionUnlocked(sessionId) {
     beginMqttObservation(session, applyStartedAt);
 
     if (shouldResumeBle) {
-      bleService.stop();
-      await sleep(500);
+      await bleService.stop();
     }
 
     blufiResult = await runProvisioningScript(
