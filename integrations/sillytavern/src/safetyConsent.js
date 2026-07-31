@@ -21,7 +21,7 @@ function requireSideEffectAccess(config, res) {
 }
 
 function isLlmToolRequest(req) {
-    return String(req.headers['x-st-source'] || '').trim().toLowerCase() === 'llm-tool';
+    return String(req.headers['x-st-source'] || '').trim().toLowerCase() === 'sillytavern-ai';
 }
 
 function requireAiAutonomyAccess(config, req, res) {
