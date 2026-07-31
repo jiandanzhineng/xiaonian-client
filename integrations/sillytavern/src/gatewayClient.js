@@ -10,6 +10,32 @@ const CONTROL_CLIENT_HEADERS = Object.freeze({
     'X-Control-Channel': 'sillytavern',
 });
 
+async function fetchWithTimeout(url, init) {
+    const timeoutMs = config.gatewayTimeoutMs;
+    const controller = new AbortController();
+    const onAbort = () => controller.abort();
+    if (init.signal) {
+        if (init.signal.aborted) onAbort();
+        else init.signal.addEventListener('abort', onAbort);
+    }
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+        return await fetchImpl(url, { ...init, signal: controller.signal });
+    } catch (err) {
+        if (err?.name === 'AbortError') {
+            const error = new Error('Gateway request timed out');
+            error.statusCode = 504;
+            error.code = 'GATEWAY_TIMEOUT';
+            error.retryable = false;
+            throw error;
+        }
+        throw err;
+    } finally {
+        clearTimeout(timer);
+        if (init.signal) init.signal.removeEventListener('abort', onAbort);
+    }
+}
+
 function gatewayUrls() {
     const preferred = [config.gatewayUrl].filter(Boolean);
     if (lastHealthyGatewayUrl && !preferred.includes(lastHealthyGatewayUrl)) preferred.push(lastHealthyGatewayUrl);
@@ -111,7 +137,7 @@ async function requestGateway(path, init = {}) {
 
     for (const baseUrl of urls) {
         try {
-            const response = await fetchImpl(`${baseUrl}${path}`, requestInit);
+            const response = await fetchWithTimeout(`${baseUrl}${path}`, requestInit);
             const text = await response.text();
             let data = null;
             if (text) {

@@ -141,4 +141,7 @@ module.exports = {
     get gameTickMs() {
         return intEnv('IOT_GAME_TICK_MS', 250);
     },
+    get gatewayTimeoutMs() {
+        return intEnv('IOT_GATEWAY_TIMEOUT_MS', 8000);
+    },
 };
