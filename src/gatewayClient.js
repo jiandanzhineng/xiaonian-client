@@ -297,6 +297,89 @@ function getLastHealthyGatewayUrl() {
     return lastHealthyGatewayUrl;
 }
 
+async function getProvisionContext() {
+    return requestGateway('/api/provision/context');
+}
+
+async function scanProvisionDevices({ deviceId, scanTimeout, force } = {}) {
+    const params = new URLSearchParams();
+    if (deviceId) params.set('deviceId', deviceId);
+    if (scanTimeout !== undefined && scanTimeout !== null) params.set('scanTimeout', String(scanTimeout));
+    if (force === '1' || force === 'true') params.set('force', '1');
+    const query = params.toString();
+    return requestGateway(`/api/provision/devices${query ? `?${query}` : ''}`);
+}
+
+async function listProvisionSessions() {
+    return requestGateway('/api/provision/sessions');
+}
+
+async function createProvisionSession(input = {}) {
+    return requestGateway('/api/provision/sessions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+    });
+}
+
+async function getProvisionSession(sessionId) {
+    return requestGateway(`/api/provision/sessions/${encodeURIComponent(sessionId)}`);
+}
+
+async function removeProvisionSession(sessionId) {
+    return requestGateway(`/api/provision/sessions/${encodeURIComponent(sessionId)}`, {
+        method: 'DELETE',
+    });
+}
+
+async function updateProvisionWifi(sessionId, input = {}) {
+    return requestGateway(`/api/provision/sessions/${encodeURIComponent(sessionId)}/wifi`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+    });
+}
+
+async function connectProvisionWifi(sessionId, input = {}) {
+    return requestGateway(`/api/provision/sessions/${encodeURIComponent(sessionId)}/connect`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+    });
+}
+
+async function updateProvisionBroker(sessionId, input = {}) {
+    return requestGateway(`/api/provision/sessions/${encodeURIComponent(sessionId)}/broker`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+    });
+}
+
+async function applyProvisionSession(sessionId) {
+    return requestGateway(`/api/provision/sessions/${encodeURIComponent(sessionId)}/apply`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+    });
+}
+
+async function checkProvisionSessionMqtt(sessionId) {
+    return requestGateway(`/api/provision/sessions/${encodeURIComponent(sessionId)}/check-mqtt`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+    });
+}
+
+async function checkProvisionMqttForDevice(input = {}) {
+    return requestGateway('/api/provision/check-mqtt', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+    });
+}
+
 module.exports = {
     sendCommand,
     getDevices,
@@ -316,4 +399,16 @@ module.exports = {
     parseJsonResponse,
     hasStructuredGatewayError,
     CONTROL_CLIENT_HEADERS,
+    getProvisionContext,
+    scanProvisionDevices,
+    listProvisionSessions,
+    createProvisionSession,
+    getProvisionSession,
+    removeProvisionSession,
+    updateProvisionWifi,
+    connectProvisionWifi,
+    updateProvisionBroker,
+    applyProvisionSession,
+    checkProvisionSessionMqtt,
+    checkProvisionMqttForDevice,
 };

@@ -18,8 +18,10 @@ assert.strictEqual(manifest.minimumMajor, 20);
 assert.match(manifest.baseUrl, /^https:\/\/nodejs\.org\//);
 assert.match(manifest.mirrorBaseUrl, /^https:\/\/npmmirror\.com\/mirrors\/node\//);
 for (const [platform, artifact] of Object.entries(manifest.artifacts)) {
-    assert.match(artifact.file, new RegExp(`^node-v${manifest.version.replace(/\./g, '\\.')}-(?:darwin|win)-`));
+    assert.match(artifact.file, new RegExp(`^node-v${manifest.version.replace(/\./g, '\\.')}-(?:darwin|win|linux)-`));
     assert.match(artifact.sha256, /^[a-f0-9]{64}$/);
+    // linux 档位目前只服务离线包 releaseSpecs()，没有专属交互式 bootstrap 脚本，跳过脚本内容校验。
+    if (platform.startsWith('linux-')) continue;
     const source = platform.startsWith('darwin-') ? macSource : windowsSource;
     assert.match(source, new RegExp(manifest.version.replace(/\./g, '\\.')));
     assert.match(source, new RegExp(platform.replace('win32-', 'win-').replace(/-/g, '-')));

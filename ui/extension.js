@@ -1,4 +1,5 @@
-import { getContext } from '../../../extensions.js';
+import { getContext, extension_settings } from '../../../extensions.js';
+import { saveSettingsDebounced } from '../../../../script.js';
 import {
     extension_prompt_roles,
     extension_prompt_types,
@@ -65,6 +66,20 @@ let hudToolsPanel = 'safety';
 let safetyNoticeTimer = null;
 let safetyNoticeScheduled = false;
 let safetyNoticeAutoPresented = false;
+let provisionState = {
+    context: null,
+    scanning: false,
+    scanDevices: [],
+    scanError: '',
+    // BLE 扫描真实等待秒数，范围 1-15（与后端 MIN/MAX_SCAN_TIMEOUT 对齐）。
+    scanTimeout: 4,
+    session: null,
+    sessionError: '',
+    notice: { text: '', tone: 'muted' },
+    panelOpen: false,
+};
+let provisionPollTimer = null;
+let provisionActionInFlight = false;
 
 const TOOL_SNAPSHOT_STATE_KEYS = [
     'ver', 'device_type', 'battery', 'value', 'intensity', 'power', 'strength', 'vibe', 'vibration',
@@ -161,7 +176,7 @@ function buildNarrativePrompt(status = {}, devices = [], gameContext = {}) {
     const reporting = state?.report_delay_ms !== undefined ? `设备字段 report_delay_ms=${state.report_delay_ms}ms。` : '';
     const sensors = buildNarrativeSensorSnapshot(target, state);
 
-    return [
+    const lines = [
         '真机桥接实时摘要。',
         `设备清单：在线 ${onlineCount} 台 / 共 ${deviceList.length} 条记录；可控在线 ${controllableOnlineCount} 台。`,
         `桥接${bridgeEnabled ? '已启用' : '未启用'}；目标：${targetId} / ${targetType}；可控：${online ? '是' : '否'}；能力：${caps}。`,
@@ -178,7 +193,20 @@ function buildNarrativePrompt(status = {}, devices = [], gameContext = {}) {
         '电击仅限用户本回合明确要求或已经约定的剧情规则；停止、安全词或不适时先停输出。',
         '设备数量、在线状态和实时字段必须以本段或 get_device_snapshot 的最新结果为准；不得沿用旧聊天、角色设定或自行猜测。',
         '测试只用短时低强度震动；升级玩法前读 get_scene_context。用户要求查看设备状态时，直接调用 get_device_snapshot，取得结果后只返回简短中文结论。',
-    ].filter(Boolean).join('\n');
+    ];
+
+    // 文本通道：只在判定该走文本标记时，才把格式说明注入 prompt。
+    // 支持原生 function calling 的模型不该收到两套指令，否则可能混淆。
+    if (typeof toolChannelUsesTextFallback === 'function' && toolChannelUsesTextFallback()) {
+        lines.push(
+            '当前模型不支持原生工具调用。请改为在正文里输出一行标记来执行动作，格式严格为：',
+            '[[TOOL:{"name":"<工具名>","arguments":{<参数>}}]]',
+            '可用的工具名与原生一致：set_device_strength、stop_device_strength、trigger_shock、stop_shock、get_device_snapshot、stop_device。',
+            '输出标记后不要重复描述同一动作；系统会自动执行并把结果补回对话。',
+        );
+    }
+
+    return lines.filter(Boolean).join('\n');
 }
 
 function syncNarrativePrompt(status = {}, devices = [], gameContext = {}) {
@@ -265,6 +293,9 @@ function normalizePluginError(response, text, data = {}) {
     }
     if (/Gateway unreachable/i.test(raw)) {
         return '控制网关当前不可达，请确认控制面板仍在运行。';
+    }
+    if (/BLE bridge script path is empty/i.test(raw)) {
+        return 'BLE 首配脚本路径未配置，请检查控制面板的 BLE 桥接设置。';
     }
     if (/^<!DOCTYPE html>/i.test(raw) || /^<html/i.test(raw)) {
         return `请求失败（HTTP ${response.status}）`;
@@ -724,6 +755,13 @@ function escapeHtml(value) {
         .replace(/'/g, '&#39;');
 }
 
+function isUserInteractingWithin(container) {
+    if (!container) return false;
+    const active = document.activeElement;
+    if (!active || active === document.body) return false;
+    return container.contains(active);
+}
+
 function formatTime(value) {
     if (!value) return '—';
     try {
@@ -846,7 +884,9 @@ function resolveHudTarget(status = {}, devices = []) {
     const list = Array.isArray(devices) ? devices : [];
     const defaultId = String(status.defaultDeviceId || '').trim();
     if (defaultId) {
-        return list.find((device) => deviceIdOf(device) === defaultId) || {
+        const pinned = list.find((device) => deviceIdOf(device) === defaultId);
+        if (pinned) return pinned;
+        return {
             id: defaultId,
             name: '固定设备',
             connected: false,
@@ -880,7 +920,15 @@ function resolvePreferredToolDeviceId({ explicitDeviceId = '', preferredCapabili
         return true;
     };
 
-    if (status.defaultDeviceId) return status.defaultDeviceId;
+    // 固定设备是用户的显式选择，优先尊重。但只有当它真的可用时才用它——
+    // 固定设备离线或不具备本次所需能力时继续往下回落，否则指令会发给一台
+    // 收不到的设备而失败，用户看到的现象是「AI 说做了但设备没动」。
+    if (status.defaultDeviceId) {
+        const pinned = devices.find((device) => deviceIdOf(device) === status.defaultDeviceId);
+        if (pinned && isOnlineDevice(pinned) && matches(pinned)) return status.defaultDeviceId;
+        // 固定设备存在但不可用：不在这里返回，交给下面的在线匹配。
+        if (!pinned) return status.defaultDeviceId;
+    }
 
     if (currentTargetId && matches(currentTarget)) {
         return currentTargetId;
@@ -973,7 +1021,7 @@ function renderHudDevicePicker(status = {}, devices = []) {
     const selectedExists = !selectedId || list.some((device) => deviceIdOf(device) === selectedId);
     const automaticLabel = target && !selectedId ? `自动选择 · ${deviceLabel(target)}` : '自动选择设备';
     const connection = deviceConnection(target);
-    const presentation = hudConnectionPresentation(connection, target);
+    const presentation = hudConnectionPresentation(connection, target, currentHudLiveMeta(target));
 
     return `
         <label class="st-iot-hud-device-picker" title="${escapeHtml(target ? `${deviceLabel(target)} · ${deviceIdOf(target)}` : '当前没有可用设备')}">
@@ -995,25 +1043,57 @@ function renderHudDevicePicker(status = {}, devices = []) {
     `;
 }
 
-function hudConnectionPresentation(connection = {}, target = null) {
+// 当前实时链路状态。HUD 主渲染与各 picker 渲染路径共享这份状态，
+// 避免两处调用各自拼一份不一致的 liveMeta。
+function currentHudLiveMeta(target = null) {
+    const targetId = target ? deviceIdOf(target) : '';
+    const hasMonitor = !!targetId && targetId === hudMonitorTargetId;
+    return {
+        connected: hudMonitorConnected && hasMonitor,
+        phase: hasMonitor ? hudMonitorPhase : 'idle',
+    };
+}
+
+function hudConnectionPresentation(connection = {}, target = null, liveMeta = {}) {
     const transport = connection.transportLabel || '';
+
+    // 实时链路（SSE 推送流）状态并进同一行：它就是「设备到 HUD 的链路是否通」，
+    // 与传输层在线状态本是同一件事的两个层面，不该拆在两个地方显示。
+    const liveSuffix = (() => {
+        if (liveMeta.connected) {
+            const delay = Number(target?.data?.report_delay_ms);
+            return Number.isFinite(delay) && delay > 0 ? ` · ${delay}ms` : ' · 实时';
+        }
+        if (liveMeta.phase === 'retrying') return ' · 链路重连';
+        if (liveMeta.phase === 'connecting') return ' · 链路连接';
+        return '';
+    })();
+
+    // 电量并进同一行：它是设备状态的一部分，没必要单独占一个 chip。
+    const batterySuffix = (() => {
+        const raw = target?.data?.battery;
+        if (raw === undefined || raw === null) return '';
+        const value = Math.max(0, Math.min(100, Math.round(Number(raw) || 0)));
+        return ` · ${value}%`;
+    })();
+
     if (connection.controlReady) {
         return {
             tone: 'ok',
-            label: transport || '在线',
-            title: connection.summary || `${transport || '设备'}在线`,
+            label: `${transport || '在线'}${liveSuffix}${batterySuffix}`,
+            title: `${connection.summary || `${transport || '设备'}在线`}${liveSuffix ? '；传感器链路实时推送中' : ''}${batterySuffix ? `；电量${batterySuffix.trim().replace('· ', '')}` : ''}`,
         };
     }
     if (transport) {
         return {
             tone: 'warn',
-            label: `${transport} 重连`,
-            title: `${connection.summary || `${transport} 已断开`}；设备开机后会继续尝试重连`,
+            label: `${transport} 重连${liveSuffix}${batterySuffix}`,
+            title: `${connection.summary || `${transport} 已断开`}；设备开机后会继续尝试重连${liveSuffix ? '；传感器链路也在重试' : ''}`,
         };
     }
     return {
         tone: target ? 'danger' : 'muted',
-        label: target ? '离线' : '待接入',
+        label: `${target ? '离线' : '待接入'}${liveSuffix}${batterySuffix}`,
         title: target ? (connection.summary || '设备离线，当前链路来源未知') : '尚未发现设备',
     };
 }
@@ -1068,7 +1148,7 @@ function syncHudDevicePicker(targetBlock, status = {}, devices = []) {
     const selectedId = select?.value || hudQuickSelectedDeviceId;
     const list = Array.isArray(devices) ? devices : [];
     const target = list.find((device) => deviceIdOf(device) === selectedId) || resolveHudTarget(status, list);
-    const presentation = hudConnectionPresentation(deviceConnection(target), target);
+    const presentation = hudConnectionPresentation(deviceConnection(target), target, currentHudLiveMeta(target));
     const stateNode = targetBlock.querySelector('[data-slot="connection-state"]');
     const labelNode = targetBlock.querySelector('[data-slot="connection-label"]');
     if (stateNode) {
@@ -1158,6 +1238,154 @@ function renderHudSafetyConfig(status = {}, devices = []) {
             `).join('')}
         </div>
     `;
+}
+
+const PROVISION_STAGE_LABELS = {
+    scanning: '正在扫描 BLE 设备',
+    created: '会话已创建，待选择 Wi-Fi',
+    awaiting_wifi: '待填写 Wi-Fi 信息',
+    connecting: '正在写入 Wi-Fi 并等待设备上线',
+    // 后端在 Wi-Fi 信息齐备后进入该阶段，由兜底分支渲染「应用配置」按钮。
+    // 缺这条映射会让状态栏直接显示英文 key。
+    ready_to_apply: 'Wi-Fi 已就绪，可应用配置',
+    awaiting_mqtt: '等待设备通过 MQTT 上线',
+    firmware_update_required: '设备固件需要先升级才能配置 broker',
+    completed: '配网完成',
+    failed: '配网失败',
+};
+
+function provisionStageLabel(stage) {
+    return PROVISION_STAGE_LABELS[stage] || stage || '未知阶段';
+}
+
+function renderHudProvisioning() {
+    const { scanning, scanDevices, scanError, session, sessionError, notice, scanTimeout } = provisionState;
+    const noticeHtml = notice.text
+        ? `<div class="st-iot-hud-inline-note" data-tone="${escapeHtml(notice.tone || 'muted')}">${escapeHtml(notice.text)}</div>`
+        : '';
+
+    if (session) {
+        return `${noticeHtml}${renderProvisionSessionCard(session, sessionError)}`;
+    }
+
+    const deviceRows = scanDevices.length
+        ? scanDevices.map((device) => {
+            const label = device.name || device.bleName || device.deviceId || device.bleAddress || '未知设备';
+            const address = device.bleAddress || device.deviceId || '';
+            return `
+                <div class="st-iot-hud-provision-device">
+                    <div>
+                        <div class="st-iot-hud-target-name">${escapeHtml(label)}</div>
+                        <div class="st-iot-hud-target-meta st-iot-hud-mono">${escapeHtml(address)}</div>
+                    </div>
+                    <button
+                        type="button"
+                        class="st-iot-hud-btn interactable"
+                        data-action="provision-create-session"
+                        data-device-id="${escapeHtml(device.deviceId || '')}"
+                        data-ble-address="${escapeHtml(device.bleAddress || '')}"
+                        data-ble-name="${escapeHtml(device.bleName || device.name || '')}"
+                    >开始配网</button>
+                </div>
+            `;
+        }).join('')
+        : '<div class="st-iot-hud-empty">尚未扫描到 BLE 设备，点击下方按钮开始扫描。</div>';
+
+    const scanErrorHtml = scanError
+        ? `<div class="st-iot-hud-inline-note" data-tone="danger">${escapeHtml(scanError)}</div>`
+        : '';
+
+    return `
+        ${noticeHtml}
+        <div class="st-iot-hud-inline-note">扫描附近的 BLE 设备，通过 Wi-Fi/MQTT 完成配网，无需打开管理面板。</div>
+        <div class="st-iot-hud-subactions">
+            <button type="button" class="st-iot-hud-btn interactable ${scanning ? 'is-loading' : ''}" data-action="provision-scan" ${scanning ? 'disabled aria-busy="true"' : ''}>
+                ${scanning ? `扫描中…（约 ${scanTimeout} 秒）` : '刷新设备列表'}
+            </button>
+            <button type="button" class="st-iot-hud-btn interactable" data-action="provision-scan-force" title="绕过缓存，真实重新扫描附近 BLE 设备（慢）">重新扫描</button>
+            <label class="st-iot-hud-scan-timeout">
+                范围
+                <select class="st-iot-hud-select interactable" data-provision-scan-timeout ${scanning ? 'disabled' : ''}>
+                    ${[1, 2, 4, 8, 15].map((seconds) => `<option value="${seconds}"${seconds === scanTimeout ? ' selected' : ''}>${seconds}秒</option>`).join('')}
+                </select>
+            </label>
+        </div>
+        ${scanErrorHtml}
+        <div class="st-iot-hud-provision-list">${deviceRows}</div>
+    `;
+}
+
+function renderProvisionSessionCard(session, sessionError) {
+    const stage = session.stage || '';
+    const errorHtml = sessionError
+        ? `<div class="st-iot-hud-inline-note" data-tone="danger">${escapeHtml(sessionError)}</div>`
+        : '';
+    const deviceLabelText = session.device?.bleName || session.device?.name || session.device?.deviceId || session.id;
+
+    const header = `
+        <div class="st-iot-hud-target-top">
+            <div>
+                <div class="st-iot-hud-target-name">${escapeHtml(deviceLabelText)}</div>
+                <div class="st-iot-hud-target-meta">${escapeHtml(provisionStageLabel(stage))}</div>
+            </div>
+            <button type="button" class="st-iot-hud-btn interactable" data-action="provision-cancel-session">取消</button>
+        </div>
+    `;
+
+    let body = '';
+    if (stage === 'awaiting_wifi' || stage === 'created') {
+        body = `
+            <div class="st-iot-hud-provision-field">
+                <input class="st-iot-hud-select interactable" data-provision-field="ssid" type="text" placeholder="Wi-Fi 名称 (SSID)" value="${escapeHtml(session.wifi?.ssid || '')}">
+            </div>
+            <div class="st-iot-hud-provision-field">
+                <input class="st-iot-hud-select interactable" data-provision-field="password" type="password" placeholder="Wi-Fi 密码">
+            </div>
+            <div class="st-iot-hud-subactions">
+                <button type="button" class="st-iot-hud-btn interactable" data-action="provision-save-wifi">保存 Wi-Fi</button>
+                <button type="button" class="st-iot-hud-btn interactable" data-action="provision-connect">写入并连接</button>
+            </div>
+        `;
+    } else if (stage === 'connecting' || stage === 'awaiting_mqtt') {
+        body = `
+            <div class="st-iot-hud-inline-note">设备正在联网，通常需要几十秒。也可以手动重新检查 MQTT 在线状态。</div>
+            <div class="st-iot-hud-subactions">
+                <button type="button" class="st-iot-hud-btn interactable" data-action="provision-check-mqtt">重新检查 MQTT</button>
+            </div>
+        `;
+    } else if (stage === 'firmware_update_required') {
+        body = `
+            <div class="st-iot-hud-inline-note" data-tone="warn">当前固件需要先配置目标 broker 才能继续。</div>
+            <div class="st-iot-hud-provision-field">
+                <input class="st-iot-hud-select interactable" data-provision-field="broker-host" type="text" placeholder="Broker 地址" value="${escapeHtml(session.broker?.host || '')}">
+            </div>
+            <div class="st-iot-hud-provision-field">
+                <input class="st-iot-hud-select interactable" data-provision-field="broker-port" type="text" placeholder="端口" value="${escapeHtml(session.broker?.port || '')}">
+            </div>
+            <div class="st-iot-hud-subactions">
+                <button type="button" class="st-iot-hud-btn interactable" data-action="provision-save-broker">保存 Broker</button>
+            </div>
+        `;
+    } else if (stage === 'completed') {
+        body = `
+            <div class="st-iot-hud-inline-note" data-tone="ok">设备已完成配网，可以在设备列表里查看在线状态。</div>
+        `;
+    } else if (stage === 'failed') {
+        body = `
+            <div class="st-iot-hud-inline-note" data-tone="danger">${escapeHtml(session.apply?.lastError || '配网失败，请重试或检查设备状态。')}</div>
+            <div class="st-iot-hud-subactions">
+                <button type="button" class="st-iot-hud-btn interactable" data-action="provision-apply">重新应用</button>
+            </div>
+        `;
+    } else {
+        body = `
+            <div class="st-iot-hud-subactions">
+                <button type="button" class="st-iot-hud-btn interactable" data-action="provision-apply">应用配置</button>
+            </div>
+        `;
+    }
+
+    return `${header}${errorHtml}${body}`;
 }
 
 function renderHudManualControls(target, status = {}) {
@@ -1288,6 +1516,34 @@ function renderAiAutonomyCard(status = {}) {
     `;
 }
 
+function renderToolChannelCard() {
+    const preference = getToolChannelPreference();
+    const effective = resolveToolChannelMode();
+    const label = { auto: '自动', native: '强制原生', text: '强制文本' }[preference];
+    const effectiveLabel = { native: '原生 tool_calls', text: '文本标记' }[effective];
+    const note = preference === 'auto'
+        ? `当前判定：${effectiveLabel}。支持 function calling 的模型走原生，不支持的自动切换到文本标记。`
+        : preference === 'native'
+            ? '只走原生 function calling，文本标记一律忽略。'
+            : '不发 tools，只解析正文里的 [[TOOL:...]] 标记并执行。';
+
+    return `
+        <div class="st-iot-hud-target-top">
+            <div>
+                <div class="st-iot-hud-target-name">工具通道</div>
+                <div class="st-iot-hud-target-meta">决定 AI 如何下发设备指令</div>
+            </div>
+            <span class="st-iot-hud-badge" data-tone="accent">${escapeHtml(label)}</span>
+        </div>
+        <div class="st-iot-hud-target-note">${escapeHtml(note)}</div>
+        <div class="st-iot-hud-subactions">
+            <button type="button" class="st-iot-hud-btn interactable" data-action="set-tool-channel" data-tool-channel="auto"${preference === 'auto' ? ' aria-pressed="true"' : ''}>自动</button>
+            <button type="button" class="st-iot-hud-btn interactable" data-action="set-tool-channel" data-tool-channel="native"${preference === 'native' ? ' aria-pressed="true"' : ''}>强制原生</button>
+            <button type="button" class="st-iot-hud-btn interactable" data-action="set-tool-channel" data-tool-channel="text"${preference === 'text' ? ' aria-pressed="true"' : ''}>强制文本</button>
+        </div>
+    `;
+}
+
 function formatHudMetricNumber(value) {
     const number = Number(value);
     if (!Number.isFinite(number)) return '0';
@@ -1409,15 +1665,12 @@ function hudRuntimeTelemetryModel(state = {}, liveMeta = {}, controller = {}) {
 function renderHudRuntimeTelemetry(state = {}, liveMeta = {}, controller = {}) {
     const model = hudRuntimeTelemetryModel(state, liveMeta, controller);
 
+    // live（链路状态）与 battery（电量）已合并进设备在线那一行，此处不再重复显示。
+    // controller chip 只在控制权被占用时才有信息量，空闲时隐藏。
+    const controllerIdle = !controller || controller.tone === 'ok' || (controller.text || '').includes('空闲');
+    if (controllerIdle) return '';
+
     return `
-        <span class="st-iot-hud-runtime-chip" data-kind="battery" data-tone="${escapeHtml(model.battery.tone)}" title="${escapeHtml(model.battery.title)}">
-            <span class="st-iot-hud-battery" aria-hidden="true"><i style="width:${model.battery.value.toFixed(1)}%"></i></span>
-            <strong>${escapeHtml(model.battery.text)}</strong>
-        </span>
-        <span class="st-iot-hud-runtime-chip" data-kind="live" data-tone="${escapeHtml(model.live.tone)}" title="${escapeHtml(model.live.title)}">
-            <i class="fa-solid fa-wave-square" aria-hidden="true"></i>
-            <strong>${escapeHtml(model.live.text)}</strong>
-        </span>
         <span class="st-iot-hud-runtime-chip" data-kind="controller" data-tone="${escapeHtml(model.controller.tone)}" title="${escapeHtml(model.controller.title)}">
             <i class="fa-solid fa-circle" aria-hidden="true"></i>
             <strong>${escapeHtml(model.controller.text)}</strong>
@@ -1427,21 +1680,10 @@ function renderHudRuntimeTelemetry(state = {}, liveMeta = {}, controller = {}) {
 
 function syncHudRuntimeTelemetry(target, state = {}, liveMeta = {}, controller = {}) {
     if (!target) return;
-    if (!target.querySelector('[data-kind="battery"]')) {
-        target.innerHTML = renderHudRuntimeTelemetry(state, liveMeta, controller);
-    }
-    const model = hudRuntimeTelemetryModel(state, liveMeta, controller);
-    for (const kind of ['battery', 'live', 'controller']) {
-        const chip = target.querySelector(`[data-kind="${kind}"]`);
-        if (!chip) continue;
-        const item = model[kind];
-        chip.dataset.tone = item.tone;
-        chip.title = item.title;
-        const valueNode = chip.querySelector('strong');
-        if (valueNode) valueNode.textContent = item.text;
-    }
-    const batteryFill = target.querySelector('[data-kind="battery"] .st-iot-hud-battery > i');
-    if (batteryFill) batteryFill.style.width = `${model.battery.value.toFixed(1)}%`;
+    // telemetry 行只剩 controller chip，且空闲时整行隐藏——直接整体重渲染，
+    // 不再逐 chip 增量更新（之前的增量逻辑是三个 chip 时设计的）。
+    const html = renderHudRuntimeTelemetry(state, liveMeta, controller);
+    if (target.innerHTML !== html) target.innerHTML = html;
 }
 
 function numberOrZero(value) {
@@ -1664,8 +1906,11 @@ function renderHud(status = {}, devices = [], logs = [], gameContext = {}) {
     const metricsBlock = root.querySelector('[data-slot="metrics"]');
     const outputBlock = root.querySelector('[data-slot="output"]');
     const safetyConfigBlock = root.querySelector('[data-slot="safety-config"]');
+    const quickConfigBlock = root.querySelector('[data-slot="quick-config"]');
+    const provisioningBlock = root.querySelector('[data-slot="ble-provisioning"]');
     const sharedControlBlock = root.querySelector('[data-slot="shared-control"]');
     const aiAutonomyBlock = root.querySelector('[data-slot="ai-autonomy"]');
+    const toolChannelBlock = root.querySelector('[data-slot="tool-channel"]');
     const manualControlsBlock = root.querySelector('[data-slot="manual-controls"]');
     const logsBlock = root.querySelector('[data-slot="logs"]');
     const storyBlock = root.querySelector('[data-slot="story"]');
@@ -1702,12 +1947,23 @@ function renderHud(status = {}, devices = [], logs = [], gameContext = {}) {
         );
     }
 
+    if (provisioningBlock) {
+        provisioningBlock.hidden = !provisionState.panelOpen;
+        if (provisionState.panelOpen && !isUserInteractingWithin(provisioningBlock)) {
+            provisioningBlock.innerHTML = renderHudProvisioning();
+        }
+    }
+
     if (sharedControlBlock) {
         syncHudRegionHtml(sharedControlBlock, renderSharedControlCard(status), JSON.stringify(status.controllerHub || null));
     }
 
     if (aiAutonomyBlock) {
         syncHudRegionHtml(aiAutonomyBlock, renderAiAutonomyCard(status), JSON.stringify([status.aiAutonomy, status.gatewayReachable]));
+    }
+
+    if (toolChannelBlock) {
+        syncHudRegionHtml(toolChannelBlock, renderToolChannelCard(), JSON.stringify([getToolChannelPreference(), resolveToolChannelMode()]));
     }
 
     if (manualControlsBlock) {
@@ -1895,6 +2151,12 @@ function createHud() {
                     <div class="st-iot-hud-runtime-main" data-slot="target"></div>
                     <div class="st-iot-hud-runtime-telemetry" data-slot="runtime-telemetry"></div>
                     <div class="st-iot-hud-runtime-actions">
+                        <button type="button" class="st-iot-hud-icon-btn interactable" data-action="start-tour" title="新手引导" aria-label="新手引导">
+                            <i class="fa-solid fa-circle-question" aria-hidden="true"></i>
+                        </button>
+                        <button type="button" class="st-iot-hud-icon-btn interactable" data-action="toggle-provision-panel" title="BLE 配网" aria-label="BLE 配网" aria-expanded="false">
+                            <i class="fa-solid fa-wifi" aria-hidden="true"></i>
+                        </button>
                         <button type="button" class="st-iot-hud-icon-btn st-iot-hud-safety-link interactable" data-action="show-safety-notice" title="查看安全声明" aria-label="查看安全声明">
                             <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
                         </button>
@@ -1903,6 +2165,7 @@ function createHud() {
                         </button>
                     </div>
                 </div>
+                <section class="st-iot-hud-provision-panel" data-slot="ble-provisioning" hidden></section>
                 <section class="st-iot-hud-storyline">
                     <div class="st-iot-hud-card-title">剧情承接</div>
                     <div data-slot="story"></div>
@@ -1947,6 +2210,7 @@ function createHud() {
                         <section class="st-iot-hud-tools-panel" data-tools-panel="control" role="tabpanel" hidden>
                             <div data-slot="shared-control"></div>
                             <div data-slot="ai-autonomy"></div>
+                            <div data-slot="tool-channel">${renderToolChannelCard()}</div>
                         </section>
                         <section class="st-iot-hud-tools-panel" data-tools-panel="channels" role="tabpanel" hidden>
                             <div data-slot="manual-controls"></div>
@@ -2007,6 +2271,18 @@ function createHud() {
 
         if (action === 'select-tools-panel') {
             setHudToolsPanel(root, button.getAttribute('data-tools-tab') || 'safety', { open: true });
+            return;
+        }
+
+        if (action === 'start-tour') {
+            startTour();
+            return;
+        }
+
+        if (action === 'toggle-provision-panel') {
+            provisionState.panelOpen = !provisionState.panelOpen;
+            button.setAttribute('aria-expanded', provisionState.panelOpen ? 'true' : 'false');
+            renderProvisioningSlot({ force: true });
             return;
         }
 
@@ -2087,6 +2363,194 @@ function createHud() {
                 button.classList.remove('is-loading');
                 button.removeAttribute('aria-busy');
                 button.disabled = false;
+            }
+            return;
+        }
+
+        if (action === 'set-tool-channel') {
+            const mode = button.dataset.toolChannel;
+            setToolChannelPreference(mode);
+            // 切换通道后 prompt 内容会变（是否注入文本格式说明），立即重注入。
+            syncNarrativePrompt(hudSnapshot.status, hudSnapshot.devices, hudSnapshot.gameContext);
+            renderHudToolsPanel();
+            notify(`工具通道已切换为${{ auto: '自动', native: '强制原生', text: '强制文本' }[mode] || mode}。`, 'success');
+            return;
+        }
+
+        if (action === 'provision-scan' || action === 'provision-scan-force') {
+            if (provisionActionInFlight) return;
+            provisionActionInFlight = true;
+            provisionState.scanning = true;
+            provisionState.scanError = '';
+            renderProvisioningSlot({ force: true });
+            try {
+                const forceParam = action === 'provision-scan-force' ? '&force=1' : '';
+                const result = await fetchPlugin(`/provision/devices?scanTimeout=${encodeURIComponent(provisionState.scanTimeout)}${forceParam}`, { headers: hudActionHeaders() });
+                provisionState.scanDevices = Array.isArray(result.devices) ? result.devices : [];
+                if (!provisionState.scanDevices.length) {
+                    provisionState.scanError = action === 'provision-scan-force'
+                        ? '重新扫描没有发现附近的 BLE 设备，请确认设备处于配网模式且已开机。'
+                        : '没有扫描到附近的 BLE 设备，请确认设备处于配网模式。';
+                }
+            } catch (error) {
+                provisionState.scanError = error.message || 'BLE 扫描失败。';
+                notify(provisionState.scanError, 'error');
+            } finally {
+                provisionState.scanning = false;
+                provisionActionInFlight = false;
+                renderProvisioningSlot({ force: true });
+            }
+            return;
+        }
+
+        if (action === 'provision-create-session') {
+            if (provisionActionInFlight) return;
+            provisionActionInFlight = true;
+            const deviceId = button.getAttribute('data-device-id') || '';
+            const bleAddress = button.getAttribute('data-ble-address') || '';
+            const bleName = button.getAttribute('data-ble-name') || '';
+            try {
+                const result = await fetchPlugin('/provision/sessions', {
+                    method: 'POST',
+                    headers: hudActionHeaders({ 'Content-Type': 'application/json' }),
+                    body: JSON.stringify({ deviceId, bleAddress, bleName }),
+                });
+                provisionState.session = result.session || result;
+                provisionState.sessionError = '';
+                provisionState.notice = { text: '已创建配网会话，请填写 Wi-Fi 信息。', tone: 'ok' };
+                startProvisionPolling();
+            } catch (error) {
+                notify(error.message || '创建配网会话失败。', 'error');
+            } finally {
+                provisionActionInFlight = false;
+                renderProvisioningSlot({ force: true });
+            }
+            return;
+        }
+
+        if (action === 'provision-cancel-session') {
+            const sessionId = provisionState.session?.id;
+            stopProvisionPolling();
+            provisionState.session = null;
+            provisionState.sessionError = '';
+            provisionState.notice = { text: '', tone: 'muted' };
+            renderProvisioningSlot({ force: true });
+            if (sessionId) {
+                fetchPlugin(`/provision/sessions/${encodeURIComponent(sessionId)}`, {
+                    method: 'DELETE',
+                    headers: hudActionHeaders(),
+                }).catch(() => {});
+            }
+            return;
+        }
+
+        if (action === 'provision-save-wifi' || action === 'provision-connect') {
+            const sessionId = provisionState.session?.id;
+            if (!sessionId || provisionActionInFlight) return;
+            provisionActionInFlight = true;
+            const container = button.closest('[data-slot="ble-provisioning"]') || document;
+            const ssid = container.querySelector('[data-provision-field="ssid"]')?.value || '';
+            const password = container.querySelector('[data-provision-field="password"]')?.value || '';
+            const path = action === 'provision-connect'
+                ? `/provision/sessions/${encodeURIComponent(sessionId)}/connect`
+                : `/provision/sessions/${encodeURIComponent(sessionId)}/wifi`;
+            try {
+                const result = await fetchPlugin(path, {
+                    method: 'POST',
+                    headers: hudActionHeaders({ 'Content-Type': 'application/json' }),
+                    body: JSON.stringify({ ssid, password }),
+                });
+                provisionState.session = result.session || result;
+                provisionState.sessionError = '';
+                if (action === 'provision-connect') {
+                    provisionState.notice = { text: '已写入 Wi-Fi，正在等待设备联网。', tone: 'ok' };
+                    startProvisionPolling();
+                } else {
+                    provisionState.notice = { text: 'Wi-Fi 信息已保存。', tone: 'ok' };
+                }
+            } catch (error) {
+                provisionState.sessionError = error.message || 'Wi-Fi 信息保存失败。';
+                notify(provisionState.sessionError, 'error');
+            } finally {
+                provisionActionInFlight = false;
+                renderProvisioningSlot({ force: true });
+            }
+            return;
+        }
+
+        if (action === 'provision-save-broker') {
+            const sessionId = provisionState.session?.id;
+            if (!sessionId || provisionActionInFlight) return;
+            provisionActionInFlight = true;
+            const container = button.closest('[data-slot="ble-provisioning"]') || document;
+            const host = container.querySelector('[data-provision-field="broker-host"]')?.value || '';
+            const port = container.querySelector('[data-provision-field="broker-port"]')?.value || '';
+            try {
+                const result = await fetchPlugin(`/provision/sessions/${encodeURIComponent(sessionId)}/broker`, {
+                    method: 'POST',
+                    headers: hudActionHeaders({ 'Content-Type': 'application/json' }),
+                    body: JSON.stringify({ host, port: Number(port) || port }),
+                });
+                provisionState.session = result.session || result;
+                provisionState.sessionError = '';
+                provisionState.notice = { text: 'Broker 配置已保存。', tone: 'ok' };
+            } catch (error) {
+                provisionState.sessionError = error.message || 'Broker 配置保存失败。';
+                notify(provisionState.sessionError, 'error');
+            } finally {
+                provisionActionInFlight = false;
+                renderProvisioningSlot({ force: true });
+            }
+            return;
+        }
+
+        if (action === 'provision-apply') {
+            const sessionId = provisionState.session?.id;
+            if (!sessionId || provisionActionInFlight) return;
+            provisionActionInFlight = true;
+            try {
+                const result = await fetchPlugin(`/provision/sessions/${encodeURIComponent(sessionId)}/apply`, {
+                    method: 'POST',
+                    headers: hudActionHeaders({ 'Content-Type': 'application/json' }),
+                    body: JSON.stringify({}),
+                });
+                provisionState.session = result.session || result;
+                provisionState.sessionError = '';
+                provisionState.notice = { text: '配置已应用。', tone: 'ok' };
+                await refreshHudData();
+            } catch (error) {
+                provisionState.sessionError = error.message || '应用配置失败。';
+                notify(provisionState.sessionError, 'error');
+            } finally {
+                provisionActionInFlight = false;
+                renderProvisioningSlot({ force: true });
+            }
+            return;
+        }
+
+        if (action === 'provision-check-mqtt') {
+            const sessionId = provisionState.session?.id;
+            if (!sessionId || provisionActionInFlight) return;
+            provisionActionInFlight = true;
+            try {
+                const result = await fetchPlugin(`/provision/sessions/${encodeURIComponent(sessionId)}/check-mqtt`, {
+                    method: 'POST',
+                    headers: hudActionHeaders({ 'Content-Type': 'application/json' }),
+                    body: JSON.stringify({}),
+                });
+                provisionState.session = result.session || result;
+                provisionState.sessionError = '';
+                // 手动检查成功说明链路已恢复：若自动轮询此前已放弃，这里重新拉起，
+                // 否则用户得一直手点到设备上线。
+                if (!provisionPollTimer && !PROVISION_TERMINAL_STAGES.has(provisionState.session?.stage)) {
+                    startProvisionPolling();
+                }
+            } catch (error) {
+                provisionState.sessionError = error.message || 'MQTT 状态检查失败。';
+                notify(provisionState.sessionError, 'error');
+            } finally {
+                provisionActionInFlight = false;
+                renderProvisioningSlot({ force: true });
             }
             return;
         }
@@ -2247,6 +2711,15 @@ function createHud() {
     });
 
     root.addEventListener('change', async (event) => {
+        const scanTimeoutSelect = event.target.closest('[data-provision-scan-timeout]');
+        if (scanTimeoutSelect) {
+            const value = Number(scanTimeoutSelect.value);
+            // 与后端 MIN/MAX_SCAN_TIMEOUT 同口径钳制，非法值回落默认。
+            provisionState.scanTimeout = Number.isFinite(value)
+                ? Math.max(1, Math.min(15, Math.round(value)))
+                : 4;
+            return;
+        }
         const select = event.target.closest('[data-setting="default-device"]');
         if (!select) return;
         hudQuickSelectedDeviceId = select.value || '';
@@ -2377,6 +2850,7 @@ function connectHudMonitorStream(status = {}, devices = []) {
         hudMonitorPhase = 'connected';
         hudMonitorOpenedOnce = true;
         hudMonitorErrorNotified = false;
+        restartHudPollingIfNeeded();
         renderHudRealtime(hudSnapshot.status, hudSnapshot.devices);
     });
     hudMonitorSource.addEventListener('history', handleMonitorMessage);
@@ -2384,6 +2858,7 @@ function connectHudMonitorStream(status = {}, devices = []) {
     hudMonitorSource.onerror = () => {
         hudMonitorConnected = false;
         hudMonitorPhase = hudMonitorOpenedOnce ? 'retrying' : 'connecting';
+        restartHudPollingIfNeeded();
         renderHudRealtime(hudSnapshot.status, hudSnapshot.devices);
         if (!hudMonitorOpenedOnce) return;
         if (!hudMonitorErrorNotified) {
@@ -2436,6 +2911,25 @@ async function refreshHudData({ notifyOnError = false } = {}) {
     }
 }
 
+// 轮询间隔分两档：SSE 实时链路活着时，设备数据已经靠推送刷新，
+// 轮询只是兜底，不需要那么勤（每半秒 4 个请求会让面板看起来像一直在抖）；
+// 链路断了才加快轮询补位。
+const HUD_POLL_INTERVAL_LIVE_MS = 5000;
+const HUD_POLL_INTERVAL_FALLBACK_MS = 2000;
+
+function currentHudPollInterval() {
+    return hudMonitorConnected ? HUD_POLL_INTERVAL_LIVE_MS : HUD_POLL_INTERVAL_FALLBACK_MS;
+}
+
+function restartHudPollingIfNeeded() {
+    if (!hudRefreshTimer) return;
+    // 链路状态变化时按新间隔重排，避免还按旧节奏刷。
+    clearInterval(hudRefreshTimer);
+    hudRefreshTimer = window.setInterval(() => {
+        refreshHudData().catch(() => {});
+    }, currentHudPollInterval());
+}
+
 function startHudPolling() {
     ensureHud();
     if (hudRefreshTimer) {
@@ -2443,7 +2937,7 @@ function startHudPolling() {
     }
     hudRefreshTimer = window.setInterval(() => {
         refreshHudData().catch(() => {});
-    }, 500);
+    }, currentHudPollInterval());
     refreshHudData().catch(() => {});
 
     if (shouldAnnounceHud) {
@@ -2452,6 +2946,61 @@ function startHudPolling() {
         }, 900);
         shouldAnnounceHud = false;
     }
+}
+
+function renderProvisioningSlot({ force = false } = {}) {
+    const root = document.getElementById(HUD_ROOT_ID);
+    const slot = root?.querySelector('[data-slot="ble-provisioning"]');
+    if (!slot) return;
+    slot.hidden = !provisionState.panelOpen;
+    // force 用于用户点击触发的状态变更（如扫描开始/结束），此时必须立即反馈，
+    // 不能因为按钮还握着焦点就跳过渲染——否则用户看到的就是「点了没反应」。
+    if (provisionState.panelOpen && (force || !isUserInteractingWithin(slot))) {
+        slot.innerHTML = renderHudProvisioning();
+    }
+}
+
+const PROVISION_TERMINAL_STAGES = new Set(['completed', 'failed', 'firmware_update_required']);
+// 配网等待期间允许的连续失败次数。设备联网要几十秒，期间桥接偶发抖动很正常，
+// 一次失败就永久停掉自动轮询会让用户以为卡死、只能反复手点「重新检查」。
+const PROVISION_POLL_MAX_FAILURES = 5;
+
+function stopProvisionPolling() {
+    if (provisionPollTimer) {
+        clearInterval(provisionPollTimer);
+        provisionPollTimer = null;
+    }
+}
+
+function startProvisionPolling() {
+    stopProvisionPolling();
+    const sessionId = provisionState.session?.id;
+    if (!sessionId) return;
+    let consecutiveFailures = 0;
+
+    provisionPollTimer = window.setInterval(async () => {
+        try {
+            const result = await fetchPlugin(`/provision/sessions/${encodeURIComponent(sessionId)}`, {
+                headers: iotAuthHeaders(),
+            });
+            consecutiveFailures = 0;
+            provisionState.session = result.session || result;
+            provisionState.sessionError = '';
+            renderProvisioningSlot();
+            if (PROVISION_TERMINAL_STAGES.has(provisionState.session?.stage)) {
+                stopProvisionPolling();
+            }
+        } catch (error) {
+            consecutiveFailures += 1;
+            // 只有连续失败到上限才真正放弃，并明确告诉用户可以手动重试；
+            // 偶发单次失败继续轮询，不打断等待流程。
+            if (consecutiveFailures >= PROVISION_POLL_MAX_FAILURES) {
+                stopProvisionPolling();
+                provisionState.sessionError = `${error.message || '配网状态刷新失败。'}（已停止自动刷新，可点「重新检查 MQTT」重试）`;
+                renderProvisioningSlot();
+            }
+        }
+    }, 2000);
 }
 
 function registerFunctionTools(context) {
@@ -2983,6 +3532,481 @@ function registerSlashCommands(context) {
     }));
 }
 
+// ── 工具通道三态开关（自动 / 强制原生 / 强制文本）────────────────────────
+//
+// 自动（默认）：运行时探测当前 API 类型是否支持 function calling。
+//   支持 → 只走原生 tool_calls，不注入文本格式说明；
+//   不支持 → 不发 tools，改注入 [[TOOL:...]] 文本格式说明并启用文本解析。
+// 强制原生：只走 function calling，文本标记一律忽略（即使模型输出了）。
+// 强制文本：不发 tools，只走文本标记解析执行。
+//
+// 判定依据与酒馆 ToolManager.isToolCallingSupported 同口径：
+//   main_api === 'openai' 且 function_calling === true。
+// 这与是否实际产生 tool_calls 无关——模型收到 tools 却不用是另一回事，
+// 由用户切到强制文本来应对，不由代码猜测。
+
+const TOOL_CHANNEL_MODES = Object.freeze(['auto', 'native', 'text']);
+
+function getToolChannelPreference() {
+    const value = String(extension_settings.stIotBridgeToolChannel || 'auto').trim();
+    return TOOL_CHANNEL_MODES.includes(value) ? value : 'auto';
+}
+
+function setToolChannelPreference(mode) {
+    const normalized = TOOL_CHANNEL_MODES.includes(mode) ? mode : 'auto';
+    extension_settings.stIotBridgeToolChannel = normalized;
+    saveSettingsDebounced();
+}
+
+// 当前生效的通道。auto 档在生成前实时判定，所以这里返回的是「此刻」的结论。
+function resolveToolChannelMode() {
+    const preference = getToolChannelPreference();
+    if (preference === 'native') return 'native';
+    if (preference === 'text') return 'text';
+    // auto：main_api 是 openai 且 function_calling 开启时走原生，否则走文本。
+    const context = getContext();
+    const supportsNative = context.mainApi === 'openai'
+        && context.chatCompletionSettings?.function_calling === true;
+    return supportsNative ? 'native' : 'text';
+}
+
+function toolChannelUsesTextFallback() {
+    return resolveToolChannelMode() === 'text';
+}
+
+function toolChannelUsesNative() {
+    return resolveToolChannelMode() === 'native';
+}
+
+// ── 工具通道三态开关结束 ────────────────────────────────────────────────
+
+// ── 新手引导系统 ───────────────────────────────────────────────────────
+//
+// HUD 里藏了太多功能（BLE 配网、工具通道、AI 自主、试运行、显示设置、
+// 日志），新手根本不知道有这些。这里做一个纯 DOM/CSS 的引导：按步骤
+// 高亮元素 + 气泡说明，支持重复播放。
+//
+// 设计原则：不引第三方库。HUD 本身就是自管理的，引导也应该自管理。
+
+const TOUR_STORAGE_KEY = 'st_iot_hud_tour_completed';
+const TOUR_VERSION = '2026-07-30-v1';
+
+const TOUR_STEPS = [
+    {
+        id: 'welcome',
+        selector: '#st-iot-bridge-hud .st-iot-hud-collapse',
+        title: '这是设备状态面板',
+        content: '这里显示你的设备连接状态和实时数据。点击可以展开或收起。如果设备还没连接，先点旁边的 Wi-Fi 图标配网。',
+        panel: null,
+    },
+    {
+        id: 'ble-provision',
+        selector: '[data-action="toggle-provision-panel"]',
+        title: 'BLE 配网',
+        content: '第一次用设备？点这里扫描附近的 BLE 设备，通过 Wi-Fi/MQTT 完成配网。配好后设备才能被酒馆控制。',
+        panel: null,
+    },
+    {
+        id: 'tools-toggle',
+        selector: '[data-action="toggle-tools"]',
+        title: '管理与调整',
+        content: '这里藏着所有高级功能：安全限制、AI 自主控制、试运行、显示设置、操作日志。点一下展开。',
+        panel: null,
+        action: () => {
+            const toggle = document.querySelector('[data-action="toggle-tools"]');
+            if (toggle && toggle.getAttribute('aria-expanded') !== 'true') toggle.click();
+        },
+    },
+    {
+        id: 'safety-panel',
+        selector: "[data-tools-tab='safety']",
+        title: '安全限制',
+        content: '最重要的一步：设置强度上限和冷却时间。AI 或手动操作都不能越过这些限制。建议先用保守值试运行。',
+        panel: 'safety',
+    },
+    {
+        id: 'control-panel',
+        selector: "[data-tools-tab='control']",
+        title: 'AI 自主与工具通道',
+        content: 'AI 自主：角色能否主动触发设备。工具通道：决定 AI 用哪种方式下发指令（原生 tool_calls 或文本标记，不支持的模型会自动切换）。',
+        panel: 'control',
+    },
+    {
+        id: 'channels-panel',
+        selector: "[data-tools-tab='channels']",
+        title: '试运行',
+        content: '正式用之前，先在这里低强度测试设备响应。确认震动/电击都正常工作，再让 AI 接管。',
+        panel: 'channels',
+    },
+    {
+        id: 'display-panel',
+        selector: "[data-tools-tab='display']",
+        title: '显示设置',
+        content: '调整 HUD 停靠位置和透明度，让它不挡视线。',
+        panel: 'display',
+    },
+    {
+        id: 'logs-panel',
+        selector: "[data-tools-tab='logs']",
+        title: '操作日志',
+        content: '所有设备指令和状态变化都记录在这里。出问题时先看这里，或导出诊断报告。',
+        panel: 'logs',
+    },
+    {
+        id: 'complete',
+        selector: '#st-iot-bridge-hud .st-iot-hud-collapse',
+        title: '准备好了',
+        content: '现在你可以开始用了。如果忘了某个功能在哪，随时点"重新引导"再看一遍。',
+        panel: null,
+    },
+];
+
+let tourState = {
+    active: false,
+    stepIndex: 0,
+    overlay: null,
+    tooltip: null,
+    highlight: null,
+};
+
+function getTourCompleted() {
+    try {
+        const stored = localStorage.getItem(TOUR_STORAGE_KEY);
+        if (!stored) return false;
+        const data = JSON.parse(stored);
+        return data.version === TOUR_VERSION;
+    } catch (_) {
+        return false;
+    }
+}
+
+function setTourCompleted() {
+    try {
+        localStorage.setItem(TOUR_STORAGE_KEY, JSON.stringify({ version: TOUR_VERSION, at: Date.now() }));
+    } catch (_) { /* 存储失败不影响功能 */ }
+}
+
+function clearTourCompleted() {
+    try {
+        localStorage.removeItem(TOUR_STORAGE_KEY);
+    } catch (_) { /* 忽略 */ }
+}
+
+function findTourElement(step) {
+    if (!step.selector) return null;
+    return document.querySelector(step.selector);
+}
+
+function showTourStep(index) {
+    if (index < 0 || index >= TOUR_STEPS.length) {
+        endTour();
+        return;
+    }
+
+    const step = TOUR_STEPS[index];
+    tourState.stepIndex = index;
+
+    // 清理上一步的高亮
+    if (tourState.highlight) {
+        tourState.highlight.classList.remove('st-iot-tour-highlight');
+        tourState.highlight = null;
+    }
+
+    // 如果步骤需要展开某个面板，先执行动作
+    if (step.action) {
+        try { step.action(); } catch (_) { /* 动作失败继续 */ }
+    }
+    if (step.panel) {
+        const root = document.getElementById(HUD_ROOT_ID);
+        if (root) setHudToolsPanel(root, step.panel, { open: true });
+    }
+
+    // 等元素渲染（面板切换是异步的）
+    setTimeout(() => {
+        const element = findTourElement(step);
+        if (!element) {
+            // 元素不存在，跳过这一步
+            showTourStep(index + 1);
+            return;
+        }
+
+        element.classList.add('st-iot-tour-highlight');
+        tourState.highlight = element;
+        element.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+
+        // 等滚动完成再定位遮罩和气泡
+        setTimeout(() => {
+            const rect = element.getBoundingClientRect();
+
+            // 遮罩四层：上下左右围住元素，让元素区域透明可见。
+            if (tourState.overlay) {
+                tourState.overlay.innerHTML = `
+                    <div class="st-iot-tour-mask" style="position:absolute;top:0;left:0;right:0;height:${rect.top}px"></div>
+                    <div class="st-iot-tour-mask" style="position:absolute;top:${rect.bottom}px;left:0;right:0;bottom:0"></div>
+                    <div class="st-iot-tour-mask" style="position:absolute;top:${rect.top}px;left:0;width:${rect.left}px;height:${rect.height}px"></div>
+                    <div class="st-iot-tour-mask" style="position:absolute;top:${rect.top}px;left:${rect.right}px;right:0;height:${rect.height}px"></div>
+                `;
+            }
+
+            // 创建或更新气泡
+            if (!tourState.tooltip) {
+                tourState.tooltip = document.createElement('div');
+                tourState.tooltip.className = 'st-iot-tour-tooltip';
+                document.body.appendChild(tourState.tooltip);
+            }
+
+            tourState.tooltip.innerHTML = `
+                <div class="st-iot-tour-tooltip-header">
+                    <span class="st-iot-tour-tooltip-step">${index + 1} / ${TOUR_STEPS.length}</span>
+                    <button type="button" class="st-iot-tour-tooltip-close" data-tour-action="end" aria-label="结束引导">×</button>
+                </div>
+                <div class="st-iot-tour-tooltip-title">${escapeHtml(step.title)}</div>
+                <div class="st-iot-tour-tooltip-content">${escapeHtml(step.content)}</div>
+                <div class="st-iot-tour-tooltip-actions">
+                    <button type="button" class="st-iot-tour-btn" data-tour-action="prev" ${index === 0 ? 'disabled' : ''}>上一步</button>
+                    <button type="button" class="st-iot-tour-btn st-iot-tour-btn-primary" data-tour-action="next">${index === TOUR_STEPS.length - 1 ? '完成' : '下一步'}</button>
+                </div>
+            `;
+
+            // 定位气泡：优先放元素下方，不够就放上方。
+            // 先强制渲染再量尺寸，否则内容变化后高度可能拿错。
+            tourState.tooltip.style.visibility = 'hidden';
+            tourState.tooltip.style.display = 'block';
+            tourState.tooltip.offsetHeight; // 触发重排
+            const tooltipRect = tourState.tooltip.getBoundingClientRect();
+            tourState.tooltip.style.visibility = '';
+
+            const spaceBelow = window.innerHeight - rect.bottom;
+            const spaceAbove = rect.top;
+            let top, left;
+
+            if (spaceBelow >= tooltipRect.height + 12) {
+                top = rect.bottom + 8;
+            } else if (spaceAbove >= tooltipRect.height + 12) {
+                top = rect.top - tooltipRect.height - 8;
+            } else {
+                top = Math.max(12, rect.bottom + 8);
+            }
+
+            left = Math.max(12, Math.min(rect.left, window.innerWidth - tooltipRect.width - 12));
+
+            tourState.tooltip.style.top = `${top}px`;
+            tourState.tooltip.style.left = `${left}px`;
+            tourState.tooltip.classList.add('st-iot-tour-tooltip-visible');
+        }, 400); // 等滚动完成
+    }, 350);
+}
+
+function startTour() {
+    if (tourState.active) return;
+    tourState.active = true;
+
+    // 创建遮罩
+    tourState.overlay = document.createElement('div');
+    tourState.overlay.className = 'st-iot-tour-overlay';
+    tourState.overlay.addEventListener('click', () => {
+        // 点遮罩不结束，防止误触；要结束点气泡上的 ×
+    });
+    document.body.appendChild(tourState.overlay);
+
+    showTourStep(0);
+}
+
+function endTour() {
+    tourState.active = false;
+    if (tourState.highlight) {
+        tourState.highlight.classList.remove('st-iot-tour-highlight');
+        tourState.highlight = null;
+    }
+    if (tourState.tooltip) {
+        tourState.tooltip.remove();
+        tourState.tooltip = null;
+    }
+    if (tourState.overlay) {
+        tourState.overlay.remove();
+        tourState.overlay = null;
+    }
+    setTourCompleted();
+}
+
+function nextTourStep() {
+    showTourStep(tourState.stepIndex + 1);
+}
+
+function prevTourStep() {
+    showTourStep(tourState.stepIndex - 1);
+}
+
+// 气泡按钮点击处理
+document.addEventListener('click', (event) => {
+    const action = event.target.closest('[data-tour-action]')?.dataset.tourAction;
+    if (!action) return;
+    if (action === 'end') endTour();
+    else if (action === 'next') nextTourStep();
+    else if (action === 'prev') prevTourStep();
+});
+
+// ── 新手引导系统结束 ───────────────────────────────────────────────────
+
+// ── 文本工具调用回退（B 方案）────────────────────────────────────────────
+//
+// 背景：部分模型（如 sensenova 端的 deepseek-v4-flash / glm-5.2）在收到
+// tools + tool_choice: auto 时不产生 tool_calls，只把动作写成台词。
+// 这里提供一条降级路径：引导模型在正文里输出 [[TOOL:{...}]] 标记，
+// 插件在消息写入后扫描并执行，把结果以系统消息形式补回聊天。
+//
+// 与原生 function calling 的关系：这是**额外**通道，不是替代。
+// 支持原生工具调用的模型仍走酒馆 ToolManager；不支持的模型走这里。
+// 安全限制不受影响——所有动作仍经后端 /shock /stop /capability 路由，
+// 强度钳制、冷却、自动停止都在那一层执行。
+
+const TOOL_TEXT_MARKER = '[[TOOL:';
+const TOOL_TEXT_SUFFIX = ']]';
+
+function extractToolTextCalls(text) {
+    if (!text || typeof text !== 'string') return [];
+    const calls = [];
+    let index = 0;
+    while (true) {
+        const start = text.indexOf(TOOL_TEXT_MARKER, index);
+        if (start < 0) break;
+        const end = text.indexOf(TOOL_TEXT_SUFFIX, start + TOOL_TEXT_MARKER.length);
+        if (end < 0) break;
+        const raw = text.slice(start + TOOL_TEXT_MARKER.length, end);
+        try {
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed.name === 'string') {
+                calls.push({ raw: `${TOOL_TEXT_MARKER}${raw}${TOOL_TEXT_SUFFIX}`, ...parsed });
+            }
+        } catch (_) {
+            // 不是合法 JSON 的标记块，忽略，继续扫后面的。
+        }
+        index = end + TOOL_TEXT_SUFFIX.length;
+    }
+    return calls;
+}
+
+// 把工具名映射到实际的后端调用。只接我们明确支持的动作，
+// 不认识的工具名直接返回错误，不猜测、不执行。
+async function executeToolTextCall(call) {
+    const name = String(call.name || '').trim();
+    const args = call.arguments && typeof call.arguments === 'object' ? call.arguments : {};
+
+    const post = async (path, body) => {
+        const response = await fetchPlugin(path, {
+            method: 'POST',
+            headers: aiToolHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify(body),
+        });
+        return response;
+    };
+
+    switch (name) {
+        case 'set_device_strength': {
+            const deviceId = resolvePreferredToolDeviceId({ explicitDeviceId: args.deviceId, preferredCapability: 'strength' });
+            return post('/capability', {
+                deviceId,
+                deviceCapability: 'strength',
+                action: 'set',
+                value: Number(args.value) || 0,
+                durationMs: Number(args.durationMs) || 0,
+            });
+        }
+        case 'stop_device_strength': {
+            const deviceId = resolvePreferredToolDeviceId({ preferredCapability: 'strength' });
+            return post('/capability', {
+                deviceId,
+                deviceCapability: 'strength',
+                action: 'stop',
+            });
+        }
+        case 'trigger_shock': {
+            const deviceId = resolvePreferredToolDeviceId({ explicitDeviceId: args.deviceId, preferredCapability: 'shock' });
+            return post('/shock', {
+                deviceId,
+                intensity: Number(args.intensity) || 0,
+                durationMs: Number(args.durationMs) || 0,
+            });
+        }
+        case 'stop_shock': {
+            const deviceId = resolvePreferredToolDeviceId({ preferredCapability: 'shock' });
+            return post('/stop', {
+                deviceId,
+                deviceCapability: 'shock',
+            });
+        }
+        case 'get_device_snapshot': {
+            return fetchPlugin('/devices', { headers: aiToolHeaders() });
+        }
+        case 'stop_device': {
+            const deviceId = resolvePreferredToolDeviceId({});
+            return post('/stop', { deviceId });
+        }
+        default:
+            return { ok: false, error: `unsupported tool: ${name}` };
+    }
+}
+
+function formatToolTextCallResult(call, result) {
+    const name = call.name;
+    if (!result || result.ok === false) {
+        const reason = result?.error || result?.message || '未知错误';
+        return `工具 ${name} 执行失败：${reason}`;
+    }
+    if (name === 'get_device_snapshot') {
+        const devices = result.devices || result;
+        const online = Array.isArray(devices) ? devices.filter(d => d.connected) : [];
+        return `工具 ${name} 结果：共 ${Array.isArray(devices) ? devices.length : 0} 台，在线 ${online.length} 台。`;
+    }
+    return `工具 ${name} 已执行。`;
+}
+
+async function processToolTextCallsInMessage(messageIndex) {
+    // 强制原生时一律不解析文本标记。
+    if (getToolChannelPreference() === 'native') return;
+
+    const context = getContext();
+    const message = context.chat?.[messageIndex];
+    if (!message || message.is_user) return;
+
+    // 原生通道优先：这条消息若已由酒馆 ToolManager 执行过工具调用，
+    // 文本标记一律忽略，否则同一动作会执行两次（真机上这是安全问题）。
+    if (Array.isArray(message.extra?.tool_invocations) && message.extra.tool_invocations.length > 0) {
+        return;
+    }
+
+    const calls = extractToolTextCalls(message.mes);
+    if (!calls.length) return;
+
+    const results = [];
+    for (const call of calls) {
+        try {
+            const result = await executeToolTextCall(call);
+            results.push(formatToolTextCallResult(call, result));
+        } catch (error) {
+            results.push(`工具 ${call.name} 执行异常：${error?.message || String(error)}`);
+        }
+    }
+
+    if (!results.length) return;
+
+    // 把执行结果以系统消息形式补回聊天，让模型在下一轮能看到。
+    // 这是降级路径的关键：模型不知道工具执行了什么，我们必须告诉它。
+    context.chat.push({
+        name: '系统',
+        is_user: false,
+        is_system: true,
+        send_date: Date.now(),
+        mes: `[工具执行结果]\n${results.join('\n')}`,
+        extra: { type: 'tool_text_fallback' },
+    });
+
+    await context.saveChatConditional?.();
+    await context.reloadCurrentChat?.();
+}
+
+// ── 文本工具调用回退结束 ─────────────────────────────────────────────────
+
 export async function init() {
     if (initialized) {
         ensureHud();
@@ -2994,9 +4018,18 @@ export async function init() {
     registerFunctionTools(context);
     registerSlashCommands(context);
     eventSource.on(event_types.GENERATION_STARTED, syncNarrativePromptAtGeneration);
+    eventSource.on(event_types.MESSAGE_RECEIVED, (messageIndex) => {
+        // 延迟到消息完全写入后再扫描，避免读到半截流式文本。
+        setTimeout(() => void processToolTextCallsInMessage(messageIndex), 500);
+    });
     syncNarrativePrompt({}, [], {});
     startHudPolling();
     scheduleSafetyNotice();
     window.addEventListener('beforeunload', () => closeHudMonitorStream(), { once: true });
+
+    // 首次使用自动触发新手引导；之后可通过 HUD 上的问号按钮重复播放。
+    if (!getTourCompleted()) {
+        setTimeout(() => startTour(), 2000);
+    }
     initialized = true;
 }

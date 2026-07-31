@@ -16,6 +16,7 @@ async function init(router) {
     const handleDoctor = require('./src/routes/doctor');
     const handleAudit = require('./src/routes/audit');
     const handleDiagnostics = require('./src/routes/diagnostics');
+    const provisionRoutes = require('./src/routes/provision');
     const {
         handleSharedControlStatus,
         handleSharedControlClaim,
@@ -45,6 +46,18 @@ async function init(router) {
     router.get('/game/context', handleGameContext);
     router.post('/game/adjust', handleGameAdjust);
     router.post('/game/trigger', handleGameTrigger);
+    router.get('/provision/context', provisionRoutes.handleContext);
+    router.get('/provision/devices', provisionRoutes.handleScanDevices);
+    router.get('/provision/sessions', provisionRoutes.handleListSessions);
+    router.post('/provision/sessions', provisionRoutes.handleCreateSession);
+    router.get('/provision/sessions/:sessionId', provisionRoutes.handleGetSession);
+    router.delete('/provision/sessions/:sessionId', provisionRoutes.handleDeleteSession);
+    router.post('/provision/sessions/:sessionId/wifi', provisionRoutes.handleUpdateWifi);
+    router.post('/provision/sessions/:sessionId/connect', provisionRoutes.handleConnect);
+    router.post('/provision/sessions/:sessionId/broker', provisionRoutes.handleUpdateBroker);
+    router.post('/provision/sessions/:sessionId/apply', provisionRoutes.handleApply);
+    router.post('/provision/sessions/:sessionId/check-mqtt', provisionRoutes.handleCheckMqttSession);
+    router.post('/provision/check-mqtt', provisionRoutes.handleCheckMqttForDevice);
 
     if (config.enabled && isSafetyConsentAccepted(config)) {
         reportingManager.setDirectorPinnedFast(true).catch((error) => {

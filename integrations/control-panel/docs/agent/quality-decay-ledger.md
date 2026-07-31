@@ -1476,6 +1476,58 @@ HUD 改动局限于既有"控制"标签页新增一张卡片（复用现有 `st-
 
 第一，真机验收只覆盖 **strength 通道的最低档**，没有测试电击（shock）通道，也没有测试中高强度，不能外推。第二，这次的 `set_output` 是**通过 API 直接触发**的，**不是由真实模型经 function calling 发起**——酒馆 `oai_settings.function_calling=false` 这一阻断未解除，"AI 角色自主决定并控制设备"的端到端闭环仍是独立 `blocked` 项。本轮验证的是"守卫层在真机上确实零输出"和"合法最低意图能完整闭环"，不等于"AI 已能自主控制真机"。第三，不外推到其它固件、MQTT 通道或第三方品牌。第四，`ble_connected` 修复只覆盖 BLE；若其它传输层将来引入同类"已连接"标记，需一并纳入 `clearTransportConnectionFlags`。第五，磁盘可用空间进一步降至约 `4.7 GiB`（低于 `12 GiB` 保留线），离线包构建、fresh install 与红队协调器仍为 `blocked`。
 
+## 2026-07-31：根目录 provision 交付反向缺失 + 双份门禁方向性盲区
+
+基线提交与回退点：`f42016e`（工作树 `fix/root-provision-parity`，未 push）。本轮为交付缺陷修复，非功能新增。
+
+### 修改前隐患
+
+历史提交 `dc4cb6d`（"BLE 配网强制重扫 + 工具通道开关 + 安全联锁诊断接口"）只在 `integrations/sillytavern/` 一侧落地了四处改动，从未同步到根目录：
+
+1. 新增 `integrations/sillytavern/src/routes/provision.js`（147 行，BLE→WiFi→MQTT 配网代理路由），根目录 `src/routes/provision.js` 完全不存在。
+2. 同一提交给 `integrations/sillytavern/src/gatewayClient.js` 新增 95 行（12 个 `getProvisionContext`/`scanProvisionDevices`/... 代理函数），根目录 `src/gatewayClient.js` 未同步，即便根目录路由文件补上也会因为缺函数而在运行时抛 `TypeError`。
+3. `integrations/sillytavern/index.js` 新增 1 行 `require` + 12 行路由挂载，根目录 `index.js` 未同步，路由文件即便存在也不会被挂载。
+4. `src/safetyConsent.js` 新增 `reportingManager` 引用与 `setDirectorPinnedFast` 调用（2 行），`integrations/sillytavern/src/safetyConsent.js` 未同步。
+
+核对过程中进一步发现同一提交遗漏的第五处，且规模明显更大：`integrations/sillytavern/ui/extension.js`（配网会话前端面板、HUD 新手引导、工具调用文本标记回退解析）与 `ui/style.css`（对应样式）比根目录同名文件分别多出约 1040 行和 216 行。根目录 `README.md` 明确写明根目录是"用于直接安装酒馆插件的同一份插件源码"，不是文档副本，因此这不是无害漂移，而是选择根目录安装路径的用户实际缺失这一整套配网 UI 与 HUD 引导功能。
+
+### 根因
+
+`scripts/verify-delivery.js` 的 `checkDuplicateFiles`（`DUPLICATE_TREES` 分支）与检查执行顺序共同造成本缺陷长期未被拦下：
+
+- 执行顺序层面：`checks` 数组把 `quality-decay` 排在 `duplicate-delivery` 之前，`run()` 主循环 `if (!result.ok) break;` 一旦前一项失败就整体短路。`dc4cb6d` 及其后的 `9a224c9`、`f42016e` 三个提交都改了产品代码但未同步更新 `quality-decay-ledger.md`，导致 `quality-decay` 检查从 `dc4cb6d` 落地至今一直失败，`duplicate-delivery` 从未被真正执行到——门禁"挂在门口"，但从没走到能看见这个缺陷的那一步。
+- 比较逻辑层面：原实现用 `JSON.stringify(expectedCopyFiles) !== JSON.stringify(copyFiles)` 做整体判等，虽然长度不同时技术上会触发（已用隔离脚本验证：`missingFromCopy=[]`、`staleInCopy=['routes/provision.js']` 在旧逻辑下也会被算出并抛错），但依赖数组顺序与整体序列化判等，语义上不直接体现"双向"意图，且一旦两侧文件数刚好相同、只是集合不同就会被 `JSON.stringify` 的顺序敏感性掩盖误判为相等。改为基于 `Set` 并集的显式双向比较，消除这一脆弱性。
+
+### 改动内容
+
+- 新增 `src/routes/provision.js`：与 `integrations/sillytavern/src/routes/provision.js` byte-identical 复制（require 路径 `../gatewayClient`、`../auth` 在根目录同样成立，无需改写）。
+- 修改 `src/gatewayClient.js`：补齐 `getProvisionContext`、`scanProvisionDevices`、`listProvisionSessions`、`createProvisionSession`、`getProvisionSession`、`removeProvisionSession`、`updateProvisionWifi`、`connectProvisionWifi`、`updateProvisionBroker`、`applyProvisionSession`、`checkProvisionSessionMqtt`、`checkProvisionMqttForDevice` 共 12 个函数及其 `module.exports`，与 sillytavern 版逐字核对后确认 `requestGateway(path, init)` 签名一致，可直接复用。
+- 修改 `index.js`：补上 `provisionRoutes` 的 `require` 与 12 条路由挂载，挂载顺序、路径、HTTP method 与 sillytavern 版逐行核对一致。
+- 修改 `integrations/sillytavern/src/safetyConsent.js`（反向补齐，同一根因）：补上 `reportingManager` 引用与 `requireSideEffectAccess` 通过后的 `setDirectorPinnedFast(true)` 调用，与根目录版本核对 `reportingManager.js` 两侧本就 byte-identical 后直接同步。
+- 复制 `integrations/sillytavern/ui/extension.js` → `ui/extension.js`、`integrations/sillytavern/ui/style.css` → `ui/style.css`（同一根因的第三、四处受害文件，纯新增内容，非替换，`manifest.json` 引用路径两侧一致，无需改写）。
+- 修改 `scripts/verify-delivery.js` 的 `checkDuplicateFiles`：`DUPLICATE_TREES` 分支改为基于 `Set` 并集的显式双向比较，`missingFromCopy`/`staleInCopy` 直接从并集过滤得出，不再依赖 `JSON.stringify` 整体判等。
+
+### 未改动的范围外发现（如实记录，不在本轮修复）
+
+- `scripts/install-targets.js` 与 `scripts/install-plugin.js`（均源自更早提交 `9d6cca1`"跨平台机型档位检测与手动选择"，与 `dc4cb6d` 无关）：根目录 `scripts/install-targets.js` 整个文件在 `integrations/sillytavern/scripts/` 侧不存在；根目录 `scripts/install-plugin.js` 比 sillytavern 版多出约 40 行差异（`--target`/`--list-targets` 参数、`resolveInstallTarget()` 机型档位解析逻辑及其对 `install-targets.js` 的依赖）。这是与本次任务不同根因的独立历史漂移，且涉及复杂的功能性差异（整套机型档位检测与选择系统，是否该给 sillytavern 独立安装路径也提供同等能力属于产品决策），不适合在本轮顺手改，如实记录不动。`duplicate-delivery` 门禁长期被 `quality-decay` 短路掩盖，这类"顺向缺失"（根目录有、拷贝没有）本应更容易被现有比较逻辑发现，却因为门禁从未真正跑到这一步而同样存活至今。
+- 核对根目录与 sillytavern 版 `index.js` 后，两者除 provision 挂载点外**没有发现**任务描述预期的"另一处不相关历史漂移"——`diff` 结果为空，该问题当前状态下不存在，如实说明避免虚报。
+- 检查执行顺序短路机制（`if (!result.ok) break;`）本身未改动：让 `duplicate-delivery` 不受 `quality-decay` 失败状态影响是一个更大的门禁架构决策（涉及所有检查项的既有短路语义、失败聚合方式），超出本轮"修复方向性盲区"的既定范围，故只记录发现、不改动执行顺序。
+
+### 改动后证据
+
+- `implemented`：`diff -rq src integrations/sillytavern/src` 与 `diff -rq ui integrations/sillytavern/ui` 均为空，两棵树递归 byte-for-byte 一致；`node --check` 对 `index.js`、`src/routes/provision.js`、`src/gatewayClient.js`、`ui/extension.js` 全部语法通过。
+- `implemented`：反向攻击验证门禁修复本身——在 `integrations/sillytavern/src/routes/__temp_drift_test.js` 新建一个根目录没有的临时文件后，用跳过 `quality-decay`（因为该项独立失败，会短路掩盖本次要验证的项）的隔离拷贝直接运行 `checkDuplicateFiles`，门禁正确报错并输出 `stale=routes/__temp_drift_test.js` 拦下；删除该临时文件后重跑，`duplicate-delivery` 通过（随后又发现并顺带确认了 `ui/extension.js`、`ui/style.css`、`src/safetyConsent.js` 三处同根因漂移，逐一修复后复测均通过）。验证脚本与临时文件均已删除，未留存于工作树。
+- `implemented`：范围外的 `scripts/install-targets.js`（整个文件缺失）与 `scripts/install-plugin.js`（约 40 行机型档位参数与解析逻辑差异）漂移在同一次隔离运行中被独立确认为**已存在于修复前**、且与本次改动无关（`git log` 显示均引入自 `9d6cca1`），如实记录未处理，避免误报"已修复"。
+- `mock-tested`→`implemented`（只读接口，未触碰真机）：搭建临时 Express 服务真实挂载修复后的 `index.js`，对本机**真实运行中的** control-panel 后端网关发起 HTTP 请求（而非 mock）：
+  - `GET /provision/context` → `200`，返回真实 BLE/mDNS/MQTT 状态与已知设备 `CUNZHI01`。
+  - `GET /provision/sessions` → `200`，返回网关中 4 条真实历史配网会话（含真实 BLUFI 交互记录）。
+  - `POST /provision/sessions`（创建，`deviceId=TEST_DEVICE`）→ `201`，返回结构符合预期（`stage=awaiting_wifi`，`nextAction=wifi`）。
+  - `GET /provision/devices?force=1` → `502`，`BLE_SCAN_FAILED`（因为网关配置的 BLE bridge 脚本路径指向另一个不存在的 worktree，是环境问题非本次改动引入，但证明了错误被正确透传而非被吞掉或抛未捕获异常）。
+  - `GET /provision/sessions/abc123`（不存在的 id）→ `404`，`PROVISION_SESSION_NOT_FOUND`。
+  - `GET /provision/does-not-exist` → `404`，证明路由挂载未越权吞掉其它路径。
+  - 验证产生的测试 session 已通过 `DELETE /provision/sessions/:id` 清理（返回 `200 {ok:true}`），未在真实网关状态中留下测试脏数据。临时 Express 脚本已删除。
+
+---
 
 ## 2026-07-31：AI 主动/被动开关请求头判定值与前端不匹配，从未生效
 
@@ -1608,12 +1660,28 @@ HUD 改动局限于既有"控制"标签页新增一张卡片（复用现有 `st-
 - `npx jest tests/cunzhiBleService.test.js`：8/8 通过（此前进程级崩溃，无法产生通过/失败计数）。
 - `npx jest`（`integrations/control-panel/backend` 全量套件）：62 个测试套件里 61 个通过、1 个既有 skip（与本次改动无关，本就是既有状态），527/528 用例通过，无回归。
 - 未新增专门验证"SIGKILL 超时兜底路径"（`BLE_STOP_GRACE_MS` 计时器触发 `child.kill('SIGKILL')`）的独立断言——本轮只解决了 mock 缺方法导致的崩溃，`stop()` 里超时分支本身的行为仍只被现有用例间接覆盖，如实记录为遗留验证缺口。
-
 ### 质量维度评估
 
 | 维度 | 状态 | 当前证据 |
 |---|---|---|
-| 功能正确性 | 改善 | 修复前任何触发 `stop()` 的测试在 main 上必定进程崩溃，无法验证 BLE bridge 优雅关闭逻辑本身是否正确；修复后可正常验证 |
+| 功能正确性 | 改善 | 根目录安装路径此前完全缺失配网代理路由、对应 gatewayClient 函数、路由挂载、safetyConsent 快上报联动、配网 UI 面板与 HUD 引导；现已全部补齐并与 sillytavern 侧 byte-identical |
+| 安全 | 持平 | 未改动鉴权逻辑；`requireControlAccess` 与 sillytavern 侧一致，复制过程未引入新的未授权访问面 |
+| 证据可信度 | 改善 | `duplicate-delivery` 门禁比较逻辑从依赖数组顺序的整体判等改为显式集合并集双向比较，且用真实注入临时文件的反向攻击验证了修复生效；新增路由用真实运行网关的 HTTP 请求验证而非纯 mock |
+| 安装 | 改善 | 选择根目录直接安装酒馆插件的用户此前会缺失整套配网入口（接口 404 或路由未挂载），现已修复 |
+| 兼容性 | 持平 | 未改动任何既有接口签名或行为，纯粹补齐缺失部分 |
+| 用户体验 | 改善 | 根目录安装用户现能使用配网会话面板、强制重扫、HUD 首次引导 |
+| 性能 | 持平 | 未引入新的性能路径 |
+| 可维护性 | 改善 | 消除了"两份代码本该同步却长期反向缺失"的隐患来源之一；`checkDuplicateFiles` 的双向比较逻辑更易读、不依赖数组顺序假设 |
+| 可观测性 | 持平 | 未改动日志或诊断输出 |
+| 安全防护（门禁本身） | 改善 | `duplicate-delivery` 检查逻辑修复后能可靠检测双向漂移；但门禁执行顺序的短路机制仍可能让下游检查被上游未过项持续掩盖——已如实记录为残余风险，未在本轮解决 |
+
+### 丢失与残余风险
+
+未删除或降级任何既有能力，纯粹补齐缺失代码与加固检查逻辑。
+
+残余风险：第一，`quality-decay` 与 `duplicate-delivery` 之间的执行顺序短路仍存在——只要 `quality-decay` 因任何原因持续失败（例如又有提交忘记同轮更新本台账），`duplicate-delivery` 就会重新变得"形同虚设"，需要后续单独评估是否改为并行执行全部检查并汇总失败项，而非首个失败即中断。第二，`scripts/install-targets.js`（整个缺失）与 `scripts/install-plugin.js`（约40行差异）这一独立、更早引入（`9d6cca1`）的机型档位检测/选择功能漂移未处理，留给产品侧判断 sillytavern 独立安装路径是否也需要同等能力。第三，`GET /provision/devices` 的真机扫描路径依赖的 BLE bridge Python 脚本在当前 worktree 环境下路径不存在（`cunzhi01_ble_bridge.py`），这是运行环境本身的问题，不影响本轮"路由是否正确接入网关"的验证结论，但如果需要在本 worktree 里做真实 BLE 扫描验证，需要先确认该脚本路径配置。第四，本轮未验证 WiFi 写入、MQTT broker 更新、apply 等有副作用的配网写接口（`updateProvisionWifi`、`connectProvisionWifi`、`updateProvisionBroker`、`applyProvisionSession`），只验证了只读接口与会话创建/删除，因为这些写接口会真实驱动 BLE 首配流程，与"配网功能只读验证"的既定范围不符；如需验收这些路径，需要在专门的真机验收轮次中进行。
+
+`node scripts/verify-delivery.js` 最终结果：`quality-decay` 通过；`duplicate-delivery` 报告 `blocked`（`missing=install-targets.js`），唯一原因是上述第二点范围外的独立历史漂移；已与用户确认（选项：保持 blocked 并如实记录），不在本轮修复。本次任务范围内的六处修复（`src/routes/provision.js`、`src/gatewayClient.js`、`index.js`、`integrations/sillytavern/src/safetyConsent.js`、`ui/extension.js`、`ui/style.css`）与门禁逻辑本身的加固均已完成并逐一验证。| 功能正确性 | 改善 | 修复前任何触发 `stop()` 的测试在 main 上必定进程崩溃，无法验证 BLE bridge 优雅关闭逻辑本身是否正确；修复后可正常验证 |
 | 安全 | 持平 | 未改动任何鉴权或权限逻辑 |
 | 证据可信度 | 改善 | 消除了"测试进程崩溃被误当成环境问题"的风险——崩溃退出码与真实回归的表现类似，容易被误诊 |
 | 安装 | 持平 | 未涉及安装路径 |
