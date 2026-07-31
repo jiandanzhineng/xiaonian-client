@@ -1079,10 +1079,47 @@ function syncHudDevicePicker(targetBlock, status = {}, devices = []) {
     if (labelNode) labelNode.textContent = presentation.label;
 }
 
-function renderHudSafetyConfig(status = {}) {
+function renderHudSafetyConfig(status = {}, devices = []) {
     const strengthMax = hudStrengthMax(status);
     const voltageMax = hudVoltageMax(status);
+    const onlineDevices = (Array.isArray(devices) ? devices : []).filter(isOnlineDevice);
+    const selectedId = hudQuickSelectedDeviceId || status.defaultDeviceId || '';
+    const devicePickerSection = onlineDevices.length > 0 ? `
+        <div class="st-iot-hud-device-fallback">
+            <button type="button" class="st-iot-hud-device-fallback-toggle interactable" data-action="toggle-device-fallback" aria-expanded="true">
+                <strong><i class="fa-solid fa-list-check" aria-hidden="true"></i> 已上线设备（备选手动）</strong>
+                <span>${onlineDevices.length} 台在线 · 自动解析失败时手动指定 <i class="fa-solid fa-chevron-down" aria-hidden="true"></i></span>
+            </button>
+            <div class="st-iot-hud-device-fallback-body" data-slot="device-fallback-body">
+                <label class="st-iot-hud-device-picker st-iot-hud-device-fallback-select">
+                    <i class="fa-solid fa-plug" aria-hidden="true"></i>
+                    <select class="interactable" data-setting="default-device" aria-label="手动选择已上线设备">
+                        <option value=""${!selectedId ? ' selected' : ''}>自动选择设备（推荐）</option>
+                        ${onlineDevices.map((device) => {
+                            const id = deviceIdOf(device);
+                            const conn = deviceConnection(device);
+                            const selected = id === selectedId ? ' selected' : '';
+                            const tag = conn.transport ? ` [${conn.transport}]` : '';
+                            return `<option value="${escapeHtml(id)}"${selected}>${escapeHtml(deviceLabel(device))}${escapeHtml(tag)}</option>`;
+                        }).join('')}
+                    </select>
+                </label>
+            </div>
+        </div>
+    ` : `
+        <div class="st-iot-hud-device-fallback">
+            <button type="button" class="st-iot-hud-device-fallback-toggle interactable" data-action="toggle-device-fallback" aria-expanded="false">
+                <strong><i class="fa-solid fa-list-check" aria-hidden="true"></i> 已上线设备（备选手动）</strong>
+                <span>当前无在线设备 <i class="fa-solid fa-chevron-down" aria-hidden="true"></i></span>
+            </button>
+            <div class="st-iot-hud-device-fallback-body" data-slot="device-fallback-body" hidden>
+                <div class="st-iot-hud-empty">网关未返回在线设备。请确认控制终端已启动且设备已连接。</div>
+            </div>
+        </div>
+    `;
+
     return `
+        ${devicePickerSection}
         <div class="st-iot-hud-safety-limits">
             <div class="st-iot-hud-control-head">
                 <strong>剧情控制上限</strong>
@@ -1660,8 +1697,8 @@ function renderHud(status = {}, devices = [], logs = [], gameContext = {}) {
     if (safetyConfigBlock) {
         syncHudRegionHtml(
             safetyConfigBlock,
-            renderHudSafetyConfig(status),
-            JSON.stringify([hudStrengthMax(status), hudVoltageMax(status), status.maxDurationMs, status.cooldownMs]),
+            renderHudSafetyConfig(status, devices),
+            JSON.stringify([hudStrengthMax(status), hudVoltageMax(status), status.maxDurationMs, status.cooldownMs, devices.map(deviceIdOf), hudQuickSelectedDeviceId]),
         );
     }
 
@@ -1955,6 +1992,16 @@ function createHud() {
 
         if (action === 'toggle-tools') {
             setHudToolsPanel(root, hudToolsPanel, { open: root.dataset.toolsOpen !== '1' });
+            return;
+        }
+
+        if (action === 'toggle-device-fallback') {
+            const body = root.querySelector('[data-slot="device-fallback-body"]');
+            if (body) {
+                const expanded = body.hidden;
+                body.hidden = !expanded;
+                button.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+            }
             return;
         }
 
