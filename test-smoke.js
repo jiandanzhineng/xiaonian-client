@@ -552,7 +552,7 @@ async function main() {
 
         const blockedLlmCapability = await requestJson(pluginServer.base, '/capability', {
             method: 'POST',
-            headers: { 'content-type': 'application/json', 'x-st-source': 'llm-tool' },
+            headers: { 'content-type': 'application/json', 'x-st-source': 'sillytavern-ai' },
             body: JSON.stringify({ deviceId: 'td01', deviceCapability: 'strength', action: 'set', value: 50, durationMs: 50 }),
         });
         assert.strictEqual(blockedLlmCapability.status, 403, 'passive autonomy must block llm-tool capability calls');
@@ -567,14 +567,14 @@ async function main() {
 
         const allowedStopCapability = await requestJson(pluginServer.base, '/capability', {
             method: 'POST',
-            headers: { 'content-type': 'application/json', 'x-st-source': 'llm-tool' },
+            headers: { 'content-type': 'application/json', 'x-st-source': 'sillytavern-ai' },
             body: JSON.stringify({ deviceId: 'td01', deviceCapability: 'strength', action: 'stop' }),
         });
         assert.notStrictEqual(allowedStopCapability.status, 403, 'passive autonomy must still allow llm-tool stop calls');
 
         const blockedLlmCommand = await requestJson(pluginServer.base, '/command', {
             method: 'POST',
-            headers: { 'content-type': 'application/json', 'x-st-source': 'llm-tool' },
+            headers: { 'content-type': 'application/json', 'x-st-source': 'sillytavern-ai' },
             body: JSON.stringify({ deviceId: 'td01', deviceType: 'TD01', value: 20, durationMs: 50 }),
         });
         assert.strictEqual(blockedLlmCommand.status, 403, 'passive autonomy must block llm-tool command calls');
