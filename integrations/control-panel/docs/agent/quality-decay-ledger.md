@@ -1475,3 +1475,36 @@ HUD 改动局限于既有"控制"标签页新增一张卡片（复用现有 `st-
 ### 残余风险与下一步
 
 第一，真机验收只覆盖 **strength 通道的最低档**，没有测试电击（shock）通道，也没有测试中高强度，不能外推。第二，这次的 `set_output` 是**通过 API 直接触发**的，**不是由真实模型经 function calling 发起**——酒馆 `oai_settings.function_calling=false` 这一阻断未解除，"AI 角色自主决定并控制设备"的端到端闭环仍是独立 `blocked` 项。本轮验证的是"守卫层在真机上确实零输出"和"合法最低意图能完整闭环"，不等于"AI 已能自主控制真机"。第三，不外推到其它固件、MQTT 通道或第三方品牌。第四，`ble_connected` 修复只覆盖 BLE；若其它传输层将来引入同类"已连接"标记，需一并纳入 `clearTransportConnectionFlags`。第五，磁盘可用空间进一步降至约 `4.7 GiB`（低于 `12 GiB` 保留线），离线包构建、fresh install 与红队协调器仍为 `blocked`。
+
+
+## 2026-07-31：AI 主动/被动开关请求头判定值与前端不匹配，从未生效
+
+基线提交：`f42016e`（origin/main）。
+
+### 修改前隐患
+
+委托文档验收要求酒馆插件真机电击闭环，补测中用 curl 模拟 `X-ST-Source: sillytavern-ai` 头触发 `trigger_shock`，在 `IOT_AI_AUTONOMY=passive` 下预期收到 403，实际收到 `200 ok:true` 并真机放电。
+
+排查发现 `e47968c`（`feat: add AI autonomy gate and diagnostics export`）引入的 `isLlmToolRequest`（`src/safetyConsent.js` 与 `integrations/sillytavern/src/safetyConsent.js` 两份拷贝）判定 `x-st-source === 'llm-tool'`，但前端 `ui/extension.js` 的 `aiToolHeaders`/`hudActionHeaders` 实际只发送 `'sillytavern-ai'`（LM 工具调用）或 `'sillytavern-hud'`（人工 HUD 操作），从未发送过 `'llm-tool'`。该判定函数被 `command.js` 与 `capability.js` 两条命令式接口共同引用，因此这个总开关自 `e47968c` 提交起，对 `trigger_shock`/`set_device_strength` 等 LM 发起的物理输出命令**从未真正生效**——`config.aiAutonomy` 无论设成 `active` 还是 `passive`，命令都会放行。`test-smoke.js` 里配套的断言同样错用了 `'llm-tool'` 头，与生产代码的错误假设自洽，测试全绿掩盖了真实缺陷。
+
+### 本轮攻击性用例
+
+真机对照测试：`IOT_AI_AUTONOMY=passive` + `X-ST-Source: sillytavern-ai` 头触发 `trigger_shock`（`CUNZHI01`，`intensity:20, durationMs:500`）。修复前返回 `200 ok:true` 并实际放电；同头 `stop_shock`/HUD 操作（`x-st-source: sillytavern-hud`）预期不受该开关限制，用于确认修复不会误伤人工操作与紧急停止路径。
+
+### 改动内容
+
+`src/safetyConsent.js` 与 `integrations/sillytavern/src/safetyConsent.js` 的 `isLlmToolRequest` 判定值改为 `'sillytavern-ai'`。`test-smoke.js`（根目录与 `integrations/sillytavern` 两份）里全部 `'llm-tool'` 头同步改为 `'sillytavern-ai'`，让测试反映前端真实行为而非配合旧缺陷自洽。`command.js`/`capability.js` 的调用链本身无需改动——两者都已正确引用 `isLlmToolRequest`/`config.aiAutonomy`，问题仅在判定值字符串本身。
+
+### 改动后证据
+
+- `integrations/sillytavern` 全量 `test-smoke.js` 跑通（`gatewayCalls: 62`，无断言失败），根目录同名文件同步验证通过。
+- 部署环境真机复测：`passive` 模式 + `sillytavern-ai` 头 → `403 {"error":"AI autonomy is passive...","aiAutonomy":"passive"}`，真机 `voltage:0, shock:0`（未放电）。`passive` 模式 + `sillytavern-hud` 头 → `200 ok:true` 正常放行不受限制，验证人工操作与该开关互不干扰。
+- 排查中额外发现部署环境 `reportingManager.js` 是本仓库尚未合并到当前工作分支的独立新实现（`director`/`game` 租约 + 心跳续约），与另一并行会话正在处理的 PR #4 历史分支存在结构性分叉；本轮未改动 `reportingManager.js` 本身。
+
+### 质量维度评估
+
+安全性改善（AI 主动/被动总开关对命令式接口首次真正生效）；测试有效性改善（消除了一处"测试与生产代码共享同一错误假设、因而全绿却不能证明任何东西"的隐患）；功能正确性、可维护性持平；其余维度未涉及，持平。
+
+### 丢失与残余
+
+未丢失任何既有能力。残余风险：第一，本轮只验证了 `command.js`（`trigger_shock`）路径的真机行为，`capability.js`（`set_device_strength` 等）路径的判定值同样已修正但未做独立真机复测，只有 `test-smoke.js` 覆盖。第二，"CP（control-panel gateway）不可达时的友好错误"这条验收标准，此前只做过代码审查确认，尚未做真实停机验证（受限于同机运行的 control-panel backend 被另一并行会话依赖）。第三，MQTT 接入的设备（当前离线）尚未做过与本次 BLE 设备 `CUNZHI01` 同等的真机电击闭环验证。第二、三项计划在后续动作中处理，处理前不应视为已验收。
