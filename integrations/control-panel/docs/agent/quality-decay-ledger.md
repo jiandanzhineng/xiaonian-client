@@ -1559,3 +1559,28 @@ HUD 改动局限于既有"控制"标签页新增一张卡片（复用现有 `st-
 ### 丢失与残余
 
 第一，验证受限于环境——`ui/extension.js` 是 SillyTavern 宿主插件脚本,没有独立浏览器可预览的宿主环境，无法用真实浏览器走完整的 preview_* 工作流验证渲染效果和交互。改用 Node 沙箱抽取 `renderHudSafetyConfig` 及其直接依赖（`escapeHtml`、`hudChannelLimit`、`deviceIdOf`、`deviceLabel`，`isOnlineDevice`/`deviceConnection` 用轻量 stub 替代，因为它们在 main 上已重构为委托 `../src/deviceUtils` 的 `deviceState`/`baseDeviceState` 链，继续下钻会引入与本次验证目标无关的深层依赖）单独调用，只验证了 HTML 结构（select 存在、toggle action 存在、在线设备计数和过滤正确、空态文案正确）,没有验证真实 DOM 事件绑定、`syncHudRegionHtml` 的 diff-and-patch 行为、以及这个下拉框选中后是否真的会触发 `PATCH defaultDeviceId` 请求（复用的是已有的 `data-setting="default-device"` 提交路径，判断沿用现有机制无需重新验证，但未做端到端确认）。第二，`gameEngine.js` 静默 catch 改审计日志、数值校验加固，以及 `README.md` 端到端验收 demo 文档这两处该 commit 里的其它改动，本轮未合并，故意留在 `origin/qoder/delivery-fixes` 分支上未处理——如实记录，避免后续误判为"已全部吸收"而删除这个远程分支引用。
+
+
+## 2026-07-31：分支/worktree 清理审计中发现并修复的真实安全缺口——`game.js` 缺失 AI 自主权限校验
+
+在核实当前会话自身遗留的 worktree（`unruffled-jang-1cb285`，7 个未提交改动文件）时，委托 Explore agent 逐文件做语义级核对。其中 6 个文件（`config.js`、`capability.js`、`command.js`、`safetyConsent.js`、`test-smoke.js`、`extension.js`）确认已被 main 现状完全吸收或等效实现，可放弃不会丢失价值；但 `integrations/sillytavern/src/routes/game.js`（及其根目录镜像 `src/routes/game.js`）是真实缺失：main 上 `handleGameStart`、`handleGameAdjust`、`handleGameTrigger` 三个 handler 只做了 `requireControlAccess` 和 `requireEnabled`（即 `requireSideEffectAccess`）校验，完全没有调用 `requireAiAutonomyAccess`，也没有像 `capability.js`/`command.js` 那样内联等价的 `isLlmToolRequest(req) && config.aiAutonomy !== 'active'` 逻辑。
+
+这意味着当运营者把 `config.aiAutonomy` 设为 `'passive'`（意图限制 LLM 工具调用自主触发设备侧效应，只允许人工操作或需要额外确认）时，来自 LLM 工具调用的 game start/adjust/trigger 请求仍会被无差别放行——因为这三个接口本身就会驱动 `runner.start`/`runner.adjust`/`runner.triggerEvent`，进而通过 `runner.executeCommands` 间接控制实体设备。这是一处纯粹的遗漏（`safetyConsent.js` 里 `requireAiAutonomyAccess` 函数本身已存在且已导出，`game.js` 只是没有接上这道校验），不是风格差异——`capability.js`、`command.js` 两个兄弟路由文件都已经门控了对应的副作用接口，`game.js` 独漏。
+
+### 修改内容
+
+在 `integrations/sillytavern/src/routes/game.js` 与根目录镜像 `src/routes/game.js`（两文件逐字节同步，`diff` 确认无差异）：顶部 import 从 `const { requireSideEffectAccess } = require('../safetyConsent');` 改为同时引入 `requireAiAutonomyAccess`；`handleGameStart`、`handleGameAdjust`、`handleGameTrigger` 三个 handler 内，在既有 `if (!requireEnabled(res)) return;` 之后各插入一行 `if (!requireAiAutonomyAccess(config, req, res)) return;`。`handleGameStop`、`handleGameState`、`handleGameContext` 三个只读或停止类接口未改动——`requireAiAutonomyAccess` 的语义是限制 LLM 工具发起副作用（启动/调整/触发游戏进而驱动设备），停止和查询接口不构成自主性风险，这与 `capability.js`/`command.js` 里只门控副作用接口（不门控 stop/status 类接口）的既有模式一致。
+
+### 修改后证据
+
+- `node test-smoke.js` 与 `node integrations/sillytavern/test-smoke.js` 均 `ok: true`，`checked` 列表包含全部既有 game 相关断言（`game permission persistence`、`in-flight game revocation`、`game start`、`game adjust`、`game trigger immediate execution`、`game stop preserves director sensing` 等），无回归，`gatewayCalls: 62` 与改动前一致。
+- `diff integrations/sillytavern/src/routes/game.js src/routes/game.js` 确认两份镜像修改后仍逐字节一致。
+- 未新增专门针对 `aiAutonomy='passive'` 场景下 game 接口应被拒绝的断言——现有 `test-smoke.js` 的 game 相关用例均在默认/`active` 场景下跑通，验证的是"修改没有破坏现有放行路径"，没有验证"新增的拒绝路径本身按预期生效"。这是本轮遗留的验证缺口，如实记录：`requireAiAutonomyAccess` 函数本身的拒绝逻辑已在 main 既有的 `capability.js`/`command.js` 场景下被验证过，但 `game.js` 这三个新增调用点没有独立的正向/负向断言覆盖。
+
+### 质量维度评估
+
+安全性改善（修复了 `aiAutonomy='passive'` 模式下 game 接口可绕过限制驱动设备的真实缺口）；功能正确性持平（既有放行路径无回归）；可观测性持平；可维护性改善（三个副作用路由文件门控逻辑趋于一致，降低未来审计时的认知负担）；其余维度（安装、兼容性、用户体验、性能）持平，未删除或降级任何既有能力。
+
+### 丢失与残余
+
+如上文"修改后证据"所述，`game.js` 新增的三处 `requireAiAutonomyAccess` 调用点本身缺少独立的正向（`active` 时放行）/负向（`passive` 时拒绝）断言，只验证了未破坏现有默认路径。建议后续在 `test-smoke.js` 里补充一组类似 `capability.js`/`command.js` 现有覆盖模式的 `aiAutonomy='passive'` 场景断言。此外，本次审计流程本身值得记录：这处缺口是在处理"worktree 该不该删"这类清理性问题时，被要求先核实内容真实价值而意外发现的，说明"未提交的 worktree 改动"不能仅凭"看起来是清理性质"就判定为可安全丢弃，需要逐文件语义核对。

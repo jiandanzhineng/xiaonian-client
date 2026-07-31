@@ -2,7 +2,7 @@
 const { GameRunner, GAME_TYPES } = require('../gameEngine');
 const config = require('../config');
 const reportingManager = require('../reportingManager');
-const { requireSideEffectAccess } = require('../safetyConsent');
+const { requireSideEffectAccess, requireAiAutonomyAccess } = require('../safetyConsent');
 const { flushPendingStops } = require('../outputScheduler');
 
 const runner = new GameRunner();
@@ -32,6 +32,7 @@ function requireEnabled(res) {
 async function handleGameStart(req, res) {
     if (!requireControlAccess(req, res)) return;
     if (!requireEnabled(res)) return;
+    if (!requireAiAutonomyAccess(config, req, res)) return;
     const { type, config: gameConfig } = req.body || {};
     if (!type || !GAME_TYPES[type]) {
         return res.status(400).json({ ok: false, error: `Unknown game type. Available: ${Object.keys(GAME_TYPES).join(', ')}` });
@@ -94,6 +95,7 @@ async function handleGameContext(req, res) {
 async function handleGameAdjust(req, res) {
     if (!requireControlAccess(req, res)) return;
     if (!requireEnabled(res)) return;
+    if (!requireAiAutonomyAccess(config, req, res)) return;
     const { config: gameConfig } = req.body || {};
     if (!gameConfig || typeof gameConfig !== 'object' || Array.isArray(gameConfig)) {
         return res.status(400).json({ ok: false, error: 'config object required' });
@@ -106,6 +108,7 @@ async function handleGameAdjust(req, res) {
 async function handleGameTrigger(req, res) {
     if (!requireControlAccess(req, res)) return;
     if (!requireEnabled(res)) return;
+    if (!requireAiAutonomyAccess(config, req, res)) return;
     const { event, data } = req.body || {};
     if (!event) {
         return res.status(400).json({ ok: false, error: 'event name required' });
