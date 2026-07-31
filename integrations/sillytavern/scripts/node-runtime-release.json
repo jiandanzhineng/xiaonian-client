@@ -20,6 +20,14 @@
     "win32-x64": {
       "file": "node-v22.23.0-win-x64.zip",
       "sha256": "425a5bd68cc95e8eb16bcccd0a75081b48983fc6a26f67126bd4d6c7198231e8"
+    },
+    "linux-x64": {
+      "file": "node-v22.23.0-linux-x64.tar.gz",
+      "sha256": "535eeb608ca1e0b71d49a0e36991d449d5f935fbb04eca61677519b010cd673a"
+    },
+    "linux-arm64": {
+      "file": "node-v22.23.0-linux-arm64.tar.gz",
+      "sha256": "0c96aa074abd109e0b5da8d10202a9bbcea9bcf9ddb587b20944f71b8f21f8c8"
     }
   }
 }

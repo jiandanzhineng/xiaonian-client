@@ -1596,3 +1596,73 @@ HUD 改动局限于既有"控制"标签页新增一张卡片（复用现有 `st-
 ### 丢失与残余
 
 第一，**本条记录已更新**：原计划未做真实网络安装验证，但在本轮收尾阶段追加补做了——真实删除/绕开缓存后完整运行了 `node tools/setup-runtime.js --target=mdns`（不带 `--check`，走真实 pip 安装），在国内清华镜像源下成功装上 `zeroconf 0.150.0` 与依赖 `ifaddr 0.2.0`，脚本输出`mDNS 运行时已就绪`，证明多镜像源回退逻辑在真实网络下对 mDNS target 同样有效，不只是 mock 层面正确。紧接着用真实 `require('./backend/services/mdnsService').publish()` 调用验证：运行时就绪检测正确跳过修复分支，`publish()` 返回真实 `pid`（79294）和真实局域网 `ip`（192.168.1.15），`status()` 正确反映 `runtime:{state:'ready',ready:true,repairing:false,lastError:null}`。这一层验证已完成，不再是未覆盖分支。第二，**本轮真机验证中顺带发现一个与本次任务无关的独立问题**：`unpublish()` 后 1.5 秒 `status().running` 变为 `false`，排查发现 `mdns_register_ip.py`（`mdns/mdns_register_ip.py:33`）在局域网里已存在同名 `EasySmartSever._http._tcp.local.` 广播时（例如本次验证过程中前一次调用留下的残留广播、mDNS 记录 TTL 很长未过期），`zeroconf.register_service(info)` 会抛 `zeroconf._exceptions.NonUniqueNameException`，该脚本没有任何 `try/except` 保护，异常导致 Python 进程直接崩溃退出。这是 `mdns_register_ip.py` 脚本本身缺乏容错的独立缺陷，与本轮"运行时依赖能否被检测和自动修复"的任务范围无关（运行时本身是 ready 的，`zeroconf` 包工作正常，是业务逻辑对命名冲突没有重试/降级处理），本轮未修复，如实记录以便后续单独排查（可能需要 `allow_name_change=True` 或捕获异常后退避重试）。第三，未做完整端到端验证——没有在真正缺失 `.venv-mdns` 的全新环境里跑一次 `publish()` → 自动修复 → 重试成功 → mDNS 服务真正可被局域网内其它设备（如另一台电脑用 `dns-sd`/`avahi-browse`）发现的完整链路，本轮验证止于本机 `publish()` 返回真实 pid/ip 这一层，未验证局域网内其它设备真的能发现该服务。第四，`triggerRuntimeRepair()` 里如果修复子进程本身在系统上找不到任何 Python（`findPython()` 返回 `null`），`setup-runtime.js --target=mdns` 会 `throw`、非零退出，`mdnsService.js` 侧能正确捕获退出码非零并记录 `runtimeState.lastError`，但没有测试用例覆盖"系统完全没有 Python"这种更极端的场景，只覆盖了"有 Python 但缺 zeroconf 包"这一种缺失。第四，`pendingRepublish` 是一个模块级可变标志，如果在修复进行中有多次 `publish()` 调用，只会在修复完成后重试一次（合并多次请求为一次重试）——这是有意为之的简化（避免修复完成后并发触发多个 `mdns_register_ip.py` 子进程），但未专门写测试验证这个合并行为，只是设计上参照了 BLE 侧 `runtimeRepairPromise` 复用同一个 in-flight Promise 防止重复触发修复的模式。第五，Windows 平台的 mDNS（`mdns_tool.exe` 二进制）完全不受本轮改动影响——`publish()` 里 `isWindows` 分支未改动一行，因为 Windows 侧不依赖 Python/zeroconf，本轮范围内确认无需修复，但如实记录未触碰该路径。
+
+## 2026-07-31：从孤立 worktree 救回未提交的 provision 配网 API（fix+root-provision-parity）
+
+基线提交与回退点：`34a9ebf`。本轮不是新开发，是分支/worktree清理审计中发现`.claude/worktrees/fix+root-provision-parity`存在未提交、main完全没有的真实工作量后，原样迁移救回，未做任何功能改动。
+
+### 修改前隐患
+
+`fix+root-provision-parity`worktree里有4个modified+1个新文件的未提交改动，实现了一套完整的设备配网会话管理API代理层（`/provision/context`、`/provision/devices`、`/provision/sessions`等12条路由，对应control-panel后端`/api/provision/*`）。该worktree即将在分支清理工作中被删除，若不先救出这批代码，这批工作会永久丢失且无任何commit记录可追溯。
+
+### 修改内容
+
+原样迁移5个文件的改动，逐一核实来源和意图后确认均为真实、独立、无冲突的工作，不是垃圾或过时代码：
+- `src/routes/provision.js`（新增，147行）：12个路由handler，统一走`requireControlAccess`门禁+`gatewayClient`代理+结构化错误响应。
+- `src/gatewayClient.js`（+95行）：新增10个`provision*`代理函数，均为标准`requestGateway`调用模式，与既有代码风格一致。
+- `index.js`（+13行）：注册12条`/provision/*`路由。
+- `integrations/sillytavern/src/safetyConsent.js`（+2行）：`requireSideEffectAccess`通过后调用`reportingManager.setDirectorPinnedFast(true)`，让每次副作用访问都把"导演"claim钉为快速上报模式，避免上报延迟造成设备状态感知滞后。经核实`reportingManager.setDirectorPinnedFast`是既有真实函数（非幻觉引用），此改动与provision API主题不同但同样是该worktree里真实、独立的未提交工作，一并救回。
+- `scripts/verify-delivery.js`（+9-3行）：`checkDuplicateFiles()`的diff算法从`JSON.stringify`数组比较改为`Set`运算，修复原算法在文件顺序不一致时可能误报的问题，与其余4个文件无关，是该worktree另一处独立的既有改进，一并救回。
+
+未镜像到`integrations/sillytavern/`：`provision.js`/`gatewayClient.js`都在`src/`目录下，不属于root/sillytavern双拷贝范围（该范围只覆盖`gatewayClient.js`本体的sillytavern镜像件`integrations/sillytavern/src/gatewayClient.js`，本次未改动该镜像文件，与来源worktree的改动范围一致——即来源worktree本身也没有改动过sillytavern那份`gatewayClient.js`，不是本轮遗漏）。
+
+### 本轮攻击性用例
+
+未新增测试文件（迁移的是既有未提交工作，不引入新逻辑）。验证方式：
+1. `node -e "require('./src/routes/provision.js')"` 确认无加载期错误。
+2. 逐一核对`gatewayClient.js`导出的10个`provision*`函数与`provision.js`实际调用的函数名完全匹配，无遗漏或拼写不一致。
+3. `node -e "require('./index.js')"` 确认12条路由注册无重复路径冲突、无未定义handler引用。
+4. `node -e "require('./integrations/sillytavern/src/safetyConsent.js')"` 确认`reportingManager`依赖能正确解析。
+5. 运行两份既有冒烟测试`node test-smoke.js`和`node integrations/sillytavern/test-smoke.js`，均`exit 0`全部用例通过，确认迁移未破坏任何既有行为路径（包括`requireSideEffectAccess`门禁逻辑本身）。
+
+### 修改后证据
+
+`node test-smoke.js`：28个既有用例全部通过，`gatewayCalls: 65`。`node integrations/sillytavern/test-smoke.js`：同样全部通过。两份冒烟测试均未专门覆盖新增的`/provision/*`路由或`setDirectorPinnedFast`联动——这是既有测试套件的覆盖缺口，非本轮引入。
+
+### 质量维度评估
+
+功能正确性改善（救回了一套完整、可用的provision配网API代理层，此前完全没有commit记录，随时可能因worktree清理丢失）；可维护性提升为不确定→良好（有了commit记录后可被正常追溯、review、继续迭代）；测试覆盖持平偏差（迁移代码本身未破坏既有测试，但新增的12条路由和`setDirectorPinnedFast`联动没有专属测试覆盖，是残留风险而非本轮引入）；其余维度（安全/性能/兼容性）持平，未改变任何既有行为，纯粹是把此前散落在待删除worktree里的代码收编进主线历史。
+
+### 丢失与残余
+
+第一，`src/routes/provision.js`的12个路由handler和`gatewayClient.js`新增的10个代理函数完全没有单元测试或集成测试覆盖，只验证了"能加载、不报错、不破坏既有冒烟测试"这一层，未验证`/provision/sessions`等接口在真实HTTP请求下、对接真实或mock的control-panel后端`provisionService.js`时的完整行为——这需要专门补测试，本轮未做，如实记录为后续工作。第二，`integrations/sillytavern/src/safetyConsent.js`里新增的`reportingManager.setDirectorPinnedFast(true)`调用用了`.catch(() => {})`静默吞掉失败，如果`setDirectorPinnedFast`本身因为并发竞争或其他原因失败，这次副作用访问依然会被允许通过（因为`requireSideEffectAccess`早已`return true`）——这是原worktree设计如此，本轮救回时未评估这个静默失败是否是有意为之的降级容忍还是遗漏的错误处理，未改动，如实记录。第三，未核实这批provision API改动是否与main近期（`34a9ebf`之前）的其他改动存在语义冲突或重复——只做了机械层面的加载和冒烟测试验证，没有审视`provisionService.js`（control-panel后端侧）当前的具体实现是否与这层代理API的12个端点参数假设完全对齐，这需要更深入的集成测试才能确认。
+
+## 2026-07-31：修复 root/sillytavern 镜像目录的 6 处历史漂移
+
+基线提交与回退点：救回provision API之后的工作区状态（未单独commit，与上一条ledger记录属于同一轮工作的延续）。本轮为清理分支/worktree过程中，运行`node scripts/verify-delivery.js`的`duplicate-delivery`门禁时发现的既有漂移，不是本次新引入的问题。
+
+### 修改前隐患
+
+`scripts/verify-delivery.js`的`checkDuplicateFiles()`要求`src`/`ui`/`scripts`三棵树在根目录和`integrations/sillytavern/`下必须逐字节一致，但实际运行发现6处漂移，全部是main历史里某次commit只改了一侧、漏了同步另一侧：`ui/extension.js`（`093da3e`/`dc4cb6d`只改了sillytavern侧的provision UI，根目录侧的HUD电池/telemetry chip渲染函数因此在diff里错误地显得"独有"，实际是sillytavern侧连带升级了函数签名）、`ui/style.css`（同一对commit的provision样式只加进sillytavern侧）、`scripts/install-targets.js`（`9d6cca1`新增此文件时只放进根目录）、`scripts/install-plugin.js`（同一个`9d6cca1`对根目录侧加了34行`--list-targets`/`--target`支持，sillytavern侧未同步）、`scripts/electron-runtime-release.json`/`node-runtime-release.json`/`python-runtime-release.json`三个清单文件（`11e4df1`"补全部6个机型清单"只更新了根目录侧）。这些漂移此前从未被验证捕获过，因为运行`verify-delivery.js`需要`node_modules`已安装，而本仓库根目录`node_modules`此前完全不存在（预先存在的环境问题，与本轮无关），门禁从未被真正跑起来过。
+
+### 修改内容
+
+对每处漂移先核实两侧`git log`历史，确认均为"单侧遗漏同步"而非"双向独立分叉"（用`e47968c`这个两侧最后一次确认完全一致的commit作锚点，逐一验证之后的改动只发生在一侧），再用sillytavern侧（更新的一侧）覆盖根目录侧，或反之，取决于哪一侧包含另一侧的全部内容。`ui/extension.js`/`ui/style.css`：sillytavern侧覆盖根目录侧（sillytavern侧是严格超集）。`install-targets.js`/`install-plugin.js`/三个release json：根目录侧覆盖sillytavern侧（根目录侧是严格超集）。全部6处均已用`diff`确认覆盖后两侧完全字节一致。
+
+同时执行`npm ci`装齐根目录依赖（此前完全缺失，导致`verify-delivery.js`的`workflow-supply-chain`门禁项因缺`yaml`包而无法运行；`npm ci`按`package-lock.json`精确安装，未改动该锁文件，已用`git diff --stat package-lock.json`确认无输出）。
+
+### 本轮攻击性用例
+
+对每处覆盖前，用`git log --oneline`逐一核实两侧改动历史而非直接假设"较长/较新的一侧就是对的"；对`ui/extension.js`额外做了函数级核对（不只是行数对比），确认`hudConnectionPresentation`等函数在sillytavern侧是签名升级后的版本而非被删除又在root侧保留的旧版本，避免把"升级"误判为"删除"从而选错覆盖方向。
+
+### 修改后证据
+
+`node scripts/verify-delivery.js`：`quality-decay`/`duplicate-delivery`/`installer-modes`/`diff`/`workflow-supply-chain`五项全部通过。第六项`plugin`（内部跑`npm test`）暴露出一个**独立于本轮漂移修复**的既有回归：`test-node-bootstrap.js`断言所有`node-runtime-release.json`里的机型都必须匹配`darwin`或`win`文件名前缀，但`11e4df1`已经往清单里加了`linux-x64`/`linux-arm64`两档，该测试从未更新以兼容linux档位断言，说明这个回归自`11e4df1`落地时就已存在（已用`git show 11e4df1~1`复原当时的4档清单+测试脚本验证在那个版本下测试确实能过，是新增linux档位后才破的）。深入排查发现根因不止是测试断言残缺：项目里目前只有`bootstrap-node-macos.sh`和`bootstrap-node-windows.ps1`两个实际安装脚本，完全没有`bootstrap-node-linux.sh`（python/electron同理），linux档位目前只存在于清单声明层（`node-runtime-release.json`等）和档位选择UI层（`install-targets.js`/`machineProfileService.js`），本轮向用户确认后明确本次范围只需保证Mac和Windows，不实现linux支持，因此未修改`test-node-bootstrap.js`的断言（刻意不放宽断言掩盖问题），如实记录为独立遗留。
+
+### 质量维度评估
+
+可维护性改善（6处镜像漂移全部修复，`duplicate-delivery`门禁恢复到能真正验证通过的状态，避免两侧代码继续独立演化造成更难收拢的分叉）；可观测性改善（`npm ci`后`verify-delivery.js`全部门禁项首次能被完整跑起来，此前因环境缺失从未被验证覆盖）；功能正确性不变（未修改任何业务逻辑，纯粹是同步两侧已有内容）；发现但未处理的独立问题：linux bootstrap脚本缺失（功能性缺口，范围超出本轮）。
+
+### 丢失与残余
+
+第一，`bootstrap-node-linux.sh`/`bootstrap-python-linux.sh`/`bootstrap-electron-linux`等linux档位的实际安装脚本完全不存在，`node-runtime-release.json`等清单文件里声明的linux-x64/linux-arm64档位目前是"看得见选不动"的状态——用户若在`install-targets.js`的菜单里选择linux档位，后续安装流程会如何表现（是否有兜底报错、还是静默失败）本轮未追踪验证，需要单独一轮开发解决，不在本次范围内。第二，`test-node-bootstrap.js`当前对linux机型会直接抛`AssertionError`导致进程崩溃退出（不是optional skip），意味着只要`node-runtime-release.json`里存在linux条目，`npm test`就会在这一步失败——本轮commit之后，任何后续开发者在这个仓库跑`npm test`都会看到这个红灯，需要在ledger里让后续接手者知道这是已知遗留、不是新引入的回归。第三，`install-plugin.js`和三个release json的同步方向都是"根目录覆盖sillytavern侧"，但`ui/extension.js`/`ui/style.css`是反方向（sillytavern覆盖根目录）——这种不一致的同步方向本身没有问题（如实反映了历史上谁先改的谁), 但如果未来再发生新的漂移，不能想当然认为"永远是同一侧更新"，仍需每次单独核实。

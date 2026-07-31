@@ -1,4 +1,5 @@
 const REQUIRED_SAFETY_CONSENT_VERSION = '2026-07-safety-v6';
+const reportingManager = require('./reportingManager');
 
 function isSafetyConsentAccepted(config) {
     return config.safetyConsentVersion === REQUIRED_SAFETY_CONSENT_VERSION;
@@ -17,6 +18,7 @@ function requireSideEffectAccess(config, res) {
         });
         return false;
     }
+    reportingManager.setDirectorPinnedFast(true).catch(() => {});
     return true;
 }
 
