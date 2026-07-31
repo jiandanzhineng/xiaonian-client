@@ -5,9 +5,33 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
-const VENV_DIR = path.join(ROOT_DIR, '.venv-ble');
-const REQUIREMENTS = path.join(ROOT_DIR, 'backend', 'inner-tools', 'requirements.txt');
 const DEFAULT_PYPI_MIRROR = 'https://pypi.tuna.tsinghua.edu.cn/simple';
+
+const RUNTIME_TARGETS = {
+  ble: {
+    id: 'ble',
+    label: 'BLE',
+    venvDir: path.join(ROOT_DIR, '.venv-ble'),
+    requirements: path.join(ROOT_DIR, 'backend', 'inner-tools', 'requirements.txt'),
+    checkModule: 'bleak',
+  },
+  mdns: {
+    id: 'mdns',
+    label: 'mDNS',
+    venvDir: path.join(ROOT_DIR, '.venv-mdns'),
+    requirements: path.join(ROOT_DIR, 'backend', 'inner-tools', 'requirements-mdns.txt'),
+    checkModule: 'zeroconf',
+  },
+};
+
+function resolveTarget(id = 'ble') {
+  const target = RUNTIME_TARGETS[String(id || 'ble')];
+  if (!target) throw new Error(`未知运行时目标：${id}`);
+  return target;
+}
+
+const VENV_DIR = RUNTIME_TARGETS.ble.venvDir;
+const REQUIREMENTS = RUNTIME_TARGETS.ble.requirements;
 
 function run(command, args, options = {}) {
   const result = spawnSync(command, args, {
@@ -52,16 +76,21 @@ function findPython() {
   return null;
 }
 
-function venvPython() {
+function venvPython(venvDir = VENV_DIR) {
   return process.platform === 'win32'
-    ? path.join(VENV_DIR, 'Scripts', 'python.exe')
-    : path.join(VENV_DIR, 'bin', 'python3');
+    ? path.join(venvDir, 'Scripts', 'python.exe')
+    : path.join(venvDir, 'bin', 'python3');
 }
 
-function checkRuntime({ python = venvPython(), env = process.env, runImpl = run } = {}) {
+function checkRuntime({
+  python = venvPython(),
+  env = process.env,
+  runImpl = run,
+  checkModule = RUNTIME_TARGETS.ble.checkModule,
+} = {}) {
   if (!fs.existsSync(python)) return { ok: false, python, reason: 'virtual environment missing' };
   const strict = env.ST_IOT_REQUIRE_OFFLINE === '1';
-  const result = runImpl(python, [...(strict ? ['-I'] : []), '-c', 'import bleak'], {
+  const result = runImpl(python, [...(strict ? ['-I'] : []), '-c', `import ${checkModule}`], {
     capture: true,
     env: pythonRuntimeEnvironment(env, { strict }),
   });
@@ -102,19 +131,19 @@ function existingWheelhouse(rootDir = ROOT_DIR, env = process.env) {
   }) || '';
 }
 
-function pipSourcePlan({ rootDir = ROOT_DIR, env = process.env } = {}) {
+function pipSourcePlan({ rootDir = ROOT_DIR, env = process.env, targetLabel = 'BLE' } = {}) {
   const attempts = [];
   const wheelhouse = existingWheelhouse(rootDir, env);
   if (wheelhouse) {
     attempts.push({
       id: 'offline-wheelhouse',
-      label: '随包离线 BLE 依赖',
+      label: `随包离线 ${targetLabel} 依赖`,
       args: ['--no-index', '--find-links', wheelhouse],
     });
   }
 
   if (env.ST_IOT_REQUIRE_OFFLINE === '1') {
-    if (!wheelhouse) throw new Error('完整离线模式缺少 BLE wheelhouse，已拒绝联网回退。');
+    if (!wheelhouse) throw new Error(`完整离线模式缺少 ${targetLabel} wheelhouse，已拒绝联网回退。`);
     return attempts;
   }
 
@@ -155,12 +184,14 @@ function installBleRequirements({
   env = process.env,
   runImpl = run,
   logger = console,
+  checkModule = RUNTIME_TARGETS.ble.checkModule,
+  targetLabel = 'BLE',
 } = {}) {
   const failures = [];
   const strict = env.ST_IOT_REQUIRE_OFFLINE === '1';
   const attemptEnv = pythonRuntimeEnvironment(env, { strict });
-  for (const source of pipSourcePlan({ rootDir, env })) {
-    logger.log(`正在使用${source.label}准备 BLE 运行环境...`);
+  for (const source of pipSourcePlan({ rootDir, env, targetLabel })) {
+    logger.log(`正在使用${source.label}准备 ${targetLabel} 运行环境...`);
     const install = runImpl(python, [
       ...(strict ? ['-I'] : []),
       '-m',
@@ -176,57 +207,69 @@ function installBleRequirements({
       requirements,
     ], { env: attemptEnv });
     const runtime = !install.error && install.status === 0
-      ? checkRuntime({ python, env: attemptEnv, runImpl })
+      ? checkRuntime({ python, env: attemptEnv, runImpl, checkModule })
       : { ok: false, reason: install.error?.message || `pip 退出代码 ${install.status ?? '未知'}` };
     if (runtime.ok) return { ok: true, source: source.id, failures };
-    failures.push({ source: source.id, label: source.label, detail: runtime.reason || 'bleak 导入失败' });
+    failures.push({ source: source.id, label: source.label, detail: runtime.reason || `${checkModule} 导入失败` });
     logger.warn(`${source.label}未完成，正在尝试下一来源。`);
   }
   return { ok: false, failures };
 }
 
 function main() {
+  const targetArg = process.argv.find((arg) => arg.startsWith('--target='));
+  const target = resolveTarget(targetArg ? targetArg.slice('--target='.length) : 'ble');
+
   if (process.argv.includes('--check')) {
-    const status = checkRuntime();
+    const status = checkRuntime({ python: venvPython(target.venvDir), checkModule: target.checkModule });
     console.log(JSON.stringify(status));
     process.exitCode = status.ok ? 0 : 1;
     return;
   }
 
   if (process.platform === 'win32') {
-    throw new Error('Windows 本机 BLE 尚未交付；当前 Windows 版本仅支持 MQTT 设备接入，不能把 BLE 标为安装完成。');
+    throw new Error(`Windows 本机 ${target.label} 尚未交付；当前 Windows 版本仅支持 MQTT 设备接入，不能把 ${target.label} 标为安装完成。`);
   }
 
   const python = findPython();
-  if (!python) throw new Error('未找到 Python 3，无法准备 BLE 运行时');
-  if (!fs.existsSync(REQUIREMENTS)) throw new Error(`缺少 BLE 依赖清单：${REQUIREMENTS}`);
+  if (!python) throw new Error(`未找到 Python 3，无法准备 ${target.label} 运行时`);
+  if (!fs.existsSync(target.requirements)) throw new Error(`缺少 ${target.label} 依赖清单：${target.requirements}`);
 
-  if (!fs.existsSync(venvPython())) {
-    const create = run(python.command, [...python.prefix, '-m', 'venv', VENV_DIR], {
+  const python3 = venvPython(target.venvDir);
+  if (!fs.existsSync(python3)) {
+    const create = run(python.command, [...python.prefix, '-m', 'venv', target.venvDir], {
       env: pythonRuntimeEnvironment(),
     });
-    if (create.error || create.status !== 0) throw new Error('创建 BLE Python 隔离环境失败');
+    if (create.error || create.status !== 0) throw new Error(`创建 ${target.label} Python 隔离环境失败`);
   }
 
-  const install = installBleRequirements();
+  const install = installBleRequirements({
+    python: python3,
+    requirements: target.requirements,
+    checkModule: target.checkModule,
+    targetLabel: target.label,
+  });
   if (!install.ok) {
     const detail = install.failures.map((failure) => `${failure.label}：${failure.detail}`).join('；');
-    throw new Error(`安装 BLE Python 依赖失败。${detail}`);
+    throw new Error(`安装 ${target.label} Python 依赖失败。${detail}`);
   }
 
-  const status = checkRuntime();
-  if (!status.ok) throw new Error(`BLE 运行时验证失败：${status.reason || 'unknown error'}`);
-  console.log(`BLE 运行时已就绪：${status.python}`);
+  const status = checkRuntime({ python: python3, checkModule: target.checkModule });
+  if (!status.ok) throw new Error(`${target.label} 运行时验证失败：${status.reason || 'unknown error'}`);
+  console.log(`${target.label} 运行时已就绪：${status.python}`);
 }
 
 module.exports = {
   DEFAULT_PYPI_MIRROR,
+  RUNTIME_TARGETS,
+  resolveTarget,
   checkRuntime,
   existingWheelhouse,
   installBleRequirements,
   pipSourcePlan,
   pythonRuntimeEnvironment,
   validateIndexUrl,
+  venvPython,
 };
 
 if (require.main === module) {

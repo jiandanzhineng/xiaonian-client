@@ -22,8 +22,8 @@ fs.writeFileSync(requirements, 'bleak>=0.22,<2\n');
 const logger = { log() {}, warn() {} };
 
 try {
-  assert.match(setupSource, /Windows 本机 BLE 尚未交付/);
-  assert.match(setupSource, /throw new Error\('Windows 本机 BLE/);
+  assert.match(setupSource, /Windows 本机 \$\{target\.label\} 尚未交付/);
+  assert.match(setupSource, /throw new Error\(`Windows 本机 \$\{target\.label\}/);
   assert.strictEqual(validateIndexUrl('https://packages.example.com/simple/'), 'https://packages.example.com/simple');
   assert.strictEqual(validateIndexUrl('http://localhost:8080/simple/'), 'http://localhost:8080/simple');
   assert.throws(() => validateIndexUrl('http://packages.example.com/simple'), /必须使用 HTTPS/);
@@ -138,6 +138,34 @@ try {
   });
   assert.strictEqual(pollutedCheck.ok, false, 'external PYTHONPATH must not satisfy strict BLE readiness');
 
+  const { RUNTIME_TARGETS, resolveTarget, venvPython } = require('./setup-runtime');
+  assert.strictEqual(resolveTarget('mdns').checkModule, 'zeroconf');
+  assert.strictEqual(resolveTarget().id, 'ble', 'default target must remain BLE for backward compatibility');
+  assert.throws(() => resolveTarget('unknown-target'), /未知运行时目标/);
+  assert.match(RUNTIME_TARGETS.mdns.venvDir, /\.venv-mdns$/);
+  assert.match(RUNTIME_TARGETS.mdns.requirements, /requirements-mdns\.txt$/);
+  assert.match(venvPython(RUNTIME_TARGETS.mdns.venvDir), /\.venv-mdns[\\/]/);
+
+  let mdnsImported = false;
+  const mdnsFallback = installBleRequirements({
+    python,
+    requirements,
+    rootDir: path.join(tempDir, 'no-offline'),
+    env: {},
+    logger,
+    checkModule: 'zeroconf',
+    targetLabel: 'mDNS',
+    runImpl(_command, args) {
+      if (args.includes('-c')) {
+        assert.ok(args.some((arg) => arg.includes('zeroconf')), 'mdns target must check zeroconf, not bleak');
+        return { status: mdnsImported ? 0 : 1, stderr: '' };
+      }
+      mdnsImported = true;
+      return { status: 0 };
+    },
+  });
+  assert.strictEqual(mdnsFallback.ok, true);
+
   console.log(JSON.stringify({
     ok: true,
     evidenceLevel: 'mock-tested',
@@ -151,6 +179,9 @@ try {
       'strict Python checks ignore external import and pip configuration',
       'Python mirror fallback can be explicitly disabled',
       'Windows BLE cannot be reported as installed',
+      'mdns target resolves its own venv, requirements, and check module',
+      'unknown runtime target is rejected',
+      'mdns install path checks zeroconf instead of bleak',
     ],
   }, null, 2));
 } finally {

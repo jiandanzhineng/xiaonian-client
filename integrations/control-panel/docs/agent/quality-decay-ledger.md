@@ -1549,4 +1549,50 @@ HUD 改动局限于既有"控制"标签页新增一张卡片（复用现有 `st-
 
 第一，本轮全部证据在 mock 层，**没有用真机或真实 SIGSTOP 挂起的 control-panel backend 进程重新验证**——任务要求测试用可信的 mock HTTP server 模拟而非依赖不可移植的真机 SIGSTOP，本轮遵照执行，但这意味着"真实进程假死"与"mock 路由不响应"之间的等价性没有在本轮重新用真机复核，只是复述了任务描述中给出的、此前已用真机验证过的故障现象。第二，`command.js`/`capability.js` 等路由文件本身未改动——本轮验证依赖的是它们已有的 `catch (err) { ... res.status(err.statusCode || 502).json(...) }` 兜底逻辑能正确处理 `err.statusCode=504`，这一点已用 `requestGateway` 直接调用的方式验证了错误对象形状正确，但没有额外新增一条"经完整 `/command` HTTP 路由、结束到收到 504 JSON 响应"的端到端断言（现有 `gatewayFailure`/`timeout1` 用例已经验证过这条链路对其它错误形状生效，本轮判断没必要重复该模式，但如实记录为未覆盖分支）。第三，`gatewayUrls()` 里硬编码的两个兜底端口（`127.0.0.1:3000`、`127.0.0.1:5278`）本身的设计——"探测失败时无差别尝试所有候选"——本轮未评估是否也应该给非超时的连接类异常（如 `ECONNREFUSED`）加区分处理，只针对超时异常做了 `retryable=false`，其它异常路径的重试语义维持原样，是否还有类似的环境噪音风险未逐一审查。第四，未处理"网关响应头已发送但正文流式挂起"这种更细粒度的假死（本轮覆盖的是"连接被 accept 后完全没有任何响应"，等价于任务描述的 SIGSTOP 场景，未覆盖"响应已开始但正文卡住"）。第五，`index.js` 文件在 `origin/main` 上存在与本任务无关的既有 duplicate-delivery 漂移（历史遗留问题），以及 `src/gatewayClient.js` 相对 `integrations/sillytavern/src/gatewayClient.js` 缺失一组 provision 相关函数（`getProvisionContext` 等，由上一个提交 `dc4cb6d` 引入时未同步根目录副本）——这两处都是本次改动之前就存在的独立漂移，本轮未修复，按任务要求不在本次范围内"顺手修复"，如实记录以便后续单独处理。
 
+## 2026-07-31：mDNS Python 运行时依赖固化（参照 BLE 自愈模式）
 
+基线提交与回退点：`0dbaf32`。本轮为依赖管理缺陷修复，非用户报告的故障，是在处理完 AI autonomy 门禁问题后按既定顺序主动排查发现的。
+
+### 修改前隐患
+
+`integrations/control-panel/backend/services/mdnsService.js` 的 `pickPythonBin()` 依次尝试 `.venv-mdns/bin/python3` → `/opt/homebrew/bin/python3` → `/usr/bin/python3` → 裸 `python3` 命令，但当时项目里完全没有任何机制会创建 `.venv-mdns` 或往里面装 `zeroconf`（`backend/inner-tools/requirements.txt` 只有 `bleak>=0.22,<2` 一行，不含 `zeroconf`）。在全新环境（小白部署场景）下，`.venv-mdns` 必然不存在，`pickPythonBin()` 静默回退到系统 Python，而系统 Python 大概率没装 `zeroconf`。
+
+故障是隐蔽的：`publish()`（非 Windows 分支）调用 `spawn(pythonBin, [scriptPath, '--ip', ip], ...)` 后**立即同步返回** `{ pid: child?.pid, running: !!(child && !child.killed), ip }`——此时子进程刚 fork/exec，`child.killed` 必然是 `false`，所以调用方（`backend/index.js`、`provisionService.js`、`onboardingService.js` 三处，均不 await）会认为 `running: true`，即"mDNS 发布成功"。但如果 Python 进程能启动、只是脚本内部 `import zeroconf` 因 `ModuleNotFoundError` 崩溃退出，这个失败只会走 `child.on('exit', ...)` 回调，记录一条 `logger.info`（不是 `error`），`currentInstance.child` 被置空——外部调用方不会收到任何信号，`status().running` 在下一次查询时才会变回 `false`，但没有任何自动修复动作，故障会无限重演。这与项目里已有的 BLE runtime 自愈机制（`tools/setup-runtime.js` + `backend/services/cunzhiBleService.js` 的 `ensureRuntimeAndStart`）形成鲜明对比——BLE 侧首次使用时若 `.venv-ble` 缺失或 `import bleak` 失败，会自动 spawn `setup-runtime.js` 完成 venv 创建 + 多镜像源依赖安装 + 验证，成功后自动重试启动；mDNS 侧完全没有等价物。
+
+
+### 修改内容
+
+**方案取舍**：与用户确认后选择"泛化现有 `tools/setup-runtime.js`"而非"新建独立的 `setup-mdns-runtime.js`"——因为项目里已有过因维护两份几乎相同代码导致漂移的先例（本次会话前半段处理的 `game.js` 门禁缺口、`gatewayClient.js` 两侧漂移），不希望再制造一组新的重复代码。
+
+`tools/setup-runtime.js`：把原来硬编码为 BLE 专属的 `VENV_DIR`/`REQUIREMENTS`/`import bleak` 检查，抽成 `RUNTIME_TARGETS = { ble: {...}, mdns: {...} }` 描述符（各自的 `venvDir`/`requirements`/`checkModule`），新增 `resolveTarget(id)`。`checkRuntime`、`pipSourcePlan`、`installBleRequirements`（保留原函数名以维持既有调用方兼容，新增 `checkModule`/`targetLabel` 可选参数）全部改为参数化，核心逻辑（多级 pip 源回退：离线 wheelhouse → 用户自定义索引 → 当前配置 → 国内镜像兜底；严格离线模式环境变量白名单清理）不变、只有一份。CLI 新增 `--target=mdns`（默认仍是 `ble`，不带该参数时行为与改动前逐字节一致，已用 `node tools/setup-runtime.js --check` 验证）。`package.json` 新增 `setup:runtime:mdns` 脚本（`node tools/setup-runtime.js --target=mdns`），与既有 `setup:runtime` 并列。
+
+新增 `backend/inner-tools/requirements-mdns.txt`，内容为 `zeroconf>=0.130,<1`（PyPI 当前稳定版本 `0.150.0`，钉版本方式与既有 `bleak>=0.22,<2` 保持同样的"下限 + 大版本上限"风格）。
+
+`backend/services/mdnsService.js`：新增 `runtimeState`（`{state, ready, lastError, checkedAt}`，与 BLE 侧 `cunzhiBleService.js` 的 `state.runtime*` 字段同构）、`checkRuntime()`（`spawnSync(pythonBin, ['-c', 'import zeroconf'])`，与 BLE 侧 `checkRuntime()` 同构）、`triggerRuntimeRepair()`（spawn `tools/setup-runtime.js --target=mdns` 子进程，成功后自动重新调用 `publish()`；可用 `MDNS_AUTO_REPAIR=0` 显式禁用，与 BLE 侧 `CUNZHI_BLE_AUTO_REPAIR` 惯例一致）。
+
+
+**关键约束**：`publish()` 的三个调用方均同步调用、不 await，因此 `publish()` 的同步签名不能改。当运行时未就绪时，`publish()` 同步返回 `{ running: false, ip: '' }`（不再虚假报告 `running: true`），同时用 `pendingRepublish` 标记 + `triggerRuntimeRepair()` 触发真正异步的后台修复；修复子进程 `exit` 后自动重新调用一次 `publish()` 完成真正发布。`status()` 新增 `runtime: {state, ready, repairing, lastError, checkedAt}` 字段（用 `buildRuntimeSnapshot()` 统一构造，`currentInstance` 为 `null` 时也会带上），与 BLE 侧 `status().runtime` 保持同构，为后续 HUD/日志面板复用同一套展示逻辑留出接口，但本轮未改动前端。
+
+`.gitignore` 里已有的 `.venv-*/` 通配模式自动覆盖 `.venv-mdns`，未需改动。
+
+### 本轮攻击性用例
+
+`tools/test-runtime-sources.js` 新增：`resolveTarget('mdns').checkModule === 'zeroconf'`；`resolveTarget()` 默认值仍是 `'ble'`（向后兼容断言）；`resolveTarget('unknown-target')` 抛出而非静默回退；`RUNTIME_TARGETS.mdns.venvDir`/`requirements` 路径正确指向 `.venv-mdns`/`requirements-mdns.txt`；`installBleRequirements({checkModule:'zeroconf', targetLabel:'mDNS'})` 走 mock 安装源回退时，验证 `runImpl` 收到的导入检查命令包含 `zeroconf` 而非 `bleak`（防止 target 参数被忽略、误用 BLE 默认值静默通过）。
+
+`backend/tests/mdnsService.test.js` 新增：`checkRuntime()` 在 `spawnSync` 返回非零状态时正确报告 `ready:false` 且 `error` 消息包含 `zeroconf`（不崩溃，不抛异常）；`publish()` 在运行时缺失且 `MDNS_AUTO_REPAIR=0` 时不会误报 `running:true`，`status().runtime.ready` 同步反映 `false`（验证"表面成功但实际没在跑"的隐蔽故障模式已被消除）；`status()` 在从未 `publish()` 过时也带有 `runtime` 字段（验证前端/HUD 侧不会因为字段缺失而在早期查询时拿到 `undefined.ready` 报错）。
+
+### 修改后证据
+
+- `node tools/test-runtime-sources.js` 通过，`checked` 列表 12 项全部为真（含新增 3 项 mDNS 相关断言），BLE 原有 9 项断言无回归。
+- `npx jest tests/mdnsService.test.js` 5/5 通过（含新增 3 项）；`npx jest tests/provisionService.test.js`（16/16）、`tests/onboardingSummaryRuntime.test.js`（1/1）通过——这两个文件均对 `mdnsService` 使用各自独立的 `jest.mock`，验证改动未破坏依赖方的既有 mock 契约。
+- `node tools/setup-runtime.js --check`（不带 `--target`）与改动前逐字节一致地报告 BLE venv 缺失（`{"ok":false,"python":".../.venv-ble/bin/python3","reason":"virtual environment missing"}`），确认默认路径完全向后兼容。
+- `node tools/setup-runtime.js --target=mdns --check` 正确报告 `.venv-mdns` 缺失（预期，因为本轮未实际执行 `npm run setup:runtime:mdns` 创建 venv——这本身是自愈机制该做的事，不是本轮验收范围）。
+- `npx jest`（backend 全量）：35 个测试套件因本次改动之前就缺失的 `node_modules`（`supertest`、`ws` 未安装，整个 `control-panel` 包从未 `npm install` 过）而无法运行，与本轮改动无关；`gameRegistryService.test.js` 1 项预先存在的失败与本次改动的文件无交集（未出现在 `git diff --stat` 里）；本轮改动触及的 `mdnsService.test.js` 全绿，其余 27 个通过的套件里没有新增失败。
+
+### 质量维度评估
+
+功能正确性改善（全新环境下 mDNS 发布从"静默虚假成功、实际从未真正广播"变为"检测到运行时缺失时不虚报成功，自动触发修复，修复后自动重试"）；安装/部署体验改善（不再需要小白用户手工执行 `pip install zeroconf` 或猜测系统 Python 路径，与 BLE 侧的自动化程度对齐）；可观测性改善（`status().runtime` 暴露修复中/就绪/错误状态，可被上层轮询展示）；可维护性改善（`setup-runtime.js` 核心逻辑保持一份，BLE 和 mDNS 共用同一套安装源回退/离线模式基础设施，避免重复代码未来漂移）；兼容性持平（`publish()`/`unpublish()`/`status()` 三个既有导出函数签名不变，新增字段和新增导出 `checkRuntime` 不影响任何既有调用方，已用测试验证）；安全持平（本轮不涉及设备输出或权限逻辑，纯 Python 依赖管理）；性能持平（`checkRuntime()` 只在运行时状态为 `idle`/`missing` 时才触发一次 `spawnSync`，不会在每次 `publish()` 调用时都重复检测）。没有删除或降级任何既有能力。
+
+### 丢失与残余
+
+第一，**本条记录已更新**：原计划未做真实网络安装验证，但在本轮收尾阶段追加补做了——真实删除/绕开缓存后完整运行了 `node tools/setup-runtime.js --target=mdns`（不带 `--check`，走真实 pip 安装），在国内清华镜像源下成功装上 `zeroconf 0.150.0` 与依赖 `ifaddr 0.2.0`，脚本输出`mDNS 运行时已就绪`，证明多镜像源回退逻辑在真实网络下对 mDNS target 同样有效，不只是 mock 层面正确。紧接着用真实 `require('./backend/services/mdnsService').publish()` 调用验证：运行时就绪检测正确跳过修复分支，`publish()` 返回真实 `pid`（79294）和真实局域网 `ip`（192.168.1.15），`status()` 正确反映 `runtime:{state:'ready',ready:true,repairing:false,lastError:null}`。这一层验证已完成，不再是未覆盖分支。第二，**本轮真机验证中顺带发现一个与本次任务无关的独立问题**：`unpublish()` 后 1.5 秒 `status().running` 变为 `false`，排查发现 `mdns_register_ip.py`（`mdns/mdns_register_ip.py:33`）在局域网里已存在同名 `EasySmartSever._http._tcp.local.` 广播时（例如本次验证过程中前一次调用留下的残留广播、mDNS 记录 TTL 很长未过期），`zeroconf.register_service(info)` 会抛 `zeroconf._exceptions.NonUniqueNameException`，该脚本没有任何 `try/except` 保护，异常导致 Python 进程直接崩溃退出。这是 `mdns_register_ip.py` 脚本本身缺乏容错的独立缺陷，与本轮"运行时依赖能否被检测和自动修复"的任务范围无关（运行时本身是 ready 的，`zeroconf` 包工作正常，是业务逻辑对命名冲突没有重试/降级处理），本轮未修复，如实记录以便后续单独排查（可能需要 `allow_name_change=True` 或捕获异常后退避重试）。第三，未做完整端到端验证——没有在真正缺失 `.venv-mdns` 的全新环境里跑一次 `publish()` → 自动修复 → 重试成功 → mDNS 服务真正可被局域网内其它设备（如另一台电脑用 `dns-sd`/`avahi-browse`）发现的完整链路，本轮验证止于本机 `publish()` 返回真实 pid/ip 这一层，未验证局域网内其它设备真的能发现该服务。第四，`triggerRuntimeRepair()` 里如果修复子进程本身在系统上找不到任何 Python（`findPython()` 返回 `null`），`setup-runtime.js --target=mdns` 会 `throw`、非零退出，`mdnsService.js` 侧能正确捕获退出码非零并记录 `runtimeState.lastError`，但没有测试用例覆盖"系统完全没有 Python"这种更极端的场景，只覆盖了"有 Python 但缺 zeroconf 包"这一种缺失。第四，`pendingRepublish` 是一个模块级可变标志，如果在修复进行中有多次 `publish()` 调用，只会在修复完成后重试一次（合并多次请求为一次重试）——这是有意为之的简化（避免修复完成后并发触发多个 `mdns_register_ip.py` 子进程），但未专门写测试验证这个合并行为，只是设计上参照了 BLE 侧 `runtimeRepairPromise` 复用同一个 in-flight Promise 防止重复触发修复的模式。第五，Windows 平台的 mDNS（`mdns_tool.exe` 二进制）完全不受本轮改动影响——`publish()` 里 `isWindows` 分支未改动一行，因为 Windows 侧不依赖 Python/zeroconf，本轮范围内确认无需修复，但如实记录未触碰该路径。
