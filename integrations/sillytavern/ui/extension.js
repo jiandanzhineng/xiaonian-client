@@ -197,7 +197,7 @@ function buildNarrativePrompt(status = {}, devices = [], gameContext = {}) {
 
     // 文本通道：只在判定该走文本标记时，才把格式说明注入 prompt。
     // 支持原生 function calling 的模型不该收到两套指令，否则可能混淆。
-    if (toolChannelUsesTextFallback()) {
+    if (typeof toolChannelUsesTextFallback === 'function' && toolChannelUsesTextFallback()) {
         lines.push(
             '当前模型不支持原生工具调用。请改为在正文里输出一行标记来执行动作，格式严格为：',
             '[[TOOL:{"name":"<工具名>","arguments":{<参数>}}]]',
@@ -885,13 +885,6 @@ function resolveHudTarget(status = {}, devices = []) {
     const defaultId = String(status.defaultDeviceId || '').trim();
     if (defaultId) {
         const pinned = list.find((device) => deviceIdOf(device) === defaultId);
-        // 固定设备在线时照常使用。
-        if (pinned && isOnlineDevice(pinned)) return pinned;
-        // 固定设备离线：若另有在线设备，回落到它。
-        // 否则叙事提示会写「可控：否」，AI 会据此拒绝控制任何设备——
-        // 哪怕手边就有一台在线可控的真机。
-        const onlineFallback = list.find((device) => isOnlineDevice(device));
-        if (onlineFallback) return onlineFallback;
         if (pinned) return pinned;
         return {
             id: defaultId,
@@ -1088,7 +1081,7 @@ function hudConnectionPresentation(connection = {}, target = null, liveMeta = {}
         return {
             tone: 'ok',
             label: `${transport || '在线'}${liveSuffix}${batterySuffix}`,
-            title: `${connection.summary || `${transport || '设备'}在线`}；${liveSuffix ? '传感器链路实时推送中' : '传感器链路走轮询'}${batterySuffix ? `；电量${batterySuffix.trim().replace('· ', '')}` : ''}`,
+            title: `${connection.summary || `${transport || '设备'}在线`}${liveSuffix ? '；传感器链路实时推送中' : ''}${batterySuffix ? `；电量${batterySuffix.trim().replace('· ', '')}` : ''}`,
         };
     }
     if (transport) {
@@ -2392,7 +2385,7 @@ function createHud() {
             renderProvisioningSlot({ force: true });
             try {
                 const forceParam = action === 'provision-scan-force' ? '&force=1' : '';
-                const result = await fetchPlugin(`/provision/devices?scanTimeout=${encodeURIComponent(provisionState.scanTimeout)}${forceParam}`, { headers: iotAuthHeaders() });
+                const result = await fetchPlugin(`/provision/devices?scanTimeout=${encodeURIComponent(provisionState.scanTimeout)}${forceParam}`, { headers: hudActionHeaders() });
                 provisionState.scanDevices = Array.isArray(result.devices) ? result.devices : [];
                 if (!provisionState.scanDevices.length) {
                     provisionState.scanError = action === 'provision-scan-force'
@@ -2419,7 +2412,7 @@ function createHud() {
             try {
                 const result = await fetchPlugin('/provision/sessions', {
                     method: 'POST',
-                    headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
+                    headers: hudActionHeaders({ 'Content-Type': 'application/json' }),
                     body: JSON.stringify({ deviceId, bleAddress, bleName }),
                 });
                 provisionState.session = result.session || result;
@@ -2445,7 +2438,7 @@ function createHud() {
             if (sessionId) {
                 fetchPlugin(`/provision/sessions/${encodeURIComponent(sessionId)}`, {
                     method: 'DELETE',
-                    headers: iotAuthHeaders(),
+                    headers: hudActionHeaders(),
                 }).catch(() => {});
             }
             return;
@@ -2464,7 +2457,7 @@ function createHud() {
             try {
                 const result = await fetchPlugin(path, {
                     method: 'POST',
-                    headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
+                    headers: hudActionHeaders({ 'Content-Type': 'application/json' }),
                     body: JSON.stringify({ ssid, password }),
                 });
                 provisionState.session = result.session || result;
@@ -2495,7 +2488,7 @@ function createHud() {
             try {
                 const result = await fetchPlugin(`/provision/sessions/${encodeURIComponent(sessionId)}/broker`, {
                     method: 'POST',
-                    headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
+                    headers: hudActionHeaders({ 'Content-Type': 'application/json' }),
                     body: JSON.stringify({ host, port: Number(port) || port }),
                 });
                 provisionState.session = result.session || result;
@@ -2518,7 +2511,7 @@ function createHud() {
             try {
                 const result = await fetchPlugin(`/provision/sessions/${encodeURIComponent(sessionId)}/apply`, {
                     method: 'POST',
-                    headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
+                    headers: hudActionHeaders({ 'Content-Type': 'application/json' }),
                     body: JSON.stringify({}),
                 });
                 provisionState.session = result.session || result;
@@ -2542,7 +2535,7 @@ function createHud() {
             try {
                 const result = await fetchPlugin(`/provision/sessions/${encodeURIComponent(sessionId)}/check-mqtt`, {
                     method: 'POST',
-                    headers: iotAuthHeaders({ 'Content-Type': 'application/json' }),
+                    headers: hudActionHeaders({ 'Content-Type': 'application/json' }),
                     body: JSON.stringify({}),
                 });
                 provisionState.session = result.session || result;
@@ -3626,35 +3619,35 @@ const TOUR_STEPS = [
     },
     {
         id: 'safety-panel',
-        selector: '[data-tools-tab="safety"]',
+        selector: "[data-tools-tab='safety']",
         title: '安全限制',
         content: '最重要的一步：设置强度上限和冷却时间。AI 或手动操作都不能越过这些限制。建议先用保守值试运行。',
         panel: 'safety',
     },
     {
         id: 'control-panel',
-        selector: '[data-tools-tab="control"]',
+        selector: "[data-tools-tab='control']",
         title: 'AI 自主与工具通道',
         content: 'AI 自主：角色能否主动触发设备。工具通道：决定 AI 用哪种方式下发指令（原生 tool_calls 或文本标记，不支持的模型会自动切换）。',
         panel: 'control',
     },
     {
         id: 'channels-panel',
-        selector: '[data-tools-tab="channels"]',
+        selector: "[data-tools-tab='channels']",
         title: '试运行',
         content: '正式用之前，先在这里低强度测试设备响应。确认震动/电击都正常工作，再让 AI 接管。',
         panel: 'channels',
     },
     {
         id: 'display-panel',
-        selector: '[data-tools-tab="display"]',
+        selector: "[data-tools-tab='display']",
         title: '显示设置',
         content: '调整 HUD 停靠位置和透明度，让它不挡视线。',
         panel: 'display',
     },
     {
         id: 'logs-panel',
-        selector: '[data-tools-tab="logs"]',
+        selector: "[data-tools-tab='logs']",
         title: '操作日志',
         content: '所有设备指令和状态变化都记录在这里。出问题时先看这里，或导出诊断报告。',
         panel: 'logs',
