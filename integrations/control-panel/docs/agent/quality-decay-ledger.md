@@ -1584,3 +1584,46 @@ HUD 改动局限于既有"控制"标签页新增一张卡片（复用现有 `st-
 ### 丢失与残余
 
 如上文"修改后证据"所述，`game.js` 新增的三处 `requireAiAutonomyAccess` 调用点本身缺少独立的正向（`active` 时放行）/负向（`passive` 时拒绝）断言，只验证了未破坏现有默认路径。建议后续在 `test-smoke.js` 里补充一组类似 `capability.js`/`command.js` 现有覆盖模式的 `aiAutonomy='passive'` 场景断言。此外，本次审计流程本身值得记录：这处缺口是在处理"worktree 该不该删"这类清理性问题时，被要求先核实内容真实价值而意外发现的，说明"未提交的 worktree 改动"不能仅凭"看起来是清理性质"就判定为可安全丢弃，需要逐文件语义核对。
+
+## 2026-07-31：cunzhiBleService 测试 mock 缺 once 方法，导致 stop() 相关测试在 main 上恒定崩溃
+
+### 基线提交与回退点
+
+`454985d`（main，工作树干净，作为本轮回退点）。本轮独立于同日另两个 PR（`fix/root-provision-parity`、`fix/node-bootstrap-linux-artifact-regex`）——在为那两个 PR 排查 CI 三平台失败原因时，发现的第三个、与前两者完全无关的既有缺陷。
+
+### 修改前隐患
+
+`6d05c40`（"修复BLUFI分片长度计算错误 + BLE bridge优雅关闭"）给 `integrations/control-panel/backend/services/cunzhiBleService.js` 的 `stop()` 新增了 `child.once('exit', finish)`（第496行），用于实现优雅关闭超时后 SIGKILL 的机制。但 `integrations/control-panel/backend/tests/cunzhiBleService.test.js` 里 mock 的 `child_process.spawn` 返回的假 `child` 对象只实现了 `on(event, cb)`，没有实现 `once`。任何触发真实 `stop()` 路径（而非直接把 `state.child` 置空）的测试用例，在 `main` 上都会抛出 `TypeError: child.once is not a function` 并让整个测试进程崩溃退出（`Node.js v22.23.1` 未捕获异常直接终止），而不是产生一条失败的测试断言——`npx jest` 在 CI 三平台（ubuntu/macos/windows）上均复现。这说明生产代码新增的调用方式与测试替身的能力集合出现了不同步，且这类不同步不会被 lint 或类型检查发现，只有实际执行才能触发。
+
+### 本轮攻击性用例（复现路径）
+
+在 `main`（未做任何改动）上直接运行 `cd integrations/control-panel/backend && npx jest tests/cunzhiBleService.test.js`，稳定复现 `TypeError: child.once is not a function`，进程以非零退出码终止，不是常规的测试失败输出。确认与本轮排查的另外两个 PR（provision 反向缺失、node-bootstrap linux 正则）均无关：`git show 6d05c40 --stat` 确认改动范围仅限 BLE 相关四个文件，未涉及 provision/gatewayClient/index.js/node-runtime-release 任何路径。
+
+### 改动内容
+
+只改测试替身，不改生产代码：在 `cunzhiBleService.test.js` 的 mock `child_process` 里给 `createChild()` 返回的假 `child` 对象补一个 `once(event, cb)` 方法，语义与真实 `EventEmitter.once` 一致——包一层 `wrapped` 回调，调用后立即从 `handlers[event]` 数组里过滤掉自身再执行原回调，保证只触发一次；`on`/`kill` 均未改动。未改动 `cunzhiBleService.js` 生产代码本身，因为 `child.once('exit', finish)` 这个新写法在真实 Node `ChildProcess`（继承自 `EventEmitter`）上从来就是合法调用，问题完全在测试替身滞后。
+
+### 修改后证据
+
+- `npx jest tests/cunzhiBleService.test.js`：8/8 通过（此前进程级崩溃，无法产生通过/失败计数）。
+- `npx jest`（`integrations/control-panel/backend` 全量套件）：62 个测试套件里 61 个通过、1 个既有 skip（与本次改动无关，本就是既有状态），527/528 用例通过，无回归。
+- 未新增专门验证"SIGKILL 超时兜底路径"（`BLE_STOP_GRACE_MS` 计时器触发 `child.kill('SIGKILL')`）的独立断言——本轮只解决了 mock 缺方法导致的崩溃，`stop()` 里超时分支本身的行为仍只被现有用例间接覆盖，如实记录为遗留验证缺口。
+
+### 质量维度评估
+
+| 维度 | 状态 | 当前证据 |
+|---|---|---|
+| 功能正确性 | 改善 | 修复前任何触发 `stop()` 的测试在 main 上必定进程崩溃，无法验证 BLE bridge 优雅关闭逻辑本身是否正确；修复后可正常验证 |
+| 安全 | 持平 | 未改动任何鉴权或权限逻辑 |
+| 证据可信度 | 改善 | 消除了"测试进程崩溃被误当成环境问题"的风险——崩溃退出码与真实回归的表现类似，容易被误诊 |
+| 安装 | 持平 | 未涉及安装路径 |
+| 兼容性 | 持平 | 仅改测试替身，不改对外接口 |
+| 用户体验 | 持平 | 不影响运行时行为 |
+| 性能 | 持平 | 无性能相关改动 |
+| 可维护性 | 改善 | 测试 mock 的能力集合重新与生产代码实际调用的 API 面对齐，降低未来同类改动再次引入同款崩溃的概率 |
+| 可观测性 | 持平 | 未改动日志或诊断输出 |
+| 安全防护（门禁本身） | 持平 | 本轮未触及门禁逻辑，仅修复门禁执行过程中依赖的测试本身 |
+
+### 丢失与残余
+
+未删除或降级任何既有能力。残余风险：其一，`stop()` 的 `BLE_STOP_GRACE_MS` 超时兜底 SIGKILL 分支仍缺独立断言，只有间接覆盖；其二，`6d05c40` 改动的 `cunzhi01_ble_bridge.py`（daemon 线程读 stdin、优雅关闭超时 SIGKILL）与 `cunzhi01_blufi_provision.py`（BLUFI 分片长度修正）两个 Python 脚本本轮未重新审查，只确认了其改动范围与本次 mock 修复无关，未验证其正确性；其三，本轮发现问题的方式（为排查另外两个不相关 PR 的 CI 失败而顺带发现）说明当前 CI 矩阵里可能还存在其他类似的、同一提交内生产代码与测试替身能力不同步的潜在缺陷，未做全面排查，如需要应作为独立的专项审计。
