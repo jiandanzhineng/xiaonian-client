@@ -2,7 +2,8 @@
 const { GameRunner, GAME_TYPES } = require('../gameEngine');
 const config = require('../config');
 const reportingManager = require('../reportingManager');
-const { requireSideEffectAccess } = require('../safetyConsent');
+const { requireSideEffectAccess, isLlmToolRequest } = require('../safetyConsent');
+const { appendAuditLog } = require('../auditLog');
 const { flushPendingStops } = require('../outputScheduler');
 
 const runner = new GameRunner();
@@ -29,9 +30,26 @@ function requireEnabled(res) {
     return requireSideEffectAccess(config, res);
 }
 
+function requireAiAutonomyForGame(req, res, kind) {
+    if (!isLlmToolRequest(req) || config.aiAutonomy === 'active') return true;
+    appendAuditLog({
+        kind,
+        ok: false,
+        source: req.headers['x-st-source'] || 'api',
+        error: 'AI autonomy is passive; model-initiated device control is disabled',
+    });
+    res.status(403).json({
+        ok: false,
+        error: 'AI autonomy is passive; model-initiated device control is disabled',
+        aiAutonomy: config.aiAutonomy,
+    });
+    return false;
+}
+
 async function handleGameStart(req, res) {
     if (!requireControlAccess(req, res)) return;
     if (!requireEnabled(res)) return;
+    if (!requireAiAutonomyForGame(req, res, 'game-start')) return;
     const { type, config: gameConfig } = req.body || {};
     if (!type || !GAME_TYPES[type]) {
         return res.status(400).json({ ok: false, error: `Unknown game type. Available: ${Object.keys(GAME_TYPES).join(', ')}` });
@@ -94,6 +112,7 @@ async function handleGameContext(req, res) {
 async function handleGameAdjust(req, res) {
     if (!requireControlAccess(req, res)) return;
     if (!requireEnabled(res)) return;
+    if (!requireAiAutonomyForGame(req, res, 'game-adjust')) return;
     const { config: gameConfig } = req.body || {};
     if (!gameConfig || typeof gameConfig !== 'object' || Array.isArray(gameConfig)) {
         return res.status(400).json({ ok: false, error: 'config object required' });
@@ -106,6 +125,7 @@ async function handleGameAdjust(req, res) {
 async function handleGameTrigger(req, res) {
     if (!requireControlAccess(req, res)) return;
     if (!requireEnabled(res)) return;
+    if (!requireAiAutonomyForGame(req, res, 'game-trigger')) return;
     const { event, data } = req.body || {};
     if (!event) {
         return res.status(400).json({ ok: false, error: 'event name required' });
