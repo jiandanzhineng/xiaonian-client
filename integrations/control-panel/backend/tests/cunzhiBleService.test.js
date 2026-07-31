@@ -23,6 +23,14 @@ jest.mock('child_process', () => {
         handlers[event] = handlers[event] || [];
         handlers[event].push(cb);
       },
+      once(event, cb) {
+        const wrapped = (...args) => {
+          handlers[event] = (handlers[event] || []).filter((fn) => fn !== wrapped);
+          cb(...args);
+        };
+        handlers[event] = handlers[event] || [];
+        handlers[event].push(wrapped);
+      },
       kill() {
         this.killed = true;
         (handlers.exit || []).forEach((fn) => fn(0, 'SIGTERM'));

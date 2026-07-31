@@ -36,6 +36,9 @@ async function startMockGateway() {
     });
 
     app.post('/api/devices/:id/operations/:op', (req, res) => {
+        if (req.params.id === 'hang1') {
+            return; // Simulate a stalled backend (SIGSTOP-like): accept the connection, never respond.
+        }
         if (req.params.id === 'timeout1') {
             return res.status(504).json({
                 ok: false,
@@ -414,6 +417,27 @@ async function main() {
                 && error.responseBody?.error?.code === 'DEVICE_STATE_ACK_TIMEOUT',
         );
 
+        const savedGatewayTimeoutMs = process.env.IOT_GATEWAY_TIMEOUT_MS;
+        process.env.IOT_GATEWAY_TIMEOUT_MS = '300';
+        try {
+            const hangStarted = Date.now();
+            await assert.rejects(
+                () => requestGateway('/api/devices/hang1/operations/start', {
+                    method: 'POST',
+                    headers: { 'content-type': 'application/json' },
+                    body: JSON.stringify({ params: { power: 1 } }),
+                }),
+                (error) => error.message === 'Gateway request timed out'
+                    && error.statusCode === 504
+                    && error.code === 'GATEWAY_TIMEOUT',
+            );
+            const hangElapsedMs = Date.now() - hangStarted;
+            assert.ok(hangElapsedMs < 2000, `stalled backend must surface a timeout near the configured 300ms budget, took ${hangElapsedMs}ms`);
+        } finally {
+            if (savedGatewayTimeoutMs === undefined) delete process.env.IOT_GATEWAY_TIMEOUT_MS;
+            else process.env.IOT_GATEWAY_TIMEOUT_MS = savedGatewayTimeoutMs;
+        }
+
         const status = await requestJson(pluginServer.base, '/status');
         assert.strictEqual(status.status, 200);
         assert.strictEqual(status.body.ok, true);
@@ -552,7 +576,7 @@ async function main() {
 
         const blockedLlmCapability = await requestJson(pluginServer.base, '/capability', {
             method: 'POST',
-            headers: { 'content-type': 'application/json', 'x-st-source': 'llm-tool' },
+            headers: { 'content-type': 'application/json', 'x-st-source': 'sillytavern-ai' },
             body: JSON.stringify({ deviceId: 'td01', deviceCapability: 'strength', action: 'set', value: 50, durationMs: 50 }),
         });
         assert.strictEqual(blockedLlmCapability.status, 403, 'passive autonomy must block llm-tool capability calls');
@@ -567,14 +591,14 @@ async function main() {
 
         const allowedStopCapability = await requestJson(pluginServer.base, '/capability', {
             method: 'POST',
-            headers: { 'content-type': 'application/json', 'x-st-source': 'llm-tool' },
+            headers: { 'content-type': 'application/json', 'x-st-source': 'sillytavern-ai' },
             body: JSON.stringify({ deviceId: 'td01', deviceCapability: 'strength', action: 'stop' }),
         });
         assert.notStrictEqual(allowedStopCapability.status, 403, 'passive autonomy must still allow llm-tool stop calls');
 
         const blockedLlmCommand = await requestJson(pluginServer.base, '/command', {
             method: 'POST',
-            headers: { 'content-type': 'application/json', 'x-st-source': 'llm-tool' },
+            headers: { 'content-type': 'application/json', 'x-st-source': 'sillytavern-ai' },
             body: JSON.stringify({ deviceId: 'td01', deviceType: 'TD01', value: 20, durationMs: 50 }),
         });
         assert.strictEqual(blockedLlmCommand.status, 403, 'passive autonomy must block llm-tool command calls');
@@ -1425,7 +1449,7 @@ async function main() {
         await pluginServer.plugin.exit();
         pluginExited = true;
 
-        console.log(JSON.stringify({ ok: true, checked: ['status', 'remote auth rejects', 'settings', 'director reporting lease', 'idempotent permission save', 'all-device channel pause', 'in-flight command revocation', 'in-flight capability revocation', 'pause failure retry', 'missing pause target fails closed', 'doctor', 'devices', 'test pulse', 'command clamp', 'gateway failure surfaces', 'cooldown', 'stop', 'capability-less device verified stop', 'partial stop failure', 'single lock stop uses unlock', 'fallback stop', 'missing stop target fails closed', 'game permission persistence', 'in-flight game revocation', 'paused active game tick', 'all game types smoke', 'manual reward/punish commands', 'game start', 'game context', 'game adjust', 'game trigger immediate execution', 'game stop preserves director sensing', 'global disable releases sensing', 'plugin exit releases leases', 'plugin restart restores sensing'], gatewayCalls: gateway.calls.length }, null, 2));
+        console.log(JSON.stringify({ ok: true, checked: ['status', 'remote auth rejects', 'settings', 'director reporting lease', 'idempotent permission save', 'all-device channel pause', 'in-flight command revocation', 'in-flight capability revocation', 'pause failure retry', 'missing pause target fails closed', 'doctor', 'devices', 'test pulse', 'command clamp', 'gateway failure surfaces', 'stalled gateway backend times out', 'cooldown', 'stop', 'capability-less device verified stop', 'partial stop failure', 'single lock stop uses unlock', 'fallback stop', 'missing stop target fails closed', 'game permission persistence', 'in-flight game revocation', 'paused active game tick', 'all game types smoke', 'manual reward/punish commands', 'game start', 'game context', 'game adjust', 'game trigger immediate execution', 'game stop preserves director sensing', 'global disable releases sensing', 'plugin exit releases leases', 'plugin restart restores sensing'], gatewayCalls: gateway.calls.length }, null, 2));
     } finally {
         if (!pluginExited) await pluginServer.plugin.exit().catch(() => {});
         pluginServer.server.close();

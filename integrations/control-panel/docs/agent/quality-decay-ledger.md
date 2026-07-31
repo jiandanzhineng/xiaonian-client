@@ -1527,6 +1527,139 @@ HUD 改动局限于既有"控制"标签页新增一张卡片（复用现有 `st-
   - `GET /provision/does-not-exist` → `404`，证明路由挂载未越权吞掉其它路径。
   - 验证产生的测试 session 已通过 `DELETE /provision/sessions/:id` 清理（返回 `200 {ok:true}`），未在真实网关状态中留下测试脏数据。临时 Express 脚本已删除。
 
+---
+
+## 2026-07-31：AI 主动/被动开关请求头判定值与前端不匹配，从未生效
+
+基线提交：`f42016e`（origin/main）。
+
+### 修改前隐患
+
+委托文档验收要求酒馆插件真机电击闭环，补测中用 curl 模拟 `X-ST-Source: sillytavern-ai` 头触发 `trigger_shock`，在 `IOT_AI_AUTONOMY=passive` 下预期收到 403，实际收到 `200 ok:true` 并真机放电。
+
+排查发现 `e47968c`（`feat: add AI autonomy gate and diagnostics export`）引入的 `isLlmToolRequest`（`src/safetyConsent.js` 与 `integrations/sillytavern/src/safetyConsent.js` 两份拷贝）判定 `x-st-source === 'llm-tool'`，但前端 `ui/extension.js` 的 `aiToolHeaders`/`hudActionHeaders` 实际只发送 `'sillytavern-ai'`（LM 工具调用）或 `'sillytavern-hud'`（人工 HUD 操作），从未发送过 `'llm-tool'`。该判定函数被 `command.js` 与 `capability.js` 两条命令式接口共同引用，因此这个总开关自 `e47968c` 提交起，对 `trigger_shock`/`set_device_strength` 等 LM 发起的物理输出命令**从未真正生效**——`config.aiAutonomy` 无论设成 `active` 还是 `passive`，命令都会放行。`test-smoke.js` 里配套的断言同样错用了 `'llm-tool'` 头，与生产代码的错误假设自洽，测试全绿掩盖了真实缺陷。
+
+### 本轮攻击性用例
+
+真机对照测试：`IOT_AI_AUTONOMY=passive` + `X-ST-Source: sillytavern-ai` 头触发 `trigger_shock`（`CUNZHI01`，`intensity:20, durationMs:500`）。修复前返回 `200 ok:true` 并实际放电；同头 `stop_shock`/HUD 操作（`x-st-source: sillytavern-hud`）预期不受该开关限制，用于确认修复不会误伤人工操作与紧急停止路径。
+
+### 改动内容
+
+`src/safetyConsent.js` 与 `integrations/sillytavern/src/safetyConsent.js` 的 `isLlmToolRequest` 判定值改为 `'sillytavern-ai'`。`test-smoke.js`（根目录与 `integrations/sillytavern` 两份）里全部 `'llm-tool'` 头同步改为 `'sillytavern-ai'`，让测试反映前端真实行为而非配合旧缺陷自洽。`command.js`/`capability.js` 的调用链本身无需改动——两者都已正确引用 `isLlmToolRequest`/`config.aiAutonomy`，问题仅在判定值字符串本身。
+
+### 改动后证据
+
+- `integrations/sillytavern` 全量 `test-smoke.js` 跑通（`gatewayCalls: 62`，无断言失败），根目录同名文件同步验证通过。
+- 部署环境真机复测：`passive` 模式 + `sillytavern-ai` 头 → `403 {"error":"AI autonomy is passive...","aiAutonomy":"passive"}`，真机 `voltage:0, shock:0`（未放电）。`passive` 模式 + `sillytavern-hud` 头 → `200 ok:true` 正常放行不受限制，验证人工操作与该开关互不干扰。
+- 排查中额外发现部署环境 `reportingManager.js` 是本仓库尚未合并到当前工作分支的独立新实现（`director`/`game` 租约 + 心跳续约），与另一并行会话正在处理的 PR #4 历史分支存在结构性分叉；本轮未改动 `reportingManager.js` 本身。
+
+### 质量维度评估
+
+安全性改善（AI 主动/被动总开关对命令式接口首次真正生效）；测试有效性改善（消除了一处"测试与生产代码共享同一错误假设、因而全绿却不能证明任何东西"的隐患）；功能正确性、可维护性持平；其余维度未涉及，持平。
+
+### 丢失与残余
+
+未丢失任何既有能力。残余风险：第一，本轮只验证了 `command.js`（`trigger_shock`）路径的真机行为，`capability.js`（`set_device_strength` 等）路径的判定值同样已修正但未做独立真机复测，只有 `test-smoke.js` 覆盖。第二，"CP（control-panel gateway）不可达时的友好错误"这条验收标准，此前只做过代码审查确认，尚未做真实停机验证（受限于同机运行的 control-panel backend 被另一并行会话依赖）。第三，MQTT 接入的设备（当前离线）尚未做过与本次 BLE 设备 `CUNZHI01` 同等的真机电击闭环验证。第二、三项计划在后续动作中处理，处理前不应视为已验收。
+## 2026-07-31：gatewayClient 请求挂起无超时
+
+基线提交与回退点：`f42016e`。本轮为单项缺陷修复，来自真机停机排查中的发现。
+
+### 修改前隐患
+
+`src/gatewayClient.js` 与 `integrations/sillytavern/src/gatewayClient.js` 里的 `requestGateway` 用 `globalThis.fetch`／`node-fetch` 向 control-panel backend（默认 `http://127.0.0.1:3000`）发请求，完全没有设置超时——没有 `AbortController`／`AbortSignal.timeout`。
+
+真机验证过的具体场景：把 control-panel backend 进程用 `SIGSTOP` 挂起（进程存在、TCP 连接被 accept 但内核不主动处理/关闭，不产生 `ECONNREFUSED` 或 RST）。此时经酒馆插件发起 `POST /api/plugins/st-iot-bridge/command`，请求挂起超过 8 秒没有任何响应（`curl -m 8` 验证到超时，拿不到任何 HTTP 状态码）。这与"CP 完全下线"不同——后者 `fetch` 会立刻 `ECONNREFUSED`，现有 `catch` 分支能正常兜底成"Gateway unreachable"；而"CP 假死"这种更隐蔽的情况此前完全没有处理，请求会无限挂起，上层 `command.js`/`capability.js` 的 `res.status(...).json(...)` 永远不会被调用，调用方（SillyTavern 侧）会收到一个悬而不决的 HTTP 请求。
+
+### 修改内容
+
+新增 `fetchWithTimeout(url, init)`，用 `AbortController` 包一层：`setTimeout` 到期即 `controller.abort()`，捕获到 `err.name === 'AbortError'` 时转成结构化错误——`message='Gateway request timed out'`、`statusCode=504`、`code='GATEWAY_TIMEOUT'`、`retryable=false`。`requestGateway` 里原来直接调 `fetchImpl` 的那一行改为调 `fetchWithTimeout`。超时时长走 `config.gatewayTimeoutMs`，遵循既有 `intEnv(name, fallback)` 模式，环境变量 `IOT_GATEWAY_TIMEOUT_MS`，默认 `8000`（宽松值，避免误伤稍慢的正常网络）。
+
+`retryable=false` 是刻意的：`requestGateway` 内部循环对捕获到的普通异常一律当作"可重试，换下一个候选 URL 再试"，但候选列表里硬编码了两个兜底端口（`127.0.0.1:3000`、`127.0.0.1:5278`）。如果超时也被当成可重试，遇到"配置的主网关假死但兜底端口上跑着别的无关服务"这种环境噪音，会把超时错误的语义吞掉、暴露出兜底端口返回的不相关错误。超时是一个明确信号——已经等了 `gatewayTimeoutMs` 还没回应，应该立即以 504 收场，不应该再叠加等待去试探其它候选。
+
+根目录 `src/gatewayClient.js` 与 `integrations/sillytavern/src/gatewayClient.js`、`src/config.js` 与 `integrations/sillytavern/src/config.js` 两两保持字节级同步（`diff` 确认无差异）。`test-smoke.js` 同理同步（根目录与 `integrations/sillytavern/` 各一份）。
+
+### 本轮攻击性用例
+
+`test-smoke.js` 新增用真实 mock HTTP server 模拟"永远不响应"的场景，不依赖真机 `SIGSTOP`（不可移植）：在 mock gateway 的 `POST /api/devices/:id/operations/:op` 路由里，`id === 'hang1'` 时直接 `return`（不调用 `res.json`/`res.end`，连接保持打开、永不响应），复现"进程存在、连接被 accept、但没人处理"的假死语义。测试里临时把 `IOT_GATEWAY_TIMEOUT_MS` 调到 `300`（避免真跑 8 秒默认值拖慢测试），对 `hang1` 发起 `requestGateway` 调用，断言：
+
+- 返回的错误 `statusCode === 504`、`code === 'GATEWAY_TIMEOUT'`、`message === 'Gateway request timed out'`；
+- 从发起请求到抛出异常的实际耗时 `< 2000ms`（远小于"无限挂起"，验证确实是配置的超时值起作用，不是凑巧因为其它路径提前失败）。
+
+### 修改后证据
+
+- 新增用例在完整 `test-smoke.js` 套件内跑通：`node test-smoke.js` 与 `node integrations/sillytavern/test-smoke.js` 均 `ok: true`，`checked` 列表新增 `stalled gateway backend times out`，其余既有 34 项断言无回归（`command clamp`、`gateway failure surfaces`、`cooldown`、`stop` 等）。
+- 单独跑该用例，从发起请求到收到 504 结构化错误的实际耗时在数十毫秒到 300ms 出头（贴近配置的 `300ms` 测试超时，不是 8 秒默认值，也不是无限挂起）。
+- `diff` 确认 `src/gatewayClient.js` 与 `integrations/sillytavern/src/gatewayClient.js`、`src/config.js` 与 `integrations/sillytavern/src/config.js`、`test-smoke.js` 与 `integrations/sillytavern/test-smoke.js` 三对文件在本轮改动范围内逐字节一致。
+- 独立跑过 `test-disk-run-guard.js`、`test-installer-node.js`、`test-installer-runtime.js`、`test-installer-sources.js`、`test-install-targets.js`、`test-sillytavern-acquisition.js`、`test-install.js`，均退出码 `0`，确认本轮改动未影响这些既有套件。
+- 负向变异：临时把 `fetchWithTimeout` 里 `error.retryable = false` 去掉（恢复成默认可重试），新增用例在本机环境下确实转红——因为本机 `127.0.0.1:3000` 端口上跑着一个无关的真实服务，超时后重试会打到那个端口拿到一个不相关的 404，而不是超时错误，印证了"修改内容"里对 `retryable=false` 必要性的说明并非纸面推理。恢复该行后用例转绿。
+
+### 质量维度评估
+
+功能正确性改善（网关假死场景从"永久挂起、调用方拿不到任何响应"变为"在配置的超时时长内以结构化 504 收场"）；可观测性改善（超时有独立 `code=GATEWAY_TIMEOUT`，可与"网关下线"`Gateway unreachable`、"网关拒绝"等其它失败区分）；安全持平（本轮不涉及设备输出、钳制或安全联锁逻辑，纯粹是网络层容错）；可维护性持平（新增一个独立辅助函数，未改动既有重试/候选 URL 选择逻辑的整体结构，只是让超时这一类异常明确标记为不可重试）；安装、兼容性、用户体验、性能持平——超时默认值 `8000ms` 足够宽松，不会在正常网络延迟下误判。没有删除或降级任何既有能力。
+
+### 丢失与残余
+
+第一，本轮全部证据在 mock 层，**没有用真机或真实 SIGSTOP 挂起的 control-panel backend 进程重新验证**——任务要求测试用可信的 mock HTTP server 模拟而非依赖不可移植的真机 SIGSTOP，本轮遵照执行，但这意味着"真实进程假死"与"mock 路由不响应"之间的等价性没有在本轮重新用真机复核，只是复述了任务描述中给出的、此前已用真机验证过的故障现象。第二，`command.js`/`capability.js` 等路由文件本身未改动——本轮验证依赖的是它们已有的 `catch (err) { ... res.status(err.statusCode || 502).json(...) }` 兜底逻辑能正确处理 `err.statusCode=504`，这一点已用 `requestGateway` 直接调用的方式验证了错误对象形状正确，但没有额外新增一条"经完整 `/command` HTTP 路由、结束到收到 504 JSON 响应"的端到端断言（现有 `gatewayFailure`/`timeout1` 用例已经验证过这条链路对其它错误形状生效，本轮判断没必要重复该模式，但如实记录为未覆盖分支）。第三，`gatewayUrls()` 里硬编码的两个兜底端口（`127.0.0.1:3000`、`127.0.0.1:5278`）本身的设计——"探测失败时无差别尝试所有候选"——本轮未评估是否也应该给非超时的连接类异常（如 `ECONNREFUSED`）加区分处理，只针对超时异常做了 `retryable=false`，其它异常路径的重试语义维持原样，是否还有类似的环境噪音风险未逐一审查。第四，未处理"网关响应头已发送但正文流式挂起"这种更细粒度的假死（本轮覆盖的是"连接被 accept 后完全没有任何响应"，等价于任务描述的 SIGSTOP 场景，未覆盖"响应已开始但正文卡住"）。第五，`index.js` 文件在 `origin/main` 上存在与本任务无关的既有 duplicate-delivery 漂移（历史遗留问题），以及 `src/gatewayClient.js` 相对 `integrations/sillytavern/src/gatewayClient.js` 缺失一组 provision 相关函数（`getProvisionContext` 等，由上一个提交 `dc4cb6d` 引入时未同步根目录副本）——这两处都是本次改动之前就存在的独立漂移，本轮未修复，按任务要求不在本次范围内"顺手修复"，如实记录以便后续单独处理。
+
+
+## 2026-07-31：分支/worktree 全面清理审计中发现并合并的遗漏 UI 增量
+
+审计远程分支 `origin/qoder/delivery-fixes`（唯一未合并 commit `4d694c7`）时，起初怀疑其内容已被 main 等效吸收（该分支同批引入的 `deviceUtils.js` 公共模块、`devices.js`/`status.js`/`targetResolver.js` 去重已确认存在于 main）。委托 Explore agent 做符号级核对后发现：HUD 安全面板内「已上线设备（备选手动）」下拉选择器——一个独立于既有顶部快捷选择器的可折叠区块，仅显示在线设备、用于自动解析失败时的手动兜底——在 main 上完整缺失（`st-iot-hud-device-fallback`、`toggle-device-fallback`、`data-slot="device-fallback-body"` 等标识符零命中）。这不是被取代，是纯粹遗漏。
+
+已将该增量手动合并进 `integrations/sillytavern/ui/extension.js`、`ui/extension.js`、`integrations/sillytavern/ui/style.css`、`ui/style.css` 四个文件（`renderHudSafetyConfig` 新增 `devices` 参数、新增 `toggle-device-fallback` 点击处理、`syncHudRegionHtml` 的 diff key 加入设备列表和选中值），未采用 `git cherry-pick`——因为该 commit 还捆绑了 `gameEngine.js` 静默 catch 改审计日志、`README.md` demo 文档等与本次范围无关的其它改动，直接 cherry-pick 会引入范围外内容,故只手动摘取 UI 增量部分。
+
+### 丢失与残余
+
+第一，验证受限于环境——`ui/extension.js` 是 SillyTavern 宿主插件脚本,没有独立浏览器可预览的宿主环境，无法用真实浏览器走完整的 preview_* 工作流验证渲染效果和交互。改用 Node 沙箱抽取 `renderHudSafetyConfig` 及其直接依赖（`escapeHtml`、`hudChannelLimit`、`deviceIdOf`、`deviceLabel`，`isOnlineDevice`/`deviceConnection` 用轻量 stub 替代，因为它们在 main 上已重构为委托 `../src/deviceUtils` 的 `deviceState`/`baseDeviceState` 链，继续下钻会引入与本次验证目标无关的深层依赖）单独调用，只验证了 HTML 结构（select 存在、toggle action 存在、在线设备计数和过滤正确、空态文案正确）,没有验证真实 DOM 事件绑定、`syncHudRegionHtml` 的 diff-and-patch 行为、以及这个下拉框选中后是否真的会触发 `PATCH defaultDeviceId` 请求（复用的是已有的 `data-setting="default-device"` 提交路径，判断沿用现有机制无需重新验证，但未做端到端确认）。第二，`gameEngine.js` 静默 catch 改审计日志、数值校验加固，以及 `README.md` 端到端验收 demo 文档这两处该 commit 里的其它改动，本轮未合并，故意留在 `origin/qoder/delivery-fixes` 分支上未处理——如实记录，避免后续误判为"已全部吸收"而删除这个远程分支引用。
+
+
+## 2026-07-31：分支/worktree 清理审计中发现并修复的真实安全缺口——`game.js` 缺失 AI 自主权限校验
+
+在核实当前会话自身遗留的 worktree（`unruffled-jang-1cb285`，7 个未提交改动文件）时，委托 Explore agent 逐文件做语义级核对。其中 6 个文件（`config.js`、`capability.js`、`command.js`、`safetyConsent.js`、`test-smoke.js`、`extension.js`）确认已被 main 现状完全吸收或等效实现，可放弃不会丢失价值；但 `integrations/sillytavern/src/routes/game.js`（及其根目录镜像 `src/routes/game.js`）是真实缺失：main 上 `handleGameStart`、`handleGameAdjust`、`handleGameTrigger` 三个 handler 只做了 `requireControlAccess` 和 `requireEnabled`（即 `requireSideEffectAccess`）校验，完全没有调用 `requireAiAutonomyAccess`，也没有像 `capability.js`/`command.js` 那样内联等价的 `isLlmToolRequest(req) && config.aiAutonomy !== 'active'` 逻辑。
+
+这意味着当运营者把 `config.aiAutonomy` 设为 `'passive'`（意图限制 LLM 工具调用自主触发设备侧效应，只允许人工操作或需要额外确认）时，来自 LLM 工具调用的 game start/adjust/trigger 请求仍会被无差别放行——因为这三个接口本身就会驱动 `runner.start`/`runner.adjust`/`runner.triggerEvent`，进而通过 `runner.executeCommands` 间接控制实体设备。这是一处纯粹的遗漏（`safetyConsent.js` 里 `requireAiAutonomyAccess` 函数本身已存在且已导出，`game.js` 只是没有接上这道校验），不是风格差异——`capability.js`、`command.js` 两个兄弟路由文件都已经门控了对应的副作用接口，`game.js` 独漏。
+
+### 修改内容
+
+在 `integrations/sillytavern/src/routes/game.js` 与根目录镜像 `src/routes/game.js`（两文件逐字节同步，`diff` 确认无差异）：顶部 import 从 `const { requireSideEffectAccess } = require('../safetyConsent');` 改为同时引入 `requireAiAutonomyAccess`；`handleGameStart`、`handleGameAdjust`、`handleGameTrigger` 三个 handler 内，在既有 `if (!requireEnabled(res)) return;` 之后各插入一行 `if (!requireAiAutonomyAccess(config, req, res)) return;`。`handleGameStop`、`handleGameState`、`handleGameContext` 三个只读或停止类接口未改动——`requireAiAutonomyAccess` 的语义是限制 LLM 工具发起副作用（启动/调整/触发游戏进而驱动设备），停止和查询接口不构成自主性风险，这与 `capability.js`/`command.js` 里只门控副作用接口（不门控 stop/status 类接口）的既有模式一致。
+
+### 修改后证据
+
+- `node test-smoke.js` 与 `node integrations/sillytavern/test-smoke.js` 均 `ok: true`，`checked` 列表包含全部既有 game 相关断言（`game permission persistence`、`in-flight game revocation`、`game start`、`game adjust`、`game trigger immediate execution`、`game stop preserves director sensing` 等），无回归，`gatewayCalls: 62` 与改动前一致。
+- `diff integrations/sillytavern/src/routes/game.js src/routes/game.js` 确认两份镜像修改后仍逐字节一致。
+- 未新增专门针对 `aiAutonomy='passive'` 场景下 game 接口应被拒绝的断言——现有 `test-smoke.js` 的 game 相关用例均在默认/`active` 场景下跑通，验证的是"修改没有破坏现有放行路径"，没有验证"新增的拒绝路径本身按预期生效"。这是本轮遗留的验证缺口，如实记录：`requireAiAutonomyAccess` 函数本身的拒绝逻辑已在 main 既有的 `capability.js`/`command.js` 场景下被验证过，但 `game.js` 这三个新增调用点没有独立的正向/负向断言覆盖。
+
+### 质量维度评估
+
+安全性改善（修复了 `aiAutonomy='passive'` 模式下 game 接口可绕过限制驱动设备的真实缺口）；功能正确性持平（既有放行路径无回归）；可观测性持平；可维护性改善（三个副作用路由文件门控逻辑趋于一致，降低未来审计时的认知负担）；其余维度（安装、兼容性、用户体验、性能）持平，未删除或降级任何既有能力。
+
+### 丢失与残余
+
+如上文"修改后证据"所述，`game.js` 新增的三处 `requireAiAutonomyAccess` 调用点本身缺少独立的正向（`active` 时放行）/负向（`passive` 时拒绝）断言，只验证了未破坏现有默认路径。建议后续在 `test-smoke.js` 里补充一组类似 `capability.js`/`command.js` 现有覆盖模式的 `aiAutonomy='passive'` 场景断言。此外，本次审计流程本身值得记录：这处缺口是在处理"worktree 该不该删"这类清理性问题时，被要求先核实内容真实价值而意外发现的，说明"未提交的 worktree 改动"不能仅凭"看起来是清理性质"就判定为可安全丢弃，需要逐文件语义核对。
+
+## 2026-07-31：cunzhiBleService 测试 mock 缺 once 方法，导致 stop() 相关测试在 main 上恒定崩溃
+
+### 基线提交与回退点
+
+`454985d`（main，工作树干净，作为本轮回退点）。本轮独立于同日另两个 PR（`fix/root-provision-parity`、`fix/node-bootstrap-linux-artifact-regex`）——在为那两个 PR 排查 CI 三平台失败原因时，发现的第三个、与前两者完全无关的既有缺陷。
+
+### 修改前隐患
+
+`6d05c40`（"修复BLUFI分片长度计算错误 + BLE bridge优雅关闭"）给 `integrations/control-panel/backend/services/cunzhiBleService.js` 的 `stop()` 新增了 `child.once('exit', finish)`（第496行），用于实现优雅关闭超时后 SIGKILL 的机制。但 `integrations/control-panel/backend/tests/cunzhiBleService.test.js` 里 mock 的 `child_process.spawn` 返回的假 `child` 对象只实现了 `on(event, cb)`，没有实现 `once`。任何触发真实 `stop()` 路径（而非直接把 `state.child` 置空）的测试用例，在 `main` 上都会抛出 `TypeError: child.once is not a function` 并让整个测试进程崩溃退出（`Node.js v22.23.1` 未捕获异常直接终止），而不是产生一条失败的测试断言——`npx jest` 在 CI 三平台（ubuntu/macos/windows）上均复现。这说明生产代码新增的调用方式与测试替身的能力集合出现了不同步，且这类不同步不会被 lint 或类型检查发现，只有实际执行才能触发。
+
+### 本轮攻击性用例（复现路径）
+
+在 `main`（未做任何改动）上直接运行 `cd integrations/control-panel/backend && npx jest tests/cunzhiBleService.test.js`，稳定复现 `TypeError: child.once is not a function`，进程以非零退出码终止，不是常规的测试失败输出。确认与本轮排查的另外两个 PR（provision 反向缺失、node-bootstrap linux 正则）均无关：`git show 6d05c40 --stat` 确认改动范围仅限 BLE 相关四个文件，未涉及 provision/gatewayClient/index.js/node-runtime-release 任何路径。
+
+### 改动内容
+
+只改测试替身，不改生产代码：在 `cunzhiBleService.test.js` 的 mock `child_process` 里给 `createChild()` 返回的假 `child` 对象补一个 `once(event, cb)` 方法，语义与真实 `EventEmitter.once` 一致——包一层 `wrapped` 回调，调用后立即从 `handlers[event]` 数组里过滤掉自身再执行原回调，保证只触发一次；`on`/`kill` 均未改动。未改动 `cunzhiBleService.js` 生产代码本身，因为 `child.once('exit', finish)` 这个新写法在真实 Node `ChildProcess`（继承自 `EventEmitter`）上从来就是合法调用，问题完全在测试替身滞后。
+
+### 修改后证据
+
+- `npx jest tests/cunzhiBleService.test.js`：8/8 通过（此前进程级崩溃，无法产生通过/失败计数）。
+- `npx jest`（`integrations/control-panel/backend` 全量套件）：62 个测试套件里 61 个通过、1 个既有 skip（与本次改动无关，本就是既有状态），527/528 用例通过，无回归。
+- 未新增专门验证"SIGKILL 超时兜底路径"（`BLE_STOP_GRACE_MS` 计时器触发 `child.kill('SIGKILL')`）的独立断言——本轮只解决了 mock 缺方法导致的崩溃，`stop()` 里超时分支本身的行为仍只被现有用例间接覆盖，如实记录为遗留验证缺口。
 ### 质量维度评估
 
 | 维度 | 状态 | 当前证据 |
@@ -1548,4 +1681,17 @@ HUD 改动局限于既有"控制"标签页新增一张卡片（复用现有 `st-
 
 残余风险：第一，`quality-decay` 与 `duplicate-delivery` 之间的执行顺序短路仍存在——只要 `quality-decay` 因任何原因持续失败（例如又有提交忘记同轮更新本台账），`duplicate-delivery` 就会重新变得"形同虚设"，需要后续单独评估是否改为并行执行全部检查并汇总失败项，而非首个失败即中断。第二，`scripts/install-targets.js`（整个缺失）与 `scripts/install-plugin.js`（约40行差异）这一独立、更早引入（`9d6cca1`）的机型档位检测/选择功能漂移未处理，留给产品侧判断 sillytavern 独立安装路径是否也需要同等能力。第三，`GET /provision/devices` 的真机扫描路径依赖的 BLE bridge Python 脚本在当前 worktree 环境下路径不存在（`cunzhi01_ble_bridge.py`），这是运行环境本身的问题，不影响本轮"路由是否正确接入网关"的验证结论，但如果需要在本 worktree 里做真实 BLE 扫描验证，需要先确认该脚本路径配置。第四，本轮未验证 WiFi 写入、MQTT broker 更新、apply 等有副作用的配网写接口（`updateProvisionWifi`、`connectProvisionWifi`、`updateProvisionBroker`、`applyProvisionSession`），只验证了只读接口与会话创建/删除，因为这些写接口会真实驱动 BLE 首配流程，与"配网功能只读验证"的既定范围不符；如需验收这些路径，需要在专门的真机验收轮次中进行。
 
-`node scripts/verify-delivery.js` 最终结果：`quality-decay` 通过；`duplicate-delivery` 报告 `blocked`（`missing=install-targets.js`），唯一原因是上述第二点范围外的独立历史漂移；已与用户确认（选项：保持 blocked 并如实记录），不在本轮修复。本次任务范围内的六处修复（`src/routes/provision.js`、`src/gatewayClient.js`、`index.js`、`integrations/sillytavern/src/safetyConsent.js`、`ui/extension.js`、`ui/style.css`）与门禁逻辑本身的加固均已完成并逐一验证。
+`node scripts/verify-delivery.js` 最终结果：`quality-decay` 通过；`duplicate-delivery` 报告 `blocked`（`missing=install-targets.js`），唯一原因是上述第二点范围外的独立历史漂移；已与用户确认（选项：保持 blocked 并如实记录），不在本轮修复。本次任务范围内的六处修复（`src/routes/provision.js`、`src/gatewayClient.js`、`index.js`、`integrations/sillytavern/src/safetyConsent.js`、`ui/extension.js`、`ui/style.css`）与门禁逻辑本身的加固均已完成并逐一验证。| 功能正确性 | 改善 | 修复前任何触发 `stop()` 的测试在 main 上必定进程崩溃，无法验证 BLE bridge 优雅关闭逻辑本身是否正确；修复后可正常验证 |
+| 安全 | 持平 | 未改动任何鉴权或权限逻辑 |
+| 证据可信度 | 改善 | 消除了"测试进程崩溃被误当成环境问题"的风险——崩溃退出码与真实回归的表现类似，容易被误诊 |
+| 安装 | 持平 | 未涉及安装路径 |
+| 兼容性 | 持平 | 仅改测试替身，不改对外接口 |
+| 用户体验 | 持平 | 不影响运行时行为 |
+| 性能 | 持平 | 无性能相关改动 |
+| 可维护性 | 改善 | 测试 mock 的能力集合重新与生产代码实际调用的 API 面对齐，降低未来同类改动再次引入同款崩溃的概率 |
+| 可观测性 | 持平 | 未改动日志或诊断输出 |
+| 安全防护（门禁本身） | 持平 | 本轮未触及门禁逻辑，仅修复门禁执行过程中依赖的测试本身 |
+
+### 丢失与残余
+
+未删除或降级任何既有能力。残余风险：其一，`stop()` 的 `BLE_STOP_GRACE_MS` 超时兜底 SIGKILL 分支仍缺独立断言，只有间接覆盖；其二，`6d05c40` 改动的 `cunzhi01_ble_bridge.py`（daemon 线程读 stdin、优雅关闭超时 SIGKILL）与 `cunzhi01_blufi_provision.py`（BLUFI 分片长度修正）两个 Python 脚本本轮未重新审查，只确认了其改动范围与本次 mock 修复无关，未验证其正确性；其三，本轮发现问题的方式（为排查另外两个不相关 PR 的 CI 失败而顺带发现）说明当前 CI 矩阵里可能还存在其他类似的、同一提交内生产代码与测试替身能力不同步的潜在缺陷，未做全面排查，如需要应作为独立的专项审计。
