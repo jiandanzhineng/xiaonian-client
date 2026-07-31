@@ -152,9 +152,12 @@ function checkDuplicateFiles() {
     const sourceFiles = treeFiles(sourceRoot);
     const copyFiles = treeFiles(copyRoot);
     const expectedCopyFiles = sourceFiles.filter((file) => !SOURCE_ONLY_TREE_FILES[sourceRoot]?.has(file));
-    if (JSON.stringify(expectedCopyFiles) !== JSON.stringify(copyFiles)) {
-      const missingFromCopy = expectedCopyFiles.filter((file) => !copyFiles.includes(file));
-      const staleInCopy = copyFiles.filter((file) => !sourceFiles.includes(file));
+    const expectedCopySet = new Set(expectedCopyFiles);
+    const copySet = new Set(copyFiles);
+    const unionFiles = [...new Set([...expectedCopyFiles, ...copyFiles])].sort();
+    const missingFromCopy = unionFiles.filter((file) => expectedCopySet.has(file) && !copySet.has(file));
+    const staleInCopy = unionFiles.filter((file) => copySet.has(file) && !expectedCopySet.has(file));
+    if (missingFromCopy.length || staleInCopy.length) {
       throw new Error(`delivery tree file set drifted: ${sourceRoot} != ${copyRoot}; missing=${missingFromCopy.join(',') || '-'}; stale=${staleInCopy.join(',') || '-'}`);
     }
     for (const relative of expectedCopyFiles) {
