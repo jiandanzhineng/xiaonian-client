@@ -60,6 +60,39 @@ function reportingLeaseId(req) {
   return /^[A-Za-z0-9._:-]{1,96}$/.test(value) ? value : '';
 }
 
+// MQTT 设备探测：向设备发送 MQTT 探测消息，等待设备响应后自动注册
+router.post('/probe-mqtt', async (req, res) => {
+  try {
+    const deviceId = String(req.body?.deviceId || '').trim();
+    if (!deviceId) {
+      return sendError(res, 'DEVICE_ID_REQUIRED', '请输入设备 ID', 400);
+    }
+
+    const timeoutMs = Math.max(1000, Math.min(15000, Number(req.body?.timeoutMs) || 5000));
+    const result = await deviceService.probeMqttDeviceExistence(deviceId, { timeoutMs });
+
+    if (result.found) {
+      return res.json({
+        ok: true,
+        found: true,
+        device: result.device,
+        msgId: result.msgId,
+        receivedAt: result.receivedAt,
+      });
+    }
+
+    return res.json({
+      ok: true,
+      found: false,
+      deviceId,
+      msgId: result.msgId,
+      timeoutMs,
+    });
+  } catch (e) {
+    sendError(res, 'DEVICE_PROBE_FAILED', e.message || String(e), e.status || 500);
+  }
+});
+
 // 查询设备列表
 router.get('/', (req, res) => {
   try {

@@ -2376,6 +2376,71 @@
     }
 }
 
+#st-iot-bridge-hud .st-iot-hud-mqtt-pair {
+    margin-top: 6px;
+    padding: 8px;
+    border: 1px solid rgba(151, 171, 231, 0.1);
+    border-radius: 9px;
+    background: linear-gradient(145deg, rgba(255, 255, 255, 0.052), rgba(255, 255, 255, 0.022));
+}
+
+#st-iot-bridge-hud .st-iot-hud-mqtt-pair-form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px;
+    align-items: center;
+}
+
+#st-iot-bridge-hud .st-iot-hud-mqtt-pair-form input.st-iot-hud-input {
+    min-height: 34px;
+    width: 100%;
+    padding: 0 10px;
+    border: 1px solid rgba(112, 133, 204, 0.22);
+    border-radius: 9px;
+    background: rgba(7, 11, 21, 0.92);
+    color: #edf2ff;
+    font: inherit;
+    font-size: 11px;
+    box-sizing: border-box;
+}
+
+#st-iot-bridge-hud .st-iot-hud-mqtt-pair-form input.st-iot-hud-input:focus {
+    outline: none;
+    border-color: rgba(144, 168, 255, 0.45);
+    box-shadow: 0 0 0 1px rgba(144, 168, 255, 0.18);
+}
+
+#st-iot-bridge-hud .st-iot-hud-mqtt-pair-form input.st-iot-hud-input:disabled {
+    opacity: 0.55;
+}
+
+#st-iot-bridge-hud .st-iot-hud-mqtt-pair-form button.st-iot-hud-btn {
+    min-height: 34px;
+    padding: 0 14px;
+    border-radius: 9px;
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+#st-iot-bridge-hud .st-iot-hud-mqtt-pair-form button.st-iot-hud-btn.is-loading {
+    opacity: 0.75;
+    animation: st-iot-hud-pulse 1.1s ease-in-out infinite;
+}
+
+#st-iot-bridge-hud[data-layout="compact"] .st-iot-hud-mqtt-pair-form {
+    grid-template-columns: 1fr;
+}
+
+#st-iot-bridge-hud[data-layout="compact"] .st-iot-hud-mqtt-pair-form button.st-iot-hud-btn {
+    width: 100%;
+}
+
+#st-iot-bridge-hud .st-iot-hud-mqtt-pair .st-iot-hud-inline-note {
+    margin-top: 6px;
+    font-size: 10px;
+    line-height: 1.35;
+}
+
 /* ── 新手引导系统 ───────────────────────────────────────────────────── */
 
 .st-iot-tour-overlay {

@@ -872,6 +872,86 @@ function nextDeviceReadbackMessageId() {
   return deviceReadbackMsgId;
 }
 
+function probeMqttDeviceExistence(deviceId, options = {}) {
+  const normalizedDeviceId = String(deviceId || '').trim();
+  if (!normalizedDeviceId) {
+    const error = new Error('MQTT 探测需要设备 ID');
+    error.code = 'DEVICE_PROBE_INVALID';
+    error.status = 400;
+    return Promise.reject(error);
+  }
+
+  const timeoutMs = Math.max(1000, Math.min(15000, Number(options.timeoutMs) || 5000));
+  const afterSequence = Math.max(0, getDeviceDataReportCursor(normalizedDeviceId));
+  const msgId = nextDeviceReadbackMessageId();
+  const probeKey = 'report_delay_ms';
+
+  return new Promise((resolve, reject) => {
+    let timer = null;
+    let settled = false;
+    const finish = (fn, value) => {
+      if (settled) return;
+      settled = true;
+      deviceDataReportHandlers.delete(handleReport);
+      if (timer) clearTimeout(timer);
+      fn(value);
+    };
+
+    const handleReport = (report) => {
+      const message = report?.message || {};
+      if (!report || report.deviceId !== normalizedDeviceId || report.sequence <= afterSequence) return;
+      if (Number(message.msgId) !== msgId) return;
+      if (message.transport !== 'mqtt' || message.trustedDeviceIngress !== true) return;
+      if (message.retained === true || message.duplicate === true || message.replayed === true) return;
+
+      const device = getDeviceById(normalizedDeviceId);
+      finish(resolve, {
+        ok: true,
+        found: true,
+        device: device ? toApiDevice(device) : null,
+        msgId,
+        sequence: report.sequence,
+        receivedAt: report.receivedAt,
+      });
+    };
+
+    deviceDataReportHandlers.add(handleReport);
+    // Also check if device already exists (was auto-registered between call and now)
+    const existing = getDeviceById(normalizedDeviceId);
+    if (existing) {
+      finish(resolve, {
+        ok: true,
+        found: true,
+        device: toApiDevice(existing),
+        msgId,
+        sequence: getDeviceDataReportCursor(normalizedDeviceId),
+        receivedAt: Date.now(),
+      });
+      return;
+    }
+
+    timer = setTimeout(() => {
+      finish(resolve, {
+        ok: true,
+        found: false,
+        msgId,
+        deviceId: normalizedDeviceId,
+        timeoutMs,
+      });
+    }, timeoutMs);
+
+    try {
+      publishViaMqtt(normalizedDeviceId, {
+        method: 'get',
+        key: probeKey,
+        msg_id: msgId,
+      });
+    } catch (error) {
+      finish(reject, error);
+    }
+  });
+}
+
 function probeDeviceProperty(deviceId, key = 'report_delay_ms', options = {}) {
   const normalizedDeviceId = String(deviceId || '').trim();
   const normalizedKey = String(key || '').trim();
@@ -1152,6 +1232,9 @@ module.exports = {
   probeDeviceProperty,
   // 新增：MQTT消息处理
   handleDeviceMessage,
+  // MQTT 设备探测
+  probeMqttDeviceExistence,
+  nextDeviceReadbackMessageId,
   // API 适配器与业务方法
   toApiDevice,
   listDevicesForApi,

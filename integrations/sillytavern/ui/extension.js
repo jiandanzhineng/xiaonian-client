@@ -63,6 +63,8 @@ let hudMonitorFieldReceivedAt = {};
 let hudQuickSelectedDeviceId = '';
 let hudQuickNotice = { text: '', tone: 'muted' };
 let hudToolsPanel = 'safety';
+let hudMqttPairDeviceId = '';
+let hudMqttPairStatus = ''; // '' | 'probing' | 'not-found' | 'timeout'
 let safetyNoticeTimer = null;
 let safetyNoticeScheduled = false;
 let safetyNoticeAutoPresented = false;
@@ -1188,12 +1190,26 @@ function renderHudSafetyConfig(status = {}, devices = []) {
         </div>
     ` : `
         <div class="st-iot-hud-device-fallback">
-            <button type="button" class="st-iot-hud-device-fallback-toggle interactable" data-action="toggle-device-fallback" aria-expanded="false">
-                <strong><i class="fa-solid fa-list-check" aria-hidden="true"></i> 已上线设备（备选手动）</strong>
+            <button type="button" class="st-iot-hud-device-fallback-toggle interactable" data-action="toggle-device-fallback" aria-expanded="true">
+                <strong><i class="fa-solid fa-list-check" aria-hidden="true"></i> 已上线设备</strong>
                 <span>当前无在线设备 <i class="fa-solid fa-chevron-down" aria-hidden="true"></i></span>
             </button>
-            <div class="st-iot-hud-device-fallback-body" data-slot="device-fallback-body" hidden>
-                <div class="st-iot-hud-empty">网关未返回在线设备。请确认控制终端已启动且设备已连接。</div>
+            <div class="st-iot-hud-device-fallback-body" data-slot="device-fallback-body">
+                <div class="st-iot-hud-empty">设备首次连接 Wi-Fi 后会自动通过 MQTT 上线，无需手动配对。</div>
+                <div class="st-iot-hud-mqtt-pair" data-slot="mqtt-pair">
+                    <div class="st-iot-hud-mqtt-pair-form">
+                        <input type="text" class="st-iot-hud-input interactable" data-action="mqtt-pair-input" placeholder="输入设备 ID 检测 MQTT 连接" value="${escapeHtml(hudMqttPairDeviceId || '')}" ${hudMqttPairStatus === 'probing' ? 'disabled' : ''}>
+                        <button type="button" class="st-iot-hud-btn interactable ${hudMqttPairStatus === 'probing' ? 'is-loading' : ''}" data-action="mqtt-pair-probe" ${hudMqttPairStatus === 'probing' ? 'disabled aria-busy="true"' : ''}>
+                            ${hudMqttPairStatus === 'probing' ? '检测中...' : '检测'}
+                        </button>
+                    </div>
+                    ${hudMqttPairStatus === 'probing' ? '<div class="st-iot-hud-inline-note" data-tone="muted">等待设备通过 MQTT 上线...</div>' : ''}
+                    ${hudMqttPairStatus === 'not-found' ? '<div class="st-iot-hud-inline-note" data-tone="warning">未检测到该设备。请确认设备已开机、已连接 Wi-Fi 且 MQTT 服务运行正常。</div>' : ''}
+                    ${hudMqttPairStatus === 'timeout' ? '<div class="st-iot-hud-inline-note" data-tone="danger">设备未响应。请检查设备是否已连接 Wi-Fi，或在配网面板中重新配置。</div>' : ''}
+                </div>
+                <div class="st-iot-hud-subactions" style="margin-top:8px">
+                    <button type="button" class="st-iot-hud-btn interactable" data-action="open-provision-panel"><i class="fa-solid fa-wifi" aria-hidden="true"></i> 配网面板（BLE 首次设置）</button>
+                </div>
             </div>
         </div>
     `;
@@ -1258,62 +1274,62 @@ function provisionStageLabel(stage) {
     return PROVISION_STAGE_LABELS[stage] || stage || '未知阶段';
 }
 
-function renderHudProvisioning() {
-    const { scanning, scanDevices, scanError, session, sessionError, notice, scanTimeout } = provisionState;
-    const noticeHtml = notice.text
-        ? `<div class="st-iot-hud-inline-note" data-tone="${escapeHtml(notice.tone || 'muted')}">${escapeHtml(notice.text)}</div>`
-        : '';
+	function renderHudProvisioning() {
+	    const { scanning, scanDevices, scanError, session, sessionError, notice, scanTimeout } = provisionState;
+	    const noticeHtml = notice.text
+	        ? `<div class="st-iot-hud-inline-note" data-tone="${escapeHtml(notice.tone || 'muted')}">${escapeHtml(notice.text)}</div>`
+	        : '';
 
-    if (session) {
-        return `${noticeHtml}${renderProvisionSessionCard(session, sessionError)}`;
-    }
+	    if (session) {
+	        return `${noticeHtml}${renderProvisionSessionCard(session, sessionError)}`;
+	    }
 
-    const deviceRows = scanDevices.length
-        ? scanDevices.map((device) => {
-            const label = device.name || device.bleName || device.deviceId || device.bleAddress || '未知设备';
-            const address = device.bleAddress || device.deviceId || '';
-            return `
-                <div class="st-iot-hud-provision-device">
-                    <div>
-                        <div class="st-iot-hud-target-name">${escapeHtml(label)}</div>
-                        <div class="st-iot-hud-target-meta st-iot-hud-mono">${escapeHtml(address)}</div>
-                    </div>
-                    <button
-                        type="button"
-                        class="st-iot-hud-btn interactable"
-                        data-action="provision-create-session"
-                        data-device-id="${escapeHtml(device.deviceId || '')}"
-                        data-ble-address="${escapeHtml(device.bleAddress || '')}"
-                        data-ble-name="${escapeHtml(device.bleName || device.name || '')}"
-                    >开始配网</button>
-                </div>
-            `;
-        }).join('')
-        : '<div class="st-iot-hud-empty">尚未扫描到 BLE 设备，点击下方按钮开始扫描。</div>';
+	    const deviceRows = scanDevices.length
+	        ? scanDevices.map((device) => {
+	            const label = device.name || device.bleName || device.deviceId || device.bleAddress || '未知设备';
+	            const address = device.bleAddress || device.deviceId || '';
+	            return `
+	                <div class="st-iot-hud-provision-device">
+	                    <div>
+	                        <div class="st-iot-hud-target-name">${escapeHtml(label)}</div>
+	                        <div class="st-iot-hud-target-meta st-iot-hud-mono">${escapeHtml(address)}</div>
+	                    </div>
+	                    <button
+	                        type="button"
+	                        class="st-iot-hud-btn interactable"
+	                        data-action="provision-create-session"
+	                        data-device-id="${escapeHtml(device.deviceId || '')}"
+	                        data-ble-address="${escapeHtml(device.bleAddress || '')}"
+	                        data-ble-name="${escapeHtml(device.bleName || device.name || '')}"
+	                    >开始配网</button>
+	                </div>
+	            `;
+	        }).join('')
+	        : '<div class="st-iot-hud-empty">尚未扫描到 BLE 设备。已通过 MQTT 上线的设备会自动出现在「安全」面板的已上线设备列表中。</div>';
 
-    const scanErrorHtml = scanError
-        ? `<div class="st-iot-hud-inline-note" data-tone="danger">${escapeHtml(scanError)}</div>`
-        : '';
+	    const scanErrorHtml = scanError
+	        ? `<div class="st-iot-hud-inline-note" data-tone="danger">${escapeHtml(scanError)}</div>`
+	        : '';
 
-    return `
-        ${noticeHtml}
-        <div class="st-iot-hud-inline-note">扫描附近的 BLE 设备，通过 Wi-Fi/MQTT 完成配网，无需打开管理面板。</div>
-        <div class="st-iot-hud-subactions">
-            <button type="button" class="st-iot-hud-btn interactable ${scanning ? 'is-loading' : ''}" data-action="provision-scan" ${scanning ? 'disabled aria-busy="true"' : ''}>
-                ${scanning ? `扫描中…（约 ${scanTimeout} 秒）` : '刷新设备列表'}
-            </button>
-            <button type="button" class="st-iot-hud-btn interactable" data-action="provision-scan-force" title="绕过缓存，真实重新扫描附近 BLE 设备（慢）">重新扫描</button>
-            <label class="st-iot-hud-scan-timeout">
-                范围
-                <select class="st-iot-hud-select interactable" data-provision-scan-timeout ${scanning ? 'disabled' : ''}>
-                    ${[1, 2, 4, 8, 15].map((seconds) => `<option value="${seconds}"${seconds === scanTimeout ? ' selected' : ''}>${seconds}秒</option>`).join('')}
-                </select>
-            </label>
-        </div>
-        ${scanErrorHtml}
-        <div class="st-iot-hud-provision-list">${deviceRows}</div>
-    `;
-}
+	    return `
+	        ${noticeHtml}
+	        <div class="st-iot-hud-inline-note">此面板用于首次配网（BLE → Wi-Fi/MQTT）。已连上 Wi-Fi 的设备会自动通过 MQTT 上线，无需扫描。</div>
+	        <div class="st-iot-hud-subactions">
+	            <button type="button" class="st-iot-hud-btn interactable ${scanning ? 'is-loading' : ''}" data-action="provision-scan" ${scanning ? 'disabled aria-busy="true"' : ''}>
+	                ${scanning ? `扫描中…（约 ${scanTimeout} 秒）` : '刷新设备列表'}
+	            </button>
+	            <button type="button" class="st-iot-hud-btn interactable" data-action="provision-scan-force" title="绕过缓存，真实重新扫描附近 BLE 设备（慢）">重新扫描</button>
+	            <label class="st-iot-hud-scan-timeout">
+	                范围
+	                <select class="st-iot-hud-select interactable" data-provision-scan-timeout ${scanning ? 'disabled' : ''}>
+	                    ${[1, 2, 4, 8, 15].map((seconds) => `<option value="${seconds}"${seconds === scanTimeout ? ' selected' : ''}>${seconds}秒</option>`).join('')}
+	                </select>
+	            </label>
+	        </div>
+	        ${scanErrorHtml}
+	        <div class="st-iot-hud-provision-list">${deviceRows}</div>
+	    `;
+	}
 
 function renderProvisionSessionCard(session, sessionError) {
     const stage = session.stage || '';
@@ -2390,16 +2406,65 @@ function createHud() {
                 if (!provisionState.scanDevices.length) {
                     provisionState.scanError = action === 'provision-scan-force'
                         ? '重新扫描没有发现附近的 BLE 设备，请确认设备处于配网模式且已开机。'
-                        : '没有扫描到附近的 BLE 设备，请确认设备处于配网模式。';
+                        : '没有扫描到附近的 BLE 设备。已通过 MQTT 上线的设备会自动出现在「安全」面板中。';
                 }
             } catch (error) {
-                provisionState.scanError = error.message || 'BLE 扫描失败。';
-                notify(provisionState.scanError, 'error');
+                const msg = (error.message || error.error || '').toLowerCase();
+                if (msg.includes('ble bridge') || msg.includes('ble script') || msg.includes('ble 桥') || msg.includes('not running') || msg.includes('exit code') || msg.includes('code null')) {
+                    provisionState.scanError = 'BLE 桥未运行，不影响已通过 MQTT 上线的设备。请切换到「安全」面板查看在线设备。';
+                } else {
+                    provisionState.scanError = error.message || 'BLE 扫描失败。';
+                }
+                notify(provisionState.scanError, 'warning');
             } finally {
                 provisionState.scanning = false;
                 provisionActionInFlight = false;
                 renderProvisioningSlot({ force: true });
             }
+            return;
+        }
+
+        if (action === 'mqtt-pair-input') {
+            hudMqttPairDeviceId = event.target.value;
+            hudMqttPairStatus = '';
+            return;
+        }
+
+        if (action === 'mqtt-pair-probe') {
+            const deviceId = hudMqttPairDeviceId.trim();
+            if (!deviceId) {
+                notify('请输入设备 ID', 'warning');
+                return;
+            }
+            hudMqttPairStatus = 'probing';
+            updateHudDisplay();
+            try {
+                // 使用后端 MQTT 探测端点：向设备发送 MQTT 消息并等待响应
+                const result = await fetchPlugin('/devices/probe-mqtt', {
+                    method: 'POST',
+                    headers: hudActionHeaders({ 'Content-Type': 'application/json' }),
+                    body: JSON.stringify({ deviceId }),
+                });
+                if (result && result.found === true) {
+                    hudMqttPairStatus = '';
+                    hudQuickSelectedDeviceId = deviceId;
+                    notify(`设备 ${deviceId} 已通过 MQTT 上线`, 'success');
+                    await updateHudDisplay();
+                } else {
+                    hudMqttPairStatus = 'not-found';
+                    await updateHudDisplay();
+                }
+            } catch (error) {
+                hudMqttPairStatus = 'timeout';
+                notify(`MQTT 检测失败: ${error.message || error}`, 'error');
+                updateHudDisplay();
+            }
+            return;
+        }
+
+        if (action === 'open-provision-panel') {
+            provisionState.panelOpen = true;
+            renderProvisioningSlot({ force: true });
             return;
         }
 
