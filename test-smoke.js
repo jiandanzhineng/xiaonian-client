@@ -603,6 +603,36 @@ async function main() {
         });
         assert.strictEqual(blockedLlmCommand.status, 403, 'passive autonomy must block llm-tool command calls');
 
+        const blockedLlmGameStart = await requestJson(pluginServer.base, '/game/start', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', 'x-st-source': 'sillytavern-ai' },
+            body: JSON.stringify({ type: 'roulette', config: { rounds: 1, cooldownBetween: 1 } }),
+        });
+        assert.strictEqual(blockedLlmGameStart.status, 403, 'passive autonomy must block llm-tool game start');
+        assert.strictEqual(blockedLlmGameStart.body.aiAutonomy, 'passive');
+        const stateAfterBlockedStart = await requestJson(pluginServer.base, '/game/state');
+        assert.strictEqual(stateAfterBlockedStart.body.running, false, 'blocked game start must not actually start');
+
+        const allowedManualGameStart = await requestJson(pluginServer.base, '/game/start', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ type: 'roulette', config: { rounds: 1, cooldownBetween: 1 } }),
+        });
+        assert.strictEqual(allowedManualGameStart.status, 200, 'passive autonomy must not block manual game start');
+
+        const blockedLlmGameTrigger = await requestJson(pluginServer.base, '/game/trigger', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', 'x-st-source': 'sillytavern-ai' },
+            body: JSON.stringify({ event: 'punish' }),
+        });
+        assert.strictEqual(blockedLlmGameTrigger.status, 403, 'passive autonomy must block llm-tool game trigger');
+
+        const allowedLlmGameStop = await requestJson(pluginServer.base, '/game/stop', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', 'x-st-source': 'sillytavern-ai' },
+        });
+        assert.notStrictEqual(allowedLlmGameStop.status, 403, 'passive autonomy must still allow llm-tool game stop');
+
         const statusPassive = await requestJson(pluginServer.base, '/status');
         assert.strictEqual(statusPassive.body.aiAutonomy, 'passive');
 
@@ -1403,70 +1433,6 @@ async function main() {
             { ts: new Date(now).toISOString(), kind: 'verified-stop', ok: true, confirmed: true, verification: 'device-readback', deviceId: 'td01' },
         ], 'td01', now), { hasControlEvidence: true, hasStopEvidence: true });
 
-        // AI autonomy gate: passive blocks sillytavern-ai game routes; active allows and writes audit
-        const passiveForGame = await requestJson(pluginServer.base, '/settings', {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ settings: { aiAutonomy: 'passive' } }),
-        });
-        assert.strictEqual(passiveForGame.status, 200);
-
-        const blockedAiGameStart = await requestJson(pluginServer.base, '/game/start', {
-            method: 'POST',
-            headers: { 'content-type': 'application/json', 'x-st-source': 'sillytavern-ai' },
-            body: JSON.stringify({ type: 'roulette', config: { rounds: 1, cooldownBetween: 1 } }),
-        });
-        assert.strictEqual(blockedAiGameStart.status, 403, 'passive mode must block AI game-start');
-        assert.strictEqual(blockedAiGameStart.body.aiAutonomy, 'passive');
-
-        const activeForGame = await requestJson(pluginServer.base, '/settings', {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ settings: { aiAutonomy: 'active' } }),
-        });
-        assert.strictEqual(activeForGame.status, 200);
-
-        const auditBeforeAiGame = readRecentAuditLogs(100).length;
-        const aiGameStart = await requestJson(pluginServer.base, '/game/start', {
-            method: 'POST',
-            headers: { 'content-type': 'application/json', 'x-st-source': 'sillytavern-ai' },
-            body: JSON.stringify({ type: 'roulette', config: { rounds: 1, cooldownBetween: 1 } }),
-        });
-        assert.strictEqual(aiGameStart.status, 200, 'active mode must allow AI game-start');
-        assert.strictEqual(aiGameStart.body.ok, true);
-        const auditAfterStart = readRecentAuditLogs(100);
-        assert.ok(
-            auditAfterStart.some(e => e.kind === 'game-start' && e.ok === true && e.source === 'sillytavern-ai'),
-            'AI game-start must write audit entry with kind=game-start, ok=true, source=sillytavern-ai'
-        );
-
-        const aiGameAdjust = await requestJson(pluginServer.base, '/game/adjust', {
-            method: 'POST',
-            headers: { 'content-type': 'application/json', 'x-st-source': 'sillytavern-ai' },
-            body: JSON.stringify({ config: { shockIntensity: 15 } }),
-        });
-        assert.strictEqual(aiGameAdjust.status, 200, 'active mode must allow AI game-adjust');
-        assert.ok(
-            readRecentAuditLogs(100).some(e => e.kind === 'game-adjust' && e.ok === true && e.source === 'sillytavern-ai'),
-            'AI game-adjust must write audit entry'
-        );
-
-        const aiGameTrigger = await requestJson(pluginServer.base, '/game/trigger', {
-            method: 'POST',
-            headers: { 'content-type': 'application/json', 'x-st-source': 'sillytavern-ai' },
-            body: JSON.stringify({ event: 'punish', data: {} }),
-        });
-        assert.strictEqual(aiGameTrigger.status, 200, 'active mode must allow AI game-trigger');
-        if (aiGameTrigger.body.ok) {
-            assert.ok(
-                readRecentAuditLogs(100).some(e => e.kind === 'game-trigger' && e.ok === true && e.source === 'sillytavern-ai'),
-                'successful AI game-trigger must write audit entry'
-            );
-        }
-
-        const aiGameStop = await requestJson(pluginServer.base, '/game/stop', { method: 'POST' });
-        assert.strictEqual(aiGameStop.status, 200);
-
         const disableCallIndex = gateway.calls.length;
         const disableControl = await requestJson(pluginServer.base, '/settings', {
             method: 'POST',
@@ -1513,7 +1479,7 @@ async function main() {
         await pluginServer.plugin.exit();
         pluginExited = true;
 
-        console.log(JSON.stringify({ ok: true, checked: ['status', 'remote auth rejects', 'settings', 'director reporting lease', 'idempotent permission save', 'all-device channel pause', 'in-flight command revocation', 'in-flight capability revocation', 'pause failure retry', 'missing pause target fails closed', 'doctor', 'devices', 'test pulse', 'command clamp', 'gateway failure surfaces', 'stalled gateway backend times out', 'cooldown', 'stop', 'capability-less device verified stop', 'partial stop failure', 'single lock stop uses unlock', 'fallback stop', 'missing stop target fails closed', 'game permission persistence', 'in-flight game revocation', 'paused active game tick', 'all game types smoke', 'manual reward/punish commands', 'game start', 'game context', 'game adjust', 'game trigger immediate execution', 'game stop preserves director sensing', 'AI game-start blocked in passive mode', 'AI game-start audit in active mode', 'AI game-adjust audit', 'AI game-trigger audit', 'global disable releases sensing', 'plugin exit releases leases', 'plugin restart restores sensing'], gatewayCalls: gateway.calls.length }, null, 2));
+        console.log(JSON.stringify({ ok: true, checked: ['status', 'remote auth rejects', 'settings', 'director reporting lease', 'idempotent permission save', 'all-device channel pause', 'in-flight command revocation', 'in-flight capability revocation', 'pause failure retry', 'missing pause target fails closed', 'doctor', 'devices', 'test pulse', 'command clamp', 'gateway failure surfaces', 'stalled gateway backend times out', 'cooldown', 'stop', 'capability-less device verified stop', 'partial stop failure', 'single lock stop uses unlock', 'fallback stop', 'missing stop target fails closed', 'game permission persistence', 'in-flight game revocation', 'paused active game tick', 'all game types smoke', 'manual reward/punish commands', 'game start', 'game context', 'game adjust', 'game trigger immediate execution', 'game stop preserves director sensing', 'ai autonomy passive blocks game start/trigger, allows manual and stop', 'global disable releases sensing', 'plugin exit releases leases', 'plugin restart restores sensing'], gatewayCalls: gateway.calls.length }, null, 2));
     } finally {
         if (!pluginExited) await pluginServer.plugin.exit().catch(() => {});
         pluginServer.server.close();

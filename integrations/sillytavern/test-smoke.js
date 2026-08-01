@@ -603,6 +603,36 @@ async function main() {
         });
         assert.strictEqual(blockedLlmCommand.status, 403, 'passive autonomy must block llm-tool command calls');
 
+        const blockedLlmGameStart = await requestJson(pluginServer.base, '/game/start', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', 'x-st-source': 'sillytavern-ai' },
+            body: JSON.stringify({ type: 'roulette', config: { rounds: 1, cooldownBetween: 1 } }),
+        });
+        assert.strictEqual(blockedLlmGameStart.status, 403, 'passive autonomy must block llm-tool game start');
+        assert.strictEqual(blockedLlmGameStart.body.aiAutonomy, 'passive');
+        const stateAfterBlockedStart = await requestJson(pluginServer.base, '/game/state');
+        assert.strictEqual(stateAfterBlockedStart.body.running, false, 'blocked game start must not actually start');
+
+        const allowedManualGameStart = await requestJson(pluginServer.base, '/game/start', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ type: 'roulette', config: { rounds: 1, cooldownBetween: 1 } }),
+        });
+        assert.strictEqual(allowedManualGameStart.status, 200, 'passive autonomy must not block manual game start');
+
+        const blockedLlmGameTrigger = await requestJson(pluginServer.base, '/game/trigger', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', 'x-st-source': 'sillytavern-ai' },
+            body: JSON.stringify({ event: 'punish' }),
+        });
+        assert.strictEqual(blockedLlmGameTrigger.status, 403, 'passive autonomy must block llm-tool game trigger');
+
+        const allowedLlmGameStop = await requestJson(pluginServer.base, '/game/stop', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', 'x-st-source': 'sillytavern-ai' },
+        });
+        assert.notStrictEqual(allowedLlmGameStop.status, 403, 'passive autonomy must still allow llm-tool game stop');
+
         const statusPassive = await requestJson(pluginServer.base, '/status');
         assert.strictEqual(statusPassive.body.aiAutonomy, 'passive');
 
@@ -1449,7 +1479,7 @@ async function main() {
         await pluginServer.plugin.exit();
         pluginExited = true;
 
-        console.log(JSON.stringify({ ok: true, checked: ['status', 'remote auth rejects', 'settings', 'director reporting lease', 'idempotent permission save', 'all-device channel pause', 'in-flight command revocation', 'in-flight capability revocation', 'pause failure retry', 'missing pause target fails closed', 'doctor', 'devices', 'test pulse', 'command clamp', 'gateway failure surfaces', 'stalled gateway backend times out', 'cooldown', 'stop', 'capability-less device verified stop', 'partial stop failure', 'single lock stop uses unlock', 'fallback stop', 'missing stop target fails closed', 'game permission persistence', 'in-flight game revocation', 'paused active game tick', 'all game types smoke', 'manual reward/punish commands', 'game start', 'game context', 'game adjust', 'game trigger immediate execution', 'game stop preserves director sensing', 'global disable releases sensing', 'plugin exit releases leases', 'plugin restart restores sensing'], gatewayCalls: gateway.calls.length }, null, 2));
+        console.log(JSON.stringify({ ok: true, checked: ['status', 'remote auth rejects', 'settings', 'director reporting lease', 'idempotent permission save', 'all-device channel pause', 'in-flight command revocation', 'in-flight capability revocation', 'pause failure retry', 'missing pause target fails closed', 'doctor', 'devices', 'test pulse', 'command clamp', 'gateway failure surfaces', 'stalled gateway backend times out', 'cooldown', 'stop', 'capability-less device verified stop', 'partial stop failure', 'single lock stop uses unlock', 'fallback stop', 'missing stop target fails closed', 'game permission persistence', 'in-flight game revocation', 'paused active game tick', 'all game types smoke', 'manual reward/punish commands', 'game start', 'game context', 'game adjust', 'game trigger immediate execution', 'game stop preserves director sensing', 'ai autonomy passive blocks game start/trigger, allows manual and stop', 'global disable releases sensing', 'plugin exit releases leases', 'plugin restart restores sensing'], gatewayCalls: gateway.calls.length }, null, 2));
     } finally {
         if (!pluginExited) await pluginServer.plugin.exit().catch(() => {});
         pluginServer.server.close();

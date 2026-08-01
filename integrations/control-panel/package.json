@@ -12,6 +12,7 @@
     "verify:ui": "node tools/verify-ui-contracts.js && node tools/test-installer-progress-race.js",
     "verify:perf": "node tools/verify-frontend-performance.js",
     "setup:runtime": "node tools/setup-runtime.js",
+    "setup:runtime:mdns": "node tools/setup-runtime.js --target=mdns",
     "test:runtime-sources": "node tools/test-runtime-sources.js",
     "build:frontend": "npm --prefix frontend run build",
     "electron:prod": "electron electron/main.js",
