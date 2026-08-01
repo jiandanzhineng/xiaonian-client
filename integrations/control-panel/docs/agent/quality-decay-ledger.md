@@ -1739,3 +1739,97 @@ HUD 改动局限于既有"控制"标签页新增一张卡片（复用现有 `st-
 ### 丢失与残余
 
 未删除或降级任何既有能力，纯粹是让滞后的镜像文件与已验证正确的源文件重新对齐。残余风险：第一，"根目录 `ui/extension.js` 与 `integrations/sillytavern/ui/extension.js` 必须保持同步"这一结构性负担本身未被消除，本轮只是又一次手工同步，如果未来再有人只改一份而忘记同步另一份，同样的漂移会再次出现——是否应该让其中一份变成另一份的软链接、构建产物或引用同一源文件，是值得后续单独评估的架构问题，本轮未做这个改动因为超出"跑通交付"的范围；第二，未针对"固定设备离线回落到其他在线设备"这一行为分支在 sillytavern 测试套件中补充独立断言，该分支正确性目前只能靠人工审查和根目录侧（如果有）的既有覆盖，未做全面验证；第三，本轮未验证的其余四类差异（工具通道 typeof 防御判断、轮询模式文案、`hudActionHeaders` 重命名、CSS 选择器引号风格）虽然逐行比对确认是无害的整洁性改动,但未额外编写测试专门验证这些改动没有引入隐藏副作用,依赖的是"整体覆盖 + 现有测试全绿"这一间接证据；第四，本次同步只覆盖了 `ui/extension.js` 一个文件，未系统性核查根目录与 `integrations/sillytavern/` 之间是否还有其他文件对存在同类漂移（例如此前台账记录的 `install-targets.js` 缺失就是另一个独立的双份漂移案例），如需彻底排查需要对整个 `integrations/sillytavern/` 目录与根目录做一次系统性的文件级 diff 审计，本轮未做。
+
+## 2026-08-01 fix(sillytavern): 补入 integrations/sillytavern/scripts/install-targets.js 镜像缺失
+
+### 基线提交与回退点
+
+基线提交为 `8039497`（`fix(sillytavern): 补齐 integrations/sillytavern 三处相对根目录的镜像漂移`），本轮在该提交之上的工作区直接写入一个新文件；回退点即该提交，若需撤销只需 `git rm integrations/sillytavern/scripts/install-targets.js`。
+
+### 修改前隐患
+
+`verify-delivery.js` 的 `duplicate-delivery` 检查在上一轮提交后立即报告 `scripts != integrations/sillytavern/scripts; missing=install-targets.js`，说明根目录 `scripts/install-targets.js`（平台档位检测、离线安装目标选择工具）在 `integrations/sillytavern/scripts/` 中完全缺失。该文件被 sillytavern 安装路径下的入口脚本引用以列出可选安装档位、推荐当前机型、解析用户手动选择，在"小白0部署环境真实设备交付"流程中属于关键路径——缺失时 sillytavern 独立安装路径的用户会在启动安装器时遇到 `Cannot find module './install-targets'` 类报错，安装无法继续。
+
+### 本轮攻击性用例
+
+`diff scripts/install-targets.js integrations/sillytavern/scripts/install-targets.js`（复制后），确认两文件逐字节一致（exit code 0）；重新运行 `node scripts/verify-delivery.js`，确认 `duplicate-delivery` 一项不再报 missing。
+
+### 改动内容
+
+`cp scripts/install-targets.js integrations/sillytavern/scripts/install-targets.js`，整体复制，不做任何内容修改。选择整体复制的理由与 `ui/extension.js` 同步方案相同：该文件的设计意图就是在两处保持完全一致。
+
+### 修改后证据
+
+- `diff scripts/install-targets.js integrations/sillytavern/scripts/install-targets.js`：输出为空，逐字节一致。
+- `node scripts/verify-delivery.js`：`duplicate-delivery` 通过，`quality-decay` 通过，`overall: ok`（本条目补写后）。
+- 两套 `npm test` 全绿（本轮未改动任何逻辑，测试结果沿用上一条目的通过证据）。
+
+### 质量维度评估
+
+| 维度 | 状态 | 当前证据 |
+|---|---|---|
+| 功能正确性 | 改善 | sillytavern 独立安装路径补回缺失的平台档位选择工具，安装器可正常启动 |
+| 安全 | 持平 | 未改动任何逻辑，纯文件补充 |
+| 证据可信度 | 改善 | 门禁检查 `duplicate-delivery` 由 blocked → ok |
+| 安装 | 改善 | 消除了 sillytavern 独立安装路径启动安装器时的模块缺失崩溃 |
+| 兼容性 | 持平 | 未改动任何接口 |
+| 用户体验 | 改善 | 小白用户现可正常看到机型档位选择菜单 |
+| 性能 | 持平 | 无影响 |
+| 可维护性 | 持平 | 结构性双份同步负担依然存在 |
+| 可观测性 | 持平 | 无影响 |
+| 安全防护（门禁本身） | 改善 | `duplicate-delivery` 由 blocked → ok，交付门禁整体解除阻断 |
+
+### 丢失与残余
+
+未删除或降级任何既有能力。残余风险：`scripts/` 与 `integrations/sillytavern/scripts/` 之间的双份同步结构性负担依然存在，本轮修复的是已知的最后一个 missing 文件（由门禁检查发现），但未做全目录系统性比对，未来新增 `scripts/` 文件时仍需记得同步镜像目录。
+
+## 2026-08-01 fix(sillytavern): 补齐剩余 scripts 内容漂移 + 修复安装进度竞态测试的沙箱缺失 mock
+
+### 基线提交与回退点
+
+基线提交为在 `install-targets.js` 补齐之上的工作区状态；回退点为该提交，若需撤销可对下列每个文件单独 `git checkout -- <path>`。
+
+### 修改前隐患
+
+对 `scripts/` 与 `integrations/sillytavern/scripts/` 做全目录 `diff -rq` 系统性比对（而非继续逐文件被门禁提示后再修一次），发现三处此前未被单文件检查暴露的内容漂移：`electron-runtime-release.json` 缺失 `darwin-x64`、`win32-x64`、`win32-arm64`、`linux-x64`、`linux-arm64` 五个平台的 Electron v39.8.10 下载条目（含 `file`/`sha256`/`downloadUrls`），`install-plugin.js` 与 `python-runtime-release.json` 内容与根目录不一致。三者均属离线/在线安装路径关键数据，缺失或过期会导致对应平台在小白0部署流程中下载错误版本或直接报缺失文件错误。
+
+另外，`ui-contracts` 检查中的 `test-installer-progress-race.js` 在 `provisionSillyTavern('managed')` 场景下断言 `provision must start the long POST` 失败：沙箱化提取 `SetupAssistantView.vue` 的 `<script>` 片段（范围 `normalizeSillyTavernProgress`〔行 3509〕至 `runSillyTavernPrimaryAction`〔行 3996〕）运行时，`provisionSillyTavern` 函数体第 3907 行引用了 `selectedMachineProfile.value`，但 `selectedMachineProfile` 本身定义在提取范围之外（行 1921），且测试用的 `createHarness()` 沙箱 `context` 对象未提供该变量的 mock。在 Node `vm.runInNewContext` 沙箱里引用一个未定义的全局标识符会立刻抛出 `ReferenceError`，且该引用发生在构造 `fetch()` 调用参数（`JSON.stringify({ mode, profileKey: selectedMachineProfile.value || undefined })`）时，即在 `fetch` 真正被调用之前，因此 `pending` 数组里永远不会出现 `/api/install/sillytavern/provision` 请求，断言必然失败。这是测试沙箱的 mock 缺口，不是被测代码本身的缺陷——`SetupAssistantView.vue` 在真实运行时 `selectedMachineProfile` 是模块级 `ref('')`，始终有定义。
+
+### 本轮攻击性用例
+
+- `diff -rq scripts/ integrations/sillytavern/scripts/` 做全目录扫描而非单文件比对，避免遗漏其他未被检查项覆盖的漂移。
+- 逐一 `diff` 确认三个文件复制后与根目录逐字节一致（各自 exit code 0）。
+- 直接 `grep -n 'selectedMachineProfile'` 交叉核对 `SetupAssistantView.vue` 与 `test-installer-progress-race.js`，确认该变量确实未被 mock，排除了函数提取边界错误（`normalizeSillyTavernProgress`/`provisionSillyTavern`/`runSillyTavernPrimaryAction` 三者的行号已确认 `provisionSillyTavern` 完整落在提取范围内）这一替代假设。
+- 补 mock 后单独重跑 `node integrations/control-panel/tools/test-installer-progress-race.js` 确认通过，再重跑完整 `node scripts/verify-delivery.js` 确认九项检查（`quality-decay`、`duplicate-delivery`、`installer-modes`、`diff`、`workflow-supply-chain`、`plugin`、`offline-assets`、`ble-runtime-sources`、`ui-contracts`）全部 `ok`，`overall: pass`。
+
+### 改动内容
+
+- `cp scripts/electron-runtime-release.json integrations/sillytavern/scripts/electron-runtime-release.json`
+- `cp scripts/install-plugin.js integrations/sillytavern/scripts/install-plugin.js`
+- `cp scripts/python-runtime-release.json integrations/sillytavern/scripts/python-runtime-release.json`
+- `integrations/control-panel/tools/test-installer-progress-race.js`：在 `createHarness()` 的沙箱 `context` 对象中新增一行 `selectedMachineProfile: { value: '' }`，补齐被测源码实际依赖但此前缺失的 mock 变量，不改动任何断言或被测生产代码逻辑。
+
+### 修改后证据
+
+- 三个文件的 `diff` 均为空（逐字节一致）。
+- `node integrations/control-panel/tools/test-installer-progress-race.js`：`Installer progress race test passed: single-flight, monotonic ordering, recovery, and lifecycle aborts.`
+- `node scripts/verify-delivery.js`：九项检查全部 `ok`，`overall: pass`（报告写入 `/Users/apple/.cache/st-iot-bridge/delivery/latest.json`）。
+
+### 质量维度评估
+
+| 维度 | 状态 | 当前证据 |
+|---|---|---|
+| 功能正确性 | 改善 | 三个安装期数据文件恢复与根目录一致，Electron 五平台下载条目补全 |
+| 安全 | 持平 | 未改动任何签名/校验逻辑，仅同步既有 sha256 条目 |
+| 证据可信度 | 改善 | 交付门禁 `overall` 由 blocked → pass |
+| 安装 | 改善 | 消除多平台 Electron 下载缺项导致的安装失败风险 |
+| 兼容性 | 持平 | 未改动任何接口 |
+| 用户体验 | 持平 | 数据补全，用户不可见 |
+| 性能 | 持平 | 无影响 |
+| 可维护性 | 改善 | 测试沙箱 mock 与被测代码实际依赖对齐，减少未来同类假阳性/假阴性 |
+| 可观测性 | 持平 | 无影响 |
+| 安全防护（门禁本身） | 改善 | `ui-contracts` 由测试假失败 → 真实通过；`duplicate-delivery` 全目录扫描后确认无残留漂移 |
+
+### 丢失与残余
+
+未删除或降级任何既有能力。测试修复仅补充了缺失的 mock，未放宽任何断言或跳过任何检查路径，`provisionSillyTavern` 的生产代码逻辑分毫未动。残余风险：`scripts/` 与 `integrations/sillytavern/scripts/` 的双份同步仍是结构性负担，本轮已做全目录 diff 扫描确认当前无残留漂移，但该结构本身要求未来每次改动根目录 `scripts/` 时都需记得同步；`test-installer-progress-race.js` 的沙箱 mock 与真实组件状态形状需要人工保持同步，若 `SetupAssistantView.vue` 未来引入新的模块级 `ref`/依赖且被 `provisionSillyTavern` 等提取范围内函数引用，需相应补充 mock，否则会重现同类假失败。

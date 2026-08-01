@@ -98,6 +98,7 @@ function createHarness({ honorAbort = true } = {}) {
     sillyTavernProvisionRequest: null,
     sillyTavernInstallLifecycleGeneration: 0,
     sillyTavernInstallLifecycleActive: true,
+    selectedMachineProfile: { value: '' },
     ElMessage: {
       success() {},
       warning() {},
