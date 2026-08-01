@@ -400,10 +400,11 @@ function start() {
     return {
       title: 'macOS 蓝牙权限被拒绝',
       detail: 'Python 进程缺少蓝牙权限（SIGABRT / TCC）。\n'
-        + '请打开 系统设置 → 隐私与安全性 → 蓝牙，确认 Python 已勾选。\n'
-        + '如果列表中没有 Python，请在终端执行：\n'
-        + '  tccutil reset Bluetooth org.python.python\n'
-        + '然后重新启动后端。BLE 不可用时，MQTT 设备接入不受影响。',
+        + '方案一：打开 系统设置 → 隐私与安全性 → 蓝牙，确认 Python 已勾选。\n'
+        + '如果列表中没有 Python，执行: tccutil reset Bluetooth org.python.python\n'
+        + '方案二（推荐）：用 ESP32 做 BLE↔MQTT 网关，无需本机蓝牙权限。\n'
+        + '  固件位置: integrations/control-panel/backend/inner-tools/firmware/cunzhi-mqtt-gateway/\n'
+        + 'BLE 不可用时，MQTT 设备接入不受影响。',
     };
   }
 
