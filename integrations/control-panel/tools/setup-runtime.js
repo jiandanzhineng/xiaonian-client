@@ -259,23 +259,12 @@ function main() {
   console.log(`${target.label} 运行时已就绪：${status.python}`);
 
   if (target.checkModule === 'bleak' && process.platform === 'darwin') {
-    ensureMacBluetoothPermission(python3);
+    console.log('提示：macOS 首次使用 BLE 需要在 系统设置 → 隐私与安全性 → 蓝牙 中允许 Python 访问蓝牙。');
+    console.log('如果启动 BLE 桥接时崩溃，请在终端执行以下命令后重新启动：');
+    console.log('  tccutil reset Bluetooth org.python.python');
+    console.log('  然后打开 系统设置 → 隐私与安全性 → 蓝牙，确认 Python 已勾选。');
+    console.log('BLE 不可用时，MQTT 设备接入不受影响。');
   }
-}
-
-function ensureMacBluetoothPermission(pythonBin) {
-  try {
-    const res = run(pythonBin, ['-c', 'import sys,os; p=os.path.realpath(sys.executable); print(os.path.join(os.path.dirname(os.path.dirname(p)),"Resources","Python.app","Contents","Info.plist"))'], { capture: true });
-    if (res.error || res.status !== 0) return;
-    const plistPath = String(res.stdout || '').trim();
-    if (!plistPath || !fs.existsSync(plistPath)) return;
-    const content = fs.readFileSync(plistPath, 'utf8');
-    if (content.includes('NSBluetoothAlwaysUsageDescription')) return;
-    const fixed = content.replace('</dict>\n</plist>', '\t<key>NSBluetoothAlwaysUsageDescription</key>\n\t<string>ST IoT Bridge uses Bluetooth to communicate with nearby BLE devices.</string>\n</dict>\n</plist>');
-    if (fixed === content) return;
-    fs.writeFileSync(plistPath, fixed, 'utf8');
-    console.log('macOS 蓝牙权限描述已添加至 Python.app Info.plist');
-  } catch (_) {}
 }
 
 module.exports = {

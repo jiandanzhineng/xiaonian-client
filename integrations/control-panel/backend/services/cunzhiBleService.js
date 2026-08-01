@@ -399,10 +399,11 @@ function start() {
     if (process.platform !== 'darwin') return null;
     return {
       title: 'macOS 蓝牙权限被拒绝',
-      detail: 'Python 进程缺少蓝牙权限（SIGABRT / TCC）。请打开 系统设置 → 隐私与安全性 → 蓝牙，\n'
-        + '确认 Python 被允许访问蓝牙。如果列表中没有 Python，请在终端执行：\n'
-        + '  sudo killall Python 2>/dev/null; open /opt/homebrew/bin/python3\n'
-        + '然后在弹出的权限对话框中点击"允许"。',
+      detail: 'Python 进程缺少蓝牙权限（SIGABRT / TCC）。\n'
+        + '请打开 系统设置 → 隐私与安全性 → 蓝牙，确认 Python 已勾选。\n'
+        + '如果列表中没有 Python，请在终端执行：\n'
+        + '  tccutil reset Bluetooth org.python.python\n'
+        + '然后重新启动后端。BLE 不可用时，MQTT 设备接入不受影响。',
     };
   }
 
