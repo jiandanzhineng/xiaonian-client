@@ -1,10 +1,18 @@
-const { spawn } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const logger = require('./logService');
 
 let currentInstance = null;
+const runtimeState = {
+  state: 'idle',
+  ready: false,
+  lastError: null,
+  checkedAt: 0,
+};
+let runtimeRepairPromise = null;
+let pendingRepublish = false;
 
 function pickIpv4Address() {
   const ifs = os.networkInterfaces();
@@ -28,16 +36,71 @@ function pickPythonBin() {
   return candidates.find((candidate) => fs.existsSync(candidate)) || 'python3';
 }
 
+function iso(ts) {
+  return ts ? new Date(ts).toISOString() : null;
+}
+
+function checkRuntime() {
+  runtimeState.checkedAt = Date.now();
+  const pythonBin = pickPythonBin();
+  const result = spawnSync(pythonBin, ['-c', 'import zeroconf'], { encoding: 'utf8' });
+  const ready = !result.error && result.status === 0;
+  runtimeState.state = ready ? 'ready' : 'missing';
+  runtimeState.ready = ready;
+  runtimeState.lastError = ready
+    ? null
+    : String(result.error?.message || result.stderr || 'mDNS 运行环境缺失').trim();
+  return { ready, pythonBin, error: runtimeState.lastError };
+}
+
+function triggerRuntimeRepair() {
+  if (runtimeRepairPromise) return runtimeRepairPromise;
+  if (process.env.MDNS_AUTO_REPAIR === '0') return null;
+
+  const setupScript = path.resolve(__dirname, '..', '..', 'tools', 'setup-runtime.js');
+  runtimeState.state = 'repairing';
+  runtimeState.ready = false;
+  runtimeState.lastError = '正在准备 mDNS 运行环境';
+
+  runtimeRepairPromise = new Promise((resolve) => {
+    const child = spawn(process.execPath, [setupScript, '--target=mdns'], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let stderr = '';
+    child.stderr?.on('data', (chunk) => { stderr += String(chunk || ''); });
+    child.on('error', (error) => {
+      runtimeState.state = 'error';
+      runtimeState.lastError = error?.message || String(error);
+      resolve(false);
+    });
+    child.on('exit', (code) => {
+      const checked = checkRuntime();
+      if (code === 0 && checked.ready) {
+        resolve(true);
+        return;
+      }
+      runtimeState.state = 'error';
+      runtimeState.ready = false;
+      runtimeState.lastError = String(stderr || checked.error || `mDNS 运行环境修复失败 (${code})`).trim();
+      resolve(false);
+    });
+  }).finally(() => {
+    runtimeRepairPromise = null;
+    if (pendingRepublish) {
+      pendingRepublish = false;
+      publish();
+    }
+  });
+  return runtimeRepairPromise;
+}
+
 function publish() {
-  
   if (currentInstance) {
     unpublish();
   }
-  
+
   let child;
   const isWindows = os.platform() === 'win32';
   let ip = '';
-  
+
   if (isWindows) {
     const isPackaged = !!process.resourcesPath && process.env.NODE_ENV !== 'development';
     const mdnsToolPath = isPackaged
@@ -56,13 +119,25 @@ function publish() {
       return { running: false, ip: '' };
     }
 
+    if (runtimeState.state === 'idle' || runtimeState.state === 'missing') {
+      checkRuntime();
+    }
+    if (!runtimeState.ready) {
+      logger.warn('Mdns', `mDNS Python runtime not ready (${runtimeState.lastError || 'unknown reason'}), triggering auto-repair`);
+      pendingRepublish = true;
+      const repairing = triggerRuntimeRepair();
+      currentInstance = { child: null, ip: '' };
+      if (!repairing) pendingRepublish = false;
+      return { running: false, ip: '' };
+    }
+
     const scriptPath = path.resolve(__dirname, '..', '..', 'mdns', 'mdns_register_ip.py');
     const pythonBin = pickPythonBin();
     const spawnOpts = { stdio: ['ignore', 'pipe', 'pipe'] };
     logger.info('Mdns', `Starting Python mDNS publisher - Python: ${pythonBin}, Script: ${scriptPath}, IP: ${ip}`);
     child = spawn(pythonBin, [scriptPath, '--ip', ip], spawnOpts);
   }
-  
+
   currentInstance = { child, ip };
 
   logger.info('Mdns', `mDNS publisher start requested - Platform: ${isWindows ? 'Windows' : 'Linux'}`);
@@ -93,11 +168,11 @@ function publish() {
 function unpublish() {
   if (!currentInstance) return { running: false };
   if (currentInstance.child) {
-    try { 
-      currentInstance.child.kill('SIGTERM'); 
-      logger.info('Mdns', `mDNS child process kill signal sent - PID: ${currentInstance.child.pid}`); 
-    } catch (e) { 
-      logger.warn('Mdns', `mDNS child process kill failed - Error: ${e?.message || e}`); 
+    try {
+      currentInstance.child.kill('SIGTERM');
+      logger.info('Mdns', `mDNS child process kill signal sent - PID: ${currentInstance.child.pid}`);
+    } catch (e) {
+      logger.warn('Mdns', `mDNS child process kill failed - Error: ${e?.message || e}`);
     }
   }
   currentInstance = null;
@@ -105,13 +180,24 @@ function unpublish() {
   return { running: false };
 }
 
-function status() {
-  if (!currentInstance) return { running: false };
-  return { 
-    pid: currentInstance.child?.pid, 
-    ip: currentInstance.ip || '',
-    running: !!(currentInstance.child && !currentInstance.child.killed) 
+function buildRuntimeSnapshot() {
+  return {
+    state: runtimeState.state,
+    ready: runtimeState.ready,
+    repairing: runtimeState.state === 'repairing',
+    lastError: runtimeState.lastError,
+    checkedAt: iso(runtimeState.checkedAt),
   };
 }
 
-module.exports = { publish, unpublish, status };
+function status() {
+  if (!currentInstance) return { running: false, runtime: buildRuntimeSnapshot() };
+  return {
+    pid: currentInstance.child?.pid,
+    ip: currentInstance.ip || '',
+    running: !!(currentInstance.child && !currentInstance.child.killed),
+    runtime: buildRuntimeSnapshot(),
+  };
+}
+
+module.exports = { publish, unpublish, status, checkRuntime };

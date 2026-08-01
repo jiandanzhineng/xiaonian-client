@@ -2,7 +2,8 @@
 const { GameRunner, GAME_TYPES } = require('../gameEngine');
 const config = require('../config');
 const reportingManager = require('../reportingManager');
-const { requireSideEffectAccess, requireAiAutonomyAccess } = require('../safetyConsent');
+const { requireSideEffectAccess, requireAiAutonomyAccess, isLlmToolRequest } = require('../safetyConsent');
+const { appendAuditLog } = require('../auditLog');
 const { flushPendingStops } = require('../outputScheduler');
 
 const runner = new GameRunner();
@@ -32,13 +33,16 @@ function requireEnabled(res) {
 async function handleGameStart(req, res) {
     if (!requireControlAccess(req, res)) return;
     if (!requireEnabled(res)) return;
-    if (!requireAiAutonomyAccess(config, req, res)) return;
+    if (!requireAiAutonomyAccess(config, req, res, 'game-start')) return;
     const { type, config: gameConfig } = req.body || {};
     if (!type || !GAME_TYPES[type]) {
         return res.status(400).json({ ok: false, error: `Unknown game type. Available: ${Object.keys(GAME_TYPES).join(', ')}` });
     }
     const result = runner.start(type, gameConfig || {});
     if (!result.ok) return res.status(422).json(result);
+    if (isLlmToolRequest(req)) {
+        appendAuditLog({ kind: 'game-start', ok: true, source: String(req.headers['x-st-source'] || 'api'), gameType: type });
+    }
     const realtimeReporting = await reportingManager.setSessionPinnedFast(true);
     res.json({ ...result, realtimeReporting });
 }
@@ -95,20 +99,23 @@ async function handleGameContext(req, res) {
 async function handleGameAdjust(req, res) {
     if (!requireControlAccess(req, res)) return;
     if (!requireEnabled(res)) return;
-    if (!requireAiAutonomyAccess(config, req, res)) return;
+    if (!requireAiAutonomyAccess(config, req, res, 'game-adjust')) return;
     const { config: gameConfig } = req.body || {};
     if (!gameConfig || typeof gameConfig !== 'object' || Array.isArray(gameConfig)) {
         return res.status(400).json({ ok: false, error: 'config object required' });
     }
     const result = runner.adjust(gameConfig);
     if (!result.ok) return res.status(result.error === 'No active game' ? 409 : 422).json(result);
+    if (isLlmToolRequest(req)) {
+        appendAuditLog({ kind: 'game-adjust', ok: true, source: String(req.headers['x-st-source'] || 'api') });
+    }
     res.json(result);
 }
 
 async function handleGameTrigger(req, res) {
     if (!requireControlAccess(req, res)) return;
     if (!requireEnabled(res)) return;
-    if (!requireAiAutonomyAccess(config, req, res)) return;
+    if (!requireAiAutonomyAccess(config, req, res, 'game-trigger')) return;
     const { event, data } = req.body || {};
     if (!event) {
         return res.status(400).json({ ok: false, error: 'event name required' });
@@ -116,6 +123,9 @@ async function handleGameTrigger(req, res) {
     const result = runner.triggerEvent(event, data || {});
     if (result.ok && result.result) {
         await runner.executeCommands(result.result.command || result.result);
+    }
+    if (isLlmToolRequest(req) && result.ok) {
+        appendAuditLog({ kind: 'game-trigger', ok: true, source: String(req.headers['x-st-source'] || 'api'), event });
     }
     res.json(result);
 }
