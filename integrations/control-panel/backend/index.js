@@ -7,7 +7,9 @@ const logger = require('./utils/logger');
 const deviceService = require('./services/deviceService');
 const mqttService = require('./services/mqttService');
 const mdnsService = require('./services/mdnsService');
-const bleService = require('./services/cunzhiBleService');
+// BLE bridge is available via /api/ble routes; not auto-started.
+// On macOS, Python bleak requires manual permission setup.
+// Users preferring WiFi+MQTT (no BLE needed) can ignore BLE entirely.
 const logService = require('./services/logService');
 const bridgeService = require('./services/bridgeService');
 const gameCacheService = require('./services/gameCacheService');
@@ -84,18 +86,10 @@ realtimeGuardService.start({
   stopOutput: (options) => deviceSpiritService.stopOutput(options),
   reportingService,
 });
-Promise.resolve(bleService.ensureRuntimeAndStart())
-  .then((bleResult) => {
-    if (bleResult.enabled) {
-      logger.info('BLE bridge start requested', {
-        running: bleResult.running,
-        pid: bleResult.pid,
-        targetDeviceId: bleResult.targetDeviceId,
-        runtime: bleResult.runtime?.state || 'unknown',
-      });
-    }
-  })
-  .catch((e) => logger.warn('BLE bridge init failed', e?.message || e));
+
+// BLE bridge is NOT auto-started. Users can start it manually via /api/ble/start.
+// Default transport is MQTT — devices on WiFi communicate directly via MQTT.
+// See: integrations/control-panel/backend/inner-tools/firmware/cunzhi-mqtt-gateway/
 
 const mqttAutoStart = mqttService.getAutoStartConfig();
 if (mqttAutoStart) {
@@ -232,9 +226,6 @@ async function shutdown(signal) {
   deviceService.cleanup();
   try {
     await mqttService.stop();
-  } catch (_) {}
-  try {
-    bleService.stop();
   } catch (_) {}
   try { mdnsService.unpublish(); } catch (_) {}
   try { if (instanceLock?.ok) backendInstanceGuard.release(); } catch (_) {}

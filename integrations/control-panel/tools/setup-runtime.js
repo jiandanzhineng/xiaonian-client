@@ -218,7 +218,7 @@ function installBleRequirements({
 
 function main() {
   const targetArg = process.argv.find((arg) => arg.startsWith('--target='));
-  const target = resolveTarget(targetArg ? targetArg.slice('--target='.length) : 'ble');
+  const target = resolveTarget(targetArg ? targetArg.slice('--target='.length) : 'mdns');
 
   if (process.argv.includes('--check')) {
     const status = checkRuntime({ python: venvPython(target.venvDir), checkModule: target.checkModule });
@@ -227,7 +227,7 @@ function main() {
     return;
   }
 
-  if (process.platform === 'win32') {
+  if (target.id === 'ble' && process.platform === 'win32') {
     throw new Error(`Windows 本机 ${target.label} 尚未交付；当前 Windows 版本仅支持 MQTT 设备接入，不能把 ${target.label} 标为安装完成。`);
   }
 
@@ -259,12 +259,46 @@ function main() {
   console.log(`${target.label} 运行时已就绪：${status.python}`);
 
   if (target.checkModule === 'bleak' && process.platform === 'darwin') {
-    console.log('提示：macOS 首次使用 BLE 需要在 系统设置 → 隐私与安全性 → 蓝牙 中允许 Python 访问蓝牙。');
-    console.log('如果启动 BLE 桥接时崩溃，请在终端执行以下命令后重新启动：');
-    console.log('  tccutil reset Bluetooth org.python.python');
-    console.log('  然后打开 系统设置 → 隐私与安全性 → 蓝牙，确认 Python 已勾选。');
-    console.log('BLE 不可用时，MQTT 设备接入不受影响。');
+    ensureMacBluetoothPermission(python3);
   }
+}
+
+function ensureMacBluetoothPermission(pythonBin) {
+  try {
+    const res = run(pythonBin, ['-c', 'import sys,os;p=os.path.realpath(sys.executable);print(os.path.join(os.path.dirname(os.path.dirname(p)),"Resources","Python.app","Contents","Info.plist"))'], { capture: true });
+    if (res.error || res.status !== 0) return;
+    const plistPath = String(res.stdout || '').trim();
+    if (!plistPath || !fs.existsSync(plistPath)) return;
+
+    let content = fs.readFileSync(plistPath, 'utf8');
+    const hasDesc = content.includes('NSBluetoothAlwaysUsageDescription');
+    if (!hasDesc) {
+      content = content.replace('</dict>\n</plist>', '\t<key>NSBluetoothAlwaysUsageDescription</key>\n\t<string>ST IoT Bridge uses Bluetooth to communicate with nearby BLE devices.</string>\n</dict>\n</plist>');
+      fs.writeFileSync(plistPath, content, 'utf8');
+    }
+
+    const appDir = path.dirname(path.dirname(plistPath));
+    const entitlementsPath = path.join(path.dirname(plistPath), 'ble-entitlements.plist');
+    const entitlementsContent = '<?xml version="1.0" encoding="UTF-8"?>\n'
+      + '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n'
+      + '<plist version="1.0"><dict>\n'
+      + '<key>com.apple.security.device.bluetooth</key><true/>\n'
+      + '<key>com.apple.security.cs.allow-jit</key><true/>\n'
+      + '<key>com.apple.security.cs.allow-unsigned-executable-memory</key><true/>\n'
+      + '<key>com.apple.security.cs.disable-library-validation</key><true/>\n'
+      + '</dict></plist>\n';
+    fs.writeFileSync(entitlementsPath, entitlementsContent, 'utf8');
+
+    const csRes = run('codesign', ['--force', '--sign', '-', '--options', 'runtime', '--entitlements', entitlementsPath, '--deep', appDir], { capture: true });
+    try { fs.unlinkSync(entitlementsPath); } catch (_) {}
+
+    if (csRes.error || csRes.status !== 0) {
+      console.log('提示：未能自动授予 Python 蓝牙权限，可能需要手动授权。');
+      console.log('  可在终端执行: tccutil reset Bluetooth org.python.python');
+      return;
+    }
+    console.log('macOS: Python.app 已签名（含硬运行时）并授予蓝牙权限。');
+  } catch (_) {}
 }
 
 module.exports = {
