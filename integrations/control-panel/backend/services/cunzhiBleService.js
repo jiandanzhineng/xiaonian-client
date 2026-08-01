@@ -383,16 +383,45 @@ function start() {
   });
 
   state.stderrReader = readline.createInterface({ input: child.stderr });
+  state.stderrBuffer = [];
   state.stderrReader.on('line', (line) => {
     const text = String(line || '').trim();
     if (!text) return;
+    state.stderrBuffer.push(text);
+    if (state.stderrBuffer.length > 100) state.stderrBuffer.shift();
     state.lastError = text;
     logger.warn('Ble', `BLE stderr - ${text}`);
   });
 
+  function detectTccError(exitSignal) {
+    const isSigabrt = exitSignal === 'SIGABRT' || exitSignal === 6;
+    if (!isSigabrt) return null;
+    if (process.platform !== 'darwin') return null;
+    return {
+      title: 'macOS 蓝牙权限被拒绝',
+      detail: 'Python 进程缺少蓝牙权限（SIGABRT / TCC）。请打开 系统设置 → 隐私与安全性 → 蓝牙，\n'
+        + '确认 Python 被允许访问蓝牙。如果列表中没有 Python，请在终端执行：\n'
+        + '  sudo killall Python 2>/dev/null; open /opt/homebrew/bin/python3\n'
+        + '然后在弹出的权限对话框中点击"允许"。',
+    };
+  }
+
   child.on('exit', (code, signal) => {
     const hadChild = state.child && state.child.pid === child.pid;
     if (!hadChild) return;
+    const stderrLines = state.stderrBuffer || [];
+    state.stderrBuffer = [];
+    const tccError = detectTccError(signal);
+    if (tccError) {
+      state.runtimeState = 'permission-denied';
+      state.runtimeReady = false;
+      state.runtimeLastError = tccError.detail;
+      state.lastError = tccError.detail;
+      state.bridgeState = 'permission-denied';
+      resetRuntimeState();
+      logger.error('Ble', `BLE bridge terminated by macOS TCC (Bluetooth permission): ${tccError.title}`);
+      return;
+    }
     resetRuntimeState();
     state.bridgeState = 'stopped';
     if (code !== 0 && code !== null && !state.lastError) {
