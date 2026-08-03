@@ -17,6 +17,7 @@ const {
   installArchiveAtomically,
 } = require('./sillytavern-acquisition');
 const { GIB, createManagedRunRoot } = require('./disk-run-guard');
+const { spawnNpmSync } = require('./npm-runtime');
 
 const SOURCE_ROOT = path.resolve(__dirname, '..');
 const NPM_MIRROR = 'https://registry.npmmirror.com';
@@ -38,13 +39,16 @@ function hasFlag(name) {
 }
 
 function run(command, args, { cwd = SOURCE_ROOT, env = process.env, capture = true, maxBuffer = 128 * 1024 * 1024 } = {}) {
-  const result = spawnSync(command, args, {
+  const options = {
     cwd,
     env,
     encoding: capture ? 'utf8' : undefined,
     stdio: capture ? 'pipe' : 'inherit',
     maxBuffer,
-  });
+  };
+  const result = command === 'npm'
+    ? spawnNpmSync(args, options)
+    : spawnSync(command, args, options);
   if (result.error || result.status !== 0) {
     const detail = String(result.stderr || result.stdout || result.error?.message || '').trim();
     throw new Error(`${command} ${args.join(' ')} failed${detail ? `: ${detail}` : ''}`);

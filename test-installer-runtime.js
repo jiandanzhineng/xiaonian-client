@@ -2,7 +2,7 @@
 
 const assert = require('assert');
 const http = require('http');
-const { probeControlPanel, startControlPanel, startSillyTavern } = require('./scripts/install-plugin');
+const { probeControlPanel, resolveNpmInvocation, startControlPanel, startSillyTavern } = require('./scripts/install-plugin');
 
 function listen(handler) {
     const server = http.createServer(handler);
@@ -89,12 +89,21 @@ async function main() {
         skipStart: true,
         isPortOpenImpl: async () => false,
     }), { startState: 'manual' });
+    const controlStartCalls = [];
     assert.deepStrictEqual(await startControlPanel(process.cwd(), {
         port: 3000,
         isPortOpenImpl: async () => false,
-        spawnImpl: () => ({ unref() {} }),
+        spawnImpl: (command, args) => {
+            controlStartCalls.push({ command, args });
+            return { unref() {} };
+        },
         waitImpl: async () => true,
     }), { startState: 'started' });
+    const expectedNpmInvocation = resolveNpmInvocation();
+    assert.deepStrictEqual(controlStartCalls, [{
+        command: expectedNpmInvocation.command,
+        args: [...expectedNpmInvocation.argsPrefix, 'run', 'electron:prod'],
+    }]);
     await assert.rejects(
         startControlPanel(process.cwd(), {
             port: 3000,

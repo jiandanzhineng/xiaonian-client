@@ -1666,3 +1666,60 @@ HUD 改动局限于既有"控制"标签页新增一张卡片（复用现有 `st-
 ### 丢失与残余
 
 第一，`bootstrap-node-linux.sh`/`bootstrap-python-linux.sh`/`bootstrap-electron-linux`等linux档位的实际安装脚本完全不存在，`node-runtime-release.json`等清单文件里声明的linux-x64/linux-arm64档位目前是"看得见选不动"的状态——用户若在`install-targets.js`的菜单里选择linux档位，后续安装流程会如何表现（是否有兜底报错、还是静默失败）本轮未追踪验证，需要单独一轮开发解决，不在本次范围内。第二，`test-node-bootstrap.js`当前对linux机型会直接抛`AssertionError`导致进程崩溃退出（不是optional skip），意味着只要`node-runtime-release.json`里存在linux条目，`npm test`就会在这一步失败——本轮commit之后，任何后续开发者在这个仓库跑`npm test`都会看到这个红灯，需要在ledger里让后续接手者知道这是已知遗留、不是新引入的回归。第三，`install-plugin.js`和三个release json的同步方向都是"根目录覆盖sillytavern侧"，但`ui/extension.js`/`ui/style.css`是反方向（sillytavern覆盖根目录）——这种不一致的同步方向本身没有问题（如实反映了历史上谁先改的谁), 但如果未来再发生新的漂移，不能想当然认为"永远是同一侧更新"，仍需每次单独核实。
+
+## 2026-08-03：Windows 安装器无法启动 npm.cmd
+
+基线提交与回退点：`74ed6ccb5d627956b95f2b3ecdc5c2974f6ad20b`。开始时工作树干净；该提交未修改安装器，可直接作为本轮回退点。
+
+### 修改前隐患
+
+Windows x64、Node `22.12.0`、npm `10.9.0` 上，WebUI 托管安装已把 SillyTavern `1.18.0` 源码准备到 `C:\Users\46907\SillyTavern-release`，随后在 `sillytavern-dependencies` 阶段失败。持久状态明确记录当前源与国内备用源均为 `spawnSync npm.cmd EINVAL`；目标没有 `node_modules`、`config.yaml`、服务端插件或 UI 插件。最小只读复现证明 `spawnSync('npm.cmd', ['--version'])` 同样返回 `EINVAL`，而 `spawnSync(process.execPath, [npm-cli.js, '--version'])` 正常输出 `10.9.0`。
+
+根因是安装器把 Windows `.cmd` 包装文件当作可直接执行文件交给 `spawnSync/spawn`。同一错误模式不只存在于酒馆依赖安装，还存在于依赖树校验、控制端前端构建和 Electron 启动；只修第一个调用点会让安装继续在后续阶段失败。直接启用 `shell: true` 会扩大命令解释边界，因此优先使用当前 Node 分发自带的 `node_modules/npm/bin/npm-cli.js`，并在缺失时失败关闭为可行动错误。
+
+最近提交 `74ed6cc` 的内在风险与本轮分离：它新增 MQTT 探测、设备清理和 HUD 交互，却只更新了 `integrations/sillytavern/ui` 副本；当前 `ui/extension.js` 已与交付副本漂移，重复交付门禁预期可能先于本轮安装测试失败。本轮不覆盖或回滚这些用户已有改动，只在最终证据中单独标记。
+
+### 修改前证据与测试盲区
+
+- `blocked`：2026-08-03 22:27 CST，托管安装任务 `install-1785767219256-1` 在 56% 失败，错误码 `INSTALL_PROCESS_FAILED`，阶段 `sillytavern-dependencies`。
+- `implemented`：酒馆源码已准备，但依赖、配置与插件均未落地，不能描述为安装完成。
+- 既有 `test-installer-sources.js` 的 npm 调用全部注入 mock，只检查来源计划、回退和依赖树结果，没有执行真实 Windows npm 入口，因此无法捕获 `.cmd` 启动错误。
+- 基线 `node test-installer-sources.js` 在本机另一个进程租约用例于约 100 秒后 `ETIMEDOUT`，位置为原文件第 1065 行；这是代码修改前已存在的独立基线不稳定项，不得归因于本轮修复，也不能用它掩盖新增聚焦测试结果。
+
+### 本轮攻击性用例
+
+- 在临时 Windows Node 分发布局中解析 npm 入口，断言命令必须为明确的 `node.exe`，首参数必须为同分发目录下的 `npm-cli.js`，不得回退为直接执行 `npm.cmd` 或启用 shell。
+- 用真实本机 Node/npm 执行无写入的 `--version` 探针，证明修复路径在当前 Windows 环境可运行。
+- 让依赖安装第一次来源失败、国内镜像成功，再执行依赖树校验；断言安装与校验使用完全相同的安全 npm 入口，且原调用环境未被修改。
+- 删除或错配 `npm-cli.js` 时必须返回明确失败，不得假成功或静默切换到不受控 shell。
+- 搜索安装器内全部 npm 子进程入口，覆盖酒馆/插件依赖、控制端依赖校验、前端构建和 Electron 启动；根目录与 `integrations/sillytavern` 镜像保持字节一致。
+
+### 修改后证据
+
+新增根目录与 `integrations/sillytavern` 镜像的 `scripts/npm-runtime.js`：Windows 固定以当前 `node.exe` 执行同一 Node 分发内的 `node_modules/npm/bin/npm-cli.js`；非 Windows 保留原 `npm` 入口；npm CLI 缺失时以 `NPM_CLI_NOT_FOUND` 失败关闭，全程未启用 `shell: true`。依赖安装、安装后 `npm ls`、控制端前端构建、Electron 启动、离线资产构建和发布快照依赖安装均改用该入口，离线输入清单与安装复制检查也已纳入新文件。
+
+- 根目录与镜像的 `test-installer-node.js`、`test-installer-runtime.js` 均通过；镜像 `test-install.js` 通过；安装后插件副本的 `test-installer-node.js` 通过。真实 Windows npm 探针返回 npm `10.9.0`，缺失 CLI、来源回退、依赖树复验和 Electron 启动参数均有聚焦断言。
+- `node scripts/verify-installer-node-mutation.js` 通过：把安全入口隔离变异回直接 `npm.cmd` 后，聚焦回归按预期失败，证明测试能捕获原缺陷而非只验证新代码存在。
+- 2026-08-03 22:50 CST 从原失败半成品目录重试 WebUI 托管安装，HTTP `200`、状态 `INSTALL_COMPLETED`，耗时约 `46.8s`；真实安装 SillyTavern 829 个包和插件 72 个包，`config.yaml` 保持 `port: 8001` 并启用服务端插件，插件版本为 `1.1.25`，两处 `npm ls` 均为退出码 `0`。
+- 同目录第二次托管部署 HTTP `200`，耗时约 `26.4s`，日志明确复用已就绪依赖；安装器文件、配置和两端插件均存在，安装后的 `npm-runtime.js`、`install-plugin.js`、`test-installer-node.js` 与工作树摘要一致。
+- SillyTavern 由 PID `450248` 持续运行于 `http://127.0.0.1:8001`；`/csrf-token`、插件 `/status` 与 `/doctor` 均返回 `200`，doctor 九项通过。当前持久设置为插件已启用且安全确认已接受；`/audit` 仍按预期失败，因为 `IOT_DEVICE_ID` 为空、没有默认设备能力映射，也没有十分钟内的物理输出与停止证据。当前在线设备读数为 `power=0 / voltage=0 / shock=0`，本轮没有发送物理输出。
+- 两套受管安装器镜像逐字节一致，语法检查与 `git diff --check` 通过。完整 `verify-delivery` 仍被基线提交已有的 `src/safetyConsent.js` 双副本漂移阻断；根 `test-install.js` 也因 `74ed6cc` 只更新集成 HUD 副本而报 `7 !== 0`。两项均不是本轮 npm 入口回归，不能隐去或写成完整交付通过。
+
+### 质量维度评估
+
+- 功能正确性：`improved`。原失败阶段已在真实 WebUI 路径完成，依赖安装、配置、插件复制、启动与幂等重部署都有同轮证据。
+- 安装：`improved`。Windows 失败半成品可恢复，npm 安装与 `npm ls` 使用同一受控入口；完全空目录 Windows clean-room 仍未完成。
+- 兼容性：`improved`。Windows x64 / Node `22.12.0` 的 `.cmd` 启动缺陷已消除；非 Windows 分支保持 `npm`，但本轮未重跑 macOS/Linux 实机发行。
+- 安全：`improved`。没有用 `shell: true` 绕过错误，CLI 缺失时失败关闭；物理输出与授权逻辑 `unchanged`，且运行期间保持全零。
+- 证据完整性：`improved`。真实入口探针、安装后摘要、依赖树、幂等部署和隔离负向变异共同约束成功声明；完整交付门禁的既有失败仍如实保留。
+- 可维护性：`improved`。npm 子进程入口集中到一个小模块，根与酒馆镜像及离线输入清单同步纳管。
+- 可观测性：`improved`。缺失 npm CLI 会给出明确路径和修复提示，安装日志能区分来源失败、依赖树失败与复用成功。
+- UX：`unchanged`。本轮没有修改安装界面或运行 HUD，也没有补视觉矩阵。
+- 性能：`unchanged`。记录了两次部署耗时，但样本不足，不能形成性能结论。
+- 隐私：`unchanged`。没有新增数据收集、凭据读取或日志回显。
+
+### 丢失与残余
+
+本轮是从已获取 SillyTavern 源码、但尚无依赖/配置/插件的失败目录恢复，不是“完全空临时目录且不复用缓存”的 clean-room，因此按证据规则只记为 `implemented`（现有 Windows 安装原位实测），不能升级为 `fresh-install-tested`。后续仍需 Windows x64/ARM64 空目录在线与离线安装、权限拒绝、磁盘不足、中断恢复、升级和卸载矩阵。
+
+`test-installer-sources.js` 的既有安装租约子进程仍会在约 92-100 秒后 `ETIMEDOUT`；`test-offline-assets.js` 在 Windows 上因安全离线发布尚未实现而失败；`verify-delivery` 与根 `test-install.js` 还受 `74ed6cc` 已有双副本漂移影响。它们阻断完整交付结论，但不推翻本轮聚焦回归、负向变异和真实恢复安装证据。`/audit` 只有在用户明确选择默认设备并完成符合安全口径、十分钟内的新鲜物理输出与停止证据后才可通过；本轮没有也不应为了绿灯自动发送设备输出或改写设备选择。

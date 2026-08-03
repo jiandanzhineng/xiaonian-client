@@ -169,6 +169,7 @@ function sourceInputDescriptors(sourceRoot) {
       ['install-entry-windows', 'install-windows.ps1'],
       ['install-entry-windows-command', 'install-windows.cmd'],
       ['installer', 'scripts/install-plugin.js'],
+      ['npm-runtime', 'scripts/npm-runtime.js'],
       ['node-bootstrap', 'scripts/bootstrap-node-macos.sh'],
       ['node-bootstrap-windows', 'scripts/bootstrap-node-windows.ps1'],
       ['sillytavern-acquisition', 'scripts/sillytavern-acquisition.js'],

@@ -13,6 +13,7 @@ const {
   createOfflineBundleSnapshot,
 } = require('./red-team-offline-evidence');
 const { collectStagedDeliveryReports } = require('./release-report-collection');
+const { spawnNpmSync } = require('./npm-runtime');
 
 const root = path.resolve(__dirname, '..');
 const deliveryOnly = process.argv.includes('--delivery-only');
@@ -39,7 +40,7 @@ let cleanupOfflineBundle = () => {};
 let offlineSnapshotRoot = '';
 
 function run(command, args, options = {}) {
-  const result = spawnSync(command, args, {
+  const spawnOptions = {
     cwd: options.cwd || root,
     env: options.env || process.env,
     encoding: 'utf8',
@@ -48,7 +49,10 @@ function run(command, args, options = {}) {
       : (options.capture ? 'pipe' : 'inherit'),
     timeout: options.timeout || 3_600_000,
     maxBuffer: 64 * 1024 * 1024,
-  });
+  };
+  const result = command === 'npm'
+    ? spawnNpmSync(args, spawnOptions)
+    : spawnSync(command, args, spawnOptions);
   if (result.error || result.status !== 0) {
     if (options.capture) {
       process.stdout.write(result.stdout || '');
@@ -142,7 +146,7 @@ function installLockedDependencies(offlineRoot, manifest) {
     ['integrations/control-panel/backend', false],
     ['integrations/control-panel/frontend', false],
   ]) {
-    run(process.platform === 'win32' ? 'npm.cmd' : 'npm', [
+    run('npm', [
       'ci', '--offline', '--no-audit', '--no-fund', `--cache=${npmCache}`,
       ...(omitDev ? ['--omit=dev'] : []),
     ], { cwd: path.resolve(snapshotRoot, relative), env });

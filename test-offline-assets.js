@@ -62,6 +62,7 @@ async function createFixture() {
     'install-windows.ps1',
     'install-windows.cmd',
     'scripts/install-plugin.js',
+    'scripts/npm-runtime.js',
     'scripts/bootstrap-node-macos.sh',
     'scripts/bootstrap-node-windows.ps1',
     'scripts/build-offline-assets.js',

@@ -17,6 +17,11 @@ const {
     releaseSpecs,
     verifyOfflineAssetManifest,
 } = require('./offline-assets');
+const {
+    resolveNpmInvocation,
+    spawnNpm,
+    spawnNpmSync,
+} = require('./npm-runtime');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
 const PLUGIN_ID = 'st-iot-bridge';
@@ -2443,18 +2448,22 @@ function npmInstallEnvironment(env, sourceEnv, { strict = false } = {}) {
     return { ...next, ...sourceEnv };
 }
 
-function dependencyTreeReady(directory, { omitDev = false, env = process.env, spawnImpl = spawnSync } = {}) {
+function dependencyTreeReady(directory, {
+    omitDev = false,
+    env = process.env,
+    npmInvocation = resolveNpmInvocation(),
+    spawnImpl = spawnSync,
+} = {}) {
     if (!fs.existsSync(path.join(directory, 'package.json'))) return false;
-    const npmCommand = process.platform === 'win32' ? 'npm.cmd' : 'npm';
     const args = ['ls', '--depth=0', '--json'];
     if (omitDev) args.push('--omit=dev');
-    const result = spawnImpl(npmCommand, args, {
+    const result = spawnNpmSync(args, {
         cwd: directory,
         stdio: 'pipe',
         encoding: 'utf8',
         env,
         windowsHide: true,
-    });
+    }, { invocation: npmInvocation, spawnImpl });
     return !result.error && result.status === 0;
 }
 
@@ -2463,10 +2472,10 @@ function runNpmInstallWithFallback({
     omitDev = false,
     rootDir = ROOT_DIR,
     env = process.env,
+    npmInvocation = resolveNpmInvocation(),
     spawnImpl = spawnSync,
     logger = console,
 } = {}) {
-    const npmCommand = process.platform === 'win32' ? 'npm.cmd' : 'npm';
     const hasLockfile = fs.existsSync(path.join(directory, 'package-lock.json'));
     const baseArgs = [
         hasLockfile ? 'ci' : 'install',
@@ -2500,14 +2509,19 @@ function runNpmInstallWithFallback({
                 npm_config_logs_dir: path.join(os.tmpdir(), 'st-iot-npm-logs', String(process.pid)),
                 ...source.env,
             }, { strict: requireOfflineMode(env) });
-            const result = spawnImpl(npmCommand, [...baseArgs, ...source.args], {
+            const result = spawnNpmSync([...baseArgs, ...source.args], {
                 cwd: directory,
                 stdio: 'inherit',
                 env: attemptEnv,
                 windowsHide: true,
-            });
+            }, { invocation: npmInvocation, spawnImpl });
             if (!result.error && result.status === 0
-                && dependencyTreeReady(directory, { omitDev, env: attemptEnv, spawnImpl })) {
+                && dependencyTreeReady(directory, {
+                    omitDev,
+                    env: attemptEnv,
+                    npmInvocation,
+                    spawnImpl,
+                })) {
                 completed = { ok: true, source: source.id, failures };
                 break;
             }
@@ -2610,8 +2624,7 @@ function buildControlPanelFrontend(controlPanelDir) {
         console.log('控制终端页面已是最新版本。');
         return;
     }
-    const npmCommand = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-    const result = spawnSync(npmCommand, ['run', 'build'], {
+    const result = spawnNpmSync(['run', 'build'], {
         cwd: frontendDir,
         stdio: 'inherit',
         env: npmInstallEnvironment(process.env, {}, { strict: requireOfflineMode() }),
@@ -2832,12 +2845,11 @@ async function startControlPanel(controlPanelDir, {
     }
     if (skipStart) return { startState: 'manual' };
 
-    const npmCommand = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-    const child = spawnImpl(npmCommand, ['run', 'electron:prod'], {
+    const child = spawnNpm(['run', 'electron:prod'], {
         cwd: controlPanelDir,
         detached: true,
         stdio: 'ignore',
-    });
+    }, { spawnImpl });
     child.unref?.();
     if (!(await waitImpl(port))) {
         terminateStartedProcess(child);
@@ -3271,6 +3283,7 @@ module.exports = {
     requireOfflineMode,
     parseNodeMajor,
     readSillyTavernNodeRequirement,
+    resolveNpmInvocation,
     prepareSillyTavernDependencies,
     probeControlPanel,
     probeSillyTavern,

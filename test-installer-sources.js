@@ -37,6 +37,7 @@ const {
     interruptedInstallTransactions,
     recoverInterruptedInstallTransactions,
     replaceTopLevelScalar,
+    resolveNpmInvocation,
     runNpmInstallWithFallback,
     shouldReuseDependencies,
     strictRuntimeEnvironment,
@@ -299,7 +300,7 @@ try {
         logger: silentLogger(),
         spawnImpl(command, args, options) {
             fallbackCalls.push({ command, args, env: options.env });
-            if (args[0] === 'ls') return { status: fallbackInstalled ? 0 : 1 };
+            if (args.includes('ls')) return { status: fallbackInstalled ? 0 : 1 };
             if (args.includes(`--registry=${DEFAULT_NPM_REGISTRY_MIRROR}`)) {
                 fallbackInstalled = true;
                 return { status: 0 };
@@ -310,6 +311,14 @@ try {
     assert.strictEqual(fallbackResult.ok, true);
     assert.strictEqual(fallbackResult.source, 'domestic-mirror');
     assert.strictEqual(fallbackResult.failures.length, 1);
+    const expectedNpmInvocation = resolveNpmInvocation();
+    for (const call of fallbackCalls) {
+        assert.strictEqual(call.command, expectedNpmInvocation.command);
+        assert.deepStrictEqual(
+            call.args.slice(0, expectedNpmInvocation.argsPrefix.length),
+            expectedNpmInvocation.argsPrefix,
+        );
+    }
     const mirrorCall = fallbackCalls.find((call) => call.args.includes(`--registry=${DEFAULT_NPM_REGISTRY_MIRROR}`));
     assert.ok(mirrorCall);
     assert.strictEqual(mirrorCall.env.ELECTRON_MIRROR, undefined, 'non-Electron packages must not receive Electron-specific mirror state');
@@ -325,7 +334,7 @@ try {
         logger: silentLogger(),
         spawnImpl(_command, args) {
             offlineCalls.push(args);
-            if (args[0] === 'ls') return { status: offlineInstalled ? 0 : 1 };
+            if (args.includes('ls')) return { status: offlineInstalled ? 0 : 1 };
             offlineInstalled = true;
             return { status: 0 };
         },
@@ -340,7 +349,7 @@ try {
         env: { ST_IOT_DISABLE_MIRRORS: '1' },
         logger: silentLogger(),
         spawnImpl(_command, args) {
-            return { status: args[0] === 'ls' ? 1 : 0 };
+            return { status: args.includes('ls') ? 1 : 0 };
         },
     });
     assert.strictEqual(falseGreen.ok, false, 'npm exit 0 must not pass when the dependency tree is incomplete');
@@ -357,7 +366,7 @@ try {
         logger: silentLogger(),
         spawnImpl(_command, args) {
             productionCalls.push(args);
-            if (args[0] === 'ls') return { status: productionInstalled ? 0 : 1 };
+            if (args.includes('ls')) return { status: productionInstalled ? 0 : 1 };
             productionInstalled = true;
             return { status: 0 };
         },
@@ -400,7 +409,7 @@ try {
         env: { ST_IOT_DISABLE_MIRRORS: '1' },
         logger: silentLogger(),
         spawnImpl(_command, args) {
-            if (args[0] !== 'ls') {
+            if (!args.includes('ls')) {
                 fs.mkdirSync(path.join(rollbackProject, 'node_modules', 'partial'), { recursive: true });
                 fs.writeFileSync(path.join(rollbackProject, 'node_modules', 'partial', 'marker'), 'partial');
             }

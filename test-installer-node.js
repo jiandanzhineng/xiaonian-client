@@ -1,15 +1,19 @@
 const assert = require('assert');
+const { spawnSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { resolveNpmInvocation } = require('./scripts/npm-runtime');
 
 const rootDir = __dirname;
 const installerPath = path.join(rootDir, 'scripts', 'install-plugin.js');
 const {
+    DEFAULT_NPM_REGISTRY_MIRROR,
     INSTALLER_MINIMUM_NODE_MAJOR,
     assertNodeVersion,
     minimumNodeMajorFromRange,
     readSillyTavernNodeRequirement,
+    runNpmInstallWithFallback,
 } = require(installerPath);
 
 assert.strictEqual(INSTALLER_MINIMUM_NODE_MAJOR, 20);
@@ -30,6 +34,80 @@ assert.doesNotThrow(() => assertNodeVersion({ runtimeVersion: '22.23.0' }));
 
 const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'st-iot-node-requirement-'));
 try {
+    const fakeRuntime = path.join(tempDir, 'node-runtime');
+    const fakeNode = path.join(fakeRuntime, 'node.exe');
+    const fakeNpmCli = path.join(fakeRuntime, 'node_modules', 'npm', 'bin', 'npm-cli.js');
+    fs.mkdirSync(path.dirname(fakeNpmCli), { recursive: true });
+    fs.writeFileSync(fakeNode, 'fixture');
+    fs.writeFileSync(fakeNpmCli, 'fixture');
+    assert.deepStrictEqual(resolveNpmInvocation({
+        platform: 'win32',
+        execPath: fakeNode,
+    }), {
+        command: fakeNode,
+        argsPrefix: [fakeNpmCli],
+    });
+    assert.deepStrictEqual(resolveNpmInvocation({
+        platform: 'linux',
+        execPath: '/usr/bin/node',
+    }), {
+        command: 'npm',
+        argsPrefix: [],
+    });
+    assert.throws(() => resolveNpmInvocation({
+        platform: 'win32',
+        execPath: path.join(tempDir, 'missing-runtime', 'node.exe'),
+    }), (error) => error?.code === 'NPM_CLI_NOT_FOUND' && /npm CLI/.test(error.message));
+
+    if (process.platform === 'win32') {
+        const invocation = resolveNpmInvocation();
+        const probe = spawnSync(invocation.command, [...invocation.argsPrefix, '--version'], {
+            encoding: 'utf8',
+            windowsHide: true,
+        });
+        assert.strictEqual(probe.error, undefined, probe.error?.message);
+        assert.strictEqual(probe.status, 0, probe.stderr || probe.error?.message);
+        assert.match(probe.stdout.trim(), /^\d+\.\d+\.\d+$/);
+    }
+
+    const npmProject = path.join(tempDir, 'npm-project');
+    fs.mkdirSync(npmProject, { recursive: true });
+    fs.writeFileSync(path.join(npmProject, 'package.json'), JSON.stringify({
+        name: 'npm-entry-regression',
+        version: '1.0.0',
+    }));
+    fs.writeFileSync(path.join(npmProject, 'package-lock.json'), JSON.stringify({
+        name: 'npm-entry-regression',
+        version: '1.0.0',
+        lockfileVersion: 3,
+        packages: { '': { name: 'npm-entry-regression', version: '1.0.0' } },
+    }));
+    const npmCalls = [];
+    let npmInstalled = false;
+    const npmInstallResult = runNpmInstallWithFallback({
+        directory: npmProject,
+        rootDir: tempDir,
+        env: {},
+        logger: { log() {}, warn() {} },
+        spawnImpl(command, args) {
+            npmCalls.push({ command, args });
+            if (args.includes('ls')) return { status: npmInstalled ? 0 : 1 };
+            if (args.includes(`--registry=${DEFAULT_NPM_REGISTRY_MIRROR}`)) {
+                npmInstalled = true;
+                return { status: 0 };
+            }
+            return { status: 1 };
+        },
+    });
+    assert.strictEqual(npmInstallResult.ok, true);
+    assert.strictEqual(npmInstallResult.source, 'domestic-mirror');
+    const npmInvocation = resolveNpmInvocation();
+    assert.ok(npmCalls.some((call) => call.args.includes('ls')));
+    for (const call of npmCalls) {
+        assert.strictEqual(call.command, npmInvocation.command);
+        assert.deepStrictEqual(call.args.slice(0, npmInvocation.argsPrefix.length), npmInvocation.argsPrefix);
+    }
+
     fs.writeFileSync(path.join(tempDir, 'package.json'), JSON.stringify({
         name: 'sillytavern',
         engines: { node: '>= 22' },
@@ -82,5 +160,9 @@ console.log(JSON.stringify({
         'target engine requirement honored',
         'unknown target requirement fails closed',
         'preflight precedes target writes',
+        'Windows npm uses the current Node distribution CLI',
+        'missing Windows npm CLI fails closed',
+        'real Windows npm entry probe succeeds',
+        'npm source fallback and dependency verification share the safe entry',
     ],
 }, null, 2));
