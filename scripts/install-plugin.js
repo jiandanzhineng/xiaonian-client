@@ -45,7 +45,7 @@ const NPM_BACKUP_DIRNAME = '.node_modules.st-iot-backup';
 const OFFLINE_SNAPSHOT_DIRS = new Set();
 const ACTIVE_INSTALL_LOCK_RELEASES = new Set();
 const ACTIVE_INSTALL_TRANSACTIONS = new Set();
-const MANAGED_PLUGIN_FILES = ['index.js', '.env.example', 'package.json', 'package-lock.json', 'install.sh', 'install-integrated.sh', 'install-integrated.cmd', 'install-macos.command', 'install-windows.cmd', 'install-windows.ps1', 'test-smoke.js', 'test-install.js', 'test-installer-node.js', 'test-installer-runtime.js', 'test-installer-sources.js', 'test-node-bootstrap.js', 'test-sillytavern-acquisition.js'];
+const MANAGED_PLUGIN_FILES = ['index.js', '.env.example', 'package.json', 'package-lock.json', 'install.sh', 'install-integrated.sh', 'install-integrated.cmd', 'install-macos.command', 'install-windows.cmd', 'install-windows.ps1', 'test-smoke.js', 'test-install.js', 'test-tool-text-fallback.js', 'test-installer-node.js', 'test-installer-runtime.js', 'test-installer-sources.js', 'test-node-bootstrap.js', 'test-sillytavern-acquisition.js'];
 const MANAGED_PLUGIN_DIRS = ['src', 'ui', 'scripts', 'docs'];
 const MANAGED_UI_FILES = ['extension.js', 'manifest.json', 'settings.html', 'style.css', 'dashboard.html'];
 

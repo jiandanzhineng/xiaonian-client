@@ -21,7 +21,10 @@ function isolatedInstallEnvironment(overrides = {}, inherited = process.env) {
 
 function topLevelFunctionSource(source, name, nextName) {
     const start = source.indexOf(`function ${name}`);
-    const end = source.indexOf(`\nfunction ${nextName}`, start);
+    const end = [
+        source.indexOf(`\nfunction ${nextName}`, start),
+        source.indexOf(`\nasync function ${nextName}`, start),
+    ].filter(index => index >= 0).sort((left, right) => left - right)[0] ?? -1;
     assert.notStrictEqual(start, -1, `${name} should exist in the installed extension`);
     assert.notStrictEqual(end, -1, `${name} should end before ${nextName}`);
     return source.slice(start, end).trim();
@@ -61,7 +64,7 @@ try {
     assert.match(fs.readFileSync(path.join(stDir, 'config.yaml'), 'utf8'), /^enableServerPlugins: true$/m);
     assert.match(fs.readFileSync(path.join(stDir, 'config.yaml'), 'utf8'), /^port: 8001$/m);
     assert.match(fs.readFileSync(path.join(pluginDir, '.env'), 'utf8'), /^IOT_ENABLED=false$/m);
-    for (const file of ['install-integrated.sh', 'install-integrated.cmd', 'install-macos.command', 'install-windows.cmd', 'install-windows.ps1', 'test-installer-sources.js', 'test-node-bootstrap.js', 'test-sillytavern-acquisition.js', 'scripts/install-plugin.js', 'scripts/npm-runtime.js', 'scripts/offline-assets.js', 'scripts/sillytavern-acquisition.js', 'scripts/sillytavern-release.json', 'scripts/node-runtime-release.json', 'scripts/electron-runtime-release.json', 'scripts/python-runtime-release.json']) {
+    for (const file of ['install-integrated.sh', 'install-integrated.cmd', 'install-macos.command', 'install-windows.cmd', 'install-windows.ps1', 'test-installer-sources.js', 'test-node-bootstrap.js', 'test-sillytavern-acquisition.js', 'test-tool-text-fallback.js', 'scripts/install-plugin.js', 'scripts/npm-runtime.js', 'scripts/offline-assets.js', 'scripts/sillytavern-acquisition.js', 'scripts/sillytavern-release.json', 'scripts/node-runtime-release.json', 'scripts/electron-runtime-release.json', 'scripts/python-runtime-release.json']) {
         assert.strictEqual(fs.existsSync(path.join(pluginDir, file)), true, `installer should copy ${file}`);
     }
     const copiedInstaller = fs.readFileSync(path.join(pluginDir, 'scripts', 'install-plugin.js'), 'utf8');
@@ -90,6 +93,11 @@ try {
     const manifest = JSON.parse(fs.readFileSync(path.join(uiDir, 'manifest.json'), 'utf8'));
     const extensionSource = fs.readFileSync(path.join(uiDir, 'extension.js'), 'utf8');
     const styleSource = fs.readFileSync(path.join(uiDir, 'style.css'), 'utf8');
+    const normalizeToolTextCallArguments = loadTopLevelFunction(
+        extensionSource,
+        'normalizeToolTextCallArguments',
+        'executeToolTextCall',
+    );
     assert.strictEqual(manifest.version, require('./package.json').version);
     assert.match(manifest.js, new RegExp(`\\?v=${manifest.version.replace(/\\./g, '\\\\.')}$`));
     assert.match(manifest.css, new RegExp(`\\?v=${manifest.version.replace(/\\./g, '\\\\.')}$`));
@@ -98,6 +106,8 @@ try {
     assert.match(extensionSource, new RegExp(`HUD_VERSION = '${manifest.version.replace(/\./g, '\\.')}';`));
     assert.match(extensionSource, /普通剧情对话由 AI NPC 自主导演/);
     assert.match(extensionSource, /本地玩法引擎接管真机/);
+    assert.match(extensionSource, /set_device_strength.*"value".*"durationMs"/);
+    assert.match(extensionSource, /trigger_shock.*"intensity".*"durationMs"/);
     assert.match(extensionSource, /设备清单：在线 \$\{onlineCount\} 台 \/ 共 \$\{deviceList\.length\} 条记录/);
     assert.match(extensionSource, /不得沿用旧聊天、角色设定或自行猜测/);
     assert.match(extensionSource, /eventSource\.on\(event_types\.GENERATION_STARTED, syncNarrativePromptAtGeneration\)/);
@@ -108,6 +118,48 @@ try {
     assert.match(extensionSource, /deviceCount: snapshots\.length/);
     assert.match(extensionSource, /controllableOnlineCount/);
     assert.doesNotMatch(extensionSource, /普通聊天不要触发设备/);
+    assert.deepStrictEqual(
+        normalizeToolTextCallArguments('set_device_strength', {
+            deviceId: 'device-1',
+            strength: 15,
+            duration: 3000,
+        }),
+        {
+            ok: true,
+            arguments: { deviceId: 'device-1', deviceType: '', value: 15, durationMs: 3000 },
+        },
+        'text fallback should accept the strength/duration dialect observed in the reported chat',
+    );
+    assert.deepStrictEqual(
+        normalizeToolTextCallArguments('set_device_strength', {
+            value: 12,
+            strength: 99,
+            durationMs: 400,
+            duration: 999,
+        }),
+        {
+            ok: true,
+            arguments: { deviceId: '', deviceType: '', value: 12, durationMs: 400 },
+        },
+        'canonical text-tool fields must win over aliases',
+    );
+    assert.deepStrictEqual(
+        normalizeToolTextCallArguments('trigger_shock', { voltage: 5, duration: 600 }),
+        {
+            ok: true,
+            arguments: { deviceId: '', intensity: 5, durationMs: 600 },
+        },
+        'shock text fallback should accept unambiguous voltage/duration aliases',
+    );
+    assert.strictEqual(normalizeToolTextCallArguments('set_device_strength', { value: 0 }).ok, true);
+    assert.strictEqual(normalizeToolTextCallArguments('set_device_strength', {}).ok, false);
+    assert.strictEqual(normalizeToolTextCallArguments('set_device_strength', { strength: 'invalid' }).ok, false);
+    assert.strictEqual(normalizeToolTextCallArguments('set_device_strength', { strength: Infinity }).ok, false);
+    assert.strictEqual(normalizeToolTextCallArguments('set_device_strength', { strength: null }).ok, false);
+    assert.strictEqual(normalizeToolTextCallArguments('set_device_strength', { strength: [] }).ok, false);
+    assert.strictEqual(normalizeToolTextCallArguments('set_device_strength', { strength: false }).ok, false);
+    assert.strictEqual(normalizeToolTextCallArguments('set_device_strength', []).ok, false);
+    assert.strictEqual(normalizeToolTextCallArguments('trigger_shock', { intensity: 5 }).ok, false);
     assert.match(extensionSource, /function normalizeHudOutputState/);
     assert.match(extensionSource, /function renderHudInputStatus/);
     assert.match(extensionSource, /function renderHudDevicePicker/);

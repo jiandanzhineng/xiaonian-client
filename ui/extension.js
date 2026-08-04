@@ -202,6 +202,8 @@ function buildNarrativePrompt(status = {}, devices = [], gameContext = {}) {
             '当前模型不支持原生工具调用。请改为在正文里输出一行标记来执行动作，格式严格为：',
             '[[TOOL:{"name":"<工具名>","arguments":{<参数>}}]]',
             '可用的工具名与原生一致：set_device_strength、stop_device_strength、trigger_shock、stop_shock、get_device_snapshot、stop_device。',
+            '精确参数：set_device_strength 使用 {"value":15,"durationMs":3000}；trigger_shock 使用 {"intensity":5,"durationMs":1000}。deviceId 均为可选。',
+            '停止工具与 get_device_snapshot 可使用空参数 {}。不要把 value 写成 strength，也不要把 durationMs 写成 duration。',
             '输出标记后不要重复描述同一动作；系统会自动执行并把结果补回对话。',
         );
     }
@@ -3848,6 +3850,64 @@ function extractToolTextCalls(text) {
 
 // 把工具名映射到实际的后端调用。只接我们明确支持的动作，
 // 不认识的工具名直接返回错误，不猜测、不执行。
+function normalizeToolTextCallArguments(name, rawArguments) {
+    if (!rawArguments || typeof rawArguments !== 'object' || Array.isArray(rawArguments)) {
+        return { ok: false, error: `工具 ${name} 的 arguments 必须是 JSON 对象` };
+    }
+
+    const hasOwn = key => Object.prototype.hasOwnProperty.call(rawArguments, key);
+    const readNumber = (canonicalKey, aliases = [], { required = false, fallback = 0 } = {}) => {
+        const selectedKey = [canonicalKey, ...aliases].find(hasOwn);
+        if (!selectedKey) {
+            return required
+                ? { ok: false, error: `工具 ${name} 缺少参数 ${canonicalKey}` }
+                : { ok: true, value: fallback };
+        }
+        const rawValue = rawArguments[selectedKey];
+        const invalidType = rawValue === null
+            || typeof rawValue === 'boolean'
+            || typeof rawValue === 'object'
+            || typeof rawValue === 'function'
+            || typeof rawValue === 'symbol'
+            || (typeof rawValue === 'string' && rawValue.trim() === '');
+        const value = invalidType ? NaN : Number(rawValue);
+        if (!Number.isFinite(value)) {
+            return { ok: false, error: `工具 ${name} 的参数 ${selectedKey} 必须是有限数字` };
+        }
+        return { ok: true, value };
+    };
+    const deviceId = typeof rawArguments.deviceId === 'string' ? rawArguments.deviceId.trim() : '';
+
+    if (name === 'set_device_strength') {
+        const value = readNumber('value', ['strength', 'intensity'], { required: true });
+        if (!value.ok) return value;
+        const durationMs = readNumber('durationMs', ['duration']);
+        if (!durationMs.ok) return durationMs;
+        return {
+            ok: true,
+            arguments: {
+                deviceId,
+                deviceType: typeof rawArguments.deviceType === 'string' ? rawArguments.deviceType.trim() : '',
+                value: value.value,
+                durationMs: durationMs.value,
+            },
+        };
+    }
+
+    if (name === 'trigger_shock') {
+        const intensity = readNumber('intensity', ['voltage', 'strength'], { required: true });
+        if (!intensity.ok) return intensity;
+        const durationMs = readNumber('durationMs', ['duration'], { required: true });
+        if (!durationMs.ok) return durationMs;
+        return {
+            ok: true,
+            arguments: { deviceId, intensity: intensity.value, durationMs: durationMs.value },
+        };
+    }
+
+    return { ok: true, arguments: rawArguments };
+}
+
 async function executeToolTextCall(call) {
     const name = String(call.name || '').trim();
     const args = call.arguments && typeof call.arguments === 'object' ? call.arguments : {};
@@ -3863,33 +3923,52 @@ async function executeToolTextCall(call) {
 
     switch (name) {
         case 'set_device_strength': {
-            const deviceId = resolvePreferredToolDeviceId({ explicitDeviceId: args.deviceId, preferredCapability: 'strength' });
+            const normalized = normalizeToolTextCallArguments(name, call.arguments);
+            if (!normalized.ok) return normalized;
+            const normalizedArgs = normalized.arguments;
+            const deviceId = resolvePreferredToolDeviceId({
+                explicitDeviceId: normalizedArgs.deviceId,
+                preferredCapability: 'strength',
+                preferredType: normalizedArgs.deviceType,
+            });
             return post('/capability', {
                 deviceId,
+                deviceType: normalizedArgs.deviceType,
                 deviceCapability: 'strength',
                 action: 'set',
-                value: Number(args.value) || 0,
-                durationMs: Number(args.durationMs) || 0,
+                value: normalizedArgs.value,
+                durationMs: normalizedArgs.durationMs,
             });
         }
         case 'stop_device_strength': {
-            const deviceId = resolvePreferredToolDeviceId({ preferredCapability: 'strength' });
+            const explicitDeviceId = typeof args.deviceId === 'string' ? args.deviceId.trim() : '';
+            const deviceType = typeof args.deviceType === 'string' ? args.deviceType.trim() : '';
+            const deviceId = resolvePreferredToolDeviceId({
+                explicitDeviceId,
+                preferredCapability: 'strength',
+                preferredType: deviceType,
+            });
             return post('/capability', {
                 deviceId,
+                deviceType,
                 deviceCapability: 'strength',
                 action: 'stop',
             });
         }
         case 'trigger_shock': {
-            const deviceId = resolvePreferredToolDeviceId({ explicitDeviceId: args.deviceId, preferredCapability: 'shock' });
+            const normalized = normalizeToolTextCallArguments(name, call.arguments);
+            if (!normalized.ok) return normalized;
+            const normalizedArgs = normalized.arguments;
+            const deviceId = resolvePreferredToolDeviceId({ explicitDeviceId: normalizedArgs.deviceId, preferredCapability: 'shock' });
             return post('/shock', {
                 deviceId,
-                intensity: Number(args.intensity) || 0,
-                durationMs: Number(args.durationMs) || 0,
+                intensity: normalizedArgs.intensity,
+                durationMs: normalizedArgs.durationMs,
             });
         }
         case 'stop_shock': {
-            const deviceId = resolvePreferredToolDeviceId({ preferredCapability: 'shock' });
+            const explicitDeviceId = typeof args.deviceId === 'string' ? args.deviceId.trim() : '';
+            const deviceId = resolvePreferredToolDeviceId({ explicitDeviceId, preferredCapability: 'shock' });
             return post('/stop', {
                 deviceId,
                 deviceCapability: 'shock',
@@ -3899,8 +3978,14 @@ async function executeToolTextCall(call) {
             return fetchPlugin('/devices', { headers: aiToolHeaders() });
         }
         case 'stop_device': {
-            const deviceId = resolvePreferredToolDeviceId({});
-            return post('/stop', { deviceId });
+            const deviceType = typeof args.deviceType === 'string' ? args.deviceType.trim() : '';
+            const deviceCapability = typeof args.deviceCapability === 'string' ? args.deviceCapability.trim() : '';
+            const deviceId = resolvePreferredToolDeviceId({
+                explicitDeviceId: typeof args.deviceId === 'string' ? args.deviceId.trim() : '',
+                preferredCapability: deviceCapability,
+                preferredType: deviceType,
+            });
+            return post('/stop', { deviceId, deviceType, deviceCapability });
         }
         default:
             return { ok: false, error: `unsupported tool: ${name}` };
