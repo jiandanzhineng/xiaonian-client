@@ -86,10 +86,6 @@ function outputInput(body = {}, source = 'manual') {
   };
 }
 
-function sourceOf(req, fallback) {
-  return String(req.get('x-st-source') || fallback).trim().slice(0, 40);
-}
-
 function createTavernRouter(runtime) {
   const router = express.Router();
   router.get('/status', asyncRoute(async (_req, res) => res.json(await statusPayload(runtime))));
@@ -117,10 +113,10 @@ function createTavernRouter(runtime) {
     }
     res.json({ ok: true, settings, stopped });
   }));
-  const start = asyncRoute(async (req, res) => res.json(await runtime.outputScheduler.start(outputInput(req.body, sourceOf(req, 'tavern')))));
+  const start = asyncRoute(async (req, res) => res.json(await runtime.outputScheduler.start(outputInput(req.body, 'sillytavern-ai'))));
   router.post('/command', start);
   router.post('/test-pulse', start);
-  router.post('/shock', asyncRoute(async (req, res) => res.json(await runtime.outputScheduler.start({ ...outputInput(req.body, sourceOf(req, 'tavern')), capability: 'shock' }))));
+  router.post('/shock', asyncRoute(async (req, res) => res.json(await runtime.outputScheduler.start({ ...outputInput(req.body, 'sillytavern-ai'), capability: 'shock' }))));
   router.post('/capability', asyncRoute(async (req, res) => {
     const body = req.body || {};
     const capability = String(body.capability || body.deviceCapability || '').toLowerCase();
@@ -130,12 +126,13 @@ function createTavernRouter(runtime) {
       return res.json({ ok: true, result: await runtime.controlPanelClient.setReportDelay(deviceIdOf(target), body.reportDelayMs ?? body.value) });
     }
     if (!['strength', 'shock', 'vibe'].includes(capability)) throw new XiaoNianError('CAPABILITY_NOT_AVAILABLE', '该能力未向酒馆开放', 400);
-    if (['stop', 'off'].includes(action)) return res.json(await runtime.outputScheduler.stop({ deviceId: body.deviceId, capability, source: sourceOf(req, 'tavern-stop') }));
-    res.json(await runtime.outputScheduler.start(outputInput(body, sourceOf(req, 'tavern'))));
+    if (['stop', 'off'].includes(action)) return res.json(await runtime.outputScheduler.stop({ deviceId: body.deviceId, capability, source: 'sillytavern-stop' }));
+    if (!['set', 'start', 'on'].includes(action)) throw new XiaoNianError('CAPABILITY_ACTION_UNSUPPORTED', '该能力动作未向酒馆开放', 400);
+    res.json(await runtime.outputScheduler.start(outputInput(body, 'sillytavern-ai')));
   }));
   router.post('/stop', asyncRoute(async (req, res) => {
     const body = req.body || {};
-    if (body.deviceId && body.deviceCapability) return res.json(await runtime.outputScheduler.stop({ deviceId: body.deviceId, capability: body.deviceCapability, source: sourceOf(req, 'tavern-stop') }));
+    if (body.deviceId && body.deviceCapability) return res.json(await runtime.outputScheduler.stop({ deviceId: body.deviceId, capability: body.deviceCapability, source: 'sillytavern-stop' }));
     res.json(await runtime.outputScheduler.emergencyStop('tavern-stop-all'));
   }));
   router.get('/logs', (req, res) => res.json({ ok: true, entries: runtime.audit.list(req.query.limit) }));
@@ -149,7 +146,7 @@ function createTavernRouter(runtime) {
   router.get('/game/context', (_req, res) => res.json(runtime.games.context()));
   router.post('/game/start', (req, res, next) => { try { res.json(runtime.games.start(req.body?.type, req.body?.config)); } catch (error) { next(error); } });
   router.post('/game/adjust', (req, res, next) => { try { res.json(runtime.games.adjust(req.body?.config)); } catch (error) { next(error); } });
-  router.post('/game/trigger', asyncRoute(async (req, res) => res.json(await runtime.games.trigger(req.body?.event, req.body?.data, sourceOf(req, 'tavern-ai')))));
+  router.post('/game/trigger', asyncRoute(async (req, res) => res.json(await runtime.games.trigger(req.body?.event, req.body?.data, 'sillytavern-ai'))));
   router.post('/game/stop', asyncRoute(async (_req, res) => res.json(await runtime.games.stop('tavern-game-stop'))));
   router.all('/provision/*', provisionUnavailable);
   router.all('/provision', provisionUnavailable);

@@ -60,7 +60,7 @@ describe('backend routes', () => {
     backend.runtime.settings.save({ aiAutonomy: 'passive' });
     const started = await request(backend, '/api/tavern/capability', {
       method: 'POST',
-      headers: { 'X-ST-Source': 'sillytavern-ai' },
+      headers: { 'X-ST-Source': 'manual' },
       body: JSON.stringify({ deviceId: 'motor-1', deviceCapability: 'strength', action: 'set', value: 11, durationMs: 50 }),
     });
     assert.equal(started.response.status, 403);
@@ -71,6 +71,18 @@ describe('backend routes', () => {
       body: JSON.stringify({ deviceId: 'motor-1', deviceCapability: 'strength' }),
     });
     assert.equal(stopped.response.status, 200);
+  });
+
+  test('unknown Tavern capability actions fail closed without reaching a device', async () => {
+    const backend = await launch();
+    const before = backend.runtime.controlPanelClient.commands.length;
+    const result = await request(backend, '/api/tavern/capability', {
+      method: 'POST',
+      body: JSON.stringify({ deviceId: 'motor-1', deviceCapability: 'strength', action: 'surprise', value: 11, durationMs: 50 }),
+    });
+    assert.equal(result.response.status, 400);
+    assert.equal(result.body.error.code, 'CAPABILITY_ACTION_UNSUPPORTED');
+    assert.equal(backend.runtime.controlPanelClient.commands.length, before);
   });
 
   test('secret fields are rejected by the HTTP settings interface', async () => {

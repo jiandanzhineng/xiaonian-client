@@ -108,3 +108,31 @@ source repository until a new hosted remote and rollback release exist.
 | Maintainability | improved | Device transport knowledge is localized in one HTTP adapter |
 | Observability | improved | Structured health, watchdog status and audit routes |
 | Security | improved | Provider secrets are process-only and rejected by settings storage |
+
+### P3 SillyTavern Proxy Checkpoint Evidence
+
+- The server plugin accepts only loopback HTTP XiaoNian backend URLs and has no
+  direct `5278`/`3000`, device-spirit, controller-hub, reporting-lease or
+  provisioning runtime path.
+- Eleven proxy/HUD tests passed, including continuous SSE forwarding, timeout
+  bypass rejection, upstream abort/close cleanup, strict exit-stop responses,
+  fixed AI provenance, unsafe device-metadata escaping and rejection instead
+  of silently switching away from an explicit target. Five transactional
+  installer tests passed and verified canonical-source hashes, idempotency,
+  junction rejection, cleanup-failure preservation and port `8001`.
+- Evidence remains `mock-tested`: dependencies came from an existing local
+  installation, and a fresh SillyTavern run is still blocked by registry
+  availability.
+
+| Dimension | State | Evidence |
+| --- | --- | --- |
+| Functionality | improved | Existing Tavern routes, tools, HUD status and stops now proxy to the shared backend |
+| Safety | improved | Plugin exit requests stop-all; all nonzero output is handled by the backend scheduler |
+| Evidence integrity | improved | Direct-port scan plus SSE close and canonical-copy assertions |
+| Installation | improved | Transactional, idempotent copy tests preserve the configured Tavern port |
+| Compatibility | improved | Existing `/api/plugins/st-iot-bridge/*` surface remains stable |
+| UX | improved | HUD retains device status, settings and emergency controls without provisioning UI |
+| Performance | unknown | No sustained Tavern/browser stream run yet |
+| Maintainability | improved | One plugin source and one small proxy replace duplicated device logic |
+| Observability | unchanged | Backend status and audit are proxied; no new plugin-local state |
+| Security | improved | Backend targets are loopback-only; proxy paths, AI provenance, response aborts and installer links fail closed |

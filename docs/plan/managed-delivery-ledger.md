@@ -9,7 +9,6 @@ Updated: 2026-08-05.
 | P0 | Establish independent backend and two control-panel adapters | Contract and HTTP integration tests |
 | P0 | Centralize watchdog, safety, cooldown and output timers | Adversarial timing and failure tests |
 | P0 | Move chat, proactive turns, voice and waveforms | Interface tests and real DeepSeek text response |
-| P0 | Replace SillyTavern implementation with a thin backend proxy | Route/install tests and direct-control scan |
 | P0 | Deliver Electron and Windows packages | Playwright Electron evidence and artifact inspection |
 | P0 | Remove embedded control panel and root plugin mirror | Repository path scan |
 | P1 | Publish a new remote and retire the old remote | New release plus rollback bundle; remote is not yet supplied |
@@ -58,6 +57,14 @@ Updated: 2026-08-05.
 - Backend interface/safety/feature/route suites are `mock-tested`: 18 tests
   passed, and removing the heartbeat-before-output guard made its focused test
   fail as intended.
+- Replaced the SillyTavern server plugin with a loopback-only thin proxy to the
+  XiaoNian backend, reduced the HUD to tools/status/settings/emergency stops,
+  and removed plugin provisioning and direct device-control implementations.
+- SillyTavern proxy and canonical installer are `mock-tested`: 11 proxy/HUD
+  tests and five installer tests passed, including fixed AI provenance, timeout
+  bypass rejection, aborted-response cleanup, strict exit stop, unsafe markup
+  escaping, explicit target preservation, junction rejection, idempotent copy
+  identity and preservation of port `8001`.
 
 ## Residual
 

@@ -1,89 +1,36 @@
-# ST IoT Bridge 酒馆插件
+# 小念酒馆插件
 
-`v1.1.25` | 本目录是可独立安装到 SillyTavern 的服务端插件和聊天页 UI 扩展。
+本目录是 SillyTavern 服务端插件与 HUD 的唯一源码。服务端只把
+`/api/plugins/st-iot-bridge/*` 转发到本机小念 backend 的
+`/api/tavern/*`；设备发现、安全限制、冷却、输出定时、玩法和审计均
+由小念 backend 负责。
 
-它把支持 function calling 的角色模型连接到本机控制终端，不让浏览器或模型直接访问设备。服务端统一执行设备解析、权限、上限、冷却、自动停止、急停和审计；聊天页 HUD 负责显示真机状态和手动安全控制。
+## 运行条件
 
-完整项目、控制终端源码、BLE/MQTT 接入和首次部署说明见仓库根目录 [README](../../README.md)。
+- 小念客户端在 `127.0.0.1:5280` 运行。
+- SillyTavern 开启 server plugins。
+- 独立主客户端由用户单独启动；插件不安装或启动主客户端。
+
+可通过进程变量 `XIAONIAN_BACKEND_URL` 覆盖小念地址，但只接受本机
+loopback HTTP 地址。主客户端离线时，HUD 仍会显示状态；任何非零输出
+都会由小念 backend 失败关闭。
 
 ## 安装
 
-下载本目录所在的完整项目文件夹后，按系统双击对应安装器。入口会准备便携 Node.js，复用已有 SillyTavern；没有酒馆时会优先使用随包离线本体，否则下载固定版本并校验完整性。
+从仓库根目录运行：
 
-macOS 使用 `install-macos.command`；Windows 使用 `install-windows.cmd`。安装器会查找常见的 SillyTavern 目录，找不到时提示输入目录路径。
-
-macOS 当前支持 BLE 或 MQTT 设备接入；Windows 当前只支持 MQTT，本机 BLE 尚未交付，安装器不会把 Windows BLE 标成完成。完整无网签名发行包仍未交付，源码安装可能使用 npm、Electron 或 Python 依赖镜像。
-
-安装脚本会复制服务端插件和 UI 扩展，初始化关闭状态的 `.env`，并启用 `enableServerPlugins: true`。重启 SillyTavern 后，先在插件设置中确认本机网关与设备状态，再返回主聊天页使用真机 HUD。完整说明见 [新手安装指南](docs/INSTALL.md)。
-
-需要直接指定目录时，运行 `node scripts/install-plugin.js --sillytavern-dir "/你的/SillyTavern/目录"`。
-
-## 使用前条件
-
-控制终端必须已启动，且至少有一台设备通过 BLE 或 MQTT 显示为在线。设备 ID 可以在插件中指定；若仅有唯一匹配能力的在线设备，也可以自动解析。
-
-模型必须支持 function calling。可在控制终端的“剧情模型”区域填写模型 API，也可以在 SillyTavern 原生连接设置中配置；无论使用哪种方式，最终都要确认工具调用已启用。
-
-## 角色可调用工具
-
-| 工具 | 作用 |
-|---|---|
-| `trigger_shock` / `stop_shock` | 电刺激的首选启动与停止工具 |
-| `set_device_strength` / `stop_device_strength` | 震动或强度通道的定时输出与停止 |
-| `set_device_reporting` | 变更设备上报频率 |
-| `get_device_snapshot` | 读取设备在线状态、能力和实时字段 |
-| `invoke_device_capability` | 调用完整的能力接口 |
-| `start_game` / `adjust_game` / `trigger_game_event` / `stop_game` | 启动和管理剧情玩法 |
-| `get_scene_context` / `check_game_state` | 读取当前场景、限制和玩法状态 |
-
-角色应先读取场景上下文，再根据剧情决定是否调用工具。工具调用被拒绝、冷却或被钳制时，模型会收到明确结果，不能绕过本地安全限制。
-
-## 安全与急停
-
-- 默认 `IOT_ENABLED=false`，实际输出前需要在 HUD 接受当前安全说明并明确开启。
-- 酒馆插件和控制终端分别钳制震动强度、电击电压、最长时长和冷却，并保障自动停止。
-- `/shock-off` 停止电刺激，`/stop-all` 停止全部可控输出。
-- 聊天页 HUD 始终提供设备状态、最近动作、安全上限和急停；窄窗口会折叠为入口。
-- 非本机请求需要 `X-ST-IOT-Token`，不要将插件接口直接暴露到公网。
-- HUD“控制”标签页可以切换 AI 主动 / AI 被动：主动时角色可以在对话中自主触发新的设备输出；被动时角色只能停止已有输出，不能发起新的输出,需要你手动操作。停止、急停指令不受此开关影响,始终放行。
-
-## 常用设置
-
-| 变量 | 默认值 | 说明 |
-|---|---:|---|
-| `IOT_GATEWAY_URL` | `http://127.0.0.1:3000` | 本机控制终端地址 |
-| `IOT_DEVICE_ID` | 空 | 可选默认设备；唯一在线匹配设备可自动解析 |
-| `IOT_STRENGTH_MAX` | `50` | 震动/强度通道上限，范围 0–255 |
-| `IOT_VOLTAGE_MAX` | `50` | 电击电压上限，范围 0–100V |
-| `IOT_MAX_VALUE` | 空 | 旧版兼容值；没有独立上限时才读取 |
-| `IOT_MAX_DURATION_MS` | `5000` | 单次最长输出时间 |
-| `IOT_MIN_DURATION_MS` | `200` | 单次最短直接控制时长 |
-| `IOT_COOLDOWN_MS` | `3000` | 直接控制冷却时间 |
-| `IOT_ENABLED` | `false` | 总控制开关 |
-| `IOT_AI_AUTONOMY` | `active` | `active`/`passive`；被动模式下角色不能主动发起新的设备输出 |
-| `IOT_CONTROL_TOKEN` | 空 | 非本机访问所需令牌 |
-
-密钥和令牌仅写入本机运行配置，不应提交到仓库或粘贴到角色卡中。
-
-## 诊断与验证
-
-```bash
-npm test
-npm run doctor
+```powershell
+node scripts/install-sillytavern-plugin.js --sillytavern-dir "E:\path\to\SillyTavern"
 ```
 
-先确认设备在线、状态刷新和急停正常，再执行低风险 Test Pulse。真实硬件通道和 MQTT 配网仍需要在目标设备与局域网环境中人工确认。
+安装器只从本目录生成服务端插件和 UI 扩展，不存在第二份插件镜像。
+重复运行会覆盖受管文件，但不会改写酒馆端口。
 
-发现插件自身的问题（报错、行为不符预期）时，可以在 HUD“记录”标签页点击“导出诊断报告”，或直接访问 `GET /api/plugins/st-iot-bridge/diagnostics`。报告汇总环境信息、`doctor` 自检、交付检查结果和最近的审计日志，便于反馈和排查。
+## 保留接口
 
-## 交付验收顺序
+- function tools：强度、电击、停止、设备快照、上报频率与玩法。
+- 斜杠命令：`/strength-off`、`/shock-off`、`/stop-all`。
+- HUD：设备选择、实时输出、通道设置、安全确认和急停。
 
-验收前应在酒馆 HUD 选择一台明确在线的设备，接受当前版本安全说明，开启总控，并分别确认震动强度、电击电压、时长与冷却上限。模型必须启用 function calling；仅生成剧情文字不算设备控制成功。
-
-1. 先由 NPC 发起一次低风险、低于上限的定时输出。设备必须回报目标状态，并在到时后形成独立的确认归零记录。
-2. 等待冷却结束，再发起一条超过上限的请求。该请求应成功执行钳制后的低安全值，响应与审计应单独记录 `wasClamped: true`。
-3. 紧接第 2 条再次发起输出。该请求应以 `429` 和剩余冷却时间被拒绝；被拒绝的请求不得被描述成已经钳制或已经送达设备。
-4. 冷却结束后发起新的低风险输出，并在输出期间使用 HUD 停止按钮或酒馆停止命令。设备读回必须确认对应通道归零。
-5. 最后核对审计：模型工具调用、设备确认输出、自动停止、人工停止、钳制和冷却拒绝应是可区分的记录，不能用单次请求同时冒充多个证据。
-
-内置模拟网关可以验证路由、参数钳制、冷却、停止调度和审计格式，只能标记为软件链路测试。它不能替代 BLE/MQTT 在线、设备实际输出、物理停止和读回确认；真机验收必须保留目标设备、时间戳、输出读回和最终归零证据。酒馆接口还包含自身的请求与防伪上下文，不应把缺少这些上下文的裸 `curl` 请求当作正式酒馆验收。
+配网入口在本版本中不可用。旧路径统一返回
+`PROVISION_NOT_AVAILABLE`，待主客户端提供独立配网接口后再恢复。
