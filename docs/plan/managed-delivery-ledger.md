@@ -1,20 +1,18 @@
 # Managed Delivery Ledger
 
-Updated: 2026-08-05.
+Updated: 2026-08-06.
 
 ## Unfinished
 
 | Priority | Item | Required evidence |
 | --- | --- | --- |
-| P0 | Validate an installed Windows build | Clean install, launch, graceful quit, uninstall and final zero-state readback |
-| P0 | Complete dependency vulnerability audit | A registry endpoint must return a valid `npm audit --omit=dev` result |
-| P1 | Complete browser/runtime acceptance | Dual-theme 320/375/768/1024/1440/1920 matrix, browser speech and a fresh SillyTavern HUD run |
 | P1 | Publish the new remote and retire the old remote | New hosted release plus rollback bundle; no new remote was supplied |
-| P2 | Restore provisioning | Independent control-panel provision interface, not yet available |
+| P2 | Restore provisioning in a later release | Independent control-panel provision interface; intentionally outside this release |
 
 ## Before Action
 
-- Base commit: `05584ed`.
+- Repository extraction base: `05584ed`.
+- Final closeout base: `725f836`.
 - Rollback tag: `xiaonian-client-migration-base-20260805`.
 - Source branch was ahead 3 and behind 16 relative to its old remote; extraction
   did not merge, rebase, force-push or rewrite that remote.
@@ -34,7 +32,8 @@ Updated: 2026-08-05.
   legacy installers, offline runtime and device-layer tests from this product.
 - Implemented the independent backend, HTTP/in-memory adapters, shared watchdog,
   output scheduler, settings/audit, chat, proactive turns, browser voice,
-  waveforms, game state and Tavern compatibility routes.
+  waveform authoring/playback, persisted personas, normalized device context,
+  eight sensor-driven game flows and Tavern compatibility routes.
 - Reduced the SillyTavern integration to one loopback-only thin proxy and one
   canonical source directory, with a transactional installer that preserves
   the user's port `8001`.
@@ -49,7 +48,9 @@ Updated: 2026-08-05.
 - Hardened the delivery verifier to scan actual build selections, every file
   size, key containers, symlinks, unpacked `app.asar` and extraResources. Known
   `js-tokens` and GitHub secret-expression false positives have negative tests.
-- Passed 100 automated tests, the production Vite build, unpacked packaging,
+- Passed 202 automated tests (backend 102, frontend 35, SillyTavern 24,
+  installer 7, Electron 19 and delivery 15), the production Vite build,
+  unpacked packaging,
   NSIS packaging, artifact inspection, credential/device-boundary scanning and
   `git diff --check`.
 - Launched the unpacked executable through Playwright, verified the XiaoNian
@@ -59,16 +60,62 @@ Updated: 2026-08-05.
   automatic stop, watchdog-expiry all-stop and normal-shutdown all-stop. Both
   test devices ended with every output field at zero; test processes and files
   were removed.
+- Called the official DeepSeek endpoint with a process-only key. The model
+  returned the requested success text without invoking a device tool, and the
+  key was neither stored nor returned by any application interface.
+- Passed the dual-theme browser matrix at 320, 375, 768, 1024, 1440 and 1920
+  without horizontal overflow or clipped controls.
+- Restored the desktop renderer to the original pet-window structure and the
+  Tavern extension to its original five-tab HUD. Provisioning remains visibly
+  unavailable, and no ownership/claim/release coordination UI was added.
+- Restored recording transcription and single-frame/continuous screen context
+  through the original controls. Raw media stays bounded, provider credentials
+  remain process-only, delayed recorder finalization excludes a second session,
+  and every recording/display stream, timer and aborted analysis is released.
+- Verified the expanded desktop UI retains the exact original
+  `STOP / SENSE / AUTO / VIEW` commands and `对话 / 语音 / 看屏幕 / 联动`
+  tabs with no horizontal overflow. The Tavern CSS remains byte-identical to
+  its original source with SHA-256
+  `EE4F99F2FC721A78989D2F097D4168EF0D8E235D780074636A53746D53667FDC`.
+- Wired the original reply-reading switch into the runtime; disabling it also
+  cancels a reply whose speech validation is still pending.
+- Installed the canonical plugin into an empty SillyTavern `1.18.0` copy,
+  verified installed hashes against the sole source, then loaded the real HUD
+  in isolated Edge. Plugin resources and status/devices/logs/game-context
+  requests returned 200. A quiet-stream timeout found during this run was fixed
+  by flushing SSE headers immediately and covered by a regression test;
+  browser speech called both `/api/voice/speak` and
+  `speechSynthesis.speak()` successfully.
+- Added behavior-level proxy tests proving request data cannot redirect the
+  fixed loopback upstream, browser Cookie/Authorization/CSRF headers do not
+  leave SillyTavern, encoded path escapes fail before the backend, and the
+  SillyTavern CSRF gate runs before proxying.
+- The official production lockfile audit returned zero vulnerabilities through
+  the process-only `127.0.0.1:7990` proxy. The direct request timed out over
+  IPv6 and the non-lockfile proxy request returned npm's `Invalid package tree`
+  400, so neither failed attempt is used as evidence.
+- Fresh SillyTavern `1.18.0`, the rebuilt unpacked Electron through CDP `9222`
+  and an isolated virtual main client passed a nine-stage joint E2E. Electron
+  strength reached `12` and auto-stopped; Tavern reached
+  `shock=1, voltage=5` and auto-stopped; forced Electron exit triggered
+  lease-expiry all-stop; restart restored both paths; final explicit stop and
+  graceful exit left all output fields at zero.
+- Installed the current-hash NSIS build into an empty isolated directory,
+  launched its real Electron renderer/backend with an unreachable explicit control-panel
+  target, attached through CDP `9222` following the main-client Electron debug
+  guide, and verified the original `364/390px` compact/roomy layouts. The final
+  state had no overflow, clipping or control overlap. It exited normally and
+  uninstalled; the app process, port `5280`, install directory, shortcuts,
+  registry entries and isolated APPDATA were all gone afterward.
+- The final `release/XiaoNian-0.1.0-x64.exe` is 96,082,826 bytes with SHA-256
+  `CFCC0FB91E4F7538ED3EE0E0365074A1DC463339429ACFAC17130FF2208DACB0`.
 
 ## Residual
 
 - No new hosted Git remote or release destination was supplied. The original
   `st-iot-bridge` remote remains untouched and must not be deleted yet.
-- The NSIS artifact was generated and inspected but not installed on a clean
-  machine in this round.
-- The attached Edge instance ignored requested viewport changes. Wide light and
-  dark states passed, but the complete responsive browser matrix is not claimed.
-- No runtime DeepSeek key was available, so no real model response is claimed.
-- Public audit endpoints timed out and the available local endpoint rejected
-  audit requests; dependency vulnerability status remains unknown.
+- Provisioning remains explicitly unavailable until the independent
+  control-panel interface exists; it is not a hidden current-release pass.
+- Live Groq transcription/vision and the interactive operating-system capture
+  picker remain unclaimed; final acceptance had no Groq process key.
 - No physical-device test was authorized or performed.

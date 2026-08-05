@@ -46,6 +46,12 @@ function unavailable(res, error) {
   });
 }
 
+function trustedRequestSource(req) {
+  return req?.headers?.['x-st-source'] === 'sillytavern-hud'
+    ? 'sillytavern-hud'
+    : 'sillytavern-ai';
+}
+
 function createProxyHandler({ backendUrl = 'http://127.0.0.1:5280', timeoutMs = 5000 } = {}) {
   const normalized = normalizeBackendUrl(backendUrl).toString().replace(/\/$/, '');
   return function proxyXiaoNian(req, res) {
@@ -61,7 +67,7 @@ function createProxyHandler({ backendUrl = 'http://127.0.0.1:5280', timeoutMs = 
       headers: {
         Accept: streaming ? 'text/event-stream' : 'application/json',
         ...(body ? { 'Content-Type': 'application/json', 'Content-Length': body.length } : {}),
-        'X-ST-Source': 'sillytavern-ai',
+        'X-ST-Source': trustedRequestSource(req),
       },
     }, (response) => {
       upstreamResponse = response;

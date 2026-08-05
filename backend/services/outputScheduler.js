@@ -3,6 +3,8 @@
 const { XiaoNianError } = require('../errors');
 
 const CAPABILITY_ALIASES = Object.freeze({ vibe: 'strength', power: 'strength', voltage: 'shock' });
+const AUTOMATED_SOURCES = Object.freeze(['ai', 'tavern-ai', 'sillytavern-ai', 'proactive', 'sensor']);
+const AUTOMATION_PAUSE_SOURCES = Object.freeze([...AUTOMATED_SOURCES, 'manual-game', 'waveform']);
 
 function deviceIdOf(device) {
   return String(device?.id || device?.deviceId || '').trim();
@@ -10,6 +12,10 @@ function deviceIdOf(device) {
 
 function isOnline(device) {
   return device?.connected !== false && device?.online !== false;
+}
+
+function isExplicitFailure(result) {
+  return result?.ok === false || result?.success === false;
 }
 
 function finiteOutput(value, field = 'value') {
@@ -54,11 +60,16 @@ class OutputScheduler {
     this.shutdownFlushMs = Math.max(100, Number(shutdownFlushMs) || 3000);
     this.cooldowns = new Map();
     this.outputs = new Map();
+    this.channelTails = new Map();
     this.acceptingOutput = true;
     this.shuttingDown = false;
     this.lifecycleGeneration = 0;
     this.pendingWrites = new Set();
     this.shutdownPromise = null;
+    this.safetyTransitionTail = Promise.resolve();
+    this.safetyStopRequired = false;
+    this.pausedAutomationSources = new Set();
+    this.automationPauseReason = '';
   }
 
   capability(value) {
@@ -94,15 +105,52 @@ class OutputScheduler {
     return selected;
   }
 
-  assertPermission(config, capability, source) {
+  isAutomatedSource(source) {
+    return AUTOMATED_SOURCES.includes(String(source || ''));
+  }
+
+  assertSourcePermission(source, config = this.settings.get()) {
+    if (this.pausedAutomationSources.has(String(source || ''))) {
+      throw new XiaoNianError('AUTOMATION_PAUSED', '自动设备控制已由紧急停止暂停', 403);
+    }
+    if (this.isAutomatedSource(source) && config.aiAutonomy !== 'active') {
+      throw new XiaoNianError('AI_AUTONOMY_PASSIVE', 'AI 当前只能停止设备', 403);
+    }
+    if (source === 'proactive' && config.proactiveEnabled !== true) {
+      throw new XiaoNianError('PROACTIVE_DISABLED', '主动回合已关闭', 403);
+    }
+    if (source === 'sensor' && config.sensorLoopEnabled !== true) {
+      throw new XiaoNianError('SENSOR_LOOP_DISABLED', '传感器闭环已关闭', 403);
+    }
+    return true;
+  }
+
+  pauseAutomation(reason = 'emergency-stop') {
+    for (const source of AUTOMATION_PAUSE_SOURCES) this.pausedAutomationSources.add(source);
+    this.automationPauseReason = String(reason || 'emergency-stop').slice(0, 120);
+    this.audit.record({ kind: 'automation-pause', ok: true, reason: this.automationPauseReason });
+    return { ok: true, paused: true, reason: this.automationPauseReason };
+  }
+
+  resumeAutomation(reason = 'settings-saved') {
+    this.pausedAutomationSources.clear();
+    this.automationPauseReason = '';
+    this.audit.record({ kind: 'automation-resume', ok: true, reason: String(reason || 'settings-saved').slice(0, 120) });
+    return { ok: true, paused: false };
+  }
+
+  assertControlPermission(source, config = this.settings.get()) {
     if (!this.acceptingOutput) throw new XiaoNianError('OUTPUT_SHUTTING_DOWN', '小念正在停止设备输出', 503);
     if (!config.enabled) throw new XiaoNianError('OUTPUT_DISABLED', '设备控制尚未开启', 403);
     if (!config.safetyConsentAccepted) throw new XiaoNianError('SAFETY_CONSENT_REQUIRED', '请先确认当前安全说明', 403);
+    this.assertSourcePermission(source, config);
+    return true;
+  }
+
+  assertPermission(config, capability, source) {
+    this.assertControlPermission(source, config);
     if (capability === 'strength' && !config.strengthEnabled) throw new XiaoNianError('STRENGTH_DISABLED', '震动通道已关闭', 403);
     if (capability === 'shock' && !config.shockEnabled) throw new XiaoNianError('SHOCK_DISABLED', '电击通道已关闭', 403);
-    if (['ai', 'tavern-ai', 'sillytavern-ai', 'proactive'].includes(source) && config.aiAutonomy !== 'active') {
-      throw new XiaoNianError('AI_AUTONOMY_PASSIVE', 'AI 当前只能停止设备', 403);
-    }
   }
 
   normalizeRequest(input = {}) {
@@ -135,8 +183,93 @@ class OutputScheduler {
     return operation;
   }
 
+  async settlePendingWrites() {
+    return settleWithin(this.pendingWrites, this.shutdownFlushMs);
+  }
+
+  serializeSafetyTransition(operation) {
+    const run = this.safetyTransitionTail.catch(() => {}).then(operation);
+    this.safetyTransitionTail = run.then(() => undefined, () => undefined);
+    return run;
+  }
+
+  serializeChannel(key, operation) {
+    const previous = this.channelTails.get(key) || Promise.resolve();
+    const run = previous.then(operation, operation);
+    const tail = run.then(() => undefined, () => undefined);
+    this.channelTails.set(key, tail);
+    tail.then(() => {
+      if (this.channelTails.get(key) === tail) this.channelTails.delete(key);
+    });
+    return run;
+  }
+
+  fenceOutput() {
+    this.acceptingOutput = false;
+    this.lifecycleGeneration += 1;
+    for (const key of this.outputs.keys()) this.clearTimer(key);
+    this.outputs.clear();
+    return this.lifecycleGeneration;
+  }
+
+  pendingWriteFailures(settled) {
+    return (settled?.results || [])
+      .filter((item) => item.status === 'rejected' && item.reason?.code === 'OUTPUT_COMPENSATION_FAILED')
+      .map((item) => ({ code: item.reason.code, details: item.reason.details }));
+  }
+
   outputShutdownError() {
     return new XiaoNianError('OUTPUT_SHUTTING_DOWN', '小念正在停止设备输出', 503);
+  }
+
+  async compensateFencedWrite(deviceId, capability) {
+    try {
+      const result = await this.client.invokeCapability(deviceId, capability, 'stop', {});
+      if (isExplicitFailure(result)) {
+        throw new XiaoNianError('DEVICE_STOP_UNCONFIRMED', '主客户端未确认通道停止', 503, { deviceId, capability });
+      }
+    } catch (error) {
+      this.safetyStopRequired = true;
+      let escalationError = null;
+      try {
+        const stopped = await this.client.stopAll({ clientId: 'xiaonian-client', reason: 'compensating-stop-failed' });
+        if (isExplicitFailure(stopped)) {
+          throw new XiaoNianError('DEVICE_STOP_ALL_UNCONFIRMED', '主客户端未确认全设备停止', 503);
+        }
+      } catch (stopAllError) {
+        escalationError = stopAllError;
+      }
+      const compensationError = new XiaoNianError(
+        'OUTPUT_COMPENSATION_FAILED',
+        '在途输出已被栅栏，但补偿停止失败',
+        503,
+        {
+          deviceId,
+          capability,
+          causeCode: error?.code || 'OUTPUT_STOP_FAILED',
+          escalation: 'stop-all',
+          escalationOk: escalationError === null,
+          ...(escalationError ? { escalationCode: escalationError?.code || 'DEVICE_STOP_ALL_FAILED' } : {}),
+        },
+      );
+      compensationError.cause = escalationError
+        ? new AggregateError([error, escalationError], compensationError.message)
+        : error;
+      this.audit.record({
+        kind: 'compensating-stop',
+        ok: false,
+        deviceId,
+        capability,
+        code: compensationError.code,
+        causeCode: error?.code,
+        error: error?.message,
+        escalation: 'stop-all',
+        escalationOk: escalationError === null,
+        escalationCode: escalationError?.code,
+      });
+      throw compensationError;
+    }
+    throw this.outputShutdownError();
   }
 
   async start(input = {}) {
@@ -146,52 +279,57 @@ class OutputScheduler {
     if (!this.acceptingOutput || this.lifecycleGeneration !== lifecycleGeneration) throw this.outputShutdownError();
     const deviceId = deviceIdOf(device);
     const key = this.key(deviceId, normalized.capability);
-    const cooldownUntil = this.cooldowns.get(key) || 0;
-    if (cooldownUntil > this.now()) {
-      throw new XiaoNianError('OUTPUT_COOLDOWN', '设备仍在冷却中', 429, { retryAfterMs: cooldownUntil - this.now() });
-    }
-    await this.watchdog.ensureLease();
-    if (!this.acceptingOutput || this.lifecycleGeneration !== lifecycleGeneration) throw this.outputShutdownError();
     const action = normalized.capability === 'shock' ? 'start' : 'set';
     const actionInput = normalized.capability === 'shock'
       ? { voltage: normalized.value, durationMs: normalized.durationMs }
       : { value: normalized.value };
-    const operation = Promise.resolve().then(async () => {
+    const operation = this.serializeChannel(key, async () => {
       if (!this.acceptingOutput || this.lifecycleGeneration !== lifecycleGeneration) throw this.outputShutdownError();
-      const upstream = await this.client.invokeCapability(deviceId, normalized.capability, action, actionInput);
-      if (!this.acceptingOutput || this.lifecycleGeneration !== lifecycleGeneration) {
-        try { await this.client.invokeCapability(deviceId, normalized.capability, 'stop', {}); } catch (_) {}
-        throw this.outputShutdownError();
+      const cooldownUntil = this.cooldowns.get(key) || 0;
+      if (cooldownUntil > this.now()) {
+        throw new XiaoNianError('OUTPUT_COOLDOWN', '设备仍在冷却中', 429, { retryAfterMs: cooldownUntil - this.now() });
       }
-      const generation = (this.outputs.get(key)?.generation || 0) + 1;
-      this.clearTimer(key);
-      const timer = this.setTimeoutFn(() => {
-        void this.stop({ deviceId, capability: normalized.capability, source: 'auto-stop', expectedGeneration: generation })
-          .catch((error) => this.audit.record({ kind: 'auto-stop', ok: false, source: 'auto-stop', deviceId, capability: normalized.capability, code: error?.code, error: error?.message }));
-      }, normalized.durationMs);
-      timer?.unref?.();
-      this.outputs.set(key, { generation, timer, active: true, deviceId, capability: normalized.capability });
-      this.cooldowns.set(key, this.now() + normalized.config.cooldownMs);
-      const result = {
-        ok: true,
-        deviceId,
-        capability: normalized.capability,
-        action,
-        value: normalized.value,
-        requestedValue: normalized.requestedValue,
-        durationMs: normalized.durationMs,
-        requestedDurationMs: normalized.requestedDurationMs,
-        wasClamped: normalized.value !== normalized.requestedValue || normalized.durationMs !== normalized.requestedDurationMs,
-        confirmed: false,
-        verification: 'command-response',
-        scheduleId: generation,
-        upstream,
-      };
-      this.audit.record({ kind: 'output', source: normalized.source, ...result, upstream: undefined });
-      return result;
+      await this.resolveTarget({ deviceId, capability: normalized.capability });
+      if (!this.acceptingOutput || this.lifecycleGeneration !== lifecycleGeneration) throw this.outputShutdownError();
+      await this.watchdog.ensureLease();
+      if (!this.acceptingOutput || this.lifecycleGeneration !== lifecycleGeneration) throw this.outputShutdownError();
+      const write = Promise.resolve().then(async () => {
+        if (!this.acceptingOutput || this.lifecycleGeneration !== lifecycleGeneration) throw this.outputShutdownError();
+        const upstream = await this.client.invokeCapability(deviceId, normalized.capability, action, actionInput);
+        if (!this.acceptingOutput || this.lifecycleGeneration !== lifecycleGeneration) {
+          await this.compensateFencedWrite(deviceId, normalized.capability);
+        }
+        const generation = (this.outputs.get(key)?.generation || 0) + 1;
+        this.clearTimer(key);
+        const timer = this.setTimeoutFn(() => {
+          void this.stop({ deviceId, capability: normalized.capability, source: 'auto-stop', expectedGeneration: generation })
+            .catch((error) => this.audit.record({ kind: 'auto-stop', ok: false, source: 'auto-stop', deviceId, capability: normalized.capability, code: error?.code, error: error?.message }));
+        }, normalized.durationMs);
+        timer?.unref?.();
+        this.outputs.set(key, { generation, timer, active: true, deviceId, capability: normalized.capability });
+        this.cooldowns.set(key, this.now() + normalized.config.cooldownMs);
+        const result = {
+          ok: true,
+          deviceId,
+          capability: normalized.capability,
+          action,
+          value: normalized.value,
+          requestedValue: normalized.requestedValue,
+          durationMs: normalized.durationMs,
+          requestedDurationMs: normalized.requestedDurationMs,
+          wasClamped: normalized.value !== normalized.requestedValue || normalized.durationMs !== normalized.requestedDurationMs,
+          confirmed: false,
+          verification: 'command-response',
+          scheduleId: generation,
+          upstream,
+        };
+        this.audit.record({ kind: 'output', source: normalized.source, ...result, upstream: undefined });
+        return result;
+      });
+      return this.trackPendingWrite(write);
     });
     try {
-      return await this.trackPendingWrite(operation);
+      return await operation;
     } catch (error) {
       this.audit.record({ kind: 'output', ok: false, source: normalized.source, deviceId, capability: normalized.capability, code: error?.code, error: error?.message });
       throw error;
@@ -200,11 +338,8 @@ class OutputScheduler {
 
   async updateActive({ deviceId, capability = 'strength', value, scheduleId, source = 'waveform' } = {}) {
     const normalizedCapability = this.capability(capability);
-    const key = this.key(String(deviceId || ''), normalizedCapability);
-    const current = this.outputs.get(key);
-    if (!current?.active || current.generation !== scheduleId || !this.acceptingOutput) {
-      return { ok: true, stale: true, deviceId, capability: normalizedCapability };
-    }
+    const targetId = String(deviceId || '').trim();
+    const key = this.key(targetId, normalizedCapability);
     const config = this.settings.get();
     this.assertPermission(config, normalizedCapability, source);
     const requestedValue = finiteOutput(value);
@@ -213,16 +348,29 @@ class OutputScheduler {
     const action = normalizedCapability === 'shock' ? (clamped > 0 ? 'start' : 'stop') : 'set';
     const input = normalizedCapability === 'shock' ? { voltage: clamped } : { value: clamped };
     const lifecycleGeneration = this.lifecycleGeneration;
-    const operation = Promise.resolve().then(async () => {
-      if (!this.acceptingOutput || this.lifecycleGeneration !== lifecycleGeneration) throw this.outputShutdownError();
-      const upstream = await this.client.invokeCapability(deviceId, normalizedCapability, action, input);
-      if (!this.acceptingOutput || this.lifecycleGeneration !== lifecycleGeneration) {
-        try { await this.client.invokeCapability(deviceId, normalizedCapability, 'stop', {}); } catch (_) {}
-        throw this.outputShutdownError();
+    const operation = this.serializeChannel(key, async () => {
+      const current = this.outputs.get(key);
+      if (!current?.active || current.generation !== scheduleId) {
+        return { ok: true, stale: true, deviceId: targetId, capability: normalizedCapability };
       }
-      return { ok: true, deviceId, capability: normalizedCapability, value: clamped, scheduleId, upstream };
+      if (!this.acceptingOutput || this.lifecycleGeneration !== lifecycleGeneration) throw this.outputShutdownError();
+      if (clamped > 0) {
+        await this.resolveTarget({ deviceId: targetId, capability: normalizedCapability });
+        if (!this.acceptingOutput || this.lifecycleGeneration !== lifecycleGeneration) throw this.outputShutdownError();
+        await this.watchdog.ensureLease();
+        if (!this.acceptingOutput || this.lifecycleGeneration !== lifecycleGeneration) throw this.outputShutdownError();
+      }
+      const write = Promise.resolve().then(async () => {
+        if (!this.acceptingOutput || this.lifecycleGeneration !== lifecycleGeneration) throw this.outputShutdownError();
+        const upstream = await this.client.invokeCapability(targetId, normalizedCapability, action, input);
+        if (!this.acceptingOutput || this.lifecycleGeneration !== lifecycleGeneration) {
+          await this.compensateFencedWrite(targetId, normalizedCapability);
+        }
+        return { ok: true, deviceId: targetId, capability: normalizedCapability, value: clamped, scheduleId, upstream };
+      });
+      return this.trackPendingWrite(write);
     });
-    return this.trackPendingWrite(operation);
+    return operation;
   }
 
   async stop({ deviceId, capability = 'strength', source = 'manual-stop', expectedGeneration } = {}) {
@@ -230,75 +378,158 @@ class OutputScheduler {
     let targetId = String(deviceId || '').trim();
     if (!targetId) targetId = deviceIdOf(await this.resolveTarget({ capability: normalizedCapability }));
     const key = this.key(targetId, normalizedCapability);
-    const current = this.outputs.get(key);
-    if (expectedGeneration !== undefined && current?.generation !== expectedGeneration) {
-      return { ok: true, stale: true, deviceId: targetId, capability: normalizedCapability };
-    }
-    this.clearTimer(key);
-    if (current) this.outputs.set(key, { ...current, timer: null, stopping: true });
-    let upstream;
+    let escalationPromise = null;
     try {
-      upstream = await this.client.invokeCapability(targetId, normalizedCapability, 'stop', {});
-    } catch (error) {
-      this.audit.record({
-        kind: 'stop',
-        ok: false,
-        source,
-        deviceId: targetId,
-        capability: normalizedCapability,
-        code: error?.code,
-        error: error?.message,
-        escalation: 'stop-all',
+      return await this.serializeChannel(key, async () => {
+        const current = this.outputs.get(key);
+        if (expectedGeneration !== undefined && current?.generation !== expectedGeneration) {
+          return { ok: true, stale: true, deviceId: targetId, capability: normalizedCapability };
+        }
+        this.clearTimer(key);
+        if (current) this.outputs.set(key, { ...current, timer: null, stopping: true });
+        let upstream;
+        try {
+          upstream = await this.client.invokeCapability(targetId, normalizedCapability, 'stop', {});
+          if (isExplicitFailure(upstream)) {
+            throw new XiaoNianError(
+              'DEVICE_STOP_UNCONFIRMED',
+              '主客户端未确认通道停止',
+              503,
+              { deviceId: targetId, capability: normalizedCapability, upstreamCode: upstream?.error?.code },
+            );
+          }
+        } catch (error) {
+          this.audit.record({
+            kind: 'stop',
+            ok: false,
+            source,
+            deviceId: targetId,
+            capability: normalizedCapability,
+            code: error?.code,
+            error: error?.message,
+            escalation: 'stop-all',
+          });
+          if (source === 'auto-stop') this.pauseAutomation('automatic-stop-failed');
+          escalationPromise = this.emergencyStop('channel-stop-failed');
+          throw error;
+        }
+        const generation = (current?.generation || 0) + 1;
+        this.outputs.set(key, { generation, timer: null, active: false, deviceId: targetId, capability: normalizedCapability });
+        const result = { ok: true, deviceId: targetId, capability: normalizedCapability, action: 'stop', confirmed: false, verification: 'command-response', upstream };
+        this.audit.record({ kind: source === 'auto-stop' ? 'auto-stop' : 'stop', source, ...result, upstream: undefined });
+        return result;
       });
-      try {
-        await this.emergencyStop('channel-stop-failed');
-      } catch (_) {}
-      throw error;
-    }
-    const generation = (current?.generation || 0) + 1;
-    this.outputs.set(key, { generation, timer: null, active: false, deviceId: targetId, capability: normalizedCapability });
-    const result = { ok: true, deviceId: targetId, capability: normalizedCapability, action: 'stop', confirmed: false, verification: 'command-response', upstream };
-    this.audit.record({ kind: source === 'auto-stop' ? 'auto-stop' : 'stop', source, ...result, upstream: undefined });
-    return result;
-  }
-
-  async emergencyStop(reason = 'emergency-stop') {
-    this.acceptingOutput = false;
-    this.lifecycleGeneration += 1;
-    let safeToResume = false;
-    for (const key of this.outputs.keys()) this.clearTimer(key);
-    this.outputs.clear();
-    try {
-      const pendingWrites = await settleWithin(this.pendingWrites, this.shutdownFlushMs);
-      const result = await this.watchdog.stopAll(reason);
-      safeToResume = result?.ok !== false && !pendingWrites.timedOut;
-      this.audit.record({ kind: 'stop-all', ok: safeToResume, reason, stopped: result?.stopped || [], pendingWritesTimedOut: pendingWrites.timedOut });
-      return result;
     } catch (error) {
-      this.audit.record({ kind: 'stop-all', ok: false, reason, code: error?.code, error: error?.message });
+      if (!escalationPromise) throw error;
+      try {
+        await escalationPromise;
+      } catch (stopAllError) {
+        const escalationError = new XiaoNianError(
+          'OUTPUT_STOP_ESCALATION_FAILED',
+          '通道停止与全设备停止均失败，输出保持锁定',
+          503,
+          { channelStopCode: error?.code, stopAllCode: stopAllError?.code },
+        );
+        escalationError.cause = new AggregateError([error, stopAllError], escalationError.message);
+        throw escalationError;
+      }
       throw error;
-    } finally {
-      const watchdogState = this.watchdog.status().state;
-      if (safeToResume && !this.shuttingDown && !['blocked', 'shutdown'].includes(watchdogState)) this.acceptingOutput = true;
     }
   }
 
-  async handleWatchdogUnsafe(error) {
-    this.acceptingOutput = false;
-    this.lifecycleGeneration += 1;
-    for (const key of this.outputs.keys()) this.clearTimer(key);
-    this.outputs.clear();
+  emergencyStop(reason = 'emergency-stop') {
+    const stopGeneration = this.fenceOutput();
+    return this.serializeSafetyTransition(async () => {
+      let safeToResume = false;
+      try {
+        const pendingWrites = await this.settlePendingWrites();
+        const pendingWriteFailures = this.pendingWriteFailures(pendingWrites);
+        const result = await this.watchdog.stopAll(reason);
+        if (result?.ok === false) {
+          throw new XiaoNianError('DEVICE_STOP_ALL_UNCONFIRMED', '主客户端未确认全设备停止', 503);
+        }
+        this.safetyStopRequired = pendingWrites.timedOut;
+        safeToResume = result?.ok !== false && !pendingWrites.timedOut && pendingWriteFailures.length === 0;
+        this.audit.record({ kind: 'stop-all', ok: safeToResume, reason, stopped: result?.stopped || [], pendingWritesTimedOut: pendingWrites.timedOut, pendingWriteFailures });
+        return result;
+      } catch (error) {
+        this.safetyStopRequired = true;
+        this.audit.record({ kind: 'stop-all', ok: false, reason, code: error?.code, error: error?.message });
+        throw error;
+      } finally {
+        const watchdogState = this.watchdog.status().state;
+        if (
+          safeToResume
+          && !this.shuttingDown
+          && this.lifecycleGeneration === stopGeneration
+          && !['blocked', 'shutdown'].includes(watchdogState)
+        ) this.acceptingOutput = true;
+      }
+    });
+  }
+
+  handleWatchdogUnsafe(error) {
+    this.fenceOutput();
     this.audit.record({ kind: 'watchdog-blocked', ok: false, code: error?.code, error: error?.message });
-    try { await this.client.stopAll({ clientId: 'xiaonian-client', reason: 'watchdog-heartbeat-failed' }); } catch (_) {}
+    return this.serializeSafetyTransition(async () => {
+      const pendingWrites = await this.settlePendingWrites();
+      const pendingWriteFailures = this.pendingWriteFailures(pendingWrites);
+      try {
+        const result = await this.client.stopAll({ clientId: 'xiaonian-client', reason: 'watchdog-heartbeat-failed' });
+        if (result?.ok === false) {
+          throw new XiaoNianError('DEVICE_STOP_ALL_UNCONFIRMED', '主客户端未确认全设备停止', 503);
+        }
+        this.safetyStopRequired = pendingWrites.timedOut;
+        this.audit.record({
+          kind: 'watchdog-stop-all',
+          ok: result?.ok !== false && !pendingWrites.timedOut,
+          reason: 'watchdog-heartbeat-failed',
+          stopped: result?.stopped || [],
+          pendingWritesTimedOut: pendingWrites.timedOut,
+          pendingWriteFailures,
+        });
+        return result;
+      } catch (stopError) {
+        this.safetyStopRequired = true;
+        this.audit.record({
+          kind: 'watchdog-stop-all',
+          ok: false,
+          reason: 'watchdog-heartbeat-failed',
+          code: stopError?.code,
+          error: stopError?.message,
+          pendingWritesTimedOut: pendingWrites.timedOut,
+          pendingWriteFailures,
+        });
+        throw stopError;
+      }
+    });
   }
 
   async recoverWatchdog() {
     if (this.shuttingDown) throw this.outputShutdownError();
     const lifecycleGeneration = this.lifecycleGeneration;
-    const result = await this.watchdog.recover();
-    if (this.shuttingDown || this.lifecycleGeneration !== lifecycleGeneration) throw this.outputShutdownError();
-    this.acceptingOutput = true;
-    return result;
+    return this.serializeSafetyTransition(async () => {
+      if (this.shuttingDown || this.lifecycleGeneration !== lifecycleGeneration) throw this.outputShutdownError();
+      if (this.safetyStopRequired) {
+        try {
+          const stopped = await this.watchdog.stopAll('watchdog-recovery-safety-stop');
+          if (stopped?.ok === false) {
+            throw new XiaoNianError('DEVICE_STOP_ALL_UNCONFIRMED', '主客户端未确认全设备停止', 503);
+          }
+          this.safetyStopRequired = false;
+          this.audit.record({ kind: 'watchdog-recovery-stop-all', ok: true, stopped: stopped?.stopped || [] });
+        } catch (error) {
+          this.safetyStopRequired = true;
+          this.audit.record({ kind: 'watchdog-recovery-stop-all', ok: false, code: error?.code, error: error?.message });
+          throw error;
+        }
+      }
+      if (this.shuttingDown || this.lifecycleGeneration !== lifecycleGeneration) throw this.outputShutdownError();
+      const result = await this.watchdog.recover();
+      if (this.shuttingDown || this.lifecycleGeneration !== lifecycleGeneration) throw this.outputShutdownError();
+      this.acceptingOutput = true;
+      return result;
+    });
   }
 
   async shutdown(reason = 'backend-shutdown') {

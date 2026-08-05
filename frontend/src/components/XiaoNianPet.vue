@@ -1,0 +1,316 @@
+<script setup>
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+import ChatTab from './ChatTab.vue';
+import LinkTab from './LinkTab.vue';
+import SenseTab from './SenseTab.vue';
+import VoiceTab from './VoiceTab.vue';
+import { useXiaoNianRuntime } from '../runtime.mjs';
+
+const runtime = useXiaoNianRuntime();
+const state = runtime.state;
+const activeDevice = runtime.selectedDevice;
+const connection = runtime.connection;
+const watchdog = runtime.watchdog;
+
+const petOpen = ref(false);
+const activeTab = ref('chat');
+const displayTuningOpen = ref(false);
+const panelDensity = ref(readStored('xiaonian-pet-density', 'compact') === 'roomy' ? 'roomy' : 'compact');
+const panelOpacity = ref(Number(readStored('xiaonian-pet-opacity', '94')) || 94);
+const showGuide = ref(readStored('xiaonian-pet-guide-dismissed', '') !== '1');
+const position = reactive({ x: null, y: null });
+const panelHorizontal = ref('end');
+const panelVertical = ref('bottom');
+const dockRef = ref(null);
+let drag = null;
+
+const sensorEnabled = computed(() => state.settings?.sensorLoopEnabled === true);
+const proactiveEnabled = computed(() => state.settings?.proactiveEnabled === true);
+const activeDeviceOnline = computed(() => runtime.helpers.deviceOnline(activeDevice.value));
+const petTone = computed(() => {
+  if (!state.backendOnline) return 'idle';
+  if (!state.status?.gatewayReachable || watchdog.value.tone === 'danger') return 'warn';
+  if (sensorEnabled.value || proactiveEnabled.value) return 'auto';
+  if (activeDeviceOnline.value && runtime.aiReady.value) return 'ready';
+  if (activeDeviceOnline.value) return 'warn';
+  return 'idle';
+});
+const petHeadline = computed(() => {
+  if (!state.backendOnline) return '小念服务离线';
+  if (!state.status?.gatewayReachable) return '等待主客户端';
+  if (watchdog.value.tone === 'danger') return '设备控制已锁定';
+  if (sensorEnabled.value && proactiveEnabled.value) return '小念双闭环';
+  if (sensorEnabled.value) return '体感闭环中';
+  if (proactiveEnabled.value) return '主动回合中';
+  if (activeDeviceOnline.value && runtime.aiReady.value) return '小念在线';
+  if (activeDeviceOnline.value) return '等剧情模型';
+  return '等设备';
+});
+const petHint = computed(() => `${connection.value.label} · 安全${watchdog.value.label}`);
+const canEnableAutomation = computed(() => runtime.aiReady.value && runtime.helpers.deviceOnline(activeDevice.value));
+const screenRailLabel = computed(() => {
+  if (state.screenWatchActive) return '停止观察';
+  if (state.screenContext) return '已看屏幕';
+  return '屏幕授权';
+});
+const petStyle = computed(() => ({
+  '--xn-panel-opacity': String(Math.min(100, Math.max(72, panelOpacity.value)) / 100),
+  ...(Number.isFinite(position.x) && Number.isFinite(position.y)
+    ? { left: `${position.x}px`, top: `${position.y}px`, right: 'auto', bottom: 'auto' }
+    : {}),
+}));
+
+function readStored(key, fallback) {
+  try { return localStorage.getItem(key) || fallback; } catch (_) { return fallback; }
+}
+
+function writeStored(key, value) {
+  try { localStorage.setItem(key, String(value)); } catch (_) {}
+}
+
+function saveDisplay() {
+  panelOpacity.value = Math.min(100, Math.max(72, Number(panelOpacity.value) || 94));
+  writeStored('xiaonian-pet-density', panelDensity.value);
+  writeStored('xiaonian-pet-opacity', panelOpacity.value);
+}
+
+function dismissGuide() {
+  showGuide.value = false;
+  writeStored('xiaonian-pet-guide-dismissed', '1');
+}
+
+function updatePanelAnchor(rect = dockRef.value?.getBoundingClientRect()) {
+  if (!rect) return;
+  panelHorizontal.value = rect.left + rect.width / 2 < window.innerWidth / 2 ? 'start' : 'end';
+  panelVertical.value = rect.top + rect.height / 2 < window.innerHeight / 2 ? 'top' : 'bottom';
+}
+
+function clampPosition(x, y, rect = dockRef.value?.getBoundingClientRect()) {
+  const width = rect?.width || 260;
+  const height = rect?.height || 68;
+  return {
+    x: Math.min(Math.max(8, x), Math.max(8, window.innerWidth - width - 8)),
+    y: Math.min(Math.max(8, y), Math.max(8, window.innerHeight - height - 8)),
+  };
+}
+
+function savePosition() {
+  if (!Number.isFinite(position.x) || !Number.isFinite(position.y)) return;
+  writeStored('xiaonian-pet-position', JSON.stringify({ x: position.x, y: position.y }));
+}
+
+function restorePosition() {
+  try {
+    const saved = JSON.parse(readStored('xiaonian-pet-position', 'null'));
+    if (!Number.isFinite(saved?.x) || !Number.isFinite(saved?.y)) return;
+    const next = clampPosition(saved.x, saved.y);
+    position.x = next.x;
+    position.y = next.y;
+  } catch (_) {}
+  requestAnimationFrame(() => updatePanelAnchor());
+}
+
+function resetDisplay() {
+  panelDensity.value = 'compact';
+  panelOpacity.value = 94;
+  position.x = null;
+  position.y = null;
+  saveDisplay();
+  try { localStorage.removeItem('xiaonian-pet-position'); } catch (_) {}
+  panelHorizontal.value = 'end';
+  panelVertical.value = 'bottom';
+}
+
+function handlePointerDown(event) {
+  if (event.button !== 0) return;
+  const rect = dockRef.value?.getBoundingClientRect();
+  if (!rect) return;
+  drag = {
+    pointerId: event.pointerId,
+    startX: event.clientX,
+    startY: event.clientY,
+    originX: rect.left,
+    originY: rect.top,
+    moved: false,
+  };
+  event.currentTarget.setPointerCapture?.(event.pointerId);
+}
+
+function handlePointerMove(event) {
+  if (!drag || drag.pointerId !== event.pointerId) return;
+  const dx = event.clientX - drag.startX;
+  const dy = event.clientY - drag.startY;
+  if (Math.hypot(dx, dy) > 5) drag.moved = true;
+  if (!drag.moved) return;
+  const next = clampPosition(drag.originX + dx, drag.originY + dy);
+  position.x = next.x;
+  position.y = next.y;
+  updatePanelAnchor();
+}
+
+function finishPointer(event, canceled = false) {
+  if (!drag || drag.pointerId !== event.pointerId) return;
+  const moved = drag.moved;
+  drag = null;
+  if (moved) savePosition();
+  else if (!canceled) petOpen.value = !petOpen.value;
+}
+
+function handleResize() {
+  if (Number.isFinite(position.x) && Number.isFinite(position.y)) {
+    const next = clampPosition(position.x, position.y);
+    position.x = next.x;
+    position.y = next.y;
+    savePosition();
+  }
+  updatePanelAnchor();
+}
+
+function handleScreenRailClick() {
+  if (state.screenWatchActive) {
+    runtime.stopScreenWatch();
+    return;
+  }
+  activeTab.value = 'sense';
+}
+
+onMounted(() => {
+  restorePosition();
+  window.addEventListener('resize', handleResize);
+});
+onBeforeUnmount(() => window.removeEventListener('resize', handleResize));
+</script>
+
+<template>
+  <div
+    class="xn-pet"
+    :data-open="petOpen ? 'true' : 'false'"
+    :data-tone="petTone"
+    :data-density="panelDensity"
+    :data-panel-horizontal="panelHorizontal"
+    :data-panel-vertical="panelVertical"
+    :style="petStyle"
+  >
+    <button
+      ref="dockRef"
+      type="button"
+      class="xn-pet__orb"
+      :aria-expanded="petOpen"
+      aria-label="打开小念"
+      @pointerdown="handlePointerDown"
+      @pointermove="handlePointerMove"
+      @pointerup="finishPointer"
+      @pointercancel="(event) => finishPointer(event, true)"
+      @keydown.enter.prevent="petOpen = !petOpen"
+      @keydown.space.prevent="petOpen = !petOpen"
+    >
+      <span class="xn-pet__halo" aria-hidden="true"></span>
+      <span class="xn-pet__face" aria-hidden="true">
+        <span class="xn-pet__ear xn-pet__ear--left"></span>
+        <span class="xn-pet__ear xn-pet__ear--right"></span>
+        <span class="xn-pet__hair"></span>
+        <span class="xn-pet__bang xn-pet__bang--left"></span>
+        <span class="xn-pet__bang xn-pet__bang--right"></span>
+        <span class="xn-pet__eye xn-pet__eye--left"></span>
+        <span class="xn-pet__eye xn-pet__eye--right"></span>
+        <span class="xn-pet__cheek xn-pet__cheek--left"></span>
+        <span class="xn-pet__cheek xn-pet__cheek--right"></span>
+        <span class="xn-pet__mouth"></span>
+      </span>
+      <span class="xn-pet__mini">
+        <strong>{{ petHeadline }}</strong>
+        <em>{{ petHint }}</em>
+      </span>
+    </button>
+
+    <Transition name="xn-panel">
+      <section v-if="petOpen" class="xn-panel" aria-label="小念全局入口">
+        <header class="xn-panel__head">
+          <div>
+            <span>XIAONIAN</span>
+            <strong>{{ petHeadline }}</strong>
+          </div>
+          <div class="xn-panel__head-actions">
+            <button type="button" class="xn-panel__close" :aria-pressed="displayTuningOpen" @click="displayTuningOpen = !displayTuningOpen">显示</button>
+            <button type="button" class="xn-panel__close" aria-label="收起小念" @click="petOpen = false">收起</button>
+          </div>
+        </header>
+
+        <div v-if="displayTuningOpen" class="xn-display-tuning" aria-label="小念面板显示设置">
+          <div class="xn-display-tuning__row">
+            <span>密度</span>
+            <div class="xn-display-tuning__segments" role="group" aria-label="小念面板信息密度">
+              <button type="button" :data-active="panelDensity === 'compact'" @click="panelDensity = 'compact'; saveDisplay()">紧凑</button>
+              <button type="button" :data-active="panelDensity === 'roomy'" @click="panelDensity = 'roomy'; saveDisplay()">舒展</button>
+            </div>
+          </div>
+          <label class="xn-display-tuning__row xn-display-tuning__opacity">
+            <span>透明</span>
+            <input v-model.number="panelOpacity" type="range" min="72" max="100" step="2" @input="saveDisplay" />
+            <output>{{ panelOpacity }}%</output>
+          </label>
+          <div class="xn-display-tuning__foot">
+            <span>仅调整控制终端小念</span>
+            <button type="button" title="恢复小念面板显示与位置" @click="resetDisplay">复位</button>
+          </div>
+        </div>
+
+        <div v-if="showGuide" class="xn-guide">
+          <button type="button" class="xn-guide__dismiss" aria-label="关闭首次提示" @click="dismissGuide">知道了</button>
+          <strong>先看四项状态</strong>
+          <span>设备、模型、闭环与屏幕一眼确认；语音和画面只在主动授权后启用。</span>
+          <small>小念会常驻 WebUI 与酒馆 HUD；桌面级悬浮会由后续桌面端承接。</small>
+        </div>
+
+        <div class="xn-status-grid" aria-label="当前全局状态">
+          <span :data-tone="runtime.helpers.deviceOnline(activeDevice) ? 'ok' : 'idle'" :title="activeDevice ? runtime.helpers.deviceName(activeDevice) : '未接入设备'">
+            <em>设备</em><strong>{{ runtime.helpers.deviceOnline(activeDevice) ? '在线' : (activeDevice ? '离线' : '未接入') }}</strong>
+          </span>
+          <span :data-tone="runtime.aiReady.value ? 'ok' : 'warn'">
+            <em>模型</em><strong>{{ runtime.aiReady.value ? '就绪' : '待配置' }}</strong>
+          </span>
+          <span :data-tone="sensorEnabled || proactiveEnabled ? 'auto' : 'idle'">
+            <em>闭环</em><strong>{{ sensorEnabled ? '感应中' : (proactiveEnabled ? '主动中' : '关闭') }}</strong>
+          </span>
+          <span :data-tone="state.screenWatchActive ? 'auto' : (state.screenContext ? 'ok' : 'idle')">
+            <em>屏幕</em><strong>{{ runtime.screenStateLabel.value }}</strong>
+          </span>
+        </div>
+
+        <div class="xn-command-rail" aria-label="高优先级主控">
+          <button type="button" class="xn-command-rail__stop" :disabled="state.stopBusy" :title="`${connection.label} · 安全${watchdog.label}`" @click="runtime.emergencyStop">
+            <span>STOP</span><strong>{{ state.stopBusy ? '暂停中' : '暂停设备' }}</strong>
+          </button>
+          <button type="button" :data-active="sensorEnabled" :disabled="!sensorEnabled && !canEnableAutomation" @click="runtime.toggleSensorLoop">
+            <span>SENSE</span><strong>{{ sensorEnabled ? '关闭体感' : '体感闭环' }}</strong>
+          </button>
+          <button type="button" :data-active="proactiveEnabled" :disabled="!proactiveEnabled && !canEnableAutomation" @click="runtime.toggleProactive">
+            <span>AUTO</span><strong>{{ proactiveEnabled ? '关闭主动' : '主动回合' }}</strong>
+          </button>
+          <button type="button" :data-active="state.screenWatchActive ? 'true' : 'false'" @click="handleScreenRailClick">
+            <span>VIEW</span><strong>{{ screenRailLabel }}</strong>
+          </button>
+        </div>
+
+        <div class="xn-tabs" role="tablist" aria-label="小念能力">
+          <button v-for="tab in [{ key: 'chat', label: '对话' }, { key: 'voice', label: '语音' }, { key: 'sense', label: '看屏幕' }, { key: 'link', label: '联动' }]" :key="tab.key" type="button" role="tab" :aria-selected="activeTab === tab.key" :data-active="activeTab === tab.key" @click="activeTab = tab.key">
+            {{ tab.label }}
+          </button>
+        </div>
+
+        <div class="xn-panel__content">
+          <ChatTab v-if="activeTab === 'chat'" />
+          <VoiceTab v-else-if="activeTab === 'voice'" />
+          <SenseTab v-else-if="activeTab === 'sense'" />
+          <LinkTab v-else />
+        </div>
+      </section>
+    </Transition>
+
+    <Transition name="xn-toast">
+      <div v-if="state.notice.message" class="xn-toast" :data-tone="state.notice.tone" role="status" aria-live="polite">
+        {{ state.notice.message }}
+      </div>
+    </Transition>
+  </div>
+</template>

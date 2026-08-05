@@ -8,15 +8,26 @@ export class ApiError extends Error {
   }
 }
 
+export const MEDIA_REQUEST_TIMEOUT_MS = 45000;
+
 function joinPath(baseUrl, path) {
   return `${String(baseUrl || '').replace(/\/$/, '')}/${String(path || '').replace(/^\//, '')}`;
+}
+
+function requireMediaBlob(value, kind) {
+  const type = String(value?.type || '').split(';', 1)[0].trim().toLowerCase();
+  if (!value || typeof value.arrayBuffer !== 'function' || !Number.isFinite(value.size) || value.size <= 0) {
+    throw new TypeError(`${kind} media must be a non-empty Blob`);
+  }
+  if (!type.startsWith(`${kind}/`)) throw new TypeError(`${kind} media must use a ${kind}/* content type`);
+  return type;
 }
 
 export class XiaoNianApi {
   constructor({ baseUrl = '/api', fetchImpl = globalThis.fetch, timeoutMs = 15000 } = {}) {
     if (typeof fetchImpl !== 'function') throw new TypeError('fetch is required');
     this.baseUrl = String(baseUrl || '/api').replace(/\/$/, '');
-    this.fetch = fetchImpl;
+    this.fetch = fetchImpl.bind(globalThis);
     this.timeoutMs = Math.max(1000, Number(timeoutMs) || 15000);
   }
 
@@ -24,18 +35,32 @@ export class XiaoNianApi {
     return joinPath(this.baseUrl, path);
   }
 
-  async request(path, { method = 'GET', body, signal, timeoutMs = this.timeoutMs } = {}) {
+  async request(path, {
+    method = 'GET',
+    body,
+    rawBody,
+    contentType,
+    signal,
+    timeoutMs = this.timeoutMs,
+  } = {}) {
+    if (body !== undefined && rawBody !== undefined) throw new TypeError('request body cannot be both JSON and raw');
     const controller = new AbortController();
     const abortFromCaller = () => controller.abort(signal?.reason);
     if (signal?.aborted) abortFromCaller();
     else signal?.addEventListener?.('abort', abortFromCaller, { once: true });
     const timer = setTimeout(() => controller.abort(new Error('timeout')), Math.max(1000, Number(timeoutMs) || this.timeoutMs));
     try {
+      const hasJsonBody = body !== undefined;
+      const hasRawBody = rawBody !== undefined;
       const response = await this.fetch(this.url(path), {
         method,
         signal: controller.signal,
-        headers: body === undefined ? { Accept: 'application/json' } : { Accept: 'application/json', 'Content-Type': 'application/json' },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        headers: {
+          Accept: 'application/json',
+          ...(hasJsonBody ? { 'Content-Type': 'application/json' } : {}),
+          ...(hasRawBody ? { 'Content-Type': String(contentType || 'application/octet-stream') } : {}),
+        },
+        ...(hasJsonBody ? { body: JSON.stringify(body) } : hasRawBody ? { body: rawBody } : {}),
       });
       const text = await response.text();
       let payload = {};
@@ -80,7 +105,29 @@ export class XiaoNianApi {
   voiceConfig() { return this.request('/voice/config'); }
   saveVoiceConfig(input) { return this.request('/voice/config', { method: 'PUT', body: input }); }
   validateSpeech(text) { return this.request('/voice/speak', { method: 'POST', body: { text } }); }
+  transcribeAudio(audio, { signal } = {}) {
+    return this.request('/voice/transcribe', {
+      method: 'POST',
+      rawBody: audio,
+      contentType: requireMediaBlob(audio, 'audio'),
+      signal,
+      timeoutMs: MEDIA_REQUEST_TIMEOUT_MS,
+    });
+  }
+  analyzeImage(image, prompt = '', { signal } = {}) {
+    return this.request(`/voice/vision?prompt=${encodeURIComponent(String(prompt || '').trim())}`, {
+      method: 'POST',
+      rawBody: image,
+      contentType: requireMediaBlob(image, 'image'),
+      signal,
+      timeoutMs: MEDIA_REQUEST_TIMEOUT_MS,
+    });
+  }
   waveforms(query = '') { return this.request(`/waveforms${query ? `?q=${encodeURIComponent(query)}` : ''}`); }
+  importWaveforms(input) { return this.request('/waveforms/import', { method: 'POST', body: input }); }
+  importPulse(input) { return this.request('/waveforms/import-pulse', { method: 'POST', body: input }); }
+  draftWaveform(input) { return this.request('/waveforms/draft', { method: 'POST', body: input }); }
+  recordWaveformFeedback(id, input) { return this.request(`/waveforms/${encodeURIComponent(id)}/feedback`, { method: 'POST', body: input }); }
   playWaveform(id, input) { return this.request(`/waveforms/${encodeURIComponent(id)}/play`, { method: 'POST', body: input }); }
   stopWaveform(playbackId) { return this.request(`/waveforms/playback/${encodeURIComponent(playbackId)}/stop`, { method: 'POST', body: {} }); }
   eventsUrl() { return this.url('/events'); }

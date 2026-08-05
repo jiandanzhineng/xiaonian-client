@@ -78,13 +78,17 @@ class InMemoryControlPanelClient {
   }
 
   async executeOperation(deviceId, operation, params = {}) {
-    const device = await this.getDevice(deviceId);
+    const device = this.devices.get(String(deviceId));
+    if (!device) throw new XiaoNianError('DEVICE_NOT_FOUND', '设备不存在', 404);
     if (operation === 'stop') {
       if (device.capabilities.includes('strength')) await this.invokeCapability(deviceId, 'strength', 'stop', {});
       if (device.capabilities.includes('shock')) await this.invokeCapability(deviceId, 'shock', 'stop', {});
     }
+    if (operation === 'unlock' && device.capabilities.includes('lock')) device.data.open = 1;
+    if (operation === 'lock' && device.capabilities.includes('lock')) device.data.open = 0;
     this.commands.push({ kind: 'operation', deviceId, operation, params: clone(params), at: this.now() });
-    return { success: true, deviceId, operation };
+    this.events.emit(device.id, { deviceId: device.id, data: clone(device.data) });
+    return { success: true, deviceId, operation, data: clone(device.data) };
   }
 
   setReportDelay(deviceId, ms) {

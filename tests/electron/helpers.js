@@ -25,7 +25,14 @@ class MockApp extends EventEmitter {
 }
 
 class MockWebContents extends EventEmitter {
+  constructor() {
+    super();
+    this.currentUrl = '';
+  }
+
   setWindowOpenHandler(handler) { this.windowOpenHandler = handler; }
+
+  getURL() { return this.currentUrl; }
 }
 
 function createBrowserWindowMock() {
@@ -46,6 +53,7 @@ function createBrowserWindowMock() {
 
     async loadURL(url) {
       this.loadedUrls.push(url);
+      this.webContents.currentUrl = url;
       if (MockBrowserWindow.loadError && this.loadedUrls.length === 1) throw MockBrowserWindow.loadError;
     }
 
@@ -70,6 +78,10 @@ function createSessionMock() {
       setPermissionCheckHandler(handler) { this.permissionCheckHandler = handler; },
       setPermissionRequestHandler(handler) { this.permissionRequestHandler = handler; },
       setDevicePermissionHandler(handler) { this.devicePermissionHandler = handler; },
+      setDisplayMediaRequestHandler(handler, options) {
+        this.displayMediaRequestHandler = handler;
+        this.displayMediaRequestOptions = options;
+      },
     },
   };
 }
@@ -89,7 +101,13 @@ function createHarness(overrides = {}) {
   const session = overrides.session || createSessionMock();
   const ipcMain = overrides.ipcMain || createIpcMainMock();
   const backend = overrides.backend || { url: 'http://127.0.0.1:5280', close: async () => ({ ok: true }) };
-  const calls = { backendOptions: [], installs: [], dialog: [] };
+  const calls = { backendOptions: [], desktopSources: [], installs: [], dialog: [] };
+  const desktopCapturer = overrides.desktopCapturer || {
+    async getSources(options) {
+      calls.desktopSources.push(options);
+      return [{ id: 'screen:0:0', name: 'Primary screen' }];
+    },
+  };
   return {
     app,
     BrowserWindow,
@@ -100,6 +118,7 @@ function createHarness(overrides = {}) {
     dependencies: {
       app,
       BrowserWindow,
+      desktopCapturer,
       session,
       ipcMain,
       dialog: overrides.dialog || {
@@ -123,6 +142,9 @@ function createHarness(overrides = {}) {
       platform: overrides.platform || 'win32',
       backendCloseTimeoutMs: overrides.backendCloseTimeoutMs || 50,
       backendCloseWaitMs: overrides.backendCloseWaitMs || 100,
+      startupFailureExitMs: overrides.startupFailureExitMs,
+      setTimeoutFn: overrides.setTimeoutFn,
+      clearTimeoutFn: overrides.clearTimeoutFn,
     },
   };
 }

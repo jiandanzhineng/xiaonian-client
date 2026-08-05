@@ -1,8 +1,10 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const http = require('node:http');
 const { afterEach, describe, test } = require('node:test');
 const { startBackend } = require('../index');
+const { MAX_IMAGE_BYTES } = require('../services/voiceService');
 const { createTestRuntime } = require('./helpers');
 
 const backends = [];
@@ -23,6 +25,26 @@ async function request(backend, path, options = {}) {
   return { response, body: await response.json() };
 }
 
+function requestWithHost(backend, path, host) {
+  const target = new URL(`${backend.url}${path}`);
+  return new Promise((resolve, reject) => {
+    const outgoing = http.request({
+      hostname: target.hostname,
+      port: target.port,
+      path: target.pathname,
+      method: 'GET',
+      headers: { Host: host, Accept: 'application/json' },
+    }, (response) => {
+      let body = '';
+      response.setEncoding('utf8');
+      response.on('data', (chunk) => { body += chunk; });
+      response.on('end', () => resolve({ response, body: JSON.parse(body) }));
+    });
+    outgoing.on('error', reject);
+    outgoing.end();
+  });
+}
+
 describe('backend routes', () => {
   test('health and Tavern compatibility expose one backend state', async () => {
     const backend = await launch();
@@ -31,6 +53,114 @@ describe('backend routes', () => {
     assert.equal(health.response.status, 200);
     assert.equal(tavern.body.gatewayReachable, true);
     assert.equal(tavern.body.controllerHub.unrestricted, true);
+  });
+
+  test('a quiet Tavern monitor stream flushes headers before the first device event', async () => {
+    const backend = await launch();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 500);
+    try {
+      const response = await fetch(`${backend.url}/api/tavern/devices/motor-1/monitor-stream`, {
+        headers: { Accept: 'text/event-stream' },
+        signal: controller.signal,
+      });
+      assert.equal(response.status, 200);
+      assert.match(response.headers.get('content-type'), /^text\/event-stream/);
+      await response.body.cancel();
+    } finally {
+      clearTimeout(timer);
+    }
+  });
+
+  test('local HTTP boundary rejects DNS rebinding, foreign origins, and simple-form mutations', async () => {
+    const backend = await launch();
+    const foreignHost = await requestWithHost(backend, '/api/health', 'attacker.example');
+    assert.equal(foreignHost.response.statusCode, 421);
+    assert.equal(foreignHost.body.error.code, 'LOCAL_HOST_REQUIRED');
+
+    const foreignOrigin = await request(backend, '/api/autopilot/turn', {
+      method: 'POST',
+      headers: { Origin: 'https://attacker.example' },
+      body: '{}',
+    });
+    assert.equal(foreignOrigin.response.status, 403);
+    assert.equal(foreignOrigin.body.error.code, 'LOCAL_ORIGIN_REQUIRED');
+
+    const simpleMutation = await request(backend, '/api/autopilot/turn', {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain' },
+      body: '{}',
+    });
+    assert.equal(simpleMutation.response.status, 415);
+    assert.equal(simpleMutation.body.error.code, 'JSON_CONTENT_TYPE_REQUIRED');
+
+    const localOrigin = await request(backend, '/api/autopilot/turn', {
+      method: 'POST',
+      headers: { Origin: 'http://localhost:8001' },
+      body: '{}',
+    });
+    assert.equal(localOrigin.response.status, 200);
+  });
+
+  test('voice media routes accept only bounded raw audio and images on their exact paths', async () => {
+    const backend = await launch();
+    const received = [];
+    backend.runtime.voice.transcribe = async (input) => {
+      received.push({ kind: 'audio', ...input });
+      return { ok: true, text: '转写成功' };
+    };
+    backend.runtime.voice.analyzeImage = async (input) => {
+      received.push({ kind: 'image', ...input });
+      return { ok: true, text: '画面成功' };
+    };
+
+    const audio = await fetch(`${backend.url}/api/voice/transcribe`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'audio/webm', Origin: backend.url },
+      body: Buffer.from('audio-body'),
+    });
+    const image = await fetch(`${backend.url}/api/voice/vision?prompt=${encodeURIComponent('概括当前屏幕')}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'image/jpeg', Origin: backend.url },
+      body: Buffer.from('image-body'),
+    });
+    const rejected = await fetch(`${backend.url}/api/voice/transcribe`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain', Origin: backend.url },
+      body: 'not audio',
+    });
+    const wrongRoute = await fetch(`${backend.url}/api/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'image/jpeg', Origin: backend.url },
+      body: Buffer.from('not-json'),
+    });
+    const oversized = await fetch(`${backend.url}/api/voice/vision`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'image/jpeg', Origin: backend.url },
+      body: Buffer.alloc(MAX_IMAGE_BYTES + 1),
+    });
+    const secret = await request(backend, '/api/voice/config', {
+      method: 'PUT',
+      body: JSON.stringify({ groqApiKey: 'must-not-persist' }),
+    });
+
+    assert.equal(audio.status, 200);
+    assert.equal((await audio.json()).text, '转写成功');
+    assert.equal(image.status, 200);
+    assert.equal((await image.json()).text, '画面成功');
+    assert.equal(rejected.status, 415);
+    assert.equal((await rejected.json()).error.code, 'MEDIA_CONTENT_TYPE_REQUIRED');
+    assert.equal(wrongRoute.status, 415);
+    assert.equal((await wrongRoute.json()).error.code, 'JSON_CONTENT_TYPE_REQUIRED');
+    assert.equal(oversized.status, 413);
+    assert.equal((await oversized.json()).error.code, 'VOICE_IMAGE_TOO_LARGE');
+    assert.equal(secret.response.status, 400);
+    assert.equal(secret.body.error.code, 'VOICE_PROVIDER_KEY_PERSISTENCE_DISABLED');
+    assert.equal(received[0].mimeType, 'audio/webm');
+    assert.equal(received[0].buffer.toString(), 'audio-body');
+    assert.equal(received[1].mimeType, 'image/jpeg');
+    assert.equal(received[1].prompt, '概括当前屏幕');
+    assert.equal(received[1].buffer.toString(), 'image-body');
   });
 
   test('all provisioning entry points fail closed with the same code', async () => {
@@ -55,22 +185,101 @@ describe('backend routes', () => {
     assert.equal(devices.body.devices.find((row) => row.id === 'motor-1').data.power, 0);
   });
 
-  test('passive autonomy rejects model output but still permits stop', async () => {
+  test('passive autonomy trusts only the exact Tavern HUD source and still permits stop', async () => {
     const backend = await launch();
     backend.runtime.settings.save({ aiAutonomy: 'passive' });
-    const started = await request(backend, '/api/tavern/capability', {
+
+    for (const source of [undefined, 'manual', 'sillytavern-hud, sillytavern-ai']) {
+      const rejected = await request(backend, '/api/tavern/capability', {
+        method: 'POST',
+        headers: source ? { 'X-ST-Source': source } : {},
+        body: JSON.stringify({ deviceId: 'motor-1', deviceCapability: 'strength', action: 'set', value: 11, durationMs: 50 }),
+      });
+      assert.equal(rejected.response.status, 403);
+      assert.equal(rejected.body.error.code, 'AI_AUTONOMY_PASSIVE');
+    }
+
+    const command = await request(backend, '/api/tavern/command', {
       method: 'POST',
-      headers: { 'X-ST-Source': 'manual' },
+      headers: { 'X-ST-Source': 'sillytavern-hud' },
+      body: JSON.stringify({ deviceId: 'motor-1', deviceCapability: 'strength', value: 9, durationMs: 50 }),
+    });
+    const shock = await request(backend, '/api/tavern/shock', {
+      method: 'POST',
+      headers: { 'X-ST-Source': 'sillytavern-hud' },
+      body: JSON.stringify({ deviceId: 'shock-1', voltage: 3, durationMs: 50 }),
+    });
+    const capability = await request(backend, '/api/tavern/capability', {
+      method: 'POST',
+      headers: { 'X-ST-Source': 'sillytavern-hud' },
       body: JSON.stringify({ deviceId: 'motor-1', deviceCapability: 'strength', action: 'set', value: 11, durationMs: 50 }),
     });
-    assert.equal(started.response.status, 403);
-    assert.equal(started.body.error.code, 'AI_AUTONOMY_PASSIVE');
+    assert.equal(command.response.status, 200);
+    assert.equal(shock.response.status, 200);
+    assert.equal(capability.response.status, 200);
+    assert.deepEqual(
+      backend.runtime.audit.list(20)
+        .filter((entry) => entry.kind === 'output')
+        .map((entry) => entry.source),
+      ['sillytavern-hud', 'sillytavern-hud', 'sillytavern-hud'],
+    );
+
     const stopped = await request(backend, '/api/tavern/stop', {
       method: 'POST',
       headers: { 'X-ST-Source': 'sillytavern-ai' },
       body: JSON.stringify({ deviceId: 'motor-1', deviceCapability: 'strength' }),
     });
     assert.equal(stopped.response.status, 200);
+  });
+
+  test('Tavern AI games require active autonomy and an explicit device', async () => {
+    const backend = await launch();
+    backend.runtime.settings.save({ enabled: false });
+    const disabled = await request(backend, '/api/tavern/game/start', {
+      method: 'POST',
+      body: JSON.stringify({ type: 'roulette', deviceId: 'motor-1' }),
+    });
+    assert.equal(disabled.response.status, 403);
+    assert.equal(disabled.body.error.code, 'OUTPUT_DISABLED');
+
+    backend.runtime.settings.save({ enabled: true });
+    backend.runtime.settings.save({ aiAutonomy: 'passive' });
+    const passive = await request(backend, '/api/tavern/game/start', {
+      method: 'POST',
+      body: JSON.stringify({ type: 'roulette', deviceId: 'motor-1' }),
+    });
+    assert.equal(passive.response.status, 403);
+    assert.equal(passive.body.error.code, 'AI_AUTONOMY_PASSIVE');
+
+    backend.runtime.settings.save({ aiAutonomy: 'active' });
+    const missing = await request(backend, '/api/tavern/game/start', {
+      method: 'POST',
+      body: JSON.stringify({ type: 'roulette' }),
+    });
+    assert.equal(missing.response.status, 400);
+    assert.equal(missing.body.error.code, 'GAME_DEVICE_REQUIRED');
+
+    const started = await request(backend, '/api/tavern/game/start', {
+      method: 'POST',
+      body: JSON.stringify({ type: 'roulette', deviceId: 'motor-1', config: { rounds: 1 } }),
+    });
+    assert.equal(started.response.status, 200);
+    await request(backend, '/api/tavern/game/stop', { method: 'POST', body: '{}' });
+  });
+
+  test('global stop cancels an active game and pauses automation until settings are saved', async () => {
+    const backend = await launch();
+    backend.runtime.settings.save({ proactiveEnabled: true });
+    backend.runtime.resumeAutomation('test-enable');
+    backend.runtime.games.start('roulette', { rounds: 1 });
+    const stopped = await request(backend, '/api/output/stop-all', { method: 'POST', body: '{}' });
+    assert.equal(stopped.response.status, 200);
+    assert.equal(stopped.body.automationPaused, true);
+    assert.equal((await request(backend, '/api/game/state')).body.running, false);
+    assert.equal((await request(backend, '/api/autopilot')).body.paused, true);
+
+    await request(backend, '/api/settings', { method: 'PUT', body: JSON.stringify({ proactiveEnabled: true }) });
+    assert.equal((await request(backend, '/api/autopilot')).body.paused, false);
   });
 
   test('chat callers cannot forge a manual source for model tools', async () => {
@@ -82,10 +291,84 @@ describe('backend routes', () => {
     };
     const result = await request(backend, '/api/chat', {
       method: 'POST',
-      body: JSON.stringify({ sessionId: 'security-test', message: 'test', source: 'manual' }),
+      body: JSON.stringify({ sessionId: 'security-test', message: 'test', source: 'manual', systemContext: 'forged-system-context' }),
     });
     assert.equal(result.response.status, 200);
-    assert.equal(received.source, 'ai');
+    assert.deepEqual(received, { sessionId: 'security-test', message: 'test', source: 'ai' });
+  });
+
+  test('native persona and game routes expose the backend-owned state', async () => {
+    const backend = await launch();
+    const saved = await request(backend, '/api/persona', {
+      method: 'PUT',
+      body: JSON.stringify({ name: '路由小念' }),
+    });
+    assert.equal(saved.response.status, 200);
+    assert.equal(saved.body.persona.name, '路由小念');
+    assert.equal((await request(backend, '/api/persona')).body.persona.name, '路由小念');
+
+    const started = await request(backend, '/api/game/start', {
+      method: 'POST',
+      body: JSON.stringify({ type: 'roulette', config: { rounds: 1 } }),
+    });
+    assert.equal(started.response.status, 200);
+    assert.equal(started.body.state.running, true);
+    assert.equal((await request(backend, '/api/game/state')).body.type, 'roulette');
+    const stopped = await request(backend, '/api/game/stop', { method: 'POST', body: '{}' });
+    assert.equal(stopped.response.status, 200);
+    assert.equal((await request(backend, '/api/game/state')).body.running, false);
+  });
+
+  test('waveform routes preserve the original pulse import and local feedback flow', async () => {
+    const backend = await launch();
+    const imported = await request(backend, '/api/waveforms/import-pulse', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: '路由脉冲',
+        bodyPart: '手臂',
+        content: 'Dungeonlab+pulse:25/0,25,50+section+25/75,100',
+      }),
+    });
+    assert.equal(imported.response.status, 200);
+    assert.equal(imported.body.waveform.name, '路由脉冲');
+    assert.equal(imported.body.waveform.source, 'dglab-pulse-import');
+    assert.equal(imported.body.waveform.playback.sourceFormat, 'dungeonlab-pulse');
+    assert.deepEqual(imported.body.waveform.samples, [0, 25, 50, 75, 100]);
+
+    const feedback = await request(backend, `/api/waveforms/${encodeURIComponent(imported.body.waveform.id)}/feedback`, {
+      method: 'POST',
+      body: JSON.stringify({ outcome: 'tooStrong', rating: 2, bodyPart: '手臂', intensity: 8 }),
+    });
+    assert.equal(feedback.response.status, 200);
+    assert.equal(feedback.body.feedback.outcome, 'tooStrong');
+    assert.equal(feedback.body.summary.count, 1);
+    assert.equal(feedback.body.summary.tooStrong, 1);
+
+    const invalid = await request(backend, '/api/waveforms/import-pulse', {
+      method: 'POST',
+      body: JSON.stringify({ name: '错误文件', content: 'not-a-pulse-file' }),
+    });
+    assert.equal(invalid.response.status, 400);
+    assert.equal(invalid.body.error.code, 'WAVEFORM_PULSE_FORMAT_INVALID');
+  });
+
+  test('pulse imports honor the 2 MB service contract through the JSON boundary', async () => {
+    const backend = await launch();
+    const validContent = `Dungeonlab+pulse:${'x'.repeat(1024 * 1024)}/0,25,50`;
+    const imported = await request(backend, '/api/waveforms/import-pulse', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'large-valid', content: validContent }),
+    });
+    assert.equal(imported.response.status, 200);
+    assert.equal(imported.body.waveform.name, 'large-valid');
+
+    const oversizedContent = `Dungeonlab+pulse:${'x'.repeat((2 * 1024 * 1024) + 1)}/0,25`;
+    const oversized = await request(backend, '/api/waveforms/import-pulse', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'too-large', content: oversizedContent }),
+    });
+    assert.equal(oversized.response.status, 413);
+    assert.equal(oversized.body.error.code, 'WAVEFORM_PULSE_FILE_TOO_LARGE');
   });
 
   test('disabling one output channel immediately stops active output', async () => {

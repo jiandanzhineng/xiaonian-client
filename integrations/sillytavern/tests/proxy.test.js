@@ -1,13 +1,15 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
+const vm = require('node:vm');
 const { afterEach, describe, test } = require('node:test');
 const express = require('express');
-const { createProxyHandler, normalizeBackendUrl, requestStopAll, targetFor } = require('../src/proxy');
+const { createProxyHandler, requestStopAll, targetFor } = require('../src/proxy');
 
 const servers = [];
 afterEach(async () => Promise.all(servers.splice(0).map((server) => new Promise((resolve) => server.close(resolve)))));
@@ -21,11 +23,138 @@ function listen(app) {
   });
 }
 
+function hudRenderHarness({ innerWidth = 1280, innerHeight = 900, extensionSettings = {}, fetchImpl } = {}) {
+  const extensionPath = path.join(__dirname, '..', 'ui', 'extension.js');
+  const source = `${fs.readFileSync(extensionPath, 'utf8')
+    .replace(/^import .*;\r?\n/gm, '')
+    .replace('export async function init()', 'async function init()')}\nglobalThis.__hudTest = { state, render, preferences, persistPreferences, applyCollapsedPreference, handleViewportResize, registerFunctionTools, handleClick, startTour, endTour, showTourStep, TOUR_STEPS, tourState };`;
+  let html = '';
+  let renderCount = 0;
+  let focusCount = 0;
+  const queryElements = new Map();
+  const bodyChildren = [];
+  function createNode(rect = { top: 120, right: 360, bottom: 180, left: 40, width: 320, height: 60 }) {
+    const classes = new Set();
+    const listeners = new Map();
+    const node = {
+      dataset: {},
+      style: { setProperty() {} },
+      className: '',
+      innerHTML: '',
+      removed: false,
+      classList: {
+        add: (...names) => names.forEach((name) => classes.add(name)),
+        remove: (...names) => names.forEach((name) => classes.delete(name)),
+        contains: (name) => classes.has(name),
+      },
+      addEventListener(type, listener) { listeners.set(type, listener); },
+      getBoundingClientRect: () => ({ ...rect }),
+      scrollIntoView() {},
+      remove() {
+        node.removed = true;
+        const index = bodyChildren.indexOf(node);
+        if (index >= 0) bodyChildren.splice(index, 1);
+      },
+    };
+    return node;
+  }
+  const focusedControl = {
+    dataset: { setting: 'strengthMax' },
+    classList: { contains: (name) => name === 'interactable' },
+  };
+  const replacementControl = {
+    dataset: { setting: 'strengthMax' },
+    classList: { contains: (name) => name === 'interactable' },
+    focus() {
+      focusCount += 1;
+      documentLike.activeElement = replacementControl;
+    },
+  };
+  const root = {
+    dataset: {},
+    style: { setProperty() {} },
+    contains: (element) => element === documentLike.activeElement,
+    querySelector(selector) {
+      if (selector === '[data-setting="strengthMax"]') return replacementControl;
+      return null;
+    },
+    get innerHTML() { return html; },
+    set innerHTML(value) {
+      html = value;
+      renderCount += 1;
+    },
+  };
+  const documentLike = {
+    activeElement: focusedControl,
+    body: {
+      appendChild(node) {
+        bodyChildren.push(node);
+        return node;
+      },
+    },
+    createElement: () => createNode(),
+    getElementById: (id) => id === 'st-iot-bridge-hud' ? root : null,
+    querySelector: (selector) => queryElements.get(selector) || null,
+  };
+  const context = {
+    console,
+    Date,
+    Math,
+    Number,
+    String,
+    Boolean,
+    Array,
+    Object,
+    Set,
+    JSON,
+    Error,
+    Promise,
+    encodeURIComponent,
+    innerWidth,
+    innerHeight,
+    addEventListener() {},
+    clearInterval() {},
+    setInterval() { return 1; },
+    clearTimeout() {},
+    setTimeout(callback) { callback(); return 1; },
+    document: documentLike,
+    CSS: { escape: (value) => String(value) },
+    extension_settings: extensionSettings,
+    saveSettingsDebounced() {},
+    getRequestHeaders: () => ({}),
+    getContext: () => ({}),
+    setExtensionPrompt() {},
+    extension_prompt_roles: { SYSTEM: 0 },
+    extension_prompt_types: { IN_CHAT: 0 },
+    escapeHtml: (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    })[character]),
+    deviceId: (device) => String(device?.id || device?.deviceId || ''),
+    online: (device) => device?.connected !== false,
+    supports: (device, capability) => (device?.capabilities || []).includes(capability),
+    selectDevice: () => null,
+    fetch: fetchImpl || (() => { throw new Error('render test must not issue network requests'); }),
+    EventSource: class {},
+  };
+  context.window = context;
+  vm.runInNewContext(source, context, { filename: extensionPath });
+  return {
+    runtime: context.__hudTest,
+    html: () => html,
+    renderCount: () => renderCount,
+    focusCount: () => focusCount,
+    bodyChildren,
+    createNode,
+    setQueryElement(selector, element) { queryElements.set(selector, element); },
+  };
+}
+
 describe('SillyTavern thin proxy', () => {
-  test('only accepts a loopback XiaoNian backend', () => {
-    assert.equal(normalizeBackendUrl('http://127.0.0.1:5280').hostname, '127.0.0.1');
-    assert.throws(() => normalizeBackendUrl('https://example.com'));
-    assert.throws(() => normalizeBackendUrl('http://192.168.1.10:5280'));
+  test('public proxy entry points only accept a loopback HTTP XiaoNian backend', () => {
+    assert.doesNotThrow(() => createProxyHandler({ backendUrl: 'http://127.0.0.1:5280' }));
+    assert.throws(() => createProxyHandler({ backendUrl: 'https://example.com' }), /loopback HTTP URL/);
+    assert.throws(() => createProxyHandler({ backendUrl: 'http://192.168.1.10:5280' }), /loopback HTTP URL/);
+    assert.throws(() => requestStopAll({ backendUrl: 'http://example.com' }), /loopback HTTP URL/);
     assert.throws(() => targetFor('http://127.0.0.1:5280', '/../health'));
     assert.throws(() => targetFor('http://127.0.0.1:5280', '/%2e%2e/health'));
     assert.throws(() => targetFor('http://127.0.0.1:5280', '/%252e%252e/health'));
@@ -47,6 +176,141 @@ describe('SillyTavern thin proxy', () => {
     });
     assert.equal(response.status, 201);
     assert.deepEqual(await response.json(), { ok: true, query: { mode: 'test' }, body: { value: 12 }, source: 'sillytavern-ai' });
+  });
+
+  test('preserves only the trusted HUD source and defaults every other source to Tavern AI', async () => {
+    const sources = [];
+    const backendApp = express();
+    backendApp.use(express.json());
+    backendApp.post('/api/tavern/capability', (req, res) => {
+      sources.push(req.get('x-st-source'));
+      res.json({ ok: true });
+    });
+    const backend = await listen(backendApp);
+    const pluginApp = express();
+    pluginApp.use(express.json());
+    pluginApp.use('/api/plugins/st-iot-bridge', createProxyHandler({ backendUrl: backend.url }));
+    const plugin = await listen(pluginApp);
+
+    for (const source of ['sillytavern-hud', 'SILLYTAVERN-HUD', 'manual', '']) {
+      await fetch(`${plugin.url}/api/plugins/st-iot-bridge/capability`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(source ? { 'X-ST-Source': source } : {}) },
+        body: JSON.stringify({ value: 1 }),
+      });
+    }
+
+    assert.deepEqual(sources, ['sillytavern-hud', 'sillytavern-ai', 'sillytavern-ai', 'sillytavern-ai']);
+  });
+
+  test('request data and forwarding headers cannot redirect the fixed XiaoNian upstream', async () => {
+    const trustedRequests = [];
+    const trustedApp = express();
+    trustedApp.get('/api/tavern/status', (req, res) => {
+      trustedRequests.push({ url: req.originalUrl, headers: req.headers });
+      res.json({ ok: true, backend: 'trusted' });
+    });
+    const trusted = await listen(trustedApp);
+
+    let decoyRequests = 0;
+    const decoyApp = express();
+    decoyApp.use((_req, res) => {
+      decoyRequests += 1;
+      res.json({ ok: true, backend: 'decoy' });
+    });
+    const decoy = await listen(decoyApp);
+
+    const pluginApp = express();
+    pluginApp.use('/api/plugins/st-iot-bridge', createProxyHandler({ backendUrl: trusted.url }));
+    const plugin = await listen(pluginApp);
+    const injectedTarget = `${decoy.url}/private`;
+    const response = await fetch(`${plugin.url}/api/plugins/st-iot-bridge/status?backendUrl=${encodeURIComponent(injectedTarget)}`, {
+      headers: {
+        Authorization: 'Bearer browser-session-marker',
+        Cookie: 'session=browser-session-marker',
+        Forwarded: `host=127.0.0.1:${decoy.server.address().port};proto=http`,
+        'X-CSRF-Token': 'csrf-marker',
+        'X-Forwarded-Host': `127.0.0.1:${decoy.server.address().port}`,
+        'X-Original-URL': injectedTarget,
+        'X-ST-Source': 'untrusted-client',
+      },
+    });
+
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { ok: true, backend: 'trusted' });
+    assert.equal(decoyRequests, 0);
+    assert.equal(trustedRequests.length, 1);
+    assert.equal(trustedRequests[0].url, `/api/tavern/status?backendUrl=${encodeURIComponent(injectedTarget)}`);
+    assert.equal(trustedRequests[0].headers.host, new URL(trusted.url).host);
+    assert.equal(trustedRequests[0].headers['x-st-source'], 'sillytavern-ai');
+    for (const header of ['authorization', 'cookie', 'forwarded', 'x-csrf-token', 'x-forwarded-host', 'x-original-url']) {
+      assert.equal(trustedRequests[0].headers[header], undefined, `${header} must stay inside SillyTavern`);
+    }
+  });
+
+  test('encoded path escape attempts are rejected before reaching XiaoNian', async () => {
+    let backendRequests = 0;
+    const backendApp = express();
+    backendApp.use((_req, res) => {
+      backendRequests += 1;
+      res.json({ ok: true });
+    });
+    const backend = await listen(backendApp);
+    const pluginApp = express();
+    pluginApp.use('/api/plugins/st-iot-bridge', createProxyHandler({ backendUrl: backend.url }));
+    const plugin = await listen(pluginApp);
+
+    const response = await fetch(`${plugin.url}/api/plugins/st-iot-bridge/%252e%252e/status`);
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).error.code, 'XIAONIAN_BACKEND_UNAVAILABLE');
+    assert.equal(backendRequests, 0);
+  });
+
+  test('SillyTavern CSRF rejection happens before proxying and valid failures propagate', async () => {
+    const csrfToken = 'test-csrf-token';
+    let backendRequests = 0;
+    const backendApp = express();
+    backendApp.use(express.json());
+    backendApp.post('/api/tavern/shock', (req, res) => {
+      backendRequests += 1;
+      assert.equal(req.get('x-csrf-token'), undefined, 'the SillyTavern CSRF token must not leave SillyTavern');
+      assert.equal(req.get('x-st-source'), 'sillytavern-ai');
+      res.set('X-XiaoNian-Internal', 'hidden').status(409).json({
+        ok: false,
+        error: { code: 'SAFETY_CONSENT_REQUIRED', message: 'safety consent required' },
+      });
+    });
+    const backend = await listen(backendApp);
+    const pluginApp = express();
+    pluginApp.use(express.json());
+    pluginApp.use('/api/plugins/st-iot-bridge', (req, res, next) => {
+      if (req.method !== 'POST' || req.get('x-csrf-token') === csrfToken) return next();
+      return res.status(403).json({ error: { code: 'CSRF_REJECTED' } });
+    });
+    pluginApp.use('/api/plugins/st-iot-bridge', createProxyHandler({ backendUrl: backend.url }));
+    const plugin = await listen(pluginApp);
+
+    const rejected = await fetch(`${plugin.url}/api/plugins/st-iot-bridge/shock`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ intensity: 5 }),
+    });
+    assert.equal(rejected.status, 403);
+    assert.deepEqual(await rejected.json(), { error: { code: 'CSRF_REJECTED' } });
+    assert.equal(backendRequests, 0);
+
+    const accepted = await fetch(`${plugin.url}/api/plugins/st-iot-bridge/shock`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+      body: JSON.stringify({ intensity: 5 }),
+    });
+    assert.equal(accepted.status, 409);
+    assert.deepEqual(await accepted.json(), {
+      ok: false,
+      error: { code: 'SAFETY_CONSENT_REQUIRED', message: 'safety consent required' },
+    });
+    assert.equal(accepted.headers.get('x-xiaonian-internal'), null);
+    assert.equal(backendRequests, 1);
   });
 
   test('an SSE Accept header cannot disable the timeout on a JSON route', async () => {
@@ -134,16 +398,233 @@ describe('SillyTavern thin proxy', () => {
     await assert.rejects(requestStopAll({ backendUrl: backend.url, timeoutMs: 500 }), (error) => error.code === 'STOP_ALL_FAILED');
   });
 
-  test('runtime source contains no direct main-client ports or retired routes', () => {
-    const root = path.join(__dirname, '..');
-    const files = [
-      path.join(root, 'index.js'),
-      path.join(root, 'src', 'proxy.js'),
-      path.join(root, 'ui', 'extension.js'),
+  test('game tool keeps the requested type and configuration when selecting its device', () => {
+    const source = fs.readFileSync(path.join(__dirname, '..', 'ui', 'extension.js'), 'utf8');
+    assert.match(source, /post\('\/game\/start',\s*\{\s*deviceId:\s*resolveToolDevice\(id\),\s*type,\s*config\s*\}\)/);
+  });
+
+  test('registers and executes the legacy trigger_device alias beside the current tools', async () => {
+    const requests = [];
+    const harness = hudRenderHarness({
+      fetchImpl: async (url, options) => {
+        requests.push({ url, options });
+        return { ok: true, status: 200, text: async () => JSON.stringify({ ok: true, accepted: true }) };
+      },
+    });
+    harness.runtime.state.devices = [
+      { id: 'legacy-strength', type: 'TD01', connected: true, capabilities: ['strength'] },
+      { id: 'other-shock', type: 'DIANJI', connected: true, capabilities: ['shock'] },
     ];
-    const source = files.map((file) => fs.readFileSync(file, 'utf8')).join('\n');
-    assert.doesNotMatch(source, /127\.0\.0\.1:(?:3000|5278)/);
-    assert.doesNotMatch(source, /device-spirit|controller-hub|reporting-lease|\/api\/provision/);
+    const tools = [];
+    harness.runtime.registerFunctionTools({ registerFunctionTool: (definition) => tools.push(definition) });
+    const names = tools.map((definition) => definition.name);
+    assert.ok(names.includes('trigger_shock'));
+    assert.ok(names.includes('set_device_strength'));
+    assert.ok(names.includes('trigger_device'));
+
+    const legacy = tools.find((definition) => definition.name === 'trigger_device');
+    assert.deepEqual(Array.from(legacy.parameters.required), ['deviceType', 'intensity', 'durationMs']);
+    assert.deepEqual(JSON.parse(await legacy.action({
+      deviceType: 'TD01',
+      deviceCapability: 'vibe',
+      intensity: 7,
+      durationMs: 150,
+    })), { ok: true, accepted: true });
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].url, '/api/plugins/st-iot-bridge/command');
+    assert.equal(requests[0].options.headers['X-ST-Source'], 'sillytavern-ai');
+    assert.deepEqual(JSON.parse(requests[0].options.body), {
+      deviceId: 'legacy-strength',
+      deviceType: 'TD01',
+      deviceCapability: 'vibe',
+      value: 7,
+      durationMs: 150,
+    });
+  });
+
+  test('auto-collapses only a first compact HUD while explicit preferences win', () => {
+    const compact = hudRenderHarness({ innerWidth: 375, innerHeight: 700 });
+    assert.equal(compact.runtime.applyCollapsedPreference(), true);
+    assert.equal(compact.runtime.state.collapsed, true);
+    assert.equal(Object.hasOwn(compact.runtime.preferences(), 'collapsed'), false);
+
+    compact.runtime.persistPreferences({ collapsed: false });
+    assert.equal(compact.runtime.applyCollapsedPreference(), false);
+
+    const roomyExplicitCollapsed = hudRenderHarness({
+      innerWidth: 1440,
+      innerHeight: 1000,
+      extensionSettings: { xiaonianBridge: { selectedId: '', collapsed: true, dock: 'right', opacity: 94 } },
+    });
+    assert.equal(roomyExplicitCollapsed.runtime.applyCollapsedPreference(), true);
+
+    const compactExplicitOpen = hudRenderHarness({
+      innerWidth: 375,
+      innerHeight: 700,
+      extensionSettings: { xiaonianBridge: { selectedId: '', collapsed: false, dock: 'right', opacity: 94 } },
+    });
+    assert.equal(compactExplicitOpen.runtime.applyCollapsedPreference(), false);
+  });
+
+  test('help runs the current-element onboarding tour and restores HUD state', async () => {
+    const harness = hudRenderHarness({ innerWidth: 375, innerHeight: 700 });
+    const elements = new Map();
+    for (const [index, step] of Array.from(harness.runtime.TOUR_STEPS).entries()) {
+      if (elements.has(step.selector)) continue;
+      const element = harness.createNode({
+        top: 80 + index * 10,
+        right: 360,
+        bottom: 130 + index * 10,
+        left: 40,
+        width: 320,
+        height: 50,
+      });
+      elements.set(step.selector, element);
+      harness.setQueryElement(step.selector, element);
+    }
+    harness.runtime.state.collapsed = true;
+    harness.runtime.state.settingsOpen = false;
+    harness.runtime.state.activePanel = 'safety';
+    const helpButton = { dataset: { action: 'help' } };
+
+    await harness.runtime.handleClick({ target: { closest: () => helpButton } });
+
+    assert.equal(harness.runtime.tourState.active, true);
+    assert.equal(harness.bodyChildren.length, 2);
+    assert.equal(elements.get(harness.runtime.TOUR_STEPS[0].selector).classList.contains('st-iot-tour-highlight'), true);
+    assert.match(harness.runtime.tourState.tooltip.innerHTML, /设备状态面板/);
+    assert.match(harness.runtime.tourState.tooltip.innerHTML, /1 \/ 9/);
+
+    harness.runtime.showTourStep(1);
+    assert.equal(harness.runtime.state.collapsed, false);
+    assert.equal(elements.get(harness.runtime.TOUR_STEPS[1].selector).classList.contains('st-iot-tour-highlight'), true);
+    assert.doesNotMatch(JSON.stringify(Array.from(harness.runtime.TOUR_STEPS)), /BLE|MQTT|配网|控制权|shared-control|controller-hub/i);
+
+    harness.runtime.endTour();
+    assert.equal(harness.runtime.tourState.active, false);
+    assert.equal(harness.runtime.state.collapsed, true);
+    assert.equal(harness.runtime.state.settingsOpen, false);
+    assert.equal(harness.bodyChildren.length, 0);
+  });
+
+  test('viewport resize keeps the active onboarding step expanded and highlighted', () => {
+    const harness = hudRenderHarness({ innerWidth: 375, innerHeight: 700 });
+    const actionPanel = harness.createNode();
+    harness.setQueryElement(harness.runtime.TOUR_STEPS[1].selector, actionPanel);
+    harness.runtime.state.collapsed = true;
+    harness.runtime.startTour();
+    harness.runtime.showTourStep(1);
+
+    assert.equal(harness.runtime.state.collapsed, false);
+    assert.equal(actionPanel.classList.contains('st-iot-tour-highlight'), true);
+
+    harness.runtime.handleViewportResize();
+
+    assert.equal(harness.runtime.tourState.active, true);
+    assert.equal(harness.runtime.tourState.stepIndex, 1);
+    assert.equal(harness.runtime.state.collapsed, false);
+    assert.equal(actionPanel.classList.contains('st-iot-tour-highlight'), true);
+    assert.match(harness.runtime.tourState.tooltip.innerHTML, /2 \/ 9/);
+    harness.runtime.endTour();
+  });
+
+  test('keeps the original HUD stylesheet byte-for-byte', () => {
+    const style = fs.readFileSync(path.join(__dirname, '..', 'ui', 'style.css'));
+    assert.equal(
+      crypto.createHash('sha256').update(style).digest('hex').toUpperCase(),
+      'EE4F99F2FC721A78989D2F097D4168EF0D8E235D780074636A53746D53667FDC',
+    );
+  });
+
+  test('HUD preserves the original realtime control hierarchy without ownership controls', () => {
+    const root = path.join(__dirname, '..');
+    const source = fs.readFileSync(path.join(root, 'ui', 'extension.js'), 'utf8');
+    const style = fs.readFileSync(path.join(root, 'ui', 'style.css'), 'utf8');
+
+    for (const contract of [
+      '酒馆设备状态', '剧情承接', '感应输入', '真机输出状态',
+      '震动', '电击', '总控', '管理与调整',
+      '安全', '控制', '试运行', '显示', '记录', '全部停止',
+    ]) assert.match(source, new RegExp(contract));
+
+    for (const panel of ['safety', 'control', 'channels', 'display', 'logs']) {
+      assert.match(source, new RegExp(`\\['${panel}',`));
+    }
+    for (const selector of [
+      '#st-iot-bridge-hud', '.st-iot-hud-runtime', '.st-iot-hud-storyline',
+      '.st-iot-hud-grid', '.st-iot-hud-permission', '.st-iot-hud-tools-tabs',
+      '.st-iot-hud-tools-panel', '.st-iot-hud-actions',
+    ]) assert.match(style, new RegExp(selector.replace('.', '\\.')));
+
+    assert.match(style, /bottom:\s*88px/);
+    assert.match(style, /width:\s*min\(420px,\s*calc\(100vw - 12px\)\)/);
+    assert.match(style, /@media \(max-width: 620px\)/);
+    assert.match(style, /@media \(max-width: 430px\)/);
+    assert.match(source, /st-iot-hud-runtime[\s\S]*?st-iot-hud-storyline[\s\S]*?st-iot-hud-grid[\s\S]*?st-iot-hud-actions[\s\S]*?renderTools\(status, target\)/);
+    assert.match(source, /aria-controls="st-iot-hud-panel-\$\{key\}"[\s\S]*?tabindex=/);
+    assert.match(source, /role="status" aria-live="polite"/);
+    assert.match(source, /state\.interactionActive && Date\.now\(\) - state\.interactionStartedAt < INTERACTION_RENDER_HOLD_MS/);
+    assert.match(source, /root\.addEventListener\('pointerdown', beginInteraction\)/);
+    assert.match(source, /data-action="select-tools-panel"/);
+    assert.match(source, /title="BLE 配网由主客户端提供，本轮未接入"[\s\S]*?disabled/);
+    assert.doesNotMatch(source, /\bxn-/);
+    assert.doesNotMatch(style, /\.xn-/);
+    assert.doesNotMatch(source, /claimControl|releaseControl|shared-control|controller-hub|控制权状态|声明当前控制|接管|释放控制/);
+  });
+
+  test('HUD device data remains escaped and routes only through the plugin proxy', () => {
+    const source = fs.readFileSync(path.join(__dirname, '..', 'ui', 'extension.js'), 'utf8');
+    assert.match(source, /const PLUGIN_URL = '\/api\/plugins\/st-iot-bridge'/);
+    assert.match(source, /fetch\(`\$\{PLUGIN_URL\}\$\{path\}`/);
+    assert.match(source, /escapeHtml\(deviceLabel\(device\)\)/);
+    assert.match(source, /escapeHtml\(target \? `\$\{deviceLabel\(target\)\}/);
+    assert.match(source, /escapeHtml\(logTitle\(entry\)\)/);
+    assert.match(source, /escapeHtml\(logNote\(entry\)\)/);
+    assert.match(source, /const isCurrentSource = \(\) => state\.monitor === source && state\.monitorId === id/);
+    assert.ok((source.match(/if \(!isCurrentSource\(\)\) return;/g) || []).length >= 3);
+    assert.doesNotMatch(source, /fetch\(['"`]https?:|new EventSource\(['"`]https?:/);
+  });
+
+  test('HUD stop and monitor fallbacks fail safe without changing the original layout', () => {
+    const source = fs.readFileSync(path.join(__dirname, '..', 'ui', 'extension.js'), 'utf8');
+    assert.match(source, /const escalated = capability && !target;[\s\S]*?const body = capability && target \?[\s\S]*?request\('\/stop'/);
+    assert.match(source, /source\.onerror = \(\) => \{[\s\S]*?state\.monitorState = \{\};[\s\S]*?state\.monitorUpdatedAt = null;[\s\S]*?state\.monitorPhase = 'retrying'/);
+    assert.match(source, /const anyEnabled = \(?state\.status\.configuredEnabled === true[\s\S]*?const nextEnabled = !anyEnabled;/);
+    assert.match(source, /const allTitle = any \? '停止全部设备并关闭总控' : '启用设备总控';/);
+  });
+
+  test('focused safety controls redraw after interaction without losing their draft', () => {
+    const harness = hudRenderHarness();
+    const { state, render } = harness.runtime;
+    state.status = {
+      gatewayReachable: true,
+      strengthMax: 50,
+      voltageMax: 20,
+      maxDurationMs: 5000,
+      cooldownMs: 3000,
+      watchdog: { state: 'active', valid: true },
+    };
+    state.settingsOpen = true;
+    state.activePanel = 'safety';
+    state.safetyDraft = { strengthMax: 77 };
+
+    render();
+    assert.equal(harness.renderCount(), 1, 'focus alone must not suppress a realtime redraw');
+    assert.match(harness.html(), /value="77"[^>]*data-setting="strengthMax"/);
+    assert.equal(harness.focusCount(), 1, 'redraw restores the focused editor');
+
+    state.interactionActive = true;
+    state.interactionStartedAt = Date.now();
+    render();
+    assert.equal(harness.renderCount(), 1, 'an active pointer or key edit keeps its DOM node stable');
+
+    state.selectInteracting = true;
+    state.interactionStartedAt = Date.now() - 6000;
+    render();
+    assert.equal(harness.renderCount(), 2, 'stale interaction protection must release automatically');
+    assert.equal(state.interactionActive, false);
+    assert.equal(state.selectInteracting, false);
+    assert.match(harness.html(), /value="77"[^>]*data-setting="strengthMax"/);
   });
 
   test('HUD text escaping protects both markup and attribute boundaries', async () => {

@@ -431,11 +431,24 @@ function artifactPluginState(files) {
   };
 }
 
-function checkPackagedArtifacts(root) {
+function checkPackagedArtifacts(root, { requireWindowsArtifacts = false } = {}) {
   const unpackedRoot = path.join(root, 'release', 'win-unpacked');
-  if (!fs.existsSync(unpackedRoot)) return [];
+  if (!fs.existsSync(unpackedRoot)) {
+    return requireWindowsArtifacts ? ['PACKAGE_ARTIFACT_UNPACKED_MISSING:release/win-unpacked'] : [];
+  }
 
   const issues = [];
+  if (requireWindowsArtifacts) {
+    const releaseRoot = path.join(root, 'release');
+    const installers = fs.readdirSync(releaseRoot, { withFileTypes: true })
+      .filter((entry) => entry.isFile() && /\.exe$/i.test(entry.name) && !/^uninstall/i.test(entry.name));
+    if (!installers.length) issues.push('PACKAGE_ARTIFACT_INSTALLER_MISSING:release');
+    for (const installer of installers) {
+      if (fs.statSync(path.join(releaseRoot, installer.name)).size === 0) {
+        issues.push(`PACKAGE_ARTIFACT_INSTALLER_EMPTY:release/${normalizePath(installer.name)}`);
+      }
+    }
+  }
   const resourcesRoot = path.join(root, ...UNPACKED_RESOURCES.split('/'));
   if (!fs.existsSync(resourcesRoot)) return [`PACKAGE_ARTIFACT_RESOURCES_MISSING:${UNPACKED_RESOURCES}`];
 
@@ -492,7 +505,7 @@ function checkPackagedArtifacts(root) {
   return issues;
 }
 
-function checkPackageBoundary(root) {
+function checkPackageBoundary(root, options = {}) {
   const issues = [];
   const packagePath = path.join(root, 'package.json');
   let packageJson;
@@ -539,7 +552,7 @@ function checkPackageBoundary(root) {
       issues.push(`PACKAGE_SOURCE_UNREADABLE:${relativePath}`);
     }
   }
-  issues.push(...checkPackagedArtifacts(root));
+  issues.push(...checkPackagedArtifacts(root, options));
   return issues;
 }
 
@@ -649,12 +662,12 @@ function checkWorkflow(root) {
   return issues;
 }
 
-function verifyDelivery(root = DEFAULT_ROOT) {
+function verifyDelivery(root = DEFAULT_ROOT, options = {}) {
   const resolvedRoot = path.resolve(root);
   const checks = [
     ['repository-layout', checkRepositoryLayout],
     ['device-layer', checkNoDeviceLayer],
-    ['package-boundary', checkPackageBoundary],
+    ['package-boundary', (target) => checkPackageBoundary(target, options)],
     ['credentials', checkCredentials],
     ['quality-workflow', checkWorkflow],
   ];
@@ -671,7 +684,8 @@ function verifyDelivery(root = DEFAULT_ROOT) {
 
 if (require.main === module) {
   try {
-    for (const result of verifyDelivery()) {
+    const requireWindowsArtifacts = process.argv.includes('--require-windows-artifacts');
+    for (const result of verifyDelivery(DEFAULT_ROOT, { requireWindowsArtifacts })) {
       process.stdout.write(`[delivery] ${result.name}: ok\n`);
     }
   } catch (error) {

@@ -12,6 +12,8 @@ const { AutoPilotService } = require('./services/autoPilotService');
 const { VoiceService } = require('./services/voiceService');
 const { WaveformService } = require('./services/waveformService');
 const { GameService } = require('./services/gameService');
+const { DeviceContextService } = require('./services/deviceContextService');
+const { PersonaService } = require('./services/personaService');
 
 function createRuntime(options = {}) {
   const store = options.store || new LocalStore({ dataDir: options.dataDir, memory: options.memoryStore });
@@ -23,6 +25,8 @@ function createRuntime(options = {}) {
     timeoutMs: options.controlPanelTimeoutMs,
     candidates: options.controlPanelCandidates,
   }));
+  const deviceContext = options.deviceContext || new DeviceContextService({ controlPanelClient, now: options.now });
+  const persona = options.persona || new PersonaService(store);
   let outputScheduler;
   const watchdog = options.watchdog || new WatchdogClient({
     controlPanelClient,
@@ -43,9 +47,21 @@ function createRuntime(options = {}) {
     clearTimeoutFn: options.clearTimeoutFn,
     shutdownFlushMs: options.shutdownFlushMs,
   });
+  const games = options.games || new GameService({
+    outputScheduler,
+    controlPanelClient,
+    deviceContext,
+    audit,
+    now: options.now,
+    random: options.random,
+    tickIntervalMs: options.gameTickIntervalMs,
+    setIntervalFn: options.setIntervalFn,
+    clearIntervalFn: options.clearIntervalFn,
+  });
   const xiaonian = options.xiaonian || new XiaoNianService({
     outputScheduler,
     controlPanelClient,
+    personaService: persona,
     store,
     fetchImpl: options.fetchImpl,
     now: options.now,
@@ -53,10 +69,22 @@ function createRuntime(options = {}) {
   const autoPilot = options.autoPilot || new AutoPilotService({
     xiaonianService: xiaonian,
     settings,
+    deviceContext,
+    games,
+    now: options.now,
     setIntervalFn: options.setIntervalFn,
     clearIntervalFn: options.clearIntervalFn,
+    setTimeoutFn: options.setTimeoutFn,
+    clearTimeoutFn: options.clearTimeoutFn,
+    sensorPollMs: options.sensorPollMs,
+    sensorDebounceMs: options.sensorDebounceMs,
+    minTurnIntervalMs: options.minTurnIntervalMs,
   });
-  const voice = options.voice || new VoiceService(settings);
+  const voiceOptions = {
+    fetchImpl: options.voiceFetchImpl ?? options.fetchImpl,
+    ...(Object.hasOwn(options, 'voiceProviderKey') ? { providerKey: options.voiceProviderKey } : {}),
+  };
+  const voice = options.voice || new VoiceService(settings, voiceOptions);
   const waveforms = options.waveforms || new WaveformService({
     store,
     outputScheduler,
@@ -64,16 +92,17 @@ function createRuntime(options = {}) {
     setTimeoutFn: options.setTimeoutFn,
     clearTimeoutFn: options.clearTimeoutFn,
   });
-  const games = options.games || new GameService({ outputScheduler, now: options.now });
   const events = new EventEmitter();
   const unsubscribeAutoPilot = autoPilot.subscribe((event) => events.emit('event', event));
   let shutdownPromise = null;
 
-  return {
+  const runtime = {
     store,
     settings,
     audit,
     controlPanelClient,
+    deviceContext,
+    persona,
     watchdog,
     outputScheduler,
     xiaonian,
@@ -82,18 +111,39 @@ function createRuntime(options = {}) {
     waveforms,
     games,
     events,
+    resumeAutomation(reason = 'settings-saved') {
+      outputScheduler.resumeAutomation(reason);
+      return autoPilot.applySettings();
+    },
+    async emergencyStop(reason = 'emergency-stop') {
+      outputScheduler.pauseAutomation(reason);
+      autoPilot.pause(reason);
+      const gameActive = games.getState?.().running === true || games.getState?.().stopping === true;
+      if (gameActive) {
+        const game = await games.stop(reason);
+        return { ...(game.stopped || {}), ok: game.ok !== false, automationPaused: true, gameStopped: true, game };
+      }
+      const stopped = await outputScheduler.emergencyStop(reason);
+      return { ...stopped, automationPaused: true, gameStopped: false };
+    },
     shutdown(reason = 'backend-shutdown') {
       if (!shutdownPromise) {
         shutdownPromise = (async () => {
           autoPilot.shutdown();
           unsubscribeAutoPilot();
           waveforms.shutdown();
-          return outputScheduler.shutdown(reason);
+          let gameResult;
+          let gameError;
+          try { gameResult = await games.shutdown?.(`${reason}-game`); } catch (error) { gameError = error; }
+          const outputResult = await outputScheduler.shutdown(reason);
+          if (gameError) throw gameError;
+          return { ...outputResult, game: gameResult };
         })();
       }
       return shutdownPromise;
     },
   };
+  return runtime;
 }
 
 module.exports = { createRuntime };

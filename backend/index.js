@@ -98,20 +98,62 @@ async function startBackend(options = {}) {
   };
 }
 
+function registerShutdownSignals({ processLike = process, getBackend = () => undefined } = {}) {
+  if (typeof processLike?.once !== 'function' || typeof processLike?.exit !== 'function') {
+    throw new TypeError('process signal target is invalid');
+  }
+  let stopPromise = null;
+  const stop = (signal) => {
+    if (!stopPromise) {
+      stopPromise = (async () => {
+        let exitCode = 0;
+        try {
+          const backend = await getBackend();
+          const result = backend?.close ? await backend.close(String(signal).toLowerCase()) : { ok: true, skipped: true };
+          if (result?.ok === false) {
+            exitCode = 1;
+            processLike.stderr?.write?.('XiaoNian backend shutdown completed with failures\n');
+          }
+          return result;
+        } catch (error) {
+          exitCode = 1;
+          processLike.stderr?.write?.(`XiaoNian backend shutdown failed: ${error?.message || error}\n`);
+          return { ok: false, error: { code: error?.code || 'BACKEND_SHUTDOWN_FAILED', message: error?.message || String(error) } };
+        } finally {
+          processLike.exit(exitCode);
+        }
+      })();
+    }
+    return stopPromise;
+  };
+  const handlers = {
+    SIGINT: () => { void stop('SIGINT'); },
+    SIGTERM: () => { void stop('SIGTERM'); },
+  };
+  for (const [signal, handler] of Object.entries(handlers)) processLike.once(signal, handler);
+  return {
+    stop,
+    wait: () => stopPromise || Promise.resolve(null),
+    dispose() {
+      for (const [signal, handler] of Object.entries(handlers)) processLike.off?.(signal, handler);
+    },
+  };
+}
+
 if (require.main === module) {
-  let backend;
-  startBackend().then((started) => {
-    backend = started;
+  const backendStartPromise = startBackend();
+  registerShutdownSignals({
+    processLike: process,
+    getBackend: async () => {
+      try { return await backendStartPromise; } catch (_) { return undefined; }
+    },
+  });
+  backendStartPromise.then((started) => {
     process.stdout.write(`XiaoNian backend listening on ${started.url}\n`);
   }).catch((error) => {
     process.stderr.write(`XiaoNian backend failed: ${error?.message || error}\n`);
     process.exitCode = 1;
   });
-  const stop = async (signal) => {
-    try { await backend?.close(String(signal).toLowerCase()); } finally { process.exit(); }
-  };
-  process.once('SIGINT', () => { void stop('SIGINT'); });
-  process.once('SIGTERM', () => { void stop('SIGTERM'); });
 }
 
-module.exports = { outcomeWithTimeout, startBackend, withTimeout };
+module.exports = { outcomeWithTimeout, registerShutdownSignals, startBackend, withTimeout };

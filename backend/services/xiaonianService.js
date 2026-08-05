@@ -66,13 +66,44 @@ function parseArguments(value) {
   }
 }
 
+const AUTOMATED_SOURCES = new Set(['ai', 'tavern-ai', 'sillytavern-ai', 'proactive', 'sensor']);
+
+function resolveToolDeviceId(args = {}, source, policy = {}) {
+  if (typeof policy.isActive === 'function' && policy.isActive() !== true) {
+    throw new XiaoNianError('AUTOMATION_TURN_STALE', '自动回合已失效，已拒绝设备动作', 409);
+  }
+  const explicit = String(args.deviceId || '').trim();
+  const target = String(policy.targetDeviceId || '').trim();
+  if (policy.targetUnavailable === true) {
+    throw new XiaoNianError('AI_TOOL_TARGET_UNAVAILABLE', '本轮指定设备不可用，已拒绝设备动作', 409);
+  }
+  if (target && explicit && explicit !== target) {
+    throw new XiaoNianError('AI_TOOL_TARGET_MISMATCH', '模型请求的设备与本轮可信目标不一致', 409);
+  }
+  const resolved = target || explicit;
+  if (!resolved && (policy.requireDeviceId === true || AUTOMATED_SOURCES.has(String(source || '')))) {
+    throw new XiaoNianError('AI_TOOL_DEVICE_REQUIRED', '模型设备动作必须明确指定设备', 400);
+  }
+  return resolved;
+}
+
 class XiaoNianService {
-  constructor({ outputScheduler, controlPanelClient, store, fetchImpl = globalThis.fetch, now = () => Date.now() } = {}) {
+  constructor({ outputScheduler, controlPanelClient, personaService, store, fetchImpl = globalThis.fetch, now = () => Date.now() } = {}) {
     this.output = outputScheduler;
     this.client = controlPanelClient;
+    this.persona = personaService;
     this.store = store;
     this.fetch = fetchImpl;
     this.now = now;
+  }
+
+  systemPrompt(systemContext = '') {
+    const sections = [SYSTEM_PROMPT];
+    const personaPrompt = this.persona?.renderPrompt?.();
+    if (personaPrompt) sections.push(String(personaPrompt).slice(0, 5000));
+    const context = typeof systemContext === 'string' ? systemContext.trim().slice(0, 8000) : '';
+    if (context) sections.push(context);
+    return sections.join('\n\n');
   }
 
   historyKey(sessionId) {
@@ -130,14 +161,14 @@ class XiaoNianService {
     }
   }
 
-  async executeTool(call, source) {
+  async executeTool(call, source, toolPolicy = {}) {
     const name = String(call?.function?.name || '');
     const args = parseArguments(call?.function?.arguments);
     if (name === 'set_device_strength') {
-      return this.output.start({ deviceId: args.deviceId, capability: 'strength', value: args.value, durationMs: args.durationMs, source });
+      return this.output.start({ deviceId: resolveToolDeviceId(args, source, toolPolicy), capability: 'strength', value: args.value, durationMs: args.durationMs, source });
     }
     if (name === 'trigger_shock') {
-      return this.output.start({ deviceId: args.deviceId, capability: 'shock', value: args.intensity, durationMs: args.durationMs, source });
+      return this.output.start({ deviceId: resolveToolDeviceId(args, source, toolPolicy), capability: 'shock', value: args.intensity, durationMs: args.durationMs, source });
     }
     if (name === 'stop_device') {
       if (args.deviceId && args.capability) return this.output.stop({ deviceId: args.deviceId, capability: args.capability, source: `${source}-stop` });
@@ -147,19 +178,19 @@ class XiaoNianService {
     throw new XiaoNianError('AI_TOOL_UNSUPPORTED', `不支持的工具: ${name}`, 400);
   }
 
-  async chat({ sessionId = 'default', message, source = 'ai' } = {}) {
+  async chat({ sessionId = 'default', message, source = 'ai', systemContext = '', toolPolicy = {} } = {}) {
     const text = String(message || '').trim();
     if (!text) throw new XiaoNianError('CHAT_MESSAGE_REQUIRED', '请输入消息', 400);
     if (text.length > 4000) throw new XiaoNianError('CHAT_MESSAGE_TOO_LONG', '消息过长', 413);
     const history = this.getHistory(sessionId);
-    const messages = [{ role: 'system', content: SYSTEM_PROMPT }, ...history, { role: 'user', content: text }];
+    const messages = [{ role: 'system', content: this.systemPrompt(systemContext) }, ...history, { role: 'user', content: text }];
     let response = await this.requestDeepSeek(messages, { tools: true });
     const toolResults = [];
     if (Array.isArray(response.tool_calls) && response.tool_calls.length) {
       messages.push(response);
       for (const call of response.tool_calls.slice(0, 4)) {
         let result;
-        try { result = await this.executeTool(call, source); } catch (error) {
+        try { result = await this.executeTool(call, source, toolPolicy); } catch (error) {
           result = { ok: false, code: error?.code || 'TOOL_FAILED', error: error?.message || String(error) };
         }
         toolResults.push({ name: call?.function?.name || '', result });

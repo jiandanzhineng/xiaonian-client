@@ -8,6 +8,7 @@ const {
   BACKEND_PORT,
   CHANNELS,
   DEVELOPMENT_URL,
+  STARTUP_FAILURE_EXIT_MS,
   createDesktopLifecycle,
 } = require('../../electron/lifecycle');
 const { MockApp, createHarness, immediate } = require('./helpers');
@@ -65,10 +66,18 @@ describe('Electron lifecycle', () => {
 
     await t.test('backend error page', async () => {
       const logs = [];
+      let exitCallback;
+      let exitDelayMs;
       const failure = Object.assign(new Error('address already in use'), { code: 'EADDRINUSE' });
       const harness = createHarness({
         startBackend: async () => { throw failure; },
         logger: { error(entry) { logs.push(JSON.parse(entry)); } },
+        setTimeoutFn(callback, delayMs) {
+          exitCallback = callback;
+          exitDelayMs = delayMs;
+          return { id: 'startup-failure-exit' };
+        },
+        clearTimeoutFn() {},
       });
       const lifecycle = createDesktopLifecycle(harness.dependencies);
       const result = await lifecycle.start();
@@ -81,13 +90,18 @@ describe('Electron lifecycle', () => {
       assert.match(html, /EADDRINUSE/);
       assert.equal(logs[0].event, 'electron.backend_start_failed');
       assert.equal(logs[0].error.code, 'EADDRINUSE');
+      assert.equal(result.exitScheduled, true);
+      assert.equal(result.exitDelayMs, STARTUP_FAILURE_EXIT_MS);
+      assert.equal(exitDelayMs, STARTUP_FAILURE_EXIT_MS);
+      assert.equal(harness.app.quitCalls, 0);
 
       const firstWindow = harness.BrowserWindow.instances[0];
+      exitCallback();
+      assert.equal(harness.app.quitCalls, 1);
       firstWindow.emit('closed');
       harness.app.emit('activate');
       await immediate();
-      assert.equal(harness.BrowserWindow.instances.length, 2);
-      assert.equal(harness.BrowserWindow.instances[1].loadedUrls[0], url);
+      assert.equal(harness.BrowserWindow.instances.length, 1);
     });
   });
 
@@ -108,18 +122,53 @@ describe('Electron lifecycle', () => {
     assert.match(decodeURIComponent(urls[1].split(',')[1]), /小念界面加载失败/);
   });
 
-  test('denies permissions, popups, webviews, and navigation outside the trusted origin', async () => {
+  test('allows explicit local audio and screen capture while denying other permissions and devices', async () => {
     const harness = createHarness();
     const lifecycle = createDesktopLifecycle(harness.dependencies);
     await lifecycle.start();
     const security = harness.session.defaultSession;
     const contents = harness.BrowserWindow.instances[0].webContents;
 
-    assert.equal(security.permissionCheckHandler({}, 'geolocation'), false);
+    assert.equal(security.permissionCheckHandler(contents, 'geolocation', DEVELOPMENT_URL, { isMainFrame: true }), false);
+    assert.equal(security.permissionCheckHandler(contents, 'media', DEVELOPMENT_URL, { isMainFrame: true, mediaType: 'audio' }), true);
+    assert.equal(security.permissionCheckHandler(contents, 'media', DEVELOPMENT_URL, { isMainFrame: true, mediaType: 'video' }), false);
+    assert.equal(security.permissionCheckHandler(contents, 'media', 'https://example.com', { isMainFrame: true, mediaType: 'audio' }), false);
     assert.equal(security.devicePermissionHandler({ deviceType: 'usb' }), false);
-    let permissionAllowed = true;
-    security.permissionRequestHandler({}, 'media', (allowed) => { permissionAllowed = allowed; });
+    let permissionAllowed = false;
+    security.permissionRequestHandler(contents, 'media', (allowed) => { permissionAllowed = allowed; }, {
+      isMainFrame: true,
+      requestingUrl: DEVELOPMENT_URL,
+      mediaTypes: ['audio'],
+    });
+    assert.equal(permissionAllowed, true);
+    security.permissionRequestHandler(contents, 'media', (allowed) => { permissionAllowed = allowed; }, {
+      isMainFrame: true,
+      requestingUrl: DEVELOPMENT_URL,
+      mediaTypes: ['video'],
+    });
     assert.equal(permissionAllowed, false);
+    security.permissionRequestHandler(contents, 'display-capture', (allowed) => { permissionAllowed = allowed; }, {
+      isMainFrame: true,
+      requestingUrl: DEVELOPMENT_URL,
+    });
+    assert.equal(permissionAllowed, true);
+    assert.deepEqual(security.displayMediaRequestOptions, { useSystemPicker: true });
+
+    const displayResult = await new Promise((resolve) => security.displayMediaRequestHandler({
+      securityOrigin: DEVELOPMENT_URL,
+      videoRequested: true,
+      audioRequested: false,
+      userGesture: true,
+    }, resolve));
+    assert.equal(displayResult.video.id, 'screen:0:0');
+    assert.deepEqual(harness.calls.desktopSources, [{ types: ['screen'], thumbnailSize: { width: 0, height: 0 } }]);
+    const rejectedDisplay = await new Promise((resolve) => security.displayMediaRequestHandler({
+      securityOrigin: DEVELOPMENT_URL,
+      videoRequested: true,
+      audioRequested: false,
+      userGesture: false,
+    }, resolve));
+    assert.deepEqual(rejectedDisplay, {});
     assert.deepEqual(contents.windowOpenHandler({ url: 'https://example.com' }), { action: 'deny' });
 
     const external = quitEvent();

@@ -1,0 +1,99 @@
+.wave-studio {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(5px, 0.7svh, 8px);
+  color: #17313b;
+}
+
+.wave-head { min-height: 34px; display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.wave-head > div { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.wave-head span { color: #087b75; font-size: 8px; font-weight: 850; }
+.wave-head strong { font-size: 14px; line-height: 1.1; white-space: nowrap; }
+.wave-head > em { min-width: 62px; padding: 5px 8px; border-radius: 999px; color: #607782; background: rgba(255, 255, 255, 0.46); font-size: 10px; font-style: normal; font-weight: 800; text-align: center; white-space: nowrap; }
+.wave-head > em[data-tone='ready'] { color: #9a5a00; background: rgba(230, 161, 58, 0.14); }
+.wave-head > em[data-tone='ok'] { color: #087b75; background: rgba(52, 199, 154, 0.15); }
+
+.wave-icon-button { width: 30px; height: 30px; display: grid; place-items: center; padding: 0; border: 1px solid rgba(120, 140, 160, 0.14); border-radius: 10px; color: #1f4d7a; background: rgba(255, 255, 255, 0.46); }
+.wave-filters { display: grid; grid-template-columns: minmax(0, 1fr) 92px 30px; gap: 6px; }
+.wave-search-field { min-width: 0; min-height: 30px; display: grid; grid-template-columns: 18px minmax(0, 1fr); align-items: center; gap: 4px; padding: 0 8px; border: 1px solid rgba(120, 140, 160, 0.15); border-radius: 11px; color: #607782; background: rgba(255, 255, 255, 0.48); }
+.wave-search-field input,
+.wave-filters select,
+.wave-creator input,
+.trial-controls select { min-width: 0; width: 100%; border: 0; outline: 0; color: inherit; background: transparent; font-size: 11px; }
+.wave-filters select,
+.trial-controls select { min-height: 30px; padding: 0 7px; border: 1px solid rgba(120, 140, 160, 0.15); border-radius: 11px; background: rgba(255, 255, 255, 0.48); }
+
+.wave-stage { padding: 9px 10px 8px; border: 1px solid rgba(45, 140, 255, 0.14); border-radius: 16px; background: rgba(255, 255, 255, 0.36); overflow: hidden; }
+.wave-stage__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.wave-stage__head div { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.wave-stage__head strong { overflow: hidden; font-size: 13px; line-height: 1.1; text-overflow: ellipsis; white-space: nowrap; }
+.wave-stage__head span { overflow: hidden; color: #607782; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.wave-stage__head small { color: #087b75; font-size: 9px; font-weight: 850; white-space: nowrap; }
+.wave-chart { width: 100%; height: clamp(58px, 8svh, 92px); display: block; margin-top: 2px; }
+.wave-chart line { stroke: rgba(95, 119, 130, 0.12); stroke-width: 1; }
+.wave-chart__area { fill: rgba(52, 199, 154, 0.12); stroke: none; }
+.wave-chart__line { fill: none; stroke: #178f85; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
+.wave-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.wave-metrics span { min-width: 0; display: flex; align-items: baseline; justify-content: center; gap: 3px; }
+.wave-metrics em { color: #607782; font-size: 8px; font-style: normal; white-space: nowrap; }
+.wave-metrics strong { font-size: 10px; white-space: nowrap; }
+
+.wave-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; max-height: clamp(64px, 10svh, 86px); overflow: auto; scrollbar-width: thin; }
+.wave-list button { min-width: 0; min-height: 38px; display: grid; grid-template-columns: 42px minmax(0, 1fr) auto; align-items: center; gap: 5px; padding: 5px 7px; border: 1px solid rgba(120, 140, 160, 0.12); border-radius: 11px; color: inherit; background: rgba(255, 255, 255, 0.38); }
+.wave-list button[data-active='true'] { border-color: rgba(52, 199, 154, 0.38); background: rgba(52, 199, 154, 0.13); }
+.wave-list button > strong { min-width: 0; overflow: hidden; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.wave-list button > em { color: #087b75; font-size: 9px; font-style: normal; font-weight: 800; }
+.wave-list > p { grid-column: 1 / -1; margin: 12px 0; color: #607782; font-size: 11px; text-align: center; }
+.mini-wave { height: 18px; display: flex; align-items: center; gap: 1px; }
+.mini-wave i { width: 2px; max-height: 18px; border-radius: 2px; background: #2d8cff; opacity: 0.7; }
+
+.wave-tools { display: flex; align-items: center; gap: 5px; }
+.wave-tools button { min-height: 28px; display: inline-flex; align-items: center; gap: 4px; padding: 0 9px; border: 1px solid rgba(120, 140, 160, 0.13); border-radius: 10px; color: #1f4d7a; background: rgba(255, 255, 255, 0.4); font-size: 10px; }
+.visually-hidden { position: fixed; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.wave-creator { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+.wave-creator input { min-height: 30px; padding: 0 9px; border: 1px solid rgba(120, 140, 160, 0.15); border-radius: 11px; background: rgba(255, 255, 255, 0.5); }
+.wave-creator button { padding: 0 10px; border: 0; border-radius: 11px; color: #fff; background: #17313b; font-size: 10px; }
+
+.wave-trial { display: grid; grid-template-columns: minmax(0, 1fr) 116px; gap: 7px; padding: 7px; border: 1px solid rgba(230, 161, 58, 0.18); border-radius: 15px; background: rgba(230, 161, 58, 0.07); }
+.trial-controls { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) 86px; gap: 5px; }
+.trial-controls select { grid-column: 1 / -1; }
+.trial-controls label { min-width: 0; display: flex; flex-direction: column; gap: 2px; color: #607782; font-size: 9px; }
+.trial-controls label span { white-space: nowrap; }
+.trial-controls input[type='range'] { width: 100%; accent-color: #178f85; }
+.duration-switch { align-self: end; display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; padding: 2px; border-radius: 9px; background: rgba(255, 255, 255, 0.4); }
+.duration-switch button { min-width: 0; min-height: 24px; padding: 0; border: 0; border-radius: 7px; color: #607782; background: transparent; font-size: 9px; }
+.duration-switch button[data-active='true'] { color: #087b75; background: #fff; box-shadow: 0 2px 8px rgba(31, 54, 66, 0.1); }
+.trial-button { min-width: 0; min-height: 62px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 5px; border: 1px solid rgba(52, 199, 154, 0.28); border-radius: 12px; color: #fff; background: #17313b; }
+.trial-button[data-confirm='true'] { border-color: rgba(230, 161, 58, 0.46); background: #8b5518; }
+.trial-button span { font-size: 7px; font-weight: 850; }
+.trial-button strong { max-width: 100%; font-size: 10px; line-height: 1.15; white-space: normal; }
+.wave-stop { grid-column: 1 / -1; min-height: 29px; border: 1px solid rgba(185, 68, 76, 0.24); border-radius: 9px; color: #9b2a2a; background: rgba(220, 90, 96, 0.1); font-size: 9px; }
+.wave-trial > p { grid-column: 1 / -1; min-height: 13px; margin: 0; color: #607782; font-size: 9px; line-height: 1.35; }
+.wave-trial > p[data-tone='warn'] { color: #9a5a00; }
+.wave-trial > p[data-tone='ok'] { color: #087b75; }
+
+.wave-feedback { display: grid; grid-template-columns: auto repeat(3, 1fr); align-items: center; gap: 4px; }
+.wave-feedback span { color: #607782; font-size: 9px; white-space: nowrap; }
+.wave-feedback button { min-height: 26px; border: 1px solid rgba(120, 140, 160, 0.12); border-radius: 9px; color: #1f4d7a; background: rgba(255, 255, 255, 0.42); font-size: 9px; }
+
+:root[data-theme='dark'] .wave-studio { color: #f4fffd; }
+:root[data-theme='dark'] .wave-icon-button,
+:root[data-theme='dark'] .wave-search-field,
+:root[data-theme='dark'] .wave-filters select,
+:root[data-theme='dark'] .wave-stage,
+:root[data-theme='dark'] .wave-list button,
+:root[data-theme='dark'] .wave-tools button,
+:root[data-theme='dark'] .wave-creator input,
+:root[data-theme='dark'] .trial-controls select,
+:root[data-theme='dark'] .duration-switch,
+:root[data-theme='dark'] .wave-feedback button { color: #f4fffd; border-color: rgba(202, 255, 246, 0.1); background: rgba(255, 255, 255, 0.055); }
+:root[data-theme='dark'] .trial-button,
+:root[data-theme='dark'] .wave-creator button { color: #102e36; background: #e7faf6; }
+:root[data-theme='dark'] .duration-switch button[data-active='true'] { color: #8de7d2; background: rgba(52, 199, 154, 0.18); }
+
+@media (max-width: 420px) {
+  .wave-filters { grid-template-columns: minmax(0, 1fr) 84px 30px; }
+  .wave-list { grid-template-columns: 1fr; max-height: 76px; }
+  .wave-trial { grid-template-columns: minmax(0, 1fr) 104px; }
+}

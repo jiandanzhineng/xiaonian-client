@@ -330,3 +330,112 @@ been produced and inspected.
 - Return to `2b62b21` for this correction round or to the annotated migration
   tag for the whole extraction. Do not retire the old remote before a hosted
   new release and rollback bundle exist.
+
+## 2026-08-06 Final Migration And Runtime Closeout
+
+Base commit and rollback point: `725f836` (`checkpoint: finalize xiaonian
+desktop extraction`). This round was kept uncommitted until live browser,
+fresh-install and final artifact evidence completed.
+
+### Findings And Corrections
+
+- The initial game migration allowed completed flows to tick again, checked
+  some deadlines after missing sensors, punished the first hold sample and
+  accepted unsafe duration shapes. Completion is now absorbing, deadlines run
+  before sensor/success checks, the first weight sample establishes only a
+  baseline, program time freezes without required readings, and numeric/event
+  validation fails closed.
+- Persona configuration and normalized control-panel sensor context are now
+  backend-owned. Proactive turns receive a fresh internal system context,
+  external chat requests cannot forge `source` or `systemContext`, and active
+  games take precedence over proactive turns.
+- A real Edge run found that storing native `fetch` and invoking it as
+  `this.fetch()` used the wrong browser receiver. The client now binds fetch to
+  `globalThis`, with a receiver-sensitive regression test. The same Edge flow
+  then produced a 200 voice request and a real `speechSynthesis.speak()` call.
+- Reliability closeout added invalid JSON/timeout/structured upstream tests,
+  cancellable SSE reconnects, one-loop watchdog refresh evidence, signal
+  shutdown all-stop, and bounded Electron exit after backend startup failure.
+- The first extracted renderer had drifted from the source product. The desktop
+  view now uses the original pet-window composition and labels, while the
+  SillyTavern extension restores the original `st-iot-hud-*` DOM and CSS. The
+  CSS is byte-identical to its source copy with SHA-256
+  `EE4F99F2FC721A78989D2F097D4168EF0D8E235D780074636A53746D53667FDC`.
+  Provisioning remains disabled and no control-ownership UI was introduced.
+- Recording transcription and single-frame/continuous screen context now use
+  the existing original controls. Media requests are size/type bounded,
+  credentials remain process-only, delayed recorder finalization cannot consume
+  a later session, and stop/dispose paths release every media track and timer.
+- Fresh SillyTavern acceptance exposed a quiet SSE response whose headers were
+  not sent until data arrived. The backend now flushes stream headers
+  immediately, with a route regression test covering the idle-stream case.
+- The reply-reading switch now reaches the runtime and cancels a pending
+  utterance when disabled. The Tavern HUD clears stale monitor data after SSE
+  failure, escalates an offline fixed-device channel stop to all-stop, and
+  makes the original outer total-control button stop all devices whenever any
+  channel is enabled; no visible DOM or CSS structure changed.
+- Proxy security assertions now execute real HTTP behavior: request data cannot
+  redirect the fixed loopback upstream, browser authentication/CSRF headers do
+  not leave SillyTavern, encoded path escapes are rejected before the backend,
+  and the SillyTavern CSRF gate runs before proxying.
+
+### Final Evidence
+
+- 202 automated tests passed: backend 102, frontend 35, plugin 24, installer 7,
+  Electron 19 and delivery 15.
+- The official production lockfile audit returned zero vulnerabilities through
+  the process-only `127.0.0.1:7990` proxy. The direct request timed out over
+  IPv6 and a non-lockfile request returned npm's `Invalid package tree` 400;
+  neither failed attempt is treated as a vulnerability result.
+- Dual-theme 320/375/768/1024/1440/1920 browser renders, browser speech, a
+  fresh SillyTavern `1.18.0` HUD run and a live official DeepSeek response
+  passed without exposing the provider key or issuing device output.
+- The Fresh SillyTavern run used a clean `1.18.0` tree, matched installed plugin
+  hashes to the canonical source and returned 200 for all four plugin GET
+  routes. The stable observation window had no plugin POST, plugin HTTP error,
+  page error, console error or failed plugin request.
+- A later nine-stage joint E2E used Fresh SillyTavern `1.18.0`, the rebuilt
+  unpacked Electron through CDP `9222`, and an isolated virtual main client.
+  Both consumers saw the same devices; strength reached `12` and auto-stopped;
+  Tavern reached `shock=1, voltage=5` and auto-stopped; forced Electron exit
+  triggered lease-expiry all-stop; restart restored both paths; final explicit
+  stop and graceful exit left all output fields at zero.
+- `npm run verify:delivery:full` rebuilt and scanned both Windows artifacts.
+  The final NSIS installer is 96,082,826 bytes with SHA-256
+  `CFCC0FB91E4F7538ED3EE0E0365074A1DC463339429ACFAC17130FF2208DACB0`.
+- The final NSIS artifact installed into an empty path, launched its real
+  Electron renderer/backend against an explicitly unreachable target, exposed
+  a healthy offline UI and visible emergency stop, and was inspected through
+  CDP `9222` using the main-client Electron debug procedure. Its original
+  compact/roomy layouts measured `364/390px`; the final state had no overflow,
+  clipping or control overlap. It exited normally and uninstalled without
+  leaving its process, listener, registry entries, shortcuts, install path or
+  APPDATA.
+- Independent specification, repository-standards and UI-parity rechecks found
+  the delayed recorder-finalization race and stale top-level screen/VIEW state;
+  both were corrected and retested. The final credential scan, package-boundary
+  verifier, JavaScript syntax pass and staged/unstaged diff checks found no
+  remaining high-severity issue.
+
+| Dimension | State | Evidence |
+| --- | --- | --- |
+| Functionality | improved | Persona/context, eight games, recording, screen context and original VIEW behavior are covered by focused tests |
+| Safety | improved | In-flight output fencing, stop escalation, watchdog expiry and final virtual-device readback all end at zero |
+| Evidence integrity | improved | Exact counts, hashes, expected offline errors and unclaimed live-provider/hardware gaps are recorded separately |
+| Installation | improved | Current-hash NSIS passed empty-path install, CDP inspection, graceful quit and clean uninstall |
+| Compatibility | improved | Main-client HTTP/SSE seam and SillyTavern `1.18.0` routes/HUD remain compatible |
+| UX | unchanged | Original pet/HUD structure, labels, dimensions and stylesheet are retained; restored controls reuse those surfaces |
+| Performance | unknown | Media sizes and intervals are bounded, but no long-duration continuous-screen soak was run |
+| Maintainability | improved | Device transport remains behind one client and plugin delivery has one canonical source |
+| Observability | improved | Structured provider, watchdog, stop and proxy failures are exposed without secret values |
+| Security | improved | Process-only keys, local-origin checks, permission restrictions, proxy header filtering and artifact scans pass |
+
+### Residual And Rollback
+
+No new hosted remote or release authorization exists, so P8 and deletion of the
+old repository remain blocked. Provisioning stays deferred to the independent
+control-panel interface. Live Groq transcription/vision, the interactive system
+capture picker and a long-running screen-observation soak are not claimed; no
+Groq process key was available in final acceptance. No physical-device claim is
+made. Roll back this round to `725f836`; the repository-wide migration rollback
+remains the annotated `xiaonian-client-migration-base-20260805` tag.

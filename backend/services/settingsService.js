@@ -18,6 +18,7 @@ const DEFAULT_SETTINGS = Object.freeze({
   reportDelayMs: 1000,
   voiceMode: 'browser',
   voiceName: '',
+  sensorLoopEnabled: false,
   proactiveEnabled: false,
   proactiveIntervalSeconds: 120,
 });
@@ -47,7 +48,7 @@ class SettingsService {
 
   normalize(input = {}, base = this.settings || DEFAULT_SETTINGS) {
     const next = { ...DEFAULT_SETTINGS, ...base };
-    const boolFields = ['enabled', 'strengthEnabled', 'shockEnabled', 'proactiveEnabled'];
+    const boolFields = ['enabled', 'strengthEnabled', 'shockEnabled', 'sensorLoopEnabled', 'proactiveEnabled'];
     for (const field of boolFields) if (input[field] !== undefined) next[field] = booleanValue(input[field], field);
     if (input.safetyConsentVersion !== undefined) next.safetyConsentVersion = String(input.safetyConsentVersion || '').trim().slice(0, 40);
     if (input.aiAutonomy !== undefined) {

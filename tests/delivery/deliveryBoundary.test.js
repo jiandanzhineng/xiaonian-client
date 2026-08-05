@@ -136,6 +136,21 @@ test('current repository satisfies the independent delivery boundary', () => {
   assert.doesNotThrow(() => verifyDelivery(REPOSITORY_ROOT));
 });
 
+test('full delivery mode requires both unpacked and installer artifacts', async (t) => {
+  const root = createFixture(t);
+  assert.ok(checkPackageBoundary(root, { requireWindowsArtifacts: true }).includes(
+    'PACKAGE_ARTIFACT_UNPACKED_MISSING:release/win-unpacked',
+  ));
+
+  await createUnpackedArtifact(t, root);
+  assert.ok(checkPackageBoundary(root, { requireWindowsArtifacts: true }).includes(
+    'PACKAGE_ARTIFACT_INSTALLER_MISSING:release',
+  ));
+
+  write(root, 'release/XiaoNian-0.0.0-x64.exe', 'fixture-installer');
+  assert.deepEqual(checkPackageBoundary(root, { requireWindowsArtifacts: true }), []);
+});
+
 test('rejects every legacy source and installer location', (t) => {
   const forbiddenPaths = [
     'integrations/control-panel/backend/index.js',

@@ -16,20 +16,24 @@
     "test:installer": "node --test \"tests/installer/*.test.js\"",
     "test:delivery": "node --test \"tests/delivery/*.test.js\"",
     "test:electron": "node --test \"tests/electron/*.test.js\"",
+    "audit:prod": "npm audit --omit=dev --audit-level=low",
     "build": "vite build --config frontend/vite.config.mjs",
     "pack:win": "npm run build && electron-builder --win --dir",
     "dist:win": "npm run build && electron-builder --win nsis",
     "install-plugin": "node scripts/install-sillytavern-plugin.js",
-    "verify:delivery:full": "npm test && npm run build && node scripts/verify-delivery.js"
+    "verify:delivery:full": "npm test && npm run pack:win && npm run dist:win && node scripts/verify-delivery.js --require-windows-artifacts"
   },
   "engines": {
     "node": ">=20.19.0"
   },
   "dependencies": {
     "express": "^4.21.2",
+    "vue": "^3.5.22",
     "yaml": "^2.8.3"
   },
   "devDependencies": {
+    "@lucide/vue": "^1.28.0",
+    "@vitejs/plugin-vue": "^6.0.8",
     "electron": "^39.8.10",
     "electron-builder": "^26.0.14",
     "lucide": "^0.468.0",
@@ -40,6 +44,7 @@
     "appId": "com.xiaonian.client",
     "productName": "XiaoNian",
     "asar": true,
+    "electronDist": "node_modules/electron/dist",
     "directories": {
       "output": "release"
     },
@@ -55,7 +60,11 @@
       {
         "from": "integrations/sillytavern",
         "to": "integrations/sillytavern",
-        "filter": ["**/*", "!tests/**/*", "!node_modules/**/*"]
+        "filter": [
+          "**/*",
+          "!tests/**/*",
+          "!node_modules/**/*"
+        ]
       }
     ],
     "win": {
@@ -63,7 +72,9 @@
       "target": [
         {
           "target": "nsis",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         }
       ],
       "artifactName": "XiaoNian-${version}-${arch}.${ext}"

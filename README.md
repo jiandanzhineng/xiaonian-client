@@ -4,6 +4,14 @@
 设备发现、连接、固件、配网、BLE 和 MQTT 由独立主客户端负责；本仓库不包含
 主客户端源码或设备驱动。
 
+当前客户端包含人物配置、设备快照驱动的主动回合、八类本地玩法、浏览器朗读、
+录音转写、显式授权的单帧/持续屏幕理解、波形搜索/草稿/导入/播放，以及共用的
+输出安全与审计链路。
+
+界面继续沿用原版小念浮窗与 SillyTavern 五页签 HUD 的结构和标签。录音与屏幕
+理解复用原控件并要求用户主动授权；配网仍保留为明确不可用，不以新界面或占位
+成功替代。
+
 ## 架构边界
 
 ```text
@@ -57,6 +65,7 @@ npm run dev
 
 ```powershell
 $env:DEEPSEEK_API_KEY = '<runtime-only>'
+$env:GROQ_API_KEY = '<runtime-only>'
 ```
 
 ## 安全行为
@@ -77,17 +86,15 @@ $env:DEEPSEEK_API_KEY = '<runtime-only>'
 node scripts/install-sillytavern-plugin.js --sillytavern-dir 'E:\path\to\SillyTavern'
 ```
 
-安装器只复制 `integrations/sillytavern/`，不会安装、下载或启动主客户端，
-也不会修改 SillyTavern 的 `8001` 端口。
+安装器只复制 `integrations/sillytavern/`，不会安装、下载或启动主客户端；当前
+兼容目标固定为 SillyTavern `1.18.0`，并把酒馆端口明确设置为 `8001`。
 
 ## 验证与打包
 
 ```powershell
 npm test
-npm run build
-node scripts/verify-delivery.js
-npm run pack:win
-npm run dist:win
+npm run audit:prod
+npm run verify:delivery:full
 ```
 
 自动化测试和虚拟设备联调只构成 `mock-tested` 证据。真实设备输出必须由用户

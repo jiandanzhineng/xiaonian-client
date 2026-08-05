@@ -430,3 +430,24 @@ server plugin 通过 `http://127.0.0.1:5280/api/tavern/*` 转发。它不直接�
 - watchdog、短时自动停止和急停三条停止路径均有自动化证据。
 - Electron Windows 安装包可生成并完成本机模拟端到端验收。
 - 原 `st-iot-bridge` 仓库在新仓发布和回滚验证后不再保留。
+
+## 18. 2026-08-06 实施收口
+
+| 阶段 | 状态 | 当前证据 |
+| --- | --- | --- |
+| P0 | 已完成 | 主客户端 watchdog 位于提交 `b220770`，heartbeat、到期全停、主动全停和关闭清理测试通过 |
+| P1-P2 | 已完成 | 单一 `controlPanelClient`、内存适配器、watchdog、安全策略、短时停止和审计均已接入 |
+| P3 | 已完成 | 酒馆插件仅保留 `integrations/sillytavern/` 唯一源码；24 项代理/HUD 测试通过，原版五页签 HUD 已恢复，CSS 与原仓源码字节一致（SHA-256 `EE4F99F2FC721A78989D2F097D4168EF0D8E235D780074636A53746D53667FDC`），Fresh SillyTavern `1.18.0` 安装、四个只读接口与静默 SSE 均通过 |
+| P4 | 已完成 | 原版小念浮窗结构、动态屏幕/VIEW 状态、`STOP / SENSE / AUTO / VIEW` 和 `对话 / 语音 / 看屏幕 / 联动` 已恢复；回复朗读、录音转写、单帧/持续屏幕理解、人物、聊天、设备上下文主动回合、波形创作/导入和八类传感器玩法已进入新 backend/runtime；媒体流与计时器均有释放和竞态测试 |
+| P5 | 已完成 | 仓库和发行产物不含主客户端、BLE、BLUFI、MQTT broker、固件或可用配网入口 |
+| P6 | 已完成 | Electron、固定端口生命周期、unpacked 和 NSIS 构建通过；最终 NSIS 已按主客户端调试文档通过 CDP `9222` 完成隔离安装/启动/界面检查/退出/卸载 |
+| P7 | 已完成 | 202 项门禁、真实 DeepSeek、原版 UI 双主题响应式矩阵、浏览器语音和 Fresh SillyTavern 均通过；九阶段联合 E2E 证明 Electron 与酒馆共享设备、两类短输出自动停止、强退 watchdog 全停、重启恢复、最终全零和正常退出 |
+| P8 | `blocked` | 尚未提供新托管仓库地址和发布授权；旧远端保持只读且未删除 |
+
+本轮没有物理设备输出授权，因此所有设备输出证据仍为虚拟设备
+`mock-tested`，不能写成 `hardware-tested`。P8 完成前不得删除或修改原
+`st-iot-bridge` 远端。
+
+最终安装包 `release/XiaoNian-0.1.0-x64.exe` 为 96,082,826 字节，
+SHA-256 为
+`CFCC0FB91E4F7538ED3EE0E0365074A1DC463339429ACFAC17130FF2208DACB0`。

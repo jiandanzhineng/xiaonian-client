@@ -1,0 +1,363 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const http = require('node:http');
+const { test } = require('node:test');
+const { createRuntime } = require('../runtime');
+const { HttpControlPanelClient } = require('../services/controlPanelClient');
+const { LocalStore } = require('../services/localStore');
+const { SAFETY_CONSENT_VERSION } = require('../services/settingsService');
+
+const DEVICE_IDS = Object.freeze({
+  strength: 'xiaonian-e2e-td01',
+  shock: 'xiaonian-e2e-dianji',
+});
+
+function clone(value) {
+  return JSON.parse(JSON.stringify(value));
+}
+
+function json(res, status, value) {
+  const body = JSON.stringify(value);
+  res.writeHead(status, {
+    'Content-Type': 'application/json',
+    'Content-Length': Buffer.byteLength(body),
+  });
+  res.end(body);
+}
+
+function readJson(req) {
+  return new Promise((resolve, reject) => {
+    let body = '';
+    req.setEncoding('utf8');
+    req.on('data', (chunk) => { body += chunk; });
+    req.on('end', () => {
+      try {
+        resolve(body ? JSON.parse(body) : {});
+      } catch (error) {
+        reject(error);
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+function createIsolatedMainClient() {
+  const devices = new Map([
+    [DEVICE_IDS.strength, {
+      id: DEVICE_IDS.strength,
+      type: 'TD01',
+      connected: true,
+      capabilities: ['strength'],
+      data: { power: 0 },
+    }],
+    [DEVICE_IDS.shock, {
+      id: DEVICE_IDS.shock,
+      type: 'DIANJI',
+      connected: true,
+      capabilities: ['shock'],
+      data: { shock: 0, voltage: 0 },
+    }],
+  ]);
+  const events = [];
+  let lease = null;
+  let leaseGeneration = 0;
+
+  function clearLease() {
+    if (lease?.timer) clearTimeout(lease.timer);
+    lease = null;
+  }
+
+  function stopAll({ clientId = null, reason, trigger }) {
+    clearLease();
+    for (const device of devices.values()) {
+      if (device.capabilities.includes('strength')) device.data.power = 0;
+      if (device.capabilities.includes('shock')) {
+        device.data.shock = 0;
+        device.data.voltage = 0;
+      }
+    }
+    const stopped = [...devices.values()].map((device) => ({
+      deviceId: device.id,
+      eligible: true,
+      commandSent: true,
+      confirmed: true,
+      attempts: 1,
+    }));
+    const result = { ok: true, trigger, clientId, reason, stopped, skipped: [] };
+    events.push({ kind: 'stop-all', ...clone(result) });
+    return result;
+  }
+
+  function heartbeat({ clientId, ttlSeconds }) {
+    clearLease();
+    const generation = ++leaseGeneration;
+    const expiresAtMs = Date.now() + ttlSeconds * 1000;
+    const timer = setTimeout(() => {
+      if (lease?.generation !== generation) return;
+      stopAll({ clientId, reason: 'lease-expired', trigger: 'lease-expired' });
+    }, ttlSeconds * 1000);
+    timer.unref?.();
+    lease = { clientId, generation, expiresAtMs, timer };
+    const result = {
+      ok: true,
+      clientId,
+      ttlSeconds,
+      expiresAt: new Date(expiresAtMs).toISOString(),
+    };
+    events.push({ kind: 'heartbeat', ...result });
+    return result;
+  }
+
+  async function handle(req, res) {
+    const url = new URL(req.url, 'http://127.0.0.1');
+    if (req.method === 'GET' && url.pathname === '/api/hello') {
+      json(res, 200, { message: 'Hello from Express backend!' });
+      return;
+    }
+    if (req.method === 'GET' && url.pathname === '/api/devices') {
+      json(res, 200, [...devices.values()].map(clone));
+      return;
+    }
+
+    const detailMatch = url.pathname.match(/^\/api\/devices\/([^/]+)$/);
+    if (req.method === 'GET' && detailMatch) {
+      const device = devices.get(decodeURIComponent(detailMatch[1]));
+      if (!device) {
+        json(res, 404, { error: { code: 'DEVICE_NOT_FOUND', message: '设备不存在' } });
+        return;
+      }
+      json(res, 200, clone(device));
+      return;
+    }
+
+    const capabilityMatch = url.pathname.match(
+      /^\/api\/devices\/([^/]+)\/capabilities\/([^/]+)\/actions\/([^/]+)$/,
+    );
+    if (req.method === 'POST' && capabilityMatch) {
+      const deviceId = decodeURIComponent(capabilityMatch[1]);
+      const capability = decodeURIComponent(capabilityMatch[2]);
+      const action = decodeURIComponent(capabilityMatch[3]);
+      const device = devices.get(deviceId);
+      const input = (await readJson(req)).input || {};
+      if (!device || !device.capabilities.includes(capability)) {
+        json(res, 400, { error: { code: 'DEVICE_CAPABILITY_NOT_SUPPORTED', message: '设备不支持该能力' } });
+        return;
+      }
+      if (capability === 'strength') {
+        device.data.power = action === 'stop' ? 0 : Number(input.value);
+      } else if (capability === 'shock') {
+        const stopped = action === 'stop';
+        device.data.shock = stopped ? 0 : 1;
+        if (!stopped) device.data.voltage = Number(input.voltage);
+      }
+      events.push({ kind: 'capability', deviceId, capability, action, input: clone(input) });
+      json(res, 200, { success: true });
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/device-watchdog/heartbeat') {
+      json(res, 200, heartbeat(await readJson(req)));
+      return;
+    }
+    if (req.method === 'POST' && url.pathname === '/api/device-watchdog/stop-all') {
+      const input = await readJson(req);
+      json(res, 200, stopAll({
+        clientId: input.clientId,
+        reason: input.reason,
+        trigger: 'client-request',
+      }));
+      return;
+    }
+
+    json(res, 404, { error: { code: 'NOT_FOUND', message: '路由不存在' } });
+  }
+
+  const server = http.createServer((req, res) => {
+    void handle(req, res).catch((error) => {
+      json(res, 500, { error: { code: 'ISOLATED_MAIN_FAILED', message: error.message } });
+    });
+  });
+
+  return {
+    devices,
+    events,
+    async start() {
+      await new Promise((resolve, reject) => {
+        server.once('error', reject);
+        server.listen(0, '127.0.0.1', () => {
+          server.off('error', reject);
+          resolve();
+        });
+      });
+      return `http://127.0.0.1:${server.address().port}`;
+    },
+    async close() {
+      clearLease();
+      if (!server.listening) return;
+      await new Promise((resolve) => server.close(resolve));
+    },
+  };
+}
+
+function createIsolatedRuntime(controlPanelUrl) {
+  const client = new HttpControlPanelClient({ baseUrl: controlPanelUrl, timeoutMs: 500 });
+  const runtime = createRuntime({
+    store: new LocalStore({ memory: true }),
+    controlPanelClient: client,
+    watchdogTtlSeconds: 5,
+    watchdogRefreshMs: 60000,
+  });
+  runtime.settings.save({
+    enabled: true,
+    safetyConsentVersion: SAFETY_CONSENT_VERSION,
+    strengthEnabled: true,
+    shockEnabled: true,
+    cooldownMs: 0,
+    minDurationMs: 50,
+    maxDurationMs: 30000,
+  });
+  return { client, runtime };
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function waitFor(check, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (await check()) return;
+    await sleep(25);
+  }
+  throw new Error('timed out waiting for isolated device state');
+}
+
+async function readAll(client) {
+  return {
+    strength: (await client.getDevice(DEVICE_IDS.strength)).data,
+    shock: (await client.getDevice(DEVICE_IDS.shock)).data,
+  };
+}
+
+function assertAllZero(state) {
+  assert.equal(state.strength.power, 0);
+  assert.equal(state.shock.shock, 0);
+  assert.equal(state.shock.voltage, 0);
+}
+
+test('isolated HTTP main-client acceptance leaves every output at zero', { timeout: 15000 }, async () => {
+  const isolatedMain = createIsolatedMainClient();
+  const controlPanelUrl = await isolatedMain.start();
+  let expiryRuntime;
+  let shutdownRuntime;
+
+  try {
+    expiryRuntime = createIsolatedRuntime(controlPanelUrl);
+    assert.deepEqual(expiryRuntime.client.candidates, [controlPanelUrl]);
+
+    await expiryRuntime.runtime.outputScheduler.start({
+      deviceId: DEVICE_IDS.strength,
+      capability: 'strength',
+      value: 11,
+      durationMs: 100,
+    });
+    assert.equal((await expiryRuntime.client.getDevice(DEVICE_IDS.strength)).data.power, 11);
+    await waitFor(
+      async () => (await expiryRuntime.client.getDevice(DEVICE_IDS.strength)).data.power === 0,
+      1500,
+    );
+    assert.equal(isolatedMain.events.some((event) => (
+      event.kind === 'capability'
+      && event.deviceId === DEVICE_IDS.strength
+      && event.capability === 'strength'
+      && event.action === 'stop'
+    )), true);
+
+    await expiryRuntime.runtime.outputScheduler.start({
+      deviceId: DEVICE_IDS.shock,
+      capability: 'shock',
+      value: 7,
+      durationMs: 100,
+    });
+    assert.deepEqual(
+      (await expiryRuntime.client.getDevice(DEVICE_IDS.shock)).data,
+      { shock: 1, voltage: 7 },
+    );
+    await waitFor(async () => {
+      const data = (await expiryRuntime.client.getDevice(DEVICE_IDS.shock)).data;
+      return data.shock === 0;
+    }, 1500);
+    assert.deepEqual(
+      (await expiryRuntime.client.getDevice(DEVICE_IDS.shock)).data,
+      { shock: 0, voltage: 7 },
+    );
+    assert.equal(isolatedMain.events.some((event) => (
+      event.kind === 'capability'
+      && event.deviceId === DEVICE_IDS.shock
+      && event.capability === 'shock'
+      && event.action === 'stop'
+    )), true);
+    assert.equal(isolatedMain.events.some((event) => event.kind === 'stop-all'), false);
+
+    await expiryRuntime.runtime.outputScheduler.start({
+      deviceId: DEVICE_IDS.strength,
+      capability: 'strength',
+      value: 9,
+      durationMs: 30000,
+    });
+    assert.equal((await expiryRuntime.client.getDevice(DEVICE_IDS.strength)).data.power, 9);
+    await waitFor(
+      () => isolatedMain.events.some((event) => (
+        event.kind === 'stop-all' && event.trigger === 'lease-expired'
+      )),
+      7000,
+    );
+    assertAllZero(await readAll(expiryRuntime.client));
+    await expiryRuntime.runtime.shutdown('post-watchdog-expiry-cleanup');
+
+    shutdownRuntime = createIsolatedRuntime(controlPanelUrl);
+    await shutdownRuntime.runtime.outputScheduler.start({
+      deviceId: DEVICE_IDS.strength,
+      capability: 'strength',
+      value: 8,
+      durationMs: 30000,
+    });
+    await shutdownRuntime.runtime.outputScheduler.start({
+      deviceId: DEVICE_IDS.shock,
+      capability: 'shock',
+      value: 6,
+      durationMs: 30000,
+    });
+    assert.equal((await shutdownRuntime.client.getDevice(DEVICE_IDS.strength)).data.power, 8);
+    assert.deepEqual(
+      (await shutdownRuntime.client.getDevice(DEVICE_IDS.shock)).data,
+      { shock: 1, voltage: 6 },
+    );
+
+    const shutdown = await shutdownRuntime.runtime.shutdown('normal-shutdown-acceptance');
+    assert.equal(shutdown.ok, true);
+    assert.equal(isolatedMain.events.some((event) => (
+      event.kind === 'stop-all' && event.reason === 'normal-shutdown-acceptance'
+    )), true);
+    assertAllZero(await readAll(shutdownRuntime.client));
+
+    const finalStop = await shutdownRuntime.client.stopAll({
+      clientId: 'xiaonian-client',
+      reason: 'final-explicit-readback',
+    });
+    assert.equal(finalStop.ok, true);
+    assertAllZero(await readAll(shutdownRuntime.client));
+    assert.equal(isolatedMain.events.some((event) => (
+      event.kind === 'stop-all' && event.reason === 'final-explicit-readback'
+    )), true);
+  } finally {
+    if (expiryRuntime?.runtime.watchdog.status().state !== 'shutdown') {
+      await expiryRuntime.runtime.shutdown('acceptance-cleanup').catch(() => {});
+    }
+    if (shutdownRuntime?.runtime.watchdog.status().state !== 'shutdown') {
+      await shutdownRuntime.runtime.shutdown('acceptance-cleanup').catch(() => {});
+    }
+    await isolatedMain.close();
+  }
+});

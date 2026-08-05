@@ -1,12 +1,21 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { ApiError, XiaoNianApi } from '../../frontend/src/api/client.mjs';
+import { ApiError, MEDIA_REQUEST_TIMEOUT_MS, XiaoNianApi } from '../../frontend/src/api/client.mjs';
 
 function jsonResponse(payload, status = 200) {
   return new Response(JSON.stringify(payload), { status, headers: { 'Content-Type': 'application/json' } });
 }
 
 describe('frontend API client', () => {
+  test('binds browser fetch to the global receiver', async () => {
+    function receiverSensitiveFetch() {
+      assert.equal(this, globalThis);
+      return Promise.resolve(jsonResponse({ ok: true }));
+    }
+    const client = new XiaoNianApi({ fetchImpl: receiverSensitiveFetch });
+    assert.equal((await client.health()).ok, true);
+  });
+
   test('uses only the relative XiaoNian backend seam', async () => {
     const calls = [];
     const client = new XiaoNianApi({
@@ -48,5 +57,49 @@ describe('frontend API client', () => {
     await client.history('session/with spaces');
     await client.waveforms('舒缓 & pulse');
     assert.deepEqual(urls, ['/api/chat/history/session%2Fwith%20spaces', '/api/waveforms?q=%E8%88%92%E7%BC%93%20%26%20pulse']);
+  });
+
+  test('waveform authoring stays on the XiaoNian backend seam', async () => {
+    const calls = [];
+    const client = new XiaoNianApi({ fetchImpl: async (url, options) => { calls.push({ url, options }); return jsonResponse({ ok: true }); } });
+    await client.draftWaveform({ prompt: 'soft pulse' });
+    await client.importWaveforms({ waveforms: [{ name: 'draft', samples: [0, 20] }] });
+    await client.importPulse({ name: 'demo', content: 'Dungeonlab+pulse:demo/0,25' });
+    await client.recordWaveformFeedback('wave/form', { outcome: 'fit', rating: 5 });
+    assert.deepEqual(calls.map((call) => call.url), [
+      '/api/waveforms/draft',
+      '/api/waveforms/import',
+      '/api/waveforms/import-pulse',
+      '/api/waveforms/wave%2Fform/feedback',
+    ]);
+    assert.ok(calls.every((call) => call.options.method === 'POST'));
+  });
+
+  test('voice and vision send bounded raw blobs through relative backend routes', async () => {
+    const calls = [];
+    const client = new XiaoNianApi({
+      fetchImpl: async (url, options) => {
+        calls.push({ url, options });
+        return jsonResponse({ ok: true, text: '已识别' });
+      },
+    });
+    const audio = new Blob(['audio-body'], { type: 'audio/webm;codecs=opus' });
+    const image = new Blob(['image-body'], { type: 'image/jpeg' });
+
+    await client.transcribeAudio(audio);
+    await client.analyzeImage(image, '概括 当前&屏幕');
+
+    assert.deepEqual(calls.map((call) => call.url), [
+      '/api/voice/transcribe',
+      '/api/voice/vision?prompt=%E6%A6%82%E6%8B%AC%20%E5%BD%93%E5%89%8D%26%E5%B1%8F%E5%B9%95',
+    ]);
+    assert.equal(calls[0].options.body, audio);
+    assert.equal(calls[0].options.headers['Content-Type'], 'audio/webm');
+    assert.equal(calls[1].options.body, image);
+    assert.equal(calls[1].options.headers['Content-Type'], 'image/jpeg');
+    assert.ok(calls.every((call) => call.options.signal instanceof AbortSignal));
+    assert.ok(MEDIA_REQUEST_TIMEOUT_MS > 0 && MEDIA_REQUEST_TIMEOUT_MS <= 60000);
+    assert.throws(() => client.transcribeAudio(image), /audio\/\*/);
+    assert.throws(() => client.analyzeImage(new Blob([], { type: 'image/jpeg' })), /non-empty Blob/);
   });
 });

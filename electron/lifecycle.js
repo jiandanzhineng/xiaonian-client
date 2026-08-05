@@ -11,6 +11,7 @@ const CHANNELS = Object.freeze({
 const DEVELOPMENT_URL = 'http://127.0.0.1:5174';
 const BACKEND_HOST = '127.0.0.1';
 const BACKEND_PORT = 5280;
+const STARTUP_FAILURE_EXIT_MS = 5000;
 
 function toPlainValue(value, seen = new WeakSet()) {
   if (value === null || ['string', 'number', 'boolean'].includes(typeof value)) return value;
@@ -111,10 +112,50 @@ function isTrustedNavigation(url, trustedOrigin) {
   return Boolean(trustedOrigin) && originOf(url) === trustedOrigin;
 }
 
-function configureSessionSecurity(electronSession) {
-  electronSession.setPermissionCheckHandler?.(() => false);
-  electronSession.setPermissionRequestHandler?.((_webContents, _permission, callback) => callback(false));
+function permissionOrigin(webContents, details = {}, requestingOrigin = '') {
+  for (const candidate of [requestingOrigin, details.securityOrigin, details.requestingUrl, webContents?.getURL?.()]) {
+    const origin = originOf(candidate);
+    if (origin) return origin;
+  }
+  return '';
+}
+
+function isTrustedPermissionOrigin(webContents, details, requestingOrigin, getTrustedOrigin) {
+  const trustedOrigin = originOf(getTrustedOrigin?.());
+  if (!trustedOrigin || permissionOrigin(webContents, details, requestingOrigin) !== trustedOrigin) return false;
+  if (details?.isMainFrame === false) return false;
+  const embeddingOrigin = details?.embeddingOrigin ? originOf(details.embeddingOrigin) : '';
+  return !embeddingOrigin || embeddingOrigin === trustedOrigin;
+}
+
+function configureSessionSecurity(electronSession, { getTrustedOrigin = () => '', desktopCapturer } = {}) {
+  electronSession.setPermissionCheckHandler?.((webContents, permission, requestingOrigin, details = {}) => (
+    permission === 'media'
+    && details.mediaType === 'audio'
+    && isTrustedPermissionOrigin(webContents, details, requestingOrigin, getTrustedOrigin)
+  ));
+  electronSession.setPermissionRequestHandler?.((webContents, permission, callback, details = {}) => {
+    const trusted = isTrustedPermissionOrigin(webContents, details, '', getTrustedOrigin);
+    const mediaTypes = Array.isArray(details.mediaTypes) ? details.mediaTypes : [];
+    const audioOnly = mediaTypes.length > 0 && mediaTypes.every((type) => type === 'audio');
+    callback(trusted && (permission === 'display-capture' || (permission === 'media' && audioOnly)));
+  });
   electronSession.setDevicePermissionHandler?.(() => false);
+  electronSession.setDisplayMediaRequestHandler?.((request, callback) => {
+    const trustedOrigin = originOf(getTrustedOrigin?.());
+    const allowed = Boolean(
+      trustedOrigin
+      && originOf(request?.securityOrigin) === trustedOrigin
+      && request?.videoRequested === true
+      && request?.audioRequested !== true
+      && request?.userGesture === true
+      && typeof desktopCapturer?.getSources === 'function'
+    );
+    if (!allowed) return callback({});
+    void Promise.resolve(desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } }))
+      .then((sources) => callback(sources?.[0] ? { video: sources[0] } : {}))
+      .catch(() => callback({}));
+  }, { useSystemPicker: true });
 }
 
 function configureWebContentsSecurity(webContents, getTrustedOrigin) {
@@ -182,6 +223,7 @@ function registerIpcHandlers({ app, BrowserWindow, dialog, ipcMain, installPlugi
 function createDesktopLifecycle({
   app,
   BrowserWindow,
+  desktopCapturer,
   dialog,
   ipcMain,
   session,
@@ -194,8 +236,11 @@ function createDesktopLifecycle({
   platform = process.platform,
   backendCloseTimeoutMs = 8000,
   backendCloseWaitMs = 9000,
+  startupFailureExitMs = STARTUP_FAILURE_EXIT_MS,
+  setTimeoutFn = setTimeout,
+  clearTimeoutFn = clearTimeout,
 } = {}) {
-  if (!app || !BrowserWindow || !dialog || !ipcMain || !session || !startBackend || !installPlugin || !packagedSourceDir || !preloadPath) {
+  if (!app || !BrowserWindow || !desktopCapturer || !dialog || !ipcMain || !session || !startBackend || !installPlugin || !packagedSourceDir || !preloadPath) {
     throw new TypeError('Electron lifecycle dependencies are incomplete');
   }
 
@@ -210,7 +255,25 @@ function createDesktopLifecycle({
     shutdownContinuationScheduled: false,
     allowQuit: false,
     quitRequested: false,
+    startupFailureTimer: null,
   };
+
+  function cancelStartupFailureExit() {
+    if (state.startupFailureTimer === null) return;
+    clearTimeoutFn(state.startupFailureTimer);
+    state.startupFailureTimer = null;
+  }
+
+  function scheduleStartupFailureExit() {
+    if (state.startupFailureTimer !== null) return;
+    const delayMs = Math.max(0, Number(startupFailureExitMs) || STARTUP_FAILURE_EXIT_MS);
+    state.startupFailureTimer = setTimeoutFn(() => {
+      state.startupFailureTimer = null;
+      state.quitRequested = true;
+      state.allowQuit = true;
+      app.quit();
+    }, delayMs);
+  }
 
   function focusMainWindow() {
     const window = state.mainWindow;
@@ -294,6 +357,7 @@ function createDesktopLifecycle({
     if (state.allowQuit) return;
     event.preventDefault();
     state.quitRequested = true;
+    cancelStartupFailureExit();
     if (state.shutdownContinuationScheduled) return;
     state.shutdownContinuationScheduled = true;
     void closeBackend().finally(() => {
@@ -303,7 +367,7 @@ function createDesktopLifecycle({
   }
 
   async function onActivate() {
-    if (focusMainWindow() || !state.currentTarget) return;
+    if (state.quitRequested || focusMainWindow() || !state.currentTarget) return;
     const window = createMainWindow();
     try {
       await loadWindow(window, state.currentTarget);
@@ -322,7 +386,10 @@ function createDesktopLifecycle({
 
     await app.whenReady();
     if (state.quitRequested) return { singleInstance: true, backendStarted: false, startupAborted: true };
-    configureSessionSecurity(session.defaultSession);
+    configureSessionSecurity(session.defaultSession, {
+      desktopCapturer,
+      getTrustedOrigin: () => state.trustedOrigin,
+    });
     registerIpcHandlers({
       app,
       BrowserWindow,
@@ -348,6 +415,7 @@ function createDesktopLifecycle({
       if (state.quitRequested) {
         return { singleInstance: true, backendStarted: false, startupAborted: true };
       }
+      scheduleStartupFailureExit();
       try {
         await showBackendError(window, error);
       } catch (loadError) {
@@ -355,7 +423,13 @@ function createDesktopLifecycle({
           error: errorDetails(loadError, 'ERROR_PAGE_LOAD_FAILED'),
         });
       }
-      return { singleInstance: true, backendStarted: false, error: errorDetails(error, 'BACKEND_START_FAILED') };
+      return {
+        singleInstance: true,
+        backendStarted: false,
+        exitScheduled: true,
+        exitDelayMs: Math.max(0, Number(startupFailureExitMs) || STARTUP_FAILURE_EXIT_MS),
+        error: errorDetails(error, 'BACKEND_START_FAILED'),
+      };
     }
 
     if (state.quitRequested) {
@@ -411,6 +485,7 @@ module.exports = {
   BACKEND_PORT,
   CHANNELS,
   DEVELOPMENT_URL,
+  STARTUP_FAILURE_EXIT_MS,
   backendErrorPage,
   boundedOutcome,
   configureSessionSecurity,

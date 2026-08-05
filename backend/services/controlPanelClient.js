@@ -29,6 +29,9 @@ function normalizeBaseUrl(input) {
   if (!['http:', 'https:'].includes(parsed.protocol)) {
     throw new XiaoNianError('CONTROL_PANEL_URL_INVALID', '主客户端地址必须使用 HTTP 或 HTTPS', 400);
   }
+  if (parsed.username || parsed.password) {
+    throw new XiaoNianError('CONTROL_PANEL_URL_INVALID', '主客户端地址不得包含用户名或密码', 400);
+  }
   parsed.pathname = parsed.pathname.replace(/\/+$/, '');
   parsed.search = '';
   parsed.hash = '';
@@ -193,11 +196,31 @@ class HttpControlPanelClient {
   }
 
   openMonitorStream(deviceId, handlers = {}) {
-    const controller = new AbortController();
     let closed = false;
+    let activeController = null;
+    let reconnectTimer = null;
+    let wakeReconnect = null;
     const reconnectMs = Math.max(100, Number(handlers.reconnectMs) || 1000);
+    const waitForReconnect = () => new Promise((resolve) => {
+      if (closed) {
+        resolve();
+        return;
+      }
+      const finish = () => {
+        if (reconnectTimer !== null) clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+        wakeReconnect = null;
+        resolve();
+      };
+      wakeReconnect = finish;
+      reconnectTimer = setTimeout(finish, reconnectMs);
+      reconnectTimer.unref?.();
+    });
     const run = async () => {
       while (!closed) {
+        const controller = new AbortController();
+        activeController = controller;
+        let reconnect = false;
         try {
           const { baseUrl } = await this.discover();
           const response = await this.fetch(`${baseUrl}/api/devices/${encodeURIComponent(deviceId)}/monitor-stream`, {
@@ -230,16 +253,24 @@ class HttpControlPanelClient {
         } catch (error) {
           if (closed || error?.name === 'AbortError') break;
           this.invalidate();
-          handlers.onError?.(error);
-          await new Promise((resolve) => {
-            const timer = setTimeout(resolve, reconnectMs);
-            timer.unref?.();
-          });
+          try { handlers.onError?.(error); } catch (_) {}
+          reconnect = true;
+        } finally {
+          if (activeController === controller) activeController = null;
         }
+        if (reconnect) await waitForReconnect();
       }
     };
-    void run();
-    return { close() { closed = true; controller.abort(); } };
+    const done = run();
+    return {
+      close() {
+        if (closed) return;
+        closed = true;
+        activeController?.abort();
+        wakeReconnect?.();
+      },
+      done,
+    };
   }
 }
 

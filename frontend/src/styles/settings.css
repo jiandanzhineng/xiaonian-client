@@ -1,0 +1,51 @@
+.xn-settings-panel { min-width: 0; display: grid; gap: 8px; }
+.xn-subview-head { min-height: 34px; display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.xn-subview-head > button { width: 30px; height: 30px; display: grid; place-items: center; padding: 0; border: 1px solid rgba(120, 140, 160, 0.14); border-radius: 10px; color: #1f4d7a; background: rgba(255, 255, 255, 0.46); }
+.xn-subview-head > div { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.xn-subview-head span { color: #087b75; font-size: 8px; font-weight: 850; }
+.xn-subview-head strong { overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.xn-subview-head em { color: #607782; font-size: 9px; font-style: normal; white-space: nowrap; }
+.xn-settings-form { max-height: min(460px, 58vh); padding-right: 2px; overflow-y: auto; scrollbar-width: thin; }
+.xn-switch-row { min-height: 33px; display: flex; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid rgba(120, 140, 160, 0.09); }
+.xn-switch-row > span { min-width: 0; display: flex; flex-direction: column; }
+.xn-switch-row b { font-size: 10px; }
+.xn-switch-row small { color: #607782; font-size: 8px; }
+.xn-switch-row input { width: 17px; height: 17px; flex: 0 0 17px; accent-color: #178f85; }
+.xn-input-unit { display: flex; align-items: center; gap: 4px; }
+.xn-input-unit input { min-width: 0; }
+.xn-input-unit b { color: #607782; font-size: 8px; font-weight: 500; }
+.xn-limit-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.xn-limit-grid .xn-config-card__head { grid-column: 1 / -1; margin-bottom: 0; }
+.xn-limit-grid .xn-config-field { grid-template-columns: 1fr; gap: 3px; }
+.xn-limit-grid .xn-config-field + .xn-config-field { margin-top: 0; }
+.xn-config-save,
+.xn-settings-save { min-height: 34px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; border-radius: 11px; font-size: 10px; font-weight: 750; }
+.xn-config-save { width: 100%; border: 1px solid rgba(120, 140, 160, 0.14); color: #1f4d7a; background: rgba(255, 255, 255, 0.46); }
+.xn-settings-save { width: 100%; border: 0; color: #fff; background: #17313b; }
+
+.xn-dialog { width: min(360px, calc(100vw - 28px)); padding: 0; border: 1px solid rgba(255, 255, 255, 0.72); border-radius: 20px; color: #17313b; background: rgba(245, 252, 250, 0.96); box-shadow: 0 28px 66px rgba(31, 54, 66, 0.28); }
+.xn-dialog::backdrop { background: rgba(12, 26, 31, 0.48); backdrop-filter: blur(4px); }
+.xn-dialog form { display: grid; justify-items: center; gap: 9px; padding: 20px; text-align: center; }
+.xn-dialog__icon { width: 42px; height: 42px; display: grid; place-items: center; border-radius: 14px; color: #9a5a00; background: rgba(230, 161, 58, 0.14); }
+.xn-dialog h2 { margin: 0; font-size: 17px; }
+.xn-dialog p { margin: 0; color: #607782; font-size: 11px; line-height: 1.5; }
+.xn-dialog__actions { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin-top: 5px; }
+.xn-dialog__actions button { min-height: 36px; border: 1px solid rgba(120, 140, 160, 0.14); border-radius: 11px; color: #1f4d7a; background: rgba(255, 255, 255, 0.6); }
+.xn-dialog__actions button.primary { border-color: #17313b; color: #fff; background: #17313b; }
+
+:root[data-theme='dark'] .xn-subview-head > button,
+:root[data-theme='dark'] .xn-config-save { color: #f4fffd; border-color: rgba(202, 255, 246, 0.1); background: rgba(255, 255, 255, 0.055); }
+:root[data-theme='dark'] .xn-subview-head span { color: #8de7d2; }
+:root[data-theme='dark'] .xn-subview-head em,
+:root[data-theme='dark'] .xn-switch-row small { color: #a9c2c4; }
+:root[data-theme='dark'] .xn-settings-save { color: #102e36; background: #e7faf6; }
+:root[data-theme='dark'] .xn-dialog { color: #f4fffd; border-color: rgba(202, 255, 246, 0.12); background: rgba(12, 31, 36, 0.98); }
+:root[data-theme='dark'] .xn-dialog p { color: #a9c2c4; }
+:root[data-theme='dark'] .xn-dialog__actions button { color: #f4fffd; border-color: rgba(202, 255, 246, 0.1); background: rgba(255, 255, 255, 0.055); }
+:root[data-theme='dark'] .xn-dialog__actions button.primary { color: #102e36; background: #e7faf6; }
+
+@media (max-width: 390px) {
+  .xn-settings-form { max-height: min(410px, 54vh); }
+  .xn-limit-grid { grid-template-columns: 1fr; }
+  .xn-limit-grid .xn-config-card__head { grid-column: 1; }
+}

@@ -25,6 +25,7 @@ function createTestRuntime(options = {}) {
     setIntervalFn: options.setIntervalFn,
     clearIntervalFn: options.clearIntervalFn,
     watchdogRefreshMs: options.watchdogRefreshMs,
+    shutdownFlushMs: options.shutdownFlushMs,
   });
   runtime.settings.save({
     enabled: true,

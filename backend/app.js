@@ -5,10 +5,99 @@ const express = require('express');
 const { asXiaoNianError, XiaoNianError } = require('./errors');
 const { SAFETY_CONSENT_VERSION } = require('./services/settingsService');
 const { deviceIdOf, isOnline } = require('./services/outputScheduler');
+const {
+  AUDIO_MIME_TYPES,
+  IMAGE_MIME_TYPES,
+  MAX_AUDIO_BYTES,
+  MAX_IMAGE_BYTES,
+  mediaType,
+} = require('./services/voiceService');
 
 function asyncRoute(handler) {
   return (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
 }
+
+function isLoopbackHostHeader(value) {
+  const host = String(value || '').trim();
+  const match = /^(?:127\.0\.0\.1|localhost|\[::1\])(?::(\d{1,5}))?$/i.exec(host);
+  if (!match) return false;
+  if (!match[1]) return true;
+  const port = Number(match[1]);
+  return Number.isInteger(port) && port >= 1 && port <= 65535;
+}
+
+function isLoopbackOrigin(value) {
+  try {
+    const parsed = new URL(String(value || ''));
+    return ['http:', 'https:'].includes(parsed.protocol)
+      && !parsed.username
+      && !parsed.password
+      && ['127.0.0.1', 'localhost', '::1', '[::1]'].includes(parsed.hostname.toLowerCase());
+  } catch (_) {
+    return false;
+  }
+}
+
+function voiceMediaContract(req) {
+  if (req.method !== 'POST') return null;
+  if (req.path === '/api/voice/transcribe') {
+    return {
+      kind: 'AUDIO',
+      mimeTypes: AUDIO_MIME_TYPES,
+      maxBytes: MAX_AUDIO_BYTES,
+      tooLargeMessage: '录音文件超过大小上限',
+    };
+  }
+  if (req.path === '/api/voice/vision') {
+    return {
+      kind: 'IMAGE',
+      mimeTypes: IMAGE_MIME_TYPES,
+      maxBytes: MAX_IMAGE_BYTES,
+      tooLargeMessage: '图片文件超过大小上限',
+    };
+  }
+  return null;
+}
+
+function localRequestBoundary(req, _res, next) {
+  if (!isLoopbackHostHeader(req.headers.host)) {
+    return next(new XiaoNianError('LOCAL_HOST_REQUIRED', '小念接口仅接受本机回环请求', 421));
+  }
+  const origin = req.headers.origin;
+  if (origin && !isLoopbackOrigin(origin)) {
+    return next(new XiaoNianError('LOCAL_ORIGIN_REQUIRED', '小念接口拒绝非本机来源', 403));
+  }
+  if (req.path.startsWith('/api/') && ['POST', 'PUT', 'PATCH'].includes(req.method)) {
+    const contentType = mediaType(req.headers['content-type']);
+    const media = voiceMediaContract(req);
+    if (media && !Object.hasOwn(media.mimeTypes, contentType)) {
+      return next(new XiaoNianError('MEDIA_CONTENT_TYPE_REQUIRED', '媒体接口需要受支持的原始音频或图片类型', 415));
+    }
+    if (media) {
+      const contentLength = Number(req.headers['content-length']);
+      if (Number.isFinite(contentLength) && contentLength > media.maxBytes) {
+        return next(new XiaoNianError(`VOICE_${media.kind}_TOO_LARGE`, media.tooLargeMessage, 413, { maxBytes: media.maxBytes }));
+      }
+    } else if (contentType !== 'application/json') {
+      return next(new XiaoNianError('JSON_CONTENT_TYPE_REQUIRED', '修改请求必须使用 application/json', 415));
+    }
+  }
+  return next();
+}
+
+function rawMediaBody({ kind, maxBytes, tooLargeMessage }) {
+  const parser = express.raw({ type: () => true, limit: maxBytes, inflate: false });
+  return (req, res, next) => parser(req, res, (error) => {
+    if (!error) return next();
+    if (error?.type === 'entity.too.large' || Number(error?.status) === 413) {
+      return next(new XiaoNianError(`VOICE_${kind}_TOO_LARGE`, tooLargeMessage, 413, { maxBytes }));
+    }
+    return next(new XiaoNianError('MEDIA_BODY_INVALID', '无法读取媒体请求体', 400));
+  });
+}
+
+const parseAudioBody = rawMediaBody({ kind: 'AUDIO', maxBytes: MAX_AUDIO_BYTES, tooLargeMessage: '录音文件超过大小上限' });
+const parseImageBody = rawMediaBody({ kind: 'IMAGE', maxBytes: MAX_IMAGE_BYTES, tooLargeMessage: '图片文件超过大小上限' });
 
 function provisionUnavailable(_req, _res, next) {
   next(new XiaoNianError('PROVISION_NOT_AVAILABLE', '配网功能将在主客户端中提供', 501));
@@ -70,6 +159,7 @@ async function statusPayload(runtime) {
     maxDurationMs: settings.maxDurationMs,
     cooldownMs: settings.cooldownMs,
     defaultDeviceId: settings.defaultDeviceId,
+    automationPaused: runtime.autoPilot.status().paused,
     watchdog: runtime.watchdog.status(),
     controllerHub: { ok: true, unrestricted: true, owner: null },
   };
@@ -84,6 +174,12 @@ function outputInput(body = {}, source = 'manual') {
     durationMs: body.durationMs,
     source,
   };
+}
+
+function tavernOutputSource(req) {
+  return req.headers['x-st-source'] === 'sillytavern-hud'
+    ? 'sillytavern-hud'
+    : 'sillytavern-ai';
 }
 
 function settingsReduceSafety(previous = {}, next = {}) {
@@ -102,10 +198,14 @@ function settingsReduceSafety(previous = {}, next = {}) {
 async function saveSettings(runtime, patch) {
   const previous = runtime.settings.get();
   const settings = runtime.settings.save(patch || {});
-  runtime.autoPilot.applySettings();
-  const stopped = settingsReduceSafety(previous, settings)
-    ? await runtime.outputScheduler.emergencyStop('settings-safety-reduced')
-    : null;
+  runtime.resumeAutomation?.('settings-saved') || runtime.autoPilot.applySettings();
+  let stopped = null;
+  if (settingsReduceSafety(previous, settings)) {
+    const gameState = runtime.games.getState();
+    stopped = gameState.running || gameState.stopping
+      ? await runtime.games.stop('settings-safety-reduced')
+      : await runtime.outputScheduler.emergencyStop('settings-safety-reduced');
+  }
   return { settings, stopped };
 }
 
@@ -118,6 +218,7 @@ function createTavernRouter(runtime) {
   }));
   router.get('/devices/:deviceId/monitor-stream', asyncRoute(async (req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+    res.flushHeaders?.();
     const stream = runtime.controlPanelClient.openMonitorStream(req.params.deviceId, {
       onEvent: ({ event, data }) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`),
       onError: (error) => res.write(`event: error\ndata: ${JSON.stringify({ code: error?.code, message: error?.message })}\n\n`),
@@ -130,10 +231,10 @@ function createTavernRouter(runtime) {
     const { settings, stopped } = await saveSettings(runtime, req.body?.settings || req.body || {});
     res.json({ ok: true, settings, stopped });
   }));
-  const start = asyncRoute(async (req, res) => res.json(await runtime.outputScheduler.start(outputInput(req.body, 'sillytavern-ai'))));
+  const start = asyncRoute(async (req, res) => res.json(await runtime.outputScheduler.start(outputInput(req.body, tavernOutputSource(req)))));
   router.post('/command', start);
   router.post('/test-pulse', start);
-  router.post('/shock', asyncRoute(async (req, res) => res.json(await runtime.outputScheduler.start({ ...outputInput(req.body, 'sillytavern-ai'), capability: 'shock' }))));
+  router.post('/shock', asyncRoute(async (req, res) => res.json(await runtime.outputScheduler.start({ ...outputInput(req.body, tavernOutputSource(req)), capability: 'shock' }))));
   router.post('/capability', asyncRoute(async (req, res) => {
     const body = req.body || {};
     const capability = String(body.capability || body.deviceCapability || '').toLowerCase();
@@ -145,12 +246,12 @@ function createTavernRouter(runtime) {
     if (!['strength', 'shock', 'vibe'].includes(capability)) throw new XiaoNianError('CAPABILITY_NOT_AVAILABLE', '该能力未向酒馆开放', 400);
     if (['stop', 'off'].includes(action)) return res.json(await runtime.outputScheduler.stop({ deviceId: body.deviceId, capability, source: 'sillytavern-stop' }));
     if (!['set', 'start', 'on'].includes(action)) throw new XiaoNianError('CAPABILITY_ACTION_UNSUPPORTED', '该能力动作未向酒馆开放', 400);
-    res.json(await runtime.outputScheduler.start(outputInput(body, 'sillytavern-ai')));
+    res.json(await runtime.outputScheduler.start(outputInput(body, tavernOutputSource(req))));
   }));
   router.post('/stop', asyncRoute(async (req, res) => {
     const body = req.body || {};
     if (body.deviceId && body.deviceCapability) return res.json(await runtime.outputScheduler.stop({ deviceId: body.deviceId, capability: body.deviceCapability, source: 'sillytavern-stop' }));
-    res.json(await runtime.outputScheduler.emergencyStop('tavern-stop-all'));
+    res.json(await runtime.emergencyStop('tavern-stop-all'));
   }));
   router.get('/logs', (req, res) => res.json({ ok: true, entries: runtime.audit.list(req.query.limit) }));
   router.get('/audit', (req, res) => res.json({ ok: true, overall: 'informational', entries: runtime.audit.list(req.query.limit || 80) }));
@@ -161,8 +262,10 @@ function createTavernRouter(runtime) {
   router.post('/shared-control/release', (_req, res) => res.json({ ok: true, unrestricted: true, owner: null }));
   router.get('/game/state', (_req, res) => res.json(runtime.games.getState()));
   router.get('/game/context', (_req, res) => res.json(runtime.games.context()));
-  router.post('/game/start', (req, res, next) => { try { res.json(runtime.games.start(req.body?.type, req.body?.config)); } catch (error) { next(error); } });
-  router.post('/game/adjust', (req, res, next) => { try { res.json(runtime.games.adjust(req.body?.config)); } catch (error) { next(error); } });
+  router.post('/game/start', (req, res, next) => { try {
+    res.json(runtime.games.start(req.body?.type, req.body?.config, { deviceId: req.body?.deviceId, source: 'sillytavern-ai' }));
+  } catch (error) { next(error); } });
+  router.post('/game/adjust', (req, res, next) => { try { res.json(runtime.games.adjust(req.body?.config, 'sillytavern-ai')); } catch (error) { next(error); } });
   router.post('/game/trigger', asyncRoute(async (req, res) => res.json(await runtime.games.trigger(req.body?.event, req.body?.data, 'sillytavern-ai'))));
   router.post('/game/stop', asyncRoute(async (_req, res) => res.json(await runtime.games.stop('tavern-game-stop'))));
   router.all('/provision/*', provisionUnavailable);
@@ -173,23 +276,33 @@ function createTavernRouter(runtime) {
 function createApp(runtime, { frontendDir = path.join(__dirname, '..', 'frontend', 'dist') } = {}) {
   const app = express();
   app.disable('x-powered-by');
-  app.use(express.json({ limit: '1mb' }));
+  app.use(localRequestBoundary);
+  // A valid 2 MB .pulse file is wrapped in a small JSON envelope.
+  app.use(express.json({ limit: '3mb' }));
   app.get('/api/health', asyncRoute(async (_req, res) => res.json(await statusPayload(runtime))));
   app.get('/api/settings', (_req, res) => res.json({ ok: true, settings: runtime.settings.get() }));
   app.put('/api/settings', asyncRoute(async (req, res) => {
     const { settings, stopped } = await saveSettings(runtime, req.body || {});
     res.json({ ok: true, settings, stopped });
   }));
+  app.get('/api/persona', (_req, res) => res.json({ ok: true, persona: runtime.persona.get() }));
+  app.put('/api/persona', (req, res, next) => {
+    try { res.json({ ok: true, persona: runtime.persona.save(req.body || {}) }); } catch (error) { next(error); }
+  });
   app.get('/api/devices', asyncRoute(async (_req, res) => res.json({ ok: true, devices: (await runtime.controlPanelClient.listDevices()).map(summarizeDevice) })));
   app.post('/api/devices/:deviceId/report-delay', asyncRoute(async (req, res) => res.json({ ok: true, result: await runtime.controlPanelClient.setReportDelay(req.params.deviceId, req.body?.ms) })));
   app.post('/api/output/start', asyncRoute(async (req, res) => res.json(await runtime.outputScheduler.start(outputInput(req.body, 'manual')))));
   app.post('/api/output/stop', asyncRoute(async (req, res) => res.json(await runtime.outputScheduler.stop({ ...req.body, source: 'manual-stop' }))));
-  app.post('/api/output/stop-all', asyncRoute(async (_req, res) => res.json(await runtime.outputScheduler.emergencyStop('manual-emergency-stop'))));
+  app.post('/api/output/stop-all', asyncRoute(async (_req, res) => res.json(await runtime.emergencyStop('manual-emergency-stop'))));
   app.get('/api/watchdog', (_req, res) => res.json({ ok: true, watchdog: runtime.watchdog.status() }));
   app.post('/api/watchdog/recover', asyncRoute(async (_req, res) => res.json({ ok: true, lease: await runtime.outputScheduler.recoverWatchdog() })));
   app.get('/api/chat/history/:sessionId', (req, res) => res.json({ ok: true, history: runtime.xiaonian.getHistory(req.params.sessionId) }));
   app.delete('/api/chat/history/:sessionId', (req, res) => res.json(runtime.xiaonian.clearHistory(req.params.sessionId)));
-  app.post('/api/chat', asyncRoute(async (req, res) => res.json(await runtime.xiaonian.chat({ ...(req.body || {}), source: 'ai' }))));
+  app.post('/api/chat', asyncRoute(async (req, res) => res.json(await runtime.xiaonian.chat({
+    sessionId: req.body?.sessionId,
+    message: req.body?.message,
+    source: 'ai',
+  }))));
   app.get('/api/autopilot', (_req, res) => res.json(runtime.autoPilot.status()));
   app.post('/api/autopilot/turn', asyncRoute(async (_req, res) => res.json(await runtime.autoPilot.runTurn())));
   app.get('/api/events', (req, res) => {
@@ -204,12 +317,33 @@ function createApp(runtime, { frontendDir = path.join(__dirname, '..', 'frontend
   app.get('/api/voice/config', (_req, res) => res.json({ ok: true, config: runtime.voice.getConfig() }));
   app.put('/api/voice/config', (req, res, next) => { try { res.json({ ok: true, config: runtime.voice.saveConfig(req.body || {}) }); } catch (error) { next(error); } });
   app.post('/api/voice/speak', (req, res, next) => { try { res.json(runtime.voice.speak(req.body || {})); } catch (error) { next(error); } });
-  app.post('/api/voice/transcribe', (_req, _res, next) => { try { runtime.voice.transcribe(); } catch (error) { next(error); } });
+  app.post('/api/voice/transcribe', parseAudioBody, asyncRoute(async (req, res) => {
+    res.json(await runtime.voice.transcribe({ buffer: req.body, mimeType: mediaType(req.headers['content-type']) }));
+  }));
+  app.post('/api/voice/vision', parseImageBody, asyncRoute(async (req, res) => {
+    res.json(await runtime.voice.analyzeImage({
+      buffer: req.body,
+      mimeType: mediaType(req.headers['content-type']),
+      prompt: req.query.prompt,
+    }));
+  }));
   app.get('/api/waveforms', (req, res) => res.json({ ok: true, waveforms: runtime.waveforms.list({ query: req.query.q }) }));
   app.post('/api/waveforms/import', (req, res, next) => { try { res.json(runtime.waveforms.import(req.body || {})); } catch (error) { next(error); } });
+  app.post('/api/waveforms/import-pulse', (req, res, next) => { try { res.json(runtime.waveforms.importPulse(req.body || {})); } catch (error) { next(error); } });
   app.post('/api/waveforms/draft', (req, res, next) => { try { res.json({ ok: true, waveform: runtime.waveforms.draft(req.body || {}) }); } catch (error) { next(error); } });
+  app.post('/api/waveforms/:id/feedback', (req, res, next) => { try { res.json(runtime.waveforms.recordFeedback(req.params.id, req.body || {})); } catch (error) { next(error); } });
   app.post('/api/waveforms/:id/play', asyncRoute(async (req, res) => res.json(await runtime.waveforms.play(req.params.id, req.body || {}))));
   app.post('/api/waveforms/playback/:id/stop', asyncRoute(async (req, res) => res.json(await runtime.waveforms.stop(req.params.id))));
+  app.get('/api/game/state', (_req, res) => res.json(runtime.games.getState()));
+  app.get('/api/game/context', (_req, res) => res.json(runtime.games.context()));
+  app.post('/api/game/start', (req, res, next) => {
+    try { res.json(runtime.games.start(req.body?.type, req.body?.config, { deviceId: req.body?.deviceId, source: 'manual-game' })); } catch (error) { next(error); }
+  });
+  app.post('/api/game/adjust', (req, res, next) => {
+    try { res.json(runtime.games.adjust(req.body?.config, 'manual-game')); } catch (error) { next(error); }
+  });
+  app.post('/api/game/trigger', asyncRoute(async (req, res) => res.json(await runtime.games.trigger(req.body?.event, req.body?.data, 'manual-game'))));
+  app.post('/api/game/stop', asyncRoute(async (_req, res) => res.json(await runtime.games.stop('manual-game-stop'))));
   app.all('/api/provision/*', provisionUnavailable);
   app.all('/api/provision', provisionUnavailable);
   app.use('/api/tavern', createTavernRouter(runtime));
@@ -225,4 +359,15 @@ function createApp(runtime, { frontendDir = path.join(__dirname, '..', 'frontend
   return app;
 }
 
-module.exports = { createApp, createTavernRouter, provisionUnavailable, saveSettings, settingsReduceSafety, statusPayload, summarizeDevice };
+module.exports = {
+  createApp,
+  createTavernRouter,
+  isLoopbackHostHeader,
+  isLoopbackOrigin,
+  localRequestBoundary,
+  provisionUnavailable,
+  saveSettings,
+  settingsReduceSafety,
+  statusPayload,
+  summarizeDevice,
+};

@@ -1,9 +1,10 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const { EventEmitter } = require('node:events');
 const http = require('node:http');
 const { afterEach, describe, test } = require('node:test');
-const { startBackend } = require('../index');
+const { registerShutdownSignals, startBackend } = require('../index');
 const { WatchdogClient } = require('../services/watchdogClient');
 const { createTestRuntime } = require('./helpers');
 
@@ -24,6 +25,43 @@ function tick() {
 }
 
 describe('backend lifecycle', () => {
+  test('watchdog uses one default 10 second refresh loop across repeated heartbeats', async () => {
+    let heartbeatCount = 0;
+    let unrefCount = 0;
+    const intervalCalls = [];
+    const cleared = [];
+    const timer = { unref() { unrefCount += 1; } };
+    const watchdog = new WatchdogClient({
+      controlPanelClient: {
+        async heartbeatWatchdog() {
+          heartbeatCount += 1;
+          return { ok: true, expiresAt: new Date(Date.now() + 30000).toISOString() };
+        },
+        stopAll: async () => ({ ok: true }),
+      },
+      setIntervalFn(callback, delayMs) {
+        intervalCalls.push({ callback, delayMs });
+        return timer;
+      },
+      clearIntervalFn: (value) => cleared.push(value),
+    });
+
+    await Promise.all([watchdog.refresh(), watchdog.refresh()]);
+    watchdog.startRefreshLoop();
+    watchdog.startRefreshLoop();
+    await watchdog.refresh();
+
+    assert.equal(heartbeatCount, 2);
+    assert.equal(watchdog.status().refreshMs, 10000);
+    assert.equal(intervalCalls.length, 1);
+    assert.equal(typeof intervalCalls[0].callback, 'function');
+    assert.equal(intervalCalls[0].delayMs, 10000);
+    assert.equal(unrefCount, 1);
+
+    await watchdog.shutdown('test-complete');
+    assert.deepEqual(cleared, [timer]);
+  });
+
   test('a heartbeat completing after shutdown cannot reactivate the watchdog', async () => {
     const heartbeat = deferred();
     let intervalCount = 0;
@@ -202,6 +240,157 @@ describe('backend lifecycle', () => {
     await runtime.shutdown('test-complete');
   });
 
+  test('emergency stop reaches stop-all after a bounded wait for a hung write', async () => {
+    const { runtime, client } = createTestRuntime({ shutdownFlushMs: 100 });
+    const releaseWrite = deferred();
+    const writeStarted = deferred();
+    const stopAllCalled = deferred();
+    const invokeCapability = client.invokeCapability.bind(client);
+    const stopAll = client.stopAll.bind(client);
+    client.invokeCapability = async (deviceId, capability, action, input) => {
+      if (action === 'set' && input?.value === 29) {
+        writeStarted.resolve();
+        await releaseWrite.promise;
+      }
+      return invokeCapability(deviceId, capability, action, input);
+    };
+    client.stopAll = async (options) => {
+      stopAllCalled.resolve();
+      return stopAll(options);
+    };
+
+    const start = runtime.outputScheduler.start({ deviceId: 'motor-1', capability: 'strength', value: 29, durationMs: 1000 });
+    await writeStarted.promise;
+    const stopped = runtime.outputScheduler.emergencyStop('hung-write-stop');
+    const reachedStopAll = await Promise.race([
+      stopAllCalled.promise.then(() => true),
+      new Promise((resolve) => setTimeout(() => resolve(false), 500)),
+    ]);
+
+    assert.equal(reachedStopAll, true);
+    await stopped;
+    assert.equal(runtime.outputScheduler.acceptingOutput, false);
+    assert.equal(runtime.audit.list(20).some((entry) => entry.kind === 'stop-all' && entry.pendingWritesTimedOut === true), true);
+
+    releaseWrite.resolve();
+    await assert.rejects(start, (error) => error.code === 'OUTPUT_SHUTTING_DOWN');
+    client.invokeCapability = invokeCapability;
+    client.stopAll = stopAll;
+    await runtime.shutdown('test-complete');
+  });
+
+  test('a late fenced write escalates when its compensating stop is explicitly rejected', async () => {
+    const { runtime, client } = createTestRuntime({ shutdownFlushMs: 100 });
+    const releaseWrite = deferred();
+    const writeStarted = deferred();
+    const invokeCapability = client.invokeCapability.bind(client);
+    const stopAll = client.stopAll.bind(client);
+    let stopAllCalls = 0;
+    client.invokeCapability = async (deviceId, capability, action, input) => {
+      if (action === 'set' && input?.value === 37) {
+        writeStarted.resolve();
+        await releaseWrite.promise;
+        return invokeCapability(deviceId, capability, action, input);
+      }
+      if (action === 'stop') return { ok: false, error: { code: 'DEVICE_STOP_REJECTED' } };
+      return invokeCapability(deviceId, capability, action, input);
+    };
+    client.stopAll = async (options) => {
+      stopAllCalls += 1;
+      return stopAll(options);
+    };
+
+    const start = runtime.outputScheduler.start({ deviceId: 'motor-1', capability: 'strength', value: 37, durationMs: 1000 });
+    await writeStarted.promise;
+    await runtime.outputScheduler.emergencyStop('late-write-stop');
+    assert.equal(stopAllCalls, 1);
+
+    releaseWrite.resolve();
+    await assert.rejects(start, (error) => error.code === 'OUTPUT_COMPENSATION_FAILED');
+    assert.equal(stopAllCalls, 2);
+    assert.equal((await client.getDevice('motor-1')).data.power, 0);
+
+    client.invokeCapability = invokeCapability;
+    client.stopAll = stopAll;
+    await runtime.shutdown('test-complete');
+  });
+
+  test('watchdog unsafe waits for an in-flight write and reports a failed compensating stop before stop-all', async () => {
+    const { runtime, client } = createTestRuntime();
+    const write = deferred();
+    const writeStarted = deferred();
+    const events = [];
+    const invokeCapability = client.invokeCapability.bind(client);
+    const stopAll = client.stopAll.bind(client);
+    client.invokeCapability = async (deviceId, capability, action, input) => {
+      if (action === 'set' && input?.value === 41) {
+        events.push('write-started');
+        writeStarted.resolve();
+        await write.promise;
+        events.push('write-completed');
+        return invokeCapability(deviceId, capability, action, input);
+      }
+      if (action === 'stop') {
+        events.push('compensating-stop-failed');
+        throw Object.assign(new Error('compensating stop offline'), { code: 'CONTROL_PANEL_UNREACHABLE' });
+      }
+      return invokeCapability(deviceId, capability, action, input);
+    };
+    client.stopAll = async (options) => {
+      events.push('stop-all');
+      return stopAll(options);
+    };
+
+    const start = runtime.outputScheduler.start({ deviceId: 'motor-1', capability: 'strength', value: 41, durationMs: 100 });
+    await writeStarted.promise;
+    const unsafe = runtime.outputScheduler.handleWatchdogUnsafe(new Error('heartbeat failed'));
+    await tick();
+    const stoppedBeforeWriteSettled = events.includes('stop-all');
+    write.resolve();
+
+    await assert.rejects(start, (error) => error.code === 'OUTPUT_COMPENSATION_FAILED');
+    await unsafe;
+    assert.equal(stoppedBeforeWriteSettled, false);
+    assert.ok(events.indexOf('write-completed') < events.indexOf('compensating-stop-failed'));
+    assert.ok(events.indexOf('compensating-stop-failed') < events.indexOf('stop-all'));
+    assert.equal((await client.getDevice('motor-1')).data.power, 0);
+    assert.equal(runtime.audit.list(20).some((entry) => entry.kind === 'compensating-stop' && entry.ok === false), true);
+
+    client.invokeCapability = invokeCapability;
+    client.stopAll = stopAll;
+    await runtime.shutdown('test-complete');
+  });
+
+  test('watchdog recovery waits until an emergency stop has completed', async () => {
+    const { runtime, client } = createTestRuntime();
+    const stopStarted = deferred();
+    const releaseStop = deferred();
+    const stopAll = client.stopAll.bind(client);
+    client.stopAll = async (options) => {
+      stopStarted.resolve();
+      await releaseStop.promise;
+      return stopAll(options);
+    };
+
+    const stopped = runtime.outputScheduler.emergencyStop('recover-during-stop');
+    await stopStarted.promise;
+    let recoverySettled = false;
+    const recovery = runtime.outputScheduler.recoverWatchdog().finally(() => { recoverySettled = true; });
+    await tick();
+    await tick();
+    const settledDuringStop = recoverySettled;
+    const acceptingDuringStop = runtime.outputScheduler.acceptingOutput;
+    releaseStop.resolve();
+    await stopped;
+    await recovery;
+    assert.equal(settledDuringStop, false);
+    assert.equal(acceptingDuringStop, false);
+    assert.equal(runtime.outputScheduler.acceptingOutput, true);
+
+    client.stopAll = stopAll;
+    await runtime.shutdown('test-complete');
+  });
+
   test('emergency stop cancels a request that was still resolving its target', async () => {
     const { runtime, client } = createTestRuntime();
     const devices = deferred();
@@ -235,6 +424,72 @@ describe('backend lifecycle', () => {
       (error) => error.code === 'OUTPUT_SHUTTING_DOWN',
     );
     client.stopAll = async () => ({ ok: true });
+    await runtime.shutdown('test-complete');
+  });
+
+  test('recovery after a failed stop-all retries the safety stop before reopening output', async () => {
+    const { runtime, client } = createTestRuntime();
+    const stopAll = client.stopAll.bind(client);
+    let stopCalls = 0;
+    client.stopAll = async (options) => {
+      stopCalls += 1;
+      if (stopCalls === 1) {
+        throw Object.assign(new Error('first stop-all failed'), { code: 'CONTROL_PANEL_UNREACHABLE' });
+      }
+      return stopAll(options);
+    };
+
+    await assert.rejects(runtime.outputScheduler.emergencyStop('failed-before-recovery'));
+    assert.equal(runtime.outputScheduler.acceptingOutput, false);
+    await runtime.outputScheduler.recoverWatchdog();
+
+    assert.equal(stopCalls, 2);
+    assert.equal(runtime.outputScheduler.acceptingOutput, true);
+    assert.equal(client.commands.filter((entry) => entry.kind === 'stop-all').length, 1);
+    client.stopAll = stopAll;
+    await runtime.shutdown('test-complete');
+  });
+
+  test('runtime emergency stop cancels games and latches every automated source', async () => {
+    const intervals = [];
+    const cleared = [];
+    const { runtime, client } = createTestRuntime({
+      setIntervalFn(callback, delayMs) {
+        const timer = { callback, delayMs, unref() {} };
+        intervals.push(timer);
+        return timer;
+      },
+      clearIntervalFn: (timer) => cleared.push(timer),
+    });
+    let chatCalls = 0;
+    runtime.xiaonian.chat = async () => { chatCalls += 1; return { ok: true, message: { content: 'unexpected' } }; };
+    runtime.settings.save({ proactiveEnabled: true });
+    runtime.resumeAutomation('test-enable');
+    runtime.games.start('roulette', { rounds: 1 });
+    const proactiveTimer = intervals.find((timer) => timer.delayMs === 120000);
+    const gameTimer = intervals.find((timer) => timer.delayMs === 1000);
+    assert.ok(proactiveTimer);
+    assert.ok(gameTimer);
+
+    const stopped = await runtime.emergencyStop('test-emergency');
+    assert.equal(stopped.ok, true);
+    assert.equal(stopped.automationPaused, true);
+    assert.equal(stopped.gameStopped, true);
+    assert.equal(runtime.games.getState().running, false);
+    assert.equal(runtime.autoPilot.status().paused, true);
+    assert.ok(cleared.includes(proactiveTimer));
+    assert.ok(cleared.includes(gameTimer));
+
+    proactiveTimer.callback();
+    gameTimer.callback();
+    await tick();
+    await tick();
+    assert.equal(chatCalls, 0);
+    assert.equal(client.commands.filter((command) => command.kind === 'capability' && !['stop', 'off'].includes(command.action)).length, 0);
+    await assert.rejects(
+      runtime.outputScheduler.start({ deviceId: 'motor-1', capability: 'strength', value: 10, durationMs: 50, source: 'proactive' }),
+      (error) => error.code === 'AUTOMATION_PAUSED',
+    );
     await runtime.shutdown('test-complete');
   });
 
@@ -281,5 +536,51 @@ describe('backend lifecycle', () => {
     assert.equal(result.shutdown.error.code, 'CONTROL_PANEL_UNREACHABLE');
     assert.equal(result.server.closed, true);
     assert.equal(runtime.audit.list(10).find((entry) => entry.kind === 'shutdown-stop-all').code, 'CONTROL_PANEL_UNREACHABLE');
+  });
+
+  test('SIGINT and SIGTERM each close the backend and trigger stop-all', async (t) => {
+    for (const signal of ['SIGINT', 'SIGTERM']) {
+      await t.test(signal, async (t) => {
+        const { runtime, client } = createTestRuntime();
+        const backend = await startBackend({ runtime, port: 0 });
+        const processLike = new EventEmitter();
+        processLike.stderr = { write() {} };
+        processLike.exitCodes = [];
+        processLike.exit = (code) => { processLike.exitCodes.push(code); };
+        const signals = registerShutdownSignals({ processLike, getBackend: async () => backend });
+        t.after(async () => {
+          signals.dispose();
+          await backend.close('test-cleanup');
+        });
+
+        assert.equal(processLike.listenerCount(signal), 1);
+        processLike.emit(signal);
+        const result = await signals.wait();
+
+        assert.equal(result.ok, true);
+        assert.deepEqual(processLike.exitCodes, [0]);
+        assert.equal(processLike.listenerCount(signal), 0);
+        const stopAll = client.commands.find((row) => row.kind === 'stop-all');
+        assert.equal(stopAll.reason, signal.toLowerCase());
+      });
+    }
+  });
+
+  test('a signal shutdown failure exits nonzero instead of reporting success', async () => {
+    const processLike = new EventEmitter();
+    let stderr = '';
+    processLike.stderr = { write(value) { stderr += value; } };
+    processLike.exitCodes = [];
+    processLike.exit = (code) => { processLike.exitCodes.push(code); };
+    const signals = registerShutdownSignals({
+      processLike,
+      getBackend: async () => ({ close: async () => ({ ok: false, shutdown: { status: 'rejected' }, server: { closed: true } }) }),
+    });
+    processLike.emit('SIGTERM');
+    const result = await signals.wait();
+    assert.equal(result.ok, false);
+    assert.deepEqual(processLike.exitCodes, [1]);
+    assert.match(stderr, /completed with failures/);
+    signals.dispose();
   });
 });

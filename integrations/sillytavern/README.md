@@ -24,7 +24,10 @@ node scripts/install-sillytavern-plugin.js --sillytavern-dir "E:\path\to\SillyTa
 ```
 
 安装器只从本目录生成服务端插件和 UI 扩展，不存在第二份插件镜像。
-重复运行会覆盖受管文件，但不会改写酒馆端口。
+安装器识别固定的 SillyTavern `1.18.0`，启用 server plugins，并把酒馆端口
+明确设置为 `8001`。重复运行只覆盖受管插件文件。需要同时确认正在运行的
+酒馆身份时，可在命令末尾增加 `--verify-running`，安装器会检查
+`/csrf-token`，不会把其它本机网站误认为 SillyTavern。
 
 ## 保留接口
 
