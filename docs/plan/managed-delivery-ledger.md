@@ -41,6 +41,10 @@ Updated: 2026-08-05.
 - Inject the supplied DeepSeek key through the process environment and never
   print, persist, screenshot or commit it.
 - Commit each reviewed milestone without amending.
+- Current implementation rollback point is `146b56e`; integration uses an
+  isolated control-panel port because legacy local processes are still active.
+- Keep the control-panel HTTP adapter and in-memory adapter behind the same
+  interface; frontend and plugin callers only use the XiaoNian backend.
 
 ## Completed
 

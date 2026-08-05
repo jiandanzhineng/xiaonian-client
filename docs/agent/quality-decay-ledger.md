@@ -49,3 +49,39 @@ Base commit and rollback point: `05584ed`, with annotated migration tag
 Delete the unaccepted new working copy only after its exact path is verified;
 the source repository and annotated migration tag remain intact. Do not alter
 the old remote while this ledger entry is unfinished.
+
+## 2026-08-05 P1-P7 Implementation Round
+
+Base commit and rollback point: `146b56e` (`docs: establish xiaonian delivery
+baseline`). The worktree was clean before this round.
+
+### Latest Commit Risk Review
+
+- The latest commit changes only repository memory. It does not prove that the
+  planned backend, adapters, plugin proxy or Electron lifecycle exist.
+- The acceptance matrix is intentionally blocked; a green legacy plugin suite
+  would still be misleading because it exercises the embedded control panel.
+- Old `st-iot-bridge` backend and Vite processes are running on this machine.
+  Integration must use explicit isolated ports and may not treat their cached
+  state as evidence for this branch.
+- The proposed control-panel seam has two real adapters (HTTP and in-memory).
+  Tests will cross the shared interface instead of reaching through either
+  implementation.
+
+### Adversarial Checks For This Round
+
+- Contract parity, wrong-site discovery, timeout/cache invalidation and
+  structured upstream failures.
+- Heartbeat-before-output, two-failure lockout, stale timer isolation, bounded
+  shutdown and provisioning fail-closed behavior.
+- Plugin direct-port scan, unique-source install identity and backend-offline
+  failure behavior.
+- Electron isolation, single-instance behavior, nonblank responsive renders,
+  package-content exclusions and process-only secret handling.
+- Isolated virtual-device output, automatic stop, watchdog expiry and normal
+  exit stop-all, followed by an explicit final zero-state read.
+
+### Rollback
+
+Return to commit `146b56e` or the migration tag. Do not alter or remove the
+source repository until a new hosted remote and rollback release exist.
