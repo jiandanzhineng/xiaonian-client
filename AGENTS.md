@@ -8,10 +8,10 @@ local rules but cannot weaken these delivery gates.
 Read these files before changing device behavior, gameplay, onboarding, UI, or
 release code:
 
-- `integrations/control-panel/docs/plan/xiaonian-long-running-roadmap.md`
-- `integrations/control-panel/docs/test/current-verification-matrix.md`
-- `integrations/control-panel/docs/commission/委托说明.md`
-- `integrations/control-panel/docs/commission/SillyTavern接入实施计划.md`
+- `docs/plan/product-roadmap.md`
+- `docs/test/current-verification-matrix.md`
+- `docs/plan/2026-08-04-xiaonian-client-repository-migration.md`
+- `integrations/sillytavern/README.md`
 
 Inspect the current branch, worktree, merge base, uncommitted changes, running
 processes, and persisted local state. Never overwrite another worktree or treat
@@ -23,7 +23,7 @@ request changes scope, acceptance criteria, architecture, safety, or product
 priority. Conversation history is not the only project memory.
 
 For substantial work, also maintain
-`integrations/control-panel/docs/plan/managed-delivery-ledger.md`. The agent,
+`docs/plan/managed-delivery-ledger.md`. The agent,
 not the user, owns keeping its unfinished list, decisions, evidence, and next
 actions current.
 
@@ -169,7 +169,7 @@ Before editing code, analyze the latest commit for intrinsic risks, behavior it
 may have silently removed, assumptions inherited from older code, duplicate
 implementations that may have drifted, and tests that can pass without proving
 the user workflow. Record that analysis in
-`integrations/control-panel/docs/agent/quality-decay-ledger.md`. The entry must
+`docs/agent/quality-decay-ledger.md`. The entry must
 name the base commit, baseline evidence, adversarial tests to add, and explicit
 rollback point. Recent green tests are input to this analysis, not proof that
 quality is intact.

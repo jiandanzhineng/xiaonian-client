@@ -1,0 +1,47 @@
+# XiaoNian Product Roadmap
+
+Updated: 2026-08-05.
+
+## Product Boundary
+
+XiaoNian is the companion, AI, automation, waveform, safety-policy and
+SillyTavern integration product. The independent UnderSilicon control panel owns
+device discovery, capabilities, transports, firmware and provisioning.
+
+Only the XiaoNian backend may cross the control-panel HTTP/SSE seam. The
+frontend and SillyTavern plugin call the XiaoNian backend. This repository must
+not contain a control-panel source copy, MQTT broker, BLE/BLUFI runtime,
+firmware or device registry.
+
+## P0 Independent Desktop Delivery
+
+- Production and in-memory control-panel adapters behind one small interface.
+- External watchdog heartbeat before output, 10-second refresh, fail-closed
+  behavior, normal-exit stop-all and per-output short stop timers.
+- Shared safety limits, cooldown, output scheduling and audit for XiaoNian and
+  SillyTavern.
+- DeepSeek-compatible chat, proactive turns, local history, voice settings and
+  waveform library.
+- `integrations/sillytavern/` as the only plugin source; the server plugin is a
+  thin proxy to `127.0.0.1:5280`.
+- Electron with single-instance behavior, isolated preload, backend lifecycle,
+  development port 5174 and Windows packaging.
+- Provisioning unavailable in this release with an explicit
+  `PROVISION_NOT_AVAILABLE` response.
+
+## Later Work
+
+- Restore provisioning only after the control panel exposes the independent
+  provision interface.
+- Add signed macOS/Linux packages after their own clean install and permission
+  evidence exists.
+- Add mobile and embedded companions through the same backend contracts; they
+  do not receive direct device transport access.
+
+## Counterfactual
+
+If a local backend becomes unnecessary and every consumer can safely use the
+control panel directly, the proxy tier would be shallow. Current evidence says
+the opposite: shared watchdog state, safety limits, cooldown, AI credentials,
+history, output timers and plugin compatibility would otherwise be duplicated
+across Electron and SillyTavern. The backend therefore remains the deep module.

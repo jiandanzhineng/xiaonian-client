@@ -1,0 +1,54 @@
+# Managed Delivery Ledger
+
+Updated: 2026-08-05.
+
+## Unfinished
+
+| Priority | Item | Required evidence |
+| --- | --- | --- |
+| P0 | Establish independent backend and two control-panel adapters | Contract and HTTP integration tests |
+| P0 | Centralize watchdog, safety, cooldown and output timers | Adversarial timing and failure tests |
+| P0 | Move chat, proactive turns, voice and waveforms | Interface tests and real DeepSeek text response |
+| P0 | Replace SillyTavern implementation with a thin backend proxy | Route/install tests and direct-control scan |
+| P0 | Deliver Electron and Windows packages | Playwright Electron evidence and artifact inspection |
+| P0 | Remove embedded control panel and root plugin mirror | Repository path scan |
+| P1 | Publish a new remote and retire the old remote | New release plus rollback bundle; remote is not yet supplied |
+| P2 | Restore provisioning | Independent control-panel provision interface, not yet available |
+
+## Before Action
+
+- Base commit: `05584ed`.
+- Rollback tag: `xiaonian-client-migration-base-20260805`.
+- Source branch is ahead 3 and behind 16 relative to its old remote; no merge,
+  rebase or force push is allowed during extraction.
+- Main risk: copied modules may retain direct device, MQTT, provisioning or old
+  data-directory dependencies. Every migrated call is replaced at the
+  `controlPanelClient` seam before the embedded control panel is removed.
+- Strongest objection: a new backend adds a local process and failure mode.
+  It is accepted because it removes duplicated safety policy and credential
+  handling from two consumers; readiness, explicit offline state and bounded
+  shutdown are required to contain that failure mode.
+- One-step rollback: return to the migration tag.
+- Ten-step horizon: adapter discovery, heartbeat, output, timer, stop, plugin
+  proxy, Electron exit, installer copy, package contents and upgrade state must
+  all stay aligned.
+- Hundred-step horizon: future desktop/mobile clients use the backend contract;
+  device transports and secrets never move into UI or third-party plugins.
+
+## During Action
+
+- Use only virtual devices for output integration.
+- Inject the supplied DeepSeek key through the process environment and never
+  print, persist, screenshot or commit it.
+- Commit each reviewed milestone without amending.
+
+## Completed
+
+- Created a full-history local repository at `E:\smart\project\xiaonian-client`.
+- Preserved the source commit in annotated tag
+  `xiaonian-client-migration-base-20260805`.
+
+## Residual
+
+- No new hosted Git remote has been provided. Old remote retirement remains P1
+  until a published new repository and rollback release exist.
