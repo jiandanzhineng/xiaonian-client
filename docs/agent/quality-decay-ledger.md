@@ -85,3 +85,26 @@ baseline`). The worktree was clean before this round.
 
 Return to commit `146b56e` or the migration tag. Do not alter or remove the
 source repository until a new hosted remote and rollback release exist.
+
+### P1-P2 Backend Checkpoint Evidence
+
+- Four backend suites, 18 tests passed with HTTP fixtures and the in-memory
+  adapter. Evidence level is `mock-tested` because Express was resolved from an
+  existing local installation after both npm registries timed out.
+- Removing `await this.watchdog.ensureLease()` made the focused ordering test
+  fail, then restoring it made the test pass.
+- Settings reject provider-key fields, and the DeepSeek test confirms the
+  process key is absent from every local-store value.
+
+| Dimension | State | Evidence |
+| --- | --- | --- |
+| Functionality | improved | Independent backend interfaces and product routes now exist |
+| Safety | improved | Heartbeat, failure lockout, clamp, cooldown and generation-safe stop tests |
+| Evidence integrity | improved | Negative control and explicit non-fresh-install label |
+| Installation | unknown | Registry timeout; no valid new lockfile yet |
+| Compatibility | improved | Tavern route shapes share the backend implementation |
+| UX | unchanged | Independent frontend has not been implemented |
+| Performance | unknown | No packaged runtime or sustained SSE test yet |
+| Maintainability | improved | Device transport knowledge is localized in one HTTP adapter |
+| Observability | improved | Structured health, watchdog status and audit routes |
+| Security | improved | Provider secrets are process-only and rejected by settings storage |

@@ -1,38 +1,78 @@
 {
-  "name": "st-iot-bridge",
-  "version": "1.1.25",
-  "description": "SillyTavern IoT device gateway bridge - server plugin + UI extension",
-  "main": "index.js",
+  "name": "xiaonian-client",
+  "version": "0.1.0",
+  "description": "XiaoNian desktop companion and SillyTavern integration",
+  "main": "electron/main.js",
+  "type": "commonjs",
   "scripts": {
-    "test": "node test-disk-run-guard.js && node test-installer-node.js && node test-installer-runtime.js && node test-installer-sources.js && node test-install-targets.js && node test-node-bootstrap.js && node test-sillytavern-acquisition.js && node test-tool-text-fallback.js && node test-smoke.js && node test-install.js",
-    "test:install-targets": "node test-install-targets.js",
-    "test:acquisition": "node test-sillytavern-acquisition.js",
-    "verify:acquisition:mutation": "node scripts/verify-acquisition-mutation.js",
-    "test:install": "node test-install.js",
-    "test:install:fresh": "node test-install-fresh.js",
-    "test:install:clean-room": "node test-install-clean-room.js",
-    "verify:delivery": "node scripts/verify-delivery.js",
-    "verify:delivery:full": "node scripts/verify-release-snapshot.js --delivery-only",
-    "verify:delivery:red-team": "node scripts/verify-release-snapshot.js",
-    "test:offline-assets": "node test-offline-assets.js",
-    "test:offline-install": "node test-install-offline-clean-room.js",
-    "offline:build": "node scripts/build-offline-assets.js",
-    "offline:verify": "node scripts/verify-offline-assets.js",
-    "install-plugin": "node scripts/install-plugin.js",
-    "doctor": "node scripts/doctor.js",
-    "gateway": "node scripts/gateway.js",
-    "gateway:reset-demo": "node scripts/gateway.js --reset-demo"
+    "start": "electron .",
+    "start:backend": "node backend/index.js",
+    "dev": "node scripts/electron-dev.js",
+    "dev:web": "vite --host 127.0.0.1 --port 5174 --strictPort",
+    "test": "npm run test:backend && npm run test:plugin && npm run test:installer && npm run test:delivery",
+    "test:backend": "node --test \"backend/tests/*.test.js\"",
+    "test:plugin": "node --test \"integrations/sillytavern/tests/*.test.js\"",
+    "test:installer": "node --test \"tests/installer/*.test.js\"",
+    "test:delivery": "node --test \"tests/delivery/*.test.js\"",
+    "test:electron": "node --test \"tests/electron/*.test.js\"",
+    "build": "vite build",
+    "pack:win": "npm run build && electron-builder --win --dir",
+    "dist:win": "npm run build && electron-builder --win nsis",
+    "install-plugin": "node scripts/install-sillytavern-plugin.js",
+    "verify:delivery:full": "npm test && npm run build && node scripts/verify-delivery.js"
   },
   "engines": {
     "node": ">=20"
   },
   "dependencies": {
-    "express": "^4.18.0",
-    "node-fetch": "^2.7.0"
+    "express": "^4.21.2",
+    "lucide": "^0.468.0",
+    "yaml": "^2.8.3"
+  },
+  "devDependencies": {
+    "electron": "^39.8.10",
+    "electron-builder": "^26.0.14",
+    "playwright": "^1.54.2",
+    "vite": "^7.1.0"
+  },
+  "build": {
+    "appId": "com.xiaonian.client",
+    "productName": "XiaoNian",
+    "asar": true,
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "backend/**/*",
+      "electron/**/*",
+      "frontend/dist/**/*",
+      "integrations/sillytavern/**/*",
+      "scripts/install-sillytavern-plugin.js",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "integrations/sillytavern",
+        "to": "integrations/sillytavern",
+        "filter": ["**/*", "!tests/**/*", "!node_modules/**/*"]
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ],
+      "artifactName": "XiaoNian-${version}-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
   },
   "author": "孤灯独酌",
-  "license": "AGPL-3.0",
-  "devDependencies": {
-    "yaml": "^2.8.3"
-  }
+  "license": "AGPL-3.0"
 }

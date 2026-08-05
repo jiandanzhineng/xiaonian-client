@@ -51,8 +51,19 @@ Updated: 2026-08-05.
 - Created a full-history local repository at `E:\smart\project\xiaonian-client`.
 - Preserved the source commit in annotated tag
   `xiaonian-client-migration-base-20260805`.
+- Implemented the independent backend seam, HTTP and in-memory control-panel
+  adapters, watchdog client, shared output scheduler, local settings/audit,
+  DeepSeek chat, proactive event stream, browser voice, waveform library and
+  Tavern compatibility routes.
+- Backend interface/safety/feature/route suites are `mock-tested`: 18 tests
+  passed, and removing the heartbeat-before-output guard made its focused test
+  fail as intended.
 
 ## Residual
 
 - No new hosted Git remote has been provided. Old remote retirement remains P1
   until a published new repository and rollback release exist.
+- Both npm registries timed out during dependency installation. The current
+  backend evidence borrowed an existing local Express installation and is not
+  fresh-install evidence; regenerate and commit the new lockfile when registry
+  access is available.

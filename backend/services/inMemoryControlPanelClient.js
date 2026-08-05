@@ -1,0 +1,146 @@
+'use strict';
+
+const { EventEmitter } = require('events');
+const { XiaoNianError } = require('../errors');
+
+function clone(value) {
+  return value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+}
+
+class InMemoryControlPanelClient {
+  constructor({ devices = [], now = () => Date.now() } = {}) {
+    this.now = now;
+    this.devices = new Map();
+    this.commands = [];
+    this.events = new EventEmitter();
+    this.heartbeatFailuresRemaining = 0;
+    this.leases = new Map();
+    for (const device of devices) this.addDevice(device);
+  }
+
+  addDevice(device) {
+    const id = String(device.id || device.deviceId || '').trim();
+    if (!id) throw new TypeError('device id is required');
+    const capabilities = Array.isArray(device.capabilities) ? device.capabilities : [];
+    this.devices.set(id, {
+      connected: true,
+      data: {},
+      ...clone(device),
+      id,
+      capabilities,
+      data: { ...(clone(device.data) || {}) },
+    });
+    return clone(this.devices.get(id));
+  }
+
+  async discover() {
+    return {
+      baseUrl: 'memory://control-panel',
+      hello: { message: 'Hello from Express backend!' },
+      devices: await this.listDevices(),
+      discoveredAt: new Date(this.now()).toISOString(),
+    };
+  }
+
+  async listDevices() { return clone([...this.devices.values()]); }
+
+  async getDevice(deviceId) {
+    const device = this.devices.get(String(deviceId));
+    if (!device) throw new XiaoNianError('DEVICE_NOT_FOUND', '设备不存在', 404);
+    return clone(device);
+  }
+
+  async getDeviceTypeConfig(type) {
+    const device = [...this.devices.values()].find((row) => row.type === type);
+    return { type, name: type, capabilities: clone(device?.capabilities || []), operations: [] };
+  }
+
+  async invokeCapability(deviceId, capability, action, input = {}) {
+    const device = this.devices.get(String(deviceId));
+    if (!device) throw new XiaoNianError('DEVICE_NOT_FOUND', '设备不存在', 404);
+    if (!device.capabilities.includes(capability)) {
+      throw new XiaoNianError('DEVICE_CAPABILITY_NOT_SUPPORTED', '设备不支持该能力', 400);
+    }
+    if (capability === 'strength') {
+      device.data.power = action === 'stop' ? 0 : Number(input.value ?? input.strength ?? 0);
+      device.data.strength = device.data.power;
+    } else if (capability === 'shock') {
+      const stopped = action === 'stop';
+      device.data.shock = stopped ? 0 : 1;
+      device.data.voltage = stopped ? 0 : Number(input.voltage ?? input.value ?? 0);
+    } else if (capability === 'reporting' && action === 'setReportDelay') {
+      device.data.report_delay_ms = Number(input.delayMs ?? input.reportDelayMs ?? input.value);
+    }
+    const command = { kind: 'capability', deviceId: device.id, capability, action, input: clone(input), at: this.now() };
+    this.commands.push(command);
+    this.events.emit(device.id, { deviceId: device.id, data: clone(device.data) });
+    return { success: true, deviceId: device.id, capability, action, data: clone(device.data) };
+  }
+
+  async executeOperation(deviceId, operation, params = {}) {
+    const device = await this.getDevice(deviceId);
+    if (operation === 'stop') {
+      if (device.capabilities.includes('strength')) await this.invokeCapability(deviceId, 'strength', 'stop', {});
+      if (device.capabilities.includes('shock')) await this.invokeCapability(deviceId, 'shock', 'stop', {});
+    }
+    this.commands.push({ kind: 'operation', deviceId, operation, params: clone(params), at: this.now() });
+    return { success: true, deviceId, operation };
+  }
+
+  setReportDelay(deviceId, ms) {
+    return this.invokeCapability(deviceId, 'reporting', 'setReportDelay', { delayMs: ms });
+  }
+
+  openMonitorStream(deviceId, handlers = {}) {
+    const listener = (data) => {
+      handlers.onEvent?.({ event: 'update', data: clone(data) });
+      handlers.onData?.(clone(data), 'update');
+    };
+    this.events.on(String(deviceId), listener);
+    queueMicrotask(() => handlers.onOpen?.());
+    return { close: () => this.events.off(String(deviceId), listener) };
+  }
+
+  failNextHeartbeats(count = 1) {
+    this.heartbeatFailuresRemaining = Math.max(0, Number(count) || 0);
+  }
+
+  async heartbeatWatchdog({ clientId = 'xiaonian-client', ttlSeconds = 30 } = {}) {
+    if (this.heartbeatFailuresRemaining > 0) {
+      this.heartbeatFailuresRemaining -= 1;
+      throw new XiaoNianError('CONTROL_PANEL_UNREACHABLE', '模拟心跳失败', 503);
+    }
+    const expiresAtMs = this.now() + ttlSeconds * 1000;
+    const previous = this.leases.get(clientId);
+    if (previous?.timer) clearTimeout(previous.timer);
+    const timer = setTimeout(() => { void this.stopAll({ clientId, reason: 'lease-expired', trigger: 'lease-expired' }); }, ttlSeconds * 1000);
+    timer.unref?.();
+    this.leases.set(clientId, { expiresAtMs, timer });
+    this.commands.push({ kind: 'watchdog-heartbeat', clientId, ttlSeconds, at: this.now() });
+    return { ok: true, clientId, ttlSeconds, expiresAt: new Date(expiresAtMs).toISOString() };
+  }
+
+  async stopAll({ clientId = 'xiaonian-client', reason = 'client-request', trigger = 'client-request' } = {}) {
+    for (const lease of this.leases.values()) if (lease.timer) clearTimeout(lease.timer);
+    this.leases.clear();
+    const stopped = [];
+    for (const device of this.devices.values()) {
+      if (!device.capabilities.some((item) => item === 'strength' || item === 'shock')) continue;
+      if (device.capabilities.includes('strength')) {
+        device.data.power = 0;
+        device.data.strength = 0;
+      }
+      if (device.capabilities.includes('shock')) {
+        device.data.shock = 0;
+        device.data.voltage = 0;
+      }
+      stopped.push({ deviceId: device.id, eligible: true, commandSent: true, confirmed: true, attempts: 1 });
+      this.events.emit(device.id, { deviceId: device.id, data: clone(device.data) });
+    }
+    const result = { ok: true, trigger, clientId, reason, stopped, skipped: [] };
+    this.commands.push({ kind: 'stop-all', at: this.now(), ...clone(result) });
+    return result;
+  }
+}
+
+module.exports = { InMemoryControlPanelClient };

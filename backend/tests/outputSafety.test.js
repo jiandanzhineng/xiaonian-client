@@ -1,0 +1,66 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const { describe, test } = require('node:test');
+const { createTestRuntime } = require('./helpers');
+
+function tick() {
+  return new Promise((resolve) => setImmediate(resolve));
+}
+
+describe('watchdog and output safety', () => {
+  test('heartbeat succeeds before the first nonzero device command', async () => {
+    const { runtime, client } = createTestRuntime();
+    await runtime.outputScheduler.start({ deviceId: 'motor-1', capability: 'strength', value: 12, durationMs: 100 });
+    assert.deepEqual(client.commands.slice(0, 2).map((row) => row.kind), ['watchdog-heartbeat', 'capability']);
+    await runtime.shutdown('test-complete');
+  });
+
+  test('an old automatic stop cannot stop a newer output generation', async () => {
+    const timers = [];
+    const setTimeoutFn = (fn, ms) => {
+      const timer = { fn, ms, cleared: false, unref() {} };
+      timers.push(timer);
+      return timer;
+    };
+    const clearTimeoutFn = (timer) => { timer.cleared = true; };
+    const { runtime, client } = createTestRuntime({ setTimeoutFn, clearTimeoutFn });
+    await runtime.outputScheduler.start({ deviceId: 'motor-1', capability: 'strength', value: 10, durationMs: 100 });
+    const oldTimer = timers[0];
+    await runtime.outputScheduler.start({ deviceId: 'motor-1', capability: 'strength', value: 35, durationMs: 200 });
+    oldTimer.fn();
+    await tick();
+    assert.equal((await client.getDevice('motor-1')).data.power, 35);
+    await runtime.shutdown('test-complete');
+  });
+
+  test('two heartbeat failures lock new output and issue stop-all', async () => {
+    const { runtime, client } = createTestRuntime();
+    client.failNextHeartbeats(2);
+    await assert.rejects(runtime.outputScheduler.start({ deviceId: 'motor-1', capability: 'strength', value: 10, durationMs: 100 }), (error) => error.code === 'WATCHDOG_HEARTBEAT_FAILED');
+    await assert.rejects(runtime.outputScheduler.start({ deviceId: 'motor-1', capability: 'strength', value: 10, durationMs: 100 }), (error) => error.code === 'WATCHDOG_HEARTBEAT_FAILED');
+    assert.equal(runtime.watchdog.status().state, 'blocked');
+    assert.equal(runtime.outputScheduler.acceptingOutput, false);
+    assert.equal(client.commands.at(-1).kind, 'stop-all');
+    await runtime.shutdown('test-complete');
+  });
+
+  test('malformed and non-positive AI output fails closed', async () => {
+    const { runtime, client } = createTestRuntime();
+    for (const value of [undefined, '', true, 'abc', -1, 0, Number.POSITIVE_INFINITY]) {
+      await assert.rejects(runtime.outputScheduler.start({ deviceId: 'motor-1', capability: 'strength', value, durationMs: 100, source: 'ai' }));
+    }
+    assert.equal(client.commands.some((row) => row.kind === 'capability'), false);
+    await runtime.shutdown('test-complete');
+  });
+
+  test('short output stops independently of watchdog expiry', async () => {
+    const { runtime, client } = createTestRuntime();
+    await runtime.outputScheduler.start({ deviceId: 'motor-1', capability: 'strength', value: 16, durationMs: 50 });
+    assert.equal((await client.getDevice('motor-1')).data.power, 16);
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    assert.equal((await client.getDevice('motor-1')).data.power, 0);
+    assert.equal(runtime.watchdog.status().valid, true);
+    await runtime.shutdown('test-complete');
+  });
+});

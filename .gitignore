@@ -3,6 +3,8 @@ node_modules/
 *.log
 .DS_Store
 dist/
+release/
+.test-artifacts/
 .runtime/
 offline/*.zip
 offline/*.tar.gz
@@ -18,6 +20,3 @@ offline/*.tar.gz
 # Local cache (dev logs, AI config snapshots)
 .cache/
 integrations/.cache/
-
-# Allow seed files in backend/data/
-!integrations/control-panel/backend/data/seed-*.json
