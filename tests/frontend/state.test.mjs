@@ -37,7 +37,7 @@ describe('frontend fail-closed state', () => {
     assert.ok(result.reasons.includes('设备状态尚未确认'));
   });
 
-  test('idle watchdog is valid before first output but blocked watchdog is not', () => {
+  test('idle watchdog is valid before first output but blocked or expired active watchdog is not', () => {
     const idle = deriveOutputPermission({ backendOnline: true, devicesFresh: true, status, settings, device, capability: 'strength' });
     const blocked = deriveOutputPermission({
       backendOnline: true,
@@ -47,9 +47,19 @@ describe('frontend fail-closed state', () => {
       device,
       capability: 'strength',
     });
+    const expiredActive = deriveOutputPermission({
+      backendOnline: true,
+      devicesFresh: true,
+      status: { ...status, watchdog: { state: 'active', valid: false } },
+      settings,
+      device,
+      capability: 'strength',
+    });
     assert.equal(idle.allowed, true);
     assert.equal(blocked.allowed, false);
+    assert.equal(expiredActive.allowed, false);
     assert.ok(blocked.reasons.includes('安全保护不可用'));
+    assert.ok(expiredActive.reasons.includes('安全保护不可用'));
   });
 
   test('online state must be explicitly reported', () => {

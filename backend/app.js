@@ -86,6 +86,29 @@ function outputInput(body = {}, source = 'manual') {
   };
 }
 
+function settingsReduceSafety(previous = {}, next = {}) {
+  if (previous.enabled === true && next.enabled !== true) return true;
+  if (previous.strengthEnabled === true && next.strengthEnabled !== true) return true;
+  if (previous.shockEnabled === true && next.shockEnabled !== true) return true;
+  if (previous.safetyConsentAccepted === true && next.safetyConsentAccepted !== true) return true;
+  if (previous.aiAutonomy === 'active' && next.aiAutonomy !== 'active') return true;
+  return ['strengthMax', 'voltageMax', 'maxDurationMs'].some((field) => (
+    Number.isFinite(Number(previous[field]))
+    && Number.isFinite(Number(next[field]))
+    && Number(next[field]) < Number(previous[field])
+  ));
+}
+
+async function saveSettings(runtime, patch) {
+  const previous = runtime.settings.get();
+  const settings = runtime.settings.save(patch || {});
+  runtime.autoPilot.applySettings();
+  const stopped = settingsReduceSafety(previous, settings)
+    ? await runtime.outputScheduler.emergencyStop('settings-safety-reduced')
+    : null;
+  return { settings, stopped };
+}
+
 function createTavernRouter(runtime) {
   const router = express.Router();
   router.get('/status', asyncRoute(async (_req, res) => res.json(await statusPayload(runtime))));
@@ -104,13 +127,7 @@ function createTavernRouter(runtime) {
   router.all('/devices/probe-mqtt', provisionUnavailable);
   router.get('/settings', (_req, res) => res.json({ ok: true, settings: runtime.settings.get() }));
   router.post('/settings', asyncRoute(async (req, res) => {
-    const previous = runtime.settings.get();
-    const settings = runtime.settings.save(req.body?.settings || req.body || {});
-    runtime.autoPilot.applySettings();
-    let stopped = null;
-    if ((previous.enabled && !settings.enabled) || (!settings.strengthEnabled && previous.strengthEnabled) || (!settings.shockEnabled && previous.shockEnabled)) {
-      stopped = await runtime.outputScheduler.emergencyStop('settings-disabled');
-    }
+    const { settings, stopped } = await saveSettings(runtime, req.body?.settings || req.body || {});
     res.json({ ok: true, settings, stopped });
   }));
   const start = asyncRoute(async (req, res) => res.json(await runtime.outputScheduler.start(outputInput(req.body, 'sillytavern-ai'))));
@@ -160,15 +177,7 @@ function createApp(runtime, { frontendDir = path.join(__dirname, '..', 'frontend
   app.get('/api/health', asyncRoute(async (_req, res) => res.json(await statusPayload(runtime))));
   app.get('/api/settings', (_req, res) => res.json({ ok: true, settings: runtime.settings.get() }));
   app.put('/api/settings', asyncRoute(async (req, res) => {
-    const previous = runtime.settings.get();
-    const settings = runtime.settings.save(req.body || {});
-    runtime.autoPilot.applySettings();
-    let stopped = null;
-    if ((previous.enabled && !settings.enabled)
-      || (previous.strengthEnabled && !settings.strengthEnabled)
-      || (previous.shockEnabled && !settings.shockEnabled)) {
-      stopped = await runtime.outputScheduler.emergencyStop('settings-disabled');
-    }
+    const { settings, stopped } = await saveSettings(runtime, req.body || {});
     res.json({ ok: true, settings, stopped });
   }));
   app.get('/api/devices', asyncRoute(async (_req, res) => res.json({ ok: true, devices: (await runtime.controlPanelClient.listDevices()).map(summarizeDevice) })));
@@ -216,4 +225,4 @@ function createApp(runtime, { frontendDir = path.join(__dirname, '..', 'frontend
   return app;
 }
 
-module.exports = { createApp, createTavernRouter, provisionUnavailable, statusPayload, summarizeDevice };
+module.exports = { createApp, createTavernRouter, provisionUnavailable, saveSettings, settingsReduceSafety, statusPayload, summarizeDevice };

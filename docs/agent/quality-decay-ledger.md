@@ -246,3 +246,87 @@ lifecycle`). The worktree was clean before this round.
 Return to `1b060f6`. Do not delete the source repository or its embedded
 control-panel copy until the new Electron package and rollback materials have
 been produced and inspected.
+
+### Post-checkpoint Review At `2b62b21`
+
+- An independent hostile review found that `active` watchdog state was treated
+  as safe even when `valid=false`; output permission must distinguish the
+  pre-output `idle` state from an expired active lease.
+- The development launcher bypassed `frontend/vite.config.mjs`, so Electron
+  could receive the wrong document, and its readiness probe accepted 404 or a
+  generic service. The launcher must use the canonical config and verify the
+  XiaoNian document identity.
+- Responsive CSS hid refresh and active-turn labels at narrow widths. These
+  controls remain visible instead of removing functionality or accessible
+  names at a breakpoint.
+- Explicit `CONTROL_PANEL_URL` remains the sole candidate by design. Falling
+  back from isolated `5300` to existing `5278/3000` services would violate the
+  current integration boundary, despite the older migration-plan wording.
+- Rollback point for these corrections is `2b62b21`; tests must falsify the
+  expired-active lease, wrong Vite document, 404 readiness and hidden-control
+  regressions before another checkpoint.
+
+## 2026-08-05 Delivery Closeout After `2b62b21`
+
+### Review And Corrections
+
+- The independent hostile review reported nine findings. Safety, renderer,
+  development-launcher, packaging and evidence findings were corrected; the
+  explicit-target behavior was retained as a deliberate isolation rule and the
+  migration plan now states the same rule.
+- Automatic-stop failure now escalates to control-panel all-stop and keeps new
+  output locked. Revoking consent, disabling a channel or lowering an active
+  limit immediately stops all output.
+- The delivery verifier scans actual `build.files` and `extraResources`, fails
+  closed on source/artifact symlinks, scans files regardless of size, rejects
+  `.pem`/`.key`, and inspects unpacked ASAR and external resources. Fourteen
+  adversarial tests include corrupt-ASAR, duplicate-plugin and false-positive
+  controls.
+- No high-severity review finding remains open in the reviewed working diff.
+  Dependency audit availability and runtime acceptance gaps below remain
+  release evidence blockers, not hidden passes.
+
+### Final Evidence
+
+- 100 automated tests passed: backend 38, frontend 13, plugin 11, installer 5,
+  Electron 19 and delivery 14.
+- Vite production build, Windows unpacked package and NSIS package completed.
+  The unpacked resources and 92-entry installer listing had no forbidden
+  control-panel/device path, credential match or duplicate plugin.
+- The unpacked executable launched its real renderer and backend, displayed the
+  emergency stop without horizontal overflow while the control panel was
+  offline, and closed without leaving a process or `5280` listener.
+- Isolated virtual integration used only `xiaonian-e2e-td01` and
+  `xiaonian-e2e-dianji`. Strength and shock reached their target readbacks and
+  auto-stopped. Killing XiaoNian with TD01 at `power=9` led to watchdog expiry
+  and an all-zero readback. A separate normal close started at `power=8`,
+  returned a fulfilled close, and also ended all-zero.
+- The final installer is 94,235,016 bytes with SHA-256
+  `F740202DA027FFCD404F4267F44963D9A37CFD0FF80D9E48AE765C1582666A4A`.
+- All isolated listeners were stopped and ignored test artifacts were emptied.
+
+| Dimension | State | Evidence |
+| --- | --- | --- |
+| Functionality | improved | Independent backend, frontend, Tavern proxy and Electron package pass their focused suites |
+| Safety | improved | Short stop, failed-stop escalation, settings reduction, watchdog expiry and normal close end at zero |
+| Evidence integrity | improved | Exact test counts, artifact hash and blocked items are recorded without hardware claims |
+| Installation | improved, blocked | Unpacked and NSIS artifacts build and inspect cleanly; clean-machine install remains missing |
+| Compatibility | improved | Tavern routes remain compatible and explicit/default control-panel discovery rules are tested and documented |
+| UX | improved, blocked | Wide light/dark and long-text captures pass; the full requested viewport matrix remains missing |
+| Performance | unchanged | Frontend build is small, but no sustained runtime or startup benchmark was run |
+| Maintainability | improved | Device implementation and duplicate plugin/install trees are removed; one adapter and one plugin source remain |
+| Observability | improved | Watchdog, audit, shutdown outcome and artifact diagnostics expose failures instead of swallowing them |
+| Security | improved, blocked | Process-only secret boundary and source/artifact scans pass; registry vulnerability audit returned no result |
+
+### Residual And Rollback
+
+- `npm audit --omit=dev` is blocked: public endpoints timed out and the local
+  endpoint did not implement the audit request. Do not interpret this as zero
+  vulnerabilities.
+- Clean NSIS install/launch/uninstall, the full responsive browser matrix,
+  browser speech, a fresh SillyTavern run and a real model response remain
+  unverified.
+- No physical-device test was authorized. Simulator evidence is `mock-tested`.
+- Return to `2b62b21` for this correction round or to the annotated migration
+  tag for the whole extraction. Do not retire the old remote before a hosted
+  new release and rollback bundle exist.

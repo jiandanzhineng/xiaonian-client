@@ -880,13 +880,13 @@ async function stopWaveform() {
   setButtonBusy(refs.stopWaveformButton, true);
   try {
     await api.stopWaveform(model.playback.playbackId);
+    clearTimeout(playbackTimer);
+    model.playback = null;
+    refs.waveformConfirmed.checked = false;
     showToast('波形已停止', 'good');
   } catch (error) {
     showToast(humanError(error), 'danger');
   } finally {
-    clearTimeout(playbackTimer);
-    model.playback = null;
-    refs.waveformConfirmed.checked = false;
     setButtonBusy(refs.stopWaveformButton, false);
     renderWaveformPreview();
     await refreshRuntime({ quiet: true });

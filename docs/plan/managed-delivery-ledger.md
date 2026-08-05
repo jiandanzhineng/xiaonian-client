@@ -6,78 +6,69 @@ Updated: 2026-08-05.
 
 | Priority | Item | Required evidence |
 | --- | --- | --- |
-| P0 | Establish independent backend and two control-panel adapters | Contract and HTTP integration tests |
-| P0 | Centralize watchdog, safety, cooldown and output timers | Adversarial timing and failure tests |
-| P0 | Move chat, proactive turns, voice and waveforms | Interface tests and real DeepSeek text response |
-| P0 | Deliver Electron and Windows packages | Playwright Electron evidence and artifact inspection |
-| P0 | Remove embedded control panel and root plugin mirror | Repository path scan |
-| P1 | Publish a new remote and retire the old remote | New release plus rollback bundle; remote is not yet supplied |
+| P0 | Validate an installed Windows build | Clean install, launch, graceful quit, uninstall and final zero-state readback |
+| P0 | Complete dependency vulnerability audit | A registry endpoint must return a valid `npm audit --omit=dev` result |
+| P1 | Complete browser/runtime acceptance | Dual-theme 320/375/768/1024/1440/1920 matrix, browser speech and a fresh SillyTavern HUD run |
+| P1 | Publish the new remote and retire the old remote | New hosted release plus rollback bundle; no new remote was supplied |
 | P2 | Restore provisioning | Independent control-panel provision interface, not yet available |
 
 ## Before Action
 
 - Base commit: `05584ed`.
 - Rollback tag: `xiaonian-client-migration-base-20260805`.
-- Source branch is ahead 3 and behind 16 relative to its old remote; no merge,
-  rebase or force push is allowed during extraction.
-- Main risk: copied modules may retain direct device, MQTT, provisioning or old
-  data-directory dependencies. Every migrated call is replaced at the
-  `controlPanelClient` seam before the embedded control panel is removed.
-- Strongest objection: a new backend adds a local process and failure mode.
-  It is accepted because it removes duplicated safety policy and credential
-  handling from two consumers; readiness, explicit offline state and bounded
-  shutdown are required to contain that failure mode.
-- One-step rollback: return to the migration tag.
-- Ten-step horizon: adapter discovery, heartbeat, output, timer, stop, plugin
-  proxy, Electron exit, installer copy, package contents and upgrade state must
-  all stay aligned.
-- Hundred-step horizon: future desktop/mobile clients use the backend contract;
-  device transports and secrets never move into UI or third-party plugins.
-
-## During Action
-
-- Use only virtual devices for output integration.
-- Inject the supplied DeepSeek key through the process environment and never
-  print, persist, screenshot or commit it.
-- Commit each reviewed milestone without amending.
-- Current implementation rollback point is `146b56e`; integration uses an
-  isolated control-panel port because legacy local processes are still active.
-- Keep the control-panel HTTP adapter and in-memory adapter behind the same
-  interface; frontend and plugin callers only use the XiaoNian backend.
+- Source branch was ahead 3 and behind 16 relative to its old remote; extraction
+  did not merge, rebase, force-push or rewrite that remote.
+- The accepted architecture keeps HTTP/SSE device knowledge in
+  `controlPanelClient`; frontend and plugin callers use only the XiaoNian
+  backend.
+- An explicit `CONTROL_PANEL_URL` is the sole target. Default `5278 -> 3000`
+  discovery runs only when that variable is unset.
+- One-step rollback remains the migration tag; the old remote cannot be
+  retired until the new hosted release and rollback bundle exist.
 
 ## Completed
 
-- Created a full-history local repository at `E:\smart\project\xiaonian-client`.
-- Preserved the source commit in annotated tag
-  `xiaonian-client-migration-base-20260805`.
-- Implemented the independent backend seam, HTTP and in-memory control-panel
-  adapters, watchdog client, shared output scheduler, local settings/audit,
-  DeepSeek chat, proactive event stream, browser voice, waveform library and
-  Tavern compatibility routes.
-- Backend interface/safety/feature/route suites are `mock-tested`: 18 tests
-  passed, and removing the heartbeat-before-output guard made its focused test
-  fail as intended.
-- Replaced the SillyTavern server plugin with a loopback-only thin proxy to the
-  XiaoNian backend, reduced the HUD to tools/status/settings/emergency stops,
-  and removed plugin provisioning and direct device-control implementations.
-- SillyTavern proxy and canonical installer are `mock-tested`: 11 proxy/HUD
-  tests and five installer tests passed, including fixed AI provenance, timeout
-  bypass rejection, aborted-response cleanup, strict exit stop, unsafe markup
-  escaping, explicit target preservation, junction rejection, idempotent copy
-  identity and preservation of port `8001`.
-- Hardened backend shutdown as an irreversible, observable lifecycle. Twelve
-  lifecycle tests cover heartbeat/stop races, recover races, in-flight and
-  pre-write output fences, failed emergency stop, listen cleanup, active SSE
-  deadlines, contained periodic failures and surfaced stop-all failure. The
-  full backend suite is now 32 `mock-tested` tests; deleting the heartbeat
-  generation guard makes three
-  focused tests fail, and deleting output generation checks makes two fail.
+- Created the full-history independent repository and preserved the source in
+  annotated tag `xiaonian-client-migration-base-20260805`.
+- Removed the embedded control panel, device transports, old root plugin mirror,
+  legacy installers, offline runtime and device-layer tests from this product.
+- Implemented the independent backend, HTTP/in-memory adapters, shared watchdog,
+  output scheduler, settings/audit, chat, proactive turns, browser voice,
+  waveforms, game state and Tavern compatibility routes.
+- Reduced the SillyTavern integration to one loopback-only thin proxy and one
+  canonical source directory, with a transactional installer that preserves
+  the user's port `8001`.
+- Delivered the responsive frontend and isolated Electron shell, including a
+  fixed Vite document check, environment whitelist, single-instance ownership,
+  denied navigation/permissions and bounded shutdown.
+- Fixed hostile-review findings: expired active leases fail closed; automatic
+  stop failure escalates to all-stop; safety reductions stop active output;
+  waveform stop failures retain their handle; responsive commands stay visible.
+- Added a deterministic Lucide Waves application icon in SVG, 512px PNG and
+  256px ICO formats and wired it into Windows packaging.
+- Hardened the delivery verifier to scan actual build selections, every file
+  size, key containers, symlinks, unpacked `app.asar` and extraResources. Known
+  `js-tokens` and GitHub secret-expression false positives have negative tests.
+- Passed 100 automated tests, the production Vite build, unpacked packaging,
+  NSIS packaging, artifact inspection, credential/device-boundary scanning and
+  `git diff --check`.
+- Launched the unpacked executable through Playwright, verified the XiaoNian
+  renderer, visible emergency stop, no horizontal overflow and offline backend,
+  then closed it with no remaining process or `5280` listener.
+- Isolated virtual integration proved strength/shock target readback, short
+  automatic stop, watchdog-expiry all-stop and normal-shutdown all-stop. Both
+  test devices ended with every output field at zero; test processes and files
+  were removed.
 
 ## Residual
 
-- No new hosted Git remote has been provided. Old remote retirement remains P1
-  until a published new repository and rollback release exist.
-- Both npm registries timed out during dependency installation. The current
-  backend evidence borrowed an existing local Express installation and is not
-  fresh-install evidence; regenerate and commit the new lockfile when registry
-  access is available.
+- No new hosted Git remote or release destination was supplied. The original
+  `st-iot-bridge` remote remains untouched and must not be deleted yet.
+- The NSIS artifact was generated and inspected but not installed on a clean
+  machine in this round.
+- The attached Edge instance ignored requested viewport changes. Wide light and
+  dark states passed, but the complete responsive browser matrix is not claimed.
+- No runtime DeepSeek key was available, so no real model response is claimed.
+- Public audit endpoints timed out and the available local endpoint rejected
+  audit requests; dependency vulnerability status remains unknown.
+- No physical-device test was authorized or performed.

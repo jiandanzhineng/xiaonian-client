@@ -64,7 +64,7 @@ describe('watchdog and output safety', () => {
     await runtime.shutdown('test-complete');
   });
 
-  test('automatic-stop failure is audited without an unhandled rejection', async () => {
+  test('automatic-stop failure escalates to stop-all and leaves the device at zero', async () => {
     const timers = [];
     const setTimeoutFn = (fn, ms) => {
       const timer = { fn, ms, unref() {} };
@@ -83,6 +83,9 @@ describe('watchdog and output safety', () => {
     await tick();
     const failure = runtime.audit.list(20).find((entry) => entry.kind === 'auto-stop' && entry.ok === false);
     assert.equal(failure.code, 'CONTROL_PANEL_UNREACHABLE');
+    assert.equal((await client.getDevice('motor-1')).data.power, 0);
+    assert.equal(client.commands.some((entry) => entry.kind === 'stop-all'), true);
+    assert.equal(runtime.outputScheduler.outputs.size, 0);
     client.invokeCapability = invokeCapability;
     await runtime.shutdown('test-complete');
   });

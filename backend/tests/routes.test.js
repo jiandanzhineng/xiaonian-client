@@ -106,6 +106,39 @@ describe('backend routes', () => {
     assert.equal((await request(backend, '/api/devices')).body.devices[0].data.power, 0);
   });
 
+  test('revoking consent or reducing an output limit immediately stops active output', async () => {
+    const backend = await launch();
+    await request(backend, '/api/output/start', {
+      method: 'POST',
+      body: JSON.stringify({ deviceId: 'motor-1', capability: 'strength', value: 18, durationMs: 1000 }),
+    });
+    assert.equal((await request(backend, '/api/devices')).body.devices[0].data.power, 18);
+
+    const revoked = await request(backend, '/api/settings', {
+      method: 'PUT',
+      body: JSON.stringify({ safetyConsentVersion: '' }),
+    });
+    assert.equal(revoked.response.status, 200);
+    assert.equal(revoked.body.stopped.ok, true);
+    assert.equal((await request(backend, '/api/devices')).body.devices[0].data.power, 0);
+
+    await request(backend, '/api/settings', {
+      method: 'PUT',
+      body: JSON.stringify({ safetyConsentVersion: '2026-08-05', strengthMax: 50 }),
+    });
+    await request(backend, '/api/output/start', {
+      method: 'POST',
+      body: JSON.stringify({ deviceId: 'motor-1', capability: 'strength', value: 16, durationMs: 1000 }),
+    });
+    const reduced = await request(backend, '/api/tavern/settings', {
+      method: 'POST',
+      body: JSON.stringify({ settings: { strengthMax: 10 } }),
+    });
+    assert.equal(reduced.response.status, 200);
+    assert.equal(reduced.body.stopped.ok, true);
+    assert.equal((await request(backend, '/api/devices')).body.devices[0].data.power, 0);
+  });
+
   test('unknown Tavern capability actions fail closed without reaching a device', async () => {
     const backend = await launch();
     const before = backend.runtime.controlPanelClient.commands.length;

@@ -56,13 +56,16 @@ export function deriveOutputPermission({ backendOnline, devicesFresh, status, se
   const reasons = [];
   const channel = String(capability || 'strength').toLowerCase();
   const watchdogState = String(status?.watchdog?.state || 'unknown').toLowerCase();
+  const watchdogValid = status?.watchdog?.valid === true;
 
   if (backendOnline !== true) reasons.push('小念服务未连接');
   if (status?.gatewayReachable !== true) reasons.push('主客户端未连接');
   if (devicesFresh !== true) reasons.push('设备状态尚未确认');
   if (settings?.enabled !== true) reasons.push('设备控制未开启');
   if (settings?.safetyConsentAccepted !== true) reasons.push('安全确认未完成');
-  if (!SAFE_WATCHDOG_STATES.has(watchdogState)) reasons.push('安全保护不可用');
+  if (!SAFE_WATCHDOG_STATES.has(watchdogState) || (watchdogState === 'active' && !watchdogValid)) {
+    reasons.push('安全保护不可用');
+  }
   if (!device || !deviceId(device)) reasons.push('未选择设备');
   else {
     if (!deviceOnline(device)) reasons.push('设备离线');

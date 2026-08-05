@@ -235,9 +235,28 @@ class OutputScheduler {
       return { ok: true, stale: true, deviceId: targetId, capability: normalizedCapability };
     }
     this.clearTimer(key);
+    if (current) this.outputs.set(key, { ...current, timer: null, stopping: true });
+    let upstream;
+    try {
+      upstream = await this.client.invokeCapability(targetId, normalizedCapability, 'stop', {});
+    } catch (error) {
+      this.audit.record({
+        kind: 'stop',
+        ok: false,
+        source,
+        deviceId: targetId,
+        capability: normalizedCapability,
+        code: error?.code,
+        error: error?.message,
+        escalation: 'stop-all',
+      });
+      try {
+        await this.emergencyStop('channel-stop-failed');
+      } catch (_) {}
+      throw error;
+    }
     const generation = (current?.generation || 0) + 1;
     this.outputs.set(key, { generation, timer: null, active: false, deviceId: targetId, capability: normalizedCapability });
-    const upstream = await this.client.invokeCapability(targetId, normalizedCapability, 'stop', {});
     const result = { ok: true, deviceId: targetId, capability: normalizedCapability, action: 'stop', confirmed: false, verification: 'command-response', upstream };
     this.audit.record({ kind: source === 'auto-stop' ? 'auto-stop' : 'stop', source, ...result, upstream: undefined });
     return result;

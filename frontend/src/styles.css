@@ -1267,9 +1267,6 @@ input[type="checkbox"] {
     padding: 15px;
   }
 
-  .autopilot-bar .secondary-button span {
-    display: none;
-  }
 }
 
 @media (max-width: 940px) {
@@ -1390,10 +1387,6 @@ input[type="checkbox"] {
 
   .topbar-actions {
     grid-area: actions;
-  }
-
-  #refreshButton {
-    display: none;
   }
 
   .messages {

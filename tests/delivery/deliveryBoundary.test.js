@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
+const asar = require('@electron/asar');
 
 const {
   DeliveryVerificationError,
@@ -81,6 +82,32 @@ function createFixture(t) {
   write(root, 'integrations/sillytavern/src/proxy.js', "'use strict';\n");
   writeJson(root, 'integrations/sillytavern/ui/manifest.json', { name: 'XiaoNian' });
   return root;
+}
+
+async function createUnpackedArtifact(t, root, {
+  appFiles = {},
+  copyPlugin = true,
+  resourceFiles = {},
+} = {}) {
+  const stagingRoot = path.join(root, '.test-artifacts', 'asar-source');
+  writeJson(stagingRoot, 'package.json', { name: 'xiaonian-artifact-fixture', version: '0.0.0' });
+  write(stagingRoot, 'backend/index.js', "'use strict';\n");
+  for (const [relativePath, body] of Object.entries(appFiles)) write(stagingRoot, relativePath, body);
+
+  const resourcesRoot = path.join(root, 'release', 'win-unpacked', 'resources');
+  fs.mkdirSync(resourcesRoot, { recursive: true });
+  const archivePath = path.join(resourcesRoot, 'app.asar');
+  await asar.createPackage(stagingRoot, archivePath);
+  t.after(() => asar.uncache(archivePath));
+
+  if (copyPlugin) {
+    fs.cpSync(
+      path.join(root, 'integrations', 'sillytavern'),
+      path.join(resourcesRoot, 'integrations', 'sillytavern'),
+      { recursive: true },
+    );
+  }
+  for (const [relativePath, body] of Object.entries(resourceFiles)) write(resourcesRoot, relativePath, body);
 }
 
 function captureFailure(run) {
@@ -182,6 +209,120 @@ test('rejects a missing or duplicated packaged plugin', (t) => {
   excludedPackage.build.extraResources[0].filter = ['**/*', '!**/*'];
   writeJson(excludedRoot, 'package.json', excludedPackage);
   assert.ok(checkPackageBoundary(excludedRoot).includes('PACKAGE_PLUGIN_MISSING:package.json'));
+});
+
+test('scans the real build.files and extraResources source selections', (t) => {
+  const appRoot = createFixture(t);
+  const appPackage = validPackage();
+  appPackage.build.files.push('concealed-app/**/*');
+  writeJson(appRoot, 'package.json', appPackage);
+  write(appRoot, 'concealed-app/transport.js', "require('mqtt');\n");
+  assert.ok(checkPackageBoundary(appRoot).includes(
+    'PACKAGE_SOURCE_DEVICE_LAYER_RUNTIME:concealed-app/transport.js',
+  ));
+
+  const resourceRoot = createFixture(t);
+  const resourcePackage = validPackage();
+  resourcePackage.build.extraResources.push({
+    from: 'concealed-resource',
+    to: 'concealed-resource',
+    filter: ['**/*', '!excluded.js'],
+  });
+  writeJson(resourceRoot, 'package.json', resourcePackage);
+  write(resourceRoot, 'concealed-resource/transport.js', "import 'node-ble';\n");
+  write(resourceRoot, 'concealed-resource/excluded.js', "require('mqtt');\n");
+  const issues = checkPackageBoundary(resourceRoot);
+  assert.ok(issues.includes('PACKAGE_SOURCE_DEVICE_LAYER_RUNTIME:concealed-resource/transport.js'));
+  assert.ok(!issues.includes('PACKAGE_SOURCE_DEVICE_LAYER_RUNTIME:concealed-resource/excluded.js'));
+});
+
+test('fails closed for symlinks, large files and key containers', (t) => {
+  const symlinkRoot = createFixture(t);
+  write(symlinkRoot, 'symlink-target/payload.js', "'use strict';\n");
+  fs.symlinkSync(
+    path.join(symlinkRoot, 'symlink-target'),
+    path.join(symlinkRoot, 'backend', 'linked-source'),
+    'junction',
+  );
+  assert.ok(checkCredentials(symlinkRoot).includes('UNSCANNABLE_SYMLINK:backend/linked-source'));
+
+  const largeRoot = createFixture(t);
+  const credential = ['sk', 'large-fixture', 'B'.repeat(28)].join('-');
+  write(largeRoot, 'backend/large.js', `${'x'.repeat(2 * 1024 * 1024 + 32)}\n'${credential}'\n`);
+  const largeIssues = checkCredentials(largeRoot);
+  assert.ok(largeIssues.includes('CREDENTIAL_PROVIDER_KEY:backend/large.js'));
+  assert.ok(largeIssues.every((issue) => !issue.includes(credential)));
+
+  const keyRoot = createFixture(t);
+  write(keyRoot, 'backend/client.pem', 'PUBLIC OR PRIVATE KEY MATERIAL\n');
+  write(keyRoot, 'backend/client.key', 'opaque-key-material\n');
+  const keyIssues = checkCredentials(keyRoot);
+  assert.ok(keyIssues.includes('CREDENTIAL_KEY_FILE:backend/client.pem'));
+  assert.ok(keyIssues.includes('CREDENTIAL_KEY_FILE:backend/client.key'));
+});
+
+test('accepts dependency names and GitHub secret expressions as non-secret placeholders', (t) => {
+  const root = createFixture(t);
+  writeJson(root, 'package-lock.json', {
+    name: 'fixture',
+    packages: {
+      'node_modules/js-tokens': { version: '4.0.0' },
+      'node_modules/pbkdf2-password': { version: '1.2.1' },
+    },
+    dependencies: {
+      'js-tokens': { version: '4.0.0' },
+      'pbkdf2-password': { version: '1.2.1' },
+    },
+  });
+  write(root, 'settings.yml', 'release_token: "${{ secrets.RELEASE_TOKEN }}"\n');
+  writeJson(root, 'settings.json', { apiKey: '${{ secrets.RUNTIME_API_KEY }}' });
+  assert.deepEqual(checkCredentials(root), []);
+});
+
+test('scans app.asar and unpacked extra resources when a Windows artifact exists', async (t) => {
+  const root = createFixture(t);
+  const credential = ['sk', 'artifact-fixture', 'C'.repeat(28)].join('-');
+  await createUnpackedArtifact(t, root, {
+    appFiles: {
+      'backend/archive-leak.js': `const value = '${credential}';\n`,
+      'backend/mqtt/transport.js': "require('mqtt');\n",
+    },
+    resourceFiles: {
+      'runtime/device.key': 'opaque-key-material\n',
+    },
+  });
+
+  const issues = checkPackageBoundary(root);
+  assert.ok(issues.includes('CREDENTIAL_PROVIDER_KEY:app.asar/backend/archive-leak.js'));
+  assert.ok(issues.includes('PACKAGE_ARTIFACT_DEVICE_LAYER_PATH:app.asar/backend/mqtt/transport.js'));
+  assert.ok(issues.includes('CREDENTIAL_KEY_FILE:resources/runtime/device.key'));
+  assert.ok(issues.every((issue) => !issue.includes(credential)));
+});
+
+test('rejects corrupt app.asar and duplicate artifact plugin copies', async (t) => {
+  const corruptRoot = createFixture(t);
+  const corruptResources = path.join(corruptRoot, 'release', 'win-unpacked', 'resources');
+  write(corruptRoot, 'release/win-unpacked/resources/app.asar', 'not-an-asar');
+  fs.cpSync(
+    path.join(corruptRoot, 'integrations', 'sillytavern'),
+    path.join(corruptResources, 'integrations', 'sillytavern'),
+    { recursive: true },
+  );
+  assert.ok(checkPackageBoundary(corruptRoot).includes(
+    'PACKAGE_ARTIFACT_ASAR_INVALID:release/win-unpacked/resources/app.asar',
+  ));
+
+  const duplicateRoot = createFixture(t);
+  await createUnpackedArtifact(t, duplicateRoot, {
+    appFiles: {
+      'integrations/sillytavern/index.js': "'use strict';\n",
+      'integrations/sillytavern/package.json': '{"name":"fixture-plugin"}\n',
+      'integrations/sillytavern/ui/manifest.json': '{"name":"fixture-plugin"}\n',
+    },
+  });
+  assert.ok(checkPackageBoundary(duplicateRoot).includes(
+    'PACKAGE_ARTIFACT_PLUGIN_DUPLICATED:release/win-unpacked/resources',
+  ));
 });
 
 test('detects credentials without including their values in diagnostics', (t) => {
