@@ -20,6 +20,19 @@ function finiteOutput(value, field = 'value') {
   return Number(raw);
 }
 
+async function settleWithin(promises, timeoutMs) {
+  const rows = [...promises];
+  if (!rows.length) return { completed: true, timedOut: false, results: [] };
+  let timer;
+  const timeout = new Promise((resolve) => {
+    timer = setTimeout(() => resolve({ completed: false, timedOut: true, results: [] }), timeoutMs);
+  });
+  const settled = Promise.allSettled(rows).then((results) => ({ completed: true, timedOut: false, results }));
+  const result = await Promise.race([settled, timeout]);
+  clearTimeout(timer);
+  return result;
+}
+
 class OutputScheduler {
   constructor({
     controlPanelClient,
@@ -29,6 +42,7 @@ class OutputScheduler {
     now = () => Date.now(),
     setTimeoutFn = setTimeout,
     clearTimeoutFn = clearTimeout,
+    shutdownFlushMs = 3000,
   }) {
     this.client = controlPanelClient;
     this.watchdog = watchdog;
@@ -37,9 +51,14 @@ class OutputScheduler {
     this.now = now;
     this.setTimeoutFn = setTimeoutFn;
     this.clearTimeoutFn = clearTimeoutFn;
+    this.shutdownFlushMs = Math.max(100, Number(shutdownFlushMs) || 3000);
     this.cooldowns = new Map();
     this.outputs = new Map();
     this.acceptingOutput = true;
+    this.shuttingDown = false;
+    this.lifecycleGeneration = 0;
+    this.pendingWrites = new Set();
+    this.shutdownPromise = null;
   }
 
   capability(value) {
@@ -107,9 +126,24 @@ class OutputScheduler {
     if (current?.timer) this.clearTimeoutFn(current.timer);
   }
 
+  trackPendingWrite(operation) {
+    this.pendingWrites.add(operation);
+    operation.then(
+      () => this.pendingWrites.delete(operation),
+      () => this.pendingWrites.delete(operation),
+    );
+    return operation;
+  }
+
+  outputShutdownError() {
+    return new XiaoNianError('OUTPUT_SHUTTING_DOWN', '小念正在停止设备输出', 503);
+  }
+
   async start(input = {}) {
     const normalized = this.normalizeRequest(input);
+    const lifecycleGeneration = this.lifecycleGeneration;
     const device = await this.resolveTarget({ ...input, capability: normalized.capability });
+    if (!this.acceptingOutput || this.lifecycleGeneration !== lifecycleGeneration) throw this.outputShutdownError();
     const deviceId = deviceIdOf(device);
     const key = this.key(deviceId, normalized.capability);
     const cooldownUntil = this.cooldowns.get(key) || 0;
@@ -117,15 +151,24 @@ class OutputScheduler {
       throw new XiaoNianError('OUTPUT_COOLDOWN', '设备仍在冷却中', 429, { retryAfterMs: cooldownUntil - this.now() });
     }
     await this.watchdog.ensureLease();
-    const generation = (this.outputs.get(key)?.generation || 0) + 1;
-    this.clearTimer(key);
+    if (!this.acceptingOutput || this.lifecycleGeneration !== lifecycleGeneration) throw this.outputShutdownError();
     const action = normalized.capability === 'shock' ? 'start' : 'set';
     const actionInput = normalized.capability === 'shock'
       ? { voltage: normalized.value, durationMs: normalized.durationMs }
       : { value: normalized.value };
-    try {
+    const operation = Promise.resolve().then(async () => {
+      if (!this.acceptingOutput || this.lifecycleGeneration !== lifecycleGeneration) throw this.outputShutdownError();
       const upstream = await this.client.invokeCapability(deviceId, normalized.capability, action, actionInput);
-      const timer = this.setTimeoutFn(() => { void this.stop({ deviceId, capability: normalized.capability, source: 'auto-stop', expectedGeneration: generation }); }, normalized.durationMs);
+      if (!this.acceptingOutput || this.lifecycleGeneration !== lifecycleGeneration) {
+        try { await this.client.invokeCapability(deviceId, normalized.capability, 'stop', {}); } catch (_) {}
+        throw this.outputShutdownError();
+      }
+      const generation = (this.outputs.get(key)?.generation || 0) + 1;
+      this.clearTimer(key);
+      const timer = this.setTimeoutFn(() => {
+        void this.stop({ deviceId, capability: normalized.capability, source: 'auto-stop', expectedGeneration: generation })
+          .catch((error) => this.audit.record({ kind: 'auto-stop', ok: false, source: 'auto-stop', deviceId, capability: normalized.capability, code: error?.code, error: error?.message }));
+      }, normalized.durationMs);
       timer?.unref?.();
       this.outputs.set(key, { generation, timer, active: true, deviceId, capability: normalized.capability });
       this.cooldowns.set(key, this.now() + normalized.config.cooldownMs);
@@ -146,6 +189,9 @@ class OutputScheduler {
       };
       this.audit.record({ kind: 'output', source: normalized.source, ...result, upstream: undefined });
       return result;
+    });
+    try {
+      return await this.trackPendingWrite(operation);
     } catch (error) {
       this.audit.record({ kind: 'output', ok: false, source: normalized.source, deviceId, capability: normalized.capability, code: error?.code, error: error?.message });
       throw error;
@@ -166,8 +212,17 @@ class OutputScheduler {
     const clamped = Math.min(max, Math.max(0, Math.round(requestedValue)));
     const action = normalizedCapability === 'shock' ? (clamped > 0 ? 'start' : 'stop') : 'set';
     const input = normalizedCapability === 'shock' ? { voltage: clamped } : { value: clamped };
-    const upstream = await this.client.invokeCapability(deviceId, normalizedCapability, action, input);
-    return { ok: true, deviceId, capability: normalizedCapability, value: clamped, scheduleId, upstream };
+    const lifecycleGeneration = this.lifecycleGeneration;
+    const operation = Promise.resolve().then(async () => {
+      if (!this.acceptingOutput || this.lifecycleGeneration !== lifecycleGeneration) throw this.outputShutdownError();
+      const upstream = await this.client.invokeCapability(deviceId, normalizedCapability, action, input);
+      if (!this.acceptingOutput || this.lifecycleGeneration !== lifecycleGeneration) {
+        try { await this.client.invokeCapability(deviceId, normalizedCapability, 'stop', {}); } catch (_) {}
+        throw this.outputShutdownError();
+      }
+      return { ok: true, deviceId, capability: normalizedCapability, value: clamped, scheduleId, upstream };
+    });
+    return this.trackPendingWrite(operation);
   }
 
   async stop({ deviceId, capability = 'strength', source = 'manual-stop', expectedGeneration } = {}) {
@@ -189,15 +244,29 @@ class OutputScheduler {
   }
 
   async emergencyStop(reason = 'emergency-stop') {
+    this.acceptingOutput = false;
+    this.lifecycleGeneration += 1;
+    let safeToResume = false;
     for (const key of this.outputs.keys()) this.clearTimer(key);
     this.outputs.clear();
-    const result = await this.watchdog.stopAll(reason);
-    this.audit.record({ kind: 'stop-all', ok: result?.ok !== false, reason, stopped: result?.stopped || [] });
-    return result;
+    try {
+      const pendingWrites = await settleWithin(this.pendingWrites, this.shutdownFlushMs);
+      const result = await this.watchdog.stopAll(reason);
+      safeToResume = result?.ok !== false && !pendingWrites.timedOut;
+      this.audit.record({ kind: 'stop-all', ok: safeToResume, reason, stopped: result?.stopped || [], pendingWritesTimedOut: pendingWrites.timedOut });
+      return result;
+    } catch (error) {
+      this.audit.record({ kind: 'stop-all', ok: false, reason, code: error?.code, error: error?.message });
+      throw error;
+    } finally {
+      const watchdogState = this.watchdog.status().state;
+      if (safeToResume && !this.shuttingDown && !['blocked', 'shutdown'].includes(watchdogState)) this.acceptingOutput = true;
+    }
   }
 
   async handleWatchdogUnsafe(error) {
     this.acceptingOutput = false;
+    this.lifecycleGeneration += 1;
     for (const key of this.outputs.keys()) this.clearTimer(key);
     this.outputs.clear();
     this.audit.record({ kind: 'watchdog-blocked', ok: false, code: error?.code, error: error?.message });
@@ -205,21 +274,41 @@ class OutputScheduler {
   }
 
   async recoverWatchdog() {
+    if (this.shuttingDown) throw this.outputShutdownError();
+    const lifecycleGeneration = this.lifecycleGeneration;
     const result = await this.watchdog.recover();
+    if (this.shuttingDown || this.lifecycleGeneration !== lifecycleGeneration) throw this.outputShutdownError();
     this.acceptingOutput = true;
     return result;
   }
 
   async shutdown(reason = 'backend-shutdown') {
-    this.acceptingOutput = false;
-    const active = [...this.outputs.values()].filter((item) => item.active);
-    for (const key of this.outputs.keys()) this.clearTimer(key);
-    this.outputs.clear();
-    await Promise.allSettled(active.map((item) => this.client.invokeCapability(item.deviceId, item.capability, 'stop', {})));
-    const result = await this.watchdog.shutdown(reason);
-    this.audit.record({ kind: 'shutdown-stop-all', ok: result?.ok !== false, reason, stopped: result?.stopped || [] });
-    return result;
+    if (!this.shutdownPromise) {
+      this.shuttingDown = true;
+      this.acceptingOutput = false;
+      this.lifecycleGeneration += 1;
+      this.shutdownPromise = (async () => {
+        const pendingWrites = await settleWithin(this.pendingWrites, this.shutdownFlushMs);
+        const active = [...this.outputs.values()].filter((item) => item.active);
+        for (const key of this.outputs.keys()) this.clearTimer(key);
+        this.outputs.clear();
+        const channelStops = await settleWithin(
+          active.map((item) => Promise.resolve().then(() => this.client.invokeCapability(item.deviceId, item.capability, 'stop', {}))),
+          this.shutdownFlushMs,
+        );
+        try {
+          const stopAll = await this.watchdog.shutdown(reason);
+          const ok = !pendingWrites.timedOut && !channelStops.timedOut && stopAll?.ok !== false;
+          this.audit.record({ kind: 'shutdown-stop-all', ok, reason, stopped: stopAll?.stopped || [], pendingWritesTimedOut: pendingWrites.timedOut, channelStopsTimedOut: channelStops.timedOut });
+          return { ok, reason, pendingWrites, channelStops, stopAll, stopped: stopAll?.stopped || [] };
+        } catch (error) {
+          this.audit.record({ kind: 'shutdown-stop-all', ok: false, reason, code: error?.code, error: error?.message, pendingWritesTimedOut: pendingWrites.timedOut, channelStopsTimedOut: channelStops.timedOut });
+          throw error;
+        }
+      })();
+    }
+    return this.shutdownPromise;
   }
 }
 
-module.exports = { OutputScheduler, deviceIdOf, isOnline };
+module.exports = { OutputScheduler, deviceIdOf, isOnline, settleWithin };

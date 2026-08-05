@@ -65,6 +65,13 @@ Updated: 2026-08-05.
   bypass rejection, aborted-response cleanup, strict exit stop, unsafe markup
   escaping, explicit target preservation, junction rejection, idempotent copy
   identity and preservation of port `8001`.
+- Hardened backend shutdown as an irreversible, observable lifecycle. Twelve
+  lifecycle tests cover heartbeat/stop races, recover races, in-flight and
+  pre-write output fences, failed emergency stop, listen cleanup, active SSE
+  deadlines, contained periodic failures and surfaced stop-all failure. The
+  full backend suite is now 32 `mock-tested` tests; deleting the heartbeat
+  generation guard makes three
+  focused tests fail, and deleting output generation checks makes two fail.
 
 ## Residual
 

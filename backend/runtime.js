@@ -41,6 +41,7 @@ function createRuntime(options = {}) {
     now: options.now,
     setTimeoutFn: options.setTimeoutFn,
     clearTimeoutFn: options.clearTimeoutFn,
+    shutdownFlushMs: options.shutdownFlushMs,
   });
   const xiaonian = options.xiaonian || new XiaoNianService({
     outputScheduler,

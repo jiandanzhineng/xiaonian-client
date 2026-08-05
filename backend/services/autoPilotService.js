@@ -24,7 +24,7 @@ class AutoPilotService {
     this.timer = null;
     const config = this.settings.get();
     if (!config.proactiveEnabled) return this.status();
-    this.timer = this.setIntervalFn(() => { void this.runTurn(); }, config.proactiveIntervalSeconds * 1000);
+    this.timer = this.setIntervalFn(() => { void this.runTurn().catch(() => {}); }, config.proactiveIntervalSeconds * 1000);
     this.timer?.unref?.();
     return this.status();
   }

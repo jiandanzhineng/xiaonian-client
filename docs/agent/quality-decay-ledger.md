@@ -136,3 +136,67 @@ source repository until a new hosted remote and rollback release exist.
 | Maintainability | improved | One plugin source and one small proxy replace duplicated device logic |
 | Observability | unchanged | Backend status and audit are proxied; no new plugin-local state |
 | Security | improved | Backend targets are loopback-only; proxy paths, AI provenance, response aborts and installer links fail closed |
+
+## 2026-08-05 Backend Lifecycle Hardening
+
+Base commit and rollback point: `71df904` (`feat: replace SillyTavern bridge
+with thin proxy`). The worktree was clean before this round.
+
+### Latest Commit Risk Review
+
+- Backend, proxy and installer suites are `mock-tested`, but Electron has not
+  yet exercised the backend lifecycle.
+- `backend.close()` bounds runtime shutdown but not HTTP server close, so an
+  active SSE response can keep Electron alive indefinitely.
+- A heartbeat already in flight can currently reactivate the watchdog after
+  stop or shutdown; recover can also re-enable output during shutdown.
+- A listen failure creates a runtime but does not close it, and close results
+  do not tell Electron whether stop-all or server shutdown timed out.
+- A nonzero device request racing shutdown must settle before the final
+  stop-all; otherwise an output could land after the safety stop.
+
+### Adversarial Checks For This Round
+
+- Deferred heartbeat completion after stop/shutdown cannot restart refresh or
+  change the terminal state.
+- Recover after or during shutdown fails closed and cannot restore output.
+- Listen failure invokes runtime shutdown exactly once.
+- Active SSE cannot exceed the close deadline; the result identifies forced
+  connection cleanup instead of silently returning `undefined`.
+- A deferred nonzero write completes before channel stop and final stop-all,
+  with no write accepted after shutdown begins.
+
+### Rollback
+
+Return to `71df904`. No Electron implementation should depend on the hardened
+lifecycle until these tests pass.
+
+### Lifecycle Checkpoint Evidence
+
+- Five backend suites and 32 tests are `mock-tested`; twelve of those tests use
+  deferred operations, occupied ports and a live SSE connection to exercise
+  lifecycle boundaries.
+- Backend close is idempotent, bounds both runtime and HTTP shutdown, forcibly
+  closes lingering connections after the deadline and returns structured
+  shutdown/server outcomes to Electron.
+- Stop and shutdown invalidate older heartbeat generations. Emergency stop and
+  shutdown fence both pre-write and in-flight output, compensate a write that
+  completes late, then issue final stop-all.
+- In isolated copies, removing the heartbeat generation guard made three
+  lifecycle tests fail, and removing output generation checks made two fail.
+  Both mutation copies were removed after their runs.
+- Periodic heartbeat, proactive-turn, automatic-stop and waveform timer
+  failures are now explicitly contained; automatic-stop failure is audited.
+
+| Dimension | State | Evidence |
+| --- | --- | --- |
+| Functionality | improved | Electron receives one idempotent close result and listen failure cleans its runtime |
+| Safety | improved | Old heartbeats and racing output cannot reactivate or land after final stop without compensation |
+| Evidence integrity | improved | Deferred-race tests, live SSE deadline and mutation negative control |
+| Installation | unchanged | No dependency or package behavior changed |
+| Compatibility | improved | Existing backend start interface remains; close now returns additional structured data |
+| UX | unchanged | No visible frontend exists yet |
+| Performance | unchanged | New tracking is bounded to active writes/connections and only waits during stop |
+| Maintainability | improved | Watchdog and output lifecycle states are explicit and idempotent |
+| Observability | improved | Timeout, forced close and stop-all failures are returned instead of swallowed |
+| Security | improved | Shutdown/recover and emergency-stop races fail closed |

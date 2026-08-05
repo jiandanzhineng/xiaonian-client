@@ -101,14 +101,14 @@ class WaveformService {
           value: Math.round(sample * scale),
           scheduleId: started.scheduleId,
           source: 'waveform',
-        });
+        }).catch(() => {});
       }, Math.round(((index + 1) * durationMs) / samples.length));
       timer?.unref?.();
       timers.push(timer);
     });
     const finalTimer = this.setTimeoutFn(() => {
       this.playbacks.delete(playbackId);
-      void this.output.stop({ deviceId: started.deviceId, capability: 'strength', source: 'waveform-stop', expectedGeneration: started.scheduleId });
+      void this.output.stop({ deviceId: started.deviceId, capability: 'strength', source: 'waveform-stop', expectedGeneration: started.scheduleId }).catch(() => {});
     }, durationMs);
     finalTimer?.unref?.();
     timers.push(finalTimer);

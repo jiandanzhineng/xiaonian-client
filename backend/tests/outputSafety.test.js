@@ -63,4 +63,27 @@ describe('watchdog and output safety', () => {
     assert.equal(runtime.watchdog.status().valid, true);
     await runtime.shutdown('test-complete');
   });
+
+  test('automatic-stop failure is audited without an unhandled rejection', async () => {
+    const timers = [];
+    const setTimeoutFn = (fn, ms) => {
+      const timer = { fn, ms, unref() {} };
+      timers.push(timer);
+      return timer;
+    };
+    const { runtime, client } = createTestRuntime({ setTimeoutFn, clearTimeoutFn: () => {} });
+    await runtime.outputScheduler.start({ deviceId: 'motor-1', capability: 'strength', value: 14, durationMs: 100 });
+    const invokeCapability = client.invokeCapability.bind(client);
+    client.invokeCapability = async (deviceId, capability, action, input) => {
+      if (action === 'stop') throw Object.assign(new Error('stop failed'), { code: 'CONTROL_PANEL_UNREACHABLE' });
+      return invokeCapability(deviceId, capability, action, input);
+    };
+    timers[0].fn();
+    await tick();
+    await tick();
+    const failure = runtime.audit.list(20).find((entry) => entry.kind === 'auto-stop' && entry.ok === false);
+    assert.equal(failure.code, 'CONTROL_PANEL_UNREACHABLE');
+    client.invokeCapability = invokeCapability;
+    await runtime.shutdown('test-complete');
+  });
 });

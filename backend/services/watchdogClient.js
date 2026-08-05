@@ -26,6 +26,8 @@ class WatchdogClient {
     this.state = 'idle';
     this.failures = 0;
     this.expiresAtMs = 0;
+    this.generation = 0;
+    this.shutdownPromise = null;
   }
 
   status() {
@@ -41,8 +43,8 @@ class WatchdogClient {
   }
 
   startRefreshLoop() {
-    if (this.timer) return;
-    this.timer = this.setIntervalFn(() => { void this.refresh({ periodic: true }); }, this.refreshMs);
+    if (this.timer || this.state !== 'active') return;
+    this.timer = this.setIntervalFn(() => { void this.refresh({ periodic: true }).catch(() => {}); }, this.refreshMs);
     this.timer?.unref?.();
   }
 
@@ -54,8 +56,12 @@ class WatchdogClient {
   async refresh({ periodic = false } = {}) {
     if (this.inFlight) return this.inFlight;
     if (this.state === 'shutdown') throw new XiaoNianError('WATCHDOG_SHUT_DOWN', '设备保护已关闭', 503);
-    this.inFlight = this.client.heartbeatWatchdog({ clientId: this.clientId, ttlSeconds: this.ttlSeconds })
+    const generation = this.generation;
+    let flight;
+    flight = Promise.resolve()
+      .then(() => this.client.heartbeatWatchdog({ clientId: this.clientId, ttlSeconds: this.ttlSeconds }))
       .then((result) => {
+        if (this.generation !== generation || this.state === 'shutdown') return result;
         this.failures = 0;
         this.state = 'active';
         this.expiresAtMs = Date.parse(result?.expiresAt) || (this.now() + this.ttlSeconds * 1000);
@@ -63,6 +69,9 @@ class WatchdogClient {
         return result;
       })
       .catch(async (error) => {
+        if (this.generation !== generation || this.state === 'shutdown') {
+          throw new XiaoNianError('WATCHDOG_LEASE_INVALIDATED', '设备保护租约已失效', 503);
+        }
         this.failures += 1;
         if (this.failures >= 2) {
           this.state = 'blocked';
@@ -74,8 +83,9 @@ class WatchdogClient {
         }
         throw new XiaoNianError('WATCHDOG_HEARTBEAT_FAILED', '主客户端安全心跳失败', 503, { failures: this.failures });
       })
-      .finally(() => { this.inFlight = null; });
-    return this.inFlight;
+      .finally(() => { if (this.inFlight === flight) this.inFlight = null; });
+    this.inFlight = flight;
+    return flight;
   }
 
   async ensureLease() {
@@ -87,24 +97,35 @@ class WatchdogClient {
   }
 
   async recover() {
+    if (this.state === 'shutdown') throw new XiaoNianError('WATCHDOG_SHUT_DOWN', '设备保护已关闭', 503);
+    if (this.inFlight) {
+      try { await this.inFlight; } catch (_) {}
+    }
+    if (this.state === 'shutdown') throw new XiaoNianError('WATCHDOG_SHUT_DOWN', '设备保护已关闭', 503);
+    this.generation += 1;
     this.state = 'idle';
     this.failures = 0;
     return this.refresh();
   }
 
   async stopAll(reason = 'client-request') {
+    this.generation += 1;
     this.stopRefreshLoop();
     this.expiresAtMs = 0;
-    const result = await this.client.stopAll({ clientId: this.clientId, reason });
     if (this.state !== 'shutdown') this.state = 'idle';
+    const result = await this.client.stopAll({ clientId: this.clientId, reason });
     return result;
   }
 
   async shutdown(reason = 'backend-shutdown') {
-    this.state = 'shutdown';
-    this.stopRefreshLoop();
-    this.expiresAtMs = 0;
-    return this.client.stopAll({ clientId: this.clientId, reason });
+    if (!this.shutdownPromise) {
+      this.generation += 1;
+      this.state = 'shutdown';
+      this.stopRefreshLoop();
+      this.expiresAtMs = 0;
+      this.shutdownPromise = Promise.resolve().then(() => this.client.stopAll({ clientId: this.clientId, reason }));
+    }
+    return this.shutdownPromise;
   }
 }
 
