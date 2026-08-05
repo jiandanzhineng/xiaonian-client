@@ -200,3 +200,49 @@ lifecycle until these tests pass.
 | Maintainability | improved | Watchdog and output lifecycle states are explicit and idempotent |
 | Observability | improved | Timeout, forced close and stop-all failures are returned instead of swallowed |
 | Security | improved | Shutdown/recover and emergency-stop races fail closed |
+
+## 2026-08-05 Frontend And Electron Delivery Round
+
+Base commit and rollback point: `1b060f6` (`fix: harden backend shutdown
+lifecycle`). The worktree was clean before this round.
+
+### Latest Commit Risk Review
+
+- The backend lifecycle is `mock-tested`, but no renderer or Electron process
+  consumes its start/close contract yet. A build-only check could therefore
+  miss a blank window, an unbounded quit or a shutdown result that is ignored.
+- The frontend must keep device output unavailable while the control panel or
+  watchdog is offline. Cached device rows and optimistic controls may otherwise
+  present stale state as controllable.
+- Browser speech, proactive SSE and waveform previews introduce independent
+  lifecycles. Reconnect, navigation and window close must release them without
+  creating duplicate listeners or output timers.
+- The package configuration currently includes the SillyTavern source in both
+  the application archive and `extraResources`; the embedded control-panel and
+  legacy root client still exist and would violate the product boundary if a
+  release were built now.
+- Electron file selection and plugin installation cross a filesystem trust
+  boundary. Renderer-controlled paths, navigation, permissions or new windows
+  must fail closed.
+
+### Adversarial Checks For This Round
+
+- Render chat, empty history, long text, control-panel offline, watchdog unsafe,
+  no-device and API-error states without exposing a nonzero output action.
+- Exercise light/dark themes and widths 320, 375, 768, 1024, 1440 and 1920 for
+  overflow, overlap, clipped labels, hidden emergency stop and nested scrolling.
+- Prove single-instance behavior, fixed loopback backend binding, isolated
+  preload, rejected navigation/new windows/permissions and bounded idempotent
+  quit even when backend close reports a timeout.
+- Prove plugin installation IPC accepts only a main-process directory choice
+  and returns cloneable error data without exposing filesystem primitives.
+- Build unpacked and NSIS artifacts, then scan them for the embedded control
+  panel, device transports, duplicate plugin source and credential-shaped data.
+- Run isolated live integration only against explicitly created virtual
+  `TD01` and `DIANJI` devices, ending with an explicit all-zero output read.
+
+### Rollback
+
+Return to `1b060f6`. Do not delete the source repository or its embedded
+control-panel copy until the new Electron package and rollback materials have
+been produced and inspected.

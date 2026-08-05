@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#16191c" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
+    <title>小念</title>
+  </head>
+  <body>
+    <div id="app" data-active-view="chat">
+      <header class="topbar">
+        <div class="brand" aria-label="小念">
+          <span class="brand-mark" aria-hidden="true"><i data-lucide="waves"></i></span>
+          <div>
+            <strong>小念</strong>
+            <span>设备陪伴工作台</span>
+          </div>
+        </div>
+
+        <div class="connection-summary" id="connectionSummary" data-tone="neutral" role="status" aria-live="polite">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="connectionLabel">正在连接</span>
+          <span class="sync-time" id="lastSyncLabel"></span>
+        </div>
+
+        <div class="topbar-actions">
+          <button class="icon-button" id="refreshButton" type="button" aria-label="刷新状态" title="刷新状态">
+            <i data-lucide="refresh-cw"></i>
+          </button>
+          <button class="icon-button" id="themeButton" type="button" aria-label="切换主题" title="切换主题">
+            <i data-lucide="moon"></i>
+          </button>
+          <button class="emergency-button" id="emergencyButton" type="button">
+            <i data-lucide="octagon-x"></i>
+            <span>全部停止</span>
+          </button>
+        </div>
+      </header>
+
+      <nav class="mobile-nav" aria-label="工作台视图">
+        <button type="button" data-view="devices"><i data-lucide="cpu"></i><span>设备</span></button>
+        <button class="is-active" type="button" data-view="chat"><i data-lucide="message-circle"></i><span>对话</span></button>
+        <button type="button" data-view="studio"><i data-lucide="sliders-horizontal"></i><span>工具</span></button>
+      </nav>
+
+      <main class="workspace">
+        <aside class="pane devices-pane" id="devicesPane" data-view-pane="devices" aria-labelledby="devicesTitle">
+          <div class="pane-header">
+            <div>
+              <p class="eyebrow">设备</p>
+              <h1 id="devicesTitle">控制与安全</h1>
+            </div>
+            <span class="count-badge" id="deviceCount">0</span>
+          </div>
+
+          <section class="safety-status" id="watchdogSection" data-tone="neutral" aria-labelledby="watchdogTitle">
+            <div class="section-heading compact-heading">
+              <span class="heading-icon"><i data-lucide="shield-check"></i></span>
+              <div>
+                <h2 id="watchdogTitle">安全保护</h2>
+                <p id="watchdogDetail">正在确认状态</p>
+              </div>
+              <strong id="watchdogLabel">检查中</strong>
+            </div>
+            <button class="secondary-button full-width" id="recoverWatchdogButton" type="button">
+              <i data-lucide="refresh-cw"></i><span>重新连接保护</span>
+            </button>
+          </section>
+
+          <section class="device-section" aria-labelledby="deviceListTitle">
+            <div class="section-heading row-heading">
+              <h2 id="deviceListTitle">设备列表</h2>
+              <span id="onlineCount">0 在线</span>
+            </div>
+            <div class="device-list" id="deviceList" aria-live="polite">
+              <div class="inline-state"><span class="spinner" aria-hidden="true"></span><span>正在读取设备</span></div>
+            </div>
+          </section>
+
+          <section class="output-section" aria-labelledby="outputTitle">
+            <div class="section-heading row-heading">
+              <h2 id="outputTitle">手动输出</h2>
+              <span id="selectedDeviceLabel">未选择</span>
+            </div>
+
+            <div class="segmented" id="capabilitySelector" aria-label="输出通道">
+              <button class="is-active" type="button" data-capability="strength"><i data-lucide="activity"></i><span>震动</span></button>
+              <button type="button" data-capability="shock"><i data-lucide="zap"></i><span>电击</span></button>
+            </div>
+
+            <label class="range-field" for="outputValue">
+              <span><b>输出值</b><output id="outputValueLabel">10</output></span>
+              <input id="outputValue" type="range" min="1" max="50" value="10" />
+            </label>
+
+            <label class="field" for="outputDuration">
+              <span>持续时间</span>
+              <span class="input-with-unit"><input id="outputDuration" type="number" min="200" max="5000" step="100" value="1000" inputmode="numeric" /><b>ms</b></span>
+            </label>
+
+            <div class="output-actions">
+              <button class="primary-button" id="startOutputButton" type="button"><i data-lucide="play"></i><span>开始输出</span></button>
+              <button class="secondary-button icon-command" id="stopOutputButton" type="button" aria-label="停止当前通道" title="停止当前通道"><i data-lucide="square"></i></button>
+            </div>
+            <p class="control-reason" id="outputReason" role="status"></p>
+
+            <div class="live-output" aria-label="设备当前输出">
+              <div><span>震动</span><strong id="liveStrength">0</strong></div>
+              <div><span>电击</span><strong id="liveShock">0 V</strong></div>
+            </div>
+
+            <form class="report-delay" id="reportDelayForm">
+              <label class="field" for="reportDelay">
+                <span>状态刷新</span>
+                <span class="input-with-unit"><input id="reportDelay" type="number" min="100" max="60000" step="100" value="1000" inputmode="numeric" /><b>ms</b></span>
+              </label>
+              <button class="icon-button" type="submit" aria-label="应用状态刷新间隔" title="应用"><i data-lucide="check"></i></button>
+            </form>
+          </section>
+        </aside>
+
+        <section class="pane chat-pane" id="chatPane" data-view-pane="chat" aria-labelledby="chatTitle">
+          <div class="pane-header chat-header">
+            <div>
+              <p class="eyebrow">小念</p>
+              <h1 id="chatTitle">对话</h1>
+            </div>
+            <div class="chat-header-actions">
+              <div class="live-pill" id="eventsStatus" data-tone="neutral"><span class="status-dot"></span><span>实时连接中</span></div>
+              <button class="icon-button" id="clearHistoryButton" type="button" aria-label="清空对话" title="清空对话"><i data-lucide="eraser"></i></button>
+            </div>
+          </div>
+
+          <div class="autopilot-bar" id="autopilotBar" data-tone="neutral">
+            <span class="heading-icon"><i data-lucide="sparkles"></i></span>
+            <div><strong>主动回合</strong><span id="autopilotStatus">未开启</span></div>
+            <button class="secondary-button" id="runAutopilotButton" type="button"><i data-lucide="play"></i><span>现在触发</span></button>
+          </div>
+
+          <div class="messages" id="messages" role="log" aria-live="polite" aria-relevant="additions">
+            <div class="empty-state" id="chatLoadingState"><span class="spinner" aria-hidden="true"></span><strong>正在读取对话</strong></div>
+          </div>
+
+          <form class="composer" id="chatForm">
+            <label class="sr-only" for="chatInput">发送给小念</label>
+            <textarea id="chatInput" maxlength="4000" rows="1" placeholder="和小念说点什么" required></textarea>
+            <span class="character-count" id="chatCharacterCount">0 / 4000</span>
+            <button class="send-button" id="sendChatButton" type="submit" aria-label="发送消息" title="发送消息" disabled><i data-lucide="send"></i></button>
+          </form>
+        </section>
+
+        <aside class="pane studio-pane" id="studioPane" data-view-pane="studio" aria-labelledby="studioTitle">
+          <div class="pane-header studio-header">
+            <div>
+              <p class="eyebrow">工具</p>
+              <h1 id="studioTitle">波形与偏好</h1>
+            </div>
+          </div>
+
+          <div class="tool-tabs" role="tablist" aria-label="工具类别">
+            <button class="is-active" id="waveformTab" type="button" role="tab" aria-selected="true" aria-controls="waveformPanel" data-tool-tab="waveform"><i data-lucide="waves"></i><span>波形</span></button>
+            <button id="voiceTab" type="button" role="tab" aria-selected="false" aria-controls="voicePanel" data-tool-tab="voice"><i data-lucide="volume-2"></i><span>语音</span></button>
+            <button id="settingsTab" type="button" role="tab" aria-selected="false" aria-controls="settingsPanel" data-tool-tab="settings"><i data-lucide="settings-2"></i><span>设置</span></button>
+          </div>
+
+          <section class="tool-panel is-active" id="waveformPanel" role="tabpanel" aria-labelledby="waveformTab" data-tool-panel="waveform">
+            <label class="search-field" for="waveformSearch">
+              <i data-lucide="search"></i>
+              <input id="waveformSearch" type="search" placeholder="搜索名称或标签" autocomplete="off" />
+            </label>
+            <div class="waveform-list" id="waveformList">
+              <div class="inline-state"><span class="spinner" aria-hidden="true"></span><span>正在读取波形</span></div>
+            </div>
+
+            <section class="waveform-preview" aria-labelledby="waveformPreviewTitle">
+              <div class="section-heading row-heading">
+                <div><p class="eyebrow">预览</p><h2 id="waveformPreviewTitle">请选择波形</h2></div>
+                <span id="waveformTag"></span>
+              </div>
+              <div class="waveform-bars" id="waveformBars" aria-label="波形预览"></div>
+              <label class="confirm-row" for="waveformConfirmed">
+                <input id="waveformConfirmed" type="checkbox" />
+                <span>我已确认当前波形和输出设置</span>
+              </label>
+              <div class="waveform-controls">
+                <label class="field" for="waveformIntensity"><span>强度</span><input id="waveformIntensity" type="number" min="1" max="50" value="20" inputmode="numeric" /></label>
+                <label class="field" for="waveformDuration"><span>时长</span><span class="input-with-unit"><input id="waveformDuration" type="number" min="200" max="5000" step="100" value="3000" inputmode="numeric" /><b>ms</b></span></label>
+              </div>
+              <div class="output-actions">
+                <button class="primary-button" id="playWaveformButton" type="button"><i data-lucide="play"></i><span>播放波形</span></button>
+                <button class="secondary-button" id="stopWaveformButton" type="button" disabled><i data-lucide="square"></i><span>停止</span></button>
+              </div>
+              <p class="control-reason" id="waveformReason" role="status"></p>
+            </section>
+          </section>
+
+          <section class="tool-panel" id="voicePanel" role="tabpanel" aria-labelledby="voiceTab" data-tool-panel="voice" hidden>
+            <div class="section-heading">
+              <span class="heading-icon"><i data-lucide="volume-2"></i></span>
+              <div><h2>浏览器语音</h2><p id="voiceSupportLabel">正在检查可用语音</p></div>
+            </div>
+            <label class="field stacked-field" for="voiceSelect"><span>声音</span><select id="voiceSelect"><option value="">系统默认</option></select></label>
+            <label class="field stacked-field" for="speechText"><span>朗读文本</span><textarea id="speechText" maxlength="1200" rows="5" placeholder="输入要朗读的内容"></textarea></label>
+            <div class="output-actions">
+              <button class="primary-button" id="speakButton" type="button"><i data-lucide="volume-2"></i><span>朗读</span></button>
+              <button class="secondary-button icon-command" id="cancelSpeechButton" type="button" aria-label="停止朗读" title="停止朗读"><i data-lucide="volume-x"></i></button>
+            </div>
+          </section>
+
+          <section class="tool-panel" id="settingsPanel" role="tabpanel" aria-labelledby="settingsTab" data-tool-panel="settings" hidden>
+            <form id="settingsForm">
+              <div class="settings-group">
+                <div class="section-heading row-heading"><h2>安全控制</h2><span id="aiConfigStatus">AI 未配置</span></div>
+                <label class="switch-row" for="settingEnabled"><span><b>设备控制</b><small>总开关</small></span><input id="settingEnabled" type="checkbox" /></label>
+                <label class="switch-row" for="settingConsent"><span><b>安全确认</b><small id="consentVersionLabel">尚未确认</small></span><input id="settingConsent" type="checkbox" /></label>
+                <label class="switch-row" for="settingStrength"><span><b>震动通道</b><small>允许手动与 AI 输出</small></span><input id="settingStrength" type="checkbox" /></label>
+                <label class="switch-row" for="settingShock"><span><b>电击通道</b><small>允许手动与 AI 输出</small></span><input id="settingShock" type="checkbox" /></label>
+              </div>
+
+              <div class="settings-group">
+                <h2>AI 与主动回合</h2>
+                <label class="field stacked-field" for="settingAutonomy"><span>AI 设备权限</span><select id="settingAutonomy"><option value="passive">仅停止</option><option value="active">允许短时输出</option></select></label>
+                <label class="switch-row" for="settingProactive"><span><b>主动回合</b><small>按设定间隔发起</small></span><input id="settingProactive" type="checkbox" /></label>
+                <label class="field" for="settingProactiveInterval"><span>回合间隔</span><span class="input-with-unit"><input id="settingProactiveInterval" type="number" min="30" max="3600" step="10" /><b>秒</b></span></label>
+              </div>
+
+              <div class="settings-group limits-grid">
+                <h2>输出上限</h2>
+                <label class="field" for="settingStrengthMax"><span>震动上限</span><input id="settingStrengthMax" type="number" min="0" max="255" /></label>
+                <label class="field" for="settingVoltageMax"><span>电击上限</span><span class="input-with-unit"><input id="settingVoltageMax" type="number" min="0" max="100" /><b>V</b></span></label>
+                <label class="field" for="settingDurationMax"><span>最长输出</span><span class="input-with-unit"><input id="settingDurationMax" type="number" min="100" max="30000" step="100" /><b>ms</b></span></label>
+                <label class="field" for="settingCooldown"><span>冷却时间</span><span class="input-with-unit"><input id="settingCooldown" type="number" min="0" max="60000" step="100" /><b>ms</b></span></label>
+              </div>
+
+              <div class="settings-group">
+                <div class="section-heading row-heading"><h2>酒馆插件</h2><span id="desktopVersion">浏览器模式</span></div>
+                <button class="secondary-button full-width" id="installSillyTavernButton" type="button"><i data-lucide="download"></i><span>安装酒馆插件</span></button>
+              </div>
+
+              <button class="primary-button full-width" id="saveSettingsButton" type="submit"><i data-lucide="check"></i><span>保存设置</span></button>
+            </form>
+          </section>
+        </aside>
+      </main>
+
+      <dialog class="safety-dialog" id="safetyDialog" aria-labelledby="safetyDialogTitle">
+        <form method="dialog">
+          <div class="dialog-icon"><i data-lucide="shield-alert"></i></div>
+          <h2 id="safetyDialogTitle">确认设备安全</h2>
+          <p>设备佩戴状态稳定，急停可随时触达，当前输出上限适合所连接的设备。</p>
+          <div class="dialog-actions">
+            <button class="secondary-button" value="cancel">取消</button>
+            <button class="primary-button" value="confirm">确认</button>
+          </div>
+        </form>
+      </dialog>
+
+      <div class="toast" id="toast" data-tone="neutral" role="status" aria-live="polite" hidden>
+        <i data-lucide="info"></i><span id="toastMessage"></span>
+      </div>
+    </div>
+
+    <noscript>小念需要启用 JavaScript。</noscript>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

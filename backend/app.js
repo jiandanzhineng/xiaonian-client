@@ -163,8 +163,13 @@ function createApp(runtime, { frontendDir = path.join(__dirname, '..', 'frontend
     const previous = runtime.settings.get();
     const settings = runtime.settings.save(req.body || {});
     runtime.autoPilot.applySettings();
-    if (previous.enabled && !settings.enabled) await runtime.outputScheduler.emergencyStop('settings-disabled');
-    res.json({ ok: true, settings });
+    let stopped = null;
+    if ((previous.enabled && !settings.enabled)
+      || (previous.strengthEnabled && !settings.strengthEnabled)
+      || (previous.shockEnabled && !settings.shockEnabled)) {
+      stopped = await runtime.outputScheduler.emergencyStop('settings-disabled');
+    }
+    res.json({ ok: true, settings, stopped });
   }));
   app.get('/api/devices', asyncRoute(async (_req, res) => res.json({ ok: true, devices: (await runtime.controlPanelClient.listDevices()).map(summarizeDevice) })));
   app.post('/api/devices/:deviceId/report-delay', asyncRoute(async (req, res) => res.json({ ok: true, result: await runtime.controlPanelClient.setReportDelay(req.params.deviceId, req.body?.ms) })));
@@ -175,7 +180,7 @@ function createApp(runtime, { frontendDir = path.join(__dirname, '..', 'frontend
   app.post('/api/watchdog/recover', asyncRoute(async (_req, res) => res.json({ ok: true, lease: await runtime.outputScheduler.recoverWatchdog() })));
   app.get('/api/chat/history/:sessionId', (req, res) => res.json({ ok: true, history: runtime.xiaonian.getHistory(req.params.sessionId) }));
   app.delete('/api/chat/history/:sessionId', (req, res) => res.json(runtime.xiaonian.clearHistory(req.params.sessionId)));
-  app.post('/api/chat', asyncRoute(async (req, res) => res.json(await runtime.xiaonian.chat(req.body || {}))));
+  app.post('/api/chat', asyncRoute(async (req, res) => res.json(await runtime.xiaonian.chat({ ...(req.body || {}), source: 'ai' }))));
   app.get('/api/autopilot', (_req, res) => res.json(runtime.autoPilot.status()));
   app.post('/api/autopilot/turn', asyncRoute(async (_req, res) => res.json(await runtime.autoPilot.runTurn())));
   app.get('/api/events', (req, res) => {

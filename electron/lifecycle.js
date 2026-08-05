@@ -1,0 +1,424 @@
+'use strict';
+
+const path = require('path');
+
+const CHANNELS = Object.freeze({
+  getVersion: 'xiaonian:get-version',
+  installSillyTavernPlugin: 'xiaonian:install-sillytavern-plugin',
+  requestQuit: 'xiaonian:request-quit',
+});
+
+const DEVELOPMENT_URL = 'http://127.0.0.1:5174';
+const BACKEND_HOST = '127.0.0.1';
+const BACKEND_PORT = 5280;
+
+function toPlainValue(value, seen = new WeakSet()) {
+  if (value === null || ['string', 'number', 'boolean'].includes(typeof value)) return value;
+  if (value === undefined) return undefined;
+  if (typeof value === 'bigint') return String(value);
+  if (typeof value !== 'object') return String(value);
+  if (seen.has(value)) return '[Circular]';
+  seen.add(value);
+  if (Array.isArray(value)) return value.map((item) => toPlainValue(item, seen));
+  if (value instanceof Error) {
+    return {
+      code: String(value.code || 'UNKNOWN_ERROR'),
+      message: String(value.message || value),
+    };
+  }
+  const plain = {};
+  for (const [key, item] of Object.entries(value)) {
+    const normalized = toPlainValue(item, seen);
+    if (normalized !== undefined) plain[key] = normalized;
+  }
+  return plain;
+}
+
+function errorDetails(error, fallbackCode) {
+  return {
+    code: String(error?.code || fallbackCode),
+    message: String(error?.message || error || fallbackCode),
+  };
+}
+
+function logFailure(logger, event, details) {
+  const entry = { level: 'error', event, ...toPlainValue(details) };
+  logger?.error?.(JSON.stringify(entry));
+  return entry;
+}
+
+function escapeHtml(value) {
+  return String(value)
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+function localErrorPage(error, {
+  title = '小念本地服务启动失败',
+  guidance = '请确认 5280 端口没有被其他程序占用，然后重新启动小念。',
+} = {}) {
+  const details = errorDetails(error, 'BACKEND_START_FAILED');
+  const html = `<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>${escapeHtml(title)}</title>
+  <style>
+    :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: Canvas; color: CanvasText; }
+    main { width: min(560px, calc(100vw - 48px)); }
+    h1 { margin: 0 0 12px; font-size: 24px; letter-spacing: 0; }
+    p { margin: 8px 0; line-height: 1.6; }
+    code { display: block; margin-top: 20px; padding: 12px; border: 1px solid color-mix(in srgb, CanvasText 20%, transparent); border-radius: 6px; overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <main role="alert">
+    <h1>${escapeHtml(title)}</h1>
+    <p>${escapeHtml(guidance)}</p>
+    <code>${escapeHtml(details.code)}: ${escapeHtml(details.message)}</code>
+  </main>
+</body>
+</html>`;
+  return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
+}
+
+function backendErrorPage(error) {
+  return localErrorPage(error);
+}
+
+function rendererErrorPage(error) {
+  return localErrorPage(error, {
+    title: '小念界面加载失败',
+    guidance: '本地服务已经启动，但界面没有正确加载。请重新启动小念。',
+  });
+}
+
+function originOf(url) {
+  try {
+    const parsed = new URL(url);
+    return ['http:', 'https:'].includes(parsed.protocol) ? parsed.origin : '';
+  } catch (_) {
+    return '';
+  }
+}
+
+function isTrustedNavigation(url, trustedOrigin) {
+  return Boolean(trustedOrigin) && originOf(url) === trustedOrigin;
+}
+
+function configureSessionSecurity(electronSession) {
+  electronSession.setPermissionCheckHandler?.(() => false);
+  electronSession.setPermissionRequestHandler?.((_webContents, _permission, callback) => callback(false));
+  electronSession.setDevicePermissionHandler?.(() => false);
+}
+
+function configureWebContentsSecurity(webContents, getTrustedOrigin) {
+  webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  const rejectExternal = (event, url) => {
+    if (!isTrustedNavigation(url, getTrustedOrigin())) event.preventDefault();
+  };
+  webContents.on('will-navigate', rejectExternal);
+  webContents.on('will-redirect', rejectExternal);
+  webContents.on('will-attach-webview', (event) => event.preventDefault());
+}
+
+function boundedOutcome(operation, timeoutMs) {
+  let timer;
+  const settled = Promise.resolve(operation).then(
+    (value) => ({ status: 'fulfilled', value }),
+    (error) => ({ status: 'rejected', error: errorDetails(error, 'BACKEND_CLOSE_FAILED') }),
+  );
+  return Promise.race([
+    settled,
+    new Promise((resolve) => {
+      timer = setTimeout(() => resolve({ status: 'timeout' }), timeoutMs);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
+
+function registerIpcHandlers({ app, BrowserWindow, dialog, ipcMain, installPlugin, packagedSourceDir, getMainWindow }) {
+  for (const channel of Object.values(CHANNELS)) ipcMain.removeHandler?.(channel);
+
+  ipcMain.handle(CHANNELS.getVersion, () => String(app.getVersion()));
+  ipcMain.handle(CHANNELS.requestQuit, () => {
+    app.quit();
+    return { ok: true };
+  });
+  ipcMain.handle(CHANNELS.installSillyTavernPlugin, async () => {
+    try {
+      const owner = BrowserWindow.getFocusedWindow?.() || getMainWindow();
+      const options = {
+        title: '选择 SillyTavern 安装目录',
+        buttonLabel: '安装插件',
+        properties: ['openDirectory'],
+      };
+      const selection = owner
+        ? await dialog.showOpenDialog(owner, options)
+        : await dialog.showOpenDialog(options);
+      const selectedPath = selection?.filePaths?.[0];
+      if (selection?.canceled || typeof selectedPath !== 'string' || !selectedPath) {
+        return { ok: false, canceled: true };
+      }
+      const installed = await Promise.resolve(installPlugin({
+        sillyTavernDir: selectedPath,
+        sourceDir: packagedSourceDir(),
+      }));
+      return toPlainValue({ ...installed, ok: installed?.ok !== false, canceled: false });
+    } catch (error) {
+      return {
+        ok: false,
+        canceled: false,
+        error: errorDetails(error, 'PLUGIN_INSTALL_FAILED'),
+      };
+    }
+  });
+}
+
+function createDesktopLifecycle({
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  session,
+  startBackend,
+  installPlugin,
+  packagedSourceDir,
+  preloadPath,
+  isDevelopment = !app.isPackaged,
+  logger = console,
+  platform = process.platform,
+  backendCloseTimeoutMs = 8000,
+  backendCloseWaitMs = 9000,
+} = {}) {
+  if (!app || !BrowserWindow || !dialog || !ipcMain || !session || !startBackend || !installPlugin || !packagedSourceDir || !preloadPath) {
+    throw new TypeError('Electron lifecycle dependencies are incomplete');
+  }
+
+  const state = {
+    backend: null,
+    backendStartPromise: null,
+    mainWindow: null,
+    trustedOrigin: '',
+    currentTarget: '',
+    startPromise: null,
+    shutdownPromise: null,
+    shutdownContinuationScheduled: false,
+    allowQuit: false,
+    quitRequested: false,
+  };
+
+  function focusMainWindow() {
+    const window = state.mainWindow;
+    if (!window || window.isDestroyed?.()) return false;
+    if (window.isMinimized?.()) window.restore();
+    window.show?.();
+    window.focus?.();
+    return true;
+  }
+
+  function createMainWindow() {
+    const window = new BrowserWindow({
+      width: 1180,
+      height: 780,
+      minWidth: 360,
+      minHeight: 600,
+      show: false,
+      backgroundColor: '#f5f6f8',
+      autoHideMenuBar: true,
+      webPreferences: {
+        preload: preloadPath,
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        webviewTag: false,
+        webSecurity: true,
+        allowRunningInsecureContent: false,
+        navigateOnDragDrop: false,
+      },
+    });
+    state.mainWindow = window;
+    configureWebContentsSecurity(window.webContents, () => state.trustedOrigin);
+    window.once('ready-to-show', () => window.show());
+    window.once('closed', () => {
+      if (state.mainWindow === window) state.mainWindow = null;
+    });
+    return window;
+  }
+
+  async function loadWindow(window, target) {
+    state.currentTarget = target;
+    state.trustedOrigin = originOf(target);
+    await window.loadURL(target);
+  }
+
+  async function showBackendError(window, error) {
+    await loadWindow(window, backendErrorPage(error));
+  }
+
+  async function showRendererError(window, error) {
+    await loadWindow(window, rendererErrorPage(error));
+  }
+
+  function closeBackend(reason = 'electron-before-quit') {
+    if (!state.shutdownPromise) {
+      state.shutdownPromise = (async () => {
+        const operation = (async () => {
+          let backend = state.backend;
+          if (!backend && state.backendStartPromise) {
+            try {
+              backend = await state.backendStartPromise;
+              state.backend = backend;
+            } catch (_) {
+              return { ok: true, skipped: true, backendStartFailed: true };
+            }
+          }
+          if (!backend) return { ok: true, skipped: true };
+          return backend.close(reason, backendCloseTimeoutMs);
+        })();
+        const outcome = await boundedOutcome(operation, backendCloseWaitMs);
+        if (outcome.status !== 'fulfilled' || outcome.value?.ok === false) {
+          logFailure(logger, 'electron.backend_close_failed', { reason, outcome });
+        }
+        return outcome;
+      })();
+    }
+    return state.shutdownPromise;
+  }
+
+  function onBeforeQuit(event) {
+    if (state.allowQuit) return;
+    event.preventDefault();
+    state.quitRequested = true;
+    if (state.shutdownContinuationScheduled) return;
+    state.shutdownContinuationScheduled = true;
+    void closeBackend().finally(() => {
+      state.allowQuit = true;
+      app.quit();
+    });
+  }
+
+  async function onActivate() {
+    if (focusMainWindow() || !state.currentTarget) return;
+    const window = createMainWindow();
+    try {
+      await loadWindow(window, state.currentTarget);
+    } catch (error) {
+      logFailure(logger, 'electron.window_load_failed', { error: errorDetails(error, 'WINDOW_LOAD_FAILED') });
+    }
+  }
+
+  async function startLockedInstance() {
+    app.on('second-instance', focusMainWindow);
+    app.on('before-quit', onBeforeQuit);
+    app.on('window-all-closed', () => {
+      if (platform !== 'darwin') app.quit();
+    });
+    app.on('activate', () => { void onActivate(); });
+
+    await app.whenReady();
+    if (state.quitRequested) return { singleInstance: true, backendStarted: false, startupAborted: true };
+    configureSessionSecurity(session.defaultSession);
+    registerIpcHandlers({
+      app,
+      BrowserWindow,
+      dialog,
+      ipcMain,
+      installPlugin,
+      packagedSourceDir,
+      getMainWindow: () => state.mainWindow,
+    });
+
+    const window = createMainWindow();
+    try {
+      state.backendStartPromise = Promise.resolve().then(() => startBackend({
+        host: BACKEND_HOST,
+        port: BACKEND_PORT,
+        dataDir: path.join(app.getPath('userData'), 'data'),
+      }));
+      state.backend = await state.backendStartPromise;
+    } catch (error) {
+      logFailure(logger, 'electron.backend_start_failed', {
+        error: errorDetails(error, 'BACKEND_START_FAILED'),
+      });
+      if (state.quitRequested) {
+        return { singleInstance: true, backendStarted: false, startupAborted: true };
+      }
+      try {
+        await showBackendError(window, error);
+      } catch (loadError) {
+        logFailure(logger, 'electron.error_page_load_failed', {
+          error: errorDetails(loadError, 'ERROR_PAGE_LOAD_FAILED'),
+        });
+      }
+      return { singleInstance: true, backendStarted: false, error: errorDetails(error, 'BACKEND_START_FAILED') };
+    }
+
+    if (state.quitRequested) {
+      return { singleInstance: true, backendStarted: true, startupAborted: true };
+    }
+    const target = isDevelopment ? DEVELOPMENT_URL : state.backend.url;
+    try {
+      await loadWindow(window, target);
+      return { singleInstance: true, backendStarted: true, url: target };
+    } catch (error) {
+      logFailure(logger, 'electron.window_load_failed', {
+        error: errorDetails(error, 'WINDOW_LOAD_FAILED'),
+      });
+      try {
+        await showRendererError(window, error);
+      } catch (loadError) {
+        logFailure(logger, 'electron.error_page_load_failed', {
+          error: errorDetails(loadError, 'ERROR_PAGE_LOAD_FAILED'),
+        });
+      }
+      return {
+        singleInstance: true,
+        backendStarted: true,
+        rendererLoaded: false,
+        url: target,
+        error: errorDetails(error, 'WINDOW_LOAD_FAILED'),
+      };
+    }
+  }
+
+  function start() {
+    if (state.startPromise) return state.startPromise;
+    if (!app.requestSingleInstanceLock()) {
+      app.quit();
+      state.startPromise = Promise.resolve({ singleInstance: false, backendStarted: false });
+      return state.startPromise;
+    }
+    state.startPromise = startLockedInstance();
+    return state.startPromise;
+  }
+
+  return {
+    start,
+    closeBackend,
+    focusMainWindow,
+    getBackend: () => state.backend,
+    getMainWindow: () => state.mainWindow,
+  };
+}
+
+module.exports = {
+  BACKEND_HOST,
+  BACKEND_PORT,
+  CHANNELS,
+  DEVELOPMENT_URL,
+  backendErrorPage,
+  boundedOutcome,
+  configureSessionSecurity,
+  configureWebContentsSecurity,
+  createDesktopLifecycle,
+  isTrustedNavigation,
+  localErrorPage,
+  registerIpcHandlers,
+  rendererErrorPage,
+  toPlainValue,
+};

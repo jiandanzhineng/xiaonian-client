@@ -48,16 +48,18 @@ class HttpControlPanelClient {
     this.timeoutMs = timeoutMs;
     this.cacheMs = cacheMs;
     const explicit = baseUrl || process.env.CONTROL_PANEL_URL || '';
-    this.candidates = [...new Set([
-      explicit,
-      ...(candidates || ['http://127.0.0.1:5278', 'http://127.0.0.1:3000']),
-    ].filter(Boolean).map(normalizeBaseUrl))];
+    const discoveredCandidates = explicit
+      ? [explicit]
+      : (candidates || ['http://127.0.0.1:5278', 'http://127.0.0.1:3000']);
+    this.candidates = [...new Set(discoveredCandidates.filter(Boolean).map(normalizeBaseUrl))];
     this.cached = null;
+    this.typeConfigs = new Map();
     this.discoveryPromise = null;
   }
 
   invalidate() {
     this.cached = null;
+    this.typeConfigs.clear();
   }
 
   async fetchJson(url, options = {}) {
@@ -147,9 +149,29 @@ class HttpControlPanelClient {
     }
   }
 
-  listDevices() { return this.request('/api/devices'); }
+  async listDevices() {
+    const devices = await this.request('/api/devices');
+    if (!Array.isArray(devices)) return devices;
+    return Promise.all(devices.map(async (device) => {
+      if (Array.isArray(device?.capabilities)) return device;
+      const type = String(device?.type || device?.deviceType || '').trim();
+      if (!type) return { ...device, capabilities: [] };
+      try {
+        const config = await this.getDeviceTypeConfig(type);
+        return { ...device, capabilities: Array.isArray(config?.capabilities) ? config.capabilities : [] };
+      } catch (_) {
+        return { ...device, capabilities: [] };
+      }
+    }));
+  }
   getDevice(deviceId) { return this.request(`/api/devices/${encodeURIComponent(deviceId)}`); }
-  getDeviceTypeConfig(type) { return this.request(`/api/device-types/${encodeURIComponent(type)}/config`); }
+  async getDeviceTypeConfig(type) {
+    const key = String(type || '').trim();
+    if (this.typeConfigs.has(key)) return this.typeConfigs.get(key);
+    const config = await this.request(`/api/device-types/${encodeURIComponent(key)}/config`);
+    this.typeConfigs.set(key, config);
+    return config;
+  }
   invokeCapability(deviceId, capability, action, input = {}) {
     return this.request(`/api/devices/${encodeURIComponent(deviceId)}/capabilities/${encodeURIComponent(capability)}/actions/${encodeURIComponent(action)}`, {
       method: 'POST', body: { input },
@@ -161,7 +183,7 @@ class HttpControlPanelClient {
     });
   }
   setReportDelay(deviceId, ms) {
-    return this.invokeCapability(deviceId, 'reporting', 'setReportDelay', { delayMs: ms, reportDelayMs: ms, value: ms });
+    return this.invokeCapability(deviceId, 'reporting', 'setReportDelay', { ms, delayMs: ms, reportDelayMs: ms, value: ms });
   }
   heartbeatWatchdog({ clientId = 'xiaonian-client', ttlSeconds = 30 } = {}) {
     return this.request('/api/device-watchdog/heartbeat', { method: 'POST', body: { clientId, ttlSeconds } });

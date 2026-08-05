@@ -1,0 +1,141 @@
+'use strict';
+
+const { EventEmitter } = require('events');
+
+class MockApp extends EventEmitter {
+  constructor({ lock = true } = {}) {
+    super();
+    this.lock = lock;
+    this.quitCalls = 0;
+    this.isPackaged = false;
+  }
+
+  requestSingleInstanceLock() { return this.lock; }
+
+  whenReady() { return Promise.resolve(); }
+
+  getPath(name) {
+    if (name !== 'userData') throw new Error(`Unexpected app path: ${name}`);
+    return 'C:\\Users\\test\\AppData\\Roaming\\XiaoNian';
+  }
+
+  getVersion() { return '0.1.0-test'; }
+
+  quit() { this.quitCalls += 1; }
+}
+
+class MockWebContents extends EventEmitter {
+  setWindowOpenHandler(handler) { this.windowOpenHandler = handler; }
+}
+
+function createBrowserWindowMock() {
+  const instances = [];
+  class MockBrowserWindow extends EventEmitter {
+    constructor(options) {
+      super();
+      this.options = options;
+      this.webContents = new MockWebContents();
+      this.loadedUrls = [];
+      this.showCalls = 0;
+      this.focusCalls = 0;
+      this.restoreCalls = 0;
+      this.minimized = false;
+      this.destroyed = false;
+      instances.push(this);
+    }
+
+    async loadURL(url) {
+      this.loadedUrls.push(url);
+      if (MockBrowserWindow.loadError && this.loadedUrls.length === 1) throw MockBrowserWindow.loadError;
+    }
+
+    show() { this.showCalls += 1; }
+
+    focus() { this.focusCalls += 1; }
+
+    restore() { this.restoreCalls += 1; this.minimized = false; }
+
+    isMinimized() { return this.minimized; }
+
+    isDestroyed() { return this.destroyed; }
+  }
+  MockBrowserWindow.instances = instances;
+  MockBrowserWindow.getFocusedWindow = () => instances.at(-1) || null;
+  return MockBrowserWindow;
+}
+
+function createSessionMock() {
+  return {
+    defaultSession: {
+      setPermissionCheckHandler(handler) { this.permissionCheckHandler = handler; },
+      setPermissionRequestHandler(handler) { this.permissionRequestHandler = handler; },
+      setDevicePermissionHandler(handler) { this.devicePermissionHandler = handler; },
+    },
+  };
+}
+
+function createIpcMainMock() {
+  const handlers = new Map();
+  return {
+    handlers,
+    handle(channel, handler) { handlers.set(channel, handler); },
+    removeHandler(channel) { handlers.delete(channel); },
+  };
+}
+
+function createHarness(overrides = {}) {
+  const app = overrides.app || new MockApp();
+  const BrowserWindow = overrides.BrowserWindow || createBrowserWindowMock();
+  const session = overrides.session || createSessionMock();
+  const ipcMain = overrides.ipcMain || createIpcMainMock();
+  const backend = overrides.backend || { url: 'http://127.0.0.1:5280', close: async () => ({ ok: true }) };
+  const calls = { backendOptions: [], installs: [], dialog: [] };
+  return {
+    app,
+    BrowserWindow,
+    session,
+    ipcMain,
+    backend,
+    calls,
+    dependencies: {
+      app,
+      BrowserWindow,
+      session,
+      ipcMain,
+      dialog: overrides.dialog || {
+        async showOpenDialog(...args) {
+          calls.dialog.push(args);
+          return { canceled: true, filePaths: [] };
+        },
+      },
+      startBackend: overrides.startBackend || (async (options) => {
+        calls.backendOptions.push(options);
+        return backend;
+      }),
+      installPlugin: overrides.installPlugin || ((options) => {
+        calls.installs.push(options);
+        return { ok: true, serverTarget: 'server', uiTarget: 'ui' };
+      }),
+      packagedSourceDir: overrides.packagedSourceDir || (() => 'C:\\XiaoNian\\resources\\integrations\\sillytavern'),
+      preloadPath: 'C:\\XiaoNian\\electron\\preload.js',
+      isDevelopment: overrides.isDevelopment ?? true,
+      logger: overrides.logger || { error() {} },
+      platform: overrides.platform || 'win32',
+      backendCloseTimeoutMs: overrides.backendCloseTimeoutMs || 50,
+      backendCloseWaitMs: overrides.backendCloseWaitMs || 100,
+    },
+  };
+}
+
+function immediate() {
+  return new Promise((resolve) => setImmediate(resolve));
+}
+
+module.exports = {
+  MockApp,
+  createBrowserWindowMock,
+  createHarness,
+  createIpcMainMock,
+  createSessionMock,
+  immediate,
+};

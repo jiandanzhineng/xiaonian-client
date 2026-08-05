@@ -73,6 +73,39 @@ describe('backend routes', () => {
     assert.equal(stopped.response.status, 200);
   });
 
+  test('chat callers cannot forge a manual source for model tools', async () => {
+    const backend = await launch();
+    let received = null;
+    backend.runtime.xiaonian.chat = async (input) => {
+      received = input;
+      return { ok: true, message: { role: 'assistant', content: 'ok' } };
+    };
+    const result = await request(backend, '/api/chat', {
+      method: 'POST',
+      body: JSON.stringify({ sessionId: 'security-test', message: 'test', source: 'manual' }),
+    });
+    assert.equal(result.response.status, 200);
+    assert.equal(received.source, 'ai');
+  });
+
+  test('disabling one output channel immediately stops active output', async () => {
+    const backend = await launch();
+    const started = await request(backend, '/api/output/start', {
+      method: 'POST',
+      body: JSON.stringify({ deviceId: 'motor-1', capability: 'strength', value: 18, durationMs: 1000 }),
+    });
+    assert.equal(started.response.status, 200);
+    assert.equal((await request(backend, '/api/devices')).body.devices[0].data.power, 18);
+
+    const saved = await request(backend, '/api/settings', {
+      method: 'PUT',
+      body: JSON.stringify({ strengthEnabled: false }),
+    });
+    assert.equal(saved.response.status, 200);
+    assert.equal(saved.body.stopped.ok, true);
+    assert.equal((await request(backend, '/api/devices')).body.devices[0].data.power, 0);
+  });
+
   test('unknown Tavern capability actions fail closed without reaching a device', async () => {
     const backend = await launch();
     const before = backend.runtime.controlPanelClient.commands.length;

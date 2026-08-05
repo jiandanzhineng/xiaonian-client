@@ -1,0 +1,262 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const path = require('path');
+const { describe, test } = require('node:test');
+const {
+  BACKEND_HOST,
+  BACKEND_PORT,
+  CHANNELS,
+  DEVELOPMENT_URL,
+  createDesktopLifecycle,
+} = require('../../electron/lifecycle');
+const { MockApp, createHarness, immediate } = require('./helpers');
+
+function quitEvent() {
+  return {
+    prevented: false,
+    preventDefault() { this.prevented = true; },
+  };
+}
+
+describe('Electron lifecycle', () => {
+  test('rejects a second app instance before starting backend or creating a window', async () => {
+    const app = new MockApp({ lock: false });
+    let starts = 0;
+    const harness = createHarness({ app, startBackend: async () => { starts += 1; } });
+    const lifecycle = createDesktopLifecycle(harness.dependencies);
+
+    assert.deepEqual(await lifecycle.start(), { singleInstance: false, backendStarted: false });
+    assert.equal(app.quitCalls, 1);
+    assert.equal(starts, 0);
+    assert.equal(harness.BrowserWindow.instances.length, 0);
+  });
+
+  test('uses fixed backend settings and focuses the existing window for a second instance', async () => {
+    const harness = createHarness();
+    const lifecycle = createDesktopLifecycle(harness.dependencies);
+
+    const result = await lifecycle.start();
+    const window = harness.BrowserWindow.instances[0];
+
+    assert.deepEqual(result, { singleInstance: true, backendStarted: true, url: DEVELOPMENT_URL });
+    assert.deepEqual(harness.calls.backendOptions, [{
+      host: BACKEND_HOST,
+      port: BACKEND_PORT,
+      dataDir: path.join(harness.app.getPath('userData'), 'data'),
+    }]);
+    assert.deepEqual(window.loadedUrls, [DEVELOPMENT_URL]);
+
+    window.minimized = true;
+    harness.app.emit('second-instance');
+    assert.equal(window.restoreCalls, 1);
+    assert.equal(window.showCalls, 1);
+    assert.equal(window.focusCalls, 1);
+  });
+
+  test('loads the backend URL in production and a local error page after backend startup failure', async (t) => {
+    await t.test('production URL', async () => {
+      const harness = createHarness({ isDevelopment: false });
+      const lifecycle = createDesktopLifecycle(harness.dependencies);
+      const result = await lifecycle.start();
+      assert.equal(result.url, 'http://127.0.0.1:5280');
+      assert.deepEqual(harness.BrowserWindow.instances[0].loadedUrls, ['http://127.0.0.1:5280']);
+    });
+
+    await t.test('backend error page', async () => {
+      const logs = [];
+      const failure = Object.assign(new Error('address already in use'), { code: 'EADDRINUSE' });
+      const harness = createHarness({
+        startBackend: async () => { throw failure; },
+        logger: { error(entry) { logs.push(JSON.parse(entry)); } },
+      });
+      const lifecycle = createDesktopLifecycle(harness.dependencies);
+      const result = await lifecycle.start();
+      const url = harness.BrowserWindow.instances[0].loadedUrls[0];
+      const html = decodeURIComponent(url.split(',')[1]);
+
+      assert.equal(result.backendStarted, false);
+      assert.match(url, /^data:text\/html;charset=utf-8,/);
+      assert.match(html, /5280/);
+      assert.match(html, /EADDRINUSE/);
+      assert.equal(logs[0].event, 'electron.backend_start_failed');
+      assert.equal(logs[0].error.code, 'EADDRINUSE');
+
+      const firstWindow = harness.BrowserWindow.instances[0];
+      firstWindow.emit('closed');
+      harness.app.emit('activate');
+      await immediate();
+      assert.equal(harness.BrowserWindow.instances.length, 2);
+      assert.equal(harness.BrowserWindow.instances[1].loadedUrls[0], url);
+    });
+  });
+
+  test('keeps backend lifecycle ownership when the renderer page fails to load', async () => {
+    const logs = [];
+    const harness = createHarness({ logger: { error(entry) { logs.push(JSON.parse(entry)); } } });
+    harness.BrowserWindow.loadError = Object.assign(new Error('renderer unavailable'), { code: 'ERR_CONNECTION_REFUSED' });
+    const lifecycle = createDesktopLifecycle(harness.dependencies);
+
+    const result = await lifecycle.start();
+    const urls = harness.BrowserWindow.instances[0].loadedUrls;
+
+    assert.equal(result.backendStarted, true);
+    assert.equal(result.rendererLoaded, false);
+    assert.equal(lifecycle.getBackend(), harness.backend);
+    assert.equal(logs[0].event, 'electron.window_load_failed');
+    assert.match(urls[1], /^data:text\/html;charset=utf-8,/);
+    assert.match(decodeURIComponent(urls[1].split(',')[1]), /小念界面加载失败/);
+  });
+
+  test('denies permissions, popups, webviews, and navigation outside the trusted origin', async () => {
+    const harness = createHarness();
+    const lifecycle = createDesktopLifecycle(harness.dependencies);
+    await lifecycle.start();
+    const security = harness.session.defaultSession;
+    const contents = harness.BrowserWindow.instances[0].webContents;
+
+    assert.equal(security.permissionCheckHandler({}, 'geolocation'), false);
+    assert.equal(security.devicePermissionHandler({ deviceType: 'usb' }), false);
+    let permissionAllowed = true;
+    security.permissionRequestHandler({}, 'media', (allowed) => { permissionAllowed = allowed; });
+    assert.equal(permissionAllowed, false);
+    assert.deepEqual(contents.windowOpenHandler({ url: 'https://example.com' }), { action: 'deny' });
+
+    const external = quitEvent();
+    contents.emit('will-navigate', external, 'https://example.com/');
+    assert.equal(external.prevented, true);
+    const sameOrigin = quitEvent();
+    contents.emit('will-navigate', sameOrigin, 'http://127.0.0.1:5174/settings');
+    assert.equal(sameOrigin.prevented, false);
+    const redirect = quitEvent();
+    contents.emit('will-redirect', redirect, 'http://localhost:5174/');
+    assert.equal(redirect.prevented, true);
+    const webview = quitEvent();
+    contents.emit('will-attach-webview', webview, {}, {});
+    assert.equal(webview.prevented, true);
+
+    assert.deepEqual(contents.windowOpenHandler({ url: DEVELOPMENT_URL }), { action: 'deny' });
+    assert.equal(harness.BrowserWindow.instances[0].options.webPreferences.contextIsolation, true);
+    assert.equal(harness.BrowserWindow.instances[0].options.webPreferences.nodeIntegration, false);
+    assert.equal(harness.BrowserWindow.instances[0].options.webPreferences.sandbox, true);
+    assert.equal(harness.BrowserWindow.instances[0].options.webPreferences.webviewTag, false);
+  });
+
+  test('waits for one bounded backend close across repeated before-quit events', async () => {
+    let closeCalls = 0;
+    let resolveClose;
+    const backend = {
+      url: 'http://127.0.0.1:5280',
+      close(reason, timeoutMs) {
+        closeCalls += 1;
+        assert.equal(reason, 'electron-before-quit');
+        assert.equal(timeoutMs, 50);
+        return new Promise((resolve) => { resolveClose = resolve; });
+      },
+    };
+    const harness = createHarness({ backend });
+    const lifecycle = createDesktopLifecycle(harness.dependencies);
+    await lifecycle.start();
+
+    const first = quitEvent();
+    const second = quitEvent();
+    harness.app.emit('before-quit', first);
+    harness.app.emit('before-quit', second);
+    assert.equal(first.prevented, true);
+    assert.equal(second.prevented, true);
+    assert.equal(closeCalls, 1);
+    assert.equal(harness.app.quitCalls, 0);
+
+    resolveClose({ ok: true });
+    await immediate();
+    assert.equal(closeCalls, 1);
+    assert.equal(harness.app.quitCalls, 1);
+  });
+
+  test('closes a backend that finishes starting after quit was requested', async () => {
+    let resolveBackendStart;
+    let closeCalls = 0;
+    const backend = {
+      url: 'http://127.0.0.1:5280',
+      async close() {
+        closeCalls += 1;
+        return { ok: true };
+      },
+    };
+    const harness = createHarness({
+      startBackend: () => new Promise((resolve) => { resolveBackendStart = resolve; }),
+    });
+    const lifecycle = createDesktopLifecycle(harness.dependencies);
+    const startup = lifecycle.start();
+    await immediate();
+
+    const event = quitEvent();
+    harness.app.emit('before-quit', event);
+    assert.equal(event.prevented, true);
+    assert.equal(harness.app.quitCalls, 0);
+
+    resolveBackendStart(backend);
+    const startupResult = await startup;
+    await immediate();
+
+    assert.equal(startupResult.startupAborted, true);
+    assert.equal(closeCalls, 1);
+    assert.equal(harness.app.quitCalls, 1);
+    assert.equal(harness.BrowserWindow.instances[0].loadedUrls.length, 0);
+  });
+
+  test('records a structured backend close failure without issuing another stop operation', async () => {
+    const logs = [];
+    let emergencyStopCalls = 0;
+    const backend = {
+      url: 'http://127.0.0.1:5280',
+      close: async () => ({ ok: false, shutdown: { status: 'timeout' } }),
+      emergencyStop() { emergencyStopCalls += 1; },
+    };
+    const harness = createHarness({ backend, logger: { error(entry) { logs.push(JSON.parse(entry)); } } });
+    const lifecycle = createDesktopLifecycle(harness.dependencies);
+    await lifecycle.start();
+
+    harness.app.emit('before-quit', quitEvent());
+    await immediate();
+
+    assert.equal(logs.length, 1);
+    assert.equal(logs[0].event, 'electron.backend_close_failed');
+    assert.equal(logs[0].outcome.value.ok, false);
+    assert.equal(emergencyStopCalls, 0);
+    assert.equal(harness.app.quitCalls, 1);
+  });
+
+  test('finishes before-quit after the outer backend close deadline', async () => {
+    const logs = [];
+    const backend = {
+      url: 'http://127.0.0.1:5280',
+      close: () => new Promise(() => {}),
+    };
+    const harness = createHarness({
+      backend,
+      backendCloseWaitMs: 10,
+      logger: { error(entry) { logs.push(JSON.parse(entry)); } },
+    });
+    const lifecycle = createDesktopLifecycle(harness.dependencies);
+    await lifecycle.start();
+
+    harness.app.emit('before-quit', quitEvent());
+    await new Promise((resolve) => setTimeout(resolve, 40));
+
+    assert.equal(harness.app.quitCalls, 1);
+    assert.equal(logs[0].event, 'electron.backend_close_failed');
+    assert.equal(logs[0].outcome.status, 'timeout');
+  });
+
+  test('request-quit IPC only asks Electron to quit', async () => {
+    const harness = createHarness();
+    const lifecycle = createDesktopLifecycle(harness.dependencies);
+    await lifecycle.start();
+
+    assert.equal(await harness.ipcMain.handlers.get(CHANNELS.getVersion)(), '0.1.0-test');
+    const result = await harness.ipcMain.handlers.get(CHANNELS.requestQuit)();
+    assert.deepEqual(result, { ok: true });
+    assert.equal(harness.app.quitCalls, 1);
+  });
+});

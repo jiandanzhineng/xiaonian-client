@@ -8,30 +8,31 @@
     "start": "electron .",
     "start:backend": "node backend/index.js",
     "dev": "node scripts/electron-dev.js",
-    "dev:web": "vite --host 127.0.0.1 --port 5174 --strictPort",
-    "test": "npm run test:backend && npm run test:plugin && npm run test:installer && npm run test:delivery",
+    "dev:web": "vite --config frontend/vite.config.mjs",
+    "test": "npm run test:backend && npm run test:frontend && npm run test:plugin && npm run test:installer && npm run test:electron && npm run test:delivery",
     "test:backend": "node --test \"backend/tests/*.test.js\"",
+    "test:frontend": "node --test \"tests/frontend/*.test.mjs\"",
     "test:plugin": "node --test \"integrations/sillytavern/tests/*.test.js\"",
     "test:installer": "node --test \"tests/installer/*.test.js\"",
     "test:delivery": "node --test \"tests/delivery/*.test.js\"",
     "test:electron": "node --test \"tests/electron/*.test.js\"",
-    "build": "vite build",
+    "build": "vite build --config frontend/vite.config.mjs",
     "pack:win": "npm run build && electron-builder --win --dir",
     "dist:win": "npm run build && electron-builder --win nsis",
     "install-plugin": "node scripts/install-sillytavern-plugin.js",
     "verify:delivery:full": "npm test && npm run build && node scripts/verify-delivery.js"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=20.19.0"
   },
   "dependencies": {
     "express": "^4.21.2",
-    "lucide": "^0.468.0",
     "yaml": "^2.8.3"
   },
   "devDependencies": {
     "electron": "^39.8.10",
     "electron-builder": "^26.0.14",
+    "lucide": "^0.468.0",
     "playwright": "^1.54.2",
     "vite": "^7.1.0"
   },
@@ -44,9 +45,9 @@
     },
     "files": [
       "backend/**/*",
+      "!backend/tests/**/*",
       "electron/**/*",
       "frontend/dist/**/*",
-      "integrations/sillytavern/**/*",
       "scripts/install-sillytavern-plugin.js",
       "package.json"
     ],

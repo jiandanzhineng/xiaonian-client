@@ -1,0 +1,222 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
+
+const {
+  DeliveryVerificationError,
+  checkCredentials,
+  checkNoDeviceLayer,
+  checkPackageBoundary,
+  checkRepositoryLayout,
+  checkWorkflow,
+  verifyDelivery,
+} = require('../../scripts/verify-delivery');
+
+const REPOSITORY_ROOT = path.resolve(__dirname, '..', '..');
+
+function write(root, relativePath, body = '') {
+  const absolutePath = path.join(root, ...relativePath.split('/'));
+  fs.mkdirSync(path.dirname(absolutePath), { recursive: true });
+  fs.writeFileSync(absolutePath, body, 'utf8');
+}
+
+function writeJson(root, relativePath, value) {
+  write(root, relativePath, `${JSON.stringify(value, null, 2)}\n`);
+}
+
+function validPackage() {
+  return {
+    name: 'xiaonian-delivery-fixture',
+    version: '0.0.0',
+    main: 'electron/main.js',
+    build: {
+      asar: true,
+      files: [
+        'backend/**/*',
+        'electron/**/*',
+        'frontend/dist/**/*',
+        'scripts/install-sillytavern-plugin.js',
+        'package.json',
+      ],
+      extraResources: [
+        {
+          from: 'integrations/sillytavern',
+          to: 'integrations/sillytavern',
+          filter: ['**/*', '!tests/**/*'],
+        },
+      ],
+    },
+  };
+}
+
+function validWorkflow() {
+  return `name: Quality
+on: [push]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+`;
+}
+
+function createFixture(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'xiaonian-delivery-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  writeJson(root, 'package.json', validPackage());
+  write(root, '.env.example', 'DEEPSEEK_API_KEY=<provide-at-runtime>\nSESSION_TOKEN=${SESSION_TOKEN}\n');
+  write(root, '.github/workflows/quality.yml', validWorkflow());
+  write(root, 'backend/index.js', "'use strict';\n");
+  write(root, 'electron/main.js', "'use strict';\n");
+  write(root, 'frontend/src/main.js', "export const ready = true;\n");
+  write(root, 'scripts/install-sillytavern-plugin.js', "'use strict';\n");
+  write(root, 'integrations/sillytavern/index.js', "'use strict';\n");
+  writeJson(root, 'integrations/sillytavern/package.json', { name: 'xiaonian-sillytavern-bridge' });
+  write(root, 'integrations/sillytavern/src/proxy.js', "'use strict';\n");
+  writeJson(root, 'integrations/sillytavern/ui/manifest.json', { name: 'XiaoNian' });
+  return root;
+}
+
+function captureFailure(run) {
+  try {
+    run();
+  } catch (error) {
+    assert.ok(error instanceof DeliveryVerificationError);
+    return error;
+  }
+  assert.fail('expected delivery verification to fail');
+}
+
+test('accepts an independent repository and placeholder-only env example', (t) => {
+  const root = createFixture(t);
+  const results = verifyDelivery(root);
+  assert.deepEqual(results.map(({ name, ok }) => [name, ok]), [
+    ['repository-layout', true],
+    ['device-layer', true],
+    ['package-boundary', true],
+    ['credentials', true],
+    ['quality-workflow', true],
+  ]);
+});
+
+test('current repository satisfies the independent delivery boundary', () => {
+  assert.doesNotThrow(() => verifyDelivery(REPOSITORY_ROOT));
+});
+
+test('rejects every legacy source and installer location', (t) => {
+  const forbiddenPaths = [
+    'integrations/control-panel/backend/index.js',
+    'src/routes/devices.js',
+    'ui/extension.js',
+    'index.js',
+    'SYSTEM_PROMPT.md',
+    'install-integrated.cmd',
+    'install-integrated.sh',
+    'install-macos.command',
+    'install-windows.cmd',
+    'install-windows.ps1',
+    'install.sh',
+    'scripts/install-plugin.js',
+  ];
+  for (const forbiddenPath of forbiddenPaths) {
+    const root = createFixture(t);
+    write(root, forbiddenPath, 'legacy\n');
+    const issues = checkRepositoryLayout(root);
+    assert.ok(issues.some((issue) => issue.startsWith('LEGACY_SOURCE_PRESENT:')), forbiddenPath);
+  }
+});
+
+test('requires integrations/sillytavern to be the only integration source', (t) => {
+  const root = createFixture(t);
+  write(root, 'integrations/another-plugin/index.js', "'use strict';\n");
+  assert.ok(checkRepositoryLayout(root).includes('NON_CANONICAL_INTEGRATION:integrations/another-plugin'));
+
+  fs.rmSync(path.join(root, 'integrations', 'sillytavern', 'ui'), { recursive: true, force: true });
+  assert.ok(checkRepositoryLayout(root).includes('CANONICAL_PLUGIN_INCOMPLETE:integrations/sillytavern/ui'));
+});
+
+test('rejects device transport paths, runtime imports, APIs and dependencies', (t) => {
+  const cases = [
+    ['backend/services/ble/adapter.js', "'use strict';\n", 'DEVICE_LAYER_PATH:'],
+    ['backend/firmware/device.ino', 'void setup() {}\n', 'DEVICE_LAYER_PATH:'],
+    ['backend/mqttClient.js', "const mqtt = require('mqtt');\n", 'DEVICE_LAYER_PATH:'],
+    ['backend/MQTTClient.js', "'use strict';\n", 'DEVICE_LAYER_PATH:'],
+    ['backend/transport.js', "const mqtt = require('mqtt');\n", 'DEVICE_LAYER_RUNTIME:'],
+    ['backend/side-effect.js', "import 'mqtt';\n", 'DEVICE_LAYER_RUNTIME:'],
+    ['frontend/src/device.js', 'navigator.bluetooth.requestDevice({});\n', 'DEVICE_LAYER_RUNTIME:'],
+  ];
+  for (const [relativePath, source, rule] of cases) {
+    const root = createFixture(t);
+    write(root, relativePath, source);
+    assert.ok(checkNoDeviceLayer(root).some((issue) => issue.startsWith(rule)), relativePath);
+  }
+
+  const root = createFixture(t);
+  const packageJson = validPackage();
+  packageJson.dependencies = { mqtt: '1.0.0' };
+  writeJson(root, 'package.json', packageJson);
+  assert.ok(checkNoDeviceLayer(root).includes('DEVICE_LAYER_DEPENDENCY:package.json:mqtt'));
+});
+
+test('rejects a missing or duplicated packaged plugin', (t) => {
+  const duplicatedRoot = createFixture(t);
+  const duplicatedPackage = validPackage();
+  duplicatedPackage.build.files.push('integrations/sillytavern/**/*');
+  writeJson(duplicatedRoot, 'package.json', duplicatedPackage);
+  assert.ok(checkPackageBoundary(duplicatedRoot).includes('PACKAGE_PLUGIN_DUPLICATED:package.json'));
+
+  const missingRoot = createFixture(t);
+  const missingPackage = validPackage();
+  missingPackage.build.extraResources = [];
+  writeJson(missingRoot, 'package.json', missingPackage);
+  assert.ok(checkPackageBoundary(missingRoot).includes('PACKAGE_PLUGIN_MISSING:package.json'));
+
+  const excludedRoot = createFixture(t);
+  const excludedPackage = validPackage();
+  excludedPackage.build.extraResources[0].filter = ['**/*', '!**/*'];
+  writeJson(excludedRoot, 'package.json', excludedPackage);
+  assert.ok(checkPackageBoundary(excludedRoot).includes('PACKAGE_PLUGIN_MISSING:package.json'));
+});
+
+test('detects credentials without including their values in diagnostics', (t) => {
+  const root = createFixture(t);
+  const credential = ['sk', 'fixture', 'A'.repeat(28)].join('-');
+  write(root, 'backend/leaked-key.js', `const key = '${credential}';\n`);
+  write(root, 'settings.yml', 'service_password: "not-a-placeholder-value"\n');
+
+  const issues = checkCredentials(root);
+  assert.ok(issues.includes('CREDENTIAL_PROVIDER_KEY:backend/leaked-key.js'));
+  assert.ok(issues.includes('CREDENTIAL_ASSIGNMENT:settings.yml'));
+  assert.ok(issues.every((issue) => !issue.includes(credential)));
+
+  const error = captureFailure(() => verifyDelivery(root));
+  assert.doesNotMatch(error.message, new RegExp(credential));
+  assert.match(error.message, /CREDENTIAL_PROVIDER_KEY:backend\/leaked-key\.js/);
+
+  const envRoot = createFixture(t);
+  write(envRoot, '.env.example', `DEEPSEEK_API_KEY=${credential}\n`);
+  const envIssues = checkCredentials(envRoot);
+  assert.ok(envIssues.includes('CREDENTIAL_PROVIDER_KEY:.env.example'));
+  assert.ok(envIssues.includes('CREDENTIAL_ASSIGNMENT:.env.example'));
+});
+
+test('credential checker source does not read the process environment', () => {
+  const verifierSource = fs.readFileSync(path.join(REPOSITORY_ROOT, 'scripts', 'verify-delivery.js'), 'utf8');
+  assert.doesNotMatch(verifierSource, /process\s*\.\s*env/);
+});
+
+test('requires CI to run only install, test and build project commands', (t) => {
+  const root = createFixture(t);
+  assert.deepEqual(checkWorkflow(root), []);
+
+  write(root, '.github/workflows/quality.yml', `${validWorkflow()}      - run: python legacy.py\n`);
+  const issues = checkWorkflow(root);
+  assert.ok(issues.includes('QUALITY_WORKFLOW_COMMANDS:.github/workflows/quality.yml'));
+  assert.ok(issues.includes('QUALITY_WORKFLOW_LEGACY:.github/workflows/quality.yml'));
+});

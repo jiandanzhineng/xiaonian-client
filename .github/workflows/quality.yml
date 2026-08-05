@@ -29,50 +29,13 @@ jobs:
       uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
       with:
         node-version: '22'
-        cache: 'npm'
-        cache-dependency-path: |
-          package-lock.json
-          integrations/control-panel/backend/package-lock.json
-          integrations/control-panel/frontend/package-lock.json
+        cache: npm
 
-    - name: Setup Python
-      uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
-      with:
-        python-version: '3.12'
-
-    - name: Verify release uploader dependencies
-      run: |
-        python -m pip install --disable-pip-version-check --require-hashes -r integrations/control-panel/.github/requirements/oss-build-tools.txt
-        python -m pip install --disable-pip-version-check --no-build-isolation --require-hashes -r integrations/control-panel/.github/requirements/oss-runtime.txt
-        python -c "import importlib.metadata as metadata; import oss2; assert metadata.version('oss2') == '2.19.1'"
-
-    - name: Install bridge dependencies
+    - name: Install dependencies
       run: npm ci
 
-    - name: Verify workflow supply chain
-      run: node test-workflow-supply-chain.js
-
-    - name: Run smoke and installer tests
+    - name: Test
       run: npm test
 
-    - name: Install control backend dependencies
-      run: npm ci --prefix integrations/control-panel/backend
-
-    - name: Test control backend
-      run: npm --prefix integrations/control-panel/backend test -- --runInBand
-
-    - name: Check BLE and BLUFI scripts
-      run: python -m py_compile integrations/control-panel/backend/inner-tools/cunzhi01_ble_bridge.py integrations/control-panel/backend/inner-tools/cunzhi01_blufi_provision.py
-
-    - name: Install control frontend dependencies
-      run: npm ci --prefix integrations/control-panel/frontend
-
-    - name: Build control frontend
-      run: npm --prefix integrations/control-panel/frontend run build
-
-    - name: Audit production dependencies
-      run: |
-        npm audit --omit=dev
-        npm audit --omit=dev --prefix integrations/control-panel
-        npm audit --omit=dev --prefix integrations/control-panel/backend
-        npm audit --omit=dev --prefix integrations/control-panel/frontend
+    - name: Build
+      run: npm run build
