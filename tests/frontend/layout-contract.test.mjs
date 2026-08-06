@@ -6,6 +6,16 @@ import { test } from 'node:test';
 const root = process.cwd();
 const read = (...parts) => fs.readFileSync(path.join(root, ...parts), 'utf8');
 const app = read('frontend', 'src', 'App.vue');
+const desktopShell = read('frontend', 'src', 'components', 'DesktopShell.vue');
+const welcome = read('frontend', 'src', 'views', 'WelcomeView.vue');
+const studio = read('frontend', 'src', 'views', 'StudioView.vue');
+const plays = read('frontend', 'src', 'views', 'PlaysView.vue');
+const cockpit = read('frontend', 'src', 'components', 'StatusCockpit.vue');
+const provision = read('frontend', 'src', 'components', 'ProvisionHandoff.vue');
+const spiritChat = read('frontend', 'src', 'components', 'DeviceSpiritChat.vue');
+const flowPanel = read('frontend', 'src', 'components', 'FlowPanel.vue');
+const realtimeHud = read('frontend', 'src', 'components', 'RealtimeControlHud.vue');
+const playRunner = read('frontend', 'src', 'components', 'PlayRunner.vue');
 const pet = read('frontend', 'src', 'components', 'XiaoNianPet.vue');
 const chat = read('frontend', 'src', 'components', 'ChatTab.vue');
 const sense = read('frontend', 'src', 'components', 'SenseTab.vue');
@@ -23,7 +33,10 @@ const css = [
 ].join('\n');
 
 test('desktop UI keeps the original XiaoNian pet structure', () => {
-  assert.match(app, /<XiaoNianPet\s*\/>/);
+  assert.match(app, /import DesktopShell from '.\/components\/DesktopShell\.vue'/);
+  assert.match(app, /<DesktopShell\s*\/>/);
+  assert.match(desktopShell, /import XiaoNianPet from '.\/XiaoNianPet\.vue'/);
+  assert.match(desktopShell, /<XiaoNianPet\s*\/>/);
   assert.match(pet, /const petOpen = ref\(Boolean\(globalThis\.window\?\.xiaonianDesktop\)\)/);
   assert.match(pet, /class="xn-pet__orb"/);
   assert.match(pet, /class="xn-pet__face"/);
@@ -37,6 +50,121 @@ test('desktop UI keeps the original XiaoNian pet structure', () => {
   assert.match(pet, /\{ key: 'voice', label: '语音' \}/);
   assert.match(pet, /\{ key: 'sense', label: '看屏幕' \}/);
   assert.match(pet, /\{ key: 'link', label: '联动' \}/);
+});
+
+test('desktop shell restores the reachable legacy views without replacing the pet', () => {
+  assert.match(desktopShell, /const welcomeOpen = ref\(stored\('xiaonian-welcome-complete-v1'\) !== 'true'\)/);
+  assert.match(desktopShell, /<WelcomeView v-if="welcomeOpen" @enter="enter" \/>/);
+  assert.match(desktopShell, /<StudioView v-if="activeView === 'studio'"/);
+  assert.match(desktopShell, /<ControlView v-else-if="activeView === 'control'" \/>/);
+  assert.match(desktopShell, /<PlaysView v-else \/>/);
+  assert.match(desktopShell, /\{ key: 'studio', label: '设备接入'/);
+  assert.match(desktopShell, /\{ key: 'control', label: '实时控制'/);
+  assert.match(desktopShell, /\{ key: 'plays', label: '气压玩法'/);
+  assert.equal((desktopShell.match(/<XiaoNianPet\s*\/>/g) || []).length, 1);
+});
+
+test('welcome view preserves the full safety gate and both original entry choices', () => {
+  assert.match(welcome, /data-testid="welcome-view"/);
+  assert.match(welcome, /ST IOT BRIDGE/);
+  assert.match(welcome, /让剧情有体温/);
+  assert.match(welcome, /const remainingSeconds = ref\(5\)/);
+  assert.match(welcome, /remainingSeconds\.value = Math\.max\(0, remainingSeconds\.value - 1\)/);
+  assert.match(welcome, /一、仅成年人，在合法、自愿、明确同意的场景中使用。/);
+  assert.match(welcome, /五、继续使用即表示已阅读并自行承担法律、健康与设备安全责任。/);
+  assert.match(welcome, /v-model="consentAccepted" type="checkbox"/);
+  assert.match(welcome, /@click="enter\('studio'\)"[^>]*>开始使用</);
+  assert.match(welcome, /@click="enter\('bridge'\)"[^>]*>配置模型 \/ 酒馆</);
+});
+
+test('studio cockpit retains the six device, access, output, sensor, safety, and command regions', () => {
+  assert.match(studio, /<StatusCockpit :active-panel="activePanel" @toggle="togglePanel" \/>/);
+  assert.match(cockpit, /data-testid="status-cockpit"/);
+  const regions = [
+    ["'device'", 'deviceLabel'],
+    ["'bridge'", '接入'],
+    ["'output'", '输出'],
+    ["'sensor'", '感应'],
+    ["'safety'", '安全'],
+    ["'commands'", '指令'],
+  ];
+  for (const [panel, label] of regions) {
+    assert.match(cockpit, new RegExp(`emit\\('toggle', ${panel}\\)[\\s\\S]*?${label}|${label}[\\s\\S]*?emit\\('toggle', ${panel}\\)`));
+  }
+  assert.match(cockpit, /runtime\.helpers\.deviceOutput\(device\.value\)/);
+  assert.match(cockpit, /state\.settings\?\.safetyConsentAccepted/);
+});
+
+test('provisioning keeps the four-step legacy UI but hands device-layer work to the main client', () => {
+  assert.match(provision, /data-testid="provision-handoff"/);
+  for (const label of ['扫描设备', '填写 Wi-Fi', '确认环境', '等待上线']) assert.match(provision, new RegExp(label));
+  assert.match(provision, /const payload = await runtime\.provisionStatus\?\.\(\)/);
+  assert.match(provision, /配网已移交主客户端/);
+  assert.match(provision, /小念不会直接扫描 BLE、保存 Wi-Fi 或启动 MQTT/);
+  assert.match(provision, /由主客户端继续/);
+  assert.match(provision, /@click="runtime\.refresh\(\)"/);
+});
+
+test('device spirit restores the large chat, consent gate, slash stops, tavern, and play entry', () => {
+  assert.match(spiritChat, /data-testid="device-spirit-chat"/);
+  assert.match(spiritChat, /<h2>设备精灵<\/h2>/);
+  assert.match(spiritChat, /const consentSeconds = ref\(5\)/);
+  assert.match(spiritChat, /使用对话前，请先确认安全和免责声明/);
+  assert.match(spiritChat, /role="log" aria-live="polite"/);
+  assert.match(spiritChat, /runtime\.sendChatDraft\(\)/);
+  assert.match(spiritChat, /\/shock-off 暂停/);
+  assert.match(spiritChat, /\/stop-all 终止/);
+  assert.match(spiritChat, /openSillyTavern/);
+  assert.match(spiritChat, /emit\('open-play', selectedPlayId\)/);
+});
+
+test('device spirit welcome requests travel through StudioView to DesktopShell', () => {
+  assert.match(spiritChat, /@click="emit\('open-welcome'\)">查看完整引导<\/button>/);
+  assert.match(studio, /defineEmits\(\['navigate', 'bridge-focused', 'open-welcome'\]\)/);
+  assert.match(studio, /<DeviceSpiritChat[^>]*@open-welcome="emit\('open-welcome'\)"/);
+  assert.match(desktopShell, /<StudioView[^>]*@open-welcome="welcomeOpen = true"/);
+  assert.match(desktopShell, /<WelcomeView v-if="welcomeOpen" @enter="enter" \/>/);
+});
+
+test('opening and refreshing the command panel both load eighty audit entries', () => {
+  assert.match(cockpit, /@click="emit\('toggle', 'commands'\)">指令<\/button>/);
+  assert.match(studio, /<FlowPanel v-if="activePanel" :panel="activePanel"/);
+  assert.match(flowPanel, /watch\(\(\) => props\.panel, \(panel\) => \{\s*if \(panel === 'commands'\) void runtime\.loadAudit\(80\);\s*\}, \{ immediate: true \}\);/);
+  assert.match(flowPanel, /@click="runtime\.loadAudit\(80\)"/);
+});
+
+test('realtime HUD keeps connection, safety, low-output test, records, and global stop controls', () => {
+  assert.match(realtimeHud, /data-testid="realtime-control-hud"/);
+  for (const tab of [
+    "{ key: 'connection', label: '连接' }",
+    "{ key: 'safety', label: '安全' }",
+    "{ key: 'test', label: '测试' }",
+    "{ key: 'records', label: '记录' }",
+  ]) assert.ok(realtimeHud.includes(tab), `${tab} should remain in the HUD`);
+  assert.match(realtimeHud, /runtime\.setReportDelay\(value\)/);
+  assert.match(realtimeHud, /runtime\.startManualOutput\(\{ capability, value:[\s\S]*durationMs: 500 \}\)/);
+  assert.match(realtimeHud, /首次点击预备，四秒内再次点击才会输出 0\.5 秒/);
+  assert.match(realtimeHud, /runtime\.loadAudit\(40\)/);
+  assert.ok((realtimeHud.match(/runtime\.emergencyStop/g) || []).length >= 2);
+});
+
+test('all three pressure plays remain available and use the safe program engine', () => {
+  const catalog = [
+    ['pressure-lock', '气压锁紧'],
+    ['pressure-pulse', '气压连击'],
+    ['pressure-edge-3stage', '气压三阶段'],
+  ];
+  for (const [id, title] of catalog) {
+    assert.match(plays, new RegExp(`id: '${id}'[\\s\\S]*?title: '${title}'`));
+  }
+  assert.match(plays, /<PlayRunner :play=/);
+  assert.match(playRunner, /data-testid="play-runner"/);
+  assert.match(playRunner, /type: 'program'/);
+  assert.match(playRunner, /shockEnabled: false/);
+  assert.match(playRunner, /props\.play\.id === 'pressure-lock'/);
+  assert.match(playRunner, /props\.play\.id === 'pressure-pulse'/);
+  assert.match(playRunner, /runtime\.startGame\(\{ \.\.\.built, deviceId:/);
+  assert.match(playRunner, /@click="runtime\.stopGame"/);
 });
 
 test('pet dimensions and controls stay aligned with the original component', () => {
@@ -127,15 +255,29 @@ test('waveform studio keeps the original stage and two-step trial layout', () =>
 
 test('link tab keeps the original adapter, bridge, preview, and waveform hierarchy', () => {
   const template = link.slice(link.indexOf('<template>'));
-  const orderedLabels = ['多设备联动', 'adapterCoverageLine', '第三方桥未接入', 'gameAdapterLine', '输出预演', '波形工作区'];
+  const overview = template.slice(template.indexOf('<template v-else>'));
+  const orderedLabels = ['多设备联动', 'adapterCoverageLine', '第三方桥', 'gameAdapterLine', '输出预演', '波形工作区'];
   let offset = -1;
   for (const label of orderedLabels) {
-    const next = template.indexOf(label, offset + 1);
+    const next = overview.indexOf(label, offset + 1);
     assert.ok(next > offset, `${label} should preserve the original order`);
     offset = next;
   }
   assert.doesNotMatch(link, /xn-device-console|xn-reporting-row|状态刷新/);
-  assert.match(link, /第三方桥未接入[^<]*<\/button>/);
+  assert.match(link, /@click="view = 'bridge'">第三方桥<\/button>/);
+});
+
+test('third-party bridge subview preserves legacy fields while delegating every real-device action', () => {
+  assert.match(link, /v-else-if="view === 'bridge'" class="xn-link-subview"/);
+  assert.match(link, /<span>DEVICE BRIDGE<\/span><strong>第三方设备桥<\/strong>/);
+  assert.match(link, /@click="view = 'overview'">返回联动<\/button>/);
+  for (const field of ['品牌', '传输', '协议', '桥 ID', 'Endpoint', '允许远程桥']) assert.match(link, new RegExp(field));
+  for (const option of ['DG-Lab', 'Yokonex', 'WebSocket', 'HTTP', 'Mock', 'ST Bridge', 'YCY API-bridge']) assert.match(link, new RegExp(option));
+  assert.match(link, /placeholder="桥接 Token（可选，保存后不回显）"/);
+  assert.match(link, /class="xn-config-save" disabled title="等待主客户端">探活<\/button>/);
+  assert.match(link, /class="xn-config-save" disabled title="等待主客户端">保存<\/button>/);
+  assert.match(link, /等待主客户端：第三方设备桥的真机探活、保存与连接均由主客户端提供。/);
+  assert.doesNotMatch(link, /device-adapters|probeThirdPartyBridge|saveThirdPartyBridge|apiPost|fetchJson/);
 });
 
 test('the retired three-column console does not return', () => {

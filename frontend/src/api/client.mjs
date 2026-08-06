@@ -130,5 +130,14 @@ export class XiaoNianApi {
   recordWaveformFeedback(id, input) { return this.request(`/waveforms/${encodeURIComponent(id)}/feedback`, { method: 'POST', body: input }); }
   playWaveform(id, input) { return this.request(`/waveforms/${encodeURIComponent(id)}/play`, { method: 'POST', body: input }); }
   stopWaveform(playbackId) { return this.request(`/waveforms/playback/${encodeURIComponent(playbackId)}/stop`, { method: 'POST', body: {} }); }
+  logs(limit) { return this.request(`/logs${limit === undefined ? '' : `?limit=${encodeURIComponent(limit)}`}`); }
+  audit(limit) { return this.request(`/audit${limit === undefined ? '' : `?limit=${encodeURIComponent(limit)}`}`); }
+  gameState() { return this.request('/game/state'); }
+  gameContext() { return this.request('/game/context'); }
+  startGame(input) { return this.request('/game/start', { method: 'POST', body: input }); }
+  adjustGame(config) { return this.request('/game/adjust', { method: 'POST', body: { config } }); }
+  triggerGame(event, data = {}) { return this.request('/game/trigger', { method: 'POST', body: { event, data } }); }
+  stopGame() { return this.request('/game/stop', { method: 'POST', body: {} }); }
+  provisionStatus() { return this.request('/provision/status'); }
   eventsUrl() { return this.url('/events'); }
 }

@@ -334,6 +334,8 @@ function createApp(runtime, { frontendDir = path.join(__dirname, '..', 'frontend
   app.post('/api/waveforms/:id/feedback', (req, res, next) => { try { res.json(runtime.waveforms.recordFeedback(req.params.id, req.body || {})); } catch (error) { next(error); } });
   app.post('/api/waveforms/:id/play', asyncRoute(async (req, res) => res.json(await runtime.waveforms.play(req.params.id, req.body || {}))));
   app.post('/api/waveforms/playback/:id/stop', asyncRoute(async (req, res) => res.json(await runtime.waveforms.stop(req.params.id))));
+  app.get('/api/logs', (req, res) => res.json({ ok: true, entries: runtime.audit.list(req.query.limit) }));
+  app.get('/api/audit', (req, res) => res.json({ ok: true, overall: 'informational', entries: runtime.audit.list(req.query.limit || 80) }));
   app.get('/api/game/state', (_req, res) => res.json(runtime.games.getState()));
   app.get('/api/game/context', (_req, res) => res.json(runtime.games.context()));
   app.post('/api/game/start', (req, res, next) => {
@@ -344,6 +346,13 @@ function createApp(runtime, { frontendDir = path.join(__dirname, '..', 'frontend
   });
   app.post('/api/game/trigger', asyncRoute(async (req, res) => res.json(await runtime.games.trigger(req.body?.event, req.body?.data, 'manual-game'))));
   app.post('/api/game/stop', asyncRoute(async (_req, res) => res.json(await runtime.games.stop('manual-game-stop'))));
+  app.get('/api/provision/status', (_req, res) => res.json({
+    ok: true,
+    available: false,
+    owner: 'control-panel',
+    code: 'PROVISION_NOT_AVAILABLE',
+    message: '配网功能将在主客户端中提供',
+  }));
   app.all('/api/provision/*', provisionUnavailable);
   app.all('/api/provision', provisionUnavailable);
   app.use('/api/tavern', createTavernRouter(runtime));

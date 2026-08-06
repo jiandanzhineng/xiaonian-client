@@ -27,6 +27,206 @@ function speechHarness() {
   return { windowRef, spoken, canceled: () => canceled };
 }
 
+test('refresh hydrates game and provisioning handoff state without touching a device', async () => {
+  const calls = [];
+  const api = {
+    health: async () => ({ ok: true, gatewayReachable: true }),
+    settings: async () => ({ ok: true, settings: { enabled: false } }),
+    devices: async () => ({ ok: true, devices: [] }),
+    watchdog: async () => ({ ok: true, watchdog: { state: 'idle', valid: false } }),
+    autopilot: async () => ({ ok: true, enabled: false }),
+    gameState: async () => {
+      calls.push('game-state');
+      return { running: true, type: 'roulette', phase: 'active' };
+    },
+    gameContext: async () => {
+      calls.push('game-context');
+      return { ok: true, running: true, summary: '当前玩法：roulette' };
+    },
+    provisionStatus: async () => {
+      calls.push('provision-status');
+      return { ok: true, available: false, owner: 'control-panel', code: 'PROVISION_NOT_AVAILABLE' };
+    },
+  };
+  const runtime = createXiaoNianRuntime({ api, windowRef: {}, storage: null });
+
+  await runtime.refresh();
+
+  assert.deepEqual(calls, ['game-state', 'game-context', 'provision-status']);
+  assert.equal(runtime.state.gameState.type, 'roulette');
+  assert.equal(runtime.state.gameContext.running, true);
+  assert.equal(runtime.state.gameError, '');
+  assert.equal(runtime.state.provisionStatus.available, false);
+  assert.equal(runtime.state.provisionStatus.owner, 'control-panel');
+  assert.match(runtime.state.provisionStatus.message, /主客户端/);
+  assert.equal(runtime.state.provisionBusy, false);
+
+  const handoff = await runtime.provisionStatus();
+  assert.equal(handoff.available, false);
+  assert.equal(calls.at(-1), 'provision-status');
+  assert.equal(runtime.state.provisionBusy, false);
+  runtime.dispose();
+});
+
+test('runtime game actions refresh backend-owned state and audit loads separately', async () => {
+  const actions = [];
+  let game = { running: false, type: '', phase: 'idle', config: {} };
+  const api = {
+    audit: async (limit) => ({ entries: [{ id: 'latest', kind: 'game', limit }] }),
+    gameState: async () => ({ ...game }),
+    gameContext: async () => ({ ok: true, running: game.running, type: game.type, phase: game.phase }),
+    startGame: async (input) => {
+      actions.push(['start', input]);
+      game = { running: true, type: input.type, phase: 'active', config: input.config || {} };
+      return { ok: true, state: { ...game } };
+    },
+    adjustGame: async (config) => {
+      actions.push(['adjust', config]);
+      game = { ...game, config: { ...game.config, ...config } };
+      return { ok: true, state: { ...game } };
+    },
+    triggerGame: async (event, data) => {
+      actions.push(['trigger', event, data]);
+      game = { ...game, phase: event };
+      return { ok: true, state: { ...game } };
+    },
+    stopGame: async () => {
+      actions.push(['stop']);
+      game = { running: false, type: '', phase: 'idle', config: {} };
+      return { ok: true };
+    },
+  };
+  const runtime = createXiaoNianRuntime({ api, windowRef: {}, storage: null });
+
+  assert.deepEqual(await runtime.loadAudit(12), [{ id: 'latest', kind: 'game', limit: 12 }]);
+  assert.equal(runtime.state.auditBusy, false);
+  assert.equal(runtime.state.auditError, '');
+
+  await runtime.startGame({ type: 'roulette', config: { rounds: 2 }, deviceId: 'virtual-only' });
+  assert.equal(runtime.state.gameState.running, true);
+  await runtime.adjustGame({ rounds: 3 });
+  assert.equal(runtime.state.gameState.config.rounds, 3);
+  await runtime.triggerGame('reward', { marker: 'manual' });
+  assert.equal(runtime.state.gameContext.phase, 'reward');
+  await runtime.stopGame();
+  assert.equal(runtime.state.gameState.running, false);
+  assert.equal(runtime.state.gameBusy, false);
+  assert.equal(runtime.state.gameError, '');
+  assert.deepEqual(actions, [
+    ['start', { type: 'roulette', config: { rounds: 2 }, deviceId: 'virtual-only' }],
+    ['adjust', { rounds: 3 }],
+    ['trigger', 'reward', { marker: 'manual' }],
+    ['stop'],
+  ]);
+  runtime.dispose();
+});
+
+test('runtime game and audit failures remain explicit and clear their busy state', async () => {
+  const runtime = createXiaoNianRuntime({
+    api: {
+      audit: async () => { throw new Error('审计服务离线'); },
+      provisionStatus: async () => { throw new Error('交接状态离线'); },
+      startGame: async () => { throw new Error('玩法启动被拒绝'); },
+    },
+    windowRef: {},
+    storage: null,
+  });
+
+  assert.equal(await runtime.loadAudit(), null);
+  assert.equal(runtime.state.auditBusy, false);
+  assert.equal(runtime.state.auditError, '审计服务离线');
+  assert.equal((await runtime.provisionStatus()).available, false);
+  assert.equal(runtime.state.provisionBusy, false);
+  assert.equal(runtime.state.provisionError, '交接状态离线');
+  assert.equal(await runtime.startGame({ type: 'roulette' }), null);
+  assert.equal(runtime.state.gameBusy, false);
+  assert.equal(runtime.state.gameError, '玩法启动被拒绝');
+  runtime.dispose();
+});
+
+function manualOutputHarness({ startError = null, stopError = null } = {}) {
+  const starts = [];
+  const stops = [];
+  let refreshes = 0;
+  const device = { id: 'device-1', name: '测试设备', online: true, capabilities: ['strength', 'shock'] };
+  const settings = {
+    enabled: true,
+    safetyConsentAccepted: true,
+    strengthEnabled: true,
+    shockEnabled: true,
+    strengthMax: 30,
+    voltageMax: 8,
+    minDurationMs: 200,
+    maxDurationMs: 1000,
+  };
+  const api = {
+    async startOutput(input) {
+      starts.push(input);
+      if (startError) throw startError;
+      return { ok: true, output: input };
+    },
+    async stopOutput(input) {
+      stops.push(input);
+      if (stopError) throw stopError;
+      return { ok: true };
+    },
+    async health() { refreshes += 1; return { ok: true, gatewayReachable: true }; },
+    async settings() { return { ok: true, settings }; },
+    async devices() { return { ok: true, devices: [device] }; },
+    async watchdog() { return { ok: true, watchdog: { state: 'idle', valid: false } }; },
+    async autopilot() { return { ok: true, enabled: false }; },
+    async gameState() { return { running: false, phase: 'idle' }; },
+    async gameContext() { return { ok: true, running: false }; },
+    async provisionStatus() { return { ok: true, available: false, owner: 'control-panel' }; },
+  };
+  const runtime = createXiaoNianRuntime({ api, windowRef: {}, storage: null });
+  Object.assign(runtime.state, {
+    backendOnline: true,
+    devicesFresh: true,
+    status: { gatewayReachable: true, watchdog: { state: 'idle', valid: false } },
+    settings,
+    devices: [device],
+    selectedDeviceId: device.id,
+  });
+  return { api, device, refreshes: () => refreshes, runtime, starts, stops };
+}
+
+test('manual output enforces the safety envelope, calls the backend, and refreshes state', async () => {
+  const harness = manualOutputHarness();
+
+  const started = await harness.runtime.startManualOutput({ capability: 'strength', value: 99, durationMs: 50 });
+  assert.equal(started.ok, true);
+  assert.deepEqual(harness.starts, [{ deviceId: 'device-1', capability: 'strength', value: 30, durationMs: 200 }]);
+  assert.equal(harness.refreshes(), 1);
+  assert.equal(harness.runtime.state.outputBusy, false);
+
+  assert.equal(await harness.runtime.stopManualOutput('shock'), true);
+  assert.deepEqual(harness.stops, [{ deviceId: 'device-1', capability: 'shock' }]);
+  assert.equal(harness.refreshes(), 2);
+  assert.equal(harness.runtime.state.outputBusy, false);
+  harness.runtime.dispose();
+});
+
+test('manual output refuses unsafe starts and clears busy state after backend failures', async () => {
+  const blocked = manualOutputHarness();
+  blocked.runtime.state.settings.safetyConsentAccepted = false;
+  assert.equal(await blocked.runtime.startManualOutput({ capability: 'strength', value: 10, durationMs: 500 }), null);
+  assert.equal(blocked.starts.length, 0);
+  assert.match(blocked.runtime.state.notice.message, /安全确认未完成/);
+  assert.equal(blocked.runtime.state.outputBusy, false);
+  blocked.runtime.dispose();
+
+  const failed = manualOutputHarness({ startError: new Error('输出启动被拒绝'), stopError: new Error('输出停止未确认') });
+  assert.equal(await failed.runtime.startManualOutput({ capability: 'shock', value: 5, durationMs: 500 }), null);
+  assert.equal(failed.runtime.state.outputBusy, false);
+  assert.match(failed.runtime.state.notice.message, /输出启动被拒绝/);
+  assert.equal(await failed.runtime.stopManualOutput('shock'), false);
+  assert.equal(failed.runtime.state.outputBusy, false);
+  assert.equal(failed.refreshes(), 1, 'a failed start does not refresh; stop always reconciles once');
+  assert.match(failed.runtime.state.notice.message, /输出停止未确认/);
+  failed.runtime.dispose();
+});
+
 test('chat replies follow the original runtime speech toggle', async () => {
   const speech = speechHarness();
   const api = {

@@ -75,6 +75,44 @@ describe('frontend API client', () => {
     assert.ok(calls.every((call) => call.options.method === 'POST'));
   });
 
+  test('desktop game controls and read-only activity stay on relative backend routes', async () => {
+    const calls = [];
+    const client = new XiaoNianApi({
+      fetchImpl: async (url, options) => {
+        calls.push({ url, options });
+        return jsonResponse({ ok: true });
+      },
+    });
+
+    await client.gameState();
+    await client.gameContext();
+    await client.startGame({ type: 'roulette', config: { rounds: 2 }, deviceId: 'virtual/one' });
+    await client.adjustGame({ rounds: 3 });
+    await client.triggerGame('reward', { marker: 'manual' });
+    await client.stopGame();
+    await client.logs(12);
+    await client.audit('8 & recent');
+    await client.provisionStatus();
+
+    assert.deepEqual(calls.map((call) => call.url), [
+      '/api/game/state',
+      '/api/game/context',
+      '/api/game/start',
+      '/api/game/adjust',
+      '/api/game/trigger',
+      '/api/game/stop',
+      '/api/logs?limit=12',
+      '/api/audit?limit=8%20%26%20recent',
+      '/api/provision/status',
+    ]);
+    assert.deepEqual(JSON.parse(calls[2].options.body), { type: 'roulette', config: { rounds: 2 }, deviceId: 'virtual/one' });
+    assert.deepEqual(JSON.parse(calls[3].options.body), { config: { rounds: 3 } });
+    assert.deepEqual(JSON.parse(calls[4].options.body), { event: 'reward', data: { marker: 'manual' } });
+    assert.deepEqual(JSON.parse(calls[5].options.body), {});
+    assert.ok(calls.slice(2, 6).every((call) => call.options.method === 'POST'));
+    assert.equal(calls.some((call) => /5278|3000/.test(call.url)), false);
+  });
+
   test('voice and vision send bounded raw blobs through relative backend routes', async () => {
     const calls = [];
     const client = new XiaoNianApi({

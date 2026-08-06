@@ -5,10 +5,12 @@ const path = require('path');
 const CHANNELS = Object.freeze({
   getVersion: 'xiaonian:get-version',
   installSillyTavernPlugin: 'xiaonian:install-sillytavern-plugin',
+  openSillyTavern: 'xiaonian:open-sillytavern',
   requestQuit: 'xiaonian:request-quit',
 });
 
 const DEVELOPMENT_URL = 'http://127.0.0.1:5174';
+const SILLY_TAVERN_URL = 'http://127.0.0.1:8001';
 const BACKEND_HOST = '127.0.0.1';
 const BACKEND_PORT = 5280;
 const STARTUP_FAILURE_EXIT_MS = 5000;
@@ -182,13 +184,24 @@ function boundedOutcome(operation, timeoutMs) {
   ]).finally(() => clearTimeout(timer));
 }
 
-function registerIpcHandlers({ app, BrowserWindow, dialog, ipcMain, installPlugin, packagedSourceDir, getMainWindow }) {
+function registerIpcHandlers({ app, BrowserWindow, dialog, ipcMain, shell, installPlugin, packagedSourceDir, getMainWindow }) {
   for (const channel of Object.values(CHANNELS)) ipcMain.removeHandler?.(channel);
 
   ipcMain.handle(CHANNELS.getVersion, () => String(app.getVersion()));
   ipcMain.handle(CHANNELS.requestQuit, () => {
     app.quit();
     return { ok: true };
+  });
+  ipcMain.handle(CHANNELS.openSillyTavern, async () => {
+    try {
+      await shell.openExternal(SILLY_TAVERN_URL);
+      return { ok: true };
+    } catch (error) {
+      return {
+        ok: false,
+        error: errorDetails(error, 'OPEN_SILLYTAVERN_FAILED'),
+      };
+    }
   });
   ipcMain.handle(CHANNELS.installSillyTavernPlugin, async () => {
     try {
@@ -227,6 +240,7 @@ function createDesktopLifecycle({
   dialog,
   ipcMain,
   session,
+  shell,
   startBackend,
   installPlugin,
   packagedSourceDir,
@@ -240,7 +254,7 @@ function createDesktopLifecycle({
   setTimeoutFn = setTimeout,
   clearTimeoutFn = clearTimeout,
 } = {}) {
-  if (!app || !BrowserWindow || !desktopCapturer || !dialog || !ipcMain || !session || !startBackend || !installPlugin || !packagedSourceDir || !preloadPath) {
+  if (!app || !BrowserWindow || !desktopCapturer || !dialog || !ipcMain || !session || !shell || !startBackend || !installPlugin || !packagedSourceDir || !preloadPath) {
     throw new TypeError('Electron lifecycle dependencies are incomplete');
   }
 
@@ -286,11 +300,11 @@ function createDesktopLifecycle({
 
   function createMainWindow() {
     const window = new BrowserWindow({
-      width: 400,
-      height: 500,
+      width: 1180,
+      height: 800,
       useContentSize: true,
-      minWidth: 360,
-      minHeight: 480,
+      minWidth: 900,
+      minHeight: 640,
       show: false,
       backgroundColor: '#f5f6f8',
       autoHideMenuBar: true,
@@ -397,6 +411,7 @@ function createDesktopLifecycle({
       BrowserWindow,
       dialog,
       ipcMain,
+      shell,
       installPlugin,
       packagedSourceDir,
       getMainWindow: () => state.mainWindow,
@@ -487,6 +502,7 @@ module.exports = {
   BACKEND_PORT,
   CHANNELS,
   DEVELOPMENT_URL,
+  SILLY_TAVERN_URL,
   STARTUP_FAILURE_EXIT_MS,
   backendErrorPage,
   boundedOutcome,

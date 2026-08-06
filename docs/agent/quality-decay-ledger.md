@@ -467,3 +467,97 @@ left untouched.
   the broader page migration.
 
 Rollback this checkpoint to `316a52f`.
+
+## 2026-08-06 Reachable Legacy UI Restoration Round
+
+Base commit and rollback point: `12568ba` (`checkpoint: fix electron startup
+and inventory legacy ui`). The worktree was clean before this round.
+
+### Latest Commit Risk Review
+
+- The compact desktop window proves the pet panel can render, but it cannot
+  contain the old full-width setup cockpit and control HUD.
+- Copying `SetupAssistantView.vue` wholesale would reintroduce device,
+  provisioning, installer and control-panel responsibilities that the new
+  repository explicitly removed.
+- Recreating visual controls without a working backend action could imply a
+  device operation exists. Unsupported provisioning must remain explicit and
+  disabled, while supported device/game controls use only relative XiaoNian
+  APIs.
+- The original pet and Tavern HUD already have acceptance evidence. New shell
+  styles must not change their DOM, labels, dimensions or independent display
+  preferences.
+
+### Adversarial Checks For This Round
+
+- Source inventory proves every currently reachable legacy view is represented
+  and every permanently hidden/developer-only surface is intentionally excluded.
+- First-run consent cannot be bypassed by the restored welcome flow; emergency
+  stop remains visible from every product view.
+- Offline, stale-device, unsafe-watchdog and unavailable-provision states never
+  expose an enabled nonzero action.
+- Game adjustments use bounded values, stop is always available while running,
+  and no restored control calls a control-panel URL directly.
+- Electron and browser checks cover both themes, empty/error/long-text states,
+  widths 320/375/768/1024/1440/1920, console errors, failed requests, overflow,
+  clipping and overlap.
+
+### Quality Dimensions Before Change
+
+| Dimension | State | Evidence |
+| --- | --- | --- |
+| Functionality | degraded | Most active legacy desktop views are absent from the new renderer |
+| Safety | unchanged | Existing backend and STOP path remain authoritative |
+| Evidence integrity | improved | A source-level 41-item embedded UI inventory and 26-item product inventory exist |
+| Installation | unchanged | No package boundary change is planned |
+| Compatibility | unchanged | Existing relative backend and Tavern route shapes remain |
+| UX | degraded | Only the compact pet surface is currently reachable in Electron |
+| Performance | unknown | The larger desktop shell has not been measured |
+| Maintainability | improved | Restoration will use smaller components instead of the 13,850-line mixed source view |
+| Observability | unchanged | Existing health, watchdog, audit and game state routes remain available |
+| Security | unchanged | Renderer retains the relative API and isolated preload boundaries |
+
+### Result And Evidence
+
+- Restored all user-reachable interfaces listed in the source inventory while
+  leaving permanently hidden duplicates, static orphan pages and the Gateway
+  development console out of product navigation.
+- The old setup welcome was run from `5278` and compared directly against the
+  new Electron renderer. Desktop and `320px` now retain its double frame,
+  atelier spacing, medallion/status object, editorial ribbon and full safety
+  acknowledgement instead of a visual reinterpretation.
+- Device Spirit, the six-region cockpit, four-step provisioning handoff,
+  realtime HUD, three pressure plays, global pet and third-party bridge handoff
+  are all reachable. Unsupported bridge/provision actions remain visibly
+  disabled and do not emulate a device transport.
+- Every frontend request remains relative `/api/*`; no BLE, BLUFI, MQTT broker,
+  firmware, device registry, controller ownership or embedded control-panel
+  source was added.
+- `mock-tested`: `npm test` passed all 223 tests and `npm run build` passed.
+  Electron CDP `9224` exercised both themes and widths
+  `320/375/768/1024/1440/1920` with no horizontal overflow, console error or
+  page exception. Reload-aborted requests were separated from application
+  failures.
+- The Electron shell now opens at `1180x800` and exposes only a fixed local
+  Tavern launch IPC for `http://127.0.0.1:8001`; renderer input cannot redirect
+  it. Existing services on `8001`, `5278` and `3000` remained running.
+
+| Dimension | State | Evidence |
+| --- | --- | --- |
+| Functionality | improved | Every included legacy surface is reachable and backed by focused contracts |
+| Safety | unchanged | Nonzero output still passes the scheduler, watchdog, explicit device and configured limits |
+| Evidence integrity | improved | Source inventory, old/new screenshots, exact test counts and unclaimed hardware/install gaps are recorded |
+| Installation | unchanged | Development Electron passed; a new NSIS fresh-install run is deferred to release packaging |
+| Compatibility | improved | Relative XiaoNian APIs serve audit, game and provisioning-handoff state without changing the main client |
+| UX | improved | Source hierarchy, copy, pet dimensions and welcome composition are restored across the required widths |
+| Performance | unknown | Production build passes, but no long-duration desktop soak was run |
+| Maintainability | improved | The 13,850-line mixed view is split into bounded product components |
+| Observability | improved | Native audit and game state are visible in the cockpit and HUD |
+| Security | unchanged | Isolated preload, fixed loopback launcher and device-transport boundary remain intact |
+
+### Residual And Rollback
+
+Provisioning and third-party real-device bridges still require main-client
+interfaces. A new Windows artifact must pass the fresh-install gate before
+release, and no physical-device claim is made. Roll back this round to
+`12568ba`.

@@ -28,6 +28,14 @@ firmware or device registry.
   development port 5174 and Windows packaging.
 - Provisioning unavailable in this release with an explicit
   `PROVISION_NOT_AVAILABLE` response.
+- Restore the reachable legacy XiaoNian desktop surfaces without redesign:
+  first-run welcome and safety acknowledgement, the setup cockpit and its six
+  focus panels, the full Device Spirit conversation, the realtime control HUD,
+  the original global pet tabs and the three XiaoNian pressure game entries.
+  Device data continues to come through the XiaoNian backend seam.
+- Keep provisioning as a visual handoff to the independent control panel until
+  that repository exposes its provision contract. Do not copy BLE, MQTT,
+  firmware or device-registry code to make the old controls appear functional.
 
 ## Later Work
 

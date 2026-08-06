@@ -29,6 +29,12 @@ const POLL_MS = 5000;
 const SCREEN_FRAME_DELAY_MS = 220;
 const SCREEN_SINGLE_PROMPT = '请识别这张屏幕里用户正在浏览、阅读、观看或操作的内容，输出中文摘要，并列出小念接下来可以怎么配合，不超过 4 句。';
 const SCREEN_WATCH_PROMPT = '你是小念的屏幕观察层。请用中文提炼当前屏幕的新上下文，适合网页、小说、视频、游戏四类场景；只输出能帮助后续对话或游戏联动的变化点，不超过 3 句。';
+const PROVISION_HANDOFF = Object.freeze({
+  available: false,
+  owner: 'control-panel',
+  code: 'PROVISION_NOT_AVAILABLE',
+  message: '配网功能将在主客户端中提供',
+});
 
 function storageValue(storage, key, fallback = '') {
   try {
@@ -68,6 +74,10 @@ export function createXiaoNianRuntime({
     history: [],
     proactiveMessages: [],
     waveforms: [],
+    gameState: null,
+    gameContext: null,
+    auditEntries: [],
+    provisionStatus: { ...PROVISION_HANDOFF },
     voiceConfig: null,
     voices: [],
     ttsEnabled: true,
@@ -102,6 +112,12 @@ export function createXiaoNianRuntime({
     autopilotBusy: false,
     voiceBusy: false,
     waveformBusy: false,
+    gameBusy: false,
+    gameError: '',
+    auditBusy: false,
+    auditError: '',
+    provisionBusy: false,
+    provisionError: '',
     pluginBusy: false,
     eventsConnected: false,
     eventsReconnecting: false,
@@ -124,6 +140,7 @@ export function createXiaoNianRuntime({
   let screenWatchTimer = null;
   let screenWatchGeneration = 0;
   let screenAnalysisController = null;
+  let gameRequestGeneration = 0;
   let disposed = false;
 
   const selectedDevice = computed(() => (
@@ -185,15 +202,40 @@ export function createXiaoNianRuntime({
     persistSelectedDevice(deviceId(device));
   }
 
+  function applyGameSnapshot(stateResult, contextResult, generation = gameRequestGeneration) {
+    if (generation !== gameRequestGeneration) return false;
+    const errors = [];
+    if (stateResult.status === 'fulfilled') state.gameState = stateResult.value || null;
+    else errors.push(humanError(stateResult.reason, '玩法状态读取失败'));
+    if (contextResult.status === 'fulfilled') state.gameContext = contextResult.value || null;
+    else errors.push(humanError(contextResult.reason, '玩法上下文读取失败'));
+    state.gameError = errors.join('；');
+    return errors.length === 0;
+  }
+
+  async function refreshGameSnapshot() {
+    const generation = gameRequestGeneration;
+    const [gameStateResult, gameContextResult] = await Promise.allSettled([
+      api.gameState(),
+      api.gameContext(),
+    ]);
+    return applyGameSnapshot(gameStateResult, gameContextResult, generation);
+  }
+
   async function refresh({ quiet = false } = {}) {
     if (state.refreshBusy) return;
     state.refreshBusy = true;
-    const [health, settings, devices, watchdogResult, autopilot] = await Promise.allSettled([
+    state.provisionBusy = true;
+    const gameGeneration = gameRequestGeneration;
+    const [health, settings, devices, watchdogResult, autopilot, gameStateResult, gameContextResult, provisionResult] = await Promise.allSettled([
       api.health(),
       api.settings(),
       api.devices(),
       api.watchdog(),
       api.autopilot(),
+      api.gameState(),
+      api.gameContext(),
+      api.provisionStatus(),
     ]);
 
     if (health.status === 'fulfilled') {
@@ -218,7 +260,86 @@ export function createXiaoNianRuntime({
       state.status = { ...(state.status || {}), watchdog: watchdogResult.value.watchdog || {} };
     }
     if (autopilot.status === 'fulfilled') state.autopilot = autopilot.value;
+    applyGameSnapshot(gameStateResult, gameContextResult, gameGeneration);
+    if (provisionResult.status === 'fulfilled') {
+      state.provisionStatus = { ...PROVISION_HANDOFF, ...(provisionResult.value || {}) };
+      state.provisionError = '';
+    } else {
+      state.provisionStatus = { ...PROVISION_HANDOFF };
+      state.provisionError = humanError(provisionResult.reason, '配网交接状态读取失败');
+    }
+    state.provisionBusy = false;
     state.refreshBusy = false;
+  }
+
+  async function loadAudit(limit = 80) {
+    if (state.auditBusy) return null;
+    state.auditBusy = true;
+    state.auditError = '';
+    try {
+      const payload = await api.audit(limit);
+      state.auditEntries = Array.isArray(payload?.entries) ? payload.entries : [];
+      return state.auditEntries;
+    } catch (error) {
+      state.auditError = humanError(error, '审计记录读取失败');
+      notify(state.auditError, 'danger');
+      return null;
+    } finally {
+      state.auditBusy = false;
+    }
+  }
+
+  async function provisionStatus() {
+    if (state.provisionBusy) return state.provisionStatus;
+    state.provisionBusy = true;
+    state.provisionError = '';
+    try {
+      const payload = await api.provisionStatus();
+      state.provisionStatus = { ...PROVISION_HANDOFF, ...(payload || {}) };
+      return state.provisionStatus;
+    } catch (error) {
+      state.provisionStatus = { ...PROVISION_HANDOFF };
+      state.provisionError = humanError(error, '配网交接状态读取失败');
+      return state.provisionStatus;
+    } finally {
+      state.provisionBusy = false;
+    }
+  }
+
+  async function runGameAction(action, successMessage) {
+    if (state.gameBusy) return null;
+    state.gameBusy = true;
+    state.gameError = '';
+    gameRequestGeneration += 1;
+    try {
+      const result = await action();
+      if (result?.state) state.gameState = result.state;
+      await refreshGameSnapshot();
+      notify(successMessage, 'good');
+      return result;
+    } catch (error) {
+      state.gameError = humanError(error, '玩法操作失败');
+      notify(state.gameError, 'danger');
+      return null;
+    } finally {
+      state.gameBusy = false;
+    }
+  }
+
+  function startGame(input) {
+    return runGameAction(() => api.startGame(input), '玩法已启动');
+  }
+
+  function adjustGame(config) {
+    return runGameAction(() => api.adjustGame(config), '玩法设置已更新');
+  }
+
+  function triggerGame(event, data = {}) {
+    return runGameAction(() => api.triggerGame(event, data), '玩法事件已提交');
+  }
+
+  function stopGame() {
+    return runGameAction(() => api.stopGame(), '玩法已停止');
   }
 
   async function loadHistory() {
@@ -955,6 +1076,51 @@ export function createXiaoNianRuntime({
     });
   }
 
+  async function startManualOutput({ capability = 'strength', value, durationMs, device = selectedDevice.value } = {}) {
+    if (state.outputBusy) return null;
+    const permission = outputPermission(capability, device);
+    if (!permission.allowed) {
+      notify(permission.reasons[0] || '设备输出不可用', 'danger');
+      return null;
+    }
+    let normalized;
+    try {
+      normalized = createOutputPayload({ device, capability, value, durationMs, settings: state.settings });
+    } catch (error) {
+      notify(humanError(error), 'danger');
+      return null;
+    }
+    state.outputBusy = true;
+    try {
+      const result = await api.startOutput(normalized);
+      notify('低强试运行已开始', 'good');
+      await refresh({ quiet: true });
+      return result;
+    } catch (error) {
+      notify(humanError(error, '试运行失败'), 'danger');
+      return null;
+    } finally {
+      state.outputBusy = false;
+    }
+  }
+
+  async function stopManualOutput(capability = 'strength', device = selectedDevice.value) {
+    const id = deviceId(device);
+    if (!id) return false;
+    state.outputBusy = true;
+    try {
+      await api.stopOutput({ deviceId: id, capability: String(capability || 'strength') });
+      notify('当前通道已停止', 'good');
+      return true;
+    } catch (error) {
+      notify(humanError(error, '通道停止未确认'), 'danger');
+      return false;
+    } finally {
+      state.outputBusy = false;
+      await refresh({ quiet: true });
+    }
+  }
+
   async function playWaveform({ waveform, device = selectedDevice.value, intensity, durationMs } = {}) {
     if (!waveform || state.outputBusy) return null;
     const permission = outputPermission('strength', device);
@@ -1143,12 +1309,20 @@ export function createXiaoNianRuntime({
     launchContextMode,
     askWithScreenContext,
     loadWaveforms,
+    loadAudit,
+    provisionStatus,
+    startGame,
+    adjustGame,
+    triggerGame,
+    stopGame,
     importWaveformJson,
     importPulseWaveform,
     createWaveformDraft,
     saveWaveformDraft,
     recordWaveformFeedback,
     outputPermission,
+    startManualOutput,
+    stopManualOutput,
     playWaveform,
     stopWaveform,
     saveSettings,

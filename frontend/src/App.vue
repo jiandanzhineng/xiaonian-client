@@ -1,6 +1,6 @@
 <script setup>
 import { onBeforeUnmount, onMounted, provide } from 'vue';
-import XiaoNianPet from './components/XiaoNianPet.vue';
+import DesktopShell from './components/DesktopShell.vue';
 import { RUNTIME_KEY, createXiaoNianRuntime } from './runtime.mjs';
 
 const runtime = createXiaoNianRuntime();
@@ -12,6 +12,6 @@ onBeforeUnmount(() => runtime.dispose());
 
 <template>
   <main class="xiaonian-stage" aria-label="小念桌面伴侣">
-    <XiaoNianPet />
+    <DesktopShell />
   </main>
 </template>

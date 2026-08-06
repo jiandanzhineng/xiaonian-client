@@ -101,7 +101,7 @@ function createHarness(overrides = {}) {
   const session = overrides.session || createSessionMock();
   const ipcMain = overrides.ipcMain || createIpcMainMock();
   const backend = overrides.backend || { url: 'http://127.0.0.1:5280', close: async () => ({ ok: true }) };
-  const calls = { backendOptions: [], desktopSources: [], installs: [], dialog: [] };
+  const calls = { backendOptions: [], desktopSources: [], externalUrls: [], installs: [], dialog: [] };
   const desktopCapturer = overrides.desktopCapturer || {
     async getSources(options) {
       calls.desktopSources.push(options);
@@ -121,6 +121,11 @@ function createHarness(overrides = {}) {
       desktopCapturer,
       session,
       ipcMain,
+      shell: overrides.shell || {
+        async openExternal(url) {
+          calls.externalUrls.push(url);
+        },
+      },
       dialog: overrides.dialog || {
         async showOpenDialog(...args) {
           calls.dialog.push(args);

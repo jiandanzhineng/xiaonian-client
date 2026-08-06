@@ -41,11 +41,11 @@ describe('Electron lifecycle', () => {
     const window = harness.BrowserWindow.instances[0];
 
     assert.deepEqual(result, { singleInstance: true, backendStarted: true, url: DEVELOPMENT_URL });
-    assert.equal(window.options.width, 400);
-    assert.equal(window.options.height, 500);
+    assert.equal(window.options.width, 1180);
+    assert.equal(window.options.height, 800);
     assert.equal(window.options.useContentSize, true);
-    assert.equal(window.options.minWidth, 360);
-    assert.equal(window.options.minHeight, 480);
+    assert.equal(window.options.minWidth, 900);
+    assert.equal(window.options.minHeight, 640);
     assert.deepEqual(harness.calls.backendOptions, [{
       host: BACKEND_HOST,
       port: BACKEND_PORT,

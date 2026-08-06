@@ -23,9 +23,27 @@ Updated: 2026-08-06.
   discovery runs only when that variable is unset.
 - One-step rollback remains the migration tag; the old remote cannot be
   retired until the new hosted release and rollback bundle exist.
+- Current UI restoration rollback point: `12568ba`. Active source interfaces
+  are restored; source-only hidden duplicates and the Gateway development
+  console are excluded from product navigation. Provisioning remains a visible
+  but unavailable handoff until the main-client contract exists.
 
 ## Completed
 
+- Restored every source-reachable XiaoNian desktop surface identified in the
+  legacy inventory: welcome/safety, six-part setup cockpit, provisioning
+  handoff, Device Spirit chat, global pet subviews, realtime HUD, third-party
+  bridge handoff and the three pressure plays. The welcome composition was
+  compared directly with the running source UI on `5278` at desktop and
+  `320px`; the original frame, medallion, status table and editorial ribbon are
+  retained.
+- Passed the restored renderer through Electron CDP `9224` in both themes and
+  at `320/375/768/1024/1440/1920`. All tested views had zero horizontal
+  overflow, no console/page errors and only navigation-aborted requests caused
+  by the acceptance script's own reloads.
+- Expanded the desktop window to `1180x800` with a `900x640` minimum and added
+  a fixed, non-parameterized Electron IPC entry for local SillyTavern
+  `http://127.0.0.1:8001`.
 - Created the full-history independent repository and preserved the source in
   annotated tag `xiaonian-client-migration-base-20260805`.
 - Removed the embedded control panel, device transports, old root plugin mirror,
@@ -48,8 +66,8 @@ Updated: 2026-08-06.
 - Hardened the delivery verifier to scan actual build selections, every file
   size, key containers, symlinks, unpacked `app.asar` and extraResources. Known
   `js-tokens` and GitHub secret-expression false positives have negative tests.
-- Passed 202 automated tests (backend 102, frontend 35, SillyTavern 24,
-  installer 7, Electron 19 and delivery 15), the production Vite build,
+- Passed 223 automated tests (backend 103, frontend 51, SillyTavern 24,
+  installer 7, Electron 23 and delivery 15), the production Vite build,
   unpacked packaging,
   NSIS packaging, artifact inspection, credential/device-boundary scanning and
   `git diff --check`.

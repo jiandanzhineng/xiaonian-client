@@ -165,11 +165,36 @@ describe('backend routes', () => {
 
   test('all provisioning entry points fail closed with the same code', async () => {
     const backend = await launch();
+    const status = await request(backend, '/api/provision/status');
+    assert.equal(status.response.status, 200);
+    assert.deepEqual(status.body, {
+      ok: true,
+      available: false,
+      owner: 'control-panel',
+      code: 'PROVISION_NOT_AVAILABLE',
+      message: '配网功能将在主客户端中提供',
+    });
     for (const path of ['/api/provision/context', '/api/tavern/provision/devices', '/api/tavern/devices/probe-mqtt']) {
       const result = await request(backend, path, { method: path.endsWith('probe-mqtt') ? 'POST' : 'GET', body: path.endsWith('probe-mqtt') ? '{}' : undefined });
       assert.equal(result.response.status, 501);
       assert.equal(result.body.error.code, 'PROVISION_NOT_AVAILABLE');
     }
+  });
+
+  test('native desktop activity routes expose bounded audit entries', async () => {
+    const backend = await launch();
+    backend.runtime.audit.record({ kind: 'first-desktop-entry', ok: true });
+    backend.runtime.audit.record({ kind: 'latest-desktop-entry', ok: false });
+
+    const logs = await request(backend, '/api/logs?limit=1');
+    const audit = await request(backend, '/api/audit?limit=2');
+
+    assert.equal(logs.response.status, 200);
+    assert.equal(logs.body.entries.length, 1);
+    assert.equal(logs.body.entries[0].kind, 'latest-desktop-entry');
+    assert.equal(audit.response.status, 200);
+    assert.equal(audit.body.overall, 'informational');
+    assert.deepEqual(audit.body.entries.map((entry) => entry.kind), ['latest-desktop-entry', 'first-desktop-entry']);
   });
 
   test('Tavern output goes through safety and automatic stop', async () => {

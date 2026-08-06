@@ -2,7 +2,7 @@
 
 const assert = require('node:assert/strict');
 const { describe, test } = require('node:test');
-const { CHANNELS, createDesktopLifecycle } = require('../../electron/lifecycle');
+const { CHANNELS, SILLY_TAVERN_URL, createDesktopLifecycle } = require('../../electron/lifecycle');
 const { createHarness } = require('./helpers');
 
 describe('SillyTavern plugin installer IPC', () => {
@@ -75,6 +75,39 @@ describe('SillyTavern plugin installer IPC', () => {
       ok: false,
       canceled: false,
       error: { code: 'INVALID_SILLYTAVERN_DIR', message: '请选择有效目录' },
+    });
+    assert.doesNotThrow(() => structuredClone(result));
+  });
+});
+
+describe('SillyTavern launcher IPC', () => {
+  test('opens only the fixed local SillyTavern URL', async () => {
+    const harness = createHarness();
+    const lifecycle = createDesktopLifecycle(harness.dependencies);
+    await lifecycle.start();
+
+    const handler = harness.ipcMain.handlers.get(CHANNELS.openSillyTavern);
+    const result = await handler({ sender: {} }, 'https://example.com/untrusted');
+
+    assert.deepEqual(result, { ok: true });
+    assert.deepEqual(harness.calls.externalUrls, [SILLY_TAVERN_URL]);
+  });
+
+  test('returns a plain failure when Electron cannot open SillyTavern', async () => {
+    const shell = {
+      async openExternal(url) {
+        assert.equal(url, SILLY_TAVERN_URL);
+        throw Object.assign(new Error('browser unavailable'), { code: 'NO_BROWSER' });
+      },
+    };
+    const harness = createHarness({ shell });
+    const lifecycle = createDesktopLifecycle(harness.dependencies);
+    await lifecycle.start();
+
+    const result = await harness.ipcMain.handlers.get(CHANNELS.openSillyTavern)();
+    assert.deepEqual(result, {
+      ok: false,
+      error: { code: 'NO_BROWSER', message: 'browser unavailable' },
     });
     assert.doesNotThrow(() => structuredClone(result));
   });

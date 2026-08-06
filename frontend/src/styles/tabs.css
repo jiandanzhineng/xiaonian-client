@@ -115,6 +115,16 @@
 .xn-config-grid label { min-width: 0; display: flex; flex-direction: column; gap: 2px; color: #607782; font-size: 9px; }
 .xn-config-card .xn-config-save { margin-top: 7px; }
 
+.xn-link-subview { display: grid; gap: 7px; }
+.xn-link-subview .xn-subview-head { grid-template-columns: auto minmax(0, 1fr) auto; }
+.xn-link-subview .xn-subview-head > button { width: auto; padding: 0 9px; font-size: 10px; white-space: nowrap; }
+.xn-config-card--bridge { display: flex; flex-direction: column; gap: 6px; }
+.xn-config-card--bridge .xn-config-input { margin-bottom: 0; }
+.xn-config-foot { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.xn-bridge-actions { min-width: 126px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.xn-config-card--bridge .xn-bridge-actions .xn-config-save { min-width: 0; margin-top: 0; }
+.xn-bridge-handoff { padding: 6px 7px; border: 1px solid rgba(230, 161, 58, 0.2); border-radius: 10px; color: #8a6b3b; background: rgba(230, 161, 58, 0.08); }
+
 .xn-screen-actions { gap: 6px; }
 .xn-screen-actions button { min-height: 32px; display: inline-flex; flex: 1 1 84px; align-items: center; justify-content: center; gap: 4px; padding: 0 9px; border: 1px solid rgba(120, 140, 160, 0.14); border-radius: 10px; color: #1f4d7a; background: rgba(255, 255, 255, 0.42); font-size: 10px; }
 
@@ -208,6 +218,7 @@
 :root[data-theme='dark'] .xn-config-grid label,
 :root[data-theme='dark'] .xn-link-card span,
 :root[data-theme='dark'] .xn-screen-card__privacy { color: #a9c2c4; }
+:root[data-theme='dark'] .xn-bridge-handoff { color: #f2be6a; border-color: rgba(242, 190, 106, 0.2); background: rgba(242, 190, 106, 0.08); }
 :root[data-theme='dark'] .xn-chat-compose > button { color: #102e36; background: #e7faf6; }
 
 @media (max-width: 390px) {
@@ -215,4 +226,6 @@
   .xn-config-field { grid-template-columns: 72px minmax(0, 1fr); }
   .xn-device-console__metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .xn-device-console__metrics > span:last-child { grid-column: 1 / -1; }
+  .xn-config-foot { grid-template-columns: 1fr; }
+  .xn-bridge-actions { width: 100%; }
 }
