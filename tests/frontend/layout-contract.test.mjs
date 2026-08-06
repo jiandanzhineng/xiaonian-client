@@ -24,6 +24,7 @@ const css = [
 
 test('desktop UI keeps the original XiaoNian pet structure', () => {
   assert.match(app, /<XiaoNianPet\s*\/>/);
+  assert.match(pet, /const petOpen = ref\(Boolean\(globalThis\.window\?\.xiaonianDesktop\)\)/);
   assert.match(pet, /class="xn-pet__orb"/);
   assert.match(pet, /class="xn-pet__face"/);
   assert.match(pet, /class="xn-status-grid"/);

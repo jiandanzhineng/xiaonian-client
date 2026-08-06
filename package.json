@@ -8,6 +8,7 @@
     "start": "electron .",
     "start:backend": "node backend/index.js",
     "dev": "node scripts/electron-dev.js",
+    "electron:debug": "node scripts/electron-dev.js --remote-debugging-port=9224",
     "dev:web": "vite --config frontend/vite.config.mjs",
     "test": "npm run test:backend && npm run test:frontend && npm run test:plugin && npm run test:installer && npm run test:electron && npm run test:delivery",
     "test:backend": "node --test \"backend/tests/*.test.js\"",

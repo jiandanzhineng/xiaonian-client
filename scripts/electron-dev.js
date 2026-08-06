@@ -91,6 +91,10 @@ function createViteArguments(viteCli) {
   return [viteCli, '--config', viteConfig];
 }
 
+function createElectronArguments(args = process.argv.slice(2)) {
+  return [...args, projectRoot];
+}
+
 async function waitForVite(vite, timeoutMs = 30_000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
@@ -109,7 +113,7 @@ async function main() {
 
   const env = { ...process.env, XIAONIAN_ELECTRON_DEV: '1' };
   delete env.ELECTRON_RUN_AS_NODE;
-  const electron = spawnChild(electronBinary, [projectRoot], env);
+  const electron = spawnChild(electronBinary, createElectronArguments(), env);
   const exitCode = await new Promise((resolve, reject) => {
     electron.once('error', reject);
     electron.once('exit', (code) => resolve(code ?? 1));
@@ -133,4 +137,12 @@ if (require.main === module) {
   });
 }
 
-module.exports = { createFrontendEnvironment, createViteArguments, probeVite, viteConfig, viteUrl, waitForVite };
+module.exports = {
+  createElectronArguments,
+  createFrontendEnvironment,
+  createViteArguments,
+  probeVite,
+  viteConfig,
+  viteUrl,
+  waitForVite,
+};

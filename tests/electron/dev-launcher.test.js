@@ -5,7 +5,13 @@ const { EventEmitter } = require('node:events');
 const { Readable } = require('node:stream');
 const { describe, test } = require('node:test');
 const path = require('node:path');
-const { createFrontendEnvironment, createViteArguments, probeVite, viteConfig } = require('../../scripts/electron-dev');
+const {
+  createElectronArguments,
+  createFrontendEnvironment,
+  createViteArguments,
+  probeVite,
+  viteConfig,
+} = require('../../scripts/electron-dev');
 
 function fakeGet(statusCode, body) {
   return (_url, callback) => {
@@ -26,6 +32,13 @@ describe('Electron development launcher', () => {
     const args = createViteArguments('vite-cli.js');
     assert.deepEqual(args, ['vite-cli.js', '--config', viteConfig]);
     assert.equal(viteConfig, path.join(process.cwd(), 'frontend', 'vite.config.mjs'));
+  });
+
+  test('passes Electron debugging flags before the application path', () => {
+    assert.deepEqual(
+      createElectronArguments(['--remote-debugging-port=9224']),
+      ['--remote-debugging-port=9224', process.cwd()],
+    );
   });
 
   test('accepts only the XiaoNian document as Vite readiness', async () => {

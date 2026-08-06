@@ -41,17 +41,23 @@ describe('Electron lifecycle', () => {
     const window = harness.BrowserWindow.instances[0];
 
     assert.deepEqual(result, { singleInstance: true, backendStarted: true, url: DEVELOPMENT_URL });
+    assert.equal(window.options.width, 400);
+    assert.equal(window.options.height, 500);
+    assert.equal(window.options.useContentSize, true);
+    assert.equal(window.options.minWidth, 360);
+    assert.equal(window.options.minHeight, 480);
     assert.deepEqual(harness.calls.backendOptions, [{
       host: BACKEND_HOST,
       port: BACKEND_PORT,
       dataDir: path.join(harness.app.getPath('userData'), 'data'),
     }]);
     assert.deepEqual(window.loadedUrls, [DEVELOPMENT_URL]);
+    assert.equal(window.showCalls, 1);
 
     window.minimized = true;
     harness.app.emit('second-instance');
     assert.equal(window.restoreCalls, 1);
-    assert.equal(window.showCalls, 1);
+    assert.equal(window.showCalls, 2);
     assert.equal(window.focusCalls, 1);
   });
 
@@ -238,6 +244,7 @@ describe('Electron lifecycle', () => {
     const lifecycle = createDesktopLifecycle(harness.dependencies);
     const startup = lifecycle.start();
     await immediate();
+    assert.equal(harness.BrowserWindow.instances[0].showCalls, 0);
 
     const event = quitEvent();
     harness.app.emit('before-quit', event);

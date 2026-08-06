@@ -12,7 +12,7 @@ const activeDevice = runtime.selectedDevice;
 const connection = runtime.connection;
 const watchdog = runtime.watchdog;
 
-const petOpen = ref(false);
+const petOpen = ref(Boolean(globalThis.window?.xiaonianDesktop));
 const activeTab = ref('chat');
 const displayTuningOpen = ref(false);
 const panelDensity = ref(readStored('xiaonian-pet-density', 'compact') === 'roomy' ? 'roomy' : 'compact');

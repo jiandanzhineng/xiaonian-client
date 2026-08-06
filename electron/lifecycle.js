@@ -286,10 +286,11 @@ function createDesktopLifecycle({
 
   function createMainWindow() {
     const window = new BrowserWindow({
-      width: 1180,
-      height: 780,
+      width: 400,
+      height: 500,
+      useContentSize: true,
       minWidth: 360,
-      minHeight: 600,
+      minHeight: 480,
       show: false,
       backgroundColor: '#f5f6f8',
       autoHideMenuBar: true,
@@ -317,6 +318,7 @@ function createDesktopLifecycle({
     state.currentTarget = target;
     state.trustedOrigin = originOf(target);
     await window.loadURL(target);
+    window.show?.();
   }
 
   async function showBackendError(window, error) {

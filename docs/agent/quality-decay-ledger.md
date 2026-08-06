@@ -439,3 +439,31 @@ capture picker and a long-running screen-observation soak are not claimed; no
 Groq process key was available in final acceptance. No physical-device claim is
 made. Roll back this round to `725f836`; the repository-wide migration rollback
 remains the annotated `xiaonian-client-migration-base-20260805` tag.
+
+## 2026-08-06 Electron White-Screen Recovery Checkpoint
+
+Base commit and rollback point: `316a52f` (`feat: complete xiaonian client
+migration`). The existing runtime listeners on `8001`, `5278` and `3000` were
+left untouched.
+
+### Findings And Changes
+
+- Electron can own `electron/main.js` without Node setting `require.main` to
+  that module. Startup now also recognizes the Electron browser process.
+- Development debugging flags are forwarded before the application path, so
+  the documented remote-debugging port reaches Electron instead of being
+  interpreted as an application argument.
+- The desktop window is shown after its document loads and opens the original
+  XiaoNian panel in the compact desktop dimensions.
+
+### Evidence And Risk
+
+- `mock-tested`: 21 Electron tests and 35 frontend tests passed, including the
+  Electron bootstrap predicate, debug argument ordering, delayed window show,
+  compact dimensions and original pet-layout contract.
+- No physical-device output was requested or performed.
+- Runtime screenshot acceptance is intentionally deferred to the next UI
+  restoration round; this checkpoint protects the diagnosed startup fix from
+  the broader page migration.
+
+Rollback this checkpoint to `316a52f`.

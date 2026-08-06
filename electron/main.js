@@ -26,7 +26,11 @@ function runDesktopApp() {
   return lifecycle.start();
 }
 
-if (require.main === module) {
+function isElectronMainProcess(processLike = process) {
+  return processLike?.type === 'browser' && Boolean(processLike?.versions?.electron);
+}
+
+if (require.main === module || isElectronMainProcess()) {
   void runDesktopApp().catch((error) => {
     console.error(JSON.stringify({
       level: 'error',
@@ -40,4 +44,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { runDesktopApp };
+module.exports = { isElectronMainProcess, runDesktopApp };
