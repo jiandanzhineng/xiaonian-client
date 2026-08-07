@@ -5,15 +5,21 @@ const { XiaoNianError } = require('../errors');
 const GDDZ_DEVICE_CONTRACT_VERSION = 'gddz.device-contract.v1';
 const YCY_CONTROLLER_PUBLIC_COMMIT = 'd9aadfafcd7cd6aab17be8c25f0d80aa113ae16f';
 const GDDZ_YCY_DEVICE_TYPE = 'GDDZ_YCY_FJB_VIRTUAL';
+const GDDZ_DGLAB_DEVICE_TYPE = 'GDDZ_DGLAB_COYOTE_VIRTUAL';
 
 const YCY_CHANNELS = Object.freeze(['A', 'B', 'C']);
 const YCY_PATTERN_TYPES = Object.freeze(['wave', 'pulse', 'escalate', 'random', 'combo', 'script']);
 const YCY_VOICE_DIMENSIONS = Object.freeze(['volume', 'pitch', 'density', 'urgency', 'sustain']);
+const DGLAB_CHANNELS = Object.freeze(['A', 'B']);
+const DGLAB_PROTOCOLS = Object.freeze(['v3', 'v4']);
 
 const YCY_SPEED_RAW_RANGE = Object.freeze({ min: 0, max: 40 });
 const YCY_SPEED_PERCENT_RANGE = Object.freeze({ min: 0, max: 100 });
 const YCY_MODE_RANGE = Object.freeze({ min: 0, max: 7 });
 const YCY_SCORE_RANGE = Object.freeze({ min: 0, max: 100 });
+const DGLAB_INTENSITY_RANGE = Object.freeze({ min: 0, max: 200 });
+const DGLAB_WAVEFORM_FREQUENCY_RANGE = Object.freeze({ min: 10, max: 240 });
+const DGLAB_WAVEFORM_INTENSITY_RANGE = Object.freeze({ min: 0, max: 100 });
 
 const GDDZ_YCY_CAPABILITIES = Object.freeze([
   'ycy.speed',
@@ -24,6 +30,14 @@ const GDDZ_YCY_CAPABILITIES = Object.freeze([
   'ycy.voiceClimax',
   'ycy.audioReactive',
 ]);
+const GDDZ_DGLAB_CAPABILITIES = Object.freeze([
+  'dglab.intensity',
+  'dglab.pulse',
+  'dglab.clear',
+  'dglab.stopAll',
+  'dglab.battery',
+  'dglab.websocketPairing',
+]);
 
 const YCY_CAPABILITY_ACTIONS = Object.freeze({
   'ycy.speed': Object.freeze(['set', 'stop']),
@@ -33,6 +47,14 @@ const YCY_CAPABILITY_ACTIONS = Object.freeze({
   'ycy.pattern': Object.freeze(['start', 'stop']),
   'ycy.voiceClimax': Object.freeze(['update', 'trigger', 'stop']),
   'ycy.audioReactive': Object.freeze(['start', 'update', 'stop']),
+});
+const DGLAB_CAPABILITY_ACTIONS = Object.freeze({
+  'dglab.intensity': Object.freeze(['set', 'add', 'reduce', 'temp', 'stop']),
+  'dglab.pulse': Object.freeze(['append', 'start', 'stop']),
+  'dglab.clear': Object.freeze(['stop']),
+  'dglab.stopAll': Object.freeze(['stop']),
+  'dglab.battery': Object.freeze([]),
+  'dglab.websocketPairing': Object.freeze(['update', 'clear']),
 });
 
 function clone(value) {
@@ -66,6 +88,14 @@ function normalizeYcyChannel(channel) {
   const normalized = String(channel || '').trim().toUpperCase();
   if (!YCY_CHANNELS.includes(normalized)) {
     throw new XiaoNianError('INVALID_YCY_CHANNEL', 'YCY channel must be A, B or C', 400, { channel });
+  }
+  return normalized;
+}
+
+function normalizeDglabChannel(channel) {
+  const normalized = String(channel || '').trim().toUpperCase();
+  if (!DGLAB_CHANNELS.includes(normalized)) {
+    throw new XiaoNianError('INVALID_DGLAB_CHANNEL', 'DG-Lab channel must be A or B', 400, { channel });
   }
   return normalized;
 }
@@ -134,6 +164,19 @@ function normalizeYcyAction(capability, action) {
   return normalized;
 }
 
+function normalizeDglabAction(capability, action) {
+  const normalized = String(action || '').trim();
+  const allowed = DGLAB_CAPABILITY_ACTIONS[capability] || [];
+  if (!allowed.includes(normalized)) {
+    throw new XiaoNianError('INVALID_DGLAB_ACTION', `${capability} does not support action ${normalized || '<empty>'}`, 400, {
+      capability,
+      action,
+      allowed,
+    });
+  }
+  return normalized;
+}
+
 function normalizeYcyPatternType(pattern) {
   const normalized = String(pattern || '').trim();
   if (!YCY_PATTERN_TYPES.includes(normalized)) {
@@ -166,6 +209,81 @@ function normalizeYcyChannelList(channels) {
   if (channels === undefined) return undefined;
   const list = Array.isArray(channels) ? channels : [channels];
   return uniqueStrings(list.map((item) => normalizeYcyChannel(item)), 'audioReactive.channels');
+}
+
+function normalizeDglabNumber(value, range, code, message, field) {
+  const raw = typeof value === 'string' ? value.trim() : value;
+  if (raw === '' || raw === null || raw === undefined || typeof raw === 'boolean') {
+    throw new XiaoNianError(code, message, 400, { [field]: value });
+  }
+  return normalizeRangeNumber(raw, range, code, message, field);
+}
+
+function normalizeDglabIntensity(value, field = 'intensity') {
+  return Math.round(normalizeDglabNumber(value, DGLAB_INTENSITY_RANGE, 'INVALID_DGLAB_INTENSITY', 'DG-Lab intensity must be between 0 and 200', field));
+}
+
+function normalizeDglabIntensityDelta(value, field = 'delta') {
+  const delta = Math.round(normalizeDglabNumber(value, { min: 1, max: DGLAB_INTENSITY_RANGE.max }, 'INVALID_DGLAB_INTENSITY_DELTA', 'DG-Lab intensity delta must be between 1 and 200', field));
+  if (delta <= 0 || delta > DGLAB_INTENSITY_RANGE.max) {
+    throw new XiaoNianError('INVALID_DGLAB_INTENSITY_DELTA', 'DG-Lab intensity delta must be between 1 and 200', 400, { [field]: value });
+  }
+  return delta;
+}
+
+function normalizeDglabWaveformFrequency(value, field = 'frequency') {
+  return Math.round(normalizeDglabNumber(value, DGLAB_WAVEFORM_FREQUENCY_RANGE, 'INVALID_DGLAB_WAVEFORM_FREQUENCY', 'DG-Lab waveform frequency must be between 10 and 240', field));
+}
+
+function normalizeDglabWaveformIntensity(value, field = 'waveformIntensity') {
+  return Math.round(normalizeDglabNumber(value, DGLAB_WAVEFORM_INTENSITY_RANGE, 'INVALID_DGLAB_WAVEFORM_INTENSITY', 'DG-Lab waveform intensity must be between 0 and 100', field));
+}
+
+function normalizeDglabProtocol(protocol = 'v4') {
+  const normalized = String(protocol || '').trim().toLowerCase();
+  if (!DGLAB_PROTOCOLS.includes(normalized)) {
+    throw new XiaoNianError('INVALID_DGLAB_PROTOCOL', 'DG-Lab protocol must be v3 or v4', 400, { protocol });
+  }
+  return normalized;
+}
+
+function normalizeDglabPulseFrame(frame, index = 0) {
+  const source = Array.isArray(frame)
+    ? { frequency: frame[0], intensity: frame[1] }
+    : frame;
+  if (!source || typeof source !== 'object' || Array.isArray(source)) {
+    throw new XiaoNianError('INVALID_DGLAB_PULSE_FRAME', 'DG-Lab pulse frame must be an object or [frequency, intensity]', 400, { index });
+  }
+  return {
+    frequency: normalizeDglabWaveformFrequency(source.frequency ?? source.freq ?? source.f, `frames[${index}].frequency`),
+    intensity: normalizeDglabWaveformIntensity(source.intensity ?? source.strength ?? source.s ?? source.value, `frames[${index}].intensity`),
+  };
+}
+
+function normalizeDglabPulseFrames(frames) {
+  const rows = Array.isArray(frames) ? frames : [];
+  if (rows.length < 1 || rows.length > 64) {
+    throw new XiaoNianError('INVALID_DGLAB_PULSE_FRAMES', 'DG-Lab pulse frames require 1 to 64 entries', 400);
+  }
+  return rows.map((frame, index) => normalizeDglabPulseFrame(frame, index));
+}
+
+function normalizeDglabDurationMs(value, field = 'durationMs', fallback = 1000) {
+  const raw = value === undefined ? fallback : value;
+  return Math.round(normalizeDglabNumber(raw, { min: 50, max: 30_000 }, 'INVALID_DGLAB_DURATION', 'DG-Lab duration must be between 50 and 30000 ms', field));
+}
+
+function normalizeDglabClientCount(value, field = 'clientCount') {
+  const raw = value === undefined ? 0 : value;
+  return Math.round(normalizeDglabNumber(raw, { min: 0, max: 16 }, 'INVALID_DGLAB_CLIENT_COUNT', 'DG-Lab client count must be between 0 and 16', field));
+}
+
+function normalizeDglabPulseVersion(value, field = 'version') {
+  const version = Math.round(normalizeDglabNumber(value === undefined ? 3 : value, { min: 2, max: 3 }, 'INVALID_DGLAB_PULSE_VERSION', 'DG-Lab pulse version must be 2 or 3', field));
+  if (![2, 3].includes(version)) {
+    throw new XiaoNianError('INVALID_DGLAB_PULSE_VERSION', 'DG-Lab pulse version must be 2 or 3', 400, { [field]: value });
+  }
+  return version;
 }
 
 function createYcyControllerPublicContract() {
@@ -212,6 +330,59 @@ function createYcyControllerPublicContract() {
   };
 }
 
+function createDglabCoyoteContract() {
+  return {
+    version: GDDZ_DEVICE_CONTRACT_VERSION,
+    id: 'gddz.dglab-coyote.v1',
+    source: {
+      ownership: 'third-party-official-public-reference',
+      repositories: [
+        'https://github.com/dungeonlab-open/dglab-bluetooth-protocol',
+        'https://github.com/dungeonlab-open/dglab-kit',
+        'https://github.com/dungeonlab-open/dglab-kit-python',
+        'https://github.com/dungeonlab-open/dglab-websocket-server',
+      ],
+      licensePolicy: 'protocol-facts-only-no-third-party-source-copy',
+      preferredProtocol: 'v4',
+    },
+    brand: 'DG-Lab',
+    model: 'Coyote V3/V4',
+    type: GDDZ_DGLAB_DEVICE_TYPE,
+    displayName: 'GDDZ DG-Lab Coyote virtual device',
+    channels: DGLAB_CHANNELS.map((id) => ({
+      id,
+      intensityRange: DGLAB_INTENSITY_RANGE,
+      waveformFrequencyRange: DGLAB_WAVEFORM_FREQUENCY_RANGE,
+      waveformIntensityRange: DGLAB_WAVEFORM_INTENSITY_RANGE,
+    })),
+    capabilities: [
+      {
+        id: 'dglab.intensity',
+        kind: 'output',
+        channels: DGLAB_CHANNELS,
+        input: { channel: 'A|B', value: DGLAB_INTENSITY_RANGE, mode: 'set|add|reduce|temp', durationMs: 'required for nonzero physical output' },
+        readback: 'data.strengths[channel]',
+        safety: ['watchdog', 'safetyConsent', 'channelLimit', 'cooldown', 'autoStop', 'finalZero'],
+        schedulerStatus: 'blocked-until-explicit-dglab-mapper',
+      },
+      {
+        id: 'dglab.pulse',
+        kind: 'waveform',
+        channels: DGLAB_CHANNELS,
+        input: { channel: 'A|B', frames: [{ frequency: DGLAB_WAVEFORM_FREQUENCY_RANGE, intensity: DGLAB_WAVEFORM_INTENSITY_RANGE }] },
+        readback: 'data.pulses[channel]',
+        safety: ['preview', 'watchdog', 'safetyConsent', 'autoStop', 'finalZero'],
+        schedulerStatus: 'blocked-until-replay-compiler',
+      },
+      { id: 'dglab.clear', kind: 'safety', input: { channel: 'optional A|B' }, readback: 'channel pulse inactive and strength zero' },
+      { id: 'dglab.stopAll', kind: 'safety', input: { reason: 'string' }, readback: 'all strengths zero and pulses inactive' },
+      { id: 'dglab.battery', kind: 'sensor', input: {}, readback: 'data.battery' },
+      { id: 'dglab.websocketPairing', kind: 'transport-status', protocol: DGLAB_PROTOCOLS, readback: 'data.websocket' },
+    ],
+    initialData: createDglabZeroData(),
+  };
+}
+
 function createYcyZeroData() {
   const speeds = {};
   const speedPercents = {};
@@ -232,6 +403,21 @@ function createYcyZeroData() {
   };
 }
 
+function createDglabZeroData() {
+  const strengths = {};
+  const pulses = {};
+  for (const channel of DGLAB_CHANNELS) {
+    strengths[channel] = 0;
+    pulses[channel] = { running: false, frames: [], version: 3 };
+  }
+  return {
+    strengths,
+    pulses,
+    battery: { level: null, icon: 'unknown' },
+    websocket: { protocol: 'v4', paired: false, clientCount: 0, targetIdPresent: false },
+  };
+}
+
 function validateCapabilityContract(contract) {
   if (!contract || typeof contract !== 'object') throw new XiaoNianError('INVALID_DEVICE_CONTRACT', 'contract is required', 400);
   for (const field of ['version', 'id', 'brand', 'model', 'type']) {
@@ -240,14 +426,21 @@ function validateCapabilityContract(contract) {
   uniqueStrings((contract.capabilities || []).map((item) => item.id), 'capabilities');
   const channelIds = uniqueStrings((contract.channels || []).map((item) => item.id), 'channels');
   for (const channel of contract.channels || []) {
-    assertRange(channel.speedRange, `channel ${channel.id} speedRange`);
-    assertRange(channel.percentRange, `channel ${channel.id} percentRange`);
-    assertRange(channel.modeRange, `channel ${channel.id} modeRange`);
+    const rangeFields = ['speedRange', 'percentRange', 'modeRange', 'intensityRange', 'waveformFrequencyRange', 'waveformIntensityRange'];
+    const present = rangeFields.filter((field) => channel[field] !== undefined);
+    if (!present.length) throw new XiaoNianError('INVALID_DEVICE_CONTRACT', `channel ${channel.id} must define at least one output range`, 400);
+    for (const field of present) assertRange(channel[field], `channel ${channel.id} ${field}`);
   }
   const data = contract.initialData || {};
   for (const channel of channelIds) {
     if (Number(data.speeds?.[channel] || 0) !== 0 || Number(data.speedPercents?.[channel] || 0) !== 0 || Number(data.modes?.[channel] || 0) !== 0) {
       throw new XiaoNianError('UNSAFE_DEVICE_CONTRACT_DEFAULT', 'initial YCY output state must be all zero', 400, { channel });
+    }
+    if (Number(data.strengths?.[channel] || 0) !== 0) {
+      throw new XiaoNianError('UNSAFE_DEVICE_CONTRACT_DEFAULT', 'initial DG-Lab output state must be all zero', 400, { channel });
+    }
+    if (data.pulses?.[channel]?.running === true) {
+      throw new XiaoNianError('UNSAFE_DEVICE_CONTRACT_DEFAULT', 'initial DG-Lab pulse state must be inactive', 400, { channel });
     }
   }
   return clone(contract);
@@ -275,6 +468,29 @@ function createGddzVirtualYcyDevice({ id = 'gddz-ycy-virtual-1', connected = tru
     speeds: { ...baseData.speeds, ...(clone(data.speeds) || {}) },
     speedPercents: { ...baseData.speedPercents, ...(clone(data.speedPercents) || {}) },
     modes: { ...baseData.modes, ...(clone(data.modes) || {}) },
+  };
+  return {
+    id,
+    type: contract.type,
+    brand: contract.brand,
+    model: contract.model,
+    name: contract.displayName,
+    connected,
+    capabilities: contract.capabilities.map((item) => item.id),
+    data: mergedData,
+    capabilityContract: validateCapabilityContract({ ...contract, initialData: mergedData }),
+  };
+}
+
+function createGddzVirtualDglabDevice({ id = 'gddz-dglab-virtual-1', connected = true, data = {} } = {}) {
+  const contract = createDglabCoyoteContract();
+  const baseData = clone(contract.initialData);
+  const mergedData = {
+    ...baseData,
+    ...clone(data),
+    strengths: { ...baseData.strengths, ...(clone(data.strengths) || {}) },
+    pulses: { ...baseData.pulses, ...(clone(data.pulses) || {}) },
+    websocket: { ...baseData.websocket, ...(clone(data.websocket) || {}) },
   };
   return {
     id,
@@ -319,8 +535,36 @@ function stopYcyChannelData(data = {}, capability, channel) {
   return stopYcyData(next);
 }
 
+function stopDglabData(data = {}) {
+  const next = clone(data) || {};
+  next.strengths = { ...(next.strengths || {}) };
+  next.pulses = { ...(next.pulses || {}) };
+  for (const channel of DGLAB_CHANNELS) {
+    next.strengths[channel] = 0;
+    next.pulses[channel] = { ...(next.pulses[channel] || {}), running: false, frames: [] };
+  }
+  return next;
+}
+
+function stopDglabChannelData(data = {}, channel) {
+  const normalizedChannel = normalizeDglabChannel(channel);
+  const next = clone(data) || {};
+  next.strengths = { ...(next.strengths || {}), [normalizedChannel]: 0 };
+  next.pulses = { ...(next.pulses || {}) };
+  next.pulses[normalizedChannel] = { ...(next.pulses[normalizedChannel] || {}), running: false, frames: [] };
+  return next;
+}
+
 module.exports = {
+  DGLAB_CAPABILITY_ACTIONS,
+  DGLAB_CHANNELS,
+  DGLAB_INTENSITY_RANGE,
+  DGLAB_PROTOCOLS,
+  DGLAB_WAVEFORM_FREQUENCY_RANGE,
+  DGLAB_WAVEFORM_INTENSITY_RANGE,
   GDDZ_DEVICE_CONTRACT_VERSION,
+  GDDZ_DGLAB_CAPABILITIES,
+  GDDZ_DGLAB_DEVICE_TYPE,
   YCY_CAPABILITY_ACTIONS,
   GDDZ_YCY_CAPABILITIES,
   GDDZ_YCY_DEVICE_TYPE,
@@ -333,9 +577,21 @@ module.exports = {
   YCY_SPEED_RAW_RANGE,
   YCY_VOICE_DIMENSIONS,
   contractToDeviceTypeConfig,
+  createDglabCoyoteContract,
+  createDglabZeroData,
+  createGddzVirtualDglabDevice,
   createGddzVirtualYcyDevice,
   createYcyControllerPublicContract,
   createYcyZeroData,
+  normalizeDglabAction,
+  normalizeDglabChannel,
+  normalizeDglabIntensity,
+  normalizeDglabIntensityDelta,
+  normalizeDglabProtocol,
+  normalizeDglabClientCount,
+  normalizeDglabDurationMs,
+  normalizeDglabPulseVersion,
+  normalizeDglabPulseFrames,
   normalizeYcyAction,
   normalizeYcyChannel,
   normalizeYcyChannelList,
@@ -344,6 +600,8 @@ module.exports = {
   normalizeYcyScore,
   normalizeYcySpeedRaw,
   normalizeYcyVoiceDimensions,
+  stopDglabChannelData,
+  stopDglabData,
   stopYcyChannelData,
   stopYcyData,
   validateCapabilityContract,

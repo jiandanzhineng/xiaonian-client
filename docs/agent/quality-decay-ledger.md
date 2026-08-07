@@ -1,5 +1,95 @@
 # Quality Decay Ledger
 
+## 2026-08-08 GDDZ DG-Lab Virtual Device Contract
+
+Base commit and rollback point: `7c9a483` (`docs: refresh GDDZ source
+discovery`). The worktree was clean before this code round. Latest checkpoint
+risk: the refreshed source inventory identifies current DG-Lab official toolkit
+and relay repositories, but XiaoNian still has no DG-Lab virtual-device
+contract. Without a local mock contract, future UI, AI tools or game adapters
+could either silently special-case DG-Lab, copy low-level BLE/WebSocket runtime
+into this repository, or claim cross-brand support from untested protocol
+notes.
+
+### Before Action
+
+- One step: add a pure DG-Lab/Coyote virtual capability contract and in-memory
+  fixture using only protocol facts from public official docs: A/B channels,
+  intensity range 0-200, waveform frequency range 10-240, waveform intensity
+  range 0-100, V3/V4 socket pairing status and all-zero initial output.
+- Ten steps: the contract must later feed the shared device abstraction, UI
+  import preview, waveform compiler, game visual adapters, Buttplug/T-Code
+  bridge ideas, main-client driver conformance and cross-brand stop-all without
+  turning this repository into a BLE/WebSocket driver.
+- Hundred steps: if direct `dglab.*` capability names become too brand-specific,
+  the counterfactual experiment is a generic e-stim output contract with DG-Lab
+  and YCY/Yokonex adapters behind the same scheduler, permission and readback
+  semantics.
+
+### Planned Falsification
+
+- DG-Lab virtual devices must start with A/B output at zero and reject any
+  nonzero initial output state.
+- Invalid channel, intensity, delta, waveform frequency, waveform intensity,
+  waveform frame shape, protocol version and read-only battery writes must fail
+  closed without mutating device state or recording a successful command.
+- `stopAll`, channel stop and clear operations must bring strengths and pulse
+  state to zero/inactive.
+- `outputScheduler` must still reject `dglab.*` in this slice; scheduler
+  enablement requires a later explicit permission and mapping round.
+- No BLE, Web Bluetooth, WebSocket relay, Python runtime, GPL source copy,
+  token, targetId/clientId value or raw third-party implementation should enter
+  this repository.
+
+### Evidence
+
+- `implemented`: extended `backend/services/deviceCapabilityContracts.js` with
+  a DG-Lab/Coyote virtual capability contract, official public-reference source
+  metadata, A/B channels, intensity range 0-200, waveform frequency range
+  10-240, waveform intensity range 0-100, V3/V4 protocol status, all-zero
+  initial data and normalization helpers.
+- `implemented`: extended `backend/services/inMemoryControlPanelClient.js` so
+  virtual DG-Lab devices can simulate `dglab.intensity`, `dglab.pulse`,
+  `dglab.clear`, `dglab.stopAll` and `dglab.websocketPairing` without BLE,
+  WebSocket, Web Bluetooth, Python runtime or third-party source copies.
+- `mock-tested`: `node --test backend/tests/deviceCapabilityContracts.test.js`
+  passed 15 tests. New DG-Lab coverage proves source metadata stays
+  protocol-facts-only, initial nonzero strength and active pulse state are
+  rejected, virtual intensity/pulse/pairing updates stay in the simulator,
+  target/client identifiers are not persisted, invalid channel/range/frame/
+  duration/protocol version/client-count/protocol/battery writes fail closed
+  without commands, stop-all returns A/B strength and pulse state to
+  zero/inactive, and `outputScheduler` still rejects `dglab.*` until a
+  dedicated mapper exists. A hostile test caught an initial temp-intensity
+  bug where strength was mutated before invalid duration was rejected; the
+  implementation now validates duration before writing state.
+- `mock-tested`: `npm run test:backend` passed 123 backend tests, including
+  adjacent YCY virtual/scheduler/HTTP fixture paths, watchdog safety, routes,
+  persona, games, voice and waveform services.
+- `blocked`: no production main-client DG-Lab driver, no scheduler mapper, no
+  UI, no fresh install and no physical-device readback are claimed.
+
+| Dimension | State | Evidence |
+| --- | --- | --- |
+| Functionality | improved | DG-Lab now has a virtual capability contract and in-memory fixture |
+| Safety | improved | Initial nonzero output is rejected and stop-all zeros all virtual DG-Lab output state |
+| Evidence integrity | improved | Tests prove scheduler support remains blocked instead of implied |
+| Installation | unchanged | No installer behavior changed |
+| Compatibility | improved | Contract records V3/V4, A/B channels and official current toolkit references |
+| UX | unchanged | No UI changed |
+| Performance | unchanged | No runtime latency behavior changed |
+| Maintainability | improved | Cross-brand virtual-device work now shares the contract and in-memory fixture layer |
+| Observability | unchanged | No runtime observability changed beyond fixture state |
+| Security | improved | Pairing identifiers are reduced to presence flags; no transport URLs, tokens or third-party source copies were added |
+
+### Residual And Rollback
+
+Rollback by reverting the next checkpoint or returning to `7c9a483`. The next
+safe step is a DG-Lab scheduler mapper with explicit settings, watchdog,
+duration, cooldown, auto-stop and final-zero evidence, or a cross-brand replay
+compiler that emits only scheduler-gated atomic actions. Real DG-Lab hardware,
+official WebSocket relay integration and BLE driver work remain `blocked`.
+
 ## 2026-08-08 GDDZ Public Repository Discovery Refresh
 
 Base commit and rollback point: `2be7650` (`feat: map YCY first-party service

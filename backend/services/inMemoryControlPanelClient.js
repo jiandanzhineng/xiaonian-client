@@ -3,8 +3,18 @@
 const { EventEmitter } = require('events');
 const { XiaoNianError } = require('../errors');
 const {
+  GDDZ_DGLAB_CAPABILITIES,
   GDDZ_YCY_CAPABILITIES,
   contractToDeviceTypeConfig,
+  normalizeDglabAction,
+  normalizeDglabChannel,
+  normalizeDglabClientCount,
+  normalizeDglabDurationMs,
+  normalizeDglabIntensity,
+  normalizeDglabIntensityDelta,
+  normalizeDglabProtocol,
+  normalizeDglabPulseFrames,
+  normalizeDglabPulseVersion,
   normalizeYcyAction,
   normalizeYcyChannel,
   normalizeYcyChannelList,
@@ -13,6 +23,8 @@ const {
   normalizeYcyScore,
   normalizeYcySpeedRaw,
   normalizeYcyVoiceDimensions,
+  stopDglabChannelData,
+  stopDglabData,
   stopYcyChannelData,
   stopYcyData,
   ycySpeedPercentFromRaw,
@@ -88,6 +100,8 @@ class InMemoryControlPanelClient {
       device.data.report_delay_ms = Number(input.delayMs ?? input.reportDelayMs ?? input.value);
     } else if (GDDZ_YCY_CAPABILITIES.includes(capability)) {
       this.applyYcyCapability(device, capability, action, input);
+    } else if (GDDZ_DGLAB_CAPABILITIES.includes(capability)) {
+      this.applyDglabCapability(device, capability, action, input);
     }
     const command = { kind: 'capability', deviceId: device.id, capability, action, input: clone(input), at: this.now() };
     this.commands.push(command);
@@ -103,6 +117,9 @@ class InMemoryControlPanelClient {
       if (device.capabilities.includes('shock')) await this.invokeCapability(deviceId, 'shock', 'stop', {});
       if (device.capabilities.some((item) => GDDZ_YCY_CAPABILITIES.includes(item))) {
         await this.invokeCapability(deviceId, 'ycy.stopAll', 'stop', {});
+      }
+      if (device.capabilities.some((item) => GDDZ_DGLAB_CAPABILITIES.includes(item))) {
+        await this.invokeCapability(deviceId, 'dglab.stopAll', 'stop', {});
       }
     }
     if (operation === 'unlock' && device.capabilities.includes('lock')) device.data.open = 1;
@@ -169,6 +186,66 @@ class InMemoryControlPanelClient {
     throw new XiaoNianError('DEVICE_CAPABILITY_NOT_SUPPORTED', '设备不支持该 YCY 能力', 400, { capability });
   }
 
+  applyDglabCapability(device, capability, action, input = {}) {
+    const normalizedAction = normalizeDglabAction(capability, action);
+    if (capability === 'dglab.stopAll') {
+      device.data = stopDglabData(device.data);
+      return;
+    }
+    if (capability === 'dglab.clear' || normalizedAction === 'stop') {
+      device.data = input.channel ? stopDglabChannelData(device.data, input.channel) : stopDglabData(device.data);
+      return;
+    }
+    if (capability === 'dglab.intensity') {
+      const channel = normalizeDglabChannel(input.channel);
+      device.data.strengths = { ...(device.data.strengths || {}) };
+      const current = Number(device.data.strengths[channel] || 0);
+      if (normalizedAction === 'add') {
+        device.data.strengths[channel] = Math.min(200, current + normalizeDglabIntensityDelta(input.value ?? input.delta, 'value'));
+        return;
+      }
+      if (normalizedAction === 'reduce') {
+        device.data.strengths[channel] = Math.max(0, current - normalizeDglabIntensityDelta(input.value ?? input.delta, 'value'));
+        return;
+      }
+      const value = normalizeDglabIntensity(input.value ?? input.strength ?? input.intensity, 'value');
+      const durationMs = normalizedAction === 'temp' ? normalizeDglabDurationMs(input.durationMs) : null;
+      device.data.strengths[channel] = value;
+      if (normalizedAction === 'temp') {
+        device.data.tempStrengths = { ...(device.data.tempStrengths || {}) };
+        device.data.tempStrengths[channel] = { value, durationMs };
+      }
+      return;
+    }
+    if (capability === 'dglab.pulse') {
+      const channel = normalizeDglabChannel(input.channel);
+      const frames = normalizeDglabPulseFrames(input.frames || input.waveform || input.data);
+      device.data.pulses = { ...(device.data.pulses || {}) };
+      device.data.pulses[channel] = {
+        running: true,
+        frames,
+        version: normalizeDglabPulseVersion(input.version),
+        durationMs: normalizeDglabDurationMs(input.durationMs, 'durationMs', Math.max(50, frames.length * 25)),
+      };
+      return;
+    }
+    if (capability === 'dglab.websocketPairing') {
+      if (normalizedAction === 'clear') {
+        device.data.websocket = { protocol: 'v4', paired: false, clientCount: 0, targetIdPresent: false };
+        return;
+      }
+      device.data.websocket = {
+        protocol: normalizeDglabProtocol(input.protocol || device.data.websocket?.protocol || 'v4'),
+        paired: input.paired !== false,
+        clientCount: normalizeDglabClientCount(input.clientCount),
+        targetIdPresent: Boolean(input.targetId || input.targetIdPresent),
+        clientIdPresent: Boolean(input.clientId || input.clientIdPresent),
+      };
+      return;
+    }
+    throw new XiaoNianError('DEVICE_CAPABILITY_NOT_SUPPORTED', '设备不支持该 DG-Lab 能力', 400, { capability });
+  }
+
   setReportDelay(deviceId, ms) {
     return this.invokeCapability(deviceId, 'reporting', 'setReportDelay', { delayMs: ms });
   }
@@ -207,7 +284,7 @@ class InMemoryControlPanelClient {
     this.leases.clear();
     const stopped = [];
     for (const device of this.devices.values()) {
-      if (!device.capabilities.some((item) => item === 'strength' || item === 'shock' || GDDZ_YCY_CAPABILITIES.includes(item))) continue;
+      if (!device.capabilities.some((item) => item === 'strength' || item === 'shock' || GDDZ_YCY_CAPABILITIES.includes(item) || GDDZ_DGLAB_CAPABILITIES.includes(item))) continue;
       if (device.capabilities.includes('strength')) {
         device.data.power = 0;
         device.data.strength = 0;
@@ -218,6 +295,9 @@ class InMemoryControlPanelClient {
       }
       if (device.capabilities.some((item) => GDDZ_YCY_CAPABILITIES.includes(item))) {
         device.data = stopYcyData(device.data);
+      }
+      if (device.capabilities.some((item) => GDDZ_DGLAB_CAPABILITIES.includes(item))) {
+        device.data = stopDglabData(device.data);
       }
       stopped.push({ deviceId: device.id, eligible: true, commandSent: true, confirmed: true, attempts: 1 });
       this.events.emit(device.id, { deviceId: device.id, data: clone(device.data) });

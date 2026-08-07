@@ -7,7 +7,7 @@ Updated: 2026-08-08.
 | Priority | Item | Required evidence |
 | --- | --- | --- |
 | P0 | Extend the `ycy-controller-public` YCY/Yokonex feature-equivalence matrix into service mappings | First service mapper slice is `mock-tested` for personality, pattern, recording/replay, feedback, voice-climax and audio-reactive plans; remaining evidence is UI preview, replay compiler, SillyTavern exposure and fresh/hardware proof |
-| P0 | Define GDDZ capability contract and virtual devices for YCY/Yokonex and DG-Lab | YCY contract, speed/mode scheduler mapper and YCY production HTTP fixture are `mock-tested`; YCY main-client driver contract is `implemented`; remaining evidence is DG-Lab fixture, service mappings, monitor-stream/failure fixtures and fresh/hardware proof |
+| P0 | Define GDDZ capability contract and virtual devices for YCY/Yokonex and DG-Lab | YCY contract, speed/mode scheduler mapper, YCY production HTTP fixture and DG-Lab virtual contract/fixture are `mock-tested`; YCY main-client driver contract is `implemented`; remaining evidence is DG-Lab scheduler mapper, DG-Lab production seam, service mappings, monitor-stream/failure fixtures and fresh/hardware proof |
 | P0 | Keep public and first-party source discovery current before each new device family | 2026-08-08 refresh is `implemented`; remaining evidence is per-repository read notes before code-level adoption and user-authenticated access for private/404 sources |
 | P0 | Add GDDZ latency instrumentation before optimizing models | P50/P95/P99 trace across UI, backend, intent, model, tool, dispatch, readback and stop paths |
 | P0 | Freeze first GDDZ information architecture for the playable client | UI responsibility table, `ui-ux-pro-max` invocation record, viewport/theme/state matrix plan |
@@ -199,6 +199,14 @@ Updated: 2026-08-08.
   DG-Lab official toolkit candidates (`dglab-kit`, `dglab-kit-python`,
   `dglab-websocket-server`) are separated from archived `dglab-websocket-simple`;
   third-party GPL/BSD/MIT/no-SPDX sources remain license-scoped references only.
+- Added the first DG-Lab/Coyote virtual capability contract and in-memory
+  fixture. Evidence is `mock-tested`: A/B intensity 0-200, pulse frame
+  frequency 10-240, waveform intensity 0-100, V3/V4 pairing presence state,
+  all-zero initial state, invalid channel/range/frame/protocol/battery writes,
+  invalid duration/client-count/protocol-version writes, identifier
+  non-persistence, clear and stop-all are covered; a hostile test caught and
+  fixed temp-intensity mutation before duration validation; `outputScheduler`
+  still rejects `dglab.*` until a dedicated mapper exists.
 
 ## Residual
 
@@ -216,7 +224,7 @@ Updated: 2026-08-08.
 - Non-user-authored reference repositories still carry license, copyright,
   provenance and compatibility risk until each one is explicitly reviewed.
 - The next GDDZ device step is either UI import-preview/replay compilation for
-  the YCY mapper or DG-Lab virtual-device parity from current official protocol
-  candidates. It must not import BLE/Web Bluetooth/Python runtime, copy GPL
-  third-party code into this repository or enable the ycy-controller-public
-  remote tunnel.
+  the YCY mapper, a cross-brand replay compiler, or a DG-Lab scheduler mapper
+  with explicit settings and HTTP seam tests. It must not import BLE/Web
+  Bluetooth/Python runtime, copy GPL third-party code into this repository or
+  enable the ycy-controller-public remote tunnel.

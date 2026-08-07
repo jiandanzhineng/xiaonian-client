@@ -4,10 +4,14 @@ const assert = require('node:assert/strict');
 const { describe, test } = require('node:test');
 const { InMemoryControlPanelClient } = require('../services/inMemoryControlPanelClient');
 const {
+  GDDZ_DGLAB_CAPABILITIES,
+  GDDZ_DGLAB_DEVICE_TYPE,
   GDDZ_YCY_CAPABILITIES,
   GDDZ_YCY_DEVICE_TYPE,
   YCY_CONTROLLER_PUBLIC_COMMIT,
   contractToDeviceTypeConfig,
+  createDglabCoyoteContract,
+  createGddzVirtualDglabDevice,
   createGddzVirtualYcyDevice,
   createYcyControllerPublicContract,
   validateCapabilityContract,
@@ -234,5 +238,153 @@ describe('GDDZ first-party YCY capability contracts', () => {
     await runtime.shutdown('test-complete');
     const safe = await client.getDevice('virtual-ycy');
     assert.deepEqual(safe.data.modes, { A: 0, B: 0, C: 0 });
+  });
+});
+
+describe('GDDZ DG-Lab virtual capability contracts', () => {
+  test('records DG-Lab official public references without copying transport runtime', () => {
+    const contract = createDglabCoyoteContract();
+    const config = contractToDeviceTypeConfig(contract);
+
+    assert.equal(contract.source.ownership, 'third-party-official-public-reference');
+    assert.equal(contract.source.licensePolicy, 'protocol-facts-only-no-third-party-source-copy');
+    assert.equal(contract.source.preferredProtocol, 'v4');
+    assert.equal(config.type, GDDZ_DGLAB_DEVICE_TYPE);
+    assert.deepEqual(config.capabilities, GDDZ_DGLAB_CAPABILITIES);
+    assert.deepEqual(contract.channels.map((channel) => channel.id), ['A', 'B']);
+    assert.doesNotMatch(JSON.stringify(contract), /wss?:\/\/|targetId\\s*[:=]|clientId\\s*[:=]|gh[pousr]_|sk-(?:proj-)?[A-Za-z0-9_-]{20,}/i);
+  });
+
+  test('rejects unsafe DG-Lab initial output and creates all-zero virtual state', async () => {
+    const unsafe = createDglabCoyoteContract();
+    unsafe.initialData.strengths.A = 1;
+    assert.throws(
+      () => validateCapabilityContract(unsafe),
+      (error) => error.code === 'UNSAFE_DEVICE_CONTRACT_DEFAULT',
+    );
+
+    const unsafePulse = createDglabCoyoteContract();
+    unsafePulse.initialData.pulses.B.running = true;
+    assert.throws(
+      () => validateCapabilityContract(unsafePulse),
+      (error) => error.code === 'UNSAFE_DEVICE_CONTRACT_DEFAULT',
+    );
+
+    const device = createGddzVirtualDglabDevice({ id: 'virtual-dglab' });
+    const client = new InMemoryControlPanelClient({ devices: [device] });
+    const listed = (await client.listDevices())[0];
+    const config = await client.getDeviceTypeConfig(GDDZ_DGLAB_DEVICE_TYPE);
+
+    assert.equal(listed.id, 'virtual-dglab');
+    assert.deepEqual(listed.data.strengths, { A: 0, B: 0 });
+    assert.equal(listed.data.pulses.A.running, false);
+    assert.equal(listed.data.pulses.B.running, false);
+    assert.equal(config.capabilityContract.source.ownership, 'third-party-official-public-reference');
+  });
+
+  test('virtual DG-Lab intensity, pulse, pairing and stop-all stay in the simulator', async () => {
+    const client = new InMemoryControlPanelClient({ devices: [createGddzVirtualDglabDevice({ id: 'virtual-dglab' })] });
+
+    await client.invokeCapability('virtual-dglab', 'dglab.intensity', 'set', { channel: 'A', value: 120 });
+    await client.invokeCapability('virtual-dglab', 'dglab.intensity', 'add', { channel: 'B', value: 15 });
+    await client.invokeCapability('virtual-dglab', 'dglab.intensity', 'reduce', { channel: 'B', value: 5 });
+    await client.invokeCapability('virtual-dglab', 'dglab.pulse', 'append', {
+      channel: 'A',
+      frames: [[10, 0], [120, 45], { frequency: 240, intensity: 100 }],
+      durationMs: 300,
+    });
+    await client.invokeCapability('virtual-dglab', 'dglab.websocketPairing', 'update', {
+      protocol: 'v4',
+      paired: true,
+      clientCount: 1,
+      targetId: 'do-not-persist-this-target-id',
+      clientId: 'do-not-persist-this-client-id',
+    });
+
+    let active = await client.getDevice('virtual-dglab');
+    assert.deepEqual(active.data.strengths, { A: 120, B: 10 });
+    assert.equal(active.data.pulses.A.running, true);
+    assert.equal(active.data.pulses.A.frames.length, 3);
+    assert.equal(active.data.websocket.paired, true);
+    assert.equal(active.data.websocket.targetIdPresent, true);
+    assert.equal(JSON.stringify(active.data).includes('do-not-persist-this'), false);
+
+    await client.invokeCapability('virtual-dglab', 'dglab.clear', 'stop', { channel: 'A' });
+    active = await client.getDevice('virtual-dglab');
+    assert.equal(active.data.strengths.A, 0);
+    assert.equal(active.data.strengths.B, 10);
+    assert.equal(active.data.pulses.A.running, false);
+
+    await client.stopAll({ reason: 'gddz-dglab-contract-test' });
+    const safe = await client.getDevice('virtual-dglab');
+    assert.deepEqual(safe.data.strengths, { A: 0, B: 0 });
+    assert.equal(safe.data.pulses.A.running, false);
+    assert.equal(safe.data.pulses.B.running, false);
+  });
+
+  test('invalid virtual DG-Lab commands fail closed without mutating output state', async () => {
+    const client = new InMemoryControlPanelClient({ devices: [createGddzVirtualDglabDevice({ id: 'virtual-dglab' })] });
+
+    await assert.rejects(
+      client.invokeCapability('virtual-dglab', 'dglab.intensity', 'set', { channel: 'C', value: 10 }),
+      (error) => error.code === 'INVALID_DGLAB_CHANNEL',
+    );
+    await assert.rejects(
+      client.invokeCapability('virtual-dglab', 'dglab.intensity', 'set', { channel: 'A', value: 201 }),
+      (error) => error.code === 'INVALID_DGLAB_INTENSITY',
+    );
+    await assert.rejects(
+      client.invokeCapability('virtual-dglab', 'dglab.intensity', 'set', { channel: 'A', value: true }),
+      (error) => error.code === 'INVALID_DGLAB_INTENSITY',
+    );
+    await assert.rejects(
+      client.invokeCapability('virtual-dglab', 'dglab.intensity', 'reduce', { channel: 'A', value: 0 }),
+      (error) => error.code === 'INVALID_DGLAB_INTENSITY_DELTA',
+    );
+    await assert.rejects(
+      client.invokeCapability('virtual-dglab', 'dglab.intensity', 'temp', { channel: 'A', value: 10, durationMs: 'soon' }),
+      (error) => error.code === 'INVALID_DGLAB_DURATION',
+    );
+    await assert.rejects(
+      client.invokeCapability('virtual-dglab', 'dglab.pulse', 'append', { channel: 'A', frames: [[9, 20]] }),
+      (error) => error.code === 'INVALID_DGLAB_WAVEFORM_FREQUENCY',
+    );
+    await assert.rejects(
+      client.invokeCapability('virtual-dglab', 'dglab.pulse', 'append', { channel: 'A', frames: [{ frequency: 10, intensity: 101 }] }),
+      (error) => error.code === 'INVALID_DGLAB_WAVEFORM_INTENSITY',
+    );
+    await assert.rejects(
+      client.invokeCapability('virtual-dglab', 'dglab.pulse', 'append', { channel: 'A', version: 4, frames: [[10, 20]] }),
+      (error) => error.code === 'INVALID_DGLAB_PULSE_VERSION',
+    );
+    await assert.rejects(
+      client.invokeCapability('virtual-dglab', 'dglab.battery', 'set', { level: 90 }),
+      (error) => error.code === 'INVALID_DGLAB_ACTION',
+    );
+    await assert.rejects(
+      client.invokeCapability('virtual-dglab', 'dglab.websocketPairing', 'update', { protocol: 'v5' }),
+      (error) => error.code === 'INVALID_DGLAB_PROTOCOL',
+    );
+    await assert.rejects(
+      client.invokeCapability('virtual-dglab', 'dglab.websocketPairing', 'update', { clientCount: 'many' }),
+      (error) => error.code === 'INVALID_DGLAB_CLIENT_COUNT',
+    );
+
+    const safe = await client.getDevice('virtual-dglab');
+    assert.deepEqual(safe.data.strengths, { A: 0, B: 0 });
+    assert.equal(safe.data.pulses.A.running, false);
+    assert.equal(safe.data.pulses.B.running, false);
+    assert.equal(client.commands.some((entry) => entry.kind === 'capability'), false);
+  });
+
+  test('output scheduler rejects DG-Lab output until a dedicated mapper exists', async () => {
+    const { runtime, client } = createTestRuntime({ devices: [createGddzVirtualDglabDevice({ id: 'virtual-dglab' })] });
+
+    await assert.rejects(
+      runtime.outputScheduler.start({ deviceId: 'virtual-dglab', capability: 'dglab.intensity', channel: 'A', value: 50, durationMs: 100 }),
+      (error) => error.code === 'CAPABILITY_UNSUPPORTED',
+    );
+    assert.equal(client.commands.some((entry) => entry.kind === 'capability'), false);
+    await runtime.shutdown('test-complete');
   });
 });
