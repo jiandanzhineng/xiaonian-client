@@ -304,6 +304,21 @@ function stopYcyData(data = {}) {
   return next;
 }
 
+function stopYcyChannelData(data = {}, capability, channel) {
+  const normalizedChannel = normalizeYcyChannel(channel);
+  const next = clone(data) || {};
+  if (capability === 'ycy.speed') {
+    next.speeds = { ...(next.speeds || {}), [normalizedChannel]: 0 };
+    next.speedPercents = { ...(next.speedPercents || {}), [normalizedChannel]: 0 };
+    return next;
+  }
+  if (capability === 'ycy.mode') {
+    next.modes = { ...(next.modes || {}), [normalizedChannel]: 0 };
+    return next;
+  }
+  return stopYcyData(next);
+}
+
 module.exports = {
   GDDZ_DEVICE_CONTRACT_VERSION,
   YCY_CAPABILITY_ACTIONS,
@@ -329,6 +344,7 @@ module.exports = {
   normalizeYcyScore,
   normalizeYcySpeedRaw,
   normalizeYcyVoiceDimensions,
+  stopYcyChannelData,
   stopYcyData,
   validateCapabilityContract,
   ycySpeedPercentFromRaw,

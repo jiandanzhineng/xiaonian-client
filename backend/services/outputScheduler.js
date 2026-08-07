@@ -1,8 +1,16 @@
 'use strict';
 
 const { XiaoNianError } = require('../errors');
+const {
+  normalizeYcyChannel,
+  normalizeYcyMode,
+  normalizeYcySpeedRaw,
+  ycySpeedPercentFromRaw,
+} = require('./deviceCapabilityContracts');
 
 const CAPABILITY_ALIASES = Object.freeze({ vibe: 'strength', power: 'strength', voltage: 'shock' });
+const SCHEDULER_CAPABILITIES = Object.freeze(['strength', 'shock', 'ycy.speed', 'ycy.mode']);
+const YCY_OUTPUT_CAPABILITIES = Object.freeze(['ycy.speed', 'ycy.mode']);
 const AUTOMATED_SOURCES = Object.freeze(['ai', 'tavern-ai', 'sillytavern-ai', 'proactive', 'sensor']);
 const AUTOMATION_PAUSE_SOURCES = Object.freeze([...AUTOMATED_SOURCES, 'manual-game', 'waveform']);
 
@@ -77,7 +85,11 @@ class OutputScheduler {
     return CAPABILITY_ALIASES[raw] || raw;
   }
 
-  key(deviceId, capability) { return `${deviceId}:${capability}`; }
+  key(deviceId, capability, channel = '') { return `${deviceId}:${capability}:${channel}`; }
+
+  isYcyOutput(capability) {
+    return YCY_OUTPUT_CAPABILITIES.includes(capability);
+  }
 
   async supports(device, capability) {
     if (Array.isArray(device.capabilities) && device.capabilities.includes(capability)) return true;
@@ -151,22 +163,77 @@ class OutputScheduler {
     this.assertControlPermission(source, config);
     if (capability === 'strength' && !config.strengthEnabled) throw new XiaoNianError('STRENGTH_DISABLED', '震动通道已关闭', 403);
     if (capability === 'shock' && !config.shockEnabled) throw new XiaoNianError('SHOCK_DISABLED', '电击通道已关闭', 403);
+    if (this.isYcyOutput(capability) && !config.ycyEnabled) throw new XiaoNianError('YCY_DISABLED', 'YCY/Yokonex 通道已关闭', 403);
   }
 
-  normalizeRequest(input = {}) {
-    const capability = this.capability(input.capability || input.deviceCapability);
-    if (!['strength', 'shock'].includes(capability)) throw new XiaoNianError('CAPABILITY_UNSUPPORTED', '仅支持 strength 或 shock 输出', 400);
-    const source = String(input.source || 'manual').slice(0, 40);
-    const config = this.settings.get();
-    this.assertPermission(config, capability, source);
+  normalizeDuration(input, config) {
+    const requestedDurationMs = input.durationMs === undefined ? config.minDurationMs : finiteOutput(input.durationMs, 'durationMs');
+    if (requestedDurationMs <= 0) throw new XiaoNianError('INVALID_DURATION', 'durationMs 必须大于 0', 400);
+    const durationMs = Math.min(config.maxDurationMs, Math.max(config.minDurationMs, Math.round(requestedDurationMs)));
+    return { requestedDurationMs, durationMs };
+  }
+
+  normalizeLegacyRequest(input, capability, source, config) {
     const requestedValue = finiteOutput(input.value ?? input.intensity ?? input.voltage, capability === 'shock' ? 'intensity' : 'value');
     if (requestedValue <= 0) throw new XiaoNianError('NON_POSITIVE_OUTPUT', '非零输出必须大于 0', 400);
     const max = capability === 'shock' ? config.voltageMax : config.strengthMax;
     const value = Math.min(max, Math.max(1, Math.round(requestedValue)));
-    const requestedDurationMs = input.durationMs === undefined ? config.minDurationMs : finiteOutput(input.durationMs, 'durationMs');
-    if (requestedDurationMs <= 0) throw new XiaoNianError('INVALID_DURATION', 'durationMs 必须大于 0', 400);
-    const durationMs = Math.min(config.maxDurationMs, Math.max(config.minDurationMs, Math.round(requestedDurationMs)));
+    const { requestedDurationMs, durationMs } = this.normalizeDuration(input, config);
     return { capability, source, config, requestedValue, value, requestedDurationMs, durationMs };
+  }
+
+  normalizeYcyRequest(input, capability, source, config) {
+    const channel = normalizeYcyChannel(input.channel || input.ycyChannel);
+    const { requestedDurationMs, durationMs } = this.normalizeDuration(input, config);
+    if (capability === 'ycy.speed') {
+      const requestedValue = normalizeYcySpeedRaw(input);
+      if (requestedValue <= 0) throw new XiaoNianError('NON_POSITIVE_OUTPUT', '非零输出必须大于 0', 400);
+      const max = Math.min(40, Math.max(0, Math.round(Number(config.ycySpeedRawMax ?? 20))));
+      const value = Math.min(max, Math.max(1, Math.round(requestedValue)));
+      if (value <= 0) throw new XiaoNianError('YCY_SPEED_DISABLED', 'YCY/Yokonex 速度上限为 0', 403);
+      return {
+        capability,
+        source,
+        config,
+        channel,
+        requestedValue,
+        value,
+        requestedDurationMs,
+        durationMs,
+        action: 'set',
+        actionInput: { channel, speedRaw: value, speedPercent: ycySpeedPercentFromRaw(value), durationMs },
+        stopInput: { channel },
+      };
+    }
+    const requestedValue = normalizeYcyMode(input.mode ?? input.value);
+    if (requestedValue <= 0) throw new XiaoNianError('NON_POSITIVE_OUTPUT', '非零输出必须大于 0', 400);
+    const max = Math.min(7, Math.max(0, Math.round(Number(config.ycyModeMax ?? 7))));
+    const value = Math.min(max, Math.max(1, requestedValue));
+    if (value <= 0) throw new XiaoNianError('YCY_MODE_DISABLED', 'YCY/Yokonex 模式上限为 0', 403);
+    return {
+      capability,
+      source,
+      config,
+      channel,
+      requestedValue,
+      value,
+      requestedDurationMs,
+      durationMs,
+      action: 'set',
+      actionInput: { channel, mode: value, durationMs },
+      stopInput: { channel },
+    };
+  }
+
+  normalizeRequest(input = {}) {
+    const capability = this.capability(input.capability || input.deviceCapability);
+    if (!SCHEDULER_CAPABILITIES.includes(capability)) throw new XiaoNianError('CAPABILITY_UNSUPPORTED', '仅支持 strength、shock 或已启用的 YCY 输出', 400);
+    const source = String(input.source || 'manual').slice(0, 40);
+    const config = this.settings.get();
+    this.assertPermission(config, capability, source);
+    return this.isYcyOutput(capability)
+      ? this.normalizeYcyRequest(input, capability, source, config)
+      : this.normalizeLegacyRequest(input, capability, source, config);
   }
 
   clearTimer(key) {
@@ -278,11 +345,11 @@ class OutputScheduler {
     const device = await this.resolveTarget({ ...input, capability: normalized.capability });
     if (!this.acceptingOutput || this.lifecycleGeneration !== lifecycleGeneration) throw this.outputShutdownError();
     const deviceId = deviceIdOf(device);
-    const key = this.key(deviceId, normalized.capability);
-    const action = normalized.capability === 'shock' ? 'start' : 'set';
-    const actionInput = normalized.capability === 'shock'
+    const key = this.key(deviceId, normalized.capability, normalized.channel);
+    const action = normalized.action || (normalized.capability === 'shock' ? 'start' : 'set');
+    const actionInput = normalized.actionInput || (normalized.capability === 'shock'
       ? { voltage: normalized.value, durationMs: normalized.durationMs }
-      : { value: normalized.value };
+      : { value: normalized.value });
     const operation = this.serializeChannel(key, async () => {
       if (!this.acceptingOutput || this.lifecycleGeneration !== lifecycleGeneration) throw this.outputShutdownError();
       const cooldownUntil = this.cooldowns.get(key) || 0;
@@ -302,16 +369,17 @@ class OutputScheduler {
         const generation = (this.outputs.get(key)?.generation || 0) + 1;
         this.clearTimer(key);
         const timer = this.setTimeoutFn(() => {
-          void this.stop({ deviceId, capability: normalized.capability, source: 'auto-stop', expectedGeneration: generation })
-            .catch((error) => this.audit.record({ kind: 'auto-stop', ok: false, source: 'auto-stop', deviceId, capability: normalized.capability, code: error?.code, error: error?.message }));
+          void this.stop({ deviceId, capability: normalized.capability, channel: normalized.channel, source: 'auto-stop', expectedGeneration: generation })
+            .catch((error) => this.audit.record({ kind: 'auto-stop', ok: false, source: 'auto-stop', deviceId, capability: normalized.capability, channel: normalized.channel, code: error?.code, error: error?.message }));
         }, normalized.durationMs);
         timer?.unref?.();
-        this.outputs.set(key, { generation, timer, active: true, deviceId, capability: normalized.capability });
+        this.outputs.set(key, { generation, timer, active: true, deviceId, capability: normalized.capability, channel: normalized.channel, stopInput: normalized.stopInput });
         this.cooldowns.set(key, this.now() + normalized.config.cooldownMs);
         const result = {
           ok: true,
           deviceId,
           capability: normalized.capability,
+          channel: normalized.channel,
           action,
           value: normalized.value,
           requestedValue: normalized.requestedValue,
@@ -331,7 +399,7 @@ class OutputScheduler {
     try {
       return await operation;
     } catch (error) {
-      this.audit.record({ kind: 'output', ok: false, source: normalized.source, deviceId, capability: normalized.capability, code: error?.code, error: error?.message });
+      this.audit.record({ kind: 'output', ok: false, source: normalized.source, deviceId, capability: normalized.capability, channel: normalized.channel, code: error?.code, error: error?.message });
       throw error;
     }
   }
@@ -373,11 +441,12 @@ class OutputScheduler {
     return operation;
   }
 
-  async stop({ deviceId, capability = 'strength', source = 'manual-stop', expectedGeneration } = {}) {
+  async stop({ deviceId, capability = 'strength', channel, source = 'manual-stop', expectedGeneration } = {}) {
     const normalizedCapability = this.capability(capability);
+    const normalizedChannel = this.isYcyOutput(normalizedCapability) && channel !== undefined ? normalizeYcyChannel(channel) : undefined;
     let targetId = String(deviceId || '').trim();
     if (!targetId) targetId = deviceIdOf(await this.resolveTarget({ capability: normalizedCapability }));
-    const key = this.key(targetId, normalizedCapability);
+    const key = this.key(targetId, normalizedCapability, normalizedChannel);
     let escalationPromise = null;
     try {
       return await this.serializeChannel(key, async () => {
@@ -388,8 +457,9 @@ class OutputScheduler {
         this.clearTimer(key);
         if (current) this.outputs.set(key, { ...current, timer: null, stopping: true });
         let upstream;
+        const stopInput = current?.stopInput || (normalizedChannel ? { channel: normalizedChannel } : {});
         try {
-          upstream = await this.client.invokeCapability(targetId, normalizedCapability, 'stop', {});
+          upstream = await this.client.invokeCapability(targetId, normalizedCapability, 'stop', stopInput);
           if (isExplicitFailure(upstream)) {
             throw new XiaoNianError(
               'DEVICE_STOP_UNCONFIRMED',
@@ -405,6 +475,7 @@ class OutputScheduler {
             source,
             deviceId: targetId,
             capability: normalizedCapability,
+            channel: normalizedChannel,
             code: error?.code,
             error: error?.message,
             escalation: 'stop-all',
@@ -414,8 +485,8 @@ class OutputScheduler {
           throw error;
         }
         const generation = (current?.generation || 0) + 1;
-        this.outputs.set(key, { generation, timer: null, active: false, deviceId: targetId, capability: normalizedCapability });
-        const result = { ok: true, deviceId: targetId, capability: normalizedCapability, action: 'stop', confirmed: false, verification: 'command-response', upstream };
+        this.outputs.set(key, { generation, timer: null, active: false, deviceId: targetId, capability: normalizedCapability, channel: normalizedChannel });
+        const result = { ok: true, deviceId: targetId, capability: normalizedCapability, channel: normalizedChannel, action: 'stop', confirmed: false, verification: 'command-response', upstream };
         this.audit.record({ kind: source === 'auto-stop' ? 'auto-stop' : 'stop', source, ...result, upstream: undefined });
         return result;
       });
@@ -543,7 +614,7 @@ class OutputScheduler {
         for (const key of this.outputs.keys()) this.clearTimer(key);
         this.outputs.clear();
         const channelStops = await settleWithin(
-          active.map((item) => Promise.resolve().then(() => this.client.invokeCapability(item.deviceId, item.capability, 'stop', {}))),
+          active.map((item) => Promise.resolve().then(() => this.client.invokeCapability(item.deviceId, item.capability, 'stop', item.stopInput || {}))),
           this.shutdownFlushMs,
         );
         try {

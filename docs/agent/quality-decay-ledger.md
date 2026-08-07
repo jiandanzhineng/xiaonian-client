@@ -1,5 +1,85 @@
 # Quality Decay Ledger
 
+## 2026-08-08 GDDZ YCY Scheduler Mapper
+
+Base commit and rollback point: `a566e7d` (`feat: add GDDZ YCY virtual device
+contract`). The worktree was clean before this round. Latest checkpoint risk:
+the YCY virtual contract exists, but `outputScheduler` still rejects `ycy.*`.
+Leaving it there would preserve safety but block real feature parity; naively
+opening all `ycy.*` would let AI/game code bypass capability-specific channel,
+duration and stop semantics.
+
+### Before Action
+
+- One step: add a mapper only for `ycy.speed` and `ycy.mode`, default disabled
+  behind a new explicit local setting, and prove it with virtual stop/readback
+  tests.
+- Ten steps: this mapper must later feed role cards, patterns, recordings,
+  waveform translation, voice-climax stop and frontend controls without
+  inventing a second device-control path.
+- Hundred steps: the mapper must survive cross-brand abstraction with DG-Lab,
+  future YCY protocol changes, mobile companions, hardware readback evidence,
+  and privacy/safety review. Counterfactual: if scheduler-level mapping becomes
+  too brand-specific, the next experiment is a device-family strategy object
+  behind the same safety lease and audit API.
+
+### Planned Falsification
+
+- Default settings must reject YCY output with no device command.
+- Enabled YCY speed and mode must heartbeat before the first nonzero write and
+  auto-stop to zero on the exact virtual channel.
+- Out-of-range channel, speed, mode, duration and ambiguous raw/percent input
+  must fail before a device command.
+- Concurrent writes on the same YCY channel must serialize and obey cooldown;
+  different channels must not be accidentally keyed as the same output.
+- Shutdown and emergency stop must still issue safe stop-all rather than
+  trusting local timer state.
+
+### Evidence
+
+- `implemented`: added default-off `ycyEnabled`, `ycySpeedRawMax` and
+  `ycyModeMax` settings so YCY output cannot be enabled by the older generic
+  `enabled` switch alone.
+- `implemented`: extended `OutputScheduler` to normalize only `ycy.speed` and
+  `ycy.mode`, require channel A/B/C, preserve raw/percent speed conflict
+  rejection, use channel-keyed scheduling, pass through watchdog lease,
+  duration, cooldown, audit and shutdown stop handling, and reject other
+  `ycy.*` scheduler paths.
+- `implemented`: changed the in-memory YCY adapter so channel stop can zero
+  only the requested speed/mode channel while `ycy.stopAll`, operation stop,
+  voice-climax trigger and emergency paths still force all-zero output.
+- `mock-tested`: `node --test backend/tests/deviceCapabilityContracts.test.js`
+  passed 10 tests covering default-disabled YCY output, scheduler writes,
+  watchdog ordering, channel cooldown independence and auto-stop readback.
+- `mock-tested`: `npm run test:backend` passed 113 backend tests, including
+  adjacent scheduler, lifecycle, route, game, persona, voice, waveform and
+  control-panel adapter paths.
+- `blocked`: no production YCY driver, fresh install, UI control, service-level
+  personality/pattern/recording mapping, DG-Lab fixture or hardware readback is
+  claimed.
+
+| Dimension | State | Evidence |
+| --- | --- | --- |
+| Functionality | improved | Virtual YCY speed/mode can now be scheduled through the shared output path |
+| Safety | improved | YCY output is default-disabled and still requires watchdog, consent, duration, cooldown and auto-stop |
+| Evidence integrity | improved | Tests distinguish virtual scheduler evidence from physical output evidence |
+| Installation | unchanged | No installer behavior changed |
+| Compatibility | improved | Scheduler uses the existing control-panel seam instead of embedding a YCY runtime |
+| UX | unchanged | No UI changed; no user-facing YCY toggle is accepted yet |
+| Performance | unchanged | No latency instrumentation changed |
+| Maintainability | improved | Channel-keyed scheduler state avoids ad-hoc YCY output bookkeeping |
+| Observability | improved | Audit results include YCY capability and channel |
+| Security | improved | Default-off setting reduces accidental exposure of a new output family |
+
+### Residual And Rollback
+
+Rollback by reverting the next checkpoint or returning to `a566e7d`. The next
+safe step is to write the independent main-client YCY/Yokonex driver contract
+and map first-party personality, pattern, recording/replay, feedback,
+voice-climax and audio-reactive behavior into XiaoNian services. Hardware
+remains `blocked` until the user authorizes a named physical device and the
+four-part readback protocol is satisfied.
+
 ## 2026-08-08 GDDZ YCY Virtual Capability Contract
 
 Base commit and rollback point: `e3daab7` (`docs: separate first-party and

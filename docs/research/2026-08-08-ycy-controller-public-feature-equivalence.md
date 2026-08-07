@@ -11,9 +11,9 @@ token/令牌许可；token 只作为本机授权或访问凭据，不得写入�
 本文件是第一版功能等价输入，也是把用户本人第一方旧仓能力融合进
 `xiaonian-client` 的实施蓝图，不是“所有功能完成”声明。当前证据等级为：
 静态审计和迁移矩阵是 `implemented`；YCY/Yokonex capability contract、
-in-memory 虚拟设备 fixture 和敌意输入测试是 `mock-tested`；未运行
-`ycy-controller-public`，未接入真实独立主客户端 driver，未做 fresh install，
-未测试真实硬件。
+in-memory 虚拟设备 fixture、`outputScheduler` 的 `ycy.speed/ycy.mode` 安全映射
+和敌意输入测试是 `mock-tested`；未运行 `ycy-controller-public`，未接入真实独立
+主客户端 driver，未做 fresh install，未测试真实硬件。
 
 ## 1. 审计方法
 
@@ -105,19 +105,18 @@ GDDZ YCY/Yokonex 虚拟设备并模拟 `ycy.speed`、`ycy.mode`、`ycy.stopAll`�
 `ycy.pattern`、`ycy.voiceClimax` 和 `ycy.audioReactive`。所有输出默认全零；
 `stop-all`、operation `stop`、声音临界触发和 pattern stop 都会回到全零或停止状态。
 
-本轮新增 `backend/tests/deviceCapabilityContracts.test.js`，覆盖来源元数据不含
+本轮新增并扩展 `backend/tests/deviceCapabilityContracts.test.js`，覆盖来源元数据不含
 token 形态、重复能力拒绝、非零初始状态拒绝、虚拟设备全零、速度/mode 正常写入、
 stop-all 读回、非法 channel、非法 mode、越界速度、raw/percent 冲突、未知 action、
 battery 写入、未知 pattern、非法语音维度、越界音频强度、声音寸止强制停止，以及
-`outputScheduler` 仍拒绝 `ycy.*` 非零输出。
+`outputScheduler` 默认拒绝 YCY 输出、显式开启后经 watchdog 写入 `ycy.speed/ycy.mode`、
+按 channel 做 cooldown 和自动停止归零。
 
 ## 7. 下一步
 
-1. 给 `outputScheduler` 增加显式 YCY 安全 mapper，让 `ycy.speed` 与
-   `ycy.mode` 在 watchdog、授权、上限、冷却、duration、自动停止和最终全零下运行。
-2. 为 YCY duration 过长、重复命令、并发启动、自动恢复、watchdog 失效和无设备读回
+1. 为 YCY duration 过长、重复命令、并发启动、自动恢复、watchdog 失效和无设备读回
    增加 adversarial tests；在这些测试前仍不得声明真实设备可控。
-3. 将 `ycy-controller-public` 的人格、pattern、录制回放和反馈映射到小念角色卡、
+2. 将 `ycy-controller-public` 的人格、pattern、录制回放和反馈映射到小念角色卡、
    波形与玩法系统，但所有非零输出仍走统一安全调度器。
-4. 把独立主客户端需要实现的 YCY/Yokonex driver 合同写成接口需求，避免本仓重新
+3. 把独立主客户端需要实现的 YCY/Yokonex driver 合同写成接口需求，避免本仓重新
    内嵌 BLE/Web Bluetooth/Python runtime。

@@ -7,11 +7,14 @@ const DEFAULT_SETTINGS = Object.freeze({
   enabled: false,
   strengthEnabled: true,
   shockEnabled: true,
+  ycyEnabled: false,
   safetyConsentVersion: '',
   aiAutonomy: 'active',
   defaultDeviceId: '',
   strengthMax: 50,
   voltageMax: 20,
+  ycySpeedRawMax: 20,
+  ycyModeMax: 7,
   minDurationMs: 200,
   maxDurationMs: 5000,
   cooldownMs: 3000,
@@ -48,7 +51,7 @@ class SettingsService {
 
   normalize(input = {}, base = this.settings || DEFAULT_SETTINGS) {
     const next = { ...DEFAULT_SETTINGS, ...base };
-    const boolFields = ['enabled', 'strengthEnabled', 'shockEnabled', 'sensorLoopEnabled', 'proactiveEnabled'];
+    const boolFields = ['enabled', 'strengthEnabled', 'shockEnabled', 'ycyEnabled', 'sensorLoopEnabled', 'proactiveEnabled'];
     for (const field of boolFields) if (input[field] !== undefined) next[field] = booleanValue(input[field], field);
     if (input.safetyConsentVersion !== undefined) next.safetyConsentVersion = String(input.safetyConsentVersion || '').trim().slice(0, 40);
     if (input.aiAutonomy !== undefined) {
@@ -59,6 +62,8 @@ class SettingsService {
     if (input.defaultDeviceId !== undefined) next.defaultDeviceId = String(input.defaultDeviceId || '').trim().slice(0, 160);
     if (input.strengthMax !== undefined) next.strengthMax = clamp(input.strengthMax, 0, 255, 'strengthMax');
     if (input.voltageMax !== undefined) next.voltageMax = clamp(input.voltageMax, 0, 100, 'voltageMax');
+    if (input.ycySpeedRawMax !== undefined) next.ycySpeedRawMax = clamp(input.ycySpeedRawMax, 0, 40, 'ycySpeedRawMax');
+    if (input.ycyModeMax !== undefined) next.ycyModeMax = clamp(input.ycyModeMax, 0, 7, 'ycyModeMax');
     if (input.minDurationMs !== undefined) next.minDurationMs = clamp(input.minDurationMs, 50, 30000, 'minDurationMs');
     if (input.maxDurationMs !== undefined) next.maxDurationMs = clamp(input.maxDurationMs, 100, 30000, 'maxDurationMs');
     if (next.minDurationMs > next.maxDurationMs) next.minDurationMs = next.maxDurationMs;

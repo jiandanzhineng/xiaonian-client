@@ -7,7 +7,7 @@ Updated: 2026-08-08.
 | Priority | Item | Required evidence |
 | --- | --- | --- |
 | P0 | Extend the `ycy-controller-public` YCY/Yokonex feature-equivalence matrix into service mappings | Personality, pattern, recording/replay, feedback, voice-climax and audio-reactive mappings with tests and no token persistence |
-| P0 | Define GDDZ capability contract and virtual devices for YCY/Yokonex and DG-Lab | YCY first slice is `mock-tested`; remaining evidence is scheduler mapper tests, DG-Lab fixture and explicit main-client requirements |
+| P0 | Define GDDZ capability contract and virtual devices for YCY/Yokonex and DG-Lab | YCY contract and speed/mode scheduler mapper are `mock-tested`; remaining evidence is DG-Lab fixture, service mappings and explicit main-client requirements |
 | P0 | Add GDDZ latency instrumentation before optimizing models | P50/P95/P99 trace across UI, backend, intent, model, tool, dispatch, readback and stop paths |
 | P0 | Freeze first GDDZ information architecture for the playable client | UI responsibility table, `ui-ux-pro-max` invocation record, viewport/theme/state matrix plan |
 | P1 | Implement safe role-card import/export and global pet personalization | Mock tests for malformed/oversized/duplicate/private data plus real UI matrix |
@@ -170,6 +170,11 @@ Updated: 2026-08-08.
   pattern/audio validation, battery write rejection and scheduler rejection of
   unsafe `ycy.*` output are covered. No production driver, fresh install or
   physical output is claimed.
+- Added the first explicit `outputScheduler` mapper for YCY/Yokonex
+  `ycy.speed` and `ycy.mode`. Evidence is `mock-tested`: YCY output is
+  default-disabled, requires `ycyEnabled`, goes through the existing watchdog,
+  duration, cooldown and audit path, uses channel-keyed scheduling, and
+  auto-stops the virtual channel back to zero.
 
 ## Residual
 
@@ -187,6 +192,8 @@ Updated: 2026-08-08.
   complete.
 - Non-user-authored reference repositories still carry license, copyright,
   provenance and compatibility risk until each one is explicitly reviewed.
-- The next GDDZ device step is an explicit YCY scheduler mapper and main-client
-  driver requirement document. It must not import BLE/Web Bluetooth/Python
-  runtime or enable the ycy-controller-public remote tunnel.
+- The next GDDZ device step is a main-client driver requirement document plus
+  service-level mappings for ycy-controller-public personality, pattern,
+  recording/replay, feedback, voice-climax and audio-reactive behavior. It must
+  not import BLE/Web Bluetooth/Python runtime or enable the
+  ycy-controller-public remote tunnel.

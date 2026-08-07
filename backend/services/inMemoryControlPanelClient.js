@@ -13,6 +13,7 @@ const {
   normalizeYcyScore,
   normalizeYcySpeedRaw,
   normalizeYcyVoiceDimensions,
+  stopYcyChannelData,
   stopYcyData,
   ycySpeedPercentFromRaw,
 } = require('./deviceCapabilityContracts');
@@ -113,8 +114,12 @@ class InMemoryControlPanelClient {
 
   applyYcyCapability(device, capability, action, input = {}) {
     const normalizedAction = normalizeYcyAction(capability, action);
-    if (capability === 'ycy.stopAll' || normalizedAction === 'stop') {
+    if (capability === 'ycy.stopAll') {
       device.data = stopYcyData(device.data);
+      return;
+    }
+    if (normalizedAction === 'stop') {
+      device.data = input.channel ? stopYcyChannelData(device.data, capability, input.channel) : stopYcyData(device.data);
       return;
     }
     if (capability === 'ycy.speed') {

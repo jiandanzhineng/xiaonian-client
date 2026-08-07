@@ -14,6 +14,10 @@ const {
 } = require('../services/deviceCapabilityContracts');
 const { createTestRuntime } = require('./helpers');
 
+function tick() {
+  return new Promise((resolve) => setImmediate(resolve));
+}
+
 describe('GDDZ first-party YCY capability contracts', () => {
   test('records ycy-controller-public as first-party source without embedding tokens', () => {
     const contract = createYcyControllerPublicContract();
@@ -67,6 +71,12 @@ describe('GDDZ first-party YCY capability contracts', () => {
     assert.equal(active.data.speeds.B, 20);
     assert.equal(active.data.speedPercents.B, 50);
     assert.equal(active.data.modes.C, 7);
+
+    await client.invokeCapability('virtual-ycy', 'ycy.speed', 'stop', { channel: 'A' });
+    const channelStopped = await client.getDevice('virtual-ycy');
+    assert.equal(channelStopped.data.speeds.A, 0);
+    assert.equal(channelStopped.data.speeds.B, 20);
+    assert.equal(channelStopped.data.modes.C, 7);
 
     const stopped = await client.stopAll({ reason: 'gddz-ycy-contract-test' });
     assert.equal(stopped.ok, true);
@@ -155,14 +165,69 @@ describe('GDDZ first-party YCY capability contracts', () => {
     assert.deepEqual(safe.data.modes, { A: 0, B: 0, C: 0 });
   });
 
-  test('output scheduler still rejects ycy.* until an explicit safe mapper exists', async () => {
+  test('output scheduler rejects virtual YCY output until explicitly enabled', async () => {
     const { runtime, client } = createTestRuntime({ devices: [createGddzVirtualYcyDevice({ id: 'virtual-ycy' })] });
 
     await assert.rejects(
-      runtime.outputScheduler.start({ deviceId: 'virtual-ycy', capability: 'ycy.speed', channel: 'A', value: 20, durationMs: 100 }),
-      (error) => error.code === 'CAPABILITY_UNSUPPORTED',
+      runtime.outputScheduler.start({ deviceId: 'virtual-ycy', capability: 'ycy.speed', channel: 'A', speedPercent: 50, durationMs: 100 }),
+      (error) => error.code === 'YCY_DISABLED',
     );
     assert.equal(client.commands.some((entry) => entry.kind === 'capability'), false);
     await runtime.shutdown('test-complete');
+  });
+
+  test('output scheduler maps virtual YCY speed through watchdog, channel keying and auto-stop', async () => {
+    const timers = [];
+    const setTimeoutFn = (fn, ms) => {
+      const timer = { fn, ms, cleared: false, unref() {} };
+      timers.push(timer);
+      return timer;
+    };
+    const clearTimeoutFn = (timer) => { timer.cleared = true; };
+    const { runtime, client } = createTestRuntime({
+      devices: [createGddzVirtualYcyDevice({ id: 'virtual-ycy' })],
+      setTimeoutFn,
+      clearTimeoutFn,
+    });
+    runtime.settings.save({ ycyEnabled: true, ycySpeedRawMax: 40, cooldownMs: 0 });
+
+    const started = await runtime.outputScheduler.start({
+      deviceId: 'virtual-ycy',
+      capability: 'ycy.speed',
+      channel: 'A',
+      speedPercent: 50,
+      durationMs: 100,
+    });
+    assert.equal(started.ok, true);
+    assert.equal(started.channel, 'A');
+    assert.equal(started.value, 20);
+    assert.deepEqual(client.commands.slice(0, 2).map((row) => row.kind), ['watchdog-heartbeat', 'capability']);
+    assert.equal(client.commands[1].capability, 'ycy.speed');
+    assert.deepEqual(client.commands[1].input, { channel: 'A', speedRaw: 20, speedPercent: 50, durationMs: 100 });
+    assert.equal((await client.getDevice('virtual-ycy')).data.speeds.A, 20);
+
+    timers[0].fn();
+    await tick();
+    assert.equal((await client.getDevice('virtual-ycy')).data.speeds.A, 0);
+    await runtime.shutdown('test-complete');
+  });
+
+  test('output scheduler maps virtual YCY mode and keeps channel cooldowns independent', async () => {
+    const { runtime, client } = createTestRuntime({ devices: [createGddzVirtualYcyDevice({ id: 'virtual-ycy' })] });
+    runtime.settings.save({ ycyEnabled: true, ycyModeMax: 7, cooldownMs: 1000 });
+
+    await runtime.outputScheduler.start({ deviceId: 'virtual-ycy', capability: 'ycy.mode', channel: 'A', mode: 3, durationMs: 1000 });
+    await assert.rejects(
+      runtime.outputScheduler.start({ deviceId: 'virtual-ycy', capability: 'ycy.mode', channel: 'A', mode: 4, durationMs: 1000 }),
+      (error) => error.code === 'OUTPUT_COOLDOWN',
+    );
+    await runtime.outputScheduler.start({ deviceId: 'virtual-ycy', capability: 'ycy.mode', channel: 'B', mode: 4, durationMs: 1000 });
+
+    const active = await client.getDevice('virtual-ycy');
+    assert.equal(active.data.modes.A, 3);
+    assert.equal(active.data.modes.B, 4);
+    await runtime.shutdown('test-complete');
+    const safe = await client.getDevice('virtual-ycy');
+    assert.deepEqual(safe.data.modes, { A: 0, B: 0, C: 0 });
   });
 });
