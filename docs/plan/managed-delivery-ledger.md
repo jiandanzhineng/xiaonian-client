@@ -6,8 +6,8 @@ Updated: 2026-08-08.
 
 | Priority | Item | Required evidence |
 | --- | --- | --- |
-| P0 | Build the `ycy-controller-public` YCY/Yokonex feature-equivalence matrix | Public source existence, user-author authorization, local token/license boundary without persistence, secret/dependency/binary audit, feature inventory and migration/rewrite/defer decision |
-| P0 | Define GDDZ capability contract and virtual devices for YCY/Yokonex and DG-Lab | Contract tests, in-memory fixtures, stop/readback/auto-stop cases and explicit main-client requirements |
+| P0 | Extend the `ycy-controller-public` YCY/Yokonex feature-equivalence matrix into service mappings | Personality, pattern, recording/replay, feedback, voice-climax and audio-reactive mappings with tests and no token persistence |
+| P0 | Define GDDZ capability contract and virtual devices for YCY/Yokonex and DG-Lab | YCY first slice is `mock-tested`; remaining evidence is scheduler mapper tests, DG-Lab fixture and explicit main-client requirements |
 | P0 | Add GDDZ latency instrumentation before optimizing models | P50/P95/P99 trace across UI, backend, intent, model, tool, dispatch, readback and stop paths |
 | P0 | Freeze first GDDZ information architecture for the playable client | UI responsibility table, `ui-ux-pro-max` invocation record, viewport/theme/state matrix plan |
 | P1 | Implement safe role-card import/export and global pet personalization | Mock tests for malformed/oversized/duplicate/private data plus real UI matrix |
@@ -158,6 +158,18 @@ Updated: 2026-08-08.
 - Split GDDZ source handling into first-party/user-authorized sources versus
   third-party or unconfirmed sources, and recorded that local token/license
   proof must stay out of repository state and generated evidence.
+- Added the first `ycy-controller-public` feature-equivalence matrix and audit
+  record from `main@d9aadfafcd7cd6aab17be8c25f0d80aa113ae16f`. Evidence is
+  `implemented`: source features, routes, config names, command events,
+  device/protocol abilities, voice fields and migration boundaries are mapped,
+  but no virtual or physical device behavior is claimed.
+- Added the first GDDZ YCY/Yokonex virtual capability contract, in-memory
+  fixture behavior and adversarial tests. Evidence is `mock-tested` for the
+  pure XiaoNian simulation layer: all-zero initial state, raw/percent speed
+  validation, mode validation, stop-all readback, voice-climax stop,
+  pattern/audio validation, battery write rejection and scheduler rejection of
+  unsafe `ycy.*` output are covered. No production driver, fresh install or
+  physical output is claimed.
 
 ## Residual
 
@@ -169,8 +181,12 @@ Updated: 2026-08-08.
   picker remain unclaimed; final acceptance had no Groq process key.
 - No physical-device test was authorized or performed.
 - `ycy-controller-public` is publicly reachable and user-author authorized for
-  this GDDZ task. Full feature parity remains unclaimed until feature inventory,
-  secret/dependency/binary audit, architecture split, virtual-device tests and
-  any separately authorized physical-device readback are complete.
+  this GDDZ task. Full feature parity remains unclaimed until the service-level
+  mappings, explicit scheduler mapper, production main-client driver contract,
+  fresh install and any separately authorized physical-device readback are
+  complete.
 - Non-user-authored reference repositories still carry license, copyright,
   provenance and compatibility risk until each one is explicitly reviewed.
+- The next GDDZ device step is an explicit YCY scheduler mapper and main-client
+  driver requirement document. It must not import BLE/Web Bluetooth/Python
+  runtime or enable the ycy-controller-public remote tunnel.

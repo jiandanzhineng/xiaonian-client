@@ -2,6 +2,20 @@
 
 const { EventEmitter } = require('events');
 const { XiaoNianError } = require('../errors');
+const {
+  GDDZ_YCY_CAPABILITIES,
+  contractToDeviceTypeConfig,
+  normalizeYcyAction,
+  normalizeYcyChannel,
+  normalizeYcyChannelList,
+  normalizeYcyMode,
+  normalizeYcyPatternType,
+  normalizeYcyScore,
+  normalizeYcySpeedRaw,
+  normalizeYcyVoiceDimensions,
+  stopYcyData,
+  ycySpeedPercentFromRaw,
+} = require('./deviceCapabilityContracts');
 
 function clone(value) {
   return value === undefined ? undefined : JSON.parse(JSON.stringify(value));
@@ -52,6 +66,7 @@ class InMemoryControlPanelClient {
 
   async getDeviceTypeConfig(type) {
     const device = [...this.devices.values()].find((row) => row.type === type);
+    if (device?.capabilityContract) return contractToDeviceTypeConfig(device.capabilityContract);
     return { type, name: type, capabilities: clone(device?.capabilities || []), operations: [] };
   }
 
@@ -70,6 +85,8 @@ class InMemoryControlPanelClient {
       device.data.voltage = stopped ? 0 : Number(input.voltage ?? input.value ?? 0);
     } else if (capability === 'reporting' && action === 'setReportDelay') {
       device.data.report_delay_ms = Number(input.delayMs ?? input.reportDelayMs ?? input.value);
+    } else if (GDDZ_YCY_CAPABILITIES.includes(capability)) {
+      this.applyYcyCapability(device, capability, action, input);
     }
     const command = { kind: 'capability', deviceId: device.id, capability, action, input: clone(input), at: this.now() };
     this.commands.push(command);
@@ -83,12 +100,68 @@ class InMemoryControlPanelClient {
     if (operation === 'stop') {
       if (device.capabilities.includes('strength')) await this.invokeCapability(deviceId, 'strength', 'stop', {});
       if (device.capabilities.includes('shock')) await this.invokeCapability(deviceId, 'shock', 'stop', {});
+      if (device.capabilities.some((item) => GDDZ_YCY_CAPABILITIES.includes(item))) {
+        await this.invokeCapability(deviceId, 'ycy.stopAll', 'stop', {});
+      }
     }
     if (operation === 'unlock' && device.capabilities.includes('lock')) device.data.open = 1;
     if (operation === 'lock' && device.capabilities.includes('lock')) device.data.open = 0;
     this.commands.push({ kind: 'operation', deviceId, operation, params: clone(params), at: this.now() });
     this.events.emit(device.id, { deviceId: device.id, data: clone(device.data) });
     return { success: true, deviceId, operation, data: clone(device.data) };
+  }
+
+  applyYcyCapability(device, capability, action, input = {}) {
+    const normalizedAction = normalizeYcyAction(capability, action);
+    if (capability === 'ycy.stopAll' || normalizedAction === 'stop') {
+      device.data = stopYcyData(device.data);
+      return;
+    }
+    if (capability === 'ycy.speed') {
+      const channel = normalizeYcyChannel(input.channel);
+      const speedRaw = normalizeYcySpeedRaw(input);
+      device.data.speeds = { ...(device.data.speeds || {}) };
+      device.data.speedPercents = { ...(device.data.speedPercents || {}) };
+      device.data.speeds[channel] = speedRaw;
+      device.data.speedPercents[channel] = ycySpeedPercentFromRaw(speedRaw);
+      return;
+    }
+    if (capability === 'ycy.mode') {
+      const channel = normalizeYcyChannel(input.channel);
+      const mode = normalizeYcyMode(input.mode);
+      device.data.modes = { ...(device.data.modes || {}) };
+      device.data.modes[channel] = mode;
+      return;
+    }
+    if (capability === 'ycy.pattern') {
+      const pattern = normalizeYcyPatternType(input.pattern || input.type);
+      device.data.pattern = {
+        running: true,
+        type: pattern,
+        durationMs: Number(input.durationMs || 0) || null,
+        interval: clone(input.interval),
+      };
+      return;
+    }
+    if (capability === 'ycy.voiceClimax') {
+      device.data.voice = {
+        ...(device.data.voice || {}),
+        score: normalizeYcyScore(input.score),
+        triggered: normalizedAction === 'trigger' || input.triggered === true,
+        dimensions: { ...((device.data.voice || {}).dimensions || {}), ...normalizeYcyVoiceDimensions(input.dimensions || {}) },
+      };
+      if (device.data.voice.triggered) device.data = stopYcyData(device.data);
+      return;
+    }
+    if (capability === 'ycy.audioReactive') {
+      device.data.audioReactive = {
+        active: true,
+        intensity: normalizeYcyScore(input.intensity ?? input.value, 'intensity'),
+        channels: normalizeYcyChannelList(input.channels),
+      };
+      return;
+    }
+    throw new XiaoNianError('DEVICE_CAPABILITY_NOT_SUPPORTED', '设备不支持该 YCY 能力', 400, { capability });
   }
 
   setReportDelay(deviceId, ms) {
@@ -129,7 +202,7 @@ class InMemoryControlPanelClient {
     this.leases.clear();
     const stopped = [];
     for (const device of this.devices.values()) {
-      if (!device.capabilities.some((item) => item === 'strength' || item === 'shock')) continue;
+      if (!device.capabilities.some((item) => item === 'strength' || item === 'shock' || GDDZ_YCY_CAPABILITIES.includes(item))) continue;
       if (device.capabilities.includes('strength')) {
         device.data.power = 0;
         device.data.strength = 0;
@@ -137,6 +210,9 @@ class InMemoryControlPanelClient {
       if (device.capabilities.includes('shock')) {
         device.data.shock = 0;
         device.data.voltage = 0;
+      }
+      if (device.capabilities.some((item) => GDDZ_YCY_CAPABILITIES.includes(item))) {
+        device.data = stopYcyData(device.data);
       }
       stopped.push({ deviceId: device.id, eligible: true, commandSent: true, confirmed: true, attempts: 1 });
       this.events.emit(device.id, { deviceId: device.id, data: clone(device.data) });

@@ -1,5 +1,181 @@
 # Quality Decay Ledger
 
+## 2026-08-08 GDDZ YCY Virtual Capability Contract
+
+Base commit and rollback point: `e3daab7` (`docs: separate first-party and
+third-party sources`). This code slice intentionally continues the same
+first-party YCY round after the feature matrix work, so the worktree already
+contained uncommitted feature-matrix documentation. Global entrypoints passed
+via `node /Users/apple/.agent/verify-entrypoints.js`; repository rules,
+roadmap, verification matrix, migration plan, SillyTavern README, managed
+ledger and this ledger were reread before editing.
+
+### Latest Commit Risk Review
+
+- The previous checkpoint established source ownership but still had no code
+  shape that future YCY features could target. That could force later work to
+  either copy runtime code from the first-party controller or invent ad-hoc
+  device fields.
+- The first-party source has UI percent speed and raw device speed conventions.
+  Accepting both without conflict detection could silently command a different
+  output than the caller intended.
+- Treating sensor/status capabilities such as battery as writable would let
+  future AI or gameplay code mutate readback evidence instead of receiving it
+  from the driver.
+- A broad `ycy.*` scheduler path would be unsafe before YCY-specific duration,
+  watchdog, channel, mode and final-zero semantics exist.
+
+### One/Ten/Hundred-Step Analysis
+
+- One step: add a pure data contract and in-memory virtual YCY fixture with
+  fail-closed validation. Rollback is reverting this checkpoint to `e3daab7`.
+- Ten steps: the same contract must support scheduler mapping, AI tool schemas,
+  pattern playback, voice-climax stop, recording/replay, frontend controls and
+  independent main-client driver requirements without duplicating BLE/Web
+  Bluetooth/Python runtime in this repository.
+- Hundred steps: the contract must remain extensible for DG-Lab, future
+  YCY/Yokonex protocol changes, mobile/embedded companions, cloud opt-in labs,
+  privacy review, licensing review and hardware-readback evidence. If this
+  abstraction is wrong, the cheapest counterfactual experiment is to implement
+  a second DG-Lab fixture and compare whether the same stop/readback/error
+  semantics still hold.
+
+### Falsification Tests
+
+- Duplicate capability ids and nonzero initial outputs must be rejected before
+  a virtual device can be created.
+- Invalid channel, invalid mode, out-of-range speed, conflicting raw/percent
+  speed, unsupported action and battery writes must fail without recording a
+  capability command.
+- Pattern, voice and audio-reactive sensor/gameplay inputs must reject hostile
+  shapes rather than storing arbitrary strings or unknown fields.
+- `stop-all`, operation `stop` and voice-climax trigger must force every YCY
+  output channel to zero in readback.
+- `outputScheduler` must still reject `ycy.*` nonzero output until an explicit
+  safe mapper exists.
+
+### Evidence
+
+- `implemented`: added `backend/services/deviceCapabilityContracts.js` with
+  first-party source metadata, channel/range/action/pattern/voice validation,
+  all-zero defaults and virtual device construction.
+- `implemented`: extended `backend/services/inMemoryControlPanelClient.js` to
+  expose contract-backed device type config and YCY virtual behavior without
+  importing BLE, Web Bluetooth, Python server code, `.pyc` runtime, remote
+  tunnels or secrets.
+- `mock-tested`: `node --test backend/tests/deviceCapabilityContracts.test.js`
+  passed 8 tests covering source-token boundary, unsafe defaults, virtual
+  speed/mode/readback, hostile input rejection, voice-climax stop and scheduler
+  fail-closed behavior.
+- `mock-tested`: `npm run test:backend` passed 111 backend tests after the
+  contract change, covering the adjacent safety scheduler, lifecycle, routes,
+  persona/game, voice, waveform and control-panel adapter paths.
+- `blocked`: production YCY scheduler mapper, independent main-client driver,
+  fresh install and physical-device readback are not claimed.
+
+| Dimension | State | Evidence |
+| --- | --- | --- |
+| Functionality | improved | YCY/Yokonex has the first executable virtual contract slice |
+| Safety | improved | Unsafe defaults, hostile input and unsupported scheduler output fail closed |
+| Evidence integrity | improved | Readback mutation via battery writes is rejected; mock versus hardware evidence is separated |
+| Installation | unchanged | No installer behavior changed |
+| Compatibility | improved | Contract avoids embedding first-party BLE/Web Bluetooth/Python runtime in this repo |
+| UX | unchanged | No UI changed |
+| Performance | unchanged | No latency path changed |
+| Maintainability | improved | Future YCY features target a named contract instead of ad-hoc fields |
+| Observability | improved | Readback fields for speeds, percents, modes, pattern, voice and audio-reactive state are explicit |
+| Security | improved | Contract metadata records token non-persistence and tests scan for token-shaped strings |
+
+### Residual And Rollback
+
+Rollback by reverting this checkpoint or returning to `e3daab7`. The next
+safe step is an explicit `outputScheduler` YCY mapper plus tests for duration
+limits, watchdog failure, automatic stop, concurrent starts, stale commands and
+final all-zero readback. DG-Lab remains unimplemented. No physical-device
+claim can be made until the user separately authorizes a named device and the
+four-part hardware evidence protocol is satisfied.
+
+## 2026-08-08 GDDZ ycy-controller-public Feature Matrix
+
+Base commit and rollback point: `e3daab7` (`docs: separate first-party and
+third-party sources`). The worktree was clean and on local branch `GDDZ`
+before this round. Global entrypoints passed via
+`node /Users/apple/.agent/verify-entrypoints.js`.
+
+### Latest Commit Risk Review
+
+- The latest checkpoint fixed source ownership boundaries but still left the
+  most important first-party source as an unexecuted P0 item. If the next step
+  skipped the feature matrix and jumped straight to code, GDDZ could silently
+  miss ycy-controller-public capabilities.
+- The source contains `.pyc` and obfuscated/minified frontend artifacts. User
+  authorship removes third-party copyright blockers, but not secret leakage,
+  binary provenance, runtime safety, maintainability or platform risk.
+- `xiaonian-client` must not regress into the old `st-iot-bridge` architecture
+  by importing BLE, Web Bluetooth, remote tunnels or Python server runtime into
+  this repo. Real device drivers remain an independent main-client concern.
+- Source evidence can describe features, routes and contracts, but cannot prove
+  physical output, AI quality, audio-classification accuracy or low latency.
+
+### Baseline Evidence
+
+- Read repository rules, product roadmap, current verification matrix,
+  migration plan, SillyTavern README, GDDZ long-term action plan, public device
+  ecosystem snapshot, managed delivery ledger and this quality ledger.
+- Confirmed the branch is `GDDZ` and the base checkpoint is `e3daab7`.
+- Created a temporary read-only clone of
+  `https://github.com/MrLing1202/ycy-controller-public` at
+  `main@d9aadfafcd7cd6aab17be8c25f0d80aa113ae16f`.
+
+### Audit And Falsification Plan
+
+- Extract README feature clusters and compare them against HTML controls and
+  `.pyc` code object names so a README-only claim cannot hide missing runtime
+  entry points.
+- Extract Flask routes, command events, config names, pattern names, voice
+  fields and device/protocol methods without copying protected implementation
+  source into this repository.
+- Run secret-oriented scans that redact values and treat `flask-socketio` as a
+  known false positive for naive `sk-` matching.
+- Record feature parity as `implemented` documentation only. Keep virtual
+  fixture, output scheduler integration and physical devices unclaimed.
+
+### Evidence
+
+- `implemented`: added
+  `docs/research/2026-08-08-ycy-controller-public-feature-equivalence.md`.
+- `implemented`: the matrix separates first-party authorization from runtime
+  safety and maps AI, personality, feedback, voice climax, audio reactive,
+  manual A/B/C speed, mode 0-7, stop-all, random/pattern/script, BLE/Web
+  Bluetooth, battery and remote tunnel behavior into GDDZ targets.
+- `implemented`: strict secret scan found no OpenAI/GitHub/JWT/private-key
+  shaped secrets. A coarse `sk-` scan produced a false positive on
+  `flask-socketio`, recorded as a negative-control risk.
+- `blocked`: no virtual capability contract, no in-memory YCY fixture, no
+  output scheduler change, no fresh install and no physical hardware readback
+  were performed in this documentation round.
+
+| Dimension | State | Evidence |
+| --- | --- | --- |
+| Functionality | improved | First ycy-controller-public feature-equivalence matrix now exists |
+| Safety | improved | Nonzero YCY output is explicitly forced through future watchdog/scheduler contracts |
+| Evidence integrity | improved | Source audit, feature matrix and unproved runtime claims are separated |
+| Installation | unchanged | No installer or dependency behavior changed |
+| Compatibility | improved | BLE/Web Bluetooth/Python runtime are routed away from this repo boundary |
+| UX | unchanged | No UI changed |
+| Performance | unknown | No latency benchmark was run |
+| Maintainability | improved | Future GDDZ capability work has a concrete feature inventory |
+| Observability | improved | Required readback fields and status events are named for the next contract |
+| Security | improved | Token persistence, remote tunnel and binary/obfuscated artifact risks are explicit |
+
+### Residual And Rollback
+
+Rollback this documentation round by reverting its checkpoint commit or
+returning to `e3daab7`. Next concrete step is a pure JS capability contract and
+virtual YCY fixture with adversarial tests for invalid channels, dual range
+ambiguity, unsupported modes, duration limits, stop-all and final all-zero
+readback.
+
 ## 2026-08-08 GDDZ Source Ownership And Token Boundary
 
 Base commit and rollback point: `ed3daa5` (`docs: record ycy controller source

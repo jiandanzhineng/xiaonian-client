@@ -226,8 +226,8 @@ AI 模型响应慢不是宿命，但也不能把所有交互都寄托在云端�
 
 | 优先级 | 事项 | 下一步 |
 | --- | --- | --- |
-| P0 | `ycy-controller-public` 功能等价审查 | 仓库已公开可见且作者已授权；本地 token/令牌许可不得入库；下一步记录功能清单、审计风险、迁移边界和可验收缺口 |
-| P0 | GDDZ 设备 capability contract v1 | 在本仓先写虚拟合同和测试，真实驱动需求提交给主客户端 |
+| P0 | `ycy-controller-public` 功能等价审查 | 仓库已公开可见且作者已授权；功能矩阵已入库；下一步把人格、pattern、录制回放、反馈和语音寸止逐项映射到小念服务 |
+| P0 | GDDZ 设备 capability contract v1 | YCY/Yokonex 第一片虚拟合同已 `mock-tested`；下一步补 `outputScheduler` 安全 mapper、独立主客户端 driver 需求和 DG-Lab 合同 |
 | P0 | 延迟埋点和基准 | 增加本地端到端 tracing，先测当前慢在哪里 |
 | P0 | UI/UX 信息架构冻结 | 为主界面、设置、桌宠、设备、波形、语音、剧情建立信息责任表 |
 | P1 | 角色卡导入导出 MVP | 支持原生 JSON、SillyTavern JSON/PNG 预览和安全导出 |
