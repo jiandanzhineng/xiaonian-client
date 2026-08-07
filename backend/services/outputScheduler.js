@@ -15,7 +15,7 @@ const SCHEDULER_CAPABILITIES = Object.freeze(['strength', 'shock', 'ycy.speed', 
 const YCY_OUTPUT_CAPABILITIES = Object.freeze(['ycy.speed', 'ycy.mode']);
 const DGLAB_OUTPUT_CAPABILITIES = Object.freeze(['dglab.intensity']);
 const AUTOMATED_SOURCES = Object.freeze(['ai', 'tavern-ai', 'sillytavern-ai', 'proactive', 'sensor']);
-const AUTOMATION_PAUSE_SOURCES = Object.freeze([...AUTOMATED_SOURCES, 'manual-game', 'waveform']);
+const AUTOMATION_PAUSE_SOURCES = Object.freeze([...AUTOMATED_SOURCES, 'manual-game', 'waveform', 'replay']);
 
 function deviceIdOf(device) {
   return String(device?.id || device?.deviceId || '').trim();

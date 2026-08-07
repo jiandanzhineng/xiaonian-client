@@ -6,8 +6,8 @@ Updated: 2026-08-08.
 
 | Priority | Item | Required evidence |
 | --- | --- | --- |
-| P0 | Extend the `ycy-controller-public` YCY/Yokonex feature-equivalence matrix into service mappings | First service mapper slice and cross-brand replay compiler are `mock-tested` for personality, pattern, recording/replay, feedback, voice-climax, audio-reactive plans and plan-only YCY replay actions; remaining evidence is UI preview, replay playback, SillyTavern exposure and fresh/hardware proof |
-| P0 | Define GDDZ capability contract and virtual devices for YCY/Yokonex and DG-Lab | YCY contract, speed/mode scheduler mapper, YCY production HTTP fixture, DG-Lab virtual contract/fixture, DG-Lab intensity scheduler mapper, DG-Lab production HTTP fixture and cross-brand replay compiler are `mock-tested`; YCY main-client driver contract is `implemented`; remaining evidence is service mappings, monitor-stream/failure fixtures, replay playback and fresh/hardware proof |
+| P0 | Extend the `ycy-controller-public` YCY/Yokonex feature-equivalence matrix into service mappings | First service mapper slice, cross-brand replay compiler and backend YCY replay player are `mock-tested` for personality, pattern, recording/replay, feedback, voice-climax, audio-reactive plans, plan-only YCY replay actions and confirmed virtual YCY playback; remaining evidence is UI preview, SillyTavern exposure and fresh/hardware proof |
+| P0 | Define GDDZ capability contract and virtual devices for YCY/Yokonex and DG-Lab | YCY contract, speed/mode scheduler mapper, YCY production HTTP fixture, DG-Lab virtual contract/fixture, DG-Lab intensity scheduler mapper, DG-Lab production HTTP fixture, cross-brand replay compiler and backend YCY replay player are `mock-tested`; YCY main-client driver contract is `implemented`; remaining evidence is service mappings, monitor-stream/failure fixtures, DG-Lab pulse playback and fresh/hardware proof |
 | P0 | Keep public and first-party source discovery current before each new device family | 2026-08-08 refresh is `implemented`; remaining evidence is per-repository read notes before code-level adoption and user-authenticated access for private/404 sources |
 | P0 | Add GDDZ latency instrumentation before optimizing models | P50/P95/P99 trace across UI, backend, intent, model, tool, dispatch, readback and stop paths |
 | P0 | Freeze first GDDZ information architecture for the playable client | UI responsibility table, `ui-ux-pro-max` invocation record, viewport/theme/state matrix plan |
@@ -223,6 +223,13 @@ Updated: 2026-08-08.
   `dglab.clear` actions, YCY plan duration covers every action end time, and
   hostile raw identifiers, remote tunnels, executable script text, invalid
   DG-Lab frequency and action explosions fail without device writes.
+- Added the first backend YCY/Yokonex replay player. Evidence is
+  `mock-tested`: first-party YCY recordings require preview confirmation,
+  fail closed while `ycyEnabled` is false, reject client-supplied arbitrary
+  action envelopes, schedule confirmed virtual `ycy.speed/ycy.mode` playback
+  through watchdog and `outputScheduler`, auto-stop back to zero, cancel pending
+  timers on emergency stop, compensate a YCY write that completes after replay
+  cancellation and stop active output when YCY safety settings are reduced.
 
 ## Residual
 
@@ -239,7 +246,8 @@ Updated: 2026-08-08.
   separately authorized physical-device readback are complete.
 - Non-user-authored reference repositories still carry license, copyright,
   provenance and compatibility risk until each one is explicitly reviewed.
-- The next GDDZ device step is either a UI import-preview/replay-player surface,
-  DG-Lab monitor-stream and failure-path fixtures, or SillyTavern HUD exposure.
+- The next GDDZ device step is either a UI import-preview surface for the YCY
+  replay player, DG-Lab monitor-stream and failure-path fixtures, DG-Lab pulse
+  playback, or SillyTavern HUD exposure.
   It must not import BLE/Web Bluetooth/Python runtime, copy GPL third-party code
   into this repository or enable the ycy-controller-public remote tunnel.

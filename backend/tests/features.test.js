@@ -2,9 +2,10 @@
 
 const assert = require('node:assert/strict');
 const { describe, test } = require('node:test');
+const { InMemoryControlPanelClient } = require('../services/inMemoryControlPanelClient');
 const { DEEPSEEK_BASE_URL, DEEPSEEK_MODEL } = require('../services/xiaonianService');
 const { GROQ_API_BASE, PROVIDER_TIMEOUT_MS, STT_MODEL, VISION_MODEL, VoiceService } = require('../services/voiceService');
-const { createTestRuntime } = require('./helpers');
+const { createTestRuntime, ycyDevice } = require('./helpers');
 
 describe('XiaoNian product services', () => {
   test('DeepSeek always uses the official endpoint, fixed model and process-only key', async () => {
@@ -236,6 +237,119 @@ describe('XiaoNian product services', () => {
     );
     assert.equal(client.commands.length, 0);
     assert.equal(JSON.stringify([...store.values.values()]).includes('ngrok'), false);
+  });
+
+  test('YCY replay player requires preview and an enabled virtual YCY channel', async () => {
+    const { runtime, client } = createTestRuntime({ devices: [ycyDevice()] });
+    const recording = {
+      events: [
+        { atMs: 0, channel: 'A', speedRaw: 8, durationMs: 80 },
+        { atMs: 80, channel: 'A', speedRaw: 0 },
+      ],
+    };
+
+    await assert.rejects(
+      runtime.replayPlayer.playYcyRecording({ ...recording, deviceId: 'ycy-1' }),
+      (error) => error.code === 'REPLAY_PREVIEW_REQUIRED',
+    );
+    assert.equal(client.commands.length, 0);
+
+    await assert.rejects(
+      runtime.replayPlayer.playYcyRecording({ ...recording, previewConfirmed: true, deviceId: 'ycy-1' }),
+      (error) => error.code === 'YCY_DISABLED',
+    );
+    assert.equal(client.commands.length, 0);
+
+    await assert.rejects(
+      runtime.replayPlayer.playYcyRecording({ ...recording, previewConfirmed: true, deviceId: 'ycy-1', clientId: 'must-not-play' }),
+      (error) => error.code === 'REPLAY_PLAYER_FIELD_UNSUPPORTED',
+    );
+    assert.equal(client.commands.length, 0);
+  });
+
+  test('YCY replay player schedules confirmed recordings and ends at all-zero', async () => {
+    const { runtime, client } = createTestRuntime({ devices: [ycyDevice()] });
+    runtime.settings.save({ ycyEnabled: true });
+
+    const played = await runtime.replayPlayer.playYcyRecording({
+      previewConfirmed: true,
+      deviceId: 'ycy-1',
+      events: [
+        { atMs: 0, channel: 'A', speedRaw: 10 },
+        { atMs: 80, channel: 'B', mode: 2, durationMs: 80 },
+      ],
+    });
+    assert.equal(played.dispatch, 'outputScheduler-confirmed-preview');
+    assert.equal(client.commands[0].kind, 'watchdog-heartbeat');
+    assert.equal(client.commands[1].capability, 'ycy.speed');
+    assert.equal(client.commands[1].input.channel, 'A');
+    assert.equal((await client.getDevice('ycy-1')).data.speeds.A, 10);
+
+    await new Promise((resolve) => setTimeout(resolve, 210));
+    const state = (await client.getDevice('ycy-1')).data;
+    assert.equal(state.speeds.A, 0);
+    assert.equal(state.modes.B, 0);
+    assert.equal(client.commands.some((command) => command.capability === 'ycy.mode' && command.input.channel === 'B'), true);
+  });
+
+  test('emergency stop cancels pending YCY replay actions before they can restart output', async () => {
+    const { runtime, client } = createTestRuntime({ devices: [ycyDevice()] });
+    runtime.settings.save({ ycyEnabled: true });
+
+    await runtime.replayPlayer.playYcyRecording({
+      previewConfirmed: true,
+      deviceId: 'ycy-1',
+      durationMs: 400,
+      events: [
+        { atMs: 0, channel: 'A', speedRaw: 9, durationMs: 300 },
+        { atMs: 120, channel: 'B', speedRaw: 9, durationMs: 80 },
+      ],
+    });
+    assert.equal((await client.getDevice('ycy-1')).data.speeds.A, 9);
+    await runtime.emergencyStop('test-emergency');
+    await new Promise((resolve) => setTimeout(resolve, 170));
+
+    const state = (await client.getDevice('ycy-1')).data;
+    assert.equal(state.speeds.A, 0);
+    assert.equal(state.speeds.B, 0);
+    assert.equal(client.commands.some((command) => command.capability === 'ycy.speed' && command.input.channel === 'B'), false);
+  });
+
+  test('YCY replay stop compensates an action that finishes after cancellation', async () => {
+    const client = new InMemoryControlPanelClient({ devices: [ycyDevice()] });
+    const invokeCapability = client.invokeCapability.bind(client);
+    let releaseDelayedWrite;
+    client.invokeCapability = async (...args) => {
+      const [, capability, action, input] = args;
+      if (capability === 'ycy.speed' && action === 'set' && input?.channel === 'B') {
+        await new Promise((resolve) => { releaseDelayedWrite = resolve; });
+      }
+      return invokeCapability(...args);
+    };
+    const { runtime } = createTestRuntime({ controlPanelClient: client });
+    runtime.settings.save({ ycyEnabled: true });
+
+    const played = await runtime.replayPlayer.playYcyRecording({
+      previewConfirmed: true,
+      deviceId: 'ycy-1',
+      durationMs: 400,
+      events: [
+        { atMs: 0, channel: 'A', speedRaw: 8, durationMs: 60 },
+        { atMs: 60, channel: 'B', speedRaw: 8, durationMs: 200 },
+      ],
+    });
+    for (let index = 0; index < 10 && !releaseDelayedWrite; index += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    assert.equal(typeof releaseDelayedWrite, 'function');
+    const stopped = await runtime.replayPlayer.stop(played.playbackId, 'test-stop-during-write');
+    assert.equal(stopped.ok, true);
+
+    releaseDelayedWrite();
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    const state = (await client.getDevice('ycy-1')).data;
+    assert.equal(state.speeds.B, 0);
+    assert.equal(client.commands.some((command) => command.capability === 'ycy.speed' && command.action === 'stop' && command.input.channel === 'B'), true);
   });
 
   test('YCY mapper rejects secrets, remote tunnels and executable pattern scripts', () => {

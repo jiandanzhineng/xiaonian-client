@@ -5,13 +5,13 @@ const http = require('node:http');
 const { afterEach, describe, test } = require('node:test');
 const { startBackend } = require('../index');
 const { MAX_IMAGE_BYTES } = require('../services/voiceService');
-const { createTestRuntime } = require('./helpers');
+const { createTestRuntime, ycyDevice } = require('./helpers');
 
 const backends = [];
 afterEach(async () => Promise.all(backends.splice(0).map((backend) => backend.close('test-complete'))));
 
-async function launch() {
-  const { runtime } = createTestRuntime();
+async function launch(options = {}) {
+  const { runtime } = createTestRuntime(options);
   const backend = await startBackend({ runtime, port: 0 });
   backends.push(backend);
   return backend;
@@ -432,6 +432,83 @@ describe('backend routes', () => {
     });
     assert.equal(secret.response.status, 400);
     assert.equal(secret.body.error.code, 'YCY_SECRET_FIELD_REJECTED');
+  });
+
+  test('GDDZ YCY recording replay route requires preview confirmation and uses the scheduler', async () => {
+    const backend = await launch({ devices: [ycyDevice('route-ycy-1')] });
+    const imported = await request(backend, '/api/gddz/ycy/recording/import', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: '路由 YCY 回放',
+        events: [
+          { atMs: 0, channel: 'A', speedRaw: 10 },
+          { atMs: 80, channel: 'A', speedRaw: 0 },
+        ],
+      }),
+    });
+    assert.equal(imported.response.status, 200);
+    assert.equal(imported.body.recording.dispatch, 'replay-plan-only');
+
+    const noPreview = await request(backend, '/api/gddz/ycy/recording/play', {
+      method: 'POST',
+      body: JSON.stringify({ recordingId: imported.body.recording.id, deviceId: 'route-ycy-1' }),
+    });
+    assert.equal(noPreview.response.status, 403);
+    assert.equal(noPreview.body.error.code, 'REPLAY_PREVIEW_REQUIRED');
+    assert.equal(backend.runtime.controlPanelClient.commands.length, 0);
+
+    backend.runtime.settings.save({ ycyEnabled: true });
+    const played = await request(backend, '/api/gddz/ycy/recording/play', {
+      method: 'POST',
+      body: JSON.stringify({ recordingId: imported.body.recording.id, deviceId: 'route-ycy-1', previewConfirmed: true }),
+    });
+    assert.equal(played.response.status, 200);
+    assert.equal(played.body.dispatch, 'outputScheduler-confirmed-preview');
+    assert.equal(backend.runtime.controlPanelClient.commands[0].kind, 'watchdog-heartbeat');
+    assert.equal((await request(backend, '/api/devices')).body.devices[0].data.speeds.A, 10);
+
+    await new Promise((resolve) => setTimeout(resolve, 140));
+    assert.equal((await request(backend, '/api/devices')).body.devices[0].data.speeds.A, 0);
+
+    const rejected = await request(backend, '/api/gddz/ycy/recording/play', {
+      method: 'POST',
+      body: JSON.stringify({ recordingId: imported.body.recording.id, deviceId: 'route-ycy-1', previewConfirmed: true, actions: [] }),
+    });
+    assert.equal(rejected.response.status, 400);
+    assert.equal(rejected.body.error.code, 'REPLAY_PLAYER_FIELD_UNSUPPORTED');
+  });
+
+  test('reducing YCY safety settings cancels pending replay actions and stops active output', async () => {
+    const backend = await launch({ devices: [ycyDevice('settings-ycy-1')] });
+    backend.runtime.settings.save({ ycyEnabled: true });
+
+    const played = await request(backend, '/api/gddz/ycy/recording/play', {
+      method: 'POST',
+      body: JSON.stringify({
+        deviceId: 'settings-ycy-1',
+        previewConfirmed: true,
+        durationMs: 400,
+        events: [
+          { atMs: 0, channel: 'A', speedRaw: 10, durationMs: 300 },
+          { atMs: 120, channel: 'B', speedRaw: 10, durationMs: 80 },
+        ],
+      }),
+    });
+    assert.equal(played.response.status, 200);
+    assert.equal((await request(backend, '/api/devices')).body.devices[0].data.speeds.A, 10);
+
+    const reduced = await request(backend, '/api/settings', {
+      method: 'PUT',
+      body: JSON.stringify({ ycyEnabled: false }),
+    });
+    assert.equal(reduced.response.status, 200);
+    assert.equal(reduced.body.stopped.ok, true);
+    await new Promise((resolve) => setTimeout(resolve, 170));
+
+    const state = (await request(backend, '/api/devices')).body.devices[0].data;
+    assert.equal(state.speeds.A, 0);
+    assert.equal(state.speeds.B, 0);
+    assert.equal(backend.runtime.controlPanelClient.commands.some((command) => command.capability === 'ycy.speed' && command.input.channel === 'B'), false);
   });
 
   test('pulse imports honor the 2 MB service contract through the JSON boundary', async () => {

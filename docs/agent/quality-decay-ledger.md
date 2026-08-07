@@ -1,5 +1,103 @@
 # Quality Decay Ledger
 
+## 2026-08-08 GDDZ YCY Replay Player
+
+Base commit and rollback point: `f51df31` (`feat: add cross-brand replay
+compiler`). Latest checkpoint risk: the compiler can produce first-party
+YCY/Yokonex `ycy.speed` and `ycy.mode` replay actions, but no backend component
+owns confirmed playback, cancellation, timer cleanup or route exposure. If UI
+or SillyTavern later schedule plan actions directly, they could duplicate
+timers, bypass preview confirmation, fail to cancel future actions after an
+emergency stop, or treat DG-Lab pulse previews as already playable.
+
+### Before Action
+
+- One step: add a small replay player that compiles or accepts server-produced
+  first-party YCY recordings, requires explicit preview confirmation, schedules
+  only `ycy.speed` and `ycy.mode` through `outputScheduler`, and records
+  playback metadata without accepting raw device identifiers from imported
+  recordings.
+- Ten steps: this player should become the backend seam for UI import preview,
+  SillyTavern HUD exposure, cancellation, audit, latency tracing, future
+  scheduler playback, monitor-stream readback and fresh-install workflows.
+- Hundred steps: if playback logic spreads into views, plugins and AI tools, the
+  product inherits drift and fail-open risks. The counterfactual is a generic
+  multi-brand timeline player, but implementing DG-Lab pulse playback now would
+  expand the scheduler surface before `dglab.pulse` safety semantics are
+  separately tested.
+
+### Planned Falsification
+
+- Playback without `previewConfirmed: true` must fail before watchdog heartbeat
+  or device writes.
+- YCY replay playback must still fail closed while `ycyEnabled` is false.
+- Confirmed YCY playback must route all nonzero actions through
+  `outputScheduler`, preserve watchdog-before-write, and end with virtual YCY
+  speed/mode zero after automatic stops or explicit replay stop.
+- Unsupported DG-Lab plans, arbitrary plan actions, raw `clientId`/`targetId`,
+  remote tunnel text, executable text and action explosions must not become
+  playable input.
+- Emergency stop, settings reduction and replay stop must prevent pending
+  replay timers from starting later actions.
+
+### Evidence
+
+- `implemented`: added `backend/services/replayPlayer.js` and wired
+  `ReplayPlayer` into `backend/runtime.js` with emergency-stop and shutdown
+  timer cancellation.
+- `implemented`: added native backend routes
+  `/api/gddz/ycy/recording/play` and
+  `/api/gddz/ycy/replay/:playbackId/stop`; `YcyFeatureMapper` can now resolve
+  stored recordings by `recordingId`.
+- `implemented`: GDDZ safety reductions now include `ycyEnabled`,
+  `dglabEnabled`, `ycySpeedRawMax`, `ycyModeMax` and `dglabIntensityMax`, and
+  settings reductions cancel pending replay timers before stop-all.
+- `mock-tested`: `node --test backend/tests/features.test.js` passed 16 tests.
+  New coverage proves missing preview confirmation, disabled YCY output and
+  unsupported playback envelope fields fail before watchdog heartbeat or device
+  writes; confirmed playback routes through watchdog and `outputScheduler`;
+  virtual YCY speed/mode return to zero; emergency stop cancels pending replay
+  actions before they can restart output; stopping while a later YCY write is
+  in flight compensates the late completion back to zero.
+- `mock-tested`: `node --test backend/tests/routes.test.js` passed 21 tests.
+  New HTTP coverage imports a first-party YCY recording, rejects route playback
+  without preview confirmation, plays by `recordingId` after confirmation,
+  rejects client-supplied `actions`, and proves disabling `ycyEnabled` during
+  playback stops active output and prevents future scheduled channel starts.
+- `mock-tested`: `npm run test:backend` passed 135 backend tests, including
+  adjacent watchdog, scheduler, DG-Lab, HTTP adapter, route, voice, persona,
+  game and waveform coverage.
+- `mock-tested`: `node --check backend/services/replayPlayer.js`,
+  `node --check backend/app.js`, `node --check backend/runtime.js` and
+  `git diff --check` returned no errors. The secret-shaped regex scan over the
+  worktree returned no matches; the changed-code boundary scan found existing
+  HTTP test helpers, rejection regexes and adversarial `clientId`/`actions`
+  sentinels, not new BLE, WebSocket, MQTT, Python, token or external playback
+  identifier material.
+- `blocked`: this is still virtual YCY/Yokonex playback only. DG-Lab
+  `dglab.pulse` playback, frontend import preview, SillyTavern HUD exposure,
+  fresh install and physical-device readback remain unclaimed.
+
+| Dimension | State | Evidence |
+| --- | --- | --- |
+| Functionality | improved | First-party YCY recordings can now be confirmed and played through the backend |
+| Safety | improved | Preview, `ycyEnabled`, watchdog, auto-stop, emergency cancellation and settings reductions are enforced |
+| Evidence integrity | improved | Service and HTTP tests prove no-preview, disabled, hostile-envelope and pending-timer cases |
+| Installation | unchanged | No installer behavior changed |
+| Compatibility | improved | Playback consumes the same YCY capability contract and scheduler path as other virtual outputs |
+| UX | unchanged | No UI changed; frontend preview remains `blocked` |
+| Performance | unchanged | Timed playback is not yet latency-instrumented |
+| Maintainability | improved | Playback ownership is centralized in `ReplayPlayer` instead of views or plugins |
+| Observability | improved | Audit records playback start, stop, failure and cancel-all events |
+| Security | improved | Client-supplied arbitrary actions and playback IDs are rejected |
+
+### Residual And Rollback
+
+Rollback by reverting the next checkpoint or returning to `f51df31`. DG-Lab
+`dglab.pulse` replay playback, UI import preview, SillyTavern HUD exposure,
+fresh install and physical-device readback remain `blocked` until their own
+rounds.
+
 ## 2026-08-08 GDDZ Cross-Brand Replay Compiler
 
 Base commit and rollback point: `182b8a5` (`test: verify DG-Lab production HTTP

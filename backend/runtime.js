@@ -15,6 +15,7 @@ const { GameService } = require('./services/gameService');
 const { DeviceContextService } = require('./services/deviceContextService');
 const { PersonaService } = require('./services/personaService');
 const { ReplayCompiler } = require('./services/replayCompiler');
+const { ReplayPlayer } = require('./services/replayPlayer');
 const { YcyFeatureMapper } = require('./services/ycyFeatureMapper');
 
 function createRuntime(options = {}) {
@@ -95,6 +96,14 @@ function createRuntime(options = {}) {
     clearTimeoutFn: options.clearTimeoutFn,
   });
   const replayCompiler = options.replayCompiler || new ReplayCompiler();
+  const replayPlayer = options.replayPlayer || new ReplayPlayer({
+    replayCompiler,
+    outputScheduler,
+    audit,
+    now: options.now,
+    setTimeoutFn: options.setTimeoutFn,
+    clearTimeoutFn: options.clearTimeoutFn,
+  });
   const ycyFeatures = options.ycyFeatures || new YcyFeatureMapper({
     store,
     personaService: persona,
@@ -121,6 +130,7 @@ function createRuntime(options = {}) {
     voice,
     waveforms,
     replayCompiler,
+    replayPlayer,
     ycyFeatures,
     games,
     events,
@@ -130,6 +140,7 @@ function createRuntime(options = {}) {
     },
     async emergencyStop(reason = 'emergency-stop') {
       outputScheduler.pauseAutomation(reason);
+      replayPlayer.cancelAll(reason);
       autoPilot.pause(reason);
       const gameActive = games.getState?.().running === true || games.getState?.().stopping === true;
       if (gameActive) {
@@ -144,6 +155,7 @@ function createRuntime(options = {}) {
         shutdownPromise = (async () => {
           autoPilot.shutdown();
           unsubscribeAutoPilot();
+          replayPlayer.shutdown(reason);
           waveforms.shutdown();
           let gameResult;
           let gameError;

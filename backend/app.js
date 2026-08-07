@@ -186,9 +186,11 @@ function settingsReduceSafety(previous = {}, next = {}) {
   if (previous.enabled === true && next.enabled !== true) return true;
   if (previous.strengthEnabled === true && next.strengthEnabled !== true) return true;
   if (previous.shockEnabled === true && next.shockEnabled !== true) return true;
+  if (previous.ycyEnabled === true && next.ycyEnabled !== true) return true;
+  if (previous.dglabEnabled === true && next.dglabEnabled !== true) return true;
   if (previous.safetyConsentAccepted === true && next.safetyConsentAccepted !== true) return true;
   if (previous.aiAutonomy === 'active' && next.aiAutonomy !== 'active') return true;
-  return ['strengthMax', 'voltageMax', 'maxDurationMs'].some((field) => (
+  return ['strengthMax', 'voltageMax', 'ycySpeedRawMax', 'ycyModeMax', 'dglabIntensityMax', 'maxDurationMs'].some((field) => (
     Number.isFinite(Number(previous[field]))
     && Number.isFinite(Number(next[field]))
     && Number(next[field]) < Number(previous[field])
@@ -201,6 +203,7 @@ async function saveSettings(runtime, patch) {
   runtime.resumeAutomation?.('settings-saved') || runtime.autoPilot.applySettings();
   let stopped = null;
   if (settingsReduceSafety(previous, settings)) {
+    runtime.replayPlayer?.cancelAll?.('settings-safety-reduced');
     const gameState = runtime.games.getState();
     stopped = gameState.running || gameState.stopping
       ? await runtime.games.stop('settings-safety-reduced')
@@ -344,6 +347,18 @@ function createApp(runtime, { frontendDir = path.join(__dirname, '..', 'frontend
   app.post('/api/gddz/ycy/recording/import', (req, res, next) => {
     try { res.json(runtime.ycyFeatures.importRecording(req.body || {})); } catch (error) { next(error); }
   });
+  app.post('/api/gddz/ycy/recording/play', asyncRoute(async (req, res) => {
+    const body = req.body || {};
+    let recording = body.recording;
+    if (body.recordingId) {
+      recording = runtime.ycyFeatures.getRecording(body.recordingId);
+      if (!recording) throw new XiaoNianError('YCY_RECORDING_NOT_FOUND', '未找到 YCY 录制回放', 404);
+    }
+    res.json(await runtime.replayPlayer.playYcyRecording({ ...body, ...(recording ? { recording } : {}) }));
+  }));
+  app.post('/api/gddz/ycy/replay/:playbackId/stop', asyncRoute(async (req, res) => {
+    res.json(await runtime.replayPlayer.stop(req.params.playbackId, req.body?.reason || 'manual-replay-stop'));
+  }));
   app.post('/api/gddz/ycy/feedback', (req, res, next) => {
     try { res.json(runtime.ycyFeatures.recordFeedback(req.body || {})); } catch (error) { next(error); }
   });

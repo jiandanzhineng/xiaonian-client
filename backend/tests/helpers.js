@@ -2,6 +2,7 @@
 
 const { LocalStore } = require('../services/localStore');
 const { InMemoryControlPanelClient } = require('../services/inMemoryControlPanelClient');
+const { createGddzVirtualYcyDevice } = require('../services/deviceCapabilityContracts');
 const { SAFETY_CONSENT_VERSION } = require('../services/settingsService');
 const { createRuntime } = require('../runtime');
 
@@ -11,6 +12,10 @@ function strengthDevice(id = 'motor-1') {
 
 function shockDevice(id = 'shock-1') {
   return { id, type: 'DIANJI', connected: true, capabilities: ['shock'], data: { shock: 0, voltage: 0 } };
+}
+
+function ycyDevice(id = 'ycy-1') {
+  return createGddzVirtualYcyDevice({ id });
 }
 
 function createTestRuntime(options = {}) {
@@ -39,4 +44,4 @@ function createTestRuntime(options = {}) {
   return { runtime, client, store };
 }
 
-module.exports = { createTestRuntime, shockDevice, strengthDevice };
+module.exports = { createTestRuntime, shockDevice, strengthDevice, ycyDevice };

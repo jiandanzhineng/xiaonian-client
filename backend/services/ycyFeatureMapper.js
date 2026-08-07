@@ -456,6 +456,13 @@ class YcyFeatureMapper {
     return { ok: true, event };
   }
 
+  getRecording(id) {
+    const recordingId = String(id || '').trim();
+    if (!recordingId) throw new XiaoNianError('YCY_RECORDING_ID_REQUIRED', '需要 YCY 录制 ID', 400);
+    const recordings = this.store.read('ycy_feature_recordings', []);
+    return (Array.isArray(recordings) ? recordings : []).find((recording) => recording.id === recordingId) || null;
+  }
+
   listMappings() {
     return {
       ok: true,

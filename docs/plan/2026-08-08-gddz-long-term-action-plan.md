@@ -226,13 +226,13 @@ AI 模型响应慢不是宿命，但也不能把所有交互都寄托在云端�
 
 | 优先级 | 事项 | 下一步 |
 | --- | --- | --- |
-| P0 | `ycy-controller-public` 功能等价审查 | 仓库已公开可见且作者已授权；功能矩阵已入库；下一步把人格、pattern、录制回放、反馈和语音寸止逐项映射到小念服务 |
-| P0 | GDDZ 设备 capability contract v1 | YCY/Yokonex 第一片虚拟合同和 `outputScheduler` speed/mode mapper 已 `mock-tested`；独立主客户端 driver 需求已 `implemented`；下一步补生产 HTTP fixture、DG-Lab 合同和服务级映射 |
+| P0 | `ycy-controller-public` 功能等价审查 | 仓库已公开可见且作者已授权；功能矩阵、人格、pattern、录制回放、反馈、语音寸止、音频跟随、跨品牌回放编译和 backend YCY replay player 已进入小念服务并 `mock-tested`；下一步补 UI 预览、SillyTavern HUD、fresh install 和授权真机回读 |
+| P0 | GDDZ 设备 capability contract v1 | YCY/Yokonex 虚拟合同、`outputScheduler` speed/mode mapper、生产 HTTP fixture、backend replay player、DG-Lab 虚拟合同与 `dglab.intensity` mapper 已 `mock-tested`；独立主客户端 driver 需求已 `implemented`；下一步补 DG-Lab monitor/failure fixture、DG-Lab pulse 播放和真实主客户端实现 |
 | P0 | 延迟埋点和基准 | 增加本地端到端 tracing，先测当前慢在哪里 |
 | P0 | UI/UX 信息架构冻结 | 为主界面、设置、桌宠、设备、波形、语音、剧情建立信息责任表 |
 | P1 | 角色卡导入导出 MVP | 支持原生 JSON、SillyTavern JSON/PNG 预览和安全导出 |
-| P1 | YCY/Yokonex 虚拟设备 | 完成功能等价矩阵和 in-memory fixture |
-| P1 | DG-Lab 虚拟设备 | 完成 WebSocket/BLE 公开协议对照和 fixture |
+| P1 | YCY/Yokonex 虚拟设备 | backend 虚拟设备、scheduler、HTTP fixture 和录制 replay player 已 `mock-tested`；下一步补 UI/HUD 入口和 fresh/真机证据 |
+| P1 | DG-Lab 虚拟设备 | 虚拟合同、强度 mapper 和 HTTP fixture 已 `mock-tested`；下一步补 monitor/failure fixture 与 pulse 播放 |
 | P1 | 本地语音模型选型 | 比较 sherpa-onnx、whisper.cpp、Piper/OHF Piper 的体积、延迟和许可 |
 | P1 | 波形推荐闭环 | 在现有特征/反馈上加入推荐解释和污染样本防护 |
 | P2 | 游戏视觉插件 SDK | 先做录屏回放和 OCR/文本事件标准化 |
