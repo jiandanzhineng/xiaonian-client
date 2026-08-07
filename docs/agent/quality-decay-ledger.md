@@ -1,5 +1,80 @@
 # Quality Decay Ledger
 
+## 2026-08-08 GDDZ `ycy-controller-public` Source Correction
+
+Base commit and rollback point: `a0be876` (`docs: establish GDDZ long-term
+action plan`). The worktree was clean and on local branch `GDDZ` before this
+round. Global entrypoints passed via
+`node /Users/apple/.agent/verify-entrypoints.js`.
+
+### Latest Commit Risk Review
+
+- The latest commit created the GDDZ long-term plan but incorrectly recorded
+  `ycy-controller-public` as not publicly found. That false blocked state could
+  cause the P0 YCY/Yokonex path to drift away from the user's intended source.
+- Simply flipping the state to "available" would be another quality error. The
+  repository is publicly reachable and the user stated they are the author and
+  authorize GDDZ integration, but feature parity still requires an auditable
+  inventory and tests.
+- The repository contains compiled `.pyc` artifacts. Because the user is the
+  author, ownership is not the blocker; the remaining risks are secret leakage,
+  opaque behavior, dependency integrity, maintainability and safe recovery.
+
+### Evidence And Correction
+
+- `implemented`: confirmed
+  `https://github.com/MrLing1202/ycy-controller-public` via
+  `git ls-remote`, with `main` at
+  `d9aadfafcd7cd6aab17be8c25f0d80aa113ae16f` and an additional
+  `test/audio-reactive-controller` branch.
+- `implemented`: confirmed via GitHub API that the repository is public,
+  default branch is `main`, API `license` is `null`, and the root contains
+  README, startup scripts, requirements, static/template directories and
+  compiled Python artifacts.
+- `implemented`: corrected the GDDZ action plan, public research snapshot,
+  managed ledger and verification matrix to make this repository an explicit
+  P0 source, then recorded the user-author's task-level authorization and moved
+  the remaining gate to feature-equivalence, binary/dependency/secret audit,
+  architecture split and tests.
+
+### Adversarial Checks For This Round
+
+- Do not erase the user-supplied repository from the active GDDZ source list.
+- Do not claim feature parity, source integration or hardware support from a
+  metadata-only correction.
+- Do not treat author authorization as proof that `.pyc` artifacts are safe,
+  source-equivalent, dependency-clean or ready to ship.
+- Keep the next safe step as a feature matrix plus an independent capability
+  contract based on user-owned requirements, audited source/resources and
+  official protocol facts.
+
+### Evidence
+
+- `implemented`: documentation and ledger state updated only.
+- Runtime tests were not run because no product code changed.
+
+| Dimension | State | Evidence |
+| --- | --- | --- |
+| Functionality | unchanged | No runtime code changed |
+| Safety | unchanged | No device behavior changed |
+| Evidence integrity | improved | A false repository-visibility blocker was corrected, author authorization was recorded, and remaining unproved claims were narrowed to audit/test evidence |
+| Installation | unchanged | No installer or package files changed |
+| Compatibility | unchanged | No platform behavior changed |
+| UX | unchanged | No UI changed |
+| Performance | unchanged | No runtime path changed |
+| Maintainability | improved | The P0 source list now names the exact repository, branch and HEAD |
+| Observability | unchanged | No telemetry or diagnostics changed |
+| Security | improved | Compiled artifact, dependency, secret and safety risks are explicit before integration work |
+
+### Residual And Rollback
+
+Rollback this documentation correction by reverting the next checkpoint commit
+or returning to `a0be876`. `ycy-controller-public` is now visible and
+user-author authorized for this task. Feature parity remains unclaimed until
+the GDDZ branch has a feature-equivalence matrix, audit evidence, capability
+contract, virtual-device tests and separately authorized hardware readback if
+physical output is tested.
+
 ## 2026-08-08 GDDZ Long-Term Action Planning
 
 Base commit and rollback point: `140f87c` (`feat: restore reachable legacy
@@ -19,9 +94,10 @@ round. Global entrypoints passed via
   to contracts, virtual devices, orchestration and UI.
 - User-provided latency and model-quality numbers are useful hypotheses, not
   evidence. Without local benchmark instrumentation they must remain blocked.
-- The requested `ycy-controller-public` repository was not publicly visible and
-  was not present under `/Users/apple/projects`; claiming full feature parity
-  before authenticated read access would be false.
+- This round incorrectly recorded `ycy-controller-public` as not publicly
+  visible and not present under `/Users/apple/projects`; the correction entry
+  above supersedes that state after the user supplied the exact URL and stated
+  they are the author.
 - Open-source repository review creates license and copyright risk. The plan
   must record prior art, license, behavior and test ideas without copying
   implementation.
@@ -58,8 +134,9 @@ round. Global entrypoints passed via
 
 - Ensure the plan does not move BLE, MQTT, firmware, provisioning or registry
   responsibilities into this repository.
-- Mark `ycy-controller-public` as blocked until readable, not silently replace
-  it with public YCY repositories.
+- Do not silently replace the user-intended `ycy-controller-public` source with
+  unrelated public YCY repositories; this historical readability blocker is
+  superseded by the correction entry above.
 - Ensure every future physical-device claim requires command, target readback,
   auto-stop readback and final zero readback.
 - Ensure latency claims are stated as benchmark targets until project P50/P95/P99
@@ -105,9 +182,11 @@ round. Global entrypoints passed via
 ### Residual And Rollback
 
 Rollback this documentation round to `140f87c` or by reverting its checkpoint
-commit. `ycy-controller-public` remains blocked until the user provides
-authenticated access or a local checkout. Public GitHub search is a snapshot,
-not an exhaustive proof. No physical-device testing was requested or performed.
+commit. The original `ycy-controller-public` readability blocker is superseded
+by the correction entry above: the repository is publicly reachable and the
+user-author has authorized this GDDZ task. Public GitHub search is still a
+snapshot, not an exhaustive proof. No physical-device testing was requested or
+performed.
 
 ## 2026-08-05 Independent Repository Extraction
 

@@ -2,7 +2,7 @@
 
 日期：2026-08-08。
 
-目的：为 GDDZ 分支的 YCY/Yokonex、DG-Lab、游戏视觉、语音和低延迟路线建立公开资料索引。本文只记录公开可见信息、许可证线索和可借鉴的设计思路；不得直接复制第三方源码。私有协作者仓库必须在用户登录授权后另行记录。
+目的：为 GDDZ 分支的 YCY/Yokonex、DG-Lab、游戏视觉、语音和低延迟路线建立公开资料索引。本文只记录公开可见信息、许可证线索和可借鉴的设计思路；不得直接复制第三方源码。私有协作者仓库必须在用户登录授权后另行记录。用户补充的 `https://github.com/MrLing1202/ycy-controller-public` 是 GDDZ 的 P0 必读来源；用户随后声明自己是该仓库作者，已授权本任务为 GDDZ 读取并整合该仓库。
 
 ## 1. 检索方式
 
@@ -18,13 +18,15 @@
 | `"YCY-YOKONEX"` | 役次元官方与相关生态 |
 | `"役次元"` | 中文生态 |
 | `"郊狼" "WebSocket"` | 中文郊狼 WebSocket 生态 |
+| `git ls-remote https://github.com/MrLing1202/ycy-controller-public.git HEAD` | 用户补充的 YCY 控制器仓库可见性核验 |
 
-限制：未登录 GitHub API 有速率限制；GitHub 搜索排序和可见性会变化；私有仓库、被删除仓库、组织内仓库和搜索未命中仓库不能被称为已覆盖。`ycy-controller-public` 本轮在公开搜索和本机 `/Users/apple/projects` 下均未发现，状态为 `blocked`，需要用户登录或提供可读路径。
+限制：未登录 GitHub API 有速率限制；GitHub 搜索排序和可见性会变化；私有仓库、被删除仓库、组织内仓库和搜索未命中仓库不能被称为已覆盖。后续核验确认 `ycy-controller-public` 公开可读，`main` 的 HEAD 为 `d9aadfafcd7cd6aab17be8c25f0d80aa113ae16f`，另有 `test/audio-reactive-controller` 分支。GitHub API 未返回 SPDX 许可证；README 声明严格专有许可，但用户在本任务中声明自己是作者并授权 GDDZ 读取、迁移和整合该仓库。后续限制转为工程和安全边界：不得泄露密钥，不得未经审计引入二进制/字节码，不得绕过小念安全调度器，不得把本应属于独立主客户端的 BLE/MQTT/固件运行时代码塞回本仓。
 
 ## 2. YCY/Yokonex 相关仓库
 
 | 仓库 | 公开信息 | 许可线索 | GDDZ 用法 |
 | --- | --- | --- | --- |
+| https://github.com/MrLing1202/ycy-controller-public | 用户补充的 BLE 设备 AI 人格控制引擎；公开目录包含 README、启动脚本、依赖清单、静态/模板目录和若干 `.pyc` 交付文件 | GitHub API `license: null`；README 声明严格专有许可；用户声明本人是作者并授权本任务使用 | P0 必读来源；先做功能等价矩阵、secret/dependency/binary 审计和仓库边界拆分，再把可迁移能力接入 GDDZ |
 | https://github.com/YCY-YOKONEX/YCY-YOKONEX-OpenSource | 官方开源仓，包含蓝牙协议、IM 协议、WebSocket、HTTP 协议 | GitHub API 未给出 SPDX | 优先作为协议事实来源，先读文档，不复制代码 |
 | https://github.com/YCY-YOKONEX/API-bridge | IM 协议转 HTTP 与 WebSocket，包含自动连接、HTTP API、WebSocket、状态推送、心跳、重连 | GitHub API 未给出 SPDX | 借鉴桥接边界、心跳、错误码和重连测试 |
 | https://github.com/CiE-XinYuChen/YoKonex-BLE-WS | 役次元主机兼容 DG-Lab App Socket 控制终端和 Python 库，含本地蓝牙客户端与协议转换层 | BSD-3-Clause | 借鉴跨品牌兼容层和协议转换，不搬 BLE runtime 到本仓 |
@@ -73,4 +75,4 @@ GDDZ 不应该把 DG-Lab 与 YCY 的低层协议直接塞回小念客户端。�
 
 公开参考仓库的主要价值是协议事实、设备能力矩阵、错误场景、UI 信息架构、游戏事件流和测试夹具。任何源码级借鉴都必须先记录许可证、复制范围、兼容性、是否需要保留声明以及是否污染 AGPL 主仓。
 
-下一步必须先完成 `ycy-controller-public` 私有/公开可读性确认，然后做 YCY 功能等价矩阵。没有这一步，不能声称“具备 ycy-controller-public 的所有功能”。
+下一步必须完成 `ycy-controller-public` 功能等价矩阵。可见性和作者授权已经确认；但在功能清单、secret/dependency/binary 审计、仓库边界拆分和安全调度测试完成前，不能声称“具备 ycy-controller-public 的所有功能”。

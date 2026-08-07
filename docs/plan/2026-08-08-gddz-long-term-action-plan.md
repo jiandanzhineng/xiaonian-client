@@ -71,13 +71,13 @@ GDDZ 采用六层结构。
 
 ### M2：YCY/Yokonex 飞机杯功能等价接入
 
-范围：读取 `ycy-controller-public` 仓库后建立功能清单、协议清单、能力矩阵、风险清单和迁移/重写/废弃判定。公开检索目前未发现名为 `ycy-controller-public` 的可访问仓库；若它是私有协作者仓库，需要用户登录后再做只读审查。
+范围：以 `https://github.com/MrLing1202/ycy-controller-public` 为 P0 必读来源，建立功能清单、协议清单、能力矩阵、风险清单和迁移/重写/废弃判定。后续核验确认该仓库公开可读，`main` 的 HEAD 为 `d9aadfafcd7cd6aab17be8c25f0d80aa113ae16f`；GitHub API 未返回 SPDX 许可证，README 声明严格专有许可，但用户在本任务中声明自己是作者并授权 GDDZ 读取、迁移和整合该仓库。后续工作可以进入源码/资源审查，但必须保留 secret scan、依赖审计、二进制/字节码审计、安全调度和仓库边界拆分。
 
 接入方式：设备发现、认证、BLE/IM/WebSocket、低层控制留在独立主客户端；本仓新增 YCY 虚拟设备 capability contract、前端控制呈现、AI 工具约束、波形映射、审计和验收用 in-memory fixture。
 
 验收标准：YCY 设备所有公开功能都映射到 capability matrix；每个能力都有权限、单位、范围、持续时间、自动停止、最终归零、失败错误码和 UI 文案；没有功能可被静默丢失。
 
-证据目标：无私有仓访问前为 `blocked`；合同和虚拟设备为 `mock-tested`；真实设备必须由用户单独授权后达到 `hardware-tested`。
+证据目标：仓库可见性与作者授权为 `implemented`；功能等价矩阵、审计和合同为 `implemented` 起步；虚拟设备为 `mock-tested`；真实设备必须由用户单独授权后达到 `hardware-tested`。
 
 ### M3：DG-Lab 与 YCY 多品牌虚拟化
 
@@ -224,7 +224,7 @@ AI 模型响应慢不是宿命，但也不能把所有交互都寄托在云端�
 
 | 优先级 | 事项 | 下一步 |
 | --- | --- | --- |
-| P0 | 私有 `ycy-controller-public` 只读审查 | 用户登录可见后记录来源、许可、功能清单和不可复制边界 |
+| P0 | `ycy-controller-public` 功能等价审查 | 仓库已公开可见且作者已授权；下一步记录功能清单、审计风险、迁移边界和可验收缺口 |
 | P0 | GDDZ 设备 capability contract v1 | 在本仓先写虚拟合同和测试，真实驱动需求提交给主客户端 |
 | P0 | 延迟埋点和基准 | 增加本地端到端 tracing，先测当前慢在哪里 |
 | P0 | UI/UX 信息架构冻结 | 为主界面、设置、桌宠、设备、波形、语音、剧情建立信息责任表 |

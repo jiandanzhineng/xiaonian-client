@@ -6,7 +6,7 @@ Updated: 2026-08-08.
 
 | Priority | Item | Required evidence |
 | --- | --- | --- |
-| P0 | Confirm readable `ycy-controller-public` source and build a YCY/Yokonex feature-equivalence matrix | Authenticated/private or public read-only access, license record, feature inventory and migration/rewrite/defer decision |
+| P0 | Build the `ycy-controller-public` YCY/Yokonex feature-equivalence matrix | Public source existence, user-author authorization, secret/dependency/binary audit, feature inventory and migration/rewrite/defer decision |
 | P0 | Define GDDZ capability contract and virtual devices for YCY/Yokonex and DG-Lab | Contract tests, in-memory fixtures, stop/readback/auto-stop cases and explicit main-client requirements |
 | P0 | Add GDDZ latency instrumentation before optimizing models | P50/P95/P99 trace across UI, backend, intent, model, tool, dispatch, readback and stop paths |
 | P0 | Freeze first GDDZ information architecture for the playable client | UI responsibility table, `ui-ux-pro-max` invocation record, viewport/theme/state matrix plan |
@@ -35,6 +35,13 @@ Updated: 2026-08-08.
   but unavailable handoff until the main-client contract exists.
 - GDDZ planning base: `140f87c`. The long-running branch keeps `main` as the
   stable post-migration base and uses GDDZ for action-plan execution.
+- `ycy-controller-public` correction base: `a0be876`. User supplied the exact
+  public URL after the initial snapshot had incorrectly treated the repository
+  as not publicly found.
+- User stated in this task that they are the author of
+  `MrLing1202/ycy-controller-public` and authorize GDDZ to read, migrate and
+  integrate that repository. The remaining gate is engineering acceptance, not
+  rights-holder permission.
 
 ## Completed
 
@@ -140,6 +147,10 @@ Updated: 2026-08-08.
   is claimed for the new GDDZ feature goals.
 - Hardened the SillyTavern HUD stylesheet hash test against LF/CRLF checkout
   differences while preserving the recorded original-source CRLF hash.
+- Confirmed `https://github.com/MrLing1202/ycy-controller-public` is publicly
+  reachable at `main@d9aadfafcd7cd6aab17be8c25f0d80aa113ae16f`, corrected the
+  GDDZ plan to make it a P0 source, then updated that status again after the
+  user-author granted task-level authorization for GDDZ integration.
 
 ## Residual
 
@@ -150,5 +161,7 @@ Updated: 2026-08-08.
 - Live Groq transcription/vision and the interactive operating-system capture
   picker remain unclaimed; final acceptance had no Groq process key.
 - No physical-device test was authorized or performed.
-- `ycy-controller-public` remains unread because no public or local checkout was
-  found in this round; it is blocked on user-authenticated access.
+- `ycy-controller-public` is publicly reachable and user-author authorized for
+  this GDDZ task. Full feature parity remains unclaimed until feature inventory,
+  secret/dependency/binary audit, architecture split, virtual-device tests and
+  any separately authorized physical-device readback are complete.
