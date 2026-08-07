@@ -1,5 +1,88 @@
 # Quality Decay Ledger
 
+## 2026-08-08 GDDZ DG-Lab Production HTTP Fixture
+
+Base commit and rollback point: `cc6b7e3` (`feat: route DG-Lab intensity
+through scheduler`). The worktree was clean before this code round. Latest
+checkpoint risk: DG-Lab `dglab.intensity` now works through the shared
+scheduler in the in-memory fixture, but the production `HttpControlPanelClient`
+seam has no DG-Lab coverage. Without an isolated HTTP main-client fixture, the
+tested shape could drift from the independent main-client contract or silently
+depend on in-memory-only behavior.
+
+### Before Action
+
+- One step: extend the existing isolated HTTP main-client fixture with a
+  DG-Lab/Coyote virtual device and prove `dglab.intensity` schedules through
+  `HttpControlPanelClient`.
+- Ten steps: this fixture should later support DG-Lab monitor-stream readback,
+  V4 client/slot routing, replay compiler pulse frames, stop-all failure,
+  stale cache/reconnect, UI controls and SillyTavern HUD exposure.
+- Hundred steps: if per-brand HTTP fixtures keep duplicating logic, the
+  counterfactual is a shared main-client conformance fixture generated from
+  capability contracts and run by both XiaoNian and the independent main
+  client.
+
+### Planned Falsification
+
+- The fixture must use `HttpControlPanelClient`, not the in-memory adapter.
+- DG-Lab output must remain default-disabled until `dglabEnabled` is saved.
+- Enabled `dglab.intensity` must heartbeat before the first nonzero write,
+  clamp to `dglabIntensityMax`, auto-stop the same channel through HTTP and
+  end with explicit all-zero readback.
+- Invalid DG-Lab channel/value and unsupported `dglab.pulse` must fail before
+  any HTTP capability write.
+- `stop-all` and final readback must include strength, shock, YCY and DG-Lab
+  state; no BLE, WebSocket relay, Python runtime, token, targetId/clientId or
+  third-party source copy should enter this repository.
+
+### Evidence
+
+- `implemented`: extended `backend/tests/isolatedHttpAcceptance.test.js` with a
+  DG-Lab/Coyote virtual device exposed through the isolated HTTP main-client
+  fixture and `HttpControlPanelClient`.
+- `mock-tested`: the disabled-DG-Lab case rejects `dglab.intensity` with
+  `DGLAB_DISABLED` and rejects unsupported `dglab.pulse` before any HTTP
+  capability write; all strength, shock, YCY and DG-Lab state remains zero,
+  DG-Lab pulse frames remain empty and no target identifier is present.
+- `mock-tested`: enabled `dglab.intensity` heartbeats before the first nonzero
+  HTTP write, clamps `120` to `dglabIntensityMax=80`, writes and auto-stops
+  channel A, writes and auto-stops channel B, then performs an explicit
+  `stop-all` and final all-zero readback with empty pulse frames and no target
+  identifier.
+- `mock-tested`: `npm run test:backend` passed 127 backend tests, including the
+  new isolated HTTP DG-Lab seam tests plus adjacent watchdog, scheduler, route,
+  YCY, voice, persona, game and waveform coverage.
+- `mock-tested`: `git diff --check` returned no whitespace errors; the
+  secret-shaped regex scan over the worktree returned no matches; the transport
+  scan found only existing HTTP fetch clients and the public
+  `dglab-kit-python` research URL, while the changed diff contained no new BLE,
+  WebSocket, MQTT or Python runtime and only the `targetIdPresent` boolean
+  safety assertion plus the fixed test `clientId: 'xiaonian-client'` string.
+- `blocked`: monitor-stream DG-Lab readback, V4 client/slot routing, replay
+  compiler pulse frames, UI/HUD exposure, fresh install and physical-device
+  readback remain unclaimed.
+
+| Dimension | State | Evidence |
+| --- | --- | --- |
+| Functionality | improved | DG-Lab `dglab.intensity` now has an HTTP main-client conformance fixture |
+| Safety | improved | Disabled DG-Lab fails before heartbeat/write; enabled output is clamped, auto-stopped and final-zero checked |
+| Evidence integrity | improved | Production-adapter shape is tested instead of relying on the in-memory fixture only |
+| Installation | unchanged | No installer behavior changed |
+| Compatibility | improved | YCY and DG-Lab now share the isolated HTTP seam pattern |
+| UX | unchanged | No UI changed |
+| Performance | unchanged | No latency behavior changed |
+| Maintainability | improved | Fixture now centralizes stop-all/readback checks across strength, shock, YCY and DG-Lab |
+| Observability | improved | HTTP fixture events prove heartbeat-before-command and channel stop behavior |
+| Security | improved | No BLE, WebSocket, MQTT, Python runtime, token, targetId/clientId secret or third-party source copy was added |
+
+### Residual And Rollback
+
+Rollback by reverting the next checkpoint or returning to `cc6b7e3`. The next
+safe step is either a cross-brand replay compiler for first-party YCY recordings
+and DG-Lab pulse frames, DG-Lab monitor-stream/failure fixtures, or a UI import
+preview after invoking the UI gate. Real DG-Lab hardware remains `blocked`.
+
 ## 2026-08-08 GDDZ DG-Lab Scheduler Mapper
 
 Base commit and rollback point: `5b5fa63` (`feat: add DG-Lab virtual device

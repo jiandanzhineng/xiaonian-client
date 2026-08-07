@@ -6,11 +6,17 @@ const { test } = require('node:test');
 const { createRuntime } = require('../runtime');
 const { HttpControlPanelClient } = require('../services/controlPanelClient');
 const {
+  GDDZ_DGLAB_CAPABILITIES,
   GDDZ_YCY_CAPABILITIES,
+  createDglabZeroData,
   createYcyZeroData,
+  normalizeDglabChannel,
+  normalizeDglabIntensity,
   normalizeYcyChannel,
   normalizeYcyMode,
   normalizeYcySpeedRaw,
+  stopDglabChannelData,
+  stopDglabData,
   stopYcyChannelData,
   stopYcyData,
   ycySpeedPercentFromRaw,
@@ -22,6 +28,7 @@ const DEVICE_IDS = Object.freeze({
   strength: 'xiaonian-e2e-td01',
   shock: 'xiaonian-e2e-dianji',
   ycy: 'xiaonian-e2e-ycy',
+  dglab: 'xiaonian-e2e-dglab',
 });
 
 function clone(value) {
@@ -78,6 +85,15 @@ function createIsolatedMainClient() {
       capabilities: [...GDDZ_YCY_CAPABILITIES],
       data: createYcyZeroData(),
     }],
+    [DEVICE_IDS.dglab, {
+      id: DEVICE_IDS.dglab,
+      type: 'DGLAB_COYOTE',
+      brand: 'DG-Lab',
+      model: 'Coyote V3/V4',
+      connected: true,
+      capabilities: [...GDDZ_DGLAB_CAPABILITIES],
+      data: createDglabZeroData(),
+    }],
   ]);
   const events = [];
   let lease = null;
@@ -98,6 +114,9 @@ function createIsolatedMainClient() {
       }
       if (device.capabilities.some((capability) => GDDZ_YCY_CAPABILITIES.includes(capability))) {
         device.data = stopYcyData(device.data);
+      }
+      if (device.capabilities.some((capability) => GDDZ_DGLAB_CAPABILITIES.includes(capability))) {
+        device.data = stopDglabData(device.data);
       }
     }
     const stopped = [...devices.values()].map((device) => ({
@@ -201,6 +220,25 @@ function createIsolatedMainClient() {
           return;
         }
         device.data = stopYcyData(device.data);
+      } else if (capability === 'dglab.intensity') {
+        if (action === 'stop') {
+          device.data = input.channel ? stopDglabChannelData(device.data, input.channel) : stopDglabData(device.data);
+        } else if (action === 'set') {
+          const channel = normalizeDglabChannel(input.channel);
+          device.data.strengths[channel] = normalizeDglabIntensity(input.value, 'value');
+        } else {
+          json(res, 400, { error: { code: 'INVALID_DGLAB_ACTION', message: '不支持的 DG-Lab intensity 动作' } });
+          return;
+        }
+      } else if (capability === 'dglab.stopAll') {
+        if (action !== 'stop') {
+          json(res, 400, { error: { code: 'INVALID_DGLAB_ACTION', message: '不支持的 DG-Lab stop-all 动作' } });
+          return;
+        }
+        device.data = stopDglabData(device.data);
+      } else {
+        json(res, 400, { error: { code: 'CAPABILITY_NOT_IMPLEMENTED_IN_FIXTURE', message: '隔离主客户端未实现该能力' } });
+        return;
       }
       events.push({ kind: 'capability', deviceId, capability, action, input: clone(input) });
       json(res, 200, { success: true, deviceId, capability, action, data: clone(device.data) });
@@ -267,6 +305,8 @@ function createIsolatedRuntime(controlPanelUrl, settingsPatch = {}) {
     ycyEnabled: true,
     ycySpeedRawMax: 40,
     ycyModeMax: 7,
+    dglabEnabled: true,
+    dglabIntensityMax: 200,
     cooldownMs: 0,
     minDurationMs: 50,
     maxDurationMs: 30000,
@@ -293,6 +333,7 @@ async function readAll(client) {
     strength: (await client.getDevice(DEVICE_IDS.strength)).data,
     shock: (await client.getDevice(DEVICE_IDS.shock)).data,
     ycy: (await client.getDevice(DEVICE_IDS.ycy)).data,
+    dglab: (await client.getDevice(DEVICE_IDS.dglab)).data,
   };
 }
 
@@ -303,6 +344,12 @@ function assertAllZero(state) {
   assert.deepEqual(state.ycy.speeds, { A: 0, B: 0, C: 0 });
   assert.deepEqual(state.ycy.speedPercents, { A: 0, B: 0, C: 0 });
   assert.deepEqual(state.ycy.modes, { A: 0, B: 0, C: 0 });
+  assert.deepEqual(state.dglab.strengths, { A: 0, B: 0 });
+  assert.equal(state.dglab.pulses.A.running, false);
+  assert.deepEqual(state.dglab.pulses.A.frames, []);
+  assert.equal(state.dglab.pulses.B.running, false);
+  assert.deepEqual(state.dglab.pulses.B.frames, []);
+  assert.equal(state.dglab.websocket.targetIdPresent, false);
 }
 
 test('isolated HTTP main-client acceptance leaves every output at zero', { timeout: 15000 }, async () => {
@@ -500,6 +547,100 @@ test('isolated HTTP YCY main-client contract schedules speed and mode through th
   } finally {
     if (runtime?.runtime.watchdog.status().state !== 'shutdown') {
       await runtime.runtime.shutdown('ycy-acceptance-cleanup').catch(() => {});
+    }
+    await isolatedMain.close();
+  }
+});
+
+test('isolated HTTP DG-Lab output stays local-fail-closed when the DG-Lab switch is disabled', { timeout: 10000 }, async () => {
+  const isolatedMain = createIsolatedMainClient();
+  const controlPanelUrl = await isolatedMain.start();
+  let runtime;
+
+  try {
+    runtime = createIsolatedRuntime(controlPanelUrl, { dglabEnabled: false });
+    await assert.rejects(
+      runtime.runtime.outputScheduler.start({
+        deviceId: DEVICE_IDS.dglab,
+        capability: 'dglab.intensity',
+        channel: 'A',
+        value: 50,
+        durationMs: 100,
+      }),
+      (error) => error.code === 'DGLAB_DISABLED',
+    );
+    await assert.rejects(
+      runtime.runtime.outputScheduler.start({
+        deviceId: DEVICE_IDS.dglab,
+        capability: 'dglab.pulse',
+        channel: 'A',
+        value: 50,
+        durationMs: 100,
+      }),
+      (error) => error.code === 'CAPABILITY_UNSUPPORTED',
+    );
+    assert.equal(isolatedMain.events.length, 0);
+    assertAllZero(await readAll(runtime.client));
+  } finally {
+    if (runtime?.runtime.watchdog.status().state !== 'shutdown') {
+      await runtime.runtime.shutdown('dglab-disabled-acceptance-cleanup').catch(() => {});
+    }
+    await isolatedMain.close();
+  }
+});
+
+test('isolated HTTP DG-Lab main-client contract schedules intensity through the production adapter', { timeout: 10000 }, async () => {
+  const isolatedMain = createIsolatedMainClient();
+  const controlPanelUrl = await isolatedMain.start();
+  let runtime;
+
+  try {
+    runtime = createIsolatedRuntime(controlPanelUrl, { dglabIntensityMax: 80 });
+    await runtime.runtime.outputScheduler.start({
+      deviceId: DEVICE_IDS.dglab,
+      capability: 'dglab.intensity',
+      channel: 'A',
+      value: 120,
+      durationMs: 100,
+    });
+    assert.equal((await runtime.client.getDevice(DEVICE_IDS.dglab)).data.strengths.A, 80);
+    assert.deepEqual(isolatedMain.events.slice(0, 2).map((event) => event.kind), ['heartbeat', 'capability']);
+    assert.equal(isolatedMain.events[1].capability, 'dglab.intensity');
+    assert.deepEqual(isolatedMain.events[1].input, { channel: 'A', value: 80, durationMs: 100 });
+    await waitFor(
+      async () => (await runtime.client.getDevice(DEVICE_IDS.dglab)).data.strengths.A === 0,
+      1500,
+    );
+    assert.equal(isolatedMain.events.some((event) => (
+      event.kind === 'capability'
+      && event.deviceId === DEVICE_IDS.dglab
+      && event.capability === 'dglab.intensity'
+      && event.action === 'stop'
+      && event.input.channel === 'A'
+    )), true);
+
+    await runtime.runtime.outputScheduler.start({
+      deviceId: DEVICE_IDS.dglab,
+      capability: 'dglab.intensity',
+      channel: 'B',
+      value: 70,
+      durationMs: 100,
+    });
+    assert.equal((await runtime.client.getDevice(DEVICE_IDS.dglab)).data.strengths.B, 70);
+    await waitFor(
+      async () => (await runtime.client.getDevice(DEVICE_IDS.dglab)).data.strengths.B === 0,
+      1500,
+    );
+
+    const finalStop = await runtime.client.stopAll({
+      clientId: 'xiaonian-client',
+      reason: 'final-dglab-explicit-readback',
+    });
+    assert.equal(finalStop.ok, true);
+    assertAllZero(await readAll(runtime.client));
+  } finally {
+    if (runtime?.runtime.watchdog.status().state !== 'shutdown') {
+      await runtime.runtime.shutdown('dglab-acceptance-cleanup').catch(() => {});
     }
     await isolatedMain.close();
   }
