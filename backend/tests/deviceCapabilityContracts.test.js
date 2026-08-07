@@ -172,6 +172,11 @@ describe('GDDZ first-party YCY capability contracts', () => {
       runtime.outputScheduler.start({ deviceId: 'virtual-ycy', capability: 'ycy.speed', channel: 'A', speedPercent: 50, durationMs: 100 }),
       (error) => error.code === 'YCY_DISABLED',
     );
+    runtime.settings.save({ ycyEnabled: true });
+    await assert.rejects(
+      runtime.outputScheduler.start({ deviceId: 'virtual-ycy', capability: 'ycy.speed', channel: 'A', speedRaw: 10, speedPercent: 50, durationMs: 100 }),
+      (error) => error.code === 'AMBIGUOUS_YCY_SPEED',
+    );
     assert.equal(client.commands.some((entry) => entry.kind === 'capability'), false);
     await runtime.shutdown('test-complete');
   });

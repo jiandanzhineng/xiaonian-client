@@ -50,7 +50,8 @@ duration and stop semantics.
   voice-climax trigger and emergency paths still force all-zero output.
 - `mock-tested`: `node --test backend/tests/deviceCapabilityContracts.test.js`
   passed 10 tests covering default-disabled YCY output, scheduler writes,
-  watchdog ordering, channel cooldown independence and auto-stop readback.
+  watchdog ordering, scheduler-level raw/percent conflict rejection before any
+  device command, channel cooldown independence and auto-stop readback.
 - `mock-tested`: `npm run test:backend` passed 113 backend tests, including
   adjacent scheduler, lifecycle, route, game, persona, voice, waveform and
   control-panel adapter paths.
