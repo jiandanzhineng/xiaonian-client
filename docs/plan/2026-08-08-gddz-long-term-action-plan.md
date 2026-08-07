@@ -71,9 +71,9 @@ GDDZ 采用六层结构。
 
 ### M2：YCY/Yokonex 飞机杯功能等价接入
 
-范围：以 `https://github.com/MrLing1202/ycy-controller-public` 为 P0 必读来源，建立功能清单、协议清单、能力矩阵、风险清单和迁移/重写/废弃判定。后续核验确认该仓库公开可读，`main` 的 HEAD 为 `d9aadfafcd7cd6aab17be8c25f0d80aa113ae16f`；GitHub API 未返回 SPDX 许可证，README 声明严格专有许可，但用户在本任务中声明自己是作者并授权 GDDZ 读取、迁移和整合该仓库。用户同时说明本地存在 token/令牌许可；该许可只能作为本机授权证明或访问凭据，严禁写入源码、文档、日志、测试快照、截图、提交信息或发布产物。后续工作可以进入源码/资源审查，但必须保留 secret scan、依赖审计、二进制/字节码审计、安全调度和仓库边界拆分。
+范围：以 `https://github.com/MrLing1202/st-iot-bridge` 和 `https://github.com/MrLing1202/ycy-controller-public` 为第一方/用户本人授权来源，把旧酒馆插件经验与 YCY/Yokonex 控制能力融合到 GDDZ，而不是继续沿用旧仓已经走不下去的架构。`ycy-controller-public` 已核验公开可读，`main` 的 HEAD 为 `d9aadfafcd7cd6aab17be8c25f0d80aa113ae16f`；GitHub API 未返回 SPDX 许可证，README 声明严格专有许可，但用户在本任务中声明自己是作者并授权 GDDZ 读取、迁移和整合该仓库。用户同时说明本地存在 token/令牌许可；该许可只能作为本机授权证明或访问凭据，严禁写入源码、文档、日志、测试快照、截图、提交信息或发布产物。后续工作可以进入源码/资源审查，但必须保留 secret scan、依赖审计、二进制/字节码审计、安全调度和仓库边界拆分。
 
-来源分级：`ycy-controller-public` 是第一方/用户本人授权来源，不按第三方侵权风险阻塞；YCY-YOKONEX 官方协议仓、DG-Lab 生态、Buttplug/Intiface、游戏插件和语音/模型仓库默认是第三方或未确认来源，必须逐仓记录许可证、归属、可借鉴范围和拒绝理由。看似同账号或同生态的仓库也不能自动继承本授权，除非用户明确说明属于本人或已有授权。
+来源分级：`st-iot-bridge` 和 `ycy-controller-public` 是第一方/用户本人授权来源，不按第三方侵权风险阻塞；YCY-YOKONEX 官方协议仓、DG-Lab 生态、Buttplug/Intiface、游戏插件和语音/模型仓库默认是第三方或未确认来源，必须逐仓记录许可证、归属、可借鉴范围和拒绝理由。看似同账号或同生态的仓库也不能自动继承本授权，除非用户明确说明属于本人或已有授权。
 
 接入方式：设备发现、认证、BLE/IM/WebSocket、低层控制留在独立主客户端；本仓新增 YCY 虚拟设备 capability contract、前端控制呈现、AI 工具约束、波形映射、审计和验收用 in-memory fixture。
 
@@ -85,7 +85,7 @@ GDDZ 采用六层结构。
 
 范围：参考公开生态建立统一设备抽象层，包括 `brand`、`model`、`capabilities`、`channels`、`waveformUnits`、`safetyLimits`、`transportHints`、`readbackShape`、`stopSemantics` 和 `permissionLifecycle`。
 
-公开参考方向：DG-Lab WebSocket、DG-Lab BLE、PyDGLab-WS、Buttplug/Intiface 适配、OpenClaw 插件、YCY OpenSource、YCY API-bridge、YoKonex BLE/WS 兼容层、跨品牌游戏适配器。
+公开参考方向：DG-Lab 官方 `dglab-kit`、`dglab-kit-python`、`dglab-websocket-server`、DG-Lab BLE protocol、已归档的 `dglab-websocket-simple` 历史样例、PyDGLab-WS、Buttplug/Intiface 适配、OpenClaw 插件、YCY OpenSource、YCY API-bridge、YoKonex BLE/WS 兼容层、跨品牌游戏适配器。
 
 合规边界：只吸收协议事实、接口形状、测试思路、错误场景和许可证信息；不整段复制源码。GPL/AGPL/MPL/BSD/MIT/Apache 等仓库分别进入许可审查表，未确认前只可作为行为参考。
 

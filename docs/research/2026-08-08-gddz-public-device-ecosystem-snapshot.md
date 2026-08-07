@@ -20,25 +20,29 @@
 | `"郊狼" "WebSocket"` | 中文郊狼 WebSocket 生态 |
 | `git ls-remote https://github.com/MrLing1202/ycy-controller-public.git HEAD` | 用户补充的 YCY 控制器仓库可见性核验 |
 
-限制：未登录 GitHub API 有速率限制；GitHub 搜索排序和可见性会变化；私有仓库、被删除仓库、组织内仓库和搜索未命中仓库不能被称为已覆盖。后续核验确认 `ycy-controller-public` 公开可读，`main` 的 HEAD 为 `d9aadfafcd7cd6aab17be8c25f0d80aa113ae16f`，另有 `test/audio-reactive-controller` 分支。GitHub API 未返回 SPDX 许可证；README 声明严格专有许可，但用户在本任务中声明自己是作者并授权 GDDZ 读取、迁移和整合该仓库。用户同时说明本地存在 token/令牌许可；该许可只能作为本机授权证明或访问凭据使用，严禁写入源码、文档、日志、测试快照、截图、提交信息或发布产物。后续限制转为工程和安全边界：不得泄露密钥，不得未经审计引入二进制/字节码，不得绕过小念安全调度器，不得把本应属于独立主客户端的 BLE/MQTT/固件运行时代码塞回本仓。
+2026-08-08 刷新追加了 GitHub API 组织与仓库检索：`orgs/dungeonlab-open/repos`、`orgs/YCY-YOKONEX/repos`、`dglab dg-lab websocket bluetooth coyote`、`yokonex ycy controller websocket bluetooth`、`役次元 Yokonex`、`郊狼 DG-Lab WebSocket BLE`、`buttplug dg-lab`，以及用户点名仓库 `securitylab/claude-tengu-analysis`、`KCDC2038/guijizhixia-KCDC`、`yomo40/dglab_yokonex-charging-panel`、`CiE-XinYuChen/YoKonex-BLE-WS`、`MrLing1202/st-iot-bridge`、`MrLing1202/ycy-controller-public` 和 `MrLing1202/astrbot_plugin_YCY_YoKonex` 的单仓库元数据查询。
+
+限制：未登录 GitHub API 有速率限制；GitHub 搜索排序和可见性会变化；私有仓库、被删除仓库、组织内仓库和搜索未命中仓库不能被称为已覆盖。`securitylab/claude-tengu-analysis`、`KCDC2038/guijizhixia-KCDC` 和 `MrLing1202/st-iot-bridge` 在未登录 GitHub API 下返回 404；前两个按“可能私有或不可见的第三方/协作者来源”记录，`MrLing1202/st-iot-bridge` 根据用户说明和本项目上下文按第一方/用户本人创作资产处理，不能因为 API 404 被误判为不存在或第三方。后续核验确认 `ycy-controller-public` 公开可读，`main` 的 HEAD 为 `d9aadfafcd7cd6aab17be8c25f0d80aa113ae16f`，另有 `test/audio-reactive-controller` 分支。GitHub API 未返回 SPDX 许可证；README 声明严格专有许可，但用户在本任务中声明自己是作者并授权 GDDZ 读取、迁移和整合该仓库。用户同时说明本地存在 token/令牌许可；该许可只能作为本机授权证明或访问凭据使用，严禁写入源码、文档、日志、测试快照、截图、提交信息或发布产物。后续限制转为工程和安全边界：不得泄露密钥，不得未经审计引入二进制/字节码，不得绕过小念安全调度器，不得把本应属于独立主客户端的 BLE/MQTT/固件运行时代码塞回本仓。
 
 ## 2. 来源分级
 
 | 分级 | 当前来源 | 权限状态 | GDDZ 处理方式 |
 | --- | --- | --- | --- |
-| 第一方/用户本人授权 | `https://github.com/MrLing1202/ycy-controller-public` | 用户声明本人是作者，并授权本任务读取、迁移和整合；本地 token/令牌许可存在但不得入库 | 可进入功能等价、源码/资源审查、迁移设计和测试；仍需 secret/dependency/binary 审计和安全调度证明 |
+| 第一方/用户本人授权 | `https://github.com/MrLing1202/st-iot-bridge`、`https://github.com/MrLing1202/ycy-controller-public` | 用户声明 `st-iot-bridge` 与 `ycy-controller-public` 属于本人创作或本人授权资产；`ycy-controller-public` 另有本地 token/令牌许可但不得入库 | 可进入功能等价、源码/资源审查、迁移设计和测试；仍需 secret/dependency/binary 审计和安全调度证明 |
 | 第三方开源/公开参考 | YCY-YOKONEX、DG-Lab、Buttplug、游戏适配、语音/模型等非用户本人作者仓库 | 仅按各自许可证、公开协议事实和合理引用边界使用 | 记录许可证、维护状态、可借鉴行为、拒绝理由；未确认兼容前不复制源码或受保护资源 |
-| 未确认归属/同生态候选 | 看似相关、同账号、协作者或用户尚未明确归属的仓库 | 不自动继承 `ycy-controller-public` 的授权 | 先向用户或仓库元信息确认归属，再决定第一方整合或第三方审查路径 |
+| 未确认归属/同生态候选 | `MrLing1202/astrbot_plugin_YCY_YoKonex`、看似相关、同账号、协作者或用户尚未明确归属的仓库 | 不自动继承 `st-iot-bridge` 或 `ycy-controller-public` 的授权 | 先向用户或仓库元信息确认归属，再决定第一方整合或第三方审查路径 |
+| 私有/不可见候选 | `securitylab/claude-tengu-analysis`、`KCDC2038/guijizhixia-KCDC` | 未登录 API 返回 404，不能判断不存在、私有或已删除 | 需要用户登录授权或提供可读副本后再审计；当前不作为实现依据 |
 
 ## 3. YCY/Yokonex 相关仓库
 
 | 仓库 | 公开信息 | 许可线索 | GDDZ 用法 |
 | --- | --- | --- | --- |
+| https://github.com/MrLing1202/st-iot-bridge | 原酒馆插件/桥接库；未登录 API 返回 404，但用户上下文确认其为本人创作或本人授权资产 | 第一方/用户本人授权；若访问需要 token，不得暴露或入库 | 作为旧功能、SillyTavern 接入、UI/玩法迁移和历史行为对照的一等来源；不再把旧架构直接塞进新仓 |
 | https://github.com/MrLing1202/ycy-controller-public | 用户补充的 BLE 设备 AI 人格控制引擎；公开目录包含 README、启动脚本、依赖清单、静态/模板目录和若干 `.pyc` 交付文件 | 第一方/用户本人授权；本地 token/令牌许可不得暴露或入库 | P0 必读来源；先做功能等价矩阵、secret/dependency/binary 审计和仓库边界拆分，再把可迁移能力接入 GDDZ |
 | https://github.com/YCY-YOKONEX/YCY-YOKONEX-OpenSource | 官方开源仓，包含蓝牙协议、IM 协议、WebSocket、HTTP 协议 | GitHub API 未给出 SPDX | 优先作为协议事实来源，先读文档，不复制代码 |
 | https://github.com/YCY-YOKONEX/API-bridge | IM 协议转 HTTP 与 WebSocket，包含自动连接、HTTP API、WebSocket、状态推送、心跳、重连 | GitHub API 未给出 SPDX | 借鉴桥接边界、心跳、错误码和重连测试 |
 | https://github.com/CiE-XinYuChen/YoKonex-BLE-WS | 役次元主机兼容 DG-Lab App Socket 控制终端和 Python 库，含本地蓝牙客户端与协议转换层 | BSD-3-Clause | 借鉴跨品牌兼容层和协议转换，不搬 BLE runtime 到本仓 |
-| https://github.com/yomo40/dglab_yokonex-charging-panel | C# + Avalonia 跨平台桌面应用，连接 DG-Lab 和 Yokonex，含 OCR、血条、房间、对战模式 | GPL-3.0 | 借鉴功能矩阵、游戏事件和跨品牌抽象；源码需许可审查 |
+| https://github.com/yomo40/dglab_yokonex-charging-panel | C# + Avalonia 跨平台桌面应用，连接 DG-Lab 和 Yokonex；2026-08-06 仍有更新 | GPL-3.0 | 借鉴功能矩阵、游戏事件和跨品牌抽象；源码需许可审查，不复制到本仓 |
 | https://github.com/undivisible/ycyestim | SwiftUI 役次元设备控制应用 | MPL-2.0 | 借鉴移动端信息架构、控制边界和格式样本 |
 | https://github.com/julezhou/ycy_control | 役次元设备控制 | MIT | 候选参考，需要后续读 README/代码 |
 | https://github.com/CharmingQiann/TFT-YOKONEX | 云顶之弈与役次元联动工具 | MIT | 游戏适配候选，需后续读事件来源和输出映射 |
@@ -51,7 +55,10 @@
 | 仓库 | 公开信息 | 许可线索 | GDDZ 用法 |
 | --- | --- | --- | --- |
 | https://github.com/dungeonlab-open/dglab-bluetooth-protocol | DG-LAB 设备蓝牙协议 | 无 SPDX | 作为 BLE 协议事实来源；实现仍归主客户端 |
-| https://github.com/dungeonlab-open/dglab-websocket-simple | DG-LAB WebSocket 协议 | 无 SPDX | 作为 WebSocket 协议事实来源 |
+| https://github.com/dungeonlab-open/dglab-kit | DG-LAB TypeScript Toolkit，2026-07 公开更新 | GPL-3.0 | 当前官方 TS SDK 候选；先读协议/类型/测试，不复制 GPL 源码 |
+| https://github.com/dungeonlab-open/dglab-kit-python | DG-LAB Python Toolkit，2026-07 公开更新 | GPL-3.0 | 当前官方 Python SDK 候选；作为主客户端 driver 行为参考 |
+| https://github.com/dungeonlab-open/dglab-websocket-server | `dglab-kit` Socket SDK 的 WebSocket relay server，2026-07 公开更新 | GPL-3.0 | 当前官方 relay 参考；用于虚拟化 WebSocket 语义和错误场景 |
+| https://github.com/dungeonlab-open/dglab-websocket-simple | DG-LAB WebSocket 协议示例，GitHub API 标记 archived | 无 SPDX | 旧示例/历史参考；不作为新实现优先来源 |
 | https://github.com/Ljzd-PRO/PyDGLab-WS | 用于创建 DG-Lab App Socket 控制终端和服务端的 Python 库 | BSD-3-Clause | 借鉴服务端/终端职责、协议测试和错误处理 |
 | https://github.com/open-toys-controller/open-DGLAB-controller | 郊狼 3.0 API 网络控制器，支持多语言控制 | 无 SPDX | 借鉴开放 API 教程和控制模型 |
 | https://github.com/Ljzd-PRO/buttplug-dg-lab | Buttplug/Intiface 适配 DG-LAB V2/V3 | GPL-3.0 | 借鉴通用设备抽象和生态兼容；源码需许可审查 |
@@ -60,6 +67,8 @@
 | https://github.com/0xNullAI/DG-MCP | 通过 BLE 控制 DG-Lab Coyote 3.0 的 MCP server | MIT | AI/MCP 工具边界候选 |
 | https://github.com/FengYing1314/openclaw-plugin-dg-lab | OpenClaw DG-Lab WebSocket 插件 | MIT | 插件式设备联动候选 |
 | https://github.com/awaxiaoyu/dg-lab-coyote-mcp | 通过官方 WebSocket 控制 DG-Lab Coyote V3 的本地 stdio MCP server | MIT | MCP 安全与 loopback 工具候选 |
+| https://github.com/maps524/coyote-socket | Rust 桌面应用，使用 T-Code 或 Buttplug 输入控制 DG-Lab Coyote | MIT | 借鉴桌面/Buttplug/T-Code 抽象，不引入低层驱动 |
+| https://github.com/Ljzd-PRO/DeppartPrototypeHentaiPlayMod | Buttplug.io 游戏 mod，适配 DG-Lab V3 | BSD-3-Clause | 游戏事件与 Buttplug 边界候选 |
 | https://github.com/kamuxiy/StarResonanceCoyoteController | 游戏事件、OCR、血量识别、WebSocket 与波形播放 | 无 SPDX | 游戏视觉适配候选，需许可审查 |
 
 ## 5. 低延迟、模型和语音候选
@@ -81,6 +90,6 @@ GDDZ 不应该把 DG-Lab 与 YCY 的低层协议直接塞回小念客户端。�
 
 “AI 模型 10ms 延迟”“量化节省 70% 计算且精度损失小于 5%”“意图误差率 15%”“噪声过滤率 90%”这些数字本轮没有作为项目事实接受。行业资料证明存在量化、边缘推理、推测解码、联邦学习和本地语音工具，但每个数字都必须在小念目标硬件、目标模型、目标数据和目标网络条件下重新测。
 
-公开参考仓库的主要价值是协议事实、设备能力矩阵、错误场景、UI 信息架构、游戏事件流和测试夹具。`ycy-controller-public` 属于第一方用户授权来源，可以进入整合流程；其它未被用户明确声明为本人作者或已授权的仓库仍按第三方来源处理，任何源码级借鉴都必须先记录许可证、复制范围、兼容性、是否需要保留声明以及是否污染 AGPL 主仓。
+公开参考仓库的主要价值是协议事实、设备能力矩阵、错误场景、UI 信息架构、游戏事件流和测试夹具。`st-iot-bridge` 和 `ycy-controller-public` 属于第一方用户授权来源，可以进入整合流程；其它未被用户明确声明为本人作者或已授权的仓库仍按第三方来源处理，哪怕同账号或同生态也不自动继承授权。任何源码级借鉴都必须先记录许可证、复制范围、兼容性、是否需要保留声明以及是否污染主仓许可证边界。
 
 下一步必须完成 `ycy-controller-public` 功能等价矩阵。可见性和作者授权已经确认；但在功能清单、secret/dependency/binary 审计、仓库边界拆分和安全调度测试完成前，不能声称“具备 ycy-controller-public 的所有功能”。

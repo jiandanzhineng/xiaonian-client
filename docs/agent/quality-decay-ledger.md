@@ -1,5 +1,82 @@
 # Quality Decay Ledger
 
+## 2026-08-08 GDDZ Public Repository Discovery Refresh
+
+Base commit and rollback point: `2be7650` (`feat: map YCY first-party service
+features`). The worktree was clean before this documentation round. Latest
+checkpoint risk: GDDZ now has first-party YCY service mappings, but the public
+ecosystem snapshot could go stale and keep pointing future DG-Lab work at older
+or incomplete repositories, especially after the DG-Lab organization added new
+toolkit and relay repositories.
+
+### Before Action
+
+- One step: refresh the public GitHub discovery snapshot for DG-Lab,
+  YCY/Yokonex, cross-brand adapters and the user-supplied repositories, while
+  preserving first-party versus third-party ownership boundaries.
+- Ten steps: this snapshot must guide DG-Lab virtual-device parity, YCY replay
+  compilation, UI import preview, game adapters, MCP/tool boundaries and future
+  main-client driver work without accidentally copying GPL code or treating
+  private/404 repositories as nonexistent.
+- Hundred steps: if GitHub search becomes the only discovery mechanism, the
+  counterfactual is a periodically repeated source registry with query
+  provenance, user-authenticated private-source review, license scanner output
+  and implementation-specific read notes before any code borrowing.
+
+### Planned Falsification
+
+- Do not claim that the search is exhaustive; public GitHub search can miss
+  private, deleted, rate-limited, renamed and low-ranked repositories.
+- Do not treat `MrLing1202/st-iot-bridge` as third-party merely because the
+  unauthenticated GitHub API returns 404; user context marks it as first-party.
+- Do not automatically extend first-party authorization from
+  `MrLing1202/st-iot-bridge` and `MrLing1202/ycy-controller-public` to other
+  same-account or adjacent repositories without an explicit user statement.
+- Distinguish official/current DG-Lab toolkit repositories from archived older
+  examples before choosing implementation references.
+- Record license and maintenance signals as source-selection evidence, not as
+  permission to copy code.
+
+### Evidence
+
+- `implemented`: refreshed
+  `docs/research/2026-08-08-gddz-public-device-ecosystem-snapshot.md` with a
+  GitHub API/web search refresh covering `dungeonlab-open`, `YCY-YOKONEX`,
+  DG-Lab WebSocket/BLE/Coyote, YCY/Yokonex controller queries,
+  Buttplug/Intiface, and the user-supplied reference repositories.
+- `implemented`: recorded that `MrLing1202/st-iot-bridge` and
+  `MrLing1202/ycy-controller-public` are first-party/user-authored or
+  user-authorized sources for this GDDZ task, while
+  `MrLing1202/astrbot_plugin_YCY_YoKonex` and other same-account candidates
+  remain unconfirmed until the user separately authorizes them.
+- `implemented`: recorded the 2026-08-08 discovery that
+  `dungeonlab-open/dglab-kit`, `dungeonlab-open/dglab-kit-python` and
+  `dungeonlab-open/dglab-websocket-server` are current public official DG-Lab
+  toolkit/relay candidates, while `dglab-websocket-simple` is archived.
+- `blocked`: no private repository contents were read; no third-party source
+  code was copied; no DG-Lab implementation behavior was changed.
+
+| Dimension | State | Evidence |
+| --- | --- | --- |
+| Functionality | unchanged | Documentation-only discovery refresh |
+| Safety | improved | Future DG-Lab/YCY work now starts from explicit source and license boundaries |
+| Evidence integrity | improved | Search limitations and 404/private ambiguity are recorded instead of treated as absence |
+| Installation | unchanged | No installer behavior changed |
+| Compatibility | improved | Current DG-Lab official toolkit candidates are identified before virtual-device work |
+| UX | unchanged | No UI changed |
+| Performance | unchanged | No runtime behavior changed |
+| Maintainability | improved | Source registry reduces drift and duplicate prior-art searches |
+| Observability | unchanged | No runtime observability changed |
+| Security | improved | Same-account authorization does not auto-propagate; token/license material remains non-persistent |
+
+### Residual And Rollback
+
+Rollback by reverting the next checkpoint or returning to `2be7650`. Next
+implementation work must either read the selected DG-Lab official toolkit and
+write a DG-Lab virtual-device contract, or continue first-party YCY replay/UI
+integration. User-authenticated private repositories remain `blocked` until the
+user opens them in an authenticated context.
+
 ## 2026-08-08 GDDZ YCY Service-Level Mapper
 
 Base commit and rollback point: `b39166c` (`test: verify YCY production HTTP
