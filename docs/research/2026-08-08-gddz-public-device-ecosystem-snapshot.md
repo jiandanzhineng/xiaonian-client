@@ -20,13 +20,21 @@
 | `"郊狼" "WebSocket"` | 中文郊狼 WebSocket 生态 |
 | `git ls-remote https://github.com/MrLing1202/ycy-controller-public.git HEAD` | 用户补充的 YCY 控制器仓库可见性核验 |
 
-限制：未登录 GitHub API 有速率限制；GitHub 搜索排序和可见性会变化；私有仓库、被删除仓库、组织内仓库和搜索未命中仓库不能被称为已覆盖。后续核验确认 `ycy-controller-public` 公开可读，`main` 的 HEAD 为 `d9aadfafcd7cd6aab17be8c25f0d80aa113ae16f`，另有 `test/audio-reactive-controller` 分支。GitHub API 未返回 SPDX 许可证；README 声明严格专有许可，但用户在本任务中声明自己是作者并授权 GDDZ 读取、迁移和整合该仓库。后续限制转为工程和安全边界：不得泄露密钥，不得未经审计引入二进制/字节码，不得绕过小念安全调度器，不得把本应属于独立主客户端的 BLE/MQTT/固件运行时代码塞回本仓。
+限制：未登录 GitHub API 有速率限制；GitHub 搜索排序和可见性会变化；私有仓库、被删除仓库、组织内仓库和搜索未命中仓库不能被称为已覆盖。后续核验确认 `ycy-controller-public` 公开可读，`main` 的 HEAD 为 `d9aadfafcd7cd6aab17be8c25f0d80aa113ae16f`，另有 `test/audio-reactive-controller` 分支。GitHub API 未返回 SPDX 许可证；README 声明严格专有许可，但用户在本任务中声明自己是作者并授权 GDDZ 读取、迁移和整合该仓库。用户同时说明本地存在 token/令牌许可；该许可只能作为本机授权证明或访问凭据使用，严禁写入源码、文档、日志、测试快照、截图、提交信息或发布产物。后续限制转为工程和安全边界：不得泄露密钥，不得未经审计引入二进制/字节码，不得绕过小念安全调度器，不得把本应属于独立主客户端的 BLE/MQTT/固件运行时代码塞回本仓。
 
-## 2. YCY/Yokonex 相关仓库
+## 2. 来源分级
+
+| 分级 | 当前来源 | 权限状态 | GDDZ 处理方式 |
+| --- | --- | --- | --- |
+| 第一方/用户本人授权 | `https://github.com/MrLing1202/ycy-controller-public` | 用户声明本人是作者，并授权本任务读取、迁移和整合；本地 token/令牌许可存在但不得入库 | 可进入功能等价、源码/资源审查、迁移设计和测试；仍需 secret/dependency/binary 审计和安全调度证明 |
+| 第三方开源/公开参考 | YCY-YOKONEX、DG-Lab、Buttplug、游戏适配、语音/模型等非用户本人作者仓库 | 仅按各自许可证、公开协议事实和合理引用边界使用 | 记录许可证、维护状态、可借鉴行为、拒绝理由；未确认兼容前不复制源码或受保护资源 |
+| 未确认归属/同生态候选 | 看似相关、同账号、协作者或用户尚未明确归属的仓库 | 不自动继承 `ycy-controller-public` 的授权 | 先向用户或仓库元信息确认归属，再决定第一方整合或第三方审查路径 |
+
+## 3. YCY/Yokonex 相关仓库
 
 | 仓库 | 公开信息 | 许可线索 | GDDZ 用法 |
 | --- | --- | --- | --- |
-| https://github.com/MrLing1202/ycy-controller-public | 用户补充的 BLE 设备 AI 人格控制引擎；公开目录包含 README、启动脚本、依赖清单、静态/模板目录和若干 `.pyc` 交付文件 | GitHub API `license: null`；README 声明严格专有许可；用户声明本人是作者并授权本任务使用 | P0 必读来源；先做功能等价矩阵、secret/dependency/binary 审计和仓库边界拆分，再把可迁移能力接入 GDDZ |
+| https://github.com/MrLing1202/ycy-controller-public | 用户补充的 BLE 设备 AI 人格控制引擎；公开目录包含 README、启动脚本、依赖清单、静态/模板目录和若干 `.pyc` 交付文件 | 第一方/用户本人授权；本地 token/令牌许可不得暴露或入库 | P0 必读来源；先做功能等价矩阵、secret/dependency/binary 审计和仓库边界拆分，再把可迁移能力接入 GDDZ |
 | https://github.com/YCY-YOKONEX/YCY-YOKONEX-OpenSource | 官方开源仓，包含蓝牙协议、IM 协议、WebSocket、HTTP 协议 | GitHub API 未给出 SPDX | 优先作为协议事实来源，先读文档，不复制代码 |
 | https://github.com/YCY-YOKONEX/API-bridge | IM 协议转 HTTP 与 WebSocket，包含自动连接、HTTP API、WebSocket、状态推送、心跳、重连 | GitHub API 未给出 SPDX | 借鉴桥接边界、心跳、错误码和重连测试 |
 | https://github.com/CiE-XinYuChen/YoKonex-BLE-WS | 役次元主机兼容 DG-Lab App Socket 控制终端和 Python 库，含本地蓝牙客户端与协议转换层 | BSD-3-Clause | 借鉴跨品牌兼容层和协议转换，不搬 BLE runtime 到本仓 |
@@ -36,9 +44,9 @@
 | https://github.com/CharmingQiann/TFT-YOKONEX | 云顶之弈与役次元联动工具 | MIT | 游戏适配候选，需后续读事件来源和输出映射 |
 | https://github.com/CharmingQiann/ADOFAI-YOKONEX | 冰与火之舞与役次元节奏/判定联动 | MIT | 节奏型游戏适配候选 |
 | https://github.com/tzwgoo/Minecraft-YCY-Link | Minecraft x 役次元设备 | CC0-1.0 | 游戏插件协议和事件映射候选 |
-| https://github.com/MrLing1202/astrbot_plugin_YCY_YoKonex | 大模型控制役次元 | 无 SPDX | AI 工具边界候选；需许可与安全审查 |
+| https://github.com/MrLing1202/astrbot_plugin_YCY_YoKonex | 大模型控制役次元 | 无 SPDX；本轮未确认是否属于用户本人授权范围 | AI 工具边界候选；确认归属前按第三方/未确认来源处理 |
 
-## 3. DG-Lab 相关仓库
+## 4. DG-Lab 相关仓库
 
 | 仓库 | 公开信息 | 许可线索 | GDDZ 用法 |
 | --- | --- | --- | --- |
@@ -54,7 +62,7 @@
 | https://github.com/awaxiaoyu/dg-lab-coyote-mcp | 通过官方 WebSocket 控制 DG-Lab Coyote V3 的本地 stdio MCP server | MIT | MCP 安全与 loopback 工具候选 |
 | https://github.com/kamuxiy/StarResonanceCoyoteController | 游戏事件、OCR、血量识别、WebSocket 与波形播放 | 无 SPDX | 游戏视觉适配候选，需许可审查 |
 
-## 4. 低延迟、模型和语音候选
+## 5. 低延迟、模型和语音候选
 
 | 方向 | 来源 | 可借鉴点 | GDDZ 判断 |
 | --- | --- | --- | --- |
@@ -67,12 +75,12 @@
 | Flower | https://github.com/flwrlabs/flower | 跨框架联邦 AI | 用户数据不出端的群体学习实验候选 |
 | TensorFlow Federated | https://www.tensorflow.org/federated | 去中心化数据上的机器学习实验框架 | 联邦学习模拟和隐私研究候选 |
 
-## 5. 本轮结论
+## 6. 本轮结论
 
 GDDZ 不应该把 DG-Lab 与 YCY 的低层协议直接塞回小念客户端。正确方向是本仓定义能力合同、虚拟设备、UI、AI 工具和验收矩阵，主客户端实现真实设备 driver。
 
 “AI 模型 10ms 延迟”“量化节省 70% 计算且精度损失小于 5%”“意图误差率 15%”“噪声过滤率 90%”这些数字本轮没有作为项目事实接受。行业资料证明存在量化、边缘推理、推测解码、联邦学习和本地语音工具，但每个数字都必须在小念目标硬件、目标模型、目标数据和目标网络条件下重新测。
 
-公开参考仓库的主要价值是协议事实、设备能力矩阵、错误场景、UI 信息架构、游戏事件流和测试夹具。任何源码级借鉴都必须先记录许可证、复制范围、兼容性、是否需要保留声明以及是否污染 AGPL 主仓。
+公开参考仓库的主要价值是协议事实、设备能力矩阵、错误场景、UI 信息架构、游戏事件流和测试夹具。`ycy-controller-public` 属于第一方用户授权来源，可以进入整合流程；其它未被用户明确声明为本人作者或已授权的仓库仍按第三方来源处理，任何源码级借鉴都必须先记录许可证、复制范围、兼容性、是否需要保留声明以及是否污染 AGPL 主仓。
 
 下一步必须完成 `ycy-controller-public` 功能等价矩阵。可见性和作者授权已经确认；但在功能清单、secret/dependency/binary 审计、仓库边界拆分和安全调度测试完成前，不能声称“具备 ycy-controller-public 的所有功能”。

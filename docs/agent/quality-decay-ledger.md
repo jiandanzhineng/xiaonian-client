@@ -1,5 +1,71 @@
 # Quality Decay Ledger
 
+## 2026-08-08 GDDZ Source Ownership And Token Boundary
+
+Base commit and rollback point: `ed3daa5` (`docs: record ycy controller source
+authorization`). The worktree was clean and on local branch `GDDZ` before this
+round. Global entrypoints passed via
+`node /Users/apple/.agent/verify-entrypoints.js`.
+
+### Latest Commit Risk Review
+
+- The previous checkpoint correctly recorded user-author authorization for
+  `ycy-controller-public`, but did not make the first-party versus third-party
+  distinction strong enough. Future agents could still over-apply that
+  authorization to unrelated repositories.
+- User clarified that some reference repositories are not authored by them and
+  should retain normal third-party risk. Treating all YCY/DG-Lab references as
+  first-party would create license, copyright and provenance defects.
+- User also clarified that local token/license authorization exists for the
+  first-party source. The token itself is secret material and must never appear
+  in code, docs, logs, screenshots, fixtures, commits or release artifacts.
+
+### Evidence And Correction
+
+- `implemented`: updated the GDDZ research snapshot with a source trust model:
+  first-party/user-authorized, third-party public reference and unconfirmed
+  same-ecosystem candidates.
+- `implemented`: updated the action plan, managed ledger and verification
+  matrix to keep `ycy-controller-public` first-party authorized while preserving
+  third-party review for non-user-authored repositories.
+- `implemented`: recorded that local token/license proof may be used only as a
+  local authorization/access boundary and cannot be persisted as evidence.
+
+### Adversarial Checks For This Round
+
+- Do not ask the user to paste the token.
+- Do not scan for or print local token values as part of documentation evidence.
+- Do not auto-classify `MrLing1202/astrbot_plugin_YCY_YoKonex` or other
+  related repositories as first-party without explicit user confirmation.
+- Keep feature parity unclaimed until the actual source audit, feature matrix,
+  tests and safety gates exist.
+
+### Evidence
+
+- `implemented`: documentation and ledger state updated only.
+- Runtime tests were not run because no product code changed.
+- `git diff --check` passed before the checkpoint commit.
+
+| Dimension | State | Evidence |
+| --- | --- | --- |
+| Functionality | unchanged | No runtime code changed |
+| Safety | improved | First-party integration is separated from physical-output authorization |
+| Evidence integrity | improved | Authorship authorization is not over-applied to third-party repositories |
+| Installation | unchanged | No installer or dependency behavior changed |
+| Compatibility | unchanged | No platform behavior changed |
+| UX | unchanged | No UI changed |
+| Performance | unchanged | No runtime path changed |
+| Maintainability | improved | Future source reviews have a clear trust taxonomy |
+| Observability | unchanged | No diagnostics changed |
+| Security | improved | Local token/license proof is explicitly non-persistent secret material |
+
+### Residual And Rollback
+
+Rollback this documentation correction by reverting the next checkpoint commit
+or returning to `ed3daa5`. The next implementation step is still the
+`ycy-controller-public` feature-equivalence matrix plus secret/dependency/binary
+audit, without exposing the local token/license.
+
 ## 2026-08-08 GDDZ `ycy-controller-public` Source Correction
 
 Base commit and rollback point: `a0be876` (`docs: establish GDDZ long-term

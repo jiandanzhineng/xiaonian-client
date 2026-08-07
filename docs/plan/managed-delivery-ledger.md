@@ -6,7 +6,7 @@ Updated: 2026-08-08.
 
 | Priority | Item | Required evidence |
 | --- | --- | --- |
-| P0 | Build the `ycy-controller-public` YCY/Yokonex feature-equivalence matrix | Public source existence, user-author authorization, secret/dependency/binary audit, feature inventory and migration/rewrite/defer decision |
+| P0 | Build the `ycy-controller-public` YCY/Yokonex feature-equivalence matrix | Public source existence, user-author authorization, local token/license boundary without persistence, secret/dependency/binary audit, feature inventory and migration/rewrite/defer decision |
 | P0 | Define GDDZ capability contract and virtual devices for YCY/Yokonex and DG-Lab | Contract tests, in-memory fixtures, stop/readback/auto-stop cases and explicit main-client requirements |
 | P0 | Add GDDZ latency instrumentation before optimizing models | P50/P95/P99 trace across UI, backend, intent, model, tool, dispatch, readback and stop paths |
 | P0 | Freeze first GDDZ information architecture for the playable client | UI responsibility table, `ui-ux-pro-max` invocation record, viewport/theme/state matrix plan |
@@ -42,6 +42,10 @@ Updated: 2026-08-08.
   `MrLing1202/ycy-controller-public` and authorize GDDZ to read, migrate and
   integrate that repository. The remaining gate is engineering acceptance, not
   rights-holder permission.
+- User also stated local token/license authorization exists for that first-party
+  source. The token itself must never be printed, stored, committed, screenshotted
+  or included in test fixtures. Other repositories remain third-party or
+  unconfirmed unless the user separately confirms authorship or authorization.
 
 ## Completed
 
@@ -151,6 +155,9 @@ Updated: 2026-08-08.
   reachable at `main@d9aadfafcd7cd6aab17be8c25f0d80aa113ae16f`, corrected the
   GDDZ plan to make it a P0 source, then updated that status again after the
   user-author granted task-level authorization for GDDZ integration.
+- Split GDDZ source handling into first-party/user-authorized sources versus
+  third-party or unconfirmed sources, and recorded that local token/license
+  proof must stay out of repository state and generated evidence.
 
 ## Residual
 
@@ -165,3 +172,5 @@ Updated: 2026-08-08.
   this GDDZ task. Full feature parity remains unclaimed until feature inventory,
   secret/dependency/binary audit, architecture split, virtual-device tests and
   any separately authorized physical-device readback are complete.
+- Non-user-authored reference repositories still carry license, copyright,
+  provenance and compatibility risk until each one is explicitly reviewed.
