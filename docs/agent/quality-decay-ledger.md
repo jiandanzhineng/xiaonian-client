@@ -1,5 +1,114 @@
 # Quality Decay Ledger
 
+## 2026-08-08 GDDZ Long-Term Action Planning
+
+Base commit and rollback point: `140f87c` (`feat: restore reachable legacy
+xiaonian ui`). The worktree was clean and on local branch `GDDZ` before this
+round. Global entrypoints passed via
+`node /Users/apple/.agent/verify-entrypoints.js`.
+
+### Latest Commit Risk Review
+
+- The latest commit restores reachable legacy UI and preserves the split
+  repository boundary. It does not prove that YCY/Yokonex, DG-Lab, game visual
+  plugins, local STT/TTS, latency tracing, cloud learning or award-level UI
+  polish exist.
+- A long-term plan could accidentally reintroduce the old failure mode by
+  placing BLE/MQTT/device runtime code back into `xiaonian-client`. The plan
+  must keep physical drivers in the independent main client and limit this repo
+  to contracts, virtual devices, orchestration and UI.
+- User-provided latency and model-quality numbers are useful hypotheses, not
+  evidence. Without local benchmark instrumentation they must remain blocked.
+- The requested `ycy-controller-public` repository was not publicly visible and
+  was not present under `/Users/apple/projects`; claiming full feature parity
+  before authenticated read access would be false.
+- Open-source repository review creates license and copyright risk. The plan
+  must record prior art, license, behavior and test ideas without copying
+  implementation.
+- The plugin CSS hash test assumed CRLF checkout bytes. On this macOS worktree
+  the committed stylesheet reads as LF, so the test produced a false negative
+  even though normalizing the same content to CRLF matches the recorded source
+  hash.
+
+### Research And Skill Evidence
+
+- Read repository `AGENTS.md`, `README.md`, product roadmap, verification
+  matrix, migration plan, SillyTavern README, managed ledger and this quality
+  ledger.
+- Used `evidence-led-delivery` for the documentation/change-control round.
+- Used `ui-ux-pro-max` because the user request changes long-term UI/UX
+  direction. Commands run:
+  `search.py "AI desktop companion device control minimal intuitive safety" --design-system`,
+  `search.py "safety critical device control progressive disclosure least astonishment" --domain ux`,
+  `search.py "desktop companion realtime dashboard performance accessibility" --stack vue`,
+  and `search.py "animation accessibility z-index loading" --domain ux`.
+- Selected UI rules: semantic buttons/nav/main, dynamic ARIA, lazy heavy
+  components, visible loading for waits over 300ms, 44px touch targets, visible
+  focus, no horizontal scroll, reduced motion, stable z-index scale and
+  150-300ms meaningful micro-interactions.
+- Rejected generated visual direction: the returned dark cinematic/glass style
+  and Inter typography are not accepted as product direction because the
+  existing XiaoNian pet/HUD language and repository UI rules take priority.
+- Public research used GitHub Search API queries for DG-Lab, Yokonex,
+  YCY-YOKONEX and Chinese device terms, plus official/reference pages for ONNX
+  Runtime quantization/mobile, TensorRT-LLM benchmarking, whisper.cpp,
+  sherpa-onnx, Piper, Flower and TensorFlow Federated.
+
+### Adversarial Checks For This Round
+
+- Ensure the plan does not move BLE, MQTT, firmware, provisioning or registry
+  responsibilities into this repository.
+- Mark `ycy-controller-public` as blocked until readable, not silently replace
+  it with public YCY repositories.
+- Ensure every future physical-device claim requires command, target readback,
+  auto-stop readback and final zero readback.
+- Ensure latency claims are stated as benchmark targets until project P50/P95/P99
+  evidence exists.
+- Ensure open-source references remain a research index and license review
+  input, not copied implementation.
+
+### Evidence
+
+- `implemented`: added
+  `docs/plan/2026-08-08-gddz-long-term-action-plan.md`.
+- `implemented`: added
+  `docs/research/2026-08-08-gddz-public-device-ecosystem-snapshot.md`.
+- `implemented`: updated roadmap, verification matrix, managed ledger and README
+  with GDDZ scope, blocked items and evidence levels.
+- `mock-tested`: updated the SillyTavern stylesheet hash guard to normalize
+  checkout line endings before comparing to the recorded original-source hash;
+  no stylesheet content changed.
+- First `npm test` failed because `express` was absent. `npm ci` then failed on
+  Electron binary download with `socket hang up`. `npm ci --ignore-scripts`
+  installed JS dependencies with zero reported vulnerabilities, and
+  `ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ node node_modules/electron/install.js`
+  completed the Electron binary install.
+- `mock-tested`: `npm run test:plugin` passed 24 tests.
+- `mock-tested`: final `npm test` passed 223 tests: backend 103, frontend 51,
+  SillyTavern 24, installer 7, Electron 23 and delivery 15.
+- Product runtime behavior is unchanged; no new feature, virtual-device or
+  hardware claim is made by this documentation round.
+
+| Dimension | State | Evidence |
+| --- | --- | --- |
+| Functionality | unchanged | No product runtime code changed |
+| Safety | improved | Long-term plan preserves driver boundary and physical evidence rules |
+| Evidence integrity | improved | Hypotheses, blocked repos, unproved latency claims and checkout-line-ending hash behavior are separated from facts |
+| Installation | unchanged | No installer or package files changed |
+| Compatibility | improved | Future YCY/DG-Lab work is constrained to capability contracts and main-client interfaces |
+| UX | improved | UI/UX gates and skill-derived rules are recorded for future rounds |
+| Performance | unknown | No benchmark instrumentation exists yet |
+| Maintainability | improved | GDDZ milestones now have ownership, evidence and rollback expectations |
+| Observability | improved | Latency tracing is a P0 action before optimization claims |
+| Security | improved | License, privacy, secret and cloud-learning risks are explicit blockers |
+
+### Residual And Rollback
+
+Rollback this documentation round to `140f87c` or by reverting its checkpoint
+commit. `ycy-controller-public` remains blocked until the user provides
+authenticated access or a local checkout. Public GitHub search is a snapshot,
+not an exhaustive proof. No physical-device testing was requested or performed.
+
 ## 2026-08-05 Independent Repository Extraction
 
 Base commit and rollback point: `05584ed`, with annotated migration tag

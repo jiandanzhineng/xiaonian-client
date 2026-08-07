@@ -1,0 +1,76 @@
+# GDDZ 公开设备生态调研快照
+
+日期：2026-08-08。
+
+目的：为 GDDZ 分支的 YCY/Yokonex、DG-Lab、游戏视觉、语音和低延迟路线建立公开资料索引。本文只记录公开可见信息、许可证线索和可借鉴的设计思路；不得直接复制第三方源码。私有协作者仓库必须在用户登录授权后另行记录。
+
+## 1. 检索方式
+
+本轮执行了 GitHub Search API 公开仓库检索，查询词包括：
+
+| Query | 用途 |
+| --- | --- |
+| `dglab topic:dg-lab` | DG-Lab 主题仓库 |
+| `"DG-LAB" "WebSocket"` | 郊狼 WebSocket 生态 |
+| `"DG-LAB" "BLE"` | 郊狼 BLE 与本地驱动 |
+| `"dglab" "buttplug"` | Buttplug/Intiface 适配 |
+| `yokonex` | 役次元/Yokonex 泛查询 |
+| `"YCY-YOKONEX"` | 役次元官方与相关生态 |
+| `"役次元"` | 中文生态 |
+| `"郊狼" "WebSocket"` | 中文郊狼 WebSocket 生态 |
+
+限制：未登录 GitHub API 有速率限制；GitHub 搜索排序和可见性会变化；私有仓库、被删除仓库、组织内仓库和搜索未命中仓库不能被称为已覆盖。`ycy-controller-public` 本轮在公开搜索和本机 `/Users/apple/projects` 下均未发现，状态为 `blocked`，需要用户登录或提供可读路径。
+
+## 2. YCY/Yokonex 相关仓库
+
+| 仓库 | 公开信息 | 许可线索 | GDDZ 用法 |
+| --- | --- | --- | --- |
+| https://github.com/YCY-YOKONEX/YCY-YOKONEX-OpenSource | 官方开源仓，包含蓝牙协议、IM 协议、WebSocket、HTTP 协议 | GitHub API 未给出 SPDX | 优先作为协议事实来源，先读文档，不复制代码 |
+| https://github.com/YCY-YOKONEX/API-bridge | IM 协议转 HTTP 与 WebSocket，包含自动连接、HTTP API、WebSocket、状态推送、心跳、重连 | GitHub API 未给出 SPDX | 借鉴桥接边界、心跳、错误码和重连测试 |
+| https://github.com/CiE-XinYuChen/YoKonex-BLE-WS | 役次元主机兼容 DG-Lab App Socket 控制终端和 Python 库，含本地蓝牙客户端与协议转换层 | BSD-3-Clause | 借鉴跨品牌兼容层和协议转换，不搬 BLE runtime 到本仓 |
+| https://github.com/yomo40/dglab_yokonex-charging-panel | C# + Avalonia 跨平台桌面应用，连接 DG-Lab 和 Yokonex，含 OCR、血条、房间、对战模式 | GPL-3.0 | 借鉴功能矩阵、游戏事件和跨品牌抽象；源码需许可审查 |
+| https://github.com/undivisible/ycyestim | SwiftUI 役次元设备控制应用 | MPL-2.0 | 借鉴移动端信息架构、控制边界和格式样本 |
+| https://github.com/julezhou/ycy_control | 役次元设备控制 | MIT | 候选参考，需要后续读 README/代码 |
+| https://github.com/CharmingQiann/TFT-YOKONEX | 云顶之弈与役次元联动工具 | MIT | 游戏适配候选，需后续读事件来源和输出映射 |
+| https://github.com/CharmingQiann/ADOFAI-YOKONEX | 冰与火之舞与役次元节奏/判定联动 | MIT | 节奏型游戏适配候选 |
+| https://github.com/tzwgoo/Minecraft-YCY-Link | Minecraft x 役次元设备 | CC0-1.0 | 游戏插件协议和事件映射候选 |
+| https://github.com/MrLing1202/astrbot_plugin_YCY_YoKonex | 大模型控制役次元 | 无 SPDX | AI 工具边界候选；需许可与安全审查 |
+
+## 3. DG-Lab 相关仓库
+
+| 仓库 | 公开信息 | 许可线索 | GDDZ 用法 |
+| --- | --- | --- | --- |
+| https://github.com/dungeonlab-open/dglab-bluetooth-protocol | DG-LAB 设备蓝牙协议 | 无 SPDX | 作为 BLE 协议事实来源；实现仍归主客户端 |
+| https://github.com/dungeonlab-open/dglab-websocket-simple | DG-LAB WebSocket 协议 | 无 SPDX | 作为 WebSocket 协议事实来源 |
+| https://github.com/Ljzd-PRO/PyDGLab-WS | 用于创建 DG-Lab App Socket 控制终端和服务端的 Python 库 | BSD-3-Clause | 借鉴服务端/终端职责、协议测试和错误处理 |
+| https://github.com/open-toys-controller/open-DGLAB-controller | 郊狼 3.0 API 网络控制器，支持多语言控制 | 无 SPDX | 借鉴开放 API 教程和控制模型 |
+| https://github.com/Ljzd-PRO/buttplug-dg-lab | Buttplug/Intiface 适配 DG-LAB V2/V3 | GPL-3.0 | 借鉴通用设备抽象和生态兼容；源码需许可审查 |
+| https://github.com/shilapi/DGLAB-python-driver | 第三方 DG-Lab Python driver | GPL-3.0 | 候选协议行为参考，需许可审查 |
+| https://github.com/mebutkinky/dungeonctl | Rust 控制 DG-LAB toys | Apache-2.0 | 借鉴 Rust/低层抽象与错误处理 |
+| https://github.com/0xNullAI/DG-MCP | 通过 BLE 控制 DG-Lab Coyote 3.0 的 MCP server | MIT | AI/MCP 工具边界候选 |
+| https://github.com/FengYing1314/openclaw-plugin-dg-lab | OpenClaw DG-Lab WebSocket 插件 | MIT | 插件式设备联动候选 |
+| https://github.com/awaxiaoyu/dg-lab-coyote-mcp | 通过官方 WebSocket 控制 DG-Lab Coyote V3 的本地 stdio MCP server | MIT | MCP 安全与 loopback 工具候选 |
+| https://github.com/kamuxiy/StarResonanceCoyoteController | 游戏事件、OCR、血量识别、WebSocket 与波形播放 | 无 SPDX | 游戏视觉适配候选，需许可审查 |
+
+## 4. 低延迟、模型和语音候选
+
+| 方向 | 来源 | 可借鉴点 | GDDZ 判断 |
+| --- | --- | --- | --- |
+| ONNX Runtime 量化 | https://onnxruntime.ai/docs/performance/model-optimizations/quantization.html | 8-bit 量化、动态/静态量化、调试量化误差、移动和边缘 execution provider | 可作为本地轻量意图、OCR、VAD 和小模型推理候选 |
+| ONNX Runtime Mobile | https://onnxruntime.ai/docs/tutorials/mobile/ | 移动端部署和精简运行时 | 后续移动/嵌入式小念 companion 候选 |
+| TensorRT-LLM | https://nvidia.github.io/TensorRT-LLM/performance/perf-overview.html | 基准方法、TTFT/TPOT、并行、量化、推测解码、调度 | 云端/高端 GPU 路线参考；不能用于普通低端设备承诺 |
+| whisper.cpp | https://github.com/ggml-org/whisper.cpp | C/C++、CPU/GPU、CoreML、OpenVINO、量化 | 本地 STT 候选 |
+| sherpa-onnx | https://github.com/k2-fsa/sherpa-onnx | 离线 STT/TTS/VAD，支持 Android/iOS/HarmonyOS/Raspberry Pi/RISC-V 等 | 本地语音首选候选之一 |
+| Piper / OHF Piper | https://github.com/rhasspy/piper | 本地神经 TTS，原项目已迁移到 OHF fork | 本地 TTS 候选，需确认新 fork 许可和模型许可 |
+| Flower | https://github.com/flwrlabs/flower | 跨框架联邦 AI | 用户数据不出端的群体学习实验候选 |
+| TensorFlow Federated | https://www.tensorflow.org/federated | 去中心化数据上的机器学习实验框架 | 联邦学习模拟和隐私研究候选 |
+
+## 5. 本轮结论
+
+GDDZ 不应该把 DG-Lab 与 YCY 的低层协议直接塞回小念客户端。正确方向是本仓定义能力合同、虚拟设备、UI、AI 工具和验收矩阵，主客户端实现真实设备 driver。
+
+“AI 模型 10ms 延迟”“量化节省 70% 计算且精度损失小于 5%”“意图误差率 15%”“噪声过滤率 90%”这些数字本轮没有作为项目事实接受。行业资料证明存在量化、边缘推理、推测解码、联邦学习和本地语音工具，但每个数字都必须在小念目标硬件、目标模型、目标数据和目标网络条件下重新测。
+
+公开参考仓库的主要价值是协议事实、设备能力矩阵、错误场景、UI 信息架构、游戏事件流和测试夹具。任何源码级借鉴都必须先记录许可证、复制范围、兼容性、是否需要保留声明以及是否污染 AGPL 主仓。
+
+下一步必须先完成 `ycy-controller-public` 私有/公开可读性确认，然后做 YCY 功能等价矩阵。没有这一步，不能声称“具备 ycy-controller-public 的所有功能”。

@@ -528,8 +528,8 @@ describe('SillyTavern thin proxy', () => {
     harness.runtime.endTour();
   });
 
-  test('keeps the original HUD stylesheet byte-for-byte', () => {
-    const style = fs.readFileSync(path.join(__dirname, '..', 'ui', 'style.css'));
+  test('keeps the original HUD stylesheet content apart from checkout line endings', () => {
+    const style = fs.readFileSync(path.join(__dirname, '..', 'ui', 'style.css'), 'utf8').replace(/\r?\n/g, '\r\n');
     assert.equal(
       crypto.createHash('sha256').update(style).digest('hex').toUpperCase(),
       'EE4F99F2FC721A78989D2F097D4168EF0D8E235D780074636A53746D53667FDC',

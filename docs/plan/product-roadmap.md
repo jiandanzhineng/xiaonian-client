@@ -1,6 +1,6 @@
 # XiaoNian Product Roadmap
 
-Updated: 2026-08-05.
+Updated: 2026-08-08.
 
 ## Product Boundary
 
@@ -39,6 +39,17 @@ firmware or device registry.
 
 ## Later Work
 
+- GDDZ branch is the long-running action branch for the post-migration product
+  vision. It starts from `main@140f87c` and tracks the detailed plan in
+  `docs/plan/2026-08-08-gddz-long-term-action-plan.md`.
+- GDDZ must keep this repository as the companion/backend/plugin product. YCY,
+  Yokonex and DG-Lab physical transports remain in the independent control
+  panel; this repository may add capability contracts, virtual devices,
+  frontend/backend orchestration and tests.
+- First playable GDDZ milestones are: global pet personalization, safe role-card
+  import/export, YCY/Yokonex feature-equivalence matrix, DG-Lab/Yokonex virtual
+  device contracts, latency instrumentation, and an information-architecture
+  pass for the desktop UI.
 - Restore provisioning only after the control panel exposes the independent
   provision interface.
 - Add signed macOS/Linux packages after their own clean install and permission

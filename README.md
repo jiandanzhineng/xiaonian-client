@@ -105,6 +105,7 @@ npm run verify:delivery:full
 - `docs/test/current-verification-matrix.md`
 - `docs/plan/managed-delivery-ledger.md`
 - `docs/plan/2026-08-04-xiaonian-client-repository-migration.md`
+- `docs/plan/2026-08-08-gddz-long-term-action-plan.md`
 
 ## 许可
 

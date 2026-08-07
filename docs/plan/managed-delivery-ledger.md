@@ -1,11 +1,17 @@
 # Managed Delivery Ledger
 
-Updated: 2026-08-06.
+Updated: 2026-08-08.
 
 ## Unfinished
 
 | Priority | Item | Required evidence |
 | --- | --- | --- |
+| P0 | Confirm readable `ycy-controller-public` source and build a YCY/Yokonex feature-equivalence matrix | Authenticated/private or public read-only access, license record, feature inventory and migration/rewrite/defer decision |
+| P0 | Define GDDZ capability contract and virtual devices for YCY/Yokonex and DG-Lab | Contract tests, in-memory fixtures, stop/readback/auto-stop cases and explicit main-client requirements |
+| P0 | Add GDDZ latency instrumentation before optimizing models | P50/P95/P99 trace across UI, backend, intent, model, tool, dispatch, readback and stop paths |
+| P0 | Freeze first GDDZ information architecture for the playable client | UI responsibility table, `ui-ux-pro-max` invocation record, viewport/theme/state matrix plan |
+| P1 | Implement safe role-card import/export and global pet personalization | Mock tests for malformed/oversized/duplicate/private data plus real UI matrix |
+| P1 | Select local STT/TTS candidates and model packaging rules | Measured model size, startup, memory, first-audio/partial-transcript latency and license review |
 | P1 | Publish the new remote and retire the old remote | New hosted release plus rollback bundle; no new remote was supplied |
 | P2 | Restore provisioning in a later release | Independent control-panel provision interface; intentionally outside this release |
 
@@ -27,6 +33,8 @@ Updated: 2026-08-06.
   are restored; source-only hidden duplicates and the Gateway development
   console are excluded from product navigation. Provisioning remains a visible
   but unavailable handoff until the main-client contract exists.
+- GDDZ planning base: `140f87c`. The long-running branch keeps `main` as the
+  stable post-migration base and uses GDDZ for action-plan execution.
 
 ## Completed
 
@@ -127,6 +135,11 @@ Updated: 2026-08-06.
   registry entries and isolated APPDATA were all gone afterward.
 - The final `release/XiaoNian-0.1.0-x64.exe` is 96,082,826 bytes with SHA-256
   `CFCC0FB91E4F7538ED3EE0E0365074A1DC463339429ACFAC17130FF2208DACB0`.
+- Created the first GDDZ long-term action plan and public prior-art snapshot.
+  Evidence is `implemented`: no runtime, virtual-device or hardware behavior
+  is claimed for the new GDDZ feature goals.
+- Hardened the SillyTavern HUD stylesheet hash test against LF/CRLF checkout
+  differences while preserving the recorded original-source CRLF hash.
 
 ## Residual
 
@@ -137,3 +150,5 @@ Updated: 2026-08-06.
 - Live Groq transcription/vision and the interactive operating-system capture
   picker remain unclaimed; final acceptance had no Groq process key.
 - No physical-device test was authorized or performed.
+- `ycy-controller-public` remains unread because no public or local checkout was
+  found in this round; it is blocked on user-authenticated access.
