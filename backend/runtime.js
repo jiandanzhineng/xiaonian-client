@@ -14,6 +14,7 @@ const { WaveformService } = require('./services/waveformService');
 const { GameService } = require('./services/gameService');
 const { DeviceContextService } = require('./services/deviceContextService');
 const { PersonaService } = require('./services/personaService');
+const { YcyFeatureMapper } = require('./services/ycyFeatureMapper');
 
 function createRuntime(options = {}) {
   const store = options.store || new LocalStore({ dataDir: options.dataDir, memory: options.memoryStore });
@@ -92,6 +93,13 @@ function createRuntime(options = {}) {
     setTimeoutFn: options.setTimeoutFn,
     clearTimeoutFn: options.clearTimeoutFn,
   });
+  const ycyFeatures = options.ycyFeatures || new YcyFeatureMapper({
+    store,
+    personaService: persona,
+    waveformService: waveforms,
+    audit,
+    now: options.now,
+  });
   const events = new EventEmitter();
   const unsubscribeAutoPilot = autoPilot.subscribe((event) => events.emit('event', event));
   let shutdownPromise = null;
@@ -109,6 +117,7 @@ function createRuntime(options = {}) {
     autoPilot,
     voice,
     waveforms,
+    ycyFeatures,
     games,
     events,
     resumeAutomation(reason = 'settings-saved') {

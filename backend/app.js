@@ -334,6 +334,25 @@ function createApp(runtime, { frontendDir = path.join(__dirname, '..', 'frontend
   app.post('/api/waveforms/:id/feedback', (req, res, next) => { try { res.json(runtime.waveforms.recordFeedback(req.params.id, req.body || {})); } catch (error) { next(error); } });
   app.post('/api/waveforms/:id/play', asyncRoute(async (req, res) => res.json(await runtime.waveforms.play(req.params.id, req.body || {}))));
   app.post('/api/waveforms/playback/:id/stop', asyncRoute(async (req, res) => res.json(await runtime.waveforms.stop(req.params.id))));
+  app.get('/api/gddz/ycy/mappings', (_req, res) => res.json(runtime.ycyFeatures.listMappings()));
+  app.post('/api/gddz/ycy/personality/import', (req, res, next) => {
+    try { res.json(runtime.ycyFeatures.importPersonality(req.body || {})); } catch (error) { next(error); }
+  });
+  app.post('/api/gddz/ycy/pattern/import', (req, res, next) => {
+    try { res.json(runtime.ycyFeatures.importPattern(req.body || {})); } catch (error) { next(error); }
+  });
+  app.post('/api/gddz/ycy/recording/import', (req, res, next) => {
+    try { res.json(runtime.ycyFeatures.importRecording(req.body || {})); } catch (error) { next(error); }
+  });
+  app.post('/api/gddz/ycy/feedback', (req, res, next) => {
+    try { res.json(runtime.ycyFeatures.recordFeedback(req.body || {})); } catch (error) { next(error); }
+  });
+  app.post('/api/gddz/ycy/voice-climax', (req, res, next) => {
+    try { res.json(runtime.ycyFeatures.mapVoiceClimax(req.body || {})); } catch (error) { next(error); }
+  });
+  app.post('/api/gddz/ycy/audio-reactive', (req, res, next) => {
+    try { res.json(runtime.ycyFeatures.mapAudioReactive(req.body || {})); } catch (error) { next(error); }
+  });
   app.get('/api/logs', (req, res) => res.json({ ok: true, entries: runtime.audit.list(req.query.limit) }));
   app.get('/api/audit', (req, res) => res.json({ ok: true, overall: 'informational', entries: runtime.audit.list(req.query.limit || 80) }));
   app.get('/api/game/state', (_req, res) => res.json(runtime.games.getState()));

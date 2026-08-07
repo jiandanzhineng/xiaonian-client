@@ -72,6 +72,117 @@ describe('XiaoNian product services', () => {
     await runtime.shutdown('test-complete');
   });
 
+  test('YCY mapper imports first-party personality, pattern, recording and feedback without device writes', () => {
+    const { runtime, client, store } = createTestRuntime();
+
+    const personality = runtime.ycyFeatures.importPersonality({
+      name: '小念 YCY',
+      description: '融合第一方 YCY 控制器的人格设定。',
+      narrativeStyle: '贴近反馈，短句回应。',
+      maxIntensity: 35,
+      channelWeights: { A: 1, B: 0.5, C: 0.25 },
+      preferredPatterns: ['wave', 'pulse'],
+    });
+    assert.equal(personality.persona.name, '小念 YCY');
+    assert.equal(runtime.persona.get().intensity, 'medium');
+    assert.deepEqual(personality.mapping.channelWeights, { A: 1, B: 0.5, C: 0.25 });
+
+    const pattern = runtime.ycyFeatures.importPattern({
+      name: 'YCY wave smoke test',
+      type: 'wave',
+      speedPercent: 50,
+      points: 12,
+      durationMs: 1200,
+      channels: ['A', 'B'],
+    });
+    assert.equal(pattern.ok, true);
+    assert.equal(pattern.dispatch, 'preview-required');
+    assert.equal(pattern.waveform.source, 'ycy-controller-public-pattern');
+    assert.equal(pattern.waveform.safety.requiresUserPreview, true);
+
+    const recording = runtime.ycyFeatures.importRecording({
+      name: 'YCY recording smoke test',
+      events: [
+        { atMs: 0, channel: 'A', speedRaw: 0 },
+        { atMs: 200, channel: 'A', speedRaw: 20 },
+        { atMs: 500, channel: 'A', speedPercent: 25 },
+      ],
+    });
+    assert.equal(recording.recording.dispatch, 'replay-plan-only');
+    assert.equal(recording.recording.events[1].speedPercent, 50);
+    assert.equal(recording.waveform.source, 'ycy-controller-public-recording');
+
+    const feedback = runtime.ycyFeatures.recordFeedback({
+      waveformId: pattern.waveform.id,
+      outcome: 'tooStrong',
+      rating: 2,
+      intensity: 50,
+      tags: ['wave'],
+    });
+    assert.equal(feedback.feedback.safetyEffect, 'decrease-future-recommendations');
+    assert.equal(feedback.waveformFeedback.summary.tooStrong, 1);
+
+    const voice = runtime.ycyFeatures.mapVoiceClimax({
+      dimensions: { volume: 90, pitch: 70, density: 80, urgency: 90, sustain: 85 },
+      threshold: 80,
+      holdMs: 300,
+      sustainMs: 500,
+    });
+    assert.equal(voice.event.action, 'trigger');
+    assert.equal(voice.event.safetyPlan.type, 'stop-all');
+
+    const audio = runtime.ycyFeatures.mapAudioReactive({ rms: 0.5, channels: ['A'], writeHz: 30 });
+    assert.equal(audio.event.input.writeHz, 20);
+    assert.deepEqual(audio.event.suggestedOutput.channels, ['A']);
+    assert.equal(audio.event.suggestedOutput.dispatch, 'requires-outputScheduler');
+
+    assert.equal(client.commands.length, 0);
+    assert.equal(JSON.stringify([...store.values.values()]).includes('sk-proj-'), false);
+  });
+
+  test('YCY mapper rejects secrets, remote tunnels and executable pattern scripts', () => {
+    const { runtime, store } = createTestRuntime();
+
+    assert.throws(
+      () => runtime.ycyFeatures.importPersonality({ name: 'bad', apiKey: `sk-proj-${'abcdefghijklmnopqrstuvwxyz'}` }),
+      (error) => error.code === 'YCY_SECRET_FIELD_REJECTED',
+    );
+    assert.throws(
+      () => runtime.ycyFeatures.importPersonality({ name: 'bad', description: `sk-proj-${'abcdefghijklmnopqrstuvwxyz'}` }),
+      (error) => error.code === 'YCY_SECRET_VALUE_REJECTED',
+    );
+    assert.throws(
+      () => runtime.ycyFeatures.importPattern({ type: 'wave', name: 'https://localhost.run/ycy' }),
+      (error) => error.code === 'YCY_REMOTE_TUNNEL_REJECTED',
+    );
+    assert.throws(
+      () => runtime.ycyFeatures.importPattern({ type: 'script', script: 'setSpeed(40)' }),
+      (error) => error.code === 'YCY_PATTERN_SCRIPT_EXECUTABLE_REJECTED',
+    );
+    assert.throws(
+      () => runtime.ycyFeatures.importRecording({ events: [{ atMs: 0, token: 'local-token' }, { atMs: 1, speedRaw: 1 }] }),
+      (error) => error.code === 'YCY_SECRET_FIELD_REJECTED',
+    );
+    assert.throws(
+      () => runtime.ycyFeatures.mapAudioReactive({ channels: ['D'], intensity: 20 }),
+      (error) => error.code === 'INVALID_YCY_CHANNEL',
+    );
+    assert.throws(
+      () => runtime.ycyFeatures.importRecording({ events: Array.from({ length: 2049 }, (_, index) => ({ atMs: index, speedRaw: 1 })) }),
+      (error) => error.code === 'YCY_FEATURE_INPUT_TOO_LARGE',
+    );
+    assert.throws(
+      () => runtime.ycyFeatures.importPersonality({ name: 'wide', rhythm: Object.fromEntries(Array.from({ length: 129 }, (_, index) => [`k${index}`, index])) }),
+      (error) => error.code === 'YCY_FEATURE_INPUT_TOO_LARGE',
+    );
+    assert.throws(
+      () => runtime.ycyFeatures.importPersonality({ name: 'long', description: 'x'.repeat(64 * 1024 + 1) }),
+      (error) => error.code === 'YCY_FEATURE_INPUT_TOO_LARGE',
+    );
+    assert.equal(JSON.stringify([...store.values.values()]).includes('local-token'), false);
+    assert.equal(store.read('ycy_feature_personality', null), null);
+  });
+
   test('voice settings remain browser-only and never accept a cloud mode', () => {
     const { runtime } = createTestRuntime();
     assert.equal(runtime.voice.speak({ text: '测试' }).mode, 'browser');

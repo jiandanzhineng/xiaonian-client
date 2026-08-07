@@ -1,5 +1,93 @@
 # Quality Decay Ledger
 
+## 2026-08-08 GDDZ YCY Service-Level Mapper
+
+Base commit and rollback point: `b39166c` (`test: verify YCY production HTTP
+fixture`). The worktree was clean before this code round. Latest checkpoint
+risk: YCY/Yokonex speed and mode now have virtual and HTTP seam evidence, but
+the first-party `ycy-controller-public` feature clusters still live mostly in
+documents. Without a service-level mapper, personality, pattern, recording,
+feedback, voice-climax and audio-reactive behavior could later be copied into
+random services or accidentally bypass the shared output scheduler.
+
+### Before Action
+
+- One step: add a pure XiaoNian mapper service plus local API routes that turn
+  first-party YCY/Yokonex personality, pattern, recording/replay, feedback,
+  voice-climax and audio-reactive inputs into existing XiaoNian persona,
+  waveform, feedback and sensor-plan structures.
+- Ten steps: the mapper must later feed UI import previews, role cards,
+  gameplay presets, SillyTavern HUD actions, YCY scheduler output, monitor
+  streams and DG-Lab sibling abstractions without importing BLE/Web Bluetooth,
+  Python runtime, `.pyc`, remote tunnels or credentials.
+- Hundred steps: if this mapper becomes a brand-specific dumping ground, the
+  counterfactual experiment is a generic device-family feature mapper interface
+  with YCY and DG-Lab implementations behind identical safety contracts.
+
+### Planned Falsification
+
+- Secret-like fields, token-shaped values, API keys and remote tunnel settings
+  must be rejected and never written to the store, audit log, fixtures or route
+  responses.
+- Oversized arrays, oversized strings, over-wide objects and overly deep input
+  must fail before persistence, so first-party import cannot become a local
+  resource-exhaustion path.
+- Pattern `script` support must accept only declarative steps; executable
+  string scripts or unknown fields fail closed.
+- Voice-climax and audio-reactive mapping must not call `outputScheduler`,
+  `invokeCapability`, BLE, Web Bluetooth, MQTT or a remote tunnel.
+- Generated pattern/recording waveforms must remain preview/import artifacts;
+  playback still requires the existing waveform preview confirmation and shared
+  scheduler.
+- Routes must not let callers forge source, device ownership or hardware
+  evidence.
+
+### Evidence
+
+- `implemented`: added `backend/services/ycyFeatureMapper.js` and wired it into
+  `backend/runtime.js` as `runtime.ycyFeatures`.
+- `implemented`: added local-only `/api/gddz/ycy/*` routes for mapping
+  first-party personality, pattern, recording/replay, feedback, voice-climax,
+  audio-reactive inputs and reading the current mapping state.
+- `mock-tested`: `node --test backend/tests/features.test.js backend/tests/routes.test.js`
+  passed 29 tests. New coverage proves YCY personality import updates the
+  XiaoNian persona, pattern and recording imports create preview-required
+  waveforms/replay plans, feedback flows into local preference state, voice
+  climax produces a stop-all plan, audio-reactive produces a scheduler-required
+  suggestion and none of these mapper calls writes a device command.
+- `mock-tested`: adversarial mapper and HTTP route tests reject secret fields,
+  token-shaped values, remote tunnel strings, executable script text and
+  invalid channels without persisting the rejected value; oversized arrays,
+  oversized strings and over-wide objects are rejected before deep scanning can
+  skip hidden tail entries or consume unbounded local resources.
+- `mock-tested`: `npm run test:backend` passed 118 backend tests, including
+  adjacent chat, persona, waveform, game, watchdog, YCY virtual contract and
+  production HTTP fixture paths.
+- `blocked`: UI import preview, SillyTavern HUD exposure, YCY replay compiler,
+  DG-Lab sibling mapper, fresh install and physical-device readback remain
+  unclaimed.
+
+| Dimension | State | Evidence |
+| --- | --- | --- |
+| Functionality | improved | First-party YCY personality, pattern, recording, feedback, voice and audio features now have executable XiaoNian service mappings |
+| Safety | improved | Mapper outputs are plan/import/sensor artifacts and never bypass `outputScheduler` |
+| Evidence integrity | improved | Tests prove no device command is written and hardware evidence remains separate |
+| Installation | unchanged | No installer behavior changed |
+| Compatibility | improved | Mapping uses existing persona, waveform, store and local API surfaces |
+| UX | unchanged | No UI changed; API routes are backend-only for now |
+| Performance | unchanged | No latency instrumentation changed |
+| Maintainability | improved | Brand-specific first-party translation is centralized instead of scattered across services |
+| Observability | improved | Mapper writes bounded audit entries and listing state |
+| Security | improved | Secret, token, remote tunnel and executable script inputs fail closed |
+
+### Residual And Rollback
+
+Rollback by reverting the next checkpoint or returning to `b39166c`. The next
+safe step is either a UI import-preview surface for these mappings, a YCY replay
+compiler that still emits only scheduler-gated atomic actions, or a DG-Lab
+feature mapper for sibling abstraction comparison. Fresh install, SillyTavern
+HUD exposure and real hardware remain `blocked`.
+
 ## 2026-08-08 GDDZ YCY Production HTTP Fixture
 
 Base commit and rollback point: `fb38362` (`docs: define YCY main-client driver

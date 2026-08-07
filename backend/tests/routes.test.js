@@ -377,6 +377,63 @@ describe('backend routes', () => {
     assert.equal(invalid.body.error.code, 'WAVEFORM_PULSE_FORMAT_INVALID');
   });
 
+  test('GDDZ YCY routes map first-party features without sending device output', async () => {
+    const backend = await launch();
+    const before = backend.runtime.controlPanelClient.commands.length;
+
+    const personality = await request(backend, '/api/gddz/ycy/personality/import', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: '路由 YCY 小念',
+        description: '从第一方 YCY 控制器迁入的人格。',
+        preferredPatterns: ['wave'],
+      }),
+    });
+    assert.equal(personality.response.status, 200);
+    assert.equal(personality.body.persona.name, '路由 YCY 小念');
+
+    const pattern = await request(backend, '/api/gddz/ycy/pattern/import', {
+      method: 'POST',
+      body: JSON.stringify({ name: '路由 YCY wave', type: 'wave', speedPercent: 50, points: 12 }),
+    });
+    assert.equal(pattern.response.status, 200);
+    assert.equal(pattern.body.waveform.source, 'ycy-controller-public-pattern');
+
+    const voice = await request(backend, '/api/gddz/ycy/voice-climax', {
+      method: 'POST',
+      body: JSON.stringify({
+        score: 91,
+        threshold: 80,
+        holdMs: 300,
+        sustainMs: 400,
+        dimensions: { volume: 91 },
+      }),
+    });
+    assert.equal(voice.response.status, 200);
+    assert.equal(voice.body.event.action, 'trigger');
+    assert.equal(voice.body.event.dispatch, 'plan-only-no-device-write');
+
+    const audio = await request(backend, '/api/gddz/ycy/audio-reactive', {
+      method: 'POST',
+      body: JSON.stringify({ rms: 0.5, channels: ['A'], writeHz: 30 }),
+    });
+    assert.equal(audio.response.status, 200);
+    assert.equal(audio.body.event.input.writeHz, 20);
+    assert.equal(audio.body.event.suggestedOutput.dispatch, 'requires-outputScheduler');
+
+    const mappings = await request(backend, '/api/gddz/ycy/mappings');
+    assert.equal(mappings.response.status, 200);
+    assert.equal(mappings.body.personality.persona.name, '路由 YCY 小念');
+    assert.equal(backend.runtime.controlPanelClient.commands.length, before);
+
+    const secret = await request(backend, '/api/gddz/ycy/personality/import', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'bad', apiKey: `sk-proj-${'abcdefghijklmnopqrstuvwxyz'}` }),
+    });
+    assert.equal(secret.response.status, 400);
+    assert.equal(secret.body.error.code, 'YCY_SECRET_FIELD_REJECTED');
+  });
+
   test('pulse imports honor the 2 MB service contract through the JSON boundary', async () => {
     const backend = await launch();
     const validContent = `Dungeonlab+pulse:${'x'.repeat(1024 * 1024)}/0,25,50`;

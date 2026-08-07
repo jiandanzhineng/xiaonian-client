@@ -6,7 +6,7 @@ Updated: 2026-08-08.
 
 | Priority | Item | Required evidence |
 | --- | --- | --- |
-| P0 | Extend the `ycy-controller-public` YCY/Yokonex feature-equivalence matrix into service mappings | Personality, pattern, recording/replay, feedback, voice-climax and audio-reactive mappings with tests and no token persistence |
+| P0 | Extend the `ycy-controller-public` YCY/Yokonex feature-equivalence matrix into service mappings | First service mapper slice is `mock-tested` for personality, pattern, recording/replay, feedback, voice-climax and audio-reactive plans; remaining evidence is UI preview, replay compiler, SillyTavern exposure and fresh/hardware proof |
 | P0 | Define GDDZ capability contract and virtual devices for YCY/Yokonex and DG-Lab | YCY contract, speed/mode scheduler mapper and YCY production HTTP fixture are `mock-tested`; YCY main-client driver contract is `implemented`; remaining evidence is DG-Lab fixture, service mappings, monitor-stream/failure fixtures and fresh/hardware proof |
 | P0 | Add GDDZ latency instrumentation before optimizing models | P50/P95/P99 trace across UI, backend, intent, model, tool, dispatch, readback and stop paths |
 | P0 | Freeze first GDDZ information architecture for the playable client | UI responsibility table, `ui-ux-pro-max` invocation record, viewport/theme/state matrix plan |
@@ -185,6 +185,12 @@ Updated: 2026-08-08.
   fails closed before any main-client write; enabled `ycy.speed` and `ycy.mode`
   schedule through the production adapter, heartbeat before the first nonzero
   command, auto-stop by channel and end with explicit all-zero readback.
+- Added the first first-party YCY/Yokonex service-level mapper. Evidence is
+  `mock-tested`: personality, pattern, recording/replay, feedback,
+  voice-climax and audio-reactive inputs map to XiaoNian persona, waveform,
+  feedback and sensor-plan artifacts; secret fields, token-shaped values,
+  remote tunnels, executable script strings, invalid channels and oversized
+  mapper inputs fail closed; no mapper or route test writes a device command.
 
 ## Residual
 
@@ -201,8 +207,6 @@ Updated: 2026-08-08.
   separately authorized physical-device readback are complete.
 - Non-user-authored reference repositories still carry license, copyright,
   provenance and compatibility risk until each one is explicitly reviewed.
-- The next GDDZ device step is service-level mappings for ycy-controller-public
-  personality, pattern, recording/replay, feedback, voice-climax and
-  audio-reactive behavior, plus DG-Lab virtual-device parity. It must not
-  import BLE/Web Bluetooth/Python runtime or enable the ycy-controller-public
-  remote tunnel.
+- The next GDDZ device step is UI import-preview/replay compilation for the
+  YCY mapper, plus DG-Lab virtual-device parity. It must not import BLE/Web
+  Bluetooth/Python runtime or enable the ycy-controller-public remote tunnel.
