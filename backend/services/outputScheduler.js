@@ -2,6 +2,8 @@
 
 const { XiaoNianError } = require('../errors');
 const {
+  normalizeDglabChannel,
+  normalizeDglabIntensity,
   normalizeYcyChannel,
   normalizeYcyMode,
   normalizeYcySpeedRaw,
@@ -9,8 +11,9 @@ const {
 } = require('./deviceCapabilityContracts');
 
 const CAPABILITY_ALIASES = Object.freeze({ vibe: 'strength', power: 'strength', voltage: 'shock' });
-const SCHEDULER_CAPABILITIES = Object.freeze(['strength', 'shock', 'ycy.speed', 'ycy.mode']);
+const SCHEDULER_CAPABILITIES = Object.freeze(['strength', 'shock', 'ycy.speed', 'ycy.mode', 'dglab.intensity']);
 const YCY_OUTPUT_CAPABILITIES = Object.freeze(['ycy.speed', 'ycy.mode']);
+const DGLAB_OUTPUT_CAPABILITIES = Object.freeze(['dglab.intensity']);
 const AUTOMATED_SOURCES = Object.freeze(['ai', 'tavern-ai', 'sillytavern-ai', 'proactive', 'sensor']);
 const AUTOMATION_PAUSE_SOURCES = Object.freeze([...AUTOMATED_SOURCES, 'manual-game', 'waveform']);
 
@@ -91,6 +94,10 @@ class OutputScheduler {
     return YCY_OUTPUT_CAPABILITIES.includes(capability);
   }
 
+  isDglabOutput(capability) {
+    return DGLAB_OUTPUT_CAPABILITIES.includes(capability);
+  }
+
   async supports(device, capability) {
     if (Array.isArray(device.capabilities) && device.capabilities.includes(capability)) return true;
     try {
@@ -164,6 +171,7 @@ class OutputScheduler {
     if (capability === 'strength' && !config.strengthEnabled) throw new XiaoNianError('STRENGTH_DISABLED', '震动通道已关闭', 403);
     if (capability === 'shock' && !config.shockEnabled) throw new XiaoNianError('SHOCK_DISABLED', '电击通道已关闭', 403);
     if (this.isYcyOutput(capability) && !config.ycyEnabled) throw new XiaoNianError('YCY_DISABLED', 'YCY/Yokonex 通道已关闭', 403);
+    if (this.isDglabOutput(capability) && !config.dglabEnabled) throw new XiaoNianError('DGLAB_DISABLED', 'DG-Lab 通道已关闭', 403);
   }
 
   normalizeDuration(input, config) {
@@ -225,15 +233,38 @@ class OutputScheduler {
     };
   }
 
+  normalizeDglabRequest(input, capability, source, config) {
+    const channel = normalizeDglabChannel(input.channel || input.dglabChannel);
+    const requestedValue = normalizeDglabIntensity(input.value ?? input.strength ?? input.intensity, 'value');
+    if (requestedValue <= 0) throw new XiaoNianError('NON_POSITIVE_OUTPUT', '非零输出必须大于 0', 400);
+    const max = Math.min(200, Math.max(0, Math.round(Number(config.dglabIntensityMax ?? 80))));
+    const value = Math.min(max, Math.max(1, requestedValue));
+    if (value <= 0) throw new XiaoNianError('DGLAB_INTENSITY_DISABLED', 'DG-Lab 强度上限为 0', 403);
+    const { requestedDurationMs, durationMs } = this.normalizeDuration(input, config);
+    return {
+      capability,
+      source,
+      config,
+      channel,
+      requestedValue,
+      value,
+      requestedDurationMs,
+      durationMs,
+      action: 'set',
+      actionInput: { channel, value, durationMs },
+      stopInput: { channel },
+    };
+  }
+
   normalizeRequest(input = {}) {
     const capability = this.capability(input.capability || input.deviceCapability);
-    if (!SCHEDULER_CAPABILITIES.includes(capability)) throw new XiaoNianError('CAPABILITY_UNSUPPORTED', '仅支持 strength、shock 或已启用的 YCY 输出', 400);
+    if (!SCHEDULER_CAPABILITIES.includes(capability)) throw new XiaoNianError('CAPABILITY_UNSUPPORTED', '仅支持 strength、shock、已启用的 YCY 输出或已启用的 DG-Lab 强度输出', 400);
     const source = String(input.source || 'manual').slice(0, 40);
     const config = this.settings.get();
     this.assertPermission(config, capability, source);
-    return this.isYcyOutput(capability)
-      ? this.normalizeYcyRequest(input, capability, source, config)
-      : this.normalizeLegacyRequest(input, capability, source, config);
+    if (this.isYcyOutput(capability)) return this.normalizeYcyRequest(input, capability, source, config);
+    if (this.isDglabOutput(capability)) return this.normalizeDglabRequest(input, capability, source, config);
+    return this.normalizeLegacyRequest(input, capability, source, config);
   }
 
   clearTimer(key) {
@@ -406,6 +437,9 @@ class OutputScheduler {
 
   async updateActive({ deviceId, capability = 'strength', value, scheduleId, source = 'waveform' } = {}) {
     const normalizedCapability = this.capability(capability);
+    if (this.isDglabOutput(normalizedCapability)) {
+      throw new XiaoNianError('CAPABILITY_UNSUPPORTED', 'DG-Lab waveform updates require the replay compiler', 400);
+    }
     const targetId = String(deviceId || '').trim();
     const key = this.key(targetId, normalizedCapability);
     const config = this.settings.get();
@@ -443,7 +477,11 @@ class OutputScheduler {
 
   async stop({ deviceId, capability = 'strength', channel, source = 'manual-stop', expectedGeneration } = {}) {
     const normalizedCapability = this.capability(capability);
-    const normalizedChannel = this.isYcyOutput(normalizedCapability) && channel !== undefined ? normalizeYcyChannel(channel) : undefined;
+    const normalizedChannel = this.isYcyOutput(normalizedCapability) && channel !== undefined
+      ? normalizeYcyChannel(channel)
+      : this.isDglabOutput(normalizedCapability) && channel !== undefined
+        ? normalizeDglabChannel(channel)
+        : undefined;
     let targetId = String(deviceId || '').trim();
     if (!targetId) targetId = deviceIdOf(await this.resolveTarget({ capability: normalizedCapability }));
     const key = this.key(targetId, normalizedCapability, normalizedChannel);

@@ -1,5 +1,83 @@
 # Quality Decay Ledger
 
+## 2026-08-08 GDDZ DG-Lab Scheduler Mapper
+
+Base commit and rollback point: `5b5fa63` (`feat: add DG-Lab virtual device
+contract`). The worktree was clean before this code round. Latest checkpoint
+risk: DG-Lab now has a virtual contract and in-memory fixture, but
+`outputScheduler` still rejects `dglab.*`. Leaving all DG-Lab output blocked
+preserves safety but prevents cross-brand parity; naively enabling all
+`dglab.*` would let pulse frames or pairing status bypass the replay compiler
+and future main-client readback seam.
+
+### Before Action
+
+- One step: add only `dglab.intensity` to the shared scheduler behind explicit
+  local settings, using the existing watchdog, duration, cooldown,
+  serialization, auto-stop and audit path.
+- Ten steps: the same mapper must later feed DG-Lab UI controls, cross-brand
+  replay compiler, game visual adapters, SillyTavern HUD actions, V4
+  client/slot selection and production HTTP fixture tests without granting
+  direct scheduler access to waveform or pairing status.
+- Hundred steps: if YCY and DG-Lab mappers diverge, the counterfactual is a
+  shared e-stim output strategy interface that normalizes brand-specific ranges
+  while keeping identical permission, readback, auto-stop and failure semantics.
+
+### Planned Falsification
+
+- Default settings must reject `dglab.intensity` before heartbeat or command.
+- Explicit enablement must heartbeat before the first nonzero write, clamp to
+  `dglabIntensityMax`, key cooldowns by channel, and auto-stop the same
+  channel to zero.
+- Invalid channel, boolean/non-finite value, out-of-range value, non-positive
+  output, unsupported `dglab.pulse` and unsupported `dglab.websocketPairing`
+  must fail before a device command.
+- Shutdown, emergency stop and stop-all must still zero DG-Lab virtual output.
+- No BLE, Web Bluetooth, WebSocket relay, Python runtime, token, targetId,
+  clientId or third-party implementation code should enter this repository.
+
+### Evidence
+
+- `implemented`: added `dglabEnabled` and `dglabIntensityMax` to
+  `backend/services/settingsService.js`, defaulting DG-Lab output to disabled.
+- `implemented`: extended `backend/services/outputScheduler.js` with
+  `dglab.intensity` normalization, explicit permission checks, channel-keyed
+  scheduling, clamp-to-local-limit behavior, stop input and a guard that keeps
+  DG-Lab waveform `updateActive` blocked until a replay compiler exists.
+- `mock-tested`: `node --test backend/tests/deviceCapabilityContracts.test.js`
+  passed 17 tests. New scheduler coverage proves default-disabled
+  `dglab.intensity` fails before command, enabled output heartbeats before the
+  first nonzero write, clamps to `dglabIntensityMax`, writes only the target
+  channel, auto-stops that channel to zero, keeps A/B cooldowns independent,
+  rejects invalid channel/boolean/non-positive values, rejects `dglab.pulse`
+  and `updateActive` without command writes, and shutdown stops all virtual
+  DG-Lab output.
+- `mock-tested`: `npm run test:backend` passed 125 backend tests, including
+  adjacent YCY scheduler/HTTP fixture, watchdog safety, routes, persona, games,
+  voice and waveform services.
+- `blocked`: no DG-Lab production HTTP seam, replay compiler, UI, fresh
+  install or physical-device readback is claimed.
+
+| Dimension | State | Evidence |
+| --- | --- | --- |
+| Functionality | improved | DG-Lab virtual intensity can now use the shared scheduler path |
+| Safety | improved | DG-Lab remains default-disabled and uses watchdog, duration, cooldown and auto-stop |
+| Evidence integrity | improved | Tests prove pulse/replay remains blocked instead of silently enabled |
+| Installation | unchanged | No installer behavior changed |
+| Compatibility | improved | DG-Lab and YCY now share scheduler semantics for their first safe output slice |
+| UX | unchanged | No UI changed |
+| Performance | unchanged | No latency behavior changed |
+| Maintainability | improved | Brand-specific output normalization remains centralized in scheduler helpers |
+| Observability | improved | DG-Lab scheduler actions reuse existing audit output records |
+| Security | improved | No transport runtime, pairing identifiers, token or third-party source was added |
+
+### Residual And Rollback
+
+Rollback by reverting the next checkpoint or returning to `5b5fa63`. The next
+safe step is a production HTTP fixture for DG-Lab `dglab.intensity`, followed by
+cross-brand replay compilation for YCY recordings and DG-Lab pulse frames. Real
+DG-Lab hardware remains `blocked`.
+
 ## 2026-08-08 GDDZ DG-Lab Virtual Device Contract
 
 Base commit and rollback point: `7c9a483` (`docs: refresh GDDZ source

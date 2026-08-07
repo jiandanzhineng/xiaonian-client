@@ -7,7 +7,7 @@ Updated: 2026-08-08.
 | Priority | Item | Required evidence |
 | --- | --- | --- |
 | P0 | Extend the `ycy-controller-public` YCY/Yokonex feature-equivalence matrix into service mappings | First service mapper slice is `mock-tested` for personality, pattern, recording/replay, feedback, voice-climax and audio-reactive plans; remaining evidence is UI preview, replay compiler, SillyTavern exposure and fresh/hardware proof |
-| P0 | Define GDDZ capability contract and virtual devices for YCY/Yokonex and DG-Lab | YCY contract, speed/mode scheduler mapper, YCY production HTTP fixture and DG-Lab virtual contract/fixture are `mock-tested`; YCY main-client driver contract is `implemented`; remaining evidence is DG-Lab scheduler mapper, DG-Lab production seam, service mappings, monitor-stream/failure fixtures and fresh/hardware proof |
+| P0 | Define GDDZ capability contract and virtual devices for YCY/Yokonex and DG-Lab | YCY contract, speed/mode scheduler mapper, YCY production HTTP fixture, DG-Lab virtual contract/fixture and DG-Lab intensity scheduler mapper are `mock-tested`; YCY main-client driver contract is `implemented`; remaining evidence is DG-Lab production seam, cross-brand replay compiler, service mappings, monitor-stream/failure fixtures and fresh/hardware proof |
 | P0 | Keep public and first-party source discovery current before each new device family | 2026-08-08 refresh is `implemented`; remaining evidence is per-repository read notes before code-level adoption and user-authenticated access for private/404 sources |
 | P0 | Add GDDZ latency instrumentation before optimizing models | P50/P95/P99 trace across UI, backend, intent, model, tool, dispatch, readback and stop paths |
 | P0 | Freeze first GDDZ information architecture for the playable client | UI responsibility table, `ui-ux-pro-max` invocation record, viewport/theme/state matrix plan |
@@ -207,6 +207,11 @@ Updated: 2026-08-08.
   non-persistence, clear and stop-all are covered; a hostile test caught and
   fixed temp-intensity mutation before duration validation; `outputScheduler`
   still rejects `dglab.*` until a dedicated mapper exists.
+- Added the first DG-Lab scheduler mapper for `dglab.intensity`. Evidence is
+  `mock-tested`: `dglabEnabled` defaults off, enabled output goes through
+  watchdog, channel-keyed cooldown, clamp-to-`dglabIntensityMax`, auto-stop and
+  shutdown stop-all; invalid channel/boolean/non-positive values,
+  `dglab.pulse` and DG-Lab `updateActive` fail before command writes.
 
 ## Residual
 
@@ -224,7 +229,7 @@ Updated: 2026-08-08.
 - Non-user-authored reference repositories still carry license, copyright,
   provenance and compatibility risk until each one is explicitly reviewed.
 - The next GDDZ device step is either UI import-preview/replay compilation for
-  the YCY mapper, a cross-brand replay compiler, or a DG-Lab scheduler mapper
-  with explicit settings and HTTP seam tests. It must not import BLE/Web
-  Bluetooth/Python runtime, copy GPL third-party code into this repository or
-  enable the ycy-controller-public remote tunnel.
+  the YCY mapper, a cross-brand replay compiler, or a DG-Lab production HTTP
+  seam fixture. It must not import BLE/Web Bluetooth/Python runtime, copy GPL
+  third-party code into this repository or enable the ycy-controller-public
+  remote tunnel.

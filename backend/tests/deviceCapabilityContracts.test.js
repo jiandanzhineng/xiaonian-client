@@ -377,14 +377,91 @@ describe('GDDZ DG-Lab virtual capability contracts', () => {
     assert.equal(client.commands.some((entry) => entry.kind === 'capability'), false);
   });
 
-  test('output scheduler rejects DG-Lab output until a dedicated mapper exists', async () => {
+  test('output scheduler rejects DG-Lab intensity until explicitly enabled', async () => {
     const { runtime, client } = createTestRuntime({ devices: [createGddzVirtualDglabDevice({ id: 'virtual-dglab' })] });
 
     await assert.rejects(
       runtime.outputScheduler.start({ deviceId: 'virtual-dglab', capability: 'dglab.intensity', channel: 'A', value: 50, durationMs: 100 }),
+      (error) => error.code === 'DGLAB_DISABLED',
+    );
+    runtime.settings.save({ dglabEnabled: true });
+    await assert.rejects(
+      runtime.outputScheduler.start({ deviceId: 'virtual-dglab', capability: 'dglab.intensity', channel: 'C', value: 50, durationMs: 100 }),
+      (error) => error.code === 'INVALID_DGLAB_CHANNEL',
+    );
+    await assert.rejects(
+      runtime.outputScheduler.start({ deviceId: 'virtual-dglab', capability: 'dglab.intensity', channel: 'A', value: true, durationMs: 100 }),
+      (error) => error.code === 'INVALID_DGLAB_INTENSITY',
+    );
+    await assert.rejects(
+      runtime.outputScheduler.start({ deviceId: 'virtual-dglab', capability: 'dglab.intensity', channel: 'A', value: 0, durationMs: 100 }),
+      (error) => error.code === 'NON_POSITIVE_OUTPUT',
+    );
+    await assert.rejects(
+      runtime.outputScheduler.start({ deviceId: 'virtual-dglab', capability: 'dglab.pulse', channel: 'A', value: 50, durationMs: 100 }),
+      (error) => error.code === 'CAPABILITY_UNSUPPORTED',
+    );
+    await assert.rejects(
+      runtime.outputScheduler.updateActive({ deviceId: 'virtual-dglab', capability: 'dglab.intensity', value: 30, scheduleId: 1 }),
       (error) => error.code === 'CAPABILITY_UNSUPPORTED',
     );
     assert.equal(client.commands.some((entry) => entry.kind === 'capability'), false);
     await runtime.shutdown('test-complete');
+  });
+
+  test('output scheduler maps virtual DG-Lab intensity through watchdog, channel keying and auto-stop', async () => {
+    const timers = [];
+    const setTimeoutFn = (fn, ms) => {
+      const timer = { fn, ms, cleared: false, unref() {} };
+      timers.push(timer);
+      return timer;
+    };
+    const clearTimeoutFn = (timer) => { timer.cleared = true; };
+    const { runtime, client } = createTestRuntime({
+      devices: [createGddzVirtualDglabDevice({ id: 'virtual-dglab' })],
+      setTimeoutFn,
+      clearTimeoutFn,
+    });
+    runtime.settings.save({ dglabEnabled: true, dglabIntensityMax: 80, cooldownMs: 0 });
+
+    const started = await runtime.outputScheduler.start({
+      deviceId: 'virtual-dglab',
+      capability: 'dglab.intensity',
+      channel: 'A',
+      value: 120,
+      durationMs: 100,
+    });
+    assert.equal(started.ok, true);
+    assert.equal(started.channel, 'A');
+    assert.equal(started.value, 80);
+    assert.equal(started.wasClamped, true);
+    assert.deepEqual(client.commands.slice(0, 2).map((row) => row.kind), ['watchdog-heartbeat', 'capability']);
+    assert.equal(client.commands[1].capability, 'dglab.intensity');
+    assert.deepEqual(client.commands[1].input, { channel: 'A', value: 80, durationMs: 100 });
+    assert.equal((await client.getDevice('virtual-dglab')).data.strengths.A, 80);
+
+    timers[0].fn();
+    await tick();
+    assert.equal((await client.getDevice('virtual-dglab')).data.strengths.A, 0);
+    await runtime.shutdown('test-complete');
+  });
+
+  test('output scheduler keeps DG-Lab channel cooldowns independent and shutdown stops all', async () => {
+    const { runtime, client } = createTestRuntime({ devices: [createGddzVirtualDglabDevice({ id: 'virtual-dglab' })] });
+    runtime.settings.save({ dglabEnabled: true, dglabIntensityMax: 200, cooldownMs: 1000 });
+
+    await runtime.outputScheduler.start({ deviceId: 'virtual-dglab', capability: 'dglab.intensity', channel: 'A', value: 60, durationMs: 1000 });
+    await assert.rejects(
+      runtime.outputScheduler.start({ deviceId: 'virtual-dglab', capability: 'dglab.intensity', channel: 'A', value: 70, durationMs: 1000 }),
+      (error) => error.code === 'OUTPUT_COOLDOWN',
+    );
+    await runtime.outputScheduler.start({ deviceId: 'virtual-dglab', capability: 'dglab.intensity', channel: 'B', value: 70, durationMs: 1000 });
+
+    const active = await client.getDevice('virtual-dglab');
+    assert.equal(active.data.strengths.A, 60);
+    assert.equal(active.data.strengths.B, 70);
+    await runtime.shutdown('test-complete');
+    const safe = await client.getDevice('virtual-dglab');
+    assert.deepEqual(safe.data.strengths, { A: 0, B: 0 });
   });
 });
