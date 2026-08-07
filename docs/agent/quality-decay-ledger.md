@@ -1,5 +1,73 @@
 # Quality Decay Ledger
 
+## 2026-08-08 GDDZ YCY Production HTTP Fixture
+
+Base commit and rollback point: `fb38362` (`docs: define YCY main-client driver
+contract`). The worktree was clean before this code round. Latest checkpoint
+risk: the driver contract exists only as documentation. Without an executable
+fixture using `HttpControlPanelClient`, the production seam could still drift
+from the virtual in-memory behavior and the scheduler tests.
+
+### Before Action
+
+- One step: extend the isolated HTTP main-client fixture with a YCY/Yokonex
+  device and prove XiaoNian can schedule `ycy.speed` and `ycy.mode` through the
+  production HTTP adapter.
+- Ten steps: the same fixture should later cover monitor-stream readback,
+  stop-all failure, stale device caches, reconnect, role-card-driven patterns
+  and DG-Lab sibling devices.
+- Hundred steps: if HTTP fixture behavior diverges from a real main client, the
+  contract must move into a shared conformance test package that both
+  repositories run.
+
+### Planned Falsification
+
+- The fixture must use `HttpControlPanelClient`, not the in-memory adapter.
+- YCY output must remain default-disabled until `ycyEnabled` is saved.
+- The first nonzero YCY write must follow a watchdog heartbeat.
+- Auto-stop must return the YCY channel to zero through HTTP, not by local state
+  mutation.
+- Final explicit stop-all must leave strength, shock and YCY outputs all zero.
+
+### Evidence
+
+- `implemented`: extended `backend/tests/isolatedHttpAcceptance.test.js` so the
+  isolated HTTP main-client fixture exposes a first-party YCY/Yokonex device,
+  YCY capability list and all-zero YCY readback shape.
+- `mock-tested`: `node --test backend/tests/isolatedHttpAcceptance.test.js`
+  passed 3 tests. The new YCY-disabled case proves local settings fail closed
+  before heartbeat, capability write or stop-all reaches the HTTP fixture. The
+  enabled case proves `HttpControlPanelClient` schedules `ycy.speed` and
+  `ycy.mode` through the production adapter, records heartbeat before the first
+  nonzero write, auto-stops the channel and ends with explicit all-zero
+  readback.
+- `mock-tested`: `npm run test:backend` passed 115 backend tests, covering the
+  adjacent scheduler, watchdog, lifecycle, routes, persona/game, voice,
+  waveform and control-panel adapter paths.
+- `blocked`: independent main-client implementation, YCY monitor-stream events,
+  fresh install and physical-device readback remain unclaimed.
+
+| Dimension | State | Evidence |
+| --- | --- | --- |
+| Functionality | improved | XiaoNian now has executable HTTP seam evidence for first-party YCY speed/mode scheduling |
+| Safety | improved | Disabled YCY output does not reach the main client; enabled output still requires watchdog and auto-stop |
+| Evidence integrity | improved | The test distinguishes production adapter mock evidence from hardware evidence |
+| Installation | unchanged | No installer behavior changed |
+| Compatibility | improved | The fixture uses the same HTTP path the independent main client must satisfy |
+| UX | unchanged | No UI changed |
+| Performance | unchanged | No latency instrumentation changed |
+| Maintainability | improved | Future driver work can regress against a concrete HTTP contract test |
+| Observability | improved | Fixture responses carry readback data for speed, percent and mode channels |
+| Security | improved | No token, credential, BLE runtime, Python runtime or remote tunnel was added |
+
+### Residual And Rollback
+
+Rollback by reverting the next checkpoint or returning to `fb38362`. The next
+safe step is service-level mapping for first-party personality, pattern,
+recording/replay, feedback, voice-climax and audio-reactive behavior, plus YCY
+monitor-stream failure/reconnect fixtures. DG-Lab and real hardware remain
+`blocked`.
+
 ## 2026-08-08 GDDZ YCY Main-Client Driver Contract
 
 Base commit and rollback point: `597b59c` (`test: harden YCY scheduler

@@ -5,12 +5,23 @@ const http = require('node:http');
 const { test } = require('node:test');
 const { createRuntime } = require('../runtime');
 const { HttpControlPanelClient } = require('../services/controlPanelClient');
+const {
+  GDDZ_YCY_CAPABILITIES,
+  createYcyZeroData,
+  normalizeYcyChannel,
+  normalizeYcyMode,
+  normalizeYcySpeedRaw,
+  stopYcyChannelData,
+  stopYcyData,
+  ycySpeedPercentFromRaw,
+} = require('../services/deviceCapabilityContracts');
 const { LocalStore } = require('../services/localStore');
 const { SAFETY_CONSENT_VERSION } = require('../services/settingsService');
 
 const DEVICE_IDS = Object.freeze({
   strength: 'xiaonian-e2e-td01',
   shock: 'xiaonian-e2e-dianji',
+  ycy: 'xiaonian-e2e-ycy',
 });
 
 function clone(value) {
@@ -58,6 +69,15 @@ function createIsolatedMainClient() {
       capabilities: ['shock'],
       data: { shock: 0, voltage: 0 },
     }],
+    [DEVICE_IDS.ycy, {
+      id: DEVICE_IDS.ycy,
+      type: 'YCY_YOKONEX_FJB',
+      brand: 'YCY/Yokonex',
+      model: 'YCY-FJB',
+      connected: true,
+      capabilities: [...GDDZ_YCY_CAPABILITIES],
+      data: createYcyZeroData(),
+    }],
   ]);
   const events = [];
   let lease = null;
@@ -75,6 +95,9 @@ function createIsolatedMainClient() {
       if (device.capabilities.includes('shock')) {
         device.data.shock = 0;
         device.data.voltage = 0;
+      }
+      if (device.capabilities.some((capability) => GDDZ_YCY_CAPABILITIES.includes(capability))) {
+        device.data = stopYcyData(device.data);
       }
     }
     const stopped = [...devices.values()].map((device) => ({
@@ -150,9 +173,37 @@ function createIsolatedMainClient() {
         const stopped = action === 'stop';
         device.data.shock = stopped ? 0 : 1;
         if (!stopped) device.data.voltage = Number(input.voltage);
+      } else if (capability === 'ycy.speed') {
+        if (action === 'stop') {
+          device.data = input.channel ? stopYcyChannelData(device.data, capability, input.channel) : stopYcyData(device.data);
+        } else if (action === 'set') {
+          const channel = normalizeYcyChannel(input.channel);
+          const speedRaw = normalizeYcySpeedRaw(input);
+          device.data.speeds[channel] = speedRaw;
+          device.data.speedPercents[channel] = ycySpeedPercentFromRaw(speedRaw);
+        } else {
+          json(res, 400, { error: { code: 'INVALID_YCY_ACTION', message: '不支持的 YCY speed 动作' } });
+          return;
+        }
+      } else if (capability === 'ycy.mode') {
+        if (action === 'stop') {
+          device.data = input.channel ? stopYcyChannelData(device.data, capability, input.channel) : stopYcyData(device.data);
+        } else if (action === 'set') {
+          const channel = normalizeYcyChannel(input.channel);
+          device.data.modes[channel] = normalizeYcyMode(input.mode);
+        } else {
+          json(res, 400, { error: { code: 'INVALID_YCY_ACTION', message: '不支持的 YCY mode 动作' } });
+          return;
+        }
+      } else if (capability === 'ycy.stopAll') {
+        if (action !== 'stop') {
+          json(res, 400, { error: { code: 'INVALID_YCY_ACTION', message: '不支持的 YCY stop-all 动作' } });
+          return;
+        }
+        device.data = stopYcyData(device.data);
       }
       events.push({ kind: 'capability', deviceId, capability, action, input: clone(input) });
-      json(res, 200, { success: true });
+      json(res, 200, { success: true, deviceId, capability, action, data: clone(device.data) });
       return;
     }
 
@@ -200,7 +251,7 @@ function createIsolatedMainClient() {
   };
 }
 
-function createIsolatedRuntime(controlPanelUrl) {
+function createIsolatedRuntime(controlPanelUrl, settingsPatch = {}) {
   const client = new HttpControlPanelClient({ baseUrl: controlPanelUrl, timeoutMs: 500 });
   const runtime = createRuntime({
     store: new LocalStore({ memory: true }),
@@ -213,9 +264,13 @@ function createIsolatedRuntime(controlPanelUrl) {
     safetyConsentVersion: SAFETY_CONSENT_VERSION,
     strengthEnabled: true,
     shockEnabled: true,
+    ycyEnabled: true,
+    ycySpeedRawMax: 40,
+    ycyModeMax: 7,
     cooldownMs: 0,
     minDurationMs: 50,
     maxDurationMs: 30000,
+    ...settingsPatch,
   });
   return { client, runtime };
 }
@@ -237,6 +292,7 @@ async function readAll(client) {
   return {
     strength: (await client.getDevice(DEVICE_IDS.strength)).data,
     shock: (await client.getDevice(DEVICE_IDS.shock)).data,
+    ycy: (await client.getDevice(DEVICE_IDS.ycy)).data,
   };
 }
 
@@ -244,6 +300,9 @@ function assertAllZero(state) {
   assert.equal(state.strength.power, 0);
   assert.equal(state.shock.shock, 0);
   assert.equal(state.shock.voltage, 0);
+  assert.deepEqual(state.ycy.speeds, { A: 0, B: 0, C: 0 });
+  assert.deepEqual(state.ycy.speedPercents, { A: 0, B: 0, C: 0 });
+  assert.deepEqual(state.ycy.modes, { A: 0, B: 0, C: 0 });
 }
 
 test('isolated HTTP main-client acceptance leaves every output at zero', { timeout: 15000 }, async () => {
@@ -357,6 +416,90 @@ test('isolated HTTP main-client acceptance leaves every output at zero', { timeo
     }
     if (shutdownRuntime?.runtime.watchdog.status().state !== 'shutdown') {
       await shutdownRuntime.runtime.shutdown('acceptance-cleanup').catch(() => {});
+    }
+    await isolatedMain.close();
+  }
+});
+
+test('isolated HTTP YCY output stays local-fail-closed when the YCY switch is disabled', { timeout: 10000 }, async () => {
+  const isolatedMain = createIsolatedMainClient();
+  const controlPanelUrl = await isolatedMain.start();
+  let runtime;
+
+  try {
+    runtime = createIsolatedRuntime(controlPanelUrl, { ycyEnabled: false });
+    await assert.rejects(
+      runtime.runtime.outputScheduler.start({
+        deviceId: DEVICE_IDS.ycy,
+        capability: 'ycy.speed',
+        channel: 'A',
+        speedPercent: 50,
+        durationMs: 100,
+      }),
+      (error) => error.code === 'YCY_DISABLED',
+    );
+    assert.equal(isolatedMain.events.length, 0);
+    assertAllZero(await readAll(runtime.client));
+  } finally {
+    if (runtime?.runtime.watchdog.status().state !== 'shutdown') {
+      await runtime.runtime.shutdown('ycy-disabled-acceptance-cleanup').catch(() => {});
+    }
+    await isolatedMain.close();
+  }
+});
+
+test('isolated HTTP YCY main-client contract schedules speed and mode through the production adapter', { timeout: 10000 }, async () => {
+  const isolatedMain = createIsolatedMainClient();
+  const controlPanelUrl = await isolatedMain.start();
+  let runtime;
+
+  try {
+    runtime = createIsolatedRuntime(controlPanelUrl);
+    await runtime.runtime.outputScheduler.start({
+      deviceId: DEVICE_IDS.ycy,
+      capability: 'ycy.speed',
+      channel: 'A',
+      speedPercent: 50,
+      durationMs: 100,
+    });
+    assert.equal((await runtime.client.getDevice(DEVICE_IDS.ycy)).data.speeds.A, 20);
+    assert.deepEqual(isolatedMain.events.slice(0, 2).map((event) => event.kind), ['heartbeat', 'capability']);
+    assert.equal(isolatedMain.events[1].capability, 'ycy.speed');
+    assert.deepEqual(isolatedMain.events[1].input, { channel: 'A', speedRaw: 20, speedPercent: 50, durationMs: 100 });
+    await waitFor(
+      async () => (await runtime.client.getDevice(DEVICE_IDS.ycy)).data.speeds.A === 0,
+      1500,
+    );
+    assert.equal(isolatedMain.events.some((event) => (
+      event.kind === 'capability'
+      && event.deviceId === DEVICE_IDS.ycy
+      && event.capability === 'ycy.speed'
+      && event.action === 'stop'
+      && event.input.channel === 'A'
+    )), true);
+
+    await runtime.runtime.outputScheduler.start({
+      deviceId: DEVICE_IDS.ycy,
+      capability: 'ycy.mode',
+      channel: 'B',
+      mode: 3,
+      durationMs: 100,
+    });
+    assert.equal((await runtime.client.getDevice(DEVICE_IDS.ycy)).data.modes.B, 3);
+    await waitFor(
+      async () => (await runtime.client.getDevice(DEVICE_IDS.ycy)).data.modes.B === 0,
+      1500,
+    );
+
+    const finalStop = await runtime.client.stopAll({
+      clientId: 'xiaonian-client',
+      reason: 'final-ycy-explicit-readback',
+    });
+    assert.equal(finalStop.ok, true);
+    assertAllZero(await readAll(runtime.client));
+  } finally {
+    if (runtime?.runtime.watchdog.status().state !== 'shutdown') {
+      await runtime.runtime.shutdown('ycy-acceptance-cleanup').catch(() => {});
     }
     await isolatedMain.close();
   }

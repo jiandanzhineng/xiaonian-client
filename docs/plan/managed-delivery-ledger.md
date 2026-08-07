@@ -7,7 +7,7 @@ Updated: 2026-08-08.
 | Priority | Item | Required evidence |
 | --- | --- | --- |
 | P0 | Extend the `ycy-controller-public` YCY/Yokonex feature-equivalence matrix into service mappings | Personality, pattern, recording/replay, feedback, voice-climax and audio-reactive mappings with tests and no token persistence |
-| P0 | Define GDDZ capability contract and virtual devices for YCY/Yokonex and DG-Lab | YCY contract and speed/mode scheduler mapper are `mock-tested`; YCY main-client driver contract is `implemented`; remaining evidence is DG-Lab fixture, service mappings and production/fresh/hardware proof |
+| P0 | Define GDDZ capability contract and virtual devices for YCY/Yokonex and DG-Lab | YCY contract, speed/mode scheduler mapper and YCY production HTTP fixture are `mock-tested`; YCY main-client driver contract is `implemented`; remaining evidence is DG-Lab fixture, service mappings, monitor-stream/failure fixtures and fresh/hardware proof |
 | P0 | Add GDDZ latency instrumentation before optimizing models | P50/P95/P99 trace across UI, backend, intent, model, tool, dispatch, readback and stop paths |
 | P0 | Freeze first GDDZ information architecture for the playable client | UI responsibility table, `ui-ux-pro-max` invocation record, viewport/theme/state matrix plan |
 | P1 | Implement safe role-card import/export and global pet personalization | Mock tests for malformed/oversized/duplicate/private data plus real UI matrix |
@@ -180,6 +180,11 @@ Updated: 2026-08-08.
   is `implemented`: the document defines device rows, type config, capability
   actions, readback, monitor streams, watchdog, stop-all, error codes,
   forbidden runtime/token movement and hardware acceptance.
+- Added the first YCY/Yokonex production HTTP fixture behind
+  `HttpControlPanelClient`. Evidence is `mock-tested`: disabled YCY output
+  fails closed before any main-client write; enabled `ycy.speed` and `ycy.mode`
+  schedule through the production adapter, heartbeat before the first nonzero
+  command, auto-stop by channel and end with explicit all-zero readback.
 
 ## Residual
 
@@ -196,8 +201,8 @@ Updated: 2026-08-08.
   separately authorized physical-device readback are complete.
 - Non-user-authored reference repositories still carry license, copyright,
   provenance and compatibility risk until each one is explicitly reviewed.
-- The next GDDZ device step is a production HTTP fixture test for the driver
-  contract plus service-level mappings for ycy-controller-public personality,
-  pattern, recording/replay, feedback, voice-climax and audio-reactive
-  behavior. It must not import BLE/Web Bluetooth/Python runtime or enable the
-  ycy-controller-public remote tunnel.
+- The next GDDZ device step is service-level mappings for ycy-controller-public
+  personality, pattern, recording/replay, feedback, voice-climax and
+  audio-reactive behavior, plus DG-Lab virtual-device parity. It must not
+  import BLE/Web Bluetooth/Python runtime or enable the ycy-controller-public
+  remote tunnel.
