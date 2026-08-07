@@ -216,13 +216,14 @@ function scoreFromDimensions(dimensions) {
 }
 
 class YcyFeatureMapper {
-  constructor({ store, personaService, waveformService, audit, now = () => Date.now() } = {}) {
+  constructor({ store, personaService, waveformService, replayCompiler, audit, now = () => Date.now() } = {}) {
     if (!store || typeof store.read !== 'function' || typeof store.write !== 'function') {
       throw new TypeError('YcyFeatureMapper requires a store');
     }
     this.store = store;
     this.persona = personaService;
     this.waveforms = waveformService;
+    this.replayCompiler = replayCompiler || null;
     this.audit = audit || null;
     this.now = now;
   }
@@ -346,8 +347,14 @@ class YcyFeatureMapper {
         }],
       }).waveforms[0];
     }
-    this.record('recording', { recordingId: recording.id, eventCount: events.length, waveformId: waveform?.id });
-    return { ok: true, source: SOURCE, recording, waveform };
+    const compiledReplay = this.replayCompiler?.compileYcyRecording(recording) || null;
+    this.record('recording', {
+      recordingId: recording.id,
+      eventCount: events.length,
+      waveformId: waveform?.id,
+      replayActionCount: compiledReplay?.actionCount,
+    });
+    return { ok: true, source: SOURCE, recording, waveform, compiledReplay };
   }
 
   recordFeedback(input = {}) {

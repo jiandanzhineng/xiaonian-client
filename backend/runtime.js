@@ -14,6 +14,7 @@ const { WaveformService } = require('./services/waveformService');
 const { GameService } = require('./services/gameService');
 const { DeviceContextService } = require('./services/deviceContextService');
 const { PersonaService } = require('./services/personaService');
+const { ReplayCompiler } = require('./services/replayCompiler');
 const { YcyFeatureMapper } = require('./services/ycyFeatureMapper');
 
 function createRuntime(options = {}) {
@@ -93,10 +94,12 @@ function createRuntime(options = {}) {
     setTimeoutFn: options.setTimeoutFn,
     clearTimeoutFn: options.clearTimeoutFn,
   });
+  const replayCompiler = options.replayCompiler || new ReplayCompiler();
   const ycyFeatures = options.ycyFeatures || new YcyFeatureMapper({
     store,
     personaService: persona,
     waveformService: waveforms,
+    replayCompiler,
     audit,
     now: options.now,
   });
@@ -117,6 +120,7 @@ function createRuntime(options = {}) {
     autoPilot,
     voice,
     waveforms,
+    replayCompiler,
     ycyFeatures,
     games,
     events,

@@ -1,5 +1,95 @@
 # Quality Decay Ledger
 
+## 2026-08-08 GDDZ Cross-Brand Replay Compiler
+
+Base commit and rollback point: `182b8a5` (`test: verify DG-Lab production HTTP
+fixture`). The worktree was clean before this code round. Latest checkpoint
+risk: first-party YCY/Yokonex recordings are stored as `replay-plan-only`, and
+DG-Lab `.pulse` imports become preview waveforms, but there is no shared
+compiler that turns either source into auditable, scheduler-compatible atomic
+action plans. If this gap remains, later UI or gameplay work could either
+duplicate brand-specific replay logic or accidentally send DG-Lab pulse frames
+through the live scheduler without preview, consent and duration controls.
+
+### Before Action
+
+- One step: add a pure replay compiler service that accepts YCY recording
+  events and DG-Lab pulse frames/waveforms, normalizes them into sorted
+  `plan-only` atomic actions, and never calls `outputScheduler`.
+- Ten steps: the compiler must feed UI import previews, SillyTavern HUD
+  exposure, cross-brand pattern conversion, latency instrumentation, scheduler
+  playback, monitor-stream readback and failure fixtures without copying BLE,
+  WebSocket, MQTT or Python runtime.
+- Hundred steps: if one compiler grows brand-specific branches forever, the
+  counterfactual is a declarative replay intermediate representation with
+  brand adapters generated from capability contracts.
+
+### Planned Falsification
+
+- YCY recordings must compile speed and mode events by channel, clamp through
+  the existing YCY normalizers, sort by time and split simultaneous events into
+  deterministic actions.
+- Replay plans must infer a total duration that covers every action end time,
+  including the final nonzero action duration, so previews and later schedulers
+  cannot end early.
+- DG-Lab frames must compile into `dglab.pulse` preview actions with frequency
+  10-240, intensity 0-100, bounded duration and explicit
+  `requiresUserPreview`.
+- Hostile inputs with secret-shaped values, remote tunnels, executable script
+  text, too many actions, invalid times, invalid channels, unsupported brands or
+  raw device/client identifiers must fail before persistence or device writes.
+- No compiled replay may call `outputScheduler`, `updateActive`, BLE,
+  WebSocket, MQTT, Python or third-party copied code in this slice.
+
+### Evidence
+
+- `implemented`: added `backend/services/replayCompiler.js` and wired
+  `ReplayCompiler` into `backend/runtime.js`.
+- `implemented`: `YcyFeatureMapper.importRecording` now attaches a compiled
+  first-party YCY/Yokonex replay plan while keeping the saved recording as
+  `replay-plan-only`.
+- `mock-tested`: `node --test backend/tests/features.test.js` passed 12 tests.
+  New coverage proves YCY recordings compile into deterministic `ycy.speed` and
+  `ycy.mode` plan-only actions, DG-Lab pulse frames compile into `dglab.pulse`
+  append plus `dglab.clear` stop preview actions, both plans require user
+  preview and neither path writes a device command.
+- `mock-tested`: hostile replay inputs with raw `clientId`, remote tunnel text,
+  executable script text, invalid DG-Lab frequency and action explosions over
+  the 1024-action limit fail before persistence or device writes.
+- `mock-tested`: YCY plan duration now covers every compiled action's end time
+  and remains at least 500ms.
+- `mock-tested`: `npm run test:backend` passed 129 backend tests, including
+  adjacent YCY mapping, DG-Lab contract, HTTP fixture, scheduler, watchdog,
+  route, voice, persona, game and waveform coverage.
+- `mock-tested`: `node --check backend/services/replayCompiler.js` and
+  `git diff --check` returned no errors; the secret-shaped regex scan over the
+  worktree returned no matches. The changed-code boundary scan found only
+  rejection regexes and adversarial test sentinels (`clientId`, `local-token`),
+  not real BLE, WebSocket, MQTT, Python, token or target identifier material.
+- `blocked`: this is not a replay player. UI import preview, SillyTavern HUD
+  exposure, scheduler playback, monitor-stream readback, fresh install and
+  physical-device readback remain unclaimed.
+
+| Dimension | State | Evidence |
+| --- | --- | --- |
+| Functionality | improved | First-party YCY recordings and DG-Lab pulse frames now share a replay-plan IR |
+| Safety | improved | Compiled plans are preview-only and cannot call the scheduler in this slice |
+| Evidence integrity | improved | Tests prove hostile inputs fail and `client.commands` remains empty |
+| Installation | unchanged | No installer behavior changed |
+| Compatibility | improved | YCY and DG-Lab replay sources now map to one plan shape without moving transports |
+| UX | unchanged | No UI changed |
+| Performance | unchanged | No runtime playback or latency behavior changed |
+| Maintainability | improved | Replay normalization is centralized instead of duplicating brand logic in future UI |
+| Observability | improved | Plans expose action count, source, dispatch and safety metadata |
+| Security | improved | Secret-shaped values, raw identifiers, remote tunnels and executable text are rejected |
+
+### Residual And Rollback
+
+Rollback by reverting the next checkpoint or returning to `182b8a5`. The next
+safe step is a UI import-preview surface or a replay player that consumes this
+IR through `outputScheduler` only after preview confirmation, plus DG-Lab
+monitor-stream/failure fixtures. Real hardware remains `blocked`.
+
 ## 2026-08-08 GDDZ DG-Lab Production HTTP Fixture
 
 Base commit and rollback point: `cc6b7e3` (`feat: route DG-Lab intensity

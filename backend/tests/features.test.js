@@ -111,6 +111,9 @@ describe('XiaoNian product services', () => {
     assert.equal(recording.recording.dispatch, 'replay-plan-only');
     assert.equal(recording.recording.events[1].speedPercent, 50);
     assert.equal(recording.waveform.source, 'ycy-controller-public-recording');
+    assert.equal(recording.compiledReplay.dispatch, 'plan-only-no-device-write');
+    assert.equal(recording.compiledReplay.source.ownership, 'first-party-user-authorized');
+    assert.equal(recording.compiledReplay.actionCount, 3);
 
     const feedback = runtime.ycyFeatures.recordFeedback({
       waveformId: pattern.waveform.id,
@@ -138,6 +141,101 @@ describe('XiaoNian product services', () => {
 
     assert.equal(client.commands.length, 0);
     assert.equal(JSON.stringify([...store.values.values()]).includes('sk-proj-'), false);
+  });
+
+  test('cross-brand replay compiler normalizes YCY recordings and DG-Lab pulses without output', () => {
+    const { runtime, client } = createTestRuntime();
+
+    const ycyPlan = runtime.replayCompiler.compileYcyRecording({
+      name: 'two-brand replay smoke',
+      events: [
+        { atMs: 200, channel: 'B', mode: 3, durationMs: 120 },
+        { atMs: 0, channel: 'A', speedPercent: 50 },
+        { atMs: 200, channel: 'A', speedRaw: 0 },
+      ],
+    });
+    assert.equal(ycyPlan.brand, 'YCY/Yokonex');
+    assert.equal(ycyPlan.source.ownership, 'first-party-user-authorized');
+    assert.equal(ycyPlan.requiresUserPreview, true);
+    assert.deepEqual(
+      ycyPlan.actions.map(({ atMs, capability, action, channel, value }) => ({ atMs, capability, action, channel, value })),
+      [
+        { atMs: 0, capability: 'ycy.speed', action: 'set', channel: 'A', value: 20 },
+        { atMs: 200, capability: 'ycy.speed', action: 'stop', channel: 'A', value: 0 },
+        { atMs: 200, capability: 'ycy.mode', action: 'set', channel: 'B', value: 3 },
+      ],
+    );
+    assert.equal(ycyPlan.actions[0].input.durationMs, 200);
+    assert.equal(ycyPlan.durationMs, 500);
+    assert.ok(ycyPlan.actions.every((action) => action.atMs + (action.durationMs || 0) <= ycyPlan.durationMs));
+
+    const dglabPlan = runtime.replayCompiler.compileDglabPulse({
+      name: 'DG-Lab preview pulse',
+      channel: 'B',
+      frames: [[25, 0], { frequency: 30, intensity: 80 }],
+      durationMs: 500,
+      version: 3,
+    });
+    assert.equal(dglabPlan.brand, 'DG-Lab');
+    assert.equal(dglabPlan.source.protocolFactsOnly, true);
+    assert.equal(dglabPlan.dispatch, 'plan-only-no-device-write');
+    assert.deepEqual(
+      dglabPlan.actions.map(({ atMs, capability, action, channel }) => ({ atMs, capability, action, channel })),
+      [
+        { atMs: 0, capability: 'dglab.pulse', action: 'append', channel: 'B' },
+        { atMs: 500, capability: 'dglab.clear', action: 'stop', channel: 'B' },
+      ],
+    );
+    assert.deepEqual(dglabPlan.actions[0].input.frames, [
+      { frequency: 25, intensity: 0 },
+      { frequency: 30, intensity: 80 },
+    ]);
+    assert.equal(client.commands.length, 0);
+  });
+
+  test('cross-brand replay compiler rejects identifiers, executable text and unsafe sizes', () => {
+    const { runtime, client, store } = createTestRuntime();
+
+    assert.throws(
+      () => runtime.replayCompiler.compileYcyRecording({
+        events: [
+          { atMs: 0, channel: 'A', speedRaw: 1 },
+          { atMs: 1, clientId: 'must-not-compile', channel: 'A', speedRaw: 2 },
+        ],
+      }),
+      (error) => error.code === 'REPLAY_IDENTIFIER_FIELD_REJECTED',
+    );
+    assert.throws(
+      () => runtime.replayCompiler.compileYcyRecording({
+        name: 'https://ngrok.example/replay',
+        events: [
+          { atMs: 0, channel: 'A', speedRaw: 1 },
+          { atMs: 1, channel: 'A', speedRaw: 2 },
+        ],
+      }),
+      (error) => error.code === 'REPLAY_REMOTE_TUNNEL_REJECTED',
+    );
+    assert.throws(
+      () => runtime.replayCompiler.compileDglabPulse({
+        channel: 'A',
+        frames: [[25, 0], [25, 50]],
+        script: 'setSpeed(40)',
+      }),
+      (error) => error.code === 'REPLAY_EXECUTABLE_TEXT_REJECTED',
+    );
+    assert.throws(
+      () => runtime.replayCompiler.compileDglabPulse({ channel: 'A', frames: [[9, 50], [25, 50]] }),
+      (error) => error.code === 'INVALID_DGLAB_WAVEFORM_FREQUENCY',
+    );
+    assert.throws(
+      () => runtime.replayCompiler.compileYcyRecording({
+        channels: ['A', 'B', 'C'],
+        events: Array.from({ length: 512 }, (_, index) => ({ atMs: index, speedRaw: 1, mode: 1 })),
+      }),
+      (error) => error.code === 'REPLAY_ACTION_LIMIT_EXCEEDED',
+    );
+    assert.equal(client.commands.length, 0);
+    assert.equal(JSON.stringify([...store.values.values()]).includes('ngrok'), false);
   });
 
   test('YCY mapper rejects secrets, remote tunnels and executable pattern scripts', () => {

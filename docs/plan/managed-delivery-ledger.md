@@ -6,8 +6,8 @@ Updated: 2026-08-08.
 
 | Priority | Item | Required evidence |
 | --- | --- | --- |
-| P0 | Extend the `ycy-controller-public` YCY/Yokonex feature-equivalence matrix into service mappings | First service mapper slice is `mock-tested` for personality, pattern, recording/replay, feedback, voice-climax and audio-reactive plans; remaining evidence is UI preview, replay compiler, SillyTavern exposure and fresh/hardware proof |
-| P0 | Define GDDZ capability contract and virtual devices for YCY/Yokonex and DG-Lab | YCY contract, speed/mode scheduler mapper, YCY production HTTP fixture, DG-Lab virtual contract/fixture, DG-Lab intensity scheduler mapper and DG-Lab production HTTP fixture are `mock-tested`; YCY main-client driver contract is `implemented`; remaining evidence is cross-brand replay compiler, service mappings, monitor-stream/failure fixtures and fresh/hardware proof |
+| P0 | Extend the `ycy-controller-public` YCY/Yokonex feature-equivalence matrix into service mappings | First service mapper slice and cross-brand replay compiler are `mock-tested` for personality, pattern, recording/replay, feedback, voice-climax, audio-reactive plans and plan-only YCY replay actions; remaining evidence is UI preview, replay playback, SillyTavern exposure and fresh/hardware proof |
+| P0 | Define GDDZ capability contract and virtual devices for YCY/Yokonex and DG-Lab | YCY contract, speed/mode scheduler mapper, YCY production HTTP fixture, DG-Lab virtual contract/fixture, DG-Lab intensity scheduler mapper, DG-Lab production HTTP fixture and cross-brand replay compiler are `mock-tested`; YCY main-client driver contract is `implemented`; remaining evidence is service mappings, monitor-stream/failure fixtures, replay playback and fresh/hardware proof |
 | P0 | Keep public and first-party source discovery current before each new device family | 2026-08-08 refresh is `implemented`; remaining evidence is per-repository read notes before code-level adoption and user-authenticated access for private/404 sources |
 | P0 | Add GDDZ latency instrumentation before optimizing models | P50/P95/P99 trace across UI, backend, intent, model, tool, dispatch, readback and stop paths |
 | P0 | Freeze first GDDZ information architecture for the playable client | UI responsibility table, `ui-ux-pro-max` invocation record, viewport/theme/state matrix plan |
@@ -217,6 +217,12 @@ Updated: 2026-08-08.
   main-client write; enabled `dglab.intensity` heartbeats before the first
   nonzero command, clamps to the local limit, writes and auto-stops A/B channels
   through the HTTP adapter and ends with explicit all-zero readback.
+- Added the first cross-brand replay compiler. Evidence is `mock-tested`: YCY
+  recordings compile into deterministic preview-only `ycy.speed/ycy.mode`
+  action plans, DG-Lab pulse frames compile into preview-only `dglab.pulse` and
+  `dglab.clear` actions, YCY plan duration covers every action end time, and
+  hostile raw identifiers, remote tunnels, executable script text, invalid
+  DG-Lab frequency and action explosions fail without device writes.
 
 ## Residual
 
@@ -233,8 +239,7 @@ Updated: 2026-08-08.
   separately authorized physical-device readback are complete.
 - Non-user-authored reference repositories still carry license, copyright,
   provenance and compatibility risk until each one is explicitly reviewed.
-- The next GDDZ device step is either UI import-preview/replay compilation for
-  the YCY mapper, a cross-brand replay compiler, or DG-Lab monitor-stream and
-  failure-path fixtures. It must not import BLE/Web Bluetooth/Python runtime,
-  copy GPL third-party code into this repository or enable the
-  ycy-controller-public remote tunnel.
+- The next GDDZ device step is either a UI import-preview/replay-player surface,
+  DG-Lab monitor-stream and failure-path fixtures, or SillyTavern HUD exposure.
+  It must not import BLE/Web Bluetooth/Python runtime, copy GPL third-party code
+  into this repository or enable the ycy-controller-public remote tunnel.
