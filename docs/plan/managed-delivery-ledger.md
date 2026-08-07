@@ -7,7 +7,7 @@ Updated: 2026-08-08.
 | Priority | Item | Required evidence |
 | --- | --- | --- |
 | P0 | Extend the `ycy-controller-public` YCY/Yokonex feature-equivalence matrix into service mappings | Personality, pattern, recording/replay, feedback, voice-climax and audio-reactive mappings with tests and no token persistence |
-| P0 | Define GDDZ capability contract and virtual devices for YCY/Yokonex and DG-Lab | YCY contract and speed/mode scheduler mapper are `mock-tested`; remaining evidence is DG-Lab fixture, service mappings and explicit main-client requirements |
+| P0 | Define GDDZ capability contract and virtual devices for YCY/Yokonex and DG-Lab | YCY contract and speed/mode scheduler mapper are `mock-tested`; YCY main-client driver contract is `implemented`; remaining evidence is DG-Lab fixture, service mappings and production/fresh/hardware proof |
 | P0 | Add GDDZ latency instrumentation before optimizing models | P50/P95/P99 trace across UI, backend, intent, model, tool, dispatch, readback and stop paths |
 | P0 | Freeze first GDDZ information architecture for the playable client | UI responsibility table, `ui-ux-pro-max` invocation record, viewport/theme/state matrix plan |
 | P1 | Implement safe role-card import/export and global pet personalization | Mock tests for malformed/oversized/duplicate/private data plus real UI matrix |
@@ -175,6 +175,11 @@ Updated: 2026-08-08.
   default-disabled, requires `ycyEnabled`, goes through the existing watchdog,
   duration, cooldown and audit path, uses channel-keyed scheduling, and
   auto-stops the virtual channel back to zero.
+- Added the first independent main-client YCY/Yokonex driver contract in
+  `docs/plan/2026-08-08-ycy-yokonex-main-client-driver-contract.md`. Evidence
+  is `implemented`: the document defines device rows, type config, capability
+  actions, readback, monitor streams, watchdog, stop-all, error codes,
+  forbidden runtime/token movement and hardware acceptance.
 
 ## Residual
 
@@ -187,13 +192,12 @@ Updated: 2026-08-08.
 - No physical-device test was authorized or performed.
 - `ycy-controller-public` is publicly reachable and user-author authorized for
   this GDDZ task. Full feature parity remains unclaimed until the service-level
-  mappings, explicit scheduler mapper, production main-client driver contract,
-  fresh install and any separately authorized physical-device readback are
-  complete.
+  mappings, production main-client implementation, fresh install and any
+  separately authorized physical-device readback are complete.
 - Non-user-authored reference repositories still carry license, copyright,
   provenance and compatibility risk until each one is explicitly reviewed.
-- The next GDDZ device step is a main-client driver requirement document plus
-  service-level mappings for ycy-controller-public personality, pattern,
-  recording/replay, feedback, voice-climax and audio-reactive behavior. It must
-  not import BLE/Web Bluetooth/Python runtime or enable the
+- The next GDDZ device step is a production HTTP fixture test for the driver
+  contract plus service-level mappings for ycy-controller-public personality,
+  pattern, recording/replay, feedback, voice-climax and audio-reactive
+  behavior. It must not import BLE/Web Bluetooth/Python runtime or enable the
   ycy-controller-public remote tunnel.

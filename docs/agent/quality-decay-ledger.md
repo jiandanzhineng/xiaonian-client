@@ -1,5 +1,75 @@
 # Quality Decay Ledger
 
+## 2026-08-08 GDDZ YCY Main-Client Driver Contract
+
+Base commit and rollback point: `597b59c` (`test: harden YCY scheduler
+ambiguity handling`). The worktree was clean before this documentation round.
+Latest checkpoint risk: XiaoNian can now safely schedule virtual YCY speed/mode
+outputs, but the independent main client still has no written production driver
+contract. Without an explicit seam, a later implementation could either copy
+BLE/Python runtime back into this repository or expose a shape that the tested
+XiaoNian scheduler cannot safely consume.
+
+### Before Action
+
+- One step: write a main-client driver contract that names device rows,
+  capability config, HTTP actions, monitor/readback shape, watchdog behavior,
+  stop semantics, error codes and hardware acceptance evidence.
+- Ten steps: the contract must support future XiaoNian UI controls, AI tools,
+  patterns, recordings, voice-climax stops, audio-reactive gameplay, SillyTavern
+  HUD display and cross-brand DG-Lab abstraction.
+- Hundred steps: the contract must leave room for protocol changes, mobile and
+  embedded companions, firmware evolution, privacy review, audit evidence,
+  community adapters and hardware lab reproducibility. Counterfactual: if the
+  main-client seam cannot express YCY-specific state cleanly, the next
+  experiment is a typed capability schema endpoint rather than custom routes.
+
+### Planned Falsification
+
+- The document must not require XiaoNian to import BLE, Web Bluetooth, Python
+  bytecode, remote tunnels, credentials or device registry code.
+- Every nonzero command must have a matching readback field, automatic stop
+  expectation and final-zero acceptance requirement.
+- Sensor/status fields such as battery must not be writable through the same
+  route as output fields.
+- Physical acceptance must remain `blocked` until command, target readback,
+  auto-stop readback and final all-zero readback are captured from one run.
+
+### Evidence
+
+- `implemented`: added
+  `docs/plan/2026-08-08-ycy-yokonex-main-client-driver-contract.md`.
+- `implemented`: the contract defines the production main-client seam for
+  YCY/Yokonex device rows, device type config, `ycy.speed`, `ycy.mode`,
+  `ycy.stopAll`, readback data, monitor-data, monitor-stream, watchdog,
+  stop-all, structured errors, forbidden runtime imports and acceptance levels.
+- `implemented`: the contract keeps first-party authorization separate from
+  hardware evidence and token handling; no token value or local license secret
+  is persisted.
+- `blocked`: no main-client code, HTTP fixture, fresh install or hardware
+  readback was performed in this documentation round.
+
+| Dimension | State | Evidence |
+| --- | --- | --- |
+| Functionality | improved | Production YCY/Yokonex driver requirements now match the tested XiaoNian scheduler seam |
+| Safety | improved | Every nonzero command requires readback, auto-stop and final-zero acceptance |
+| Evidence integrity | improved | HTTP 2xx and command dispatch are explicitly rejected as physical proof |
+| Installation | unchanged | No installer behavior changed |
+| Compatibility | improved | Driver contract preserves the independent main-client boundary |
+| UX | unchanged | No UI changed |
+| Performance | unchanged | No latency path changed |
+| Maintainability | improved | Future driver work has one written contract instead of tribal memory |
+| Observability | improved | Monitor-data, SSE event names and readback fields are specified |
+| Security | improved | Token, remote tunnel and runtime-copy exclusions are explicit |
+
+### Residual And Rollback
+
+Rollback by reverting the next checkpoint or returning to `597b59c`. The next
+safe step is either a production HTTP fixture test for this contract in
+`xiaonian-client` or the service-level mappings for personality, pattern,
+recording/replay, feedback, voice-climax and audio-reactive behavior. Real
+hardware remains `blocked`.
+
 ## 2026-08-08 GDDZ YCY Scheduler Mapper
 
 Base commit and rollback point: `a566e7d` (`feat: add GDDZ YCY virtual device

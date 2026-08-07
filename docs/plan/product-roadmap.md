@@ -46,6 +46,9 @@ firmware or device registry.
   Yokonex and DG-Lab physical transports remain in the independent control
   panel; this repository may add capability contracts, virtual devices,
   frontend/backend orchestration and tests.
+- The first YCY/Yokonex main-client driver requirement is recorded in
+  `docs/plan/2026-08-08-ycy-yokonex-main-client-driver-contract.md`; it is a
+  production seam contract, not hardware evidence.
 - First playable GDDZ milestones are: global pet personalization, safe role-card
   import/export, YCY/Yokonex feature-equivalence matrix, DG-Lab/Yokonex virtual
   device contracts, latency instrumentation, and an information-architecture

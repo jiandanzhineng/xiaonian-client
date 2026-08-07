@@ -118,5 +118,6 @@ battery 写入、未知 pattern、非法语音维度、越界音频强度、声�
    增加 adversarial tests；在这些测试前仍不得声明真实设备可控。
 2. 将 `ycy-controller-public` 的人格、pattern、录制回放和反馈映射到小念角色卡、
    波形与玩法系统，但所有非零输出仍走统一安全调度器。
-3. 把独立主客户端需要实现的 YCY/Yokonex driver 合同写成接口需求，避免本仓重新
-   内嵌 BLE/Web Bluetooth/Python runtime。
+3. 基于 `docs/plan/2026-08-08-ycy-yokonex-main-client-driver-contract.md`
+   增加生产 HTTP fixture 测试，证明真实主客户端只要按合同暴露接口，小念即可通过
+   当前 scheduler mapper 联调。
