@@ -1,5 +1,89 @@
 # Quality Decay Ledger
 
+## 2026-08-08 GDDZ Main Desktop Role Card Workbench
+
+Base commit and rollback point: `cca2f25` (`test: add DG-Lab Tavern replay
+HUD`). The worktree was clean before this round.
+
+### Latest Commit Risk Review
+
+- The user has explicitly corrected product priority: `st-iot-bridge` remains
+  a first-party migration source and compatibility entry, but its plugin surface
+  is no longer the primary production focus. The current seven-tab fresh-install
+  gap remains real release evidence, but spending the next round extending the
+  plugin would pull GDDZ away from the rebuilt desktop client.
+- The backend already owns a bounded `PersonaService`, but the desktop runtime
+  does not load or expose it. `/api/persona` applies a patch immediately; there
+  is no role-card format detector, preview, explicit apply confirmation, safe
+  export, conflict boundary or user-visible desktop entry. The roadmap promise
+  for role-card import/export is therefore still `blocked`.
+- A naive SillyTavern-card mapper could import `system_prompt`, remote endpoints,
+  device ids, secrets or oversized nested data into the active persona. A naive
+  export could leak settings, provider configuration, local paths or device
+  identifiers. Import preview must retain only bounded role fields, never issue
+  device writes and never echo ignored private fields.
+- Adding a fifth persistent pet tab would weaken the existing four-command
+  hierarchy and responsive contract. Role management belongs in a focused
+  subview reached from the pet header while STOP/status remain visible.
+
+### Before Action
+
+- One step: add a backend-owned role-card preview/apply/export service plus a
+  compact main-desktop pet subview. Support XiaoNian JSON and SillyTavern V1/V2
+  JSON in this slice; require preview and a second explicit apply action; export
+  only normalized persona data in XiaoNian or V2 form.
+- Ten steps: the same preview contract can later accept PNG metadata, YAML and
+  cloud cards without letting each UI invent parsing, privacy or confirmation.
+  Character identity remains separate from device permissions, output settings,
+  memories and story packages.
+- Hundred steps: if role cards are merged directly into generic settings, future
+  sync, marketplace, multi-character and migration work will inherit secret
+  leakage and prompt/device-policy coupling. The counterfactual is to build a
+  broad settings backup first; that covers more data but makes it harder to
+  prove that a role card cannot enable output. A dedicated role-card boundary is
+  the safer reusable foundation.
+
+### UI And Browser Skill Invocation
+
+- Skills read: `ui-ux-pro-max` and `playwright`; `npx` is available at
+  `/Users/apple/.local/bin/npx`.
+- References read: `ui-ux-pro-max/references/quick-reference.md` and
+  `ui-ux-pro-max/references/pro-rules.md`.
+- Queries:
+  `python3 /Users/apple/.codex/skills/ui-ux-pro-max/scripts/search.py "AI desktop companion role card import export preview minimal safe beginner" --design-system -p "XiaoNian Role Cards" --variance 4 --motion 2 --density 7`,
+  `python3 /Users/apple/.codex/skills/ui-ux-pro-max/scripts/search.py "file import preview confirmation form validation privacy mobile responsive" --domain ux -n 12`
+  and
+  `python3 /Users/apple/.codex/skills/ui-ux-pro-max/scripts/search.py "accessible file input preview form responsive" --stack vue -n 10`.
+- Selected rules: visible labels and inline errors, loading/success feedback,
+  preview before a state-changing apply, 44px phone actions, keyboard focus,
+  mobile-first fit, reduced motion and one focused subview reached from the
+  existing pet header.
+- Rejected rules: the generated purple/pink palette, Inter, landing-page input
+  hero and GSAP scroll reveal conflict with XiaoNian's existing liquid-glass
+  product language. No fifth permanent pet tab, nested card stack, decorative
+  motion, protocol setup or role-card control of device permissions is added.
+
+### Planned Falsification
+
+- Service tests must reject malformed roots, unsupported formats, prototype
+  keys, oversized cards, unknown native fields, expired/replayed preview ids,
+  apply without explicit confirmation and more than the bounded preview count.
+- V1/V2 cards may contribute only mapped persona fields. Unused system prompts,
+  endpoints, device ids, paths, tokens and arbitrary extensions must neither be
+  persisted nor echoed. Applying a role card must leave settings and control
+  client commands byte-for-byte unchanged.
+- Native and V2 exports must contain no key/token/password/secret, device id,
+  endpoint, local path, settings, history or provider status. Native export
+  must round-trip through preview without data loss.
+- Frontend/API tests must prove relative `/api/role-cards/*` calls, preview-first
+  state, second-click apply, safe filename/type/size checks, two explicit export
+  formats and stale preview invalidation after editor or file changes.
+- Browser checks must exercise import-preview-apply and both downloads from the
+  production bundle at the full `320/375/768/1024/1440/1920` matrix in light and
+  dark themes, then check zoom, keyboard focus, long text, clipping, overflow
+  and phone touch targets. PNG metadata, YAML, cloud sync and physical-device
+  behavior remain `blocked`.
+
 ## 2026-08-08 GDDZ DG-Lab SillyTavern HUD Replay UI
 
 Base commit and rollback point: `222070b` (`test: add DG-Lab desktop replay
