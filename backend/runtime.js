@@ -17,11 +17,16 @@ const { PersonaService } = require('./services/personaService');
 const { ReplayCompiler } = require('./services/replayCompiler');
 const { ReplayPlayer } = require('./services/replayPlayer');
 const { YcyFeatureMapper } = require('./services/ycyFeatureMapper');
+const { LatencyDiagnosticsService } = require('./services/latencyDiagnosticsService');
 
 function createRuntime(options = {}) {
   const store = options.store || new LocalStore({ dataDir: options.dataDir, memory: options.memoryStore });
   const settings = options.settings || new SettingsService(store);
   const audit = options.audit || new AuditService(store, { now: options.now });
+  const latencyDiagnostics = options.latencyDiagnostics || new LatencyDiagnosticsService({
+    now: options.now,
+    maxSamples: options.latencyMaxSamples,
+  });
   const controlPanelClient = assertControlPanelClient(options.controlPanelClient || new HttpControlPanelClient({
     baseUrl: options.controlPanelUrl,
     fetchImpl: options.fetchImpl,
@@ -49,6 +54,7 @@ function createRuntime(options = {}) {
     setTimeoutFn: options.setTimeoutFn,
     clearTimeoutFn: options.clearTimeoutFn,
     shutdownFlushMs: options.shutdownFlushMs,
+    latencyDiagnostics,
   });
   const games = options.games || new GameService({
     outputScheduler,
@@ -103,6 +109,7 @@ function createRuntime(options = {}) {
     now: options.now,
     setTimeoutFn: options.setTimeoutFn,
     clearTimeoutFn: options.clearTimeoutFn,
+    latencyDiagnostics,
   });
   const ycyFeatures = options.ycyFeatures || new YcyFeatureMapper({
     store,
@@ -120,6 +127,7 @@ function createRuntime(options = {}) {
     store,
     settings,
     audit,
+    latencyDiagnostics,
     controlPanelClient,
     deviceContext,
     persona,

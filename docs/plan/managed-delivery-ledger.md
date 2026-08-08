@@ -10,7 +10,7 @@ Updated: 2026-08-08.
 | P0 | Define GDDZ capability contract and virtual devices for YCY/Yokonex and DG-Lab | YCY contract, speed/mode scheduler mapper, YCY production HTTP fixture, DG-Lab virtual contract/fixture, DG-Lab intensity scheduler mapper, DG-Lab production HTTP fixture, monitor-stream/failure fixtures, DG-Lab pulse scheduler playback, DG-Lab backend replay player/API seam, cross-brand replay compiler and backend YCY replay player are `mock-tested`; YCY main-client driver contract is `implemented`; remaining evidence is DG-Lab visible UI/HUD surface, real independent-main-client implementation, fresh install and hardware proof |
 | P0 | Keep the user's long-form GDDZ vision traceable to concrete actions | The long-term plan now contains a traceability matrix for first-party source fusion, device virtualization, pet/role/story/AI/latency/model/UI/feedback/game/waveform/voice/screen/sensor goals; every later checkpoint must update the row it advances and leave unimplemented rows as `blocked` |
 | P0 | Keep public and first-party source discovery current before each new device family | 2026-08-08 refresh is `implemented`; remaining evidence is per-repository read notes before code-level adoption and user-authenticated access for private/404 sources |
-| P0 | Add GDDZ latency instrumentation before optimizing models | P50/P95/P99 trace across UI, backend, intent, model, tool, dispatch, readback and stop paths |
+| P0 | Add GDDZ latency instrumentation before optimizing models | Backend HTTP route, output-scheduler and replay-player P50/P95/P99 baseline is `mock-tested` through `/api/diagnostics/latency`; UI input, intent, model first-token, tool, dispatch, readback, auto-stop, low-end benchmark, fresh install and hardware latency remain `blocked` |
 | P0 | Freeze first GDDZ information architecture for the playable client | UI responsibility table, `ui-ux-pro-max` invocation record, viewport/theme/state matrix plan |
 | P1 | Implement safe role-card import/export and global pet personalization | Mock tests for malformed/oversized/duplicate/private data plus real UI matrix |
 | P1 | Select local STT/TTS candidates and model packaging rules | Measured model size, startup, memory, first-audio/partial-transcript latency and license review |
@@ -292,6 +292,13 @@ Updated: 2026-08-08.
   feedback, config import/export, game, waveform, local STT/TTS, screen,
   sensor, UI/UX and verification goals now map to concrete next actions and
   evidence levels.
+- Added the first GDDZ latency diagnostics baseline. Evidence is `mock-tested`:
+  `/api/diagnostics/latency` reports bounded P50/P95/P99 summaries for backend
+  HTTP routes, `outputScheduler` start/stop and `ReplayPlayer` play/stop while
+  using route templates for dynamic segments and excluding query strings,
+  request bodies, headers, prompts, pulse frames, token-shaped text and raw
+  session/device/playback identifiers. Focused service and route tests pass;
+  `npm run test:backend` now passes 152 backend tests.
 
 ## Residual
 
@@ -314,3 +321,7 @@ Updated: 2026-08-08.
   visual matrix pass.
   It must not import BLE/Web Bluetooth/Python runtime, copy GPL third-party code
   into this repository or enable the ycy-controller-public remote tunnel.
+- Latency optimization must continue from the new backend measurement seam:
+  UI input, intent, model first-token, tool generation, main-client dispatch,
+  device readback, auto-stop timing, low-end benchmarks, fresh install and
+  hardware latency are still unaccepted until each has its own evidence.

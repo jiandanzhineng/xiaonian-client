@@ -227,6 +227,32 @@ async function saveSettings(runtime, patch) {
   return { settings, stopped };
 }
 
+function installLatencyTracing(app, runtime) {
+  const latency = runtime.latencyDiagnostics;
+  if (!latency || typeof latency.mark !== 'function') return;
+  app.use((req, res, next) => {
+    if (!String(req.path || '').startsWith('/api/')) return next();
+    const mark = latency.mark();
+    res.on('finish', () => {
+      latency.recordHttp({
+        method: req.method,
+        route: latencyRouteLabel(req),
+        statusCode: res.statusCode,
+        durationMs: latency.elapsed(mark),
+      });
+    });
+    next();
+  });
+}
+
+function latencyRouteLabel(req) {
+  const routePath = req.route?.path;
+  if (typeof routePath === 'string' && routePath) {
+    return `${req.baseUrl || ''}${routePath}`;
+  }
+  return req.path;
+}
+
 function createTavernRouter(runtime) {
   const router = express.Router();
   router.get('/status', asyncRoute(async (_req, res) => res.json(await statusPayload(runtime))));
@@ -320,6 +346,7 @@ function createApp(runtime, { frontendDir = path.join(__dirname, '..', 'frontend
   const app = express();
   app.disable('x-powered-by');
   app.use(localRequestBoundary);
+  installLatencyTracing(app, runtime);
   // A valid 2 MB .pulse file is wrapped in a small JSON envelope.
   app.use(express.json({ limit: '3mb' }));
   app.get('/api/health', asyncRoute(async (_req, res) => res.json(await statusPayload(runtime))));
@@ -419,6 +446,7 @@ function createApp(runtime, { frontendDir = path.join(__dirname, '..', 'frontend
   });
   app.get('/api/logs', (req, res) => res.json({ ok: true, entries: runtime.audit.list(req.query.limit) }));
   app.get('/api/audit', (req, res) => res.json({ ok: true, overall: 'informational', entries: runtime.audit.list(req.query.limit || 80) }));
+  app.get('/api/diagnostics/latency', (req, res) => res.json(runtime.latencyDiagnostics.summary({ recentLimit: req.query.limit })));
   app.get('/api/game/state', (_req, res) => res.json(runtime.games.getState()));
   app.get('/api/game/context', (_req, res) => res.json(runtime.games.context()));
   app.post('/api/game/start', (req, res, next) => {

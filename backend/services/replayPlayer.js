@@ -64,6 +64,7 @@ class ReplayPlayer {
     now = () => Date.now(),
     setTimeoutFn = setTimeout,
     clearTimeoutFn = clearTimeout,
+    latencyDiagnostics,
   } = {}) {
     if (!outputScheduler || typeof outputScheduler.start !== 'function' || typeof outputScheduler.stop !== 'function') {
       throw new TypeError('ReplayPlayer requires an outputScheduler');
@@ -75,6 +76,12 @@ class ReplayPlayer {
     this.setTimeoutFn = setTimeoutFn;
     this.clearTimeoutFn = clearTimeoutFn;
     this.playbacks = new Map();
+    this.latency = latencyDiagnostics || null;
+  }
+
+  recordLatency(mark, entry = {}) {
+    if (!this.latency || mark === undefined) return;
+    this.latency.record({ ...entry, durationMs: this.latency.elapsed(mark) });
   }
 
   assertPreview(input = {}) {
@@ -168,54 +175,69 @@ class ReplayPlayer {
   }
 
   async playPlan(plan, input = {}) {
-    this.assertPreview(input);
-    this.assertPlayablePlan(plan);
-    const playback = this.createPlayback(plan, input);
+    const latencyMark = this.latency?.mark();
+    let latencyError = null;
     try {
-      const immediate = [];
-      for (const action of plan.actions) {
-        const delayMs = Math.max(0, Math.round(Number(action.atMs) || 0));
-        if (delayMs === 0) {
-          immediate.push(action);
-          continue;
+      this.assertPreview(input);
+      this.assertPlayablePlan(plan);
+      const playback = this.createPlayback(plan, input);
+      try {
+        const immediate = [];
+        for (const action of plan.actions) {
+          const delayMs = Math.max(0, Math.round(Number(action.atMs) || 0));
+          if (delayMs === 0) {
+            immediate.push(action);
+            continue;
+          }
+          const timer = this.setTimeoutFn(() => {
+            if (!this.playbacks.has(playback.playbackId) || playback.cancelled) return;
+            void this.runAction(playback, action).catch((error) => {
+              void this.failPlayback(playback, error, action);
+            });
+          }, delayMs);
+          timer?.unref?.();
+          playback.timers.push(timer);
         }
-        const timer = this.setTimeoutFn(() => {
-          if (!this.playbacks.has(playback.playbackId) || playback.cancelled) return;
-          void this.runAction(playback, action).catch((error) => {
-            void this.failPlayback(playback, error, action);
-          });
-        }, delayMs);
-        timer?.unref?.();
-        playback.timers.push(timer);
+        const finalTimer = this.setTimeoutFn(() => {
+          this.finishPlayback(playback, 'duration-elapsed');
+        }, Math.max(0, Math.round(Number(plan.durationMs) || 0)));
+        finalTimer?.unref?.();
+        playback.timers.push(finalTimer);
+        for (const action of immediate) await this.runAction(playback, action);
+        this.audit?.record({
+          kind: 'replay-playback',
+          ok: true,
+          playbackId: playback.playbackId,
+          planId: plan.id,
+          brand: plan.brand,
+          actionCount: plan.actionCount,
+          durationMs: plan.durationMs,
+        });
+        return {
+          ok: true,
+          playbackId: playback.playbackId,
+          planId: plan.id,
+          brand: plan.brand,
+          durationMs: plan.durationMs,
+          actionCount: plan.actionCount,
+          source: clone(plan.source),
+          dispatch: 'outputScheduler-confirmed-preview',
+        };
+      } catch (error) {
+        await this.stop(playback.playbackId, 'replay-start-failed').catch(() => {});
+        throw error;
       }
-      const finalTimer = this.setTimeoutFn(() => {
-        this.finishPlayback(playback, 'duration-elapsed');
-      }, Math.max(0, Math.round(Number(plan.durationMs) || 0)));
-      finalTimer?.unref?.();
-      playback.timers.push(finalTimer);
-      for (const action of immediate) await this.runAction(playback, action);
-      this.audit?.record({
-        kind: 'replay-playback',
-        ok: true,
-        playbackId: playback.playbackId,
-        planId: plan.id,
-        brand: plan.brand,
-        actionCount: plan.actionCount,
-        durationMs: plan.durationMs,
-      });
-      return {
-        ok: true,
-        playbackId: playback.playbackId,
-        planId: plan.id,
-        brand: plan.brand,
-        durationMs: plan.durationMs,
-        actionCount: plan.actionCount,
-        source: clone(plan.source),
-        dispatch: 'outputScheduler-confirmed-preview',
-      };
     } catch (error) {
-      await this.stop(playback.playbackId, 'replay-start-failed').catch(() => {});
+      latencyError = error;
       throw error;
+    } finally {
+      this.recordLatency(latencyMark, {
+        kind: 'replay',
+        stage: 'player.play',
+        source: plan?.brand,
+        ok: !latencyError,
+        code: latencyError?.code,
+      });
     }
   }
 
@@ -304,33 +326,49 @@ class ReplayPlayer {
   }
 
   async stop(playbackId, reason = 'replay-stop') {
-    const playback = this.playbacks.get(String(playbackId));
-    if (!playback) return { ok: true, stale: true };
-    playback.cancelled = true;
-    this.clearTimers(playback);
-    this.playbacks.delete(playback.playbackId);
-    const active = [...playback.activeOutputs.values()];
-    playback.activeOutputs.clear();
-    const stopped = [];
-    const failures = [];
-    for (const item of active) {
-      try {
-        stopped.push(await this.output.stop({
-          deviceId: item.deviceId,
-          capability: item.capability,
-          channel: item.channel,
-          source: reason,
-          expectedGeneration: item.scheduleId,
-        }));
-      } catch (error) {
-        failures.push({ code: error?.code, message: error?.message, capability: item.capability, channel: item.channel });
+    const latencyMark = this.latency?.mark();
+    let latencyError = null;
+    let playback = null;
+    try {
+      playback = this.playbacks.get(String(playbackId));
+      if (!playback) return { ok: true, stale: true };
+      playback.cancelled = true;
+      this.clearTimers(playback);
+      this.playbacks.delete(playback.playbackId);
+      const active = [...playback.activeOutputs.values()];
+      playback.activeOutputs.clear();
+      const stopped = [];
+      const failures = [];
+      for (const item of active) {
+        try {
+          stopped.push(await this.output.stop({
+            deviceId: item.deviceId,
+            capability: item.capability,
+            channel: item.channel,
+            source: reason,
+            expectedGeneration: item.scheduleId,
+          }));
+        } catch (error) {
+          failures.push({ code: error?.code, message: error?.message, capability: item.capability, channel: item.channel });
+        }
       }
+      this.audit?.record({ kind: 'replay-playback-stop', ok: failures.length === 0, playbackId: playback.playbackId, reason, stopped: stopped.length, failures });
+      if (failures.length) {
+        throw new XiaoNianError('REPLAY_STOP_FAILED', '回放停止未能确认所有通道停止', 503, { failures });
+      }
+      return { ok: true, playbackId: playback.playbackId, reason, stopped };
+    } catch (error) {
+      latencyError = error;
+      throw error;
+    } finally {
+      this.recordLatency(latencyMark, {
+        kind: 'replay',
+        stage: 'player.stop',
+        source: playback?.brand,
+        ok: !latencyError,
+        code: latencyError?.code,
+      });
     }
-    this.audit?.record({ kind: 'replay-playback-stop', ok: failures.length === 0, playbackId: playback.playbackId, reason, stopped: stopped.length, failures });
-    if (failures.length) {
-      throw new XiaoNianError('REPLAY_STOP_FAILED', '回放停止未能确认所有通道停止', 503, { failures });
-    }
-    return { ok: true, playbackId: playback.playbackId, reason, stopped };
   }
 
   cancelAll(reason = 'replay-cancel-all') {

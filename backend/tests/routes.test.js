@@ -56,6 +56,29 @@ describe('backend routes', () => {
     assert.equal(tavern.body.controllerHub.unrestricted, true);
   });
 
+  test('latency diagnostics reports sanitized route percentiles', async () => {
+    const backend = await launch();
+    const health = await request(backend, '/api/health?token=must-not-store');
+    assert.equal(health.response.status, 200);
+    const privateSession = 'private-session-token-should-not-store';
+    const history = await request(backend, `/api/chat/history/${privateSession}?token=must-not-store`);
+    assert.equal(history.response.status, 200);
+
+    const latency = await request(backend, '/api/diagnostics/latency?limit=5');
+    assert.equal(latency.response.status, 200);
+    assert.equal(latency.body.ok, true);
+    assert.equal(latency.body.sampleCount >= 1, true);
+    const healthSummary = latency.body.summaries.find((item) => item.name === 'http:GET /api/health');
+    assert.equal(Boolean(healthSummary), true);
+    assert.equal(healthSummary.count >= 1, true);
+    assert.equal(Number.isFinite(healthSummary.p50Ms), true);
+    assert.equal(Boolean(latency.body.summaries.find((item) => item.name === 'http:GET /api/chat/history/:sessionId')), true);
+    const serialized = JSON.stringify(latency.body);
+    assert.equal(serialized.includes('must-not-store'), false);
+    assert.equal(serialized.includes('token='), false);
+    assert.equal(serialized.includes(privateSession), false);
+  });
+
   test('a quiet Tavern monitor stream flushes headers before the first device event', async () => {
     const backend = await launch();
     const controller = new AbortController();
@@ -245,7 +268,7 @@ describe('backend routes', () => {
     assert.equal(capability.response.status, 200);
     assert.deepEqual(
       backend.runtime.audit.list(20)
-        .filter((entry) => entry.kind === 'output')
+        .filter((entry) => entry.kind === 'output' && entry.ok === true)
         .map((entry) => entry.source),
       ['sillytavern-hud', 'sillytavern-hud', 'sillytavern-hud'],
     );

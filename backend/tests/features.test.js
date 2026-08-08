@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const { describe, test } = require('node:test');
 const { InMemoryControlPanelClient } = require('../services/inMemoryControlPanelClient');
 const { createGddzVirtualDglabDevice } = require('../services/deviceCapabilityContracts');
+const { LatencyDiagnosticsService } = require('../services/latencyDiagnosticsService');
 const { DEEPSEEK_BASE_URL, DEEPSEEK_MODEL } = require('../services/xiaonianService');
 const { GROQ_API_BASE, PROVIDER_TIMEOUT_MS, STT_MODEL, VISION_MODEL, VoiceService } = require('../services/voiceService');
 const { createTestRuntime, ycyDevice } = require('./helpers');
@@ -35,6 +36,32 @@ describe('XiaoNian product services', () => {
   test('settings reject attempts to persist provider secrets', () => {
     const { runtime } = createTestRuntime();
     assert.throws(() => runtime.settings.save({ deepseekApiKey: 'must-not-save' }), (error) => error.code === 'SECRET_PERSISTENCE_DISABLED');
+  });
+
+  test('latency diagnostics computes bounded percentiles without storing sensitive input', () => {
+    let now = 1_000;
+    const latency = new LatencyDiagnosticsService({ now: () => now, maxSamples: 3 });
+    latency.record({ kind: 'http', route: '/api/chat?token=must-not-store', method: 'post', statusCode: 200, durationMs: 10, body: { message: 'private prompt' } });
+    now += 1;
+    latency.record({ kind: 'http', route: '/api/chat', method: 'post', statusCode: 200, durationMs: 20, authorization: 'Bearer must-not-store' });
+    now += 1;
+    latency.record({ kind: 'output', stage: 'scheduler.start', capability: 'dglab.pulse', durationMs: 30, frames: [{ frequency: 10, intensity: 50 }] });
+    now += 1;
+    latency.record({ kind: 'output', stage: 'scheduler.start', durationMs: Number.NaN });
+    now += 1;
+    latency.record({ kind: 'output', stage: 'scheduler.start', durationMs: 40 });
+
+    const summary = latency.summary({ recentLimit: 5 });
+    assert.equal(summary.sampleCount, 3);
+    const scheduler = summary.summaries.find((item) => item.name === 'output:scheduler.start');
+    assert.equal(scheduler.count, 2);
+    assert.equal(scheduler.p50Ms, 30);
+    assert.equal(scheduler.p95Ms, 40);
+    assert.equal(scheduler.p99Ms, 40);
+    const serialized = JSON.stringify(summary);
+    assert.equal(serialized.includes('must-not-store'), false);
+    assert.equal(serialized.includes('private prompt'), false);
+    assert.equal(serialized.includes('frequency'), false);
   });
 
   test('model tools require and preserve the trusted device target', async () => {
@@ -405,6 +432,10 @@ describe('XiaoNian product services', () => {
     const state = (await client.getDevice('dglab-1')).data;
     assert.equal(state.pulses.B.running, false);
     assert.deepEqual(state.pulses.B.frames, []);
+    const latency = runtime.latencyDiagnostics.summary({ recentLimit: 20 });
+    assert.equal(Boolean(latency.summaries.find((item) => item.name === 'replay:player.play')), true);
+    assert.equal(Boolean(latency.summaries.find((item) => item.name === 'output:scheduler.start')), true);
+    assert.equal(JSON.stringify(latency).includes('frequency'), false);
   });
 
   test('DG-Lab replay stop compensates a pulse append that finishes after cancellation', async () => {

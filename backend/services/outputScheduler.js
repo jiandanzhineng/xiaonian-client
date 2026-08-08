@@ -62,6 +62,7 @@ class OutputScheduler {
     setTimeoutFn = setTimeout,
     clearTimeoutFn = clearTimeout,
     shutdownFlushMs = 3000,
+    latencyDiagnostics,
   }) {
     this.client = controlPanelClient;
     this.watchdog = watchdog;
@@ -83,11 +84,17 @@ class OutputScheduler {
     this.safetyStopRequired = false;
     this.pausedAutomationSources = new Set();
     this.automationPauseReason = '';
+    this.latency = latencyDiagnostics || null;
   }
 
   capability(value) {
     const raw = String(value || 'strength').trim().toLowerCase();
     return CAPABILITY_ALIASES[raw] || raw;
+  }
+
+  recordLatency(mark, entry = {}) {
+    if (!this.latency || mark === undefined) return;
+    this.latency.record({ ...entry, durationMs: this.latency.elapsed(mark) });
   }
 
   key(deviceId, capability, channel = '') { return `${deviceId}:${capability}:${channel}`; }
@@ -394,67 +401,90 @@ class OutputScheduler {
   }
 
   async start(input = {}) {
-    const normalized = this.normalizeRequest(input);
-    const lifecycleGeneration = this.lifecycleGeneration;
-    const device = await this.resolveTarget({ ...input, capability: normalized.capability });
-    if (!this.acceptingOutput || this.lifecycleGeneration !== lifecycleGeneration) throw this.outputShutdownError();
-    const deviceId = deviceIdOf(device);
-    const key = this.key(deviceId, normalized.capability, normalized.channel);
-    const action = normalized.action || (normalized.capability === 'shock' ? 'start' : 'set');
-    const actionInput = normalized.actionInput || (normalized.capability === 'shock'
-      ? { voltage: normalized.value, durationMs: normalized.durationMs }
-      : { value: normalized.value });
-    const operation = this.serializeChannel(key, async () => {
-      if (!this.acceptingOutput || this.lifecycleGeneration !== lifecycleGeneration) throw this.outputShutdownError();
-      const cooldownUntil = this.cooldowns.get(key) || 0;
-      if (cooldownUntil > this.now()) {
-        throw new XiaoNianError('OUTPUT_COOLDOWN', '设备仍在冷却中', 429, { retryAfterMs: cooldownUntil - this.now() });
-      }
-      await this.resolveTarget({ deviceId, capability: normalized.capability });
-      if (!this.acceptingOutput || this.lifecycleGeneration !== lifecycleGeneration) throw this.outputShutdownError();
-      await this.watchdog.ensureLease();
-      if (!this.acceptingOutput || this.lifecycleGeneration !== lifecycleGeneration) throw this.outputShutdownError();
-      const write = Promise.resolve().then(async () => {
-        if (!this.acceptingOutput || this.lifecycleGeneration !== lifecycleGeneration) throw this.outputShutdownError();
-        const upstream = await this.client.invokeCapability(deviceId, normalized.capability, action, actionInput);
-        if (!this.acceptingOutput || this.lifecycleGeneration !== lifecycleGeneration) {
-          await this.compensateFencedWrite(deviceId, normalized.capability);
-        }
-        const generation = (this.outputs.get(key)?.generation || 0) + 1;
-        this.clearTimer(key);
-        const timer = this.setTimeoutFn(() => {
-          void this.stop({ deviceId, capability: normalized.capability, channel: normalized.channel, source: 'auto-stop', expectedGeneration: generation })
-            .catch((error) => this.audit.record({ kind: 'auto-stop', ok: false, source: 'auto-stop', deviceId, capability: normalized.capability, channel: normalized.channel, code: error?.code, error: error?.message }));
-        }, normalized.durationMs);
-        timer?.unref?.();
-        this.outputs.set(key, { generation, timer, active: true, deviceId, capability: normalized.capability, channel: normalized.channel, stopInput: normalized.stopInput });
-        this.cooldowns.set(key, this.now() + normalized.config.cooldownMs);
-        const result = {
-          ok: true,
-          deviceId,
-          capability: normalized.capability,
-          channel: normalized.channel,
-          action,
-          value: normalized.value,
-          requestedValue: normalized.requestedValue,
-          durationMs: normalized.durationMs,
-          requestedDurationMs: normalized.requestedDurationMs,
-          wasClamped: normalized.value !== normalized.requestedValue || normalized.durationMs !== normalized.requestedDurationMs,
-          confirmed: false,
-          verification: 'command-response',
-          scheduleId: generation,
-          upstream,
-        };
-        this.audit.record({ kind: 'output', source: normalized.source, ...result, upstream: undefined });
-        return result;
-      });
-      return this.trackPendingWrite(write);
-    });
+    const latencyMark = this.latency?.mark();
+    let normalized;
+    let deviceId = '';
+    let latencyError = null;
     try {
+      normalized = this.normalizeRequest(input);
+      const lifecycleGeneration = this.lifecycleGeneration;
+      const device = await this.resolveTarget({ ...input, capability: normalized.capability });
+      if (!this.acceptingOutput || this.lifecycleGeneration !== lifecycleGeneration) throw this.outputShutdownError();
+      deviceId = deviceIdOf(device);
+      const key = this.key(deviceId, normalized.capability, normalized.channel);
+      const action = normalized.action || (normalized.capability === 'shock' ? 'start' : 'set');
+      const actionInput = normalized.actionInput || (normalized.capability === 'shock'
+        ? { voltage: normalized.value, durationMs: normalized.durationMs }
+        : { value: normalized.value });
+      const operation = this.serializeChannel(key, async () => {
+        if (!this.acceptingOutput || this.lifecycleGeneration !== lifecycleGeneration) throw this.outputShutdownError();
+        const cooldownUntil = this.cooldowns.get(key) || 0;
+        if (cooldownUntil > this.now()) {
+          throw new XiaoNianError('OUTPUT_COOLDOWN', '设备仍在冷却中', 429, { retryAfterMs: cooldownUntil - this.now() });
+        }
+        await this.resolveTarget({ deviceId, capability: normalized.capability });
+        if (!this.acceptingOutput || this.lifecycleGeneration !== lifecycleGeneration) throw this.outputShutdownError();
+        await this.watchdog.ensureLease();
+        if (!this.acceptingOutput || this.lifecycleGeneration !== lifecycleGeneration) throw this.outputShutdownError();
+        const write = Promise.resolve().then(async () => {
+          if (!this.acceptingOutput || this.lifecycleGeneration !== lifecycleGeneration) throw this.outputShutdownError();
+          const upstream = await this.client.invokeCapability(deviceId, normalized.capability, action, actionInput);
+          if (!this.acceptingOutput || this.lifecycleGeneration !== lifecycleGeneration) {
+            await this.compensateFencedWrite(deviceId, normalized.capability);
+          }
+          const generation = (this.outputs.get(key)?.generation || 0) + 1;
+          this.clearTimer(key);
+          const timer = this.setTimeoutFn(() => {
+            void this.stop({ deviceId, capability: normalized.capability, channel: normalized.channel, source: 'auto-stop', expectedGeneration: generation })
+              .catch((error) => this.audit.record({ kind: 'auto-stop', ok: false, source: 'auto-stop', deviceId, capability: normalized.capability, channel: normalized.channel, code: error?.code, error: error?.message }));
+          }, normalized.durationMs);
+          timer?.unref?.();
+          this.outputs.set(key, { generation, timer, active: true, deviceId, capability: normalized.capability, channel: normalized.channel, stopInput: normalized.stopInput });
+          this.cooldowns.set(key, this.now() + normalized.config.cooldownMs);
+          const result = {
+            ok: true,
+            deviceId,
+            capability: normalized.capability,
+            channel: normalized.channel,
+            action,
+            value: normalized.value,
+            requestedValue: normalized.requestedValue,
+            durationMs: normalized.durationMs,
+            requestedDurationMs: normalized.requestedDurationMs,
+            wasClamped: normalized.value !== normalized.requestedValue || normalized.durationMs !== normalized.requestedDurationMs,
+            confirmed: false,
+            verification: 'command-response',
+            scheduleId: generation,
+            upstream,
+          };
+          this.audit.record({ kind: 'output', source: normalized.source, ...result, upstream: undefined });
+          return result;
+        });
+        return this.trackPendingWrite(write);
+      });
       return await operation;
     } catch (error) {
-      this.audit.record({ kind: 'output', ok: false, source: normalized.source, deviceId, capability: normalized.capability, channel: normalized.channel, code: error?.code, error: error?.message });
+      latencyError = error;
+      this.audit.record({
+        kind: 'output',
+        ok: false,
+        source: normalized?.source || input.source || 'manual',
+        deviceId,
+        capability: normalized?.capability || this.capability(input.capability || input.deviceCapability),
+        channel: normalized?.channel,
+        code: error?.code,
+        error: error?.message,
+      });
       throw error;
+    } finally {
+      this.recordLatency(latencyMark, {
+        kind: 'output',
+        stage: 'scheduler.start',
+        capability: normalized?.capability || this.capability(input.capability || input.deviceCapability),
+        source: normalized?.source || input.source || 'manual',
+        ok: !latencyError,
+        code: latencyError?.code,
+      });
     }
   }
 
@@ -499,6 +529,8 @@ class OutputScheduler {
   }
 
   async stop({ deviceId, capability = 'strength', channel, source = 'manual-stop', expectedGeneration } = {}) {
+    const latencyMark = this.latency?.mark();
+    let latencyError = null;
     const normalizedCapability = this.capability(capability);
     const normalizedChannel = this.isYcyOutput(normalizedCapability) && channel !== undefined
       ? normalizeYcyChannel(channel)
@@ -552,6 +584,7 @@ class OutputScheduler {
         return result;
       });
     } catch (error) {
+      latencyError = error;
       if (!escalationPromise) throw error;
       try {
         await escalationPromise;
@@ -566,6 +599,15 @@ class OutputScheduler {
         throw escalationError;
       }
       throw error;
+    } finally {
+      this.recordLatency(latencyMark, {
+        kind: 'output',
+        stage: 'scheduler.stop',
+        capability: normalizedCapability,
+        source,
+        ok: !latencyError,
+        code: latencyError?.code,
+      });
     }
   }
 

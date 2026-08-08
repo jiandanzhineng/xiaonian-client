@@ -1,5 +1,127 @@
 # Quality Decay Ledger
 
+## 2026-08-08 GDDZ Latency Diagnostics Baseline
+
+Base commit and rollback point: `35591c0` (`test: add DG-Lab replay player
+backend`). Latest checkpoint risk: the roadmap now requires latency decisions
+for AI, UI, model routing and device dispatch, but the repository still has no
+P50/P95/P99 baseline. If optimization starts before measurement, we can trade
+off model quality, local inference, cloud routing or protocol behavior based on
+anecdotes instead of evidence.
+
+### Before Action
+
+- One step: add a backend latency tracing foundation with bounded in-memory
+  samples and `/api/diagnostics/latency`, covering HTTP route timing and
+  output/replay scheduler slices without storing request bodies or secrets.
+- Ten steps: this becomes the evidence seam for UI input tracing, intent/model
+  first-token metrics, tool-generation timing, device dispatch/readback timing,
+  auto-stop timing, SillyTavern proxy timing and low-end performance gates.
+- Hundred steps: if latency telemetry is not privacy-safe and bounded now, the
+  future cloud/local/federated-learning plan could accumulate sensitive prompts,
+  device identifiers or unbounded telemetry. The counterfactual is to wait for
+  a full observability stack, but that delays every model-speed decision.
+
+### Planned Falsification
+
+- Diagnostics must produce stable P50/P95/P99, max, count and recent sample
+  summaries from deterministic test timings.
+- HTTP route tracing must record method, normalized route label and status class
+  without query strings, dynamic session/device/playback identifiers, request
+  bodies, Authorization headers or provider keys.
+- Output/replay slices must record scheduler/replay duration without raw pulse
+  frames, raw prompts, tokens, target identifiers or transport configuration.
+- The buffer must be bounded and resettable for tests; malformed durations must
+  not poison percentile math.
+- This round must not claim UI input, model first-token, real device readback,
+  fresh install or hardware latency evidence.
+
+### Evidence
+
+- `mock-tested`: the first focused run of
+  `node --test backend/tests/features.test.js` failed as expected because
+  `backend/services/latencyDiagnosticsService.js` did not exist. This proved
+  the new service test exercised a missing diagnostics seam.
+- `mock-tested`: the first focused run of
+  `node --test backend/tests/routes.test.js` failed as expected because
+  `/api/diagnostics/latency` returned 404. This proved the route test exercised
+  a missing HTTP diagnostics endpoint.
+- `implemented`: `backend/services/latencyDiagnosticsService.js` now keeps a
+  bounded in-memory sample window, normalizes HTTP routes without query strings,
+  ignores invalid durations, computes P50/P95/P99/max/count and returns recent
+  samples without request bodies or secret-bearing fields.
+- `implemented`: `backend/runtime.js`, `backend/app.js`,
+  `backend/services/outputScheduler.js` and `backend/services/replayPlayer.js`
+  now wire latency diagnostics into runtime state, `/api/diagnostics/latency`,
+  HTTP route timing, scheduler start/stop and replay play/stop.
+- `mock-tested`: `backend/tests/features.test.js` covers deterministic
+  percentile math, bounded buffers, invalid-duration rejection, query/body/header
+  privacy, and real DG-Lab replay/output slices appearing as
+  `replay:player.play` and `output:scheduler.start` without pulse frame data.
+- `mock-tested`: `backend/tests/routes.test.js` covers sanitized HTTP route
+  metrics for `/api/health?token=...` and
+  `/api/chat/history/:sessionId?token=...` through
+  `/api/diagnostics/latency`, with no query value, token-shaped text or raw
+  session id in the response.
+- `mock-tested`: syntax checks for `backend/services/latencyDiagnosticsService.js`,
+  `backend/runtime.js`, `backend/app.js`, `backend/services/outputScheduler.js`,
+  `backend/services/replayPlayer.js`, `backend/tests/features.test.js` and
+  `backend/tests/routes.test.js` returned no syntax errors.
+- `mock-tested`: `node --test backend/tests/features.test.js` passed 20 tests.
+- `mock-tested`: `node --test backend/tests/routes.test.js` passed 26 tests.
+- `mock-tested`: `npm run test:backend` passed 152 backend tests.
+- `mock-tested`: final `git diff --check` returned clean.
+- `mock-tested`: the added-line boundary scan over changed backend/docs files
+  produced only intentional test canaries and documentation prohibitions for
+  token/secret terminology; a second product-source-only scan over the changed
+  backend runtime/service files had no matches for BLE/WebSocket/MQTT,
+  remote-tunnel, credential or secret-boundary patterns.
+- `blocked`: UI input timing, intent classification timing, model first-token
+  timing, real main-client dispatch/readback timing, fresh install, low-end
+  device benchmark and hardware latency evidence remain unclaimed.
+
+### Hostile Review
+
+- The diagnostics service stores only sanitized labels, status class, finite
+  durations, coarse capability/source/code and timestamps. It never receives
+  request body content from the HTTP middleware and does not persist samples to
+  `LocalStore`.
+- HTTP route names prefer the matched Express route template after routing
+  completes, so dynamic segments such as `:sessionId`, `:deviceId` and
+  `:playbackId` are recorded as contract shapes instead of raw identifiers.
+  The route regression proves both a token-shaped query value and a raw session
+  id stay out of the diagnostics response.
+- Output and replay tracing records stage labels and capability/source only; it
+  does not record pulse frames, prompts, model messages, provider keys, device
+  transport config or raw identifiers.
+- The old Tavern passive-autonomy test initially failed because failed output
+  attempts are now more observable in audit. The assertion was narrowed to
+  successful output sources, preserving the original safety claim while keeping
+  the new failure observability.
+- Remaining weak points are intentionally unclaimed: this is not UI latency,
+  first-token latency, real readback latency, a low-end performance report or a
+  network/device benchmark.
+
+| Dimension | State | Evidence |
+| --- | --- | --- |
+| Functionality | improved | `/api/diagnostics/latency` exposes bounded P50/P95/P99 route/output/replay summaries |
+| Safety | unchanged | No control permissions, output limits or emergency-stop behavior changed |
+| Evidence integrity | improved | Red-first service/route failures plus full backend suite prove the baseline seam was missing and is now exercised |
+| Installation | unchanged | No installer or package path changed |
+| Compatibility | unchanged | Native/Tavern routes keep existing behavior; latency middleware is internal to `/api/*` |
+| UX | unchanged | No visible UI changed |
+| Performance | improved | Measurement foundation exists, but no optimization or low-end benchmark is claimed |
+| Maintainability | improved | Future latency work can attach to one bounded diagnostics service instead of ad-hoc logs |
+| Observability | improved | HTTP, scheduler and replay stages now produce summarized latency diagnostics |
+| Security | unchanged | Diagnostics are in-memory, sanitized and do not store bodies, headers, prompts or token values |
+
+### Residual And Rollback
+
+Rollback by reverting the next checkpoint or returning to `35591c0`. UI,
+model, real main-client, fresh-install and hardware latency coverage remain
+outside this first diagnostics slice unless separately implemented and
+evidenced.
+
 ## 2026-08-08 GDDZ DG-Lab Replay Player Backend
 
 Base commit and rollback point: `3237ac7` (`test: add DG-Lab pulse scheduler

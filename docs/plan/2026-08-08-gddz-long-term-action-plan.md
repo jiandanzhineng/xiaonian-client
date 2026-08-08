@@ -62,7 +62,7 @@ GDDZ 采用六层结构。
 | 全局小念桌宠高度个性化 | 桌宠外观、停靠、透明度、互动频率、行为模式、回复朗读、看屏幕授权 | 建立角色/桌宠设置 schema 与预览式保存，先覆盖恶意字段、超大配置、恢复默认和导出隐私清理 | `blocked` |
 | 角色卡导入导出 | `.xiaonian-card.json`、SillyTavern JSON、PNG 元数据、后续 YAML | 先做导入预览与安全导出，不直接覆盖当前人格，不导出密钥/设备 token/隐私路径 | `blocked` |
 | AI NPC 拟真人控制实体设备 | 意图识别、结构化动作计划、安全调度、设备状态反馈、角色叙事分层 | 先做本地意图与规则计划基准；LLM 不得直接下发非零设备动作，急停零模型依赖 | `blocked` |
-| 超低延迟链路 | `/api/diagnostics/latency`、P50/P95/P99 tracing、模型路由、SSE/流式反馈 | 先测 UI 输入、backend、意图、模型首 token、工具、下发、回读、自动停止，不直接套用行业宣传数字 | `blocked` |
+| 超低延迟链路 | `/api/diagnostics/latency`、P50/P95/P99 tracing、模型路由、SSE/流式反馈 | backend HTTP 路由、输出调度和回放播放器的诊断基线已落地；下一步补 UI 输入、意图、模型首 token、工具、主客户端下发、回读和自动停止链路，不直接套用行业宣传数字 | `mock-tested`：backend 基线；其它链路仍 `blocked` |
 | 剧情系统云端+本地双模式 | 本地剧情包、隐藏卡片、触发/禁用条件、云端同步、预加载 | 先定义剧情包 schema、触发器、权限边界和恶意剧情包降权/拒绝策略 | `blocked` |
 | 用户行为/设备数据学习闭环 | 本地特征、匿名反馈、联邦/群体学习、知识蒸馏候选、异常值过滤 | 先做离线模拟和隐私清单；默认不上传原始聊天、截图、语音、token 或设备标识 | `blocked` |
 | 模型拆分与边云混合 | 本地核心推理、云端非核心能力、增量更新、模型包体积预算 | 先建立模型包候选表与下载/升级/回滚策略，不在未测量前承诺体积和延迟 | `blocked` |
@@ -104,6 +104,8 @@ GDDZ 采用六层结构。
 
 来源分级：`st-iot-bridge` 和 `ycy-controller-public` 是第一方/用户本人授权来源，不按第三方侵权风险阻塞；YCY-YOKONEX 官方协议仓、DG-Lab 生态、Buttplug/Intiface、游戏插件和语音/模型仓库默认是第三方或未确认来源，必须逐仓记录许可证、归属、可借鉴范围和拒绝理由。看似同账号或同生态的仓库也不能自动继承本授权，除非用户明确说明属于本人或已有授权。
 
+执行要求：对第一方/用户本人授权仓库不能只摘取“看起来方便”的片段，而要按全量功能等价清单推进。每个旧功能都必须落到四种结论之一：已在 GDDZ 等价保留、已在 GDDZ 改良超越、因新架构边界迁入独立主客户端、或经用户确认淘汰。令牌、许可文件、远端隧道、私有 endpoint 和任何个人凭据只作为本机授权或审计事实存在，不进入源码、文档细节、日志、截图、测试夹具或发布包。
+
 接入方式：设备发现、认证、BLE/IM/WebSocket、低层控制留在独立主客户端；本仓新增 YCY 虚拟设备 capability contract、前端控制呈现、AI 工具约束、波形映射、审计和验收用 in-memory fixture。
 
 验收标准：YCY 设备所有公开功能都映射到 capability matrix；每个能力都有权限、单位、范围、持续时间、自动停止、最终归零、失败错误码和 UI 文案；没有功能可被静默丢失。
@@ -142,9 +144,9 @@ GDDZ 采用六层结构。
 
 技术候选：ONNX Runtime 量化、whisper.cpp、sherpa-onnx、Piper/OHF Piper、TensorRT-LLM、CoreML/DirectML/OpenVINO/QNN、任务调度、缓存、流式响应、推测解码、边云混合和分层模型包。
 
-验收标准：新增 `/api/diagnostics/latency` 或等价埋点；分别记录 UI 输入、backend 接收、意图识别、模型首 token、工具生成、设备下发、回读和自动停止；所有延迟声明必须带 P50/P95/P99、设备型号和网络条件。
+验收标准：新增 `/api/diagnostics/latency` 或等价埋点；分别记录 UI 输入、backend 接收、意图识别、模型首 token、工具生成、设备下发、回读和自动停止；所有延迟声明必须带 P50/P95/P99、设备型号和网络条件。当前第一片 backend 基线只覆盖 HTTP 路由、`outputScheduler` start/stop 与 `ReplayPlayer` play/stop，且只保存路由模板、阶段、能力、来源、状态和错误码，不保存请求体、prompt、query、Authorization、pulse frames、raw session/device/playback id 或 token-shaped 文本。
 
-证据目标：当前为 `blocked`；没有本项目基准前不得声称 10ms、70% 节省、5% 精度损失或任何行业数字已适用于小念。
+证据目标：backend 诊断基线为 `mock-tested`；UI 输入、意图分类、模型首 token、工具生成、真实主客户端下发、真实回读、自动停止链路、低端设备 benchmark、fresh install 和硬件延迟仍为 `blocked`。没有本项目基准前不得声称 10ms、70% 节省、5% 精度损失或任何行业数字已适用于小念。
 
 ### M6：剧情系统与隐藏卡片
 
@@ -257,7 +259,7 @@ AI 模型响应慢不是宿命，但也不能把所有交互都寄托在云端�
 | --- | --- | --- |
 | P0 | `ycy-controller-public` 功能等价审查 | 仓库已公开可见且作者已授权；功能矩阵、人格、pattern、录制回放、反馈、语音寸止、音频跟随、跨品牌回放编译、backend YCY replay player、前端导入预览确认播放入口和 SillyTavern HUD 入口已进入小念服务，当前插件空安装布局已 `fresh-install-tested`；下一步补完整 UI 矩阵和授权真机回读 |
 | P0 | GDDZ 设备 capability contract v1 | YCY/Yokonex 虚拟合同、`outputScheduler` speed/mode mapper、生产 HTTP fixture、backend replay player、DG-Lab 虚拟合同、`dglab.intensity` mapper、`dglab.pulse` scheduler playback、DG-Lab backend replay player/API seam、in-memory/HTTP monitor-stream 与 failure fixture 已 `mock-tested`；独立主客户端 driver 需求已 `implemented`；下一步补 DG-Lab visible replay UI/HUD 和真实主客户端实现 |
-| P0 | 延迟埋点和基准 | 增加本地端到端 tracing，先测当前慢在哪里 |
+| P0 | 延迟埋点和基准 | `/api/diagnostics/latency` 已提供 backend HTTP、输出调度和回放播放器 P50/P95/P99 基线；下一步补 UI 输入、意图、模型首 token、工具生成、主客户端下发、回读、自动停止和低端设备 benchmark |
 | P0 | UI/UX 信息架构冻结 | 为主界面、设置、桌宠、设备、波形、语音、剧情建立信息责任表 |
 | P1 | 角色卡导入导出 MVP | 支持原生 JSON、SillyTavern JSON/PNG 预览和安全导出 |
 | P1 | YCY/Yokonex 虚拟设备 | backend 虚拟设备、scheduler、HTTP fixture、录制 replay player、前端 YCY 回放入口和 SillyTavern HUD 回放入口已 `mock-tested`，当前插件空安装布局已 `fresh-install-tested`；下一步补完整 UI 和真机证据 |
