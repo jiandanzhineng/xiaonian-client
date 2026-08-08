@@ -28,11 +28,13 @@ firmware or device registry.
   development port 5174 and Windows packaging.
 - Provisioning unavailable in this release with an explicit
   `PROVISION_NOT_AVAILABLE` response.
-- Restore the reachable legacy XiaoNian desktop surfaces without redesign:
-  first-run welcome and safety acknowledgement, the setup cockpit and its six
-  focus panels, the full Device Spirit conversation, the realtime control HUD,
-  the original global pet tabs and the three XiaoNian pressure game entries.
-  Device data continues to come through the XiaoNian backend seam.
+- The previously restored legacy XiaoNian surfaces are a migration inventory,
+  not the desktop product information architecture. The full-page setup cockpit,
+  backend-terminal composition and plugin-shaped realtime HUD must not remain
+  default desktop destinations. Preserve their proven behaviors and safety
+  contracts while rebuilding setup and realtime control from the refactored
+  `main` client language; retain protocol-heavy legacy surfaces only under
+  advanced diagnostics.
 - Keep provisioning as a visual handoff to the independent control panel until
   that repository exposes its provision contract. Do not copy BLE, MQTT,
   firmware or device-registry code to make the old controls appear functional.
@@ -53,10 +55,33 @@ firmware or device registry.
   import/export, YCY/Yokonex feature-equivalence matrix, DG-Lab/Yokonex virtual
   device contracts and visible replay surfaces, latency instrumentation, and an
   information-architecture pass for the desktop UI.
+- The desktop information-architecture pass starts with a visual and structural
+  comparison against `main`, not with the old `st-iot-bridge` terminal. Device
+  access becomes a guided native setup journey, realtime control becomes an
+  integrated client workspace, the SillyTavern HUD remains compatibility-only,
+  and the legacy terminal is available only as explicitly labelled diagnostics.
+- The global pet is a separate transparent Electron window above other desktop
+  applications, not a panel rendered inside the main client. The main client
+  configures and controls that window. Minimizing or closing only the main
+  window must not hide or destroy the pet; explicit application quit owns both
+  windows and still follows the backend safe-shutdown gate. The current
+  in-client `XiaoNianPet` surface is migration scaffolding and configuration UI,
+  not acceptance evidence for the global desktop pet.
 - The first desktop information-responsibility freeze is recorded in
   `docs/plan/2026-08-08-desktop-information-responsibilities.md`; pet
   presentation, persona, story/memory, capture consent and device authority
   remain separate domains.
+- The first desktop YCY live-audio slice is `mock-tested`: local microphone
+  preview is output-free, a server-issued one-time credential and second
+  explicit confirmation open a bounded scheduler-owned virtual-device A/B/C
+  session, and atomic ownership, server pacing, stop, stream loss, maximum
+  duration, timed pause, settings changes and emergency fencing return virtual
+  channels to zero. Packaged Electron permission evidence, system-audio input,
+  the real independent main client and physical readback remain `blocked`.
+- The Electron desktop remains the primary product. SillyTavern is one optional
+  compatibility entry, and the disabled third-party WebSocket/HTTP form is a
+  main-client handoff rather than a browser transport. Move those protocol
+  details behind advanced disclosure when the real main-client contract exists.
 - Restore provisioning only after the control panel exposes the independent
   provision interface.
 - Add signed macOS/Linux packages after their own clean install and permission

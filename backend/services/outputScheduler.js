@@ -1,12 +1,15 @@
 'use strict';
 
+const crypto = require('crypto');
 const { XiaoNianError } = require('../errors');
+const { isConfirmedStop } = require('./watchdogClient');
 const {
   normalizeDglabChannel,
   normalizeDglabPulseFrames,
   normalizeDglabPulseVersion,
   normalizeDglabIntensity,
   normalizeYcyChannel,
+  normalizeYcyChannelList,
   normalizeYcyMode,
   normalizeYcySpeedRaw,
   ycySpeedPercentFromRaw,
@@ -18,6 +21,8 @@ const YCY_OUTPUT_CAPABILITIES = Object.freeze(['ycy.speed', 'ycy.mode']);
 const DGLAB_OUTPUT_CAPABILITIES = Object.freeze(['dglab.intensity', 'dglab.pulse']);
 const AUTOMATED_SOURCES = Object.freeze(['ai', 'tavern-ai', 'sillytavern-ai', 'proactive', 'sensor']);
 const AUTOMATION_PAUSE_SOURCES = Object.freeze([...AUTOMATED_SOURCES, 'manual-game', 'waveform', 'replay']);
+const YCY_AUDIO_PREVIEW_TTL_MS = 30_000;
+const YCY_AUDIO_PREVIEW_LIMIT = 32;
 
 function deviceIdOf(device) {
   return String(device?.id || device?.deviceId || '').trim();
@@ -63,6 +68,8 @@ class OutputScheduler {
     clearTimeoutFn = clearTimeout,
     shutdownFlushMs = 3000,
     latencyDiagnostics,
+    ycyAudioSessionIdFactory = () => crypto.randomUUID(),
+    ycyAudioPreviewIdFactory = () => crypto.randomUUID(),
   }) {
     this.client = controlPanelClient;
     this.watchdog = watchdog;
@@ -86,6 +93,14 @@ class OutputScheduler {
     this.automationPauseReason = '';
     this.ycyPauseUntil = 0;
     this.ycyPauseReason = '';
+    this.ycyPausePending = 0;
+    this.ycyAudioSessionIdFactory = ycyAudioSessionIdFactory;
+    this.ycyAudioPreviewIdFactory = ycyAudioPreviewIdFactory;
+    this.ycyAudioPreviews = new Map();
+    this.ycyAudioSessions = new Map();
+    this.ycyAudioChannelOwners = new Map();
+    this.ycyAudioControlTail = Promise.resolve();
+    this.shutdownAttempts = 0;
     this.latency = latencyDiagnostics || null;
   }
 
@@ -170,7 +185,9 @@ class OutputScheduler {
   }
 
   assertControlPermission(source, config = this.settings.get()) {
-    if (!this.acceptingOutput) throw new XiaoNianError('OUTPUT_SHUTTING_DOWN', '小念正在停止设备输出', 503);
+    if (!this.acceptingOutput || this.safetyStopRequired) {
+      throw new XiaoNianError('OUTPUT_SHUTTING_DOWN', '小念正在停止设备输出', 503);
+    }
     if (!config.enabled) throw new XiaoNianError('OUTPUT_DISABLED', '设备控制尚未开启', 403);
     if (!config.safetyConsentAccepted) throw new XiaoNianError('SAFETY_CONSENT_REQUIRED', '请先确认当前安全说明', 403);
     this.assertSourcePermission(source, config);
@@ -199,8 +216,12 @@ class OutputScheduler {
 
   assertYcyPauseInactive() {
     const pause = this.ycyPauseStatus();
-    if (pause.paused) {
-      throw new XiaoNianError('YCY_TEMPORARY_PAUSE_ACTIVE', 'YCY/Yokonex 正在定时暂停中', 403, pause);
+    if (pause.paused || this.ycyPausePending > 0) {
+      throw new XiaoNianError('YCY_TEMPORARY_PAUSE_ACTIVE', 'YCY/Yokonex 正在定时暂停中', 403, {
+        ...pause,
+        paused: true,
+        pending: this.ycyPausePending > 0,
+      });
     }
   }
 
@@ -221,6 +242,550 @@ class OutputScheduler {
     return cleared;
   }
 
+  publicYcyAudioSession(session) {
+    if (!session) return null;
+    return {
+      sessionId: session.sessionId,
+      deviceId: session.deviceId,
+      channels: [...session.channels],
+      writeHz: session.writeHz,
+      maxDurationMs: session.maxDurationMs,
+      updateTimeoutMs: session.updateTimeoutMs,
+      startedAt: new Date(session.startedAt).toISOString(),
+      expiresAt: new Date(session.expiresAt).toISOString(),
+      lastSequence: session.lastSequence,
+      active: session.active === true,
+    };
+  }
+
+  listYcyAudioSessions() {
+    return [...this.ycyAudioSessions.values()].map((session) => this.publicYcyAudioSession(session));
+  }
+
+  getYcyAudioSession(sessionId) {
+    return this.publicYcyAudioSession(this.ycyAudioSessions.get(String(sessionId || '').trim()));
+  }
+
+  publicYcyAudioPreview(preview) {
+    if (!preview) return null;
+    return {
+      previewId: preview.previewId,
+      deviceId: preview.deviceId,
+      channels: [...preview.channels],
+      writeHz: preview.writeHz,
+      maxDurationMs: preview.maxDurationMs,
+      expiresAt: new Date(preview.expiresAt).toISOString(),
+    };
+  }
+
+  pruneYcyAudioPreviews() {
+    const now = this.now();
+    for (const [previewId, preview] of this.ycyAudioPreviews) {
+      if (preview.expiresAt <= now) this.ycyAudioPreviews.delete(previewId);
+    }
+  }
+
+  invalidateYcyAudioPreviews(reason = 'invalidated', deviceId = '') {
+    const targetId = String(deviceId || '').trim();
+    let count = 0;
+    for (const [previewId, preview] of this.ycyAudioPreviews) {
+      if (targetId && preview.deviceId !== targetId) continue;
+      this.ycyAudioPreviews.delete(previewId);
+      count += 1;
+    }
+    if (count) this.audit.record({ kind: 'ycy-audio-preview-invalidate', ok: true, reason, deviceId: targetId, count });
+    return count;
+  }
+
+  cancelYcyAudioPreview({ previewId = '', source = 'manual-audio-follow', reason = 'preview-cancelled' } = {}) {
+    const normalizedPreviewId = String(previewId || '').trim();
+    if (!normalizedPreviewId) throw new XiaoNianError('YCY_AUDIO_PREVIEW_REQUIRED', '需要麦克风预览凭据', 400);
+    const normalizedSource = String(source || 'manual-audio-follow').slice(0, 40);
+    const normalizedReason = String(reason || 'preview-cancelled').slice(0, 120);
+    return this.serializeYcyAudioControl(async () => {
+      this.pruneYcyAudioPreviews();
+      const preview = this.ycyAudioPreviews.get(normalizedPreviewId);
+      if (!preview || preview.source !== normalizedSource) {
+        return { ok: true, stale: true, previewId: normalizedPreviewId, reason: normalizedReason };
+      }
+      this.ycyAudioPreviews.delete(normalizedPreviewId);
+      this.audit.record({
+        kind: 'ycy-audio-preview-cancel',
+        ok: true,
+        source: normalizedSource,
+        reason: normalizedReason,
+        deviceId: preview.deviceId,
+        channels: preview.channels,
+      });
+      return { ok: true, cancelled: true, previewId: normalizedPreviewId, reason: normalizedReason };
+    });
+  }
+
+  serializeYcyAudioControl(operation) {
+    const run = this.ycyAudioControlTail.catch(() => {}).then(operation);
+    this.ycyAudioControlTail = run.then(() => undefined, () => undefined);
+    return run;
+  }
+
+  releaseYcyAudioSessionOwners(session) {
+    for (const channel of session.channels) {
+      const key = this.key(session.deviceId, 'ycy.speed', channel);
+      if (this.ycyAudioChannelOwners.get(key) === session.sessionId) this.ycyAudioChannelOwners.delete(key);
+    }
+  }
+
+  invalidateYcyAudioSessions(reason = 'invalidated', deviceId = '') {
+    const targetId = String(deviceId || '').trim();
+    const invalidated = [];
+    for (const [sessionId, session] of this.ycyAudioSessions.entries()) {
+      if (targetId && session.deviceId !== targetId) continue;
+      if (session.maxTimer) this.clearTimeoutFn(session.maxTimer);
+      if (session.updateTimer) this.clearTimeoutFn(session.updateTimer);
+      this.ycyAudioSessions.delete(sessionId);
+      if (session.updateInFlight && session.updatePromise) {
+        void session.updatePromise.finally(() => this.releaseYcyAudioSessionOwners(session)).catch(() => {});
+      } else this.releaseYcyAudioSessionOwners(session);
+      invalidated.push(sessionId);
+    }
+    if (invalidated.length) {
+      this.audit.record({ kind: 'ycy-audio-session-invalidate', ok: true, reason, deviceId: targetId, count: invalidated.length });
+    }
+    return invalidated;
+  }
+
+  async createYcyAudioPreview({
+    deviceId = '',
+    channels,
+    writeHz = 10,
+    maxDurationMs = 30_000,
+    source = 'manual-audio-follow',
+  } = {}) {
+    const targetId = String(deviceId || '').trim();
+    if (!targetId) throw new XiaoNianError('YCY_AUDIO_DEVICE_REQUIRED', '需要明确选择 YCY/Yokonex 设备', 400);
+    const normalizedChannels = normalizeYcyChannelList(channels);
+    if (!normalizedChannels?.length) throw new XiaoNianError('YCY_AUDIO_CHANNEL_REQUIRED', '至少选择一个 YCY/Yokonex 通道', 400);
+    const normalizedWriteHz = Math.min(20, Math.max(1, Math.round(finiteOutput(writeHz, 'writeHz'))));
+    const normalizedMaxDurationMs = Math.min(60_000, Math.max(1000, Math.round(finiteOutput(maxDurationMs, 'maxDurationMs'))));
+    const normalizedSource = String(source || 'manual-audio-follow').slice(0, 40);
+    const lifecycleGeneration = this.lifecycleGeneration;
+    const config = this.settings.get();
+    this.assertPermission(config, 'ycy.speed', normalizedSource);
+    await this.resolveTarget({ deviceId: targetId, capability: 'ycy.speed' });
+
+    return this.serializeYcyAudioControl(async () => {
+      const currentConfig = this.settings.get();
+      this.assertPermission(currentConfig, 'ycy.speed', normalizedSource);
+      if (!this.acceptingOutput || lifecycleGeneration !== this.lifecycleGeneration) throw this.outputShutdownError();
+      this.pruneYcyAudioPreviews();
+      while (this.ycyAudioPreviews.size >= YCY_AUDIO_PREVIEW_LIMIT) {
+        this.ycyAudioPreviews.delete(this.ycyAudioPreviews.keys().next().value);
+      }
+      const previewId = String(this.ycyAudioPreviewIdFactory() || '').trim();
+      if (!previewId || this.ycyAudioPreviews.has(previewId) || this.ycyAudioSessions.has(previewId)) {
+        throw new XiaoNianError('YCY_AUDIO_PREVIEW_ID_INVALID', '无法创建唯一的音频预览凭据', 500);
+      }
+      const preview = {
+        previewId,
+        deviceId: targetId,
+        channels: normalizedChannels,
+        writeHz: normalizedWriteHz,
+        maxDurationMs: normalizedMaxDurationMs,
+        source: normalizedSource,
+        expiresAt: this.now() + YCY_AUDIO_PREVIEW_TTL_MS,
+      };
+      this.ycyAudioPreviews.set(previewId, preview);
+      this.audit.record({ kind: 'ycy-audio-preview', ok: true, source: normalizedSource, deviceId: targetId, channels: normalizedChannels, writeHz: normalizedWriteHz });
+      return { ok: true, preview: this.publicYcyAudioPreview(preview) };
+    });
+  }
+
+  async openYcyAudioSession({ previewId = '', source = 'manual-audio-follow' } = {}) {
+    const normalizedPreviewId = String(previewId || '').trim();
+    if (!normalizedPreviewId) {
+      throw new XiaoNianError('YCY_AUDIO_PREVIEW_REQUIRED', '请先预览麦克风电平，再确认设备跟随', 409);
+    }
+    const normalizedSource = String(source || 'manual-audio-follow').slice(0, 40);
+    const lifecycleGeneration = this.lifecycleGeneration;
+
+    return this.serializeYcyAudioControl(async () => {
+      this.pruneYcyAudioPreviews();
+      const preview = this.ycyAudioPreviews.get(normalizedPreviewId);
+      if (!preview || preview.source !== normalizedSource) {
+        throw new XiaoNianError('YCY_AUDIO_PREVIEW_INVALID', '麦克风预览凭据无效或已使用，请重新试听', 409);
+      }
+      this.ycyAudioPreviews.delete(normalizedPreviewId);
+      const {
+        deviceId: targetId,
+        channels: normalizedChannels,
+        writeHz: normalizedWriteHz,
+        maxDurationMs: normalizedMaxDurationMs,
+      } = preview;
+      const updateTimeoutMs = Math.min(2000, Math.max(250, Math.ceil(3000 / normalizedWriteHz)));
+      const currentConfig = this.settings.get();
+      this.assertPermission(currentConfig, 'ycy.speed', normalizedSource);
+      await this.resolveTarget({ deviceId: targetId, capability: 'ycy.speed' });
+      if (!this.acceptingOutput || lifecycleGeneration !== this.lifecycleGeneration) throw this.outputShutdownError();
+      for (const channel of normalizedChannels) {
+        const key = this.key(targetId, 'ycy.speed', channel);
+        if (this.ycyAudioChannelOwners.has(key)) {
+          throw new XiaoNianError('YCY_AUDIO_CHANNEL_BUSY', '所选 YCY/Yokonex 通道正在被另一音频会话使用', 409, { channel });
+        }
+        if (this.outputs.get(key)?.active) {
+          throw new XiaoNianError('YCY_AUDIO_CHANNEL_BUSY', '所选 YCY/Yokonex 通道已有输出任务', 409, { channel });
+        }
+        const cooldownUntil = this.cooldowns.get(key) || 0;
+        if (cooldownUntil > this.now()) {
+          throw new XiaoNianError('OUTPUT_COOLDOWN', '设备仍在冷却中', 429, { retryAfterMs: cooldownUntil - this.now(), channel });
+        }
+      }
+
+      const sessionId = String(this.ycyAudioSessionIdFactory() || '').trim();
+      if (!sessionId || this.ycyAudioSessions.has(sessionId)) {
+        throw new XiaoNianError('YCY_AUDIO_SESSION_ID_INVALID', '无法创建唯一的音频跟随会话', 500);
+      }
+      const startedAt = this.now();
+      const session = {
+        sessionId,
+        deviceId: targetId,
+        channels: normalizedChannels,
+        writeHz: normalizedWriteHz,
+        maxDurationMs: normalizedMaxDurationMs,
+        updateTimeoutMs,
+        source: normalizedSource,
+        lifecycleGeneration,
+        startedAt,
+        expiresAt: startedAt + normalizedMaxDurationMs,
+        lastSequence: 0,
+        lastAcceptedAt: null,
+        updateInFlight: false,
+        updatePromise: null,
+        active: false,
+        maxTimer: null,
+        updateTimer: null,
+      };
+      for (const channel of normalizedChannels) {
+        this.ycyAudioChannelOwners.set(this.key(targetId, 'ycy.speed', channel), sessionId);
+      }
+      session.maxTimer = this.setTimeoutFn(() => {
+        void this.stopYcyAudioSession({ sessionId, reason: 'maximum-duration' })
+          .catch((error) => this.audit.record({ kind: 'ycy-audio-session-stop', ok: false, reason: 'maximum-duration', code: error?.code, error: error?.message }));
+      }, normalizedMaxDurationMs);
+      session.maxTimer?.unref?.();
+      this.ycyAudioSessions.set(sessionId, session);
+      this.audit.record({ kind: 'ycy-audio-session-open', ok: true, source: normalizedSource, deviceId: targetId, channels: normalizedChannels, writeHz: normalizedWriteHz, maxDurationMs: normalizedMaxDurationMs });
+      return { ok: true, session: this.publicYcyAudioSession(session) };
+    });
+  }
+
+  async writeYcyAudioChannel(session, channel, speedRaw) {
+    const key = this.key(session.deviceId, 'ycy.speed', channel);
+    const lifecycleGeneration = session.lifecycleGeneration;
+    return this.serializeChannel(key, async () => {
+      if (this.ycyAudioChannelOwners.get(key) !== session.sessionId) {
+        throw new XiaoNianError('YCY_AUDIO_SESSION_STALE', '音频跟随会话已停止', 409);
+      }
+      if (!this.acceptingOutput || lifecycleGeneration !== this.lifecycleGeneration) throw this.outputShutdownError();
+      const current = this.outputs.get(key);
+      if (current?.active && current.liveSessionId !== session.sessionId) {
+        throw new XiaoNianError('YCY_AUDIO_CHANNEL_BUSY', '所选 YCY/Yokonex 通道已有输出任务', 409, { channel });
+      }
+      if (speedRaw <= 0 && !current?.active) return { ok: true, idle: true, channel, value: 0 };
+      const action = speedRaw > 0 ? 'set' : 'stop';
+      const actionInput = speedRaw > 0
+        ? { channel, speedRaw, speedPercent: ycySpeedPercentFromRaw(speedRaw), durationMs: session.updateTimeoutMs }
+        : { channel };
+      const write = Promise.resolve().then(async () => {
+        if (!this.acceptingOutput || lifecycleGeneration !== this.lifecycleGeneration) throw this.outputShutdownError();
+        this.assertYcyPauseInactive();
+        const upstream = await this.client.invokeCapability(session.deviceId, 'ycy.speed', action, actionInput);
+        if (isExplicitFailure(upstream) || (action === 'stop' && !isConfirmedStop(upstream))) {
+          throw new XiaoNianError('DEVICE_OUTPUT_UNCONFIRMED', '主客户端未确认 YCY/Yokonex 音频跟随输出', 503, { channel });
+        }
+        const stillCurrent = this.ycyAudioSessions.get(session.sessionId) === session
+          && this.ycyAudioChannelOwners.get(key) === session.sessionId;
+        if (!this.acceptingOutput || lifecycleGeneration !== this.lifecycleGeneration || !stillCurrent) {
+          await this.compensateFencedWrite(session.deviceId, 'ycy.speed', { channel });
+        }
+        const generation = (current?.generation || 0) + 1;
+        this.clearTimer(key);
+        this.outputs.set(key, {
+          generation,
+          timer: null,
+          active: speedRaw > 0,
+          deviceId: session.deviceId,
+          capability: 'ycy.speed',
+          channel,
+          stopInput: { channel },
+          liveSessionId: session.sessionId,
+        });
+        return { ok: true, deviceId: session.deviceId, capability: 'ycy.speed', channel, action, value: speedRaw, upstream };
+      });
+      return this.trackPendingWrite(write);
+    });
+  }
+
+  async stopYcyAudioChannelsNow(session, reason, lifecycleGeneration = this.lifecycleGeneration) {
+    const results = await Promise.allSettled(session.channels.map(async (channel) => {
+      const upstream = await this.client.invokeCapability(session.deviceId, 'ycy.speed', 'stop', { channel });
+      if (!isConfirmedStop(upstream)) {
+        throw new XiaoNianError('DEVICE_STOP_UNCONFIRMED', '主客户端未确认 YCY/Yokonex 音频通道停止', 503, { channel });
+      }
+      return { ok: true, channel, upstream };
+    }));
+    const failures = results.filter((entry) => entry.status === 'rejected');
+    if (this.lifecycleGeneration !== lifecycleGeneration) {
+      return { ok: false, incomplete: true, superseded: true, stopAllConfirmed: false, results };
+    }
+    if (!failures.length) return { ok: true, results };
+
+    const stopAll = await this.emergencyStop(`${reason}-preliminary-stop-failed`);
+    const superseded = stopAll?.superseded === true || this.lifecycleGeneration !== lifecycleGeneration + 1;
+    return {
+      ok: false,
+      escalated: true,
+      incomplete: stopAll?.ok !== true || superseded,
+      superseded,
+      stopAllConfirmed: true,
+      results,
+      stopAll,
+    };
+  }
+
+  async closeYcyAudioSession(session, reason = 'manual-audio-follow-stop') {
+    if (!session || this.ycyAudioSessions.get(session.sessionId) !== session) {
+      return { ok: true, stale: true, reason };
+    }
+    const closeGeneration = this.lifecycleGeneration;
+    this.ycyAudioSessions.delete(session.sessionId);
+    session.active = false;
+    if (session.maxTimer) this.clearTimeoutFn(session.maxTimer);
+    if (session.updateTimer) this.clearTimeoutFn(session.updateTimer);
+
+    let preliminaryStop;
+    let preliminaryError = null;
+    try {
+      preliminaryStop = await this.stopYcyAudioChannelsNow(session, reason, closeGeneration);
+    } catch (error) {
+      preliminaryError = error;
+    }
+    const stopped = [];
+    let fallbackStop = null;
+    let globalFallbackConfirmed = preliminaryStop?.stopAllConfirmed === true;
+    let expectedCloseGeneration = closeGeneration
+      + ((preliminaryStop?.escalated === true || preliminaryError) ? 1 : 0);
+    let superseded = preliminaryStop?.superseded === true
+      || this.lifecycleGeneration !== expectedCloseGeneration;
+    try {
+      if (!globalFallbackConfirmed && !superseded) {
+        for (const channel of session.channels) {
+          if (this.lifecycleGeneration !== expectedCloseGeneration) {
+            superseded = true;
+            break;
+          }
+          const key = this.key(session.deviceId, 'ycy.speed', channel);
+          const current = this.outputs.get(key);
+          if ((current?.active && current.liveSessionId === session.sessionId) || session.updateInFlight) {
+            try {
+              stopped.push(await this.stop({
+                deviceId: session.deviceId,
+                capability: 'ycy.speed',
+                channel,
+                source: reason,
+                expectedGeneration: current?.generation,
+              }));
+            } catch (error) {
+              const stopAll = error?.stopAllOutcome;
+              if (stopAll?.stopAllConfirmed !== true) throw error;
+              fallbackStop = {
+                ok: stopAll.ok === true,
+                escalated: true,
+                incomplete: stopAll.ok !== true,
+                stopAllConfirmed: true,
+                error: { code: error?.code || 'DEVICE_STOP_FAILED' },
+                stopAll,
+              };
+              globalFallbackConfirmed = true;
+              expectedCloseGeneration += 1;
+              superseded = stopAll.superseded === true
+                || this.lifecycleGeneration !== expectedCloseGeneration;
+              break;
+            }
+          }
+        }
+      }
+    } finally {
+      for (const channel of session.channels) {
+        const key = this.key(session.deviceId, 'ycy.speed', channel);
+        if (this.ycyAudioChannelOwners.get(key) === session.sessionId) this.ycyAudioChannelOwners.delete(key);
+        if (!superseded) this.cooldowns.set(key, this.now() + this.settings.get().cooldownMs);
+      }
+    }
+    superseded ||= this.lifecycleGeneration !== expectedCloseGeneration;
+    const incomplete = preliminaryStop?.incomplete === true || fallbackStop?.incomplete === true || superseded;
+    this.audit.record({
+      kind: 'ycy-audio-session-stop',
+      ok: !incomplete,
+      reason,
+      source: session.source,
+      deviceId: session.deviceId,
+      channels: session.channels,
+      lastSequence: session.lastSequence,
+      preliminaryStopOk: preliminaryError === null && preliminaryStop?.ok !== false,
+      preliminaryStopEscalated: preliminaryStop?.escalated === true,
+      preliminaryStopAllConfirmed: preliminaryStop?.stopAllConfirmed === true,
+      fallbackStopEscalated: fallbackStop?.escalated === true,
+      fallbackStopAllConfirmed: fallbackStop?.stopAllConfirmed === true,
+      incomplete,
+      superseded,
+      preliminaryStopCode: preliminaryError?.code,
+    });
+    return {
+      ok: !incomplete,
+      incomplete,
+      superseded,
+      sessionId: session.sessionId,
+      reason,
+      channels: [...session.channels],
+      preliminaryStop: preliminaryError
+        ? { ok: false, error: { code: preliminaryError?.code || 'DEVICE_STOP_FAILED' } }
+        : preliminaryStop,
+      fallbackStop,
+      stopped,
+    };
+  }
+
+  admitYcyAudioSample({ sessionId = '', sequence } = {}) {
+    const normalizedSessionId = String(sessionId || '').trim();
+    if (!normalizedSessionId) throw new XiaoNianError('YCY_AUDIO_SESSION_REQUIRED', '需要音频跟随会话 ID', 400);
+    if (typeof sequence !== 'number' || !Number.isSafeInteger(sequence) || sequence <= 0) {
+      throw new XiaoNianError('YCY_AUDIO_SEQUENCE_INVALID', '音频采样序号必须是大于 0 的安全整数', 400);
+    }
+    const normalizedSequence = sequence;
+    const session = this.ycyAudioSessions.get(normalizedSessionId);
+    if (!session) throw new XiaoNianError('YCY_AUDIO_SESSION_STALE', '音频跟随会话已停止', 409);
+    if (normalizedSequence <= session.lastSequence) {
+      throw new XiaoNianError('YCY_AUDIO_SAMPLE_REPLAYED', '音频采样已过期或重复', 409, { lastSequence: session.lastSequence });
+    }
+    if (session.updateInFlight) {
+      throw new XiaoNianError('YCY_AUDIO_SAMPLE_BUSY', '上一条音频采样仍在处理', 429);
+    }
+    const acceptedAt = this.now();
+    const minimumIntervalMs = Math.ceil(1000 / session.writeHz);
+    if (session.lastAcceptedAt !== null && acceptedAt - session.lastAcceptedAt < minimumIntervalMs) {
+      throw new XiaoNianError('YCY_AUDIO_RATE_LIMITED', '音频采样超过会话更新频率', 429, {
+        retryAfterMs: minimumIntervalMs - (acceptedAt - session.lastAcceptedAt),
+      });
+    }
+    session.updateInFlight = true;
+
+    const admission = { session, sessionId: normalizedSessionId, sequence: normalizedSequence, acceptedAt, released: false };
+    session.sampleAdmission = admission;
+    return admission;
+  }
+
+  releaseYcyAudioSampleAdmission(admission) {
+    if (!admission || admission.released) return;
+    admission.released = true;
+    const session = admission.session;
+    if (session?.sampleAdmission === admission) session.sampleAdmission = null;
+    if (session) {
+      session.updateInFlight = false;
+      session.updatePromise = null;
+    }
+  }
+
+  async completeYcyAudioSample(admission, { speedRaw } = {}) {
+    const session = admission?.session;
+    if (!session || admission.released || session.sampleAdmission !== admission) {
+      throw new XiaoNianError('YCY_AUDIO_SAMPLE_ADMISSION_INVALID', '音频采样门禁已失效', 409);
+    }
+    let requestedSpeedRaw;
+    try {
+      requestedSpeedRaw = Math.round(finiteOutput(speedRaw, 'speedRaw'));
+      if (requestedSpeedRaw < 0 || requestedSpeedRaw > 40) {
+        throw new XiaoNianError('INVALID_YCY_SPEED', 'YCY/Yokonex 速度必须在 0 到 40 之间', 400);
+      }
+    } catch (error) {
+      this.releaseYcyAudioSampleAdmission(admission);
+      throw error;
+    }
+    const normalizedSequence = admission.sequence;
+    session.lastSequence = normalizedSequence;
+    session.lastAcceptedAt = admission.acceptedAt;
+
+    const operation = (async () => {
+      if (this.ycyAudioSessions.get(session.sessionId) !== session) {
+        throw new XiaoNianError('YCY_AUDIO_SESSION_STALE', '音频跟随会话已停止', 409);
+      }
+      if (this.now() >= session.expiresAt) {
+        await this.closeYcyAudioSession(session, 'maximum-duration');
+        throw new XiaoNianError('YCY_AUDIO_SESSION_EXPIRED', '音频跟随会话已到达最长时限', 409);
+      }
+      const config = this.settings.get();
+      this.assertPermission(config, 'ycy.speed', session.source);
+      if (!this.acceptingOutput || session.lifecycleGeneration !== this.lifecycleGeneration) throw this.outputShutdownError();
+      const boundedSpeedRaw = Math.min(Math.max(0, Number(config.ycySpeedRawMax) || 0), requestedSpeedRaw);
+      if (boundedSpeedRaw > 0) {
+        await this.resolveTarget({ deviceId: session.deviceId, capability: 'ycy.speed' });
+        if (!this.acceptingOutput || session.lifecycleGeneration !== this.lifecycleGeneration) throw this.outputShutdownError();
+        await this.watchdog.ensureLease();
+        if (!this.acceptingOutput || session.lifecycleGeneration !== this.lifecycleGeneration) throw this.outputShutdownError();
+      }
+
+      const outputs = [];
+      try {
+        for (const channel of session.channels) outputs.push(await this.writeYcyAudioChannel(session, channel, boundedSpeedRaw));
+      } catch (error) {
+        let recoveryError = null;
+        try { await this.closeYcyAudioSession(session, 'audio-update-failed'); } catch (stopError) { recoveryError = stopError; }
+        if (recoveryError) {
+          const combined = new XiaoNianError('YCY_AUDIO_UPDATE_RECOVERY_FAILED', '音频跟随更新失败，安全停止也未确认', 503, { updateCode: error?.code, stopCode: recoveryError?.code });
+          combined.cause = new AggregateError([error, recoveryError], combined.message);
+          throw combined;
+        }
+        throw error;
+      }
+
+      session.active = boundedSpeedRaw > 0;
+      if (session.updateTimer) this.clearTimeoutFn(session.updateTimer);
+      session.updateTimer = null;
+      if (session.active) {
+        session.updateTimer = this.setTimeoutFn(() => {
+          void this.stopYcyAudioSession({ sessionId: session.sessionId, reason: 'stream-timeout' })
+            .catch((error) => this.audit.record({ kind: 'ycy-audio-session-stop', ok: false, reason: 'stream-timeout', code: error?.code, error: error?.message }));
+        }, session.updateTimeoutMs);
+        session.updateTimer?.unref?.();
+      }
+      return {
+        ok: true,
+        sessionId: session.sessionId,
+        sequence: normalizedSequence,
+        speedRaw: boundedSpeedRaw,
+        speedPercent: ycySpeedPercentFromRaw(boundedSpeedRaw),
+        requestedSpeedRaw,
+        wasClamped: boundedSpeedRaw !== requestedSpeedRaw,
+        outputs,
+      };
+    })();
+    const completed = operation.finally(() => this.releaseYcyAudioSampleAdmission(admission));
+    session.updatePromise = completed;
+    return completed;
+  }
+
+  async updateYcyAudioSession({ sessionId = '', sequence, speedRaw } = {}) {
+    const admission = this.admitYcyAudioSample({ sessionId, sequence });
+    return this.completeYcyAudioSample(admission, { speedRaw });
+  }
+
+  stopYcyAudioSession({ sessionId = '', reason = 'manual-audio-follow-stop' } = {}) {
+    const normalizedSessionId = String(sessionId || '').trim();
+    if (!normalizedSessionId) throw new XiaoNianError('YCY_AUDIO_SESSION_REQUIRED', '需要音频跟随会话 ID', 400);
+    const normalizedReason = String(reason || 'manual-audio-follow-stop').slice(0, 120);
+    const session = this.ycyAudioSessions.get(normalizedSessionId);
+    if (!session) return Promise.resolve({ ok: true, stale: true, sessionId: normalizedSessionId, reason: normalizedReason });
+    return this.closeYcyAudioSession(session, normalizedReason);
+  }
+
   async ycyStopTargets(deviceId = '') {
     const targetId = String(deviceId || '').trim();
     const devices = await this.client.listDevices();
@@ -237,62 +802,96 @@ class OutputScheduler {
     return targets;
   }
 
+  async invokeYcyStopTargets(targets, { reason, durationMs }) {
+    const stopped = [];
+    for (const target of targets) {
+      const id = deviceIdOf(target);
+      const upstream = await this.client.invokeCapability(id, 'ycy.stopAll', 'stop', { reason, durationMs });
+      if (!isConfirmedStop(upstream)) {
+        throw new XiaoNianError('DEVICE_STOP_UNCONFIRMED', '主客户端未确认 YCY/Yokonex 暂停停止', 503, { deviceId: id });
+      }
+      stopped.push({ deviceId: id, capability: 'ycy.stopAll', action: 'stop', upstream });
+    }
+    return stopped;
+  }
+
   async pauseYcy({ durationMs, deviceId = '', reason = 'ycy-timed-pause', source = 'manual-ycy-pause' } = {}) {
     const requestedDurationMs = finiteOutput(durationMs, 'durationMs');
     if (requestedDurationMs <= 0) throw new XiaoNianError('YCY_PAUSE_DURATION_INVALID', 'YCY 暂停时长必须大于 0', 400);
     const boundedDurationMs = Math.min(60_000, Math.max(1, Math.round(requestedDurationMs)));
     const targetId = String(deviceId || '').trim();
-    const targets = await this.ycyStopTargets(targetId);
-    this.ycyPauseUntil = Math.max(this.ycyPauseUntil, this.now() + boundedDurationMs);
-    this.ycyPauseReason = String(reason || 'ycy-timed-pause').slice(0, 120);
-    const trackedOutputs = this.clearTrackedYcyOutputs(targetId);
-    const stopped = [];
+    this.ycyPausePending += 1;
     try {
-      for (const target of targets) {
-        const id = deviceIdOf(target);
-        const upstream = await this.client.invokeCapability(id, 'ycy.stopAll', 'stop', {
+      return await this.serializeYcyAudioControl(async () => {
+      const targets = await this.ycyStopTargets(targetId);
+      this.ycyPauseUntil = Math.max(this.ycyPauseUntil, this.now() + boundedDurationMs);
+      this.ycyPauseReason = String(reason || 'ycy-timed-pause').slice(0, 120);
+      const inFlightAudio = [...this.ycyAudioSessions.values()]
+        .filter((session) => (!targetId || session.deviceId === targetId) && session.updatePromise)
+        .map((session) => session.updatePromise);
+      this.invalidateYcyAudioPreviews('ycy-timed-pause', targetId);
+      this.invalidateYcyAudioSessions('ycy-timed-pause', targetId);
+      let preliminaryStopped = [];
+      let trackedOutputs = [];
+      try {
+        preliminaryStopped = await this.invokeYcyStopTargets(targets, {
+          reason: `${this.ycyPauseReason}-preliminary`,
+          durationMs: boundedDurationMs,
+        });
+        await Promise.allSettled(inFlightAudio);
+        trackedOutputs = this.clearTrackedYcyOutputs(targetId);
+        const stopped = await this.invokeYcyStopTargets(targets, {
           reason: this.ycyPauseReason,
           durationMs: boundedDurationMs,
         });
-        if (isExplicitFailure(upstream)) {
-          throw new XiaoNianError('DEVICE_STOP_UNCONFIRMED', '主客户端未确认 YCY/Yokonex 暂停停止', 503, { deviceId: id });
+        const pause = this.ycyPauseStatus();
+        this.audit.record({ kind: 'ycy-timed-pause', ok: true, source, reason: this.ycyPauseReason, deviceId: targetId, durationMs: boundedDurationMs, preliminaryStopped: preliminaryStopped.map((item) => item.deviceId), stopped: stopped.map((item) => item.deviceId), trackedOutputs });
+        return { ok: true, pause, durationMs: boundedDurationMs, preliminaryStopped, stopped, trackedOutputs };
+      } catch (error) {
+        let escalationError = null;
+        try {
+          const escalation = await this.emergencyStop('ycy-timed-pause-stop-failed');
+          if (escalation?.ok === false) {
+            escalationError = new XiaoNianError(
+              'DEVICE_STOP_ALL_INCOMPLETE',
+              '全设备停止已发送，但仍有未完成的设备写入',
+              503,
+              { pendingWritesTimedOut: escalation.pendingWritesTimedOut === true },
+            );
+          }
+        } catch (stopAllError) {
+          escalationError = stopAllError;
         }
-        stopped.push({ deviceId: id, capability: 'ycy.stopAll', action: 'stop', upstream });
+        this.audit.record({
+          kind: 'ycy-timed-pause',
+          ok: false,
+          source,
+          reason: this.ycyPauseReason,
+          deviceId: targetId,
+          durationMs: boundedDurationMs,
+          code: error?.code,
+          error: error?.message,
+          preliminaryStopped: preliminaryStopped.map((item) => item.deviceId),
+          trackedOutputs,
+          escalation: 'stop-all',
+          escalationOk: escalationError === null,
+          escalationCode: escalationError?.code,
+        });
+        if (escalationError) {
+          const pauseError = new XiaoNianError(
+            'YCY_PAUSE_STOP_ESCALATION_FAILED',
+            'YCY/Yokonex 暂停停止失败，且全设备停止升级也失败',
+            503,
+            { pauseStopCode: error?.code, stopAllCode: escalationError?.code },
+          );
+          pauseError.cause = new AggregateError([error, escalationError], pauseError.message);
+          throw pauseError;
+        }
+        throw error;
       }
-      const pause = this.ycyPauseStatus();
-      this.audit.record({ kind: 'ycy-timed-pause', ok: true, source, reason: this.ycyPauseReason, deviceId: targetId, durationMs: boundedDurationMs, stopped: stopped.map((item) => item.deviceId), trackedOutputs });
-      return { ok: true, pause, durationMs: boundedDurationMs, stopped, trackedOutputs };
-    } catch (error) {
-      let escalationError = null;
-      try {
-        await this.emergencyStop('ycy-timed-pause-stop-failed');
-      } catch (stopAllError) {
-        escalationError = stopAllError;
-      }
-      this.audit.record({
-        kind: 'ycy-timed-pause',
-        ok: false,
-        source,
-        reason: this.ycyPauseReason,
-        deviceId: targetId,
-        durationMs: boundedDurationMs,
-        code: error?.code,
-        error: error?.message,
-        escalation: 'stop-all',
-        escalationOk: escalationError === null,
-        escalationCode: escalationError?.code,
       });
-      if (escalationError) {
-        const pauseError = new XiaoNianError(
-          'YCY_PAUSE_STOP_ESCALATION_FAILED',
-          'YCY/Yokonex 暂停停止失败，且全设备停止升级也失败',
-          503,
-          { pauseStopCode: error?.code, stopAllCode: escalationError?.code },
-        );
-        pauseError.cause = new AggregateError([error, escalationError], pauseError.message);
-        throw pauseError;
-      }
-      throw error;
+    } finally {
+      this.ycyPausePending = Math.max(0, this.ycyPausePending - 1);
     }
   }
 
@@ -428,6 +1027,34 @@ class OutputScheduler {
     return settleWithin(this.pendingWrites, this.shutdownFlushMs);
   }
 
+  async settleSafetyOperation(operation, {
+    stage,
+    expectedLifecycleGeneration = this.lifecycleGeneration,
+    fenceOnTimeout = false,
+    timeoutCode = 'OUTPUT_STOP_TIMEOUT',
+    timeoutMessage = '设备停止操作超时，输出保持锁定',
+  } = {}) {
+    const settled = await settleWithin([Promise.resolve().then(operation)], this.shutdownFlushMs);
+    if (settled.timedOut) {
+      const timeoutOwned = !this.shuttingDown && this.lifecycleGeneration === expectedLifecycleGeneration;
+      if (timeoutOwned) {
+        if (fenceOnTimeout) this.fenceOutput();
+        else this.acceptingOutput = false;
+        this.safetyStopRequired = true;
+        this.watchdog.block();
+      }
+      throw new XiaoNianError(
+        timeoutCode,
+        timeoutMessage,
+        503,
+        { stage, timeoutOwned, timeoutFenced: timeoutOwned && fenceOnTimeout },
+      );
+    }
+    const [result] = settled.results;
+    if (result.status === 'rejected') throw result.reason;
+    return result.value;
+  }
+
   serializeSafetyTransition(operation) {
     const run = this.safetyTransitionTail.catch(() => {}).then(operation);
     this.safetyTransitionTail = run.then(() => undefined, () => undefined);
@@ -448,6 +1075,8 @@ class OutputScheduler {
   fenceOutput() {
     this.acceptingOutput = false;
     this.lifecycleGeneration += 1;
+    this.invalidateYcyAudioPreviews('output-fenced');
+    this.invalidateYcyAudioSessions('output-fenced');
     for (const key of this.outputs.keys()) this.clearTimer(key);
     this.outputs.clear();
     return this.lifecycleGeneration;
@@ -463,18 +1092,22 @@ class OutputScheduler {
     return new XiaoNianError('OUTPUT_SHUTTING_DOWN', '小念正在停止设备输出', 503);
   }
 
-  async compensateFencedWrite(deviceId, capability) {
+  async compensateFencedWrite(deviceId, capability, stopInput = {}) {
     try {
-      const result = await this.client.invokeCapability(deviceId, capability, 'stop', {});
-      if (isExplicitFailure(result)) {
+      const result = await this.client.invokeCapability(deviceId, capability, 'stop', stopInput);
+      if (!isConfirmedStop(result)) {
         throw new XiaoNianError('DEVICE_STOP_UNCONFIRMED', '主客户端未确认通道停止', 503, { deviceId, capability });
       }
     } catch (error) {
+      this.fenceOutput();
       this.safetyStopRequired = true;
       let escalationError = null;
       try {
-        const stopped = await this.client.stopAll({ clientId: 'xiaonian-client', reason: 'compensating-stop-failed' });
-        if (isExplicitFailure(stopped)) {
+        const stopped = await this.client.stopAll({
+          clientId: 'xiaonian-client',
+          reason: 'compensating-stop-failed',
+        });
+        if (!isConfirmedStop(stopped)) {
           throw new XiaoNianError('DEVICE_STOP_ALL_UNCONFIRMED', '主客户端未确认全设备停止', 503);
         }
       } catch (stopAllError) {
@@ -529,8 +1162,11 @@ class OutputScheduler {
       const actionInput = normalized.actionInput || (normalized.capability === 'shock'
         ? { voltage: normalized.value, durationMs: normalized.durationMs }
         : { value: normalized.value });
-      const operation = this.serializeChannel(key, async () => {
+      const runChannelOperation = () => this.serializeChannel(key, async () => {
         if (!this.acceptingOutput || this.lifecycleGeneration !== lifecycleGeneration) throw this.outputShutdownError();
+        if (this.ycyAudioChannelOwners.has(key)) {
+          throw new XiaoNianError('YCY_AUDIO_CHANNEL_RESERVED', 'YCY/Yokonex 通道正在由实时音频会话使用', 409, { channel: normalized.channel });
+        }
         const cooldownUntil = this.cooldowns.get(key) || 0;
         if (cooldownUntil > this.now()) {
           throw new XiaoNianError('OUTPUT_COOLDOWN', '设备仍在冷却中', 429, { retryAfterMs: cooldownUntil - this.now() });
@@ -539,11 +1175,16 @@ class OutputScheduler {
         if (!this.acceptingOutput || this.lifecycleGeneration !== lifecycleGeneration) throw this.outputShutdownError();
         await this.watchdog.ensureLease();
         if (!this.acceptingOutput || this.lifecycleGeneration !== lifecycleGeneration) throw this.outputShutdownError();
+        if (this.isYcyOutput(normalized.capability)) this.assertYcyPauseInactive();
+        if (this.ycyAudioChannelOwners.has(key)) {
+          throw new XiaoNianError('YCY_AUDIO_CHANNEL_RESERVED', 'YCY/Yokonex 通道正在由实时音频会话使用', 409, { channel: normalized.channel });
+        }
         const write = Promise.resolve().then(async () => {
           if (!this.acceptingOutput || this.lifecycleGeneration !== lifecycleGeneration) throw this.outputShutdownError();
+          if (this.isYcyOutput(normalized.capability)) this.assertYcyPauseInactive();
           const upstream = await this.client.invokeCapability(deviceId, normalized.capability, action, actionInput);
           if (!this.acceptingOutput || this.lifecycleGeneration !== lifecycleGeneration) {
-            await this.compensateFencedWrite(deviceId, normalized.capability);
+            await this.compensateFencedWrite(deviceId, normalized.capability, normalized.stopInput || {});
           }
           const generation = (this.outputs.get(key)?.generation || 0) + 1;
           this.clearTimer(key);
@@ -575,6 +1216,9 @@ class OutputScheduler {
         });
         return this.trackPendingWrite(write);
       });
+      const operation = normalized.capability === 'ycy.speed'
+        ? this.serializeYcyAudioControl(runChannelOperation)
+        : runChannelOperation();
       return await operation;
     } catch (error) {
       latencyError = error;
@@ -666,7 +1310,7 @@ class OutputScheduler {
         const stopInput = current?.stopInput || (normalizedChannel ? { channel: normalizedChannel } : {});
         try {
           upstream = await this.client.invokeCapability(targetId, normalizedCapability, 'stop', stopInput);
-          if (isExplicitFailure(upstream)) {
+          if (!isConfirmedStop(upstream)) {
             throw new XiaoNianError(
               'DEVICE_STOP_UNCONFIRMED',
               '主客户端未确认通道停止',
@@ -700,7 +1344,8 @@ class OutputScheduler {
       latencyError = error;
       if (!escalationPromise) throw error;
       try {
-        await escalationPromise;
+        const stopAllOutcome = await escalationPromise;
+        error.stopAllOutcome = stopAllOutcome;
       } catch (stopAllError) {
         const escalationError = new XiaoNianError(
           'OUTPUT_STOP_ESCALATION_FAILED',
@@ -731,17 +1376,32 @@ class OutputScheduler {
       try {
         const pendingWrites = await this.settlePendingWrites();
         const pendingWriteFailures = this.pendingWriteFailures(pendingWrites);
-        const result = await this.watchdog.stopAll(reason);
-        if (result?.ok === false) {
+        const result = await this.settleSafetyOperation(
+          () => this.watchdog.stopAll(reason),
+          { stage: 'emergency-stop-all', expectedLifecycleGeneration: stopGeneration },
+        );
+        if (!isConfirmedStop(result)) {
           throw new XiaoNianError('DEVICE_STOP_ALL_UNCONFIRMED', '主客户端未确认全设备停止', 503);
         }
-        this.safetyStopRequired = pendingWrites.timedOut;
-        safeToResume = result?.ok !== false && !pendingWrites.timedOut && pendingWriteFailures.length === 0;
-        this.audit.record({ kind: 'stop-all', ok: safeToResume, reason, stopped: result?.stopped || [], pendingWritesTimedOut: pendingWrites.timedOut, pendingWriteFailures });
-        return result;
+        const stopIncomplete = pendingWrites.timedOut || pendingWriteFailures.length > 0;
+        const superseded = this.lifecycleGeneration !== stopGeneration;
+        if (!superseded) this.safetyStopRequired = stopIncomplete;
+        safeToResume = !superseded && !stopIncomplete;
+        const outcome = {
+          ...result,
+          ok: !stopIncomplete,
+          stopAllConfirmed: true,
+          safeToResume,
+          superseded,
+          pendingWritesTimedOut: pendingWrites.timedOut,
+          pendingWriteFailures,
+        };
+        this.audit.record({ kind: 'stop-all', ok: !stopIncomplete, reason, superseded, stopped: result?.stopped || [], pendingWritesTimedOut: pendingWrites.timedOut, pendingWriteFailures });
+        return outcome;
       } catch (error) {
-        this.safetyStopRequired = true;
-        this.audit.record({ kind: 'stop-all', ok: false, reason, code: error?.code, error: error?.message });
+        const superseded = this.lifecycleGeneration !== stopGeneration;
+        if (!superseded) this.safetyStopRequired = true;
+        this.audit.record({ kind: 'stop-all', ok: false, reason, superseded, code: error?.code, error: error?.message });
         throw error;
       } finally {
         const watchdogState = this.watchdog.status().state;
@@ -756,32 +1416,47 @@ class OutputScheduler {
   }
 
   handleWatchdogUnsafe(error) {
-    this.fenceOutput();
+    const stopGeneration = this.fenceOutput();
     this.audit.record({ kind: 'watchdog-blocked', ok: false, code: error?.code, error: error?.message });
     return this.serializeSafetyTransition(async () => {
       const pendingWrites = await this.settlePendingWrites();
       const pendingWriteFailures = this.pendingWriteFailures(pendingWrites);
       try {
-        const result = await this.client.stopAll({ clientId: 'xiaonian-client', reason: 'watchdog-heartbeat-failed' });
-        if (result?.ok === false) {
+        const result = await this.settleSafetyOperation(
+          () => this.client.stopAll({ clientId: 'xiaonian-client', reason: 'watchdog-heartbeat-failed' }),
+          { stage: 'watchdog-stop-all', expectedLifecycleGeneration: stopGeneration },
+        );
+        if (!isConfirmedStop(result)) {
           throw new XiaoNianError('DEVICE_STOP_ALL_UNCONFIRMED', '主客户端未确认全设备停止', 503);
         }
-        this.safetyStopRequired = pendingWrites.timedOut;
+        const incomplete = pendingWrites.timedOut || pendingWriteFailures.length > 0;
+        const superseded = this.lifecycleGeneration !== stopGeneration;
+        if (!superseded) this.safetyStopRequired = incomplete;
+        const safeStop = !superseded && !incomplete;
         this.audit.record({
           kind: 'watchdog-stop-all',
-          ok: result?.ok !== false && !pendingWrites.timedOut,
+          ok: safeStop,
           reason: 'watchdog-heartbeat-failed',
+          superseded,
           stopped: result?.stopped || [],
           pendingWritesTimedOut: pendingWrites.timedOut,
           pendingWriteFailures,
         });
-        return result;
+        return {
+          ...result,
+          ok: safeStop,
+          superseded,
+          pendingWritesTimedOut: pendingWrites.timedOut,
+          pendingWriteFailures,
+        };
       } catch (stopError) {
-        this.safetyStopRequired = true;
+        const superseded = this.lifecycleGeneration !== stopGeneration;
+        if (!superseded) this.safetyStopRequired = true;
         this.audit.record({
           kind: 'watchdog-stop-all',
           ok: false,
           reason: 'watchdog-heartbeat-failed',
+          superseded,
           code: stopError?.code,
           error: stopError?.message,
           pendingWritesTimedOut: pendingWrites.timedOut,
@@ -797,35 +1472,113 @@ class OutputScheduler {
     const lifecycleGeneration = this.lifecycleGeneration;
     return this.serializeSafetyTransition(async () => {
       if (this.shuttingDown || this.lifecycleGeneration !== lifecycleGeneration) throw this.outputShutdownError();
+      const pendingWrites = await this.settlePendingWrites();
+      if (this.shuttingDown || this.lifecycleGeneration !== lifecycleGeneration) throw this.outputShutdownError();
+      if (pendingWrites.timedOut) {
+        this.fenceOutput();
+        this.safetyStopRequired = true;
+        this.audit.record({
+          kind: 'watchdog-recovery-blocked',
+          ok: false,
+          code: 'OUTPUT_RECOVERY_PENDING',
+          pendingWritesTimedOut: true,
+        });
+        throw new XiaoNianError(
+          'OUTPUT_RECOVERY_PENDING',
+          '仍有设备输出请求未完成，暂时不能恢复控制',
+          503,
+          { pendingWritesTimedOut: true },
+        );
+      }
       if (this.safetyStopRequired) {
         try {
-          const stopped = await this.watchdog.stopAll('watchdog-recovery-safety-stop');
-          if (stopped?.ok === false) {
+          const stopped = await this.settleSafetyOperation(
+            () => this.watchdog.stopAll('watchdog-recovery-safety-stop'),
+            {
+              stage: 'stop-all',
+              expectedLifecycleGeneration: lifecycleGeneration,
+              fenceOnTimeout: true,
+              timeoutCode: 'OUTPUT_RECOVERY_TIMEOUT',
+              timeoutMessage: '设备保护恢复超时，输出保持锁定',
+            },
+          );
+          if (!isConfirmedStop(stopped)) {
             throw new XiaoNianError('DEVICE_STOP_ALL_UNCONFIRMED', '主客户端未确认全设备停止', 503);
           }
+          const superseded = this.shuttingDown || this.lifecycleGeneration !== lifecycleGeneration;
+          if (superseded) {
+            this.audit.record({ kind: 'watchdog-recovery-stop-all', ok: false, superseded: true, stopped: stopped?.stopped || [] });
+            throw this.outputShutdownError();
+          }
           this.safetyStopRequired = false;
-          this.audit.record({ kind: 'watchdog-recovery-stop-all', ok: true, stopped: stopped?.stopped || [] });
+          this.audit.record({ kind: 'watchdog-recovery-stop-all', ok: true, superseded: false, stopped: stopped?.stopped || [] });
         } catch (error) {
-          this.safetyStopRequired = true;
-          this.audit.record({ kind: 'watchdog-recovery-stop-all', ok: false, code: error?.code, error: error?.message });
+          const superseded = error?.details?.timeoutOwned === true
+            ? false
+            : this.shuttingDown || this.lifecycleGeneration !== lifecycleGeneration;
+          if (!superseded) this.safetyStopRequired = true;
+          if (error?.code !== 'OUTPUT_SHUTTING_DOWN' || !superseded) {
+            this.audit.record({ kind: 'watchdog-recovery-stop-all', ok: false, superseded, code: error?.code, error: error?.message });
+          }
           throw error;
         }
       }
       if (this.shuttingDown || this.lifecycleGeneration !== lifecycleGeneration) throw this.outputShutdownError();
-      const result = await this.watchdog.recover();
-      if (this.shuttingDown || this.lifecycleGeneration !== lifecycleGeneration) throw this.outputShutdownError();
-      this.acceptingOutput = true;
-      return result;
+      try {
+        const result = await this.settleSafetyOperation(
+          () => this.watchdog.recover(),
+          {
+            stage: 'watchdog',
+            expectedLifecycleGeneration: lifecycleGeneration,
+            fenceOnTimeout: true,
+            timeoutCode: 'OUTPUT_RECOVERY_TIMEOUT',
+            timeoutMessage: '设备保护恢复超时，输出保持锁定',
+          },
+        );
+        if (this.shuttingDown || this.lifecycleGeneration !== lifecycleGeneration) throw this.outputShutdownError();
+        this.acceptingOutput = true;
+        return result;
+      } catch (error) {
+        const superseded = error?.details?.timeoutOwned === true
+          ? false
+          : this.shuttingDown || this.lifecycleGeneration !== lifecycleGeneration;
+        if (!superseded) {
+          this.acceptingOutput = false;
+          this.safetyStopRequired = true;
+        }
+        this.audit.record({
+          kind: 'watchdog-recovery-blocked',
+          ok: false,
+          superseded,
+          code: error?.code,
+          error: error?.message,
+          stage: error?.details?.stage || 'watchdog',
+        });
+        throw error;
+      }
     });
   }
 
-  async shutdown(reason = 'backend-shutdown') {
-    if (!this.shutdownPromise) {
+  async shutdown(reason = 'backend-shutdown', { retry = false } = {}) {
+    if (!this.shutdownPromise || retry) {
+      const attempt = ++this.shutdownAttempts;
       this.shuttingDown = true;
       this.acceptingOutput = false;
       this.lifecycleGeneration += 1;
-      this.shutdownPromise = (async () => {
-        const pendingWrites = await settleWithin(this.pendingWrites, this.shutdownFlushMs);
+      this.invalidateYcyAudioPreviews(reason);
+      this.invalidateYcyAudioSessions(reason);
+      const operation = (async () => {
+        const initialPendingWrites = await settleWithin(this.pendingWrites, this.shutdownFlushMs);
+        let pendingWrites = initialPendingWrites;
+        let preliminaryStopAll = null;
+        if (initialPendingWrites.timedOut) {
+          try {
+            preliminaryStopAll = await this.watchdog.stopAll(`${reason}-pending-write-timeout`);
+          } catch (error) {
+            preliminaryStopAll = { ok: false, error: { code: error?.code || 'DEVICE_STOP_ALL_FAILED', message: error?.message || String(error) } };
+          }
+          pendingWrites = await settleWithin(this.pendingWrites, this.shutdownFlushMs);
+        }
         const active = [...this.outputs.values()].filter((item) => item.active);
         for (const key of this.outputs.keys()) this.clearTimer(key);
         this.outputs.clear();
@@ -834,15 +1587,31 @@ class OutputScheduler {
           this.shutdownFlushMs,
         );
         try {
-          const stopAll = await this.watchdog.shutdown(reason);
-          const ok = !pendingWrites.timedOut && !channelStops.timedOut && stopAll?.ok !== false;
-          this.audit.record({ kind: 'shutdown-stop-all', ok, reason, stopped: stopAll?.stopped || [], pendingWritesTimedOut: pendingWrites.timedOut, channelStopsTimedOut: channelStops.timedOut });
-          return { ok, reason, pendingWrites, channelStops, stopAll, stopped: stopAll?.stopped || [] };
+          const stopAll = await this.watchdog.shutdown(reason, { retry });
+          if (!isConfirmedStop(stopAll)) {
+            throw new XiaoNianError('DEVICE_STOP_ALL_UNCONFIRMED', '主客户端未确认全设备停止', 503);
+          }
+          const ok = !pendingWrites.timedOut && !channelStops.timedOut;
+          const superseded = attempt !== this.shutdownAttempts;
+          if (!superseded) this.safetyStopRequired = !ok;
+          this.audit.record({ kind: 'shutdown-stop-all', ok, reason, attempt, superseded, stopped: stopAll?.stopped || [], initialPendingWritesTimedOut: initialPendingWrites.timedOut, pendingWritesTimedOut: pendingWrites.timedOut, channelStopsTimedOut: channelStops.timedOut, preliminaryStopAllOk: preliminaryStopAll?.ok });
+          return { ok, reason, attempt, initialPendingWrites, pendingWrites, preliminaryStopAll, channelStops, stopAll, stopped: stopAll?.stopped || [] };
         } catch (error) {
-          this.audit.record({ kind: 'shutdown-stop-all', ok: false, reason, code: error?.code, error: error?.message, pendingWritesTimedOut: pendingWrites.timedOut, channelStopsTimedOut: channelStops.timedOut });
+          const superseded = attempt !== this.shutdownAttempts;
+          if (!superseded) this.safetyStopRequired = true;
+          this.audit.record({ kind: 'shutdown-stop-all', ok: false, reason, attempt, superseded, code: error?.code, error: error?.message, initialPendingWritesTimedOut: initialPendingWrites.timedOut, pendingWritesTimedOut: pendingWrites.timedOut, channelStopsTimedOut: channelStops.timedOut });
           throw error;
         }
       })();
+      this.shutdownPromise = operation;
+      void operation.then(
+        (result) => {
+          if (result?.ok === false && this.shutdownPromise === operation) this.shutdownPromise = null;
+        },
+        () => {
+          if (this.shutdownPromise === operation) this.shutdownPromise = null;
+        },
+      );
     }
     return this.shutdownPromise;
   }

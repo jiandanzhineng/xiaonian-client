@@ -67,12 +67,14 @@ export function createXiaoNianRuntime({
   navigatorRef = windowRef?.navigator || globalThis.navigator,
   documentRef = windowRef?.document || globalThis.document,
   MediaRecorderImpl = windowRef?.MediaRecorder || globalThis.MediaRecorder,
+  AudioContextImpl = windowRef?.AudioContext || windowRef?.webkitAudioContext || globalThis.AudioContext,
   storage = globalThis.localStorage,
   EventSourceImpl = globalThis.EventSource,
   setTimeoutFn = globalThis.setTimeout,
   clearTimeoutFn = globalThis.clearTimeout,
   setIntervalFn = globalThis.setInterval,
   clearIntervalFn = globalThis.clearInterval,
+  now = Date.now,
   screenFrameDelayMs = SCREEN_FRAME_DELAY_MS,
 } = {}) {
   const state = reactive({
@@ -89,6 +91,7 @@ export function createXiaoNianRuntime({
     ycyMappings: null,
     ycyReplayImport: null,
     ycyReplayPlayback: null,
+    ycyAudioSession: null,
     dglabReplayImport: null,
     dglabReplayPlayback: null,
     roleCardCurrent: null,
@@ -124,6 +127,7 @@ export function createXiaoNianRuntime({
     waveformsLoaded: false,
     waveformsError: '',
     ycyReplayError: '',
+    ycyAudioError: '',
     dglabReplayError: '',
     roleCardError: '',
     ycyReplayLoaded: false,
@@ -139,6 +143,12 @@ export function createXiaoNianRuntime({
     voiceBusy: false,
     waveformBusy: false,
     ycyReplayBusy: false,
+    ycyAudioPreviewing: false,
+    ycyAudioStarting: false,
+    ycyAudioFollowing: false,
+    ycyAudioStopping: false,
+    ycyAudioLevel: 0,
+    ycyAudioStatus: '麦克风未启用',
     dglabReplayBusy: false,
     roleCardBusy: false,
     gameBusy: false,
@@ -165,6 +175,8 @@ export function createXiaoNianRuntime({
   let speechRequestId = 0;
   let recordingSession = null;
   let recordingSequence = 0;
+  let ycyAudioCapture = null;
+  let ycyAudioGeneration = 0;
   let transcriptionController = null;
   let singleScreenStream = null;
   let screenWatchStream = null;
@@ -277,6 +289,7 @@ export function createXiaoNianRuntime({
       state.backendOnline = false;
       state.devicesFresh = false;
       state.status = { gatewayReachable: false, watchdog: { state: 'unknown', valid: false } };
+      if (ycyAudioCapture) void stopYcyAudioFollow({ reason: 'backend-offline', quiet: true });
       if (!quiet) notify(humanError(health.reason, '小念服务未连接'), 'danger');
     }
     state.settings = settings.status === 'fulfilled' ? settings.value.settings || {} : null;
@@ -480,6 +493,7 @@ export function createXiaoNianRuntime({
 
   async function emergencyStop() {
     if (state.stopBusy) return;
+    cancelYcyAudioCaptureLocal('已由全局暂停停止麦克风跟随');
     state.stopBusy = true;
     try {
       await api.stopAll();
@@ -736,6 +750,331 @@ export function createXiaoNianRuntime({
 
   function stopTracks(stream) {
     try { stream?.getTracks?.().forEach((track) => track.stop()); } catch (_) {}
+  }
+
+  function ycyAudioInputSupported() {
+    return Boolean(navigatorRef?.mediaDevices?.getUserMedia && typeof AudioContextImpl === 'function');
+  }
+
+  function releaseYcyAudioCapture(capture) {
+    if (!capture || capture.released) return;
+    capture.released = true;
+    clearIntervalFn(capture.timer);
+    capture.requestController?.abort();
+    try { capture.source?.disconnect?.(); } catch (_) {}
+    stopTracks(capture.stream);
+    capture.stream = null;
+    try { void capture.context?.close?.(); } catch (_) {}
+    capture.context = null;
+    capture.analyser = null;
+    capture.buffer = null;
+  }
+
+  function cancelYcyAudioCaptureLocal(status = '麦克风跟随已停止') {
+    const capture = ycyAudioCapture;
+    ycyAudioGeneration += 1;
+    ycyAudioCapture = null;
+    releaseYcyAudioCapture(capture);
+    state.ycyAudioPreviewing = false;
+    state.ycyAudioStarting = false;
+    if (state.ycyAudioFollowing) state.outputBusy = false;
+    state.ycyAudioFollowing = false;
+    state.ycyAudioLevel = 0;
+    state.ycyAudioSession = null;
+    if (status) state.ycyAudioStatus = status;
+    return { sessionId: capture?.sessionId || '', previewId: capture?.previewId || '' };
+  }
+
+  function readYcyAudioLevel(capture) {
+    const analyser = capture?.analyser;
+    const buffer = capture?.buffer;
+    if (!analyser || !buffer?.length) return 0;
+    let sum = 0;
+    if (typeof analyser.getFloatTimeDomainData === 'function' && buffer instanceof Float32Array) {
+      analyser.getFloatTimeDomainData(buffer);
+      for (const sample of buffer) sum += sample * sample;
+    } else if (typeof analyser.getByteTimeDomainData === 'function') {
+      analyser.getByteTimeDomainData(buffer);
+      for (const sample of buffer) {
+        const normalized = (sample - 128) / 128;
+        sum += normalized * normalized;
+      }
+    } else {
+      throw new Error('当前环境不支持麦克风电平分析');
+    }
+    return Math.min(1, Math.sqrt(sum / buffer.length));
+  }
+
+  async function stopOrphanYcyAudioSession(sessionId, reason) {
+    if (!sessionId) return;
+    try {
+      await api.stopYcyAudioFollow(sessionId, reason);
+    } catch (_) {
+      // Session creation is output-free; its server deadline remains the fallback.
+    }
+  }
+
+  async function stopOrphanYcyAudioPreview(previewId, reason) {
+    if (!previewId) return;
+    try {
+      await api.cancelYcyAudioPreview(previewId, reason);
+    } catch (_) {
+      // Unused preview grants expire after 30 seconds if the backend is offline.
+    }
+  }
+
+  async function handleYcyAudioSampleFailure(capture, error) {
+    if (capture !== ycyAudioCapture || capture.released) return;
+    const message = humanError(error, '麦克风跟随已中断');
+    state.ycyAudioError = message;
+    await stopYcyAudioFollow({ reason: 'sample-update-failed', quiet: true, failureMessage: message });
+  }
+
+  async function runYcyAudioTick(capture) {
+    if (capture !== ycyAudioCapture || capture.released) return;
+    let level;
+    try {
+      level = readYcyAudioLevel(capture);
+    } catch (error) {
+      await handleYcyAudioSampleFailure(capture, error);
+      return;
+    }
+    state.ycyAudioLevel = level;
+    capture.tickCount += 1;
+    if (!capture.sessionId || capture.requestInFlight) return;
+    const sampledAt = now();
+    if (sampledAt < capture.sampleNotBeforeAt) return;
+    const minimumIntervalMs = Math.ceil(1000 / capture.writeHz);
+    capture.sampleNotBeforeAt = sampledAt + minimumIntervalMs;
+
+    capture.requestInFlight = true;
+    const sequence = ++capture.sequence;
+    const controller = new AbortController();
+    capture.requestController = controller;
+    try {
+      const result = await api.updateYcyAudioFollow(capture.sessionId, {
+        sequence,
+        rms: level,
+        sensitivity: capture.sensitivity,
+      }, { signal: controller.signal });
+      if (capture !== ycyAudioCapture || capture.released) return;
+      capture.sampleNotBeforeAt = Math.max(capture.sampleNotBeforeAt, now() + minimumIntervalMs);
+      state.ycyAudioSession = { ...(state.ycyAudioSession || {}), lastSequence: sequence, active: Number(result?.runtimeDispatch?.speedRaw || 0) > 0 };
+    } catch (error) {
+      if (capture === ycyAudioCapture && !capture.released && !controller.signal.aborted) {
+        if (error?.code === 'YCY_AUDIO_RATE_LIMITED') {
+          const fallbackDelay = Math.ceil(1000 / capture.writeHz);
+          const retryAfterMs = Math.min(2000, Math.max(1, Math.ceil(Number(error?.details?.retryAfterMs) || fallbackDelay)));
+          capture.sampleNotBeforeAt = Math.max(capture.sampleNotBeforeAt, now() + retryAfterMs);
+        } else await handleYcyAudioSampleFailure(capture, error);
+      }
+    } finally {
+      if (capture.requestController === controller) capture.requestController = null;
+      capture.requestInFlight = false;
+    }
+  }
+
+  async function startYcyAudioPreview({
+    device = selectedDevice.value,
+    channels = ['A'],
+    writeHz = 10,
+    maxDurationMs = 30_000,
+  } = {}) {
+    if (state.ycyAudioPreviewing) return true;
+    if (state.ycyAudioStarting || state.ycyAudioStopping) return false;
+    if (!ycyAudioInputSupported()) {
+      state.ycyAudioError = '当前环境不支持麦克风电平预览。';
+      state.ycyAudioStatus = state.ycyAudioError;
+      notify(state.ycyAudioError, 'danger');
+      return false;
+    }
+    const targetId = deviceId(device);
+    const targetName = deviceName(device);
+    const normalizedChannels = [...new Set((Array.isArray(channels) ? channels : [channels])
+      .map((channel) => String(channel || '').trim().toUpperCase())
+      .filter((channel) => ['A', 'B', 'C'].includes(channel)))];
+    const permission = outputPermission('ycy.speed', device);
+    if (!permission.allowed || !targetId || !normalizedChannels.length) {
+      state.ycyAudioError = permission.reasons[0] || (!targetId ? '请选择 YCY 设备' : '请至少选择一个跟随通道');
+      state.ycyAudioStatus = state.ycyAudioError;
+      notify(state.ycyAudioError, 'danger');
+      return false;
+    }
+    const generation = ++ycyAudioGeneration;
+    state.ycyAudioStarting = true;
+    state.ycyAudioError = '';
+    state.ycyAudioStatus = '正在请求麦克风权限';
+    let stream = null;
+    let context = null;
+    let source = null;
+    try {
+      stream = await navigatorRef.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        video: false,
+      });
+      if (disposed || generation !== ycyAudioGeneration || !state.ycyAudioStarting) {
+        stopTracks(stream);
+        return false;
+      }
+      context = new AudioContextImpl();
+      await context.resume?.();
+      if (disposed || generation !== ycyAudioGeneration || !state.ycyAudioStarting) {
+        stopTracks(stream);
+        try { await context.close?.(); } catch (_) {}
+        return false;
+      }
+      const analyser = context.createAnalyser?.();
+      source = context.createMediaStreamSource?.(stream);
+      if (!analyser || !source || typeof source.connect !== 'function') throw new Error('当前环境不支持麦克风电平分析');
+      analyser.fftSize = 512;
+      analyser.smoothingTimeConstant = 0.55;
+      source.connect(analyser);
+      const useFloat = typeof analyser.getFloatTimeDomainData === 'function';
+      const capture = {
+        id: generation,
+        stream,
+        context,
+        source,
+        analyser,
+        buffer: useFloat ? new Float32Array(analyser.fftSize) : new Uint8Array(analyser.fftSize),
+        timer: null,
+        sessionId: '',
+        requestController: null,
+        requestInFlight: false,
+        sequence: 0,
+        tickCount: 0,
+        sampleNotBeforeAt: 0,
+        writeHz,
+        sensitivity: 2,
+        previewId: '',
+        deviceId: targetId,
+        deviceName: targetName,
+        channels: normalizedChannels,
+        maxDurationMs,
+        released: false,
+      };
+      state.ycyAudioLevel = readYcyAudioLevel(capture);
+      const previewResult = await api.createYcyAudioPreview({
+        deviceId: targetId,
+        channels: normalizedChannels,
+        writeHz,
+        maxDurationMs,
+      });
+      if (disposed || generation !== ycyAudioGeneration || !state.ycyAudioStarting) {
+        await stopOrphanYcyAudioPreview(previewResult?.preview?.previewId, 'stale-preview-stop');
+        releaseYcyAudioCapture(capture);
+        return false;
+      }
+      capture.previewId = previewResult?.preview?.previewId || '';
+      if (!capture.previewId) throw new Error('后端未返回麦克风预览凭据');
+      capture.writeHz = Number(previewResult.preview.writeHz || writeHz);
+      ycyAudioCapture = capture;
+      capture.timer = setIntervalFn(() => { void runYcyAudioTick(capture); }, 50);
+      state.ycyAudioPreviewing = true;
+      state.ycyAudioStatus = '麦克风预览中';
+      await runYcyAudioTick(capture);
+      return true;
+    } catch (error) {
+      try { source?.disconnect?.(); } catch (_) {}
+      stopTracks(stream);
+      try { await context?.close?.(); } catch (_) {}
+      if (generation === ycyAudioGeneration) {
+        state.ycyAudioError = humanError(error, '无法读取麦克风');
+        state.ycyAudioStatus = state.ycyAudioError;
+        notify(state.ycyAudioError, 'danger');
+      }
+      return false;
+    } finally {
+      if (generation === ycyAudioGeneration) state.ycyAudioStarting = false;
+    }
+  }
+
+  async function startYcyAudioFollow({ sensitivity = 2 } = {}) {
+    const capture = ycyAudioCapture;
+    if (!capture || !state.ycyAudioPreviewing || state.ycyAudioFollowing || state.ycyAudioStarting || state.ycyAudioStopping) return false;
+    state.ycyAudioStarting = true;
+    state.ycyAudioError = '';
+    state.ycyAudioStatus = '正在建立安全跟随';
+    try {
+      const result = await api.openYcyAudioFollow(capture.previewId);
+      const sessionId = result?.session?.sessionId;
+      if (!sessionId) throw new Error('后端未返回音频跟随会话');
+      if (capture !== ycyAudioCapture || capture.released) {
+        await stopOrphanYcyAudioSession(sessionId, 'stale-preview-stop');
+        return false;
+      }
+      capture.sessionId = sessionId;
+      capture.previewId = '';
+      capture.writeHz = Number(result.session.writeHz || capture.writeHz);
+      capture.sensitivity = Math.min(10, Math.max(0, Number(sensitivity) || 0));
+      capture.sequence = 0;
+      capture.tickCount = 0;
+      capture.sampleNotBeforeAt = 0;
+      state.ycyAudioSession = result.session;
+      state.ycyAudioFollowing = true;
+      state.outputBusy = true;
+      state.ycyAudioStatus = `正在跟随 ${capture.deviceName} · ${capture.channels.join('/')}`;
+      void runYcyAudioTick(capture);
+      return true;
+    } catch (error) {
+      if (capture === ycyAudioCapture && !capture.released) {
+        const message = humanError(error, '无法开始麦克风跟随');
+        const cancelled = cancelYcyAudioCaptureLocal('');
+        await stopOrphanYcyAudioPreview(cancelled.previewId, 'audio-follow-open-failed');
+        state.ycyAudioError = message;
+        state.ycyAudioStatus = message;
+        notify(message, 'danger');
+      }
+      return false;
+    } finally {
+      if (capture === ycyAudioCapture && !capture.released) state.ycyAudioStarting = false;
+    }
+  }
+
+  async function stopYcyAudioFollow({
+    reason = 'manual-audio-follow-stop',
+    quiet = false,
+    failureMessage = '',
+    refreshAfter = true,
+  } = {}) {
+    if (state.ycyAudioStopping) return false;
+    const cancelled = cancelYcyAudioCaptureLocal(failureMessage || '麦克风跟随已停止');
+    if (!cancelled.sessionId && !cancelled.previewId) return true;
+    state.ycyAudioStopping = true;
+    try {
+      const stopResult = cancelled.sessionId
+        ? await api.stopYcyAudioFollow(cancelled.sessionId, reason)
+        : null;
+      if (cancelled.previewId) await api.cancelYcyAudioPreview(cancelled.previewId, reason);
+      if (
+        stopResult?.ok === false
+        && stopResult?.incomplete === true
+        && (
+          stopResult?.preliminaryStop?.stopAllConfirmed === true
+          || stopResult?.fallbackStop?.stopAllConfirmed === true
+        )
+      ) {
+        state.ycyAudioStatus = '全局停止已确认，正在等待最后输出归零';
+        state.ycyAudioError = failureMessage || '跟随停止尚未完成，设备输出已保持锁定';
+        notify(state.ycyAudioStatus, 'danger');
+        return false;
+      }
+      if (!quiet && !failureMessage) notify('麦克风跟随已停止', 'good');
+      return true;
+    } catch (error) {
+      try {
+        await api.stopAll();
+        state.ycyAudioStatus = '跟随停止未确认，已执行全局暂停';
+      } catch (stopAllError) {
+        state.ycyAudioStatus = humanError(stopAllError, '跟随停止与全局暂停均未确认');
+      }
+      state.ycyAudioError = failureMessage || humanError(error, '麦克风跟随停止未确认');
+      notify(state.ycyAudioStatus, 'danger');
+      return false;
+    } finally {
+      state.ycyAudioStopping = false;
+      if (refreshAfter) await refresh({ quiet: true });
+    }
   }
 
   function releaseRecordingSession(session) {
@@ -1640,6 +1979,7 @@ export function createXiaoNianRuntime({
   function onOffline() {
     state.backendOnline = false;
     state.devicesFresh = false;
+    if (ycyAudioCapture) void stopYcyAudioFollow({ reason: 'browser-offline', quiet: true, refreshAfter: false });
   }
 
   function onVisibilityChange() {
@@ -1659,6 +1999,9 @@ export function createXiaoNianRuntime({
 
   function dispose() {
     disposed = true;
+    const ycyAudio = cancelYcyAudioCaptureLocal('');
+    if (ycyAudio.sessionId) void stopOrphanYcyAudioSession(ycyAudio.sessionId, 'renderer-dispose');
+    if (ycyAudio.previewId) void stopOrphanYcyAudioPreview(ycyAudio.previewId, 'renderer-dispose');
     eventSource?.close();
     clearIntervalFn(pollTimer);
     clearTimeoutFn(playbackTimer);
@@ -1706,6 +2049,7 @@ export function createXiaoNianRuntime({
     runAutopilotTurn,
     voiceSupported,
     voiceInputSupported,
+    ycyAudioInputSupported,
     screenSupported,
     speak,
     cancelSpeech,
@@ -1713,6 +2057,9 @@ export function createXiaoNianRuntime({
     saveVoiceName,
     toggleRecording,
     stopRecording,
+    startYcyAudioPreview,
+    startYcyAudioFollow,
+    stopYcyAudioFollow,
     captureScreenContext,
     clearScreenContext,
     startScreenWatch,

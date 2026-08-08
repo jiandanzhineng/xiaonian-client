@@ -388,7 +388,24 @@ class GameService {
       };
   }
 
-  shutdown(reason = 'game-shutdown') {
+  shutdown(reason = 'game-shutdown', { delegateOutputStop = false } = {}) {
+    if (delegateOutputStop) {
+      const previous = this.getState();
+      const wasActive = previous.running || previous.stopping || Boolean(this.stopAllPromise);
+      this.shuttingDown = true;
+      this.clearLoop();
+      this.generation += 1;
+      this.flow = null;
+      this.lastContext = null;
+      this.state = idleState();
+      return Promise.resolve({
+        ok: true,
+        alreadyStopped: !wasActive,
+        outputStopDelegated: true,
+        reason,
+        previous,
+      });
+    }
     if (this.shuttingDown) return this.stopAllPromise || Promise.resolve({ ok: true, alreadyStopped: true });
     this.shuttingDown = true;
     this.clearLoop();

@@ -266,6 +266,7 @@ function createDesktopLifecycle({
     currentTarget: '',
     startPromise: null,
     shutdownPromise: null,
+    shutdownAttempt: 0,
     shutdownContinuationScheduled: false,
     allowQuit: false,
     quitRequested: false,
@@ -345,7 +346,8 @@ function createDesktopLifecycle({
 
   function closeBackend(reason = 'electron-before-quit') {
     if (!state.shutdownPromise) {
-      state.shutdownPromise = (async () => {
+      const attempt = ++state.shutdownAttempt;
+      const shutdownPromise = (async () => {
         const operation = (async () => {
           let backend = state.backend;
           if (!backend && state.backendStartPromise) {
@@ -360,11 +362,34 @@ function createDesktopLifecycle({
           return backend.close(reason, backendCloseTimeoutMs);
         })();
         const outcome = await boundedOutcome(operation, backendCloseWaitMs);
-        if (outcome.status !== 'fulfilled' || outcome.value?.ok === false) {
+        if (outcome.status === 'timeout') {
+          logFailure(logger, 'electron.backend_close_delayed', { reason, outcome });
+          void Promise.resolve(operation).then((value) => {
+            if (
+              attempt === state.shutdownAttempt
+              && value?.ok === true
+              && state.quitRequested
+              && !state.allowQuit
+            ) {
+              state.allowQuit = true;
+              app.quit();
+            }
+          }, () => {});
+        }
+        if (outcome.status !== 'fulfilled' || outcome.value?.ok !== true) {
           logFailure(logger, 'electron.backend_close_failed', { reason, outcome });
         }
         return outcome;
       })();
+      state.shutdownPromise = shutdownPromise;
+      void shutdownPromise.then((outcome) => {
+        if (
+          state.shutdownPromise === shutdownPromise
+          && (outcome.status !== 'fulfilled' || outcome.value?.ok !== true)
+        ) state.shutdownPromise = null;
+      }, () => {
+        if (state.shutdownPromise === shutdownPromise) state.shutdownPromise = null;
+      });
     }
     return state.shutdownPromise;
   }
@@ -376,7 +401,11 @@ function createDesktopLifecycle({
     cancelStartupFailureExit();
     if (state.shutdownContinuationScheduled) return;
     state.shutdownContinuationScheduled = true;
-    void closeBackend().finally(() => {
+    void closeBackend().then((outcome) => {
+      if (outcome.status !== 'fulfilled' || outcome.value?.ok !== true) {
+        state.shutdownContinuationScheduled = false;
+        return;
+      }
       state.allowQuit = true;
       app.quit();
     });

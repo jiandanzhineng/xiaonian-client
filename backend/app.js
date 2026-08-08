@@ -255,6 +255,10 @@ async function handleYcyVoiceClimax(runtime, input = {}) {
 }
 
 const YCY_PAUSE_FIELDS = new Set(['durationMs', 'stopDuration', 'deviceId', 'reason', 'source']);
+const YCY_AUDIO_PREVIEW_FIELDS = new Set(['deviceId', 'channels', 'writeHz', 'maxDurationMs']);
+const YCY_AUDIO_SESSION_FIELDS = new Set(['previewId']);
+const YCY_AUDIO_SAMPLE_FIELDS = new Set(['sequence', 'intensity', 'value', 'rms', 'sensitivity', 'attackMs', 'releaseMs']);
+const YCY_AUDIO_STOP_FIELDS = new Set(['reason']);
 
 function cleanRouteString(value, fallback = '', max = 120) {
   const text = String(value ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -283,6 +287,18 @@ function normalizeYcyPauseInput(input = {}) {
   };
 }
 
+function strictYcyAudioInput(input, allowed, code) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    throw new XiaoNianError(code, 'YCY 音频跟随请求必须是对象', 400);
+  }
+  assertNoYcySecrets(input);
+  const unsupported = Object.keys(input).filter((key) => !allowed.has(key));
+  if (unsupported.length) {
+    throw new XiaoNianError(code, 'YCY 音频跟随请求包含不支持字段', 400, { fields: unsupported });
+  }
+  return input;
+}
+
 async function handleYcyAudioReactive(runtime, input = {}, source = 'manual-audio-reactive') {
   const mapped = runtime.ycyFeatures.mapAudioReactive(input || {});
   const suggested = mapped.event?.suggestedOutput;
@@ -295,54 +311,77 @@ async function handleYcyAudioReactive(runtime, input = {}, source = 'manual-audi
       },
     };
   }
-  if (input.previewConfirmed !== true) {
-    return {
-      ...mapped,
-      runtimeDispatch: { type: 'preview-required', reason: 'preview-confirmation-required' },
-    };
-  }
-  const deviceId = String(input.deviceId || '').trim();
-  if (!deviceId) {
-    return {
-      ...mapped,
-      runtimeDispatch: { type: 'device-required', reason: 'explicit-device-required' },
-    };
-  }
-  const outputs = [];
-  try {
-    for (const channel of suggested.channels || []) {
-      outputs.push(await runtime.outputScheduler.start({
-        deviceId,
-        capability: suggested.capability,
-        channel,
-        speedRaw: suggested.speedRaw,
-        durationMs: suggested.durationMs,
-        source,
-      }));
-    }
-  } catch (error) {
-    await Promise.allSettled(outputs.map((output) => runtime.outputScheduler.stop({
-      deviceId: output.deviceId || deviceId,
-      capability: suggested.capability,
-      channel: output.channel,
-      source: `${source}-rollback`,
-    })));
-    throw error;
-  }
   return {
     ...mapped,
-    event: { ...mapped.event, dispatch: 'runtime.outputScheduler' },
-    runtimeDispatch: {
-      type: 'output-scheduler',
-      deviceId,
-      capability: suggested.capability,
-      channels: outputs.map((output) => output.channel),
-      speedRaw: suggested.speedRaw,
-      speedPercent: suggested.speedPercent,
-      durationMs: suggested.durationMs,
-      outputs,
-    },
+    runtimeDispatch: { type: 'preview-required', reason: 'server-preview-session-required', source },
   };
+}
+
+async function handleYcyAudioPreview(runtime, input = {}, source = 'manual-audio-follow') {
+  const body = strictYcyAudioInput(input, YCY_AUDIO_PREVIEW_FIELDS, 'YCY_AUDIO_PREVIEW_FIELD_UNSUPPORTED');
+  return runtime.outputScheduler.createYcyAudioPreview({
+    deviceId: body.deviceId,
+    channels: body.channels,
+    writeHz: body.writeHz,
+    maxDurationMs: body.maxDurationMs,
+    source,
+  });
+}
+
+async function handleYcyAudioSessionOpen(runtime, input = {}, source = 'manual-audio-follow') {
+  const body = strictYcyAudioInput(input, YCY_AUDIO_SESSION_FIELDS, 'YCY_AUDIO_SESSION_FIELD_UNSUPPORTED');
+  return runtime.outputScheduler.openYcyAudioSession({ previewId: body.previewId, source });
+}
+
+async function handleYcyAudioPreviewCancel(runtime, previewId, input = {}, source = 'manual-audio-follow') {
+  const body = strictYcyAudioInput(input, YCY_AUDIO_STOP_FIELDS, 'YCY_AUDIO_PREVIEW_CANCEL_FIELD_UNSUPPORTED');
+  return runtime.outputScheduler.cancelYcyAudioPreview({
+    previewId,
+    source,
+    reason: cleanRouteString(body.reason, 'preview-cancelled', 120),
+  });
+}
+
+async function handleYcyAudioSample(runtime, sessionId, input = {}) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    throw new XiaoNianError('YCY_AUDIO_SAMPLE_FIELD_UNSUPPORTED', 'YCY 音频跟随请求必须是对象', 400);
+  }
+  const admission = runtime.outputScheduler.admitYcyAudioSample({ sessionId, sequence: input.sequence });
+  try {
+    const body = strictYcyAudioInput(input, YCY_AUDIO_SAMPLE_FIELDS, 'YCY_AUDIO_SAMPLE_FIELD_UNSUPPORTED');
+    const session = runtime.outputScheduler.getYcyAudioSession(sessionId);
+    if (!session) throw new XiaoNianError('YCY_AUDIO_SESSION_STALE', '音频跟随会话已停止', 409);
+    const mapped = runtime.ycyFeatures.mapAudioReactive({
+      ...(body.rms !== undefined ? { rms: body.rms } : {}),
+      ...(body.intensity !== undefined ? { intensity: body.intensity } : {}),
+      ...(body.value !== undefined ? { value: body.value } : {}),
+      ...(body.sensitivity !== undefined ? { sensitivity: body.sensitivity } : {}),
+      ...(body.attackMs !== undefined ? { attackMs: body.attackMs } : {}),
+      ...(body.releaseMs !== undefined ? { releaseMs: body.releaseMs } : {}),
+      channels: session.channels,
+      writeHz: session.writeHz,
+      durationMs: session.updateTimeoutMs,
+    }, { persist: false });
+    const update = await runtime.outputScheduler.completeYcyAudioSample(admission, {
+      speedRaw: mapped.event?.suggestedOutput?.speedRaw || 0,
+    });
+    return {
+      ...mapped,
+      event: { ...mapped.event, dispatch: 'runtime.outputScheduler.live-session' },
+      runtimeDispatch: { type: 'audio-follow-update', ...update },
+    };
+  } catch (error) {
+    runtime.outputScheduler.releaseYcyAudioSampleAdmission(admission);
+    throw error;
+  }
+}
+
+async function handleYcyAudioSessionStop(runtime, sessionId, input = {}) {
+  const body = strictYcyAudioInput(input, YCY_AUDIO_STOP_FIELDS, 'YCY_AUDIO_STOP_FIELD_UNSUPPORTED');
+  return runtime.outputScheduler.stopYcyAudioSession({
+    sessionId,
+    reason: cleanRouteString(body.reason, 'manual-audio-follow-stop', 120),
+  });
 }
 
 async function handleYcyPause(runtime, input = {}, source = 'manual-ycy-pause') {
@@ -466,6 +505,18 @@ function createTavernRouter(runtime) {
   router.post('/gddz/ycy/audio-reactive', asyncRoute(async (req, res) => {
     res.json(await handleYcyAudioReactive(runtime, req.body || {}, 'tavern-audio-reactive'));
   }));
+  router.post('/gddz/ycy/audio-follow/previews', asyncRoute(async (req, res) => {
+    res.json(await handleYcyAudioPreview(runtime, req.body || {}, 'tavern-audio-follow'));
+  }));
+  router.post('/gddz/ycy/audio-follow/previews/:previewId/cancel', asyncRoute(async (req, res) => {
+    res.json(await handleYcyAudioPreviewCancel(runtime, req.params.previewId, req.body || {}, 'tavern-audio-follow'));
+  }));
+  router.post('/gddz/ycy/audio-follow/sessions', asyncRoute(async (req, res) => {
+    res.json(await handleYcyAudioSessionOpen(runtime, req.body || {}, 'tavern-audio-follow'));
+  }));
+  router.post('/gddz/ycy/audio-follow/sessions/:sessionId/stop', asyncRoute(async (req, res) => {
+    res.json(await handleYcyAudioSessionStop(runtime, req.params.sessionId, req.body || {}));
+  }));
   router.post('/gddz/ycy/pause', asyncRoute(async (req, res) => {
     res.json(await handleYcyPause(runtime, req.body || {}, 'tavern-ycy-pause'));
   }));
@@ -479,6 +530,12 @@ function createApp(runtime, { frontendDir = path.join(__dirname, '..', 'frontend
   app.disable('x-powered-by');
   app.use(localRequestBoundary);
   installLatencyTracing(app, runtime);
+  app.post([
+    '/api/gddz/ycy/audio-follow/sessions/:sessionId/samples',
+    '/api/tavern/gddz/ycy/audio-follow/sessions/:sessionId/samples',
+  ], express.json({ limit: '8kb' }), asyncRoute(async (req, res) => {
+    res.json(await handleYcyAudioSample(runtime, req.params.sessionId, req.body || {}));
+  }));
   // A valid 2 MB .pulse file is wrapped in a small JSON envelope.
   app.use(express.json({ limit: '3mb' }));
   app.get('/api/health', asyncRoute(async (_req, res) => res.json(await statusPayload(runtime))));
@@ -610,6 +667,10 @@ function createApp(runtime, { frontendDir = path.join(__dirname, '..', 'frontend
   });
   app.post('/api/gddz/ycy/voice-climax', asyncRoute(async (req, res) => res.json(await handleYcyVoiceClimax(runtime, req.body || {}))));
   app.post('/api/gddz/ycy/audio-reactive', asyncRoute(async (req, res) => res.json(await handleYcyAudioReactive(runtime, req.body || {}))));
+  app.post('/api/gddz/ycy/audio-follow/previews', asyncRoute(async (req, res) => res.json(await handleYcyAudioPreview(runtime, req.body || {}))));
+  app.post('/api/gddz/ycy/audio-follow/previews/:previewId/cancel', asyncRoute(async (req, res) => res.json(await handleYcyAudioPreviewCancel(runtime, req.params.previewId, req.body || {}))));
+  app.post('/api/gddz/ycy/audio-follow/sessions', asyncRoute(async (req, res) => res.json(await handleYcyAudioSessionOpen(runtime, req.body || {}))));
+  app.post('/api/gddz/ycy/audio-follow/sessions/:sessionId/stop', asyncRoute(async (req, res) => res.json(await handleYcyAudioSessionStop(runtime, req.params.sessionId, req.body || {}))));
   app.post('/api/gddz/ycy/pause', asyncRoute(async (req, res) => res.json(await handleYcyPause(runtime, req.body || {}))));
   app.get('/api/logs', (req, res) => res.json({ ok: true, entries: runtime.audit.list(req.query.limit) }));
   app.get('/api/audit', (req, res) => res.json({ ok: true, overall: 'informational', entries: runtime.audit.list(req.query.limit || 80) }));

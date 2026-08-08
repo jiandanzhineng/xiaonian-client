@@ -261,12 +261,18 @@ describe('Electron lifecycle', () => {
     assert.equal(harness.BrowserWindow.instances[0].loadedUrls.length, 0);
   });
 
-  test('records a structured backend close failure without issuing another stop operation', async () => {
+  test('records a structured backend close failure and retries on the next quit request', async () => {
     const logs = [];
     let emergencyStopCalls = 0;
+    let closeCalls = 0;
     const backend = {
       url: 'http://127.0.0.1:5280',
-      close: async () => ({ ok: false, shutdown: { status: 'timeout' } }),
+      close: async () => {
+        closeCalls += 1;
+        return closeCalls === 1
+          ? { ok: false, shutdown: { status: 'timeout' } }
+          : { ok: true };
+      },
       emergencyStop() { emergencyStopCalls += 1; },
     };
     const harness = createHarness({ backend, logger: { error(entry) { logs.push(JSON.parse(entry)); } } });
@@ -280,14 +286,20 @@ describe('Electron lifecycle', () => {
     assert.equal(logs[0].event, 'electron.backend_close_failed');
     assert.equal(logs[0].outcome.value.ok, false);
     assert.equal(emergencyStopCalls, 0);
+    assert.equal(harness.app.quitCalls, 0);
+
+    harness.app.emit('before-quit', quitEvent());
+    await immediate();
+    assert.equal(closeCalls, 2);
     assert.equal(harness.app.quitCalls, 1);
   });
 
-  test('finishes before-quit after the outer backend close deadline', async () => {
+  test('a delayed backend close blocks process exit until safe shutdown eventually settles', async () => {
     const logs = [];
+    let resolveClose;
     const backend = {
       url: 'http://127.0.0.1:5280',
-      close: () => new Promise(() => {}),
+      close: () => new Promise((resolve) => { resolveClose = resolve; }),
     };
     const harness = createHarness({
       backend,
@@ -300,9 +312,97 @@ describe('Electron lifecycle', () => {
     harness.app.emit('before-quit', quitEvent());
     await new Promise((resolve) => setTimeout(resolve, 40));
 
-    assert.equal(harness.app.quitCalls, 1);
-    assert.equal(logs[0].event, 'electron.backend_close_failed');
+    assert.equal(harness.app.quitCalls, 0);
+    assert.equal(logs[0].event, 'electron.backend_close_delayed');
     assert.equal(logs[0].outcome.status, 'timeout');
+    resolveClose({ ok: true });
+    await immediate();
+    assert.equal(harness.app.quitCalls, 1);
+  });
+
+  test('an older delayed close cannot override a newer explicit failure and allow exit', async () => {
+    let closeCalls = 0;
+    let resolveFirstClose;
+    const backend = {
+      url: 'http://127.0.0.1:5280',
+      close: () => {
+        closeCalls += 1;
+        if (closeCalls === 1) return new Promise((resolve) => { resolveFirstClose = resolve; });
+        if (closeCalls === 2) return Promise.resolve({ ok: false, shutdown: { status: 'rejected' } });
+        return Promise.resolve({ ok: true });
+      },
+    };
+    const harness = createHarness({ backend, backendCloseWaitMs: 10, logger: { error() {} } });
+    const lifecycle = createDesktopLifecycle(harness.dependencies);
+    await lifecycle.start();
+
+    harness.app.emit('before-quit', quitEvent());
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    assert.equal(closeCalls, 1);
+    assert.equal(harness.app.quitCalls, 0);
+
+    harness.app.emit('before-quit', quitEvent());
+    await immediate();
+    assert.equal(closeCalls, 2);
+    assert.equal(harness.app.quitCalls, 0);
+
+    resolveFirstClose({ ok: true });
+    await immediate();
+    assert.equal(harness.app.quitCalls, 0, 'superseded success must not override the current failure');
+
+    harness.app.emit('before-quit', quitEvent());
+    await immediate();
+    assert.equal(closeCalls, 3);
+    assert.equal(harness.app.quitCalls, 1);
+  });
+
+  test('malformed fulfilled backend close values never allow immediate exit', async (t) => {
+    for (const [name, response] of [
+      ['null', null],
+      ['empty-object', {}],
+      ['success-false', { success: false }],
+    ]) {
+      await t.test(name, async () => {
+        const logs = [];
+        const harness = createHarness({
+          backend: { url: 'http://127.0.0.1:5280', close: async () => response },
+          logger: { error(entry) { logs.push(JSON.parse(entry)); } },
+        });
+        const lifecycle = createDesktopLifecycle(harness.dependencies);
+        await lifecycle.start();
+        harness.app.emit('before-quit', quitEvent());
+        await immediate();
+        assert.equal(harness.app.quitCalls, 0);
+        assert.equal(logs.at(-1).event, 'electron.backend_close_failed');
+      });
+    }
+  });
+
+  test('malformed late backend close values never allow exit after the outer timeout', async (t) => {
+    for (const [name, response] of [
+      ['null', null],
+      ['empty-object', {}],
+      ['success-false', { success: false }],
+    ]) {
+      await t.test(name, async () => {
+        let resolveClose;
+        const harness = createHarness({
+          backend: {
+            url: 'http://127.0.0.1:5280',
+            close: () => new Promise((resolve) => { resolveClose = resolve; }),
+          },
+          backendCloseWaitMs: 10,
+          logger: { error() {} },
+        });
+        const lifecycle = createDesktopLifecycle(harness.dependencies);
+        await lifecycle.start();
+        harness.app.emit('before-quit', quitEvent());
+        await new Promise((resolve) => setTimeout(resolve, 40));
+        resolveClose(response);
+        await immediate();
+        assert.equal(harness.app.quitCalls, 0);
+      });
+    }
   });
 
   test('request-quit IPC only asks Electron to quit', async () => {

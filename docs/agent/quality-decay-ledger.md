@@ -1,5 +1,434 @@
 # Quality Decay Ledger
 
+## 2026-08-08 GDDZ YCY Live Microphone Follow
+
+Base commit and rollback point: `43f2378` (`feat: add global pet
+preferences`). The `GDDZ` worktree was clean at round start. The 333-test suite
+and global-pet production-browser matrix are baseline evidence for that
+checkpoint only; they do not exercise live microphone capture or a continuous
+YCY output session. The protected SillyTavern listener on `127.0.0.1:8001`
+remains untouched. No physical-device output is authorized.
+
+### Latest Commit And Existing-Path Risk Review
+
+- The current native and Tavern `/gddz/ycy/audio-reactive` routes validate one
+  sample and dispatch one bounded scheduler start after preview confirmation.
+  They are useful compatibility routes, but the default three-second channel
+  cooldown means repeated one-shot requests cannot provide smooth 5-20 Hz
+  following.
+- `OutputScheduler.updateActive()` is keyed without a YCY channel, accepts only
+  legacy strength/shock values and does not renew a stream-loss deadline. Using
+  it unchanged would mix selected-channel ownership and let a stalled renderer leave
+  output active until an unrelated timer expires.
+- The existing recorder flow has good delayed-permission, stale-callback, track
+  cleanup and dispose defenses. Live following must use an independent capture
+  lifecycle so transcription finalization cannot consume or stop its stream.
+- Frontend emergency stop currently calls backend stop-all before any local live
+  loop exists. A future loop must be fenced locally before the stop request, or
+  a late sample can arrive after the stop and recreate nonzero output.
+- Persisting every 5-20 Hz sample through `YcyFeatureMapper` would create disk
+  and audit churn. Live samples need strict normalization without becoming a
+  durable event history; session start, stop, timeout and failures remain
+  auditable.
+
+### Before Action, Alternatives And Horizons
+
+- Chosen approach: add scheduler-owned YCY live sessions. Session creation is
+  output-free and requires an explicit device, preview confirmation, bounded
+  channels, update rate and maximum duration. The scheduler reserves A/B/C
+  channels, accepts only increasing sequence numbers, clamps every update to
+  current settings, renews a short stream-loss deadline, and owns normal stop,
+  timeout, timed-pause invalidation, settings revocation, emergency fencing and
+  final channel-zero recovery.
+- Rejected approach: repeatedly call the one-shot route. It conflicts with the
+  shared cooldown and turns ordinary network jitter into a sequence of starts
+  without one revocable ownership lease.
+- Rejected approach: let the renderer invoke a device capability or bypass
+  cooldown directly. It would duplicate safety policy outside the backend and
+  make emergency-stop ordering unprovable.
+- Rejected approach for this slice: system-audio capture. It has a separate
+  `getDisplayMedia`/Electron permission and source-selection lifecycle. Mixing
+  it with microphone permission would make the first acceptance matrix too
+  broad; it remains the next YCY audio source after this shared session contract.
+- One step: prove virtual microphone preview causes no write, then prove an
+  explicitly armed session follows bounded samples and returns every selected
+  YCY channel to zero on stop or stream loss.
+- Ten steps: the same backend session can accept system audio, game audio or a
+  privacy-approved sensor adapter without granting those renderers transport
+  access; each source still has independent permission and lifecycle evidence.
+- Hundred steps: long-lived source-specific loops must not become hidden device
+  controllers. Shared session ownership, sequence fencing, deadlines and audit
+  preserve revocation across future desktop, mobile and plugin clients.
+- Counterfactual: scheduler-owned sessions add state to an already safety-heavy
+  class. If later sources need transforms, buffering or arbitration beyond this
+  small YCY contract, a dedicated orchestration service should own signal
+  processing while the scheduler retains only leases and writes. The cheapest
+  validating experiment is this one source with explicit session boundaries.
+- Pre-mortem: likely failures are overlapping A/B/C owners, dropped updates being
+  mistaken for replay, old permission promises reviving capture, an in-flight
+  request completing after emergency stop, zero samples being blocked by
+  cooldown, timers surviving dispose, partial two-channel writes, and a failed
+  channel stop being reported as success.
+
+### UI And Architecture Skill Invocation
+
+- Reread `/Users/apple/.codex/skills/ui-ux-pro-max/SKILL.md`,
+  `references/quick-reference.md`, `references/pro-rules.md`, repository
+  `AGENTS.md`, the product roadmap, GDDZ action plan, information-responsibility
+  freeze and current verification matrix.
+- Queries executed:
+  `python3 /Users/apple/.codex/skills/ui-ux-pro-max/scripts/search.py "desktop companion live microphone audio reactive preview confirmation emergency stop meter responsive accessible" --design-system -p "XiaoNian Live Audio Follow" --variance 5 --motion 2 --density 8`,
+  `python3 /Users/apple/.codex/skills/ui-ux-pro-max/scripts/search.py "microphone permission live audio meter explicit consent stop recovery mobile touch" --domain ux -n 12`,
+  `python3 /Users/apple/.codex/skills/ui-ux-pro-max/scripts/search.py "Vue audio analyser microphone lifecycle live meter reduced motion responsive" --stack vue -n 12`, and
+  `python3 /Users/apple/.codex/skills/ui-ux-pro-max/scripts/search.py "animation accessibility z-index loading" --domain ux -n 12`.
+- The screenshot-review follow-up reread the same skill and its
+  `quick-reference.md` responsive/form sections plus `pro-rules.md`, then ran
+  `python3 /Users/apple/.codex/skills/ui-ux-pro-max/scripts/search.py "responsive form controls scroll reachability error feedback touch target" --domain ux -n 10`
+  and the Vue stack query `"responsive forms accessibility controls"`.
+  Selected guidance keeps every control vertically reachable, measures the
+  actual inner scroll viewport, preserves 44px phone targets and puts visible
+  recovery feedback near the microphone action. The alternative of adding
+  arbitrary bottom padding or relaxing the subpixel assertion was rejected:
+  the harness instead scrolls each target to the viewport center before the
+  existing strict containment and occlusion checks.
+- Selected rules: request microphone permission only after a user action; show
+  an output-free local meter before confirmation; expose clear starting,
+  following, stopping, denied and recovered states; disable duplicate async
+  commands; keep visible local stop plus global emergency stop; use at least
+  44px phone targets with spacing; clean streams, contexts, timers and requests
+  on unmount; respect reduced motion; preserve the existing dense XiaoNian
+  operational language and information hierarchy.
+- Rejected generated guidance: marketing/landing composition, 3D preview,
+  Inter replacement, a red-dominant palette, GSAP scroll reveal and decorative
+  continuous motion conflict with the existing product and low-end budget.
+
+### Planned Falsification
+
+- Backend tests will prove preview/no-confirm creates no session or command;
+  creation requires an explicit compatible device and cannot overlap an active
+  YCY channel owner; update rate, duration, channels, sequence and speed are
+  bounded; unknown, token-shaped and replayed inputs are rejected.
+- Scheduler tests will cover dropped-but-increasing sequence numbers, concurrent
+  updates, a stale session after normal stop, maximum-duration timeout,
+  stream-loss timeout, settings/YCY pause invalidation, cooldown compatibility,
+  partial two-channel failure, and stop failure escalation.
+- An emergency-stop race will hold an update in flight, fence the session, then
+  release the write. The late completion must compensate or be covered by
+  stop-all, and a later sample with the old session id must not restart output.
+- Hostile review found that rounding `sequence` accepted fractional and
+  coercible values despite the strict monotonic contract. Session updates now
+  accept only positive JavaScript safe integers; fractional, string and unsafe
+  integer values fail before a virtual-device command.
+- Feature-equivalence review found that the first-party contract and backend
+  live sessions support A/B/C, while the desktop selector exposed only A/B. The
+  workbench now exposes all three explicit channels in one stable selector; the
+  responsive browser matrix must falsify any resulting narrow-width regression.
+- Virtual-device evidence will assert selected-channel target updates, automatic-stop
+  readback and final explicit zero state. This remains `mock-tested`, never
+  physical evidence.
+- Frontend tests will cover denied permission, unsupported analyser, delayed
+  permission after cancellation, duplicate starts, no overlapping sample
+  requests, normal stop, backend update failure, offline, dispose and emergency
+  cleanup, plus stale responses that cannot resurrect a stopped session.
+- Red-first offline falsification found that local capture stopped correctly,
+  but the common stop `finally` immediately refreshed health and could replace
+  the browser's authoritative offline state with a cached or test-double online
+  response. The offline path now suppresses that refresh while retaining local
+  cancellation and best-effort backend stop; reconnect remains responsible for
+  the next refresh.
+- The offline adversarial path also injects failure into both the session stop
+  and global stop requests. Local tracks and analyser timers still release,
+  `backendOnline` remains false, and the unconfirmed-stop message stays visible;
+  the scheduler stream-loss deadline remains the backend-side fallback.
+- The first full frontend run exposed two stale layout contracts that still
+  required the old `YCY 录制回放` label and heading after this intentionally
+  expanded surface became `YCY 音频与录制`. The updated contract now asserts
+  local microphone preview, explicit follow confirmation and microphone stop in
+  addition to recording replay, while retaining the prohibition on renderer
+  ownership of WebSocket, MQTT, tokens, remote tunnels or direct device ids.
+- Production-browser acceptance will exercise the live region at
+  320/375/768/1024/1440/1920 in light/dark themes, continuous resize, zoom,
+  keyboard, reduced motion, permission denial, loading/error/offline states,
+  internal text fit, 44px phone targets and non-overlap with global STOP.
+  Packaged Electron microphone permission, system audio and physical YCY
+  readback remain `blocked` after this slice.
+
+### Hostile Review Corrections
+
+- The first independent hostile review found material gaps. A client
+  `previewConfirmed: true` flag could be forged, so the backend now issues a
+  30-second, one-time preview credential bound to device, A/B/C channels,
+  update rate and maximum duration. Reuse, expiry and mismatched session data
+  fail before output.
+- Renderer-side pacing was not sufficient to enforce the promised 1-20 Hz
+  contract. The scheduler now enforces both the session rate and one in-flight
+  sample, rejects floods, invalidates a stopped session synchronously and keeps
+  a short stream-loss deadline as the backend fallback.
+- Timed pause could invalidate a session while its write was still pending, and
+  ordinary YCY output could race a live-session open for the same channel.
+  Audio-session operations and ordinary `ycy.speed` starts now share one atomic
+  control queue. Ownership remains until late writes are compensated and every
+  reserved channel stop has settled.
+- A delayed `AudioContext.resume()` could revive capture after cancellation.
+  Generation checks now run after permission, context resume and preview-grant
+  completion; stop, offline, emergency stop and dispose release tracks,
+  analyser/context, timers, requests and any opened backend session.
+- The replay and microphone controls initially shared one selected-device ref,
+  which could display one target while sending to another. The workbench now
+  has independent audio and replay selectors, and disables conflicting replay
+  actions while microphone preview owns its target.
+- The first browser workflow asserted only that a request occurred and that the
+  final state was zero, allowing a no-output implementation to pass. The final
+  harness selects A/C, injects a controlled 25% analyser signal because this
+  Chromium fake microphone is silent, proves A/C become nonzero and no greater
+  than 20 while B stays zero, then proves A/B/C all return to zero after stop.
+- Shutdown now invalidates every preview and session and clears channel owners
+  and timers. The corresponding test starts both unused and active state before
+  shutdown so an empty-state cleanup cannot pass falsely.
+- The second hostile pass found that the legacy one-shot route still trusted a
+  client confirmation boolean, a pending timed pause was not visible until it
+  acquired the control queue, and the shutdown warning deadline could still
+  allow a late write after the last stop-all. The legacy route is now
+  analysis-only; all native and Tavern live output requires the server preview,
+  session and sample seam. Pending pause blocks new YCY output immediately and
+  does not return until late writes are compensated. Shutdown may issue a
+  preliminary stop-all at its warning deadline, but it then waits for every
+  in-flight write and performs the final channel stop and stop-all afterward.
+- Unused preview grants now have an explicit cancel route used by normal stop,
+  late preview completion and dispose. HTTP sample admission runs before secret
+  scanning and audio mapping, with an `8kb` JSON limit on the sample route, so
+  rejected concurrent samples cannot consume the mapper. Backend and Electron
+  lifecycle owners do not permit process exit after a failed or incomplete safe
+  shutdown.
+- Browser emergency acceptance now opens a second A/C session, proves both
+  selected channels are nonzero before the global emergency command, waits for
+  local capture cancellation, and proves A/B/C are all zero afterward.
+- A later independent lifecycle review invalidated the first closeout claim in
+  three places: normal stop and timed pause could wait behind a hung later
+  channel write while earlier output remained nonzero; backend and Electron
+  close paths had unbounded or permanently cached failed waits; and HTTP sample
+  admission could advance sequence state before strict route validation. The
+  current correction round adds an immediate preliminary zero, bounded and
+  retryable shutdown, and commits sequence/rate state only after strict sample
+  validation. New tests must prove prior A/C output reaches zero before a held
+  second write is released, a rejected maximum sequence cannot poison sequence
+  `1`, and failed shutdown/quit attempts can be retried to a confirmed final
+  zero state.
+- The first focused rerun exposed two testable defects in that correction: the
+  asynchronous-stop fixture blocked both preliminary and final confirmation,
+  and a preliminary timed-pause stop failure sat outside the existing global
+  stop escalation. The fixture now blocks only the intended first stop, while
+  every preliminary/final pause stop failure shares one audited fail-closed
+  escalation path.
+- The second independent review found that bounded outer close did not make the
+  real nested runtime retryable: an underlying `stopAll()` that never settled
+  remained cached in runtime, scheduler and watchdog, so a second Electron quit
+  still reused the first attempt. It also found a redundant direct stop-all on
+  scheduler retry and an audit path that called a timed-out emergency escalation
+  successful. Retry intent now propagates through backend, runtime, scheduler
+  and watchdog; each retry creates one new idempotent stop attempt, pending-write
+  timeout returns `ok:false`, and pause audit cannot report that incomplete
+  escalation as successful.
+- The third independent review found two remaining P1 paths and one P2 audit
+  ambiguity. Global stop accepted `{success:false}`, `{}` and `null` as success,
+  which could reopen output or allow Electron exit without positive stop
+  confirmation. An active game's permanently pending emergency stop also kept a
+  retry from reaching `outputScheduler.shutdown()`. Finally, an older shutdown
+  attempt completing after a newer one could append an apparently current audit
+  result with the opposite outcome. The next correction requires positive
+  `ok:true` or `success:true` stop acknowledgement, delegates runtime game-output
+  shutdown to the authoritative scheduler after synchronously quiescing game
+  state, and marks late audit rows as superseded by the latest attempt.
+- The fourth independent review found that positive acknowledgement had not yet
+  reached channel-level stop responses: an empty HTTP 2xx could mark YCY or
+  ordinary output inactive while the device stayed nonzero. It also reproduced
+  an Electron race where attempt 1 timed out, attempt 2 failed, then attempt 1
+  completed successfully and allowed exit. Two adjacent P2 paths remain in the
+  same correction: a confirmed preliminary global stop was followed by a
+  redundant channel stop and second escalation, while an old game emergency
+  result could mutate `safetyStopRequired` and append an unmarked audit after a
+  newer shutdown. Planned falsification requires positive channel-stop
+  acknowledgement, exactly one confirmed global fallback, Electron attempt
+  identity fencing, and superseded emergency audit/state isolation.
+- The fifth independent review found no P0/P1 and three remaining P2 evidence
+  gaps. Older watchdog unsafe/recovery completions can still overwrite a newer
+  shutdown's `safetyStopRequired` state without a `superseded` audit marker. A
+  positively acknowledged preliminary YCY global stop is also conflated with
+  completion of a genuinely pending write, so session close can wait behind
+  that write and issue repeated stop-all attempts. Finally, backend, Electron
+  and signal exit boundaries accept malformed fulfilled values such as `null`,
+  `{}` or `{ success: false }` because they check only `ok !== false`.
+  Corrections must generation-fence watchdog state/audit, separate confirmed
+  global zero from pending-write completeness, and require exact `ok:true` at
+  every process-exit boundary. Red-first tests cover both directions of stale
+  safety-state overwrite, a tracked hanging YCY write, immediate and delayed
+  Electron close, backend close and signal shutdown.
+- The fifth-review corrections now preserve the newest safety latch when an old
+  watchdog unsafe or recovery call settles, and mark obsolete audit results as
+  `superseded`. A fulfilled preliminary emergency stop now records
+  `stopAllConfirmed` independently from `incomplete`, returns a bounded
+  `ok:false` while the pending write remains unresolved, keeps output locked and
+  leaves the late write's compensation as the only final retry owner. Backend,
+  signals and all immediate/delayed Electron exit continuations now require
+  exact `ok:true`; `null`, `{}` and `{ success:false }` remain fail-closed.
+- A fresh production-browser rerun falsified the renderer pacing assumption at
+  the 20Hz boundary: the client scheduled from its pre-request timestamp while
+  the scheduler rate-limited from the later server-admission timestamp. Network
+  and event-loop delay could therefore turn a nominal 50ms client interval into
+  a 49ms server interval and a real HTTP 429. The correction anchors the next
+  sample to successful response completion, retains server-side 429 backpressure
+  and adds a delayed-response falsification test. Rollback remains `43f2378`;
+  no physical-device output is authorized for this correction.
+- The seventh independent hostile review found two P2 races before checkpoint.
+  A failed late-write channel compensation could start a direct global stop
+  outside the transport ordering used by watchdog recovery, allowing recovery
+  to reopen output before that older stop completed. Global-stop transport for
+  compensation and recovery must share one serial tail, and a recovery-race
+  test must prove no new output is accepted while the old stop is unresolved.
+  It also found that a successful preliminary YCY channel stop followed by a
+  failed serialized stop could receive a confirmed global fallback but still
+  throw the original channel error, causing the renderer to send a redundant
+  stop-all. The close contract must preserve confirmed fallback evidence and
+  distinguish complete from pending-write-incomplete outcomes without weakening
+  ordinary channel-stop errors.
+- The eighth hostile review invalidated the first stop-transport serialization
+  fix with a P1 liveness counterexample: a permanently pending old compensation
+  occupied the transport tail; recovery then occupied `safetyTransitionTail`
+  while waiting behind it, so a later emergency stop could not issue a fresh
+  stop-all. The replacement design removes that unbounded tail dependency.
+  Recovery instead performs a bounded wait for every tracked write and refuses
+  to reopen output when any remains pending; the failed recovery then releases
+  the safety-transition queue so emergency stop can make a fresh bounded
+  attempt. This preserves fail-closed behavior without making the emergency
+  path wait forever. A new fault-injection test must hold the old stop-all
+  permanently, prove recovery rejects, and prove a later emergency call still
+  reaches a new stop-all. The same review found that fallback evidence was
+  recorded under `preliminaryStopAllConfirmed`; audit fields must separately
+  report preliminary and later fallback confirmation.
+- The ninth independent hostile review found a remaining P1 liveness failure in
+  the adjacent recovery path. `recoverWatchdog()` bounded pending device writes,
+  but then awaited its recovery safety stop and watchdog recovery heartbeat
+  without a deadline while still owning `safetyTransitionTail`. Either external
+  call could permanently prevent a later emergency stop from issuing a fresh
+  stop-all. Recovery external calls now use the same bounded safety window,
+  timeout keeps output locked, locally blocks and generation-invalidates the
+  watchdog, records the failed stage, and releases the safety queue. A
+  superseded `WatchdogClient.recover()` cannot start a new heartbeat after the
+  old in-flight heartbeat settles. Two fault-injection tests prove a later
+  emergency stop reaches fresh stop-all transport for both timeout stages and
+  that late heartbeat completion cannot reactivate or launch another heartbeat.
+- The tenth independent hostile review found two P1 liveness/safety gaps and
+  one P2 retry gap. A permanently pending emergency or watchdog-unsafe stop
+  could monopolize the safety transition path; an unconfirmed heartbeat shape
+  could be treated as a valid lease; and `WatchdogClient.block()` retained the
+  obsolete `inFlight` promise so a recovery retry could not issue a fresh
+  heartbeat. Safety operations are now individually bounded, heartbeat success
+  requires explicit positive acknowledgement, lifecycle generations fence late
+  completions, and a timed-out heartbeat is detached before a later retry.
+- The eleventh independent hostile review found two P1 authorization races and
+  one P2 stale-state race. A recovery timeout did not advance the scheduler
+  generation, allowing an older `start()` to write after a later successful
+  recovery; a lease with only 1ms remaining could still authorize output; and an
+  older safety timeout could relatch `safetyStopRequired` after a newer confirmed
+  shutdown. Recovery timeout now fences output and advances lifecycle ownership,
+  output requires more than two seconds of confirmed lease time, accepted lease
+  expiry is capped to the requested TTL, and timeout state changes are applied
+  only by the current lifecycle owner.
+- The twelfth independent hostile review found one P1 late-write path. The
+  `pendingWrites.timedOut` recovery branch latched safety state but did not
+  advance the lifecycle generation, so a real write admitted before the timeout
+  could still complete with nonzero output after recovery had failed. That
+  branch now fences output before returning; the adversarial test holds a real
+  `start()`, forces recovery timeout, releases the late write, and proves the
+  compensating stop and final virtual zero state.
+- The thirteenth independent hostile review found no remaining P0/P1/P2 in its
+  scoped static pass. It independently traced pending-write timeout generation,
+  late-write compensation and final-zero assertions. Its own review command was
+  not run before that reviewer returned, so execution evidence comes from the
+  later focused 107-test command, full 425-test suite and 39 isolated mutation
+  controls recorded below rather than from the read-only review itself.
+
+### Final Evidence And Negative Controls
+
+- `node --test backend/tests/ycyAudioFollow.test.js backend/tests/routes.test.js`
+  passed 51 tests. The dedicated scheduler suite covers one-time preview and
+  cancellation, sequence bounds, rate/flood control, selected-channel writes, stream loss,
+  maximum duration, timed pause, partial failure, failed-stop escalation,
+  emergency races, ordinary-output ownership and shutdown cleanup.
+- `node --test tests/frontend/ycyAudioFollow.test.mjs tests/frontend/api-client.test.mjs tests/frontend/layout-contract.test.mjs`
+  passed 43 tests. Nine dedicated lifecycle tests cover denied and delayed
+  permission, delayed resume/preview, unsupported analyser, non-overlapping
+  requests, emergency fencing, sample/offline failure and dispose cleanup.
+- `npm run verify:ycy-audio:browser` rebuilt and served the current worktree on
+  an owned isolated backend. Twelve 320/375/768/1024/1440/1920 light/dark cases,
+  the A/C follow workflow, permission denial, continuous resize, 125% zoom,
+  reduced motion, internal text fit, 44px targets and scroll reachability are
+  `mock-tested`; screenshots are under
+  `output/playwright/desktop-ycy-audio/`.
+- Thirty-nine isolated mutations across the hostile passes made their guarded tests
+  fail. The final nineteen covered bounded emergency/unsafe/recovery I/O,
+  positive heartbeat acknowledgement and lease lifetime, stale `inFlight`
+  detachment, recovery-generation ownership, late-write fencing, retryable
+  shutdown attempts, stale audit/state isolation and the associated final-zero
+  guards. The preceding four removed watchdog unsafe/recovery generation fencing,
+  made pending-write completeness determine whether a positively confirmed
+  global stop counted, and restored permissive backend/signal/Electron exit
+  checks; all turned their new focused tests red. The preceding four covered
+  empty channel-stop acknowledgement, stale delayed Electron close identity,
+  redundant confirmed global fallback and superseded emergency state. Earlier
+  controls reintroduced legacy boolean output, removed the pending
+  pause gate, returned from shutdown before late writes settled, moved HTTP
+  mapping before admission, left a cancelled preview reusable, or falsely
+  acknowledged emergency stop without zeroing A/B/C; they also restored implicit
+  A/B channel selection and let Tavern samples bypass the `8kb` parser. The
+  earlier four removed
+  preview replay protection, timed-pause write fencing, atomic channel
+  acquisition or the post-resume cancellation check. All mutation directories
+  were removed.
+- `node --test backend/tests/lifecycle.test.js backend/tests/ycyAudioFollow.test.js tests/electron/lifecycle.test.js`
+  passed 107 tests, including stale watchdog outcomes, real pending-write global
+  fallback, malformed close values and delayed/failed safe shutdown that must
+  block Electron exit.
+- The fresh full `npm test` passed 425 tests: backend 242, frontend 99,
+  SillyTavern 30, installer 7, Electron 32 and delivery 15.
+  `node scripts/verify-delivery.js` passed all five repository boundaries,
+  `git diff --check` passed and the repository credential-shape scan found only
+  the declared non-secret test marker `Bearer browser-session-marker`; the
+  official credential boundary classified it correctly and found no secret.
+
+| Dimension | State | Evidence |
+| --- | --- | --- |
+| Functionality | improved | Desktop microphone preview and explicitly confirmed A/B/C virtual following use one backend session contract |
+| Safety | improved | One-time grant, server pacing, atomic ownership, late-write compensation, deadlines and all-zero stop are adversarially tested |
+| Evidence integrity | improved | Browser nonzero/zero readback and 39 mutation controls reject the previous false-green paths |
+| Installation | unchanged | No package or fresh-install run was performed for this focused slice |
+| Compatibility | improved | Existing YCY replay and one-shot audio routes remain while the live path uses relative XiaoNian APIs |
+| UX | improved | Local preview precedes output consent; following, permission denial and stop remain visible across the required browser matrix |
+| Performance | unknown | Work is bounded to 1-20 Hz and one request in flight, but low-end and soak measurements remain `blocked` |
+| Maintainability | improved | Capture lifecycle and scheduler session ownership are explicit and covered independently |
+| Observability | improved | Session status and sanitized failure states are visible without storing high-rate samples |
+| Security | improved | Preview credentials are server-issued and single-use; changed files passed boundary and credential scans |
+
+### Residual And Next Experiment
+
+- Packaged Electron microphone permission, operating-system revocation during a
+  session, system-audio capture, the real independent main client, low-end/soak
+  performance, fresh install, real-user acceptance and physical-device readback
+  remain `blocked`. The next audio-source experiment is system audio on the same
+  scheduler session contract; it must not add transport ownership to the
+  renderer.
+- The disabled third-party bridge form still exposes WebSocket, HTTP and token
+  vocabulary in an advanced subview. It has no save/probe handler and no direct
+  frontend transport, but a later desktop information-architecture round should
+  move protocol configuration behind a main-client-owned advanced disclosure so
+  the beginner surface reads as a product rather than a plugin console.
+- The user clarified that the global XiaoNian pet must be a separate transparent,
+  system-level always-on-top Electron window outside the main client. Current
+  in-client pet screenshots prove only migration UI and preferences. The next
+  round must implement and natively verify the independent window, main-window
+  minimize/close independence, explicit whole-app quit, multi-display bounds,
+  drag/dock, click behavior, persistence, scaling and low-resource behavior.
+
 ## 2026-08-08 GDDZ Global Pet Preferences And Desktop Responsibility Freeze
 
 Base commit and rollback point: `a8df46f` (`feat: add safe desktop role card

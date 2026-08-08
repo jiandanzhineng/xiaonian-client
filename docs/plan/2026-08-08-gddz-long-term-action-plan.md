@@ -34,7 +34,7 @@ GDDZ 的长期目标不是堆功能，而是交付一个普通用户能下载即
 
 用户体验以普通用户的逻辑惯性为准。能通过系统控件表达的动作使用系统控件；图标必须有可读标签或 tooltip；按钮说清楚下一步动作；开关显示当前状态。
 
-视觉质量以现有小念浮窗与 SillyTavern HUD 为基础，不把所有区域做成卡片，不使用装饰性动效填补信息架构问题。设计变更必须跑真实浏览器或 Electron 视口矩阵，而不是只看构建成功。
+视觉质量以重构后的 `main` 桌面客户端为产品基线，不以旧后台终端或 SillyTavern HUD 为桌面模板。旧终端只可作为行为迁移和高级诊断参考，SillyTavern HUD 只属于兼容插件；不把所有区域做成卡片，不使用装饰性动效填补信息架构问题。设计变更必须跑真实浏览器或 Electron 视口矩阵，而不是只看构建成功。
 
 性能目标不依赖“模型更聪明”。设备安全路径、急停、规则匹配、短时输出和本地状态更新必须绕开慢速 LLM；LLM 用来生成语言、解释和高层计划，不能成为急停或低延迟判定的前置条件。
 
@@ -57,11 +57,11 @@ GDDZ 采用六层结构。
 
 | 用户目标 | GDDZ 落地模块 | 当前具体下一步 | 当前证据 |
 | --- | --- | --- | --- |
-| 用户本人/本人授权的 `st-iot-bridge` 资产融合，但插件不再是主要制作点 | 第一方行为对照、SillyTavern 薄代理、兼容 HUD、旧架构淘汰 | 已把旧仓体验与设备运行时拆开，并保留当前七标签 YCY/DG-Lab 兼容入口；后续仅在兼容代码变化或发布门禁时补空安装、真实宿主、缩放与用户主题，不占用主桌面端当前里程碑 | `mock-tested`：当前七标签 browser harness；上一版六标签为 `fresh-install-tested`；当前七标签宿主/安装证据仍 `blocked`，按 P2 维护 |
-| 用户本人/本人授权的 `ycy-controller-public` 全功能融合 | YCY/Yokonex 功能等价矩阵、服务映射、录制回放、音频跟随、定时暂停、虚拟设备合同、主客户端 driver 合同 | 逐功能补齐：人格、pattern、录制、反馈、语音寸止、音频跟随、定时暂停、desktop 回放和当前七标签 Tavern HUD 回放已起步；语音寸止触发态已从 plan-only 接到 native/Tavern 统一 `runtime.emergencyStop`；音频跟随已从 plan-only 推进到 native/Tavern 预览确认后按设备和通道走 `outputScheduler`；定时暂停已做成 scheduler gate，到期只解除阻断不自动恢复输出，且已在桌面 YCY 回放与 Tavern HUD 中显示“定时暂停中”并禁用回放；下一步补真实音频/麦克风输入、当前七标签空安装、真实运行 SillyTavern、真实主客户端实现和授权真机回读 | `mock-tested`：服务映射、voice-climax runtime stop、confirmed audio-reactive scheduler dispatch、timed pause gate、visible pause UI/HUD、backend replay、frontend replay 与当前七标签 Tavern HUD browser harness；`fresh-install-tested` 仅覆盖上一版六标签布局；真实音频输入与硬件 `blocked` |
+| 用户本人/本人授权的 `st-iot-bridge` 资产融合，但插件不再是主要制作点 | 第一方行为对照、SillyTavern 薄代理、兼容 HUD、旧架构淘汰 | 保留旧仓行为和安全合同，但不得把旧后台终端一比一复刻为桌面主界面；当前全页设备接入和插件式实时 HUD 已被用户判定为产品架构偏差。下一轮必须从 `main` 对照重做原生接入与实时控制，旧终端移入高级诊断，七标签 HUD 只在 SillyTavern 内维护 | `mock-tested`：旧行为迁移与当前七标签 browser harness；桌面新信息架构 `blocked`，上一版六标签为 `fresh-install-tested`；当前七标签宿主/安装证据仍 `blocked`，按 P2 维护 |
+| 用户本人/本人授权的 `ycy-controller-public` 全功能融合 | YCY/Yokonex 功能等价矩阵、服务映射、录制回放、音频跟随、定时暂停、虚拟设备合同、主客户端 driver 合同 | 人格、pattern、录制、反馈、语音寸止、音频跟随、定时暂停、desktop 回放和当前七标签 Tavern HUD 回放已起步；桌面麦克风现已支持仅本地电平预览、服务端一次性预览凭据与主动撤销、二次确认、明确设备/A-B-C 通道、1-20Hz 服务端限频、原生/Tavern 统一 `8kb` sample 门、HTTP 前置 admission、单在途样本、原子通道所有权、流丢失/最长时限/暂停/急停归零和离线/关闭清理；浏览器已证明选中通道运行中非零且有界、未选通道不动、普通停止及全局急停后全零；下一步补打包 Electron 麦克风权限与撤销实测、系统音频源、当前七标签空安装、真实运行 SillyTavern、真实主客户端实现和授权真机回读 | `mock-tested`：服务映射、voice-climax stop、analysis-only legacy audio route、timed pause、backend/frontend replay、桌面 live microphone lifecycle、三十九项变异负控与完整宽度/主题浏览器矩阵、当前七标签 Tavern HUD；`fresh-install-tested` 仅覆盖上一版六标签布局；打包权限、系统音频、真实主客户端与硬件 `blocked` |
 | 只把本人创作/本人授权源当第一方 | 来源分级、secret 边界、许可边界 | `MrLing1202/st-iot-bridge` 与 `MrLing1202/ycy-controller-public` 可读、可迁移、可审计；token/令牌只作本机授权，不入库 | `implemented` |
 | DG-Lab 与 YCY/Yokonex 全部虚拟化 | 通用 capability contract、in-memory fixture、HTTP main-client fixture、输出调度器、回放播放器、桌面/HUD 可见入口 | 已有 YCY speed/mode、DG-Lab intensity、DG-Lab pulse scheduler playback、DG-Lab backend replay player/API seam、in-memory/HTTP monitor-stream、failure fixture、桌面 DG-Lab pulse 入口与当前七标签 Tavern DG-Lab 预览确认播放停止入口；下一步补当前七标签空安装、真实 SillyTavern、真实独立主客户端实现与跨品牌 stop/readback 统一验收 | `mock-tested` 起步；当前七标签 fresh install、真实主客户端与硬件 `blocked` |
-| 全局小念桌宠高度个性化 | 桌宠外观、停靠、透明度、互动频率、行为模式、回复朗读、看屏幕授权 | 角色身份已做成桌宠内一跳可达的独立工作台且不增加第五标签；首份桌面信息职责表已冻结。独立 pet-preferences 后端权威源已接管旧设置与浏览器值的可恢复迁移，并让外观、动效、大小、布局、停靠、透明度、互动频率、固定行为模式和性能档位真实生效；保存/重置串行、跨窗口冲突恢复且设备权限继续独立。下一步补头像资产、按角色偏好、离线页、云同步冲突、fresh Electron 和真实用户验收 | `mock-tested`：严格 API/迁移/隔离/AutoPilot/桌面 UI、333 项全量测试和当前生产浏览器矩阵；资产、云同步、fresh install 与真实用户验收仍 `blocked` |
+| 全局小念桌宠高度个性化 | 独立透明 Electron 桌宠窗口、系统级置顶、跨屏停靠，以及外观、透明度、互动频率、行为模式、回复朗读和看屏幕授权 | 用户已明确：桌宠必须位于主客户端窗口之外；主客户端只负责配置与控制，最小化或仅关闭主窗口不得隐藏/销毁桌宠。现有客户端内 `XiaoNianPet` 仅是迁移工作台和偏好预览，不算全局桌宠验收。pet-preferences 后端权威源及其迁移、冲突恢复和权限隔离已完成；下一步建立独立 BrowserWindow、专用渲染入口与 IPC，验证置顶层级、拖动/停靠、多显示器、缩放、点击穿透策略、主窗独立生命周期、重启恢复和低资源表现，再补头像资产与按角色偏好 | `mock-tested` 仅覆盖偏好 API、迁移、隔离、AutoPilot 和客户端内预览；真实独立桌面窗口目前 `blocked`，不得沿用浏览器截图宣称完成 |
 | 角色卡导入导出 | `.xiaonian-card.json`、SillyTavern V1/V2 JSON、PNG 元数据、后续 YAML | JSON 格式识别、清洗预览、二次确认应用、原生/V2 安全导出及由当前工作树自启隔离服务的全宽度/主题/缩放浏览器矩阵已完成；下一步补 PNG/YAML、云同步冲突、多个角色与原生文件对话框 | `mock-tested`：JSON MVP；扩展格式、fresh install 与真实用户验收仍 `blocked` |
 | AI NPC 拟真人控制实体设备 | 意图识别、结构化动作计划、安全调度、设备状态反馈、角色叙事分层 | 先做本地意图与规则计划基准；LLM 不得直接下发非零设备动作，急停零模型依赖 | `blocked` |
 | 超低延迟链路 | `/api/diagnostics/latency`、P50/P95/P99 tracing、模型路由、SSE/流式反馈 | backend HTTP 路由、输出调度和回放播放器的诊断基线已落地；下一步补 UI 输入、意图、模型首 token、工具、主客户端下发、回读和自动停止链路，不直接套用行业宣传数字 | `mock-tested`：backend 基线；其它链路仍 `blocked` |
@@ -92,11 +92,21 @@ GDDZ 采用六层结构。
 
 ### M1：角色与全局桌宠个性化
 
-范围：全局小念桌宠的外观样式、停靠位置、透明度、交互频率、主动行为模式、回复朗读偏好、看屏幕授权偏好、行为边界和恢复默认。
+范围：全局小念桌宠必须由独立透明、无边框、系统级置顶的 Electron
+`BrowserWindow` 承载，而不是嵌在主客户端画面内。主客户端只提供配置、
+角色管理和显式显示/隐藏控制；主窗口最小化或仅关闭时桌宠继续存在，
+显式退出整个应用时才与后端安全停机流程一起结束。桌宠同时覆盖外观
+样式、跨显示器停靠位置、透明度、交互频率、主动行为模式、回复朗读
+偏好、看屏幕授权偏好、行为边界和恢复默认。
 
 角色卡格式：优先支持小念原生 `.xiaonian-card.json`、SillyTavern JSON、SillyTavern character card PNG 元数据；后续根据样本加入 YAML 或其它格式。所有导入先进入预览，不立即覆盖当前人格。
 
-验收标准：导入格式错误、超大文件、恶意字段、重复角色、缺失头像、长提示词、隐私字段和未保存退出都有恢复路径；导出不包含 API key、设备 token、聊天隐私和本地路径。
+验收标准：除角色卡错误恢复和隐私边界外，必须以真实 Electron 窗口
+证明透明背景、最高桌面层级、拖动与边缘停靠、点击交互/穿透切换、
+多显示器可见区域约束、DPI/缩放、开机/重启位置恢复、主窗口最小化与
+关闭独立性，以及显式应用退出后的完整清理。客户端内预览、普通浏览器
+页面或单张截图均不能代替这些证据；导出不包含 API key、设备 token、
+聊天隐私和本地路径。
 
 证据目标：先 `mock-tested`，发布前做 fresh install；视觉验收覆盖 320、375、768、1024、1440、1920 宽度和浅/深主题。
 

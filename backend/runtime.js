@@ -67,6 +67,8 @@ function createRuntime(options = {}) {
     clearTimeoutFn: options.clearTimeoutFn,
     shutdownFlushMs: options.shutdownFlushMs,
     latencyDiagnostics,
+    ycyAudioSessionIdFactory: options.ycyAudioSessionIdFactory,
+    ycyAudioPreviewIdFactory: options.ycyAudioPreviewIdFactory,
   });
   const games = options.games || new GameService({
     outputScheduler,
@@ -188,20 +190,31 @@ function createRuntime(options = {}) {
       const stopped = await outputScheduler.emergencyStop(reason);
       return { ...stopped, automationPaused: true, gameStopped: false };
     },
-    shutdown(reason = 'backend-shutdown') {
-      if (!shutdownPromise) {
-        shutdownPromise = (async () => {
+    shutdown(reason = 'backend-shutdown', { retry = false } = {}) {
+      if (!shutdownPromise || retry) {
+        const operation = (async () => {
           autoPilot.shutdown();
           unsubscribeAutoPilot();
           replayPlayer.shutdown(reason);
           waveforms.shutdown();
           let gameResult;
           let gameError;
-          try { gameResult = await games.shutdown?.(`${reason}-game`); } catch (error) { gameError = error; }
-          const outputResult = await outputScheduler.shutdown(reason);
+          try {
+            gameResult = await games.shutdown?.(`${reason}-game`, { delegateOutputStop: true });
+          } catch (error) { gameError = error; }
+          const outputResult = await outputScheduler.shutdown(reason, { retry });
           if (gameError) throw gameError;
           return { ...outputResult, game: gameResult };
         })();
+        shutdownPromise = operation;
+        void operation.then(
+          (result) => {
+            if (result?.ok === false && shutdownPromise === operation) shutdownPromise = null;
+          },
+          () => {
+            if (shutdownPromise === operation) shutdownPromise = null;
+          },
+        );
       }
       return shutdownPromise;
     },

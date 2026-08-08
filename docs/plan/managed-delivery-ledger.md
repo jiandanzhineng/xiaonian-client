@@ -6,12 +6,13 @@ Updated: 2026-08-08.
 
 | Priority | Item | Required evidence |
 | --- | --- | --- |
-| P0 | Extend the `ycy-controller-public` YCY/Yokonex feature-equivalence matrix into main-client service mappings | First service mapper slice, voice-climax runtime stop, confirmed audio-reactive scheduler dispatch, timed pause gate, visible pause status, cross-brand replay compiler, backend YCY replay player and desktop YCY recording import-preview-confirm-stop surface are `mock-tested`; remaining primary evidence is live microphone/system-audio capture, real independent-main-client implementation, full desktop UI matrix and hardware proof. Tavern compatibility evidence is tracked separately at P2 |
+| P0 | Extend the `ycy-controller-public` YCY/Yokonex feature-equivalence matrix into main-client service mappings | First service mapper slice, voice-climax runtime stop, analysis-only legacy audio mapping, timed pause, replay and server-preview/session scheduler-owned desktop microphone follow are `mock-tested`; remaining primary evidence is packaged Electron microphone permission, system-audio capture, real independent-main-client implementation, fresh install and hardware proof. Tavern compatibility evidence is tracked separately at P2 |
 | P0 | Define GDDZ capability contract and virtual devices for YCY/Yokonex and DG-Lab | YCY contract, speed/mode scheduler mapper, YCY production HTTP fixture, DG-Lab virtual contract/fixture, DG-Lab intensity scheduler mapper, DG-Lab production HTTP fixture, monitor-stream/failure fixtures, DG-Lab pulse scheduler playback, DG-Lab backend replay player/API seam, cross-brand replay compiler, backend YCY replay player and desktop DG-Lab pulse replay UI are `mock-tested`; YCY main-client driver contract is `implemented`; remaining primary evidence is real independent-main-client implementation, desktop cross-brand stop/readback acceptance and hardware proof |
 | P0 | Keep the user's long-form GDDZ vision traceable to concrete actions | The long-term plan now contains a traceability matrix for first-party source fusion, device virtualization, pet/role/story/AI/latency/model/UI/feedback/game/waveform/voice/screen/sensor goals; every later checkpoint must update the row it advances and leave unimplemented rows as `blocked` |
 | P0 | Keep public and first-party source discovery current before each new device family | 2026-08-08 refresh is `implemented`; remaining evidence is per-repository read notes before code-level adoption and user-authenticated access for private/404 sources |
 | P0 | Add GDDZ latency instrumentation before optimizing models | Backend HTTP route, output-scheduler and replay-player P50/P95/P99 baseline is `mock-tested` through `/api/diagnostics/latency`; UI input, intent, model first-token, tool, dispatch, readback, auto-stop, low-end benchmark, fresh install and hardware latency remain `blocked` |
-| P0 | Continue the GDDZ information architecture from the frozen desktop responsibility contract | `mock-tested`: the responsibility document and pet-preference API/UI boundary keep presentation, persona, story/capture and device authority separate across the production browser matrix. Remaining work is the complete first-playable desktop journey, offline state, Electron/package matrix and real-user acceptance |
+| P0 | Correct the GDDZ desktop information architecture against the refactored `main` baseline | The user rejected the current legacy-terminal reproduction: full-page device access, plugin-shaped realtime HUD and in-client pet composition are not accepted desktop product surfaces. Required work is a `main` versus `GDDZ` screenshot/code comparison, guided native device setup, integrated realtime control, advanced-only legacy diagnostics, compatibility-only SillyTavern HUD, independent global-pet window, offline/error states, Electron/package matrix and real-user acceptance |
+| P0 | Replace the in-client pet panel with a true global desktop pet window | User-confirmed contract: a separate transparent, frameless, system-level always-on-top Electron window lives outside the main client; the main client only configures/controls it, and minimizing or closing only the main window cannot destroy it. Required evidence covers native window properties, main-window lifecycle independence, explicit whole-app quit, drag/dock, click/through behavior, multi-display bounds, DPI/zoom, persistence/restart, themes, accessibility and low-resource behavior. Current in-client screenshots are explicitly not acceptance evidence |
 | P1 | Extend safe role cards and global pet personalization beyond the current workbenches | `mock-tested`: JSON role-card preview/apply/export and independent revision-aware pet appearance, motion, size, density, docking, opacity, interaction frequency, behavior and performance settings passed adversarial tests and current production-browser matrices. Remaining evidence is avatar assets, PNG/YAML cards, cloud and multi-client conflict recovery, multiple roles, per-character preferences, Electron-native file dialogs, fresh install and real-user acceptance |
 | P1 | Select local STT/TTS candidates and model packaging rules | Measured model size, startup, memory, first-audio/partial-transcript latency and license review |
 | P1 | Publish the new remote and retire the old remote | New hosted release plus rollback bundle; no new remote was supplied |
@@ -32,10 +33,11 @@ Updated: 2026-08-08.
   discovery runs only when that variable is unset.
 - One-step rollback remains the migration tag; the old remote cannot be
   retired until the new hosted release and rollback bundle exist.
-- Current UI restoration rollback point: `12568ba`. Active source interfaces
-  are restored; source-only hidden duplicates and the Gateway development
-  console are excluded from product navigation. Provisioning remains a visible
-  but unavailable handoff until the main-client contract exists.
+- Historical UI restoration rollback point: `12568ba`. That checkpoint proves
+  migration inventory and legacy behavior reachability only. It is not the
+  accepted desktop information architecture: the full-page setup cockpit and
+  plugin-shaped realtime HUD must leave the default journey. Provisioning
+  remains unavailable until the main-client contract exists.
 - GDDZ planning base: `140f87c`. The long-running branch keeps `main` as the
   stable post-migration base and uses GDDZ for action-plan execution.
 - `ycy-controller-public` correction base: `a0be876`. User supplied the exact
@@ -52,8 +54,25 @@ Updated: 2026-08-08.
 - Current pet-personalization rollback point: `a8df46f`. The prior role-card
   checkpoint is clean and `mock-tested`; the separate personalization round
   must not reinterpret its browser evidence as proof for changed markup or CSS.
+- The user clarified that XiaoNian is a true global desktop overlay, not content
+  inside the client. The current `XiaoNianPet` renderer remains only migration
+  scaffolding/configuration until the next Electron round replaces its product
+  role with a separate transparent always-on-top window.
 
 ## Completed
+
+- Added scheduler-owned desktop YCY microphone following. Evidence is
+  `mock-tested`: local preview is output-free; a second confirmation binds an
+  explicit virtual device and A/B/C channels; 1-20Hz samples use strict monotonic
+  safe-integer sequences, current speed limits, stream-loss and 60-second hard
+  deadlines. Maximum duration, timed pause, stop/start races, partial two-channel
+  writes, failed channel stops, emergency in-flight writes, unsupported analyser,
+  delayed permission, sample failure, browser offline and dispose paths end with
+  local resources released and virtual output at zero. The production-browser
+  matrix covers 320/375/768/1024/1440/1920, light/dark, continuous resize, 125%
+  zoom, reduced motion, permission denial, workflow interaction and scroll
+  reachability. Packaged Electron permission, system audio, fresh install, real
+  main-client execution and hardware remain `blocked`.
 
 - Added the first independent global-pet preference authority and desktop
   information-responsibility freeze. Evidence is `mock-tested`: strict
@@ -65,13 +84,15 @@ Updated: 2026-08-08.
   Electron/package, offline UI, assets, cloud sync and real-user acceptance
   remain `blocked`.
 
-- Restored every source-reachable XiaoNian desktop surface identified in the
+- Historical migration checkpoint restored every source-reachable XiaoNian desktop surface identified in the
   legacy inventory: welcome/safety, six-part setup cockpit, provisioning
   handoff, Device Spirit chat, global pet subviews, realtime HUD, third-party
   bridge handoff and the three pressure plays. The welcome composition was
   compared directly with the running source UI on `5278` at desktop and
   `320px`; the original frame, medallion, status table and editorial ribbon are
-  retained.
+  retained. User review later rejected that one-to-one restoration as the new
+  desktop product direction; it remains behavior/reference evidence only and
+  must not block the `main`-based native redesign.
 - Passed the restored renderer through Electron CDP `9224` in both themes and
   at `320/375/768/1024/1440/1920`. All tested views had zero horizontal
   overflow, no console/page errors and only navigation-aborted requests caused
@@ -399,6 +420,39 @@ Updated: 2026-08-08.
   credential scan and diff check passed. PNG/YAML/cloud/multi-role,
   native file-dialog, fresh-install and
   real-user evidence remain `blocked`.
+- Added the first scheduler-owned desktop YCY microphone-follow slice. Evidence
+  is `mock-tested`: local preview is output-free; a server-issued 30-second
+  one-time credential binds device, A/B/C channels, 1-20Hz pacing and maximum
+  duration; a second explicit confirmation opens the output session; and one
+  atomic channel owner prevents ordinary YCY output and live following from
+  racing. Stream loss, timed pause, settings changes, emergency stop, offline,
+  dispose and shutdown invalidate the session and return selected virtual
+  channels to zero. The browser harness proves A/C nonzero and bounded while B
+  remains zero, then final A/B/C zero, across the complete width/theme matrix
+  plus permission denial, resize, zoom and reduced motion. Fifty-one focused
+  backend/route tests and 43 focused frontend/API/layout tests passed; the final
+  overlapping lifecycle/YCY/Electron command passed 107 tests. The full suite
+  passed 425 tests (backend 242, frontend 99, SillyTavern 30, installer 7,
+  Electron 32 and delivery 15), and 39 isolated mutation controls turned red
+  when their guarded defects were restored. These results, five delivery
+  boundaries and the final browser matrix are `mock-tested`.
+  Second-pass controls cover the legacy boolean route, preview cancellation,
+  mapper admission, pending pause, final shutdown ordering and browser emergency
+  all-zero evidence, explicit channel selection and the Tavern sample-size gate.
+  Packaged Electron permission/revocation, system audio, real main-client,
+  fresh-install, low-end/soak, user and hardware evidence remain `blocked`.
+- Confirmed the desktop/plugin boundary after visual review: `LinkTab`'s
+  WebSocket/HTTP/token fields are a disabled legacy handoff with no probe/save
+  handler or frontend transport. SillyTavern remains one compatibility entry;
+  the Electron desktop is the primary product. A later information-architecture
+  round should move protocol vocabulary behind main-client-owned advanced
+  disclosure rather than expose it in the beginner journey.
+- User review then identified the broader product mismatch: device access still
+  occupies a legacy terminal-like full page and realtime control still reads as
+  a floating plugin HUD. The next UI round must compare directly with `main`,
+  replace both default surfaces with native client journeys, keep the old
+  terminal under advanced diagnostics, and leave the SillyTavern HUD inside the
+  integration only.
 
 ## Residual
 
@@ -415,9 +469,11 @@ Updated: 2026-08-08.
   separately authorized physical-device readback are complete.
 - Non-user-authored reference repositories still carry license, copyright,
   provenance and compatibility risk until each one is explicitly reviewed.
-- The next primary GDDZ step is broader global-pet personalization, a real
-  independent-main-client conformance pass, local STT/TTS measured selection or
-  first information-architecture responsibility freeze. Current seven-tab
+- The next primary GDDZ step is the user-confirmed true global desktop pet:
+  replace the in-client product representation with a separate transparent,
+  system-level always-on-top Electron window while retaining the main client as
+  its configuration/control surface. A real independent-main-client conformance
+  pass and local STT/TTS measured selection remain subsequent candidates. Current seven-tab
   empty-install and real SillyTavern acceptance stay
   in the P2 compatibility/release gate and must not displace those milestones.
   It must not import BLE/Web Bluetooth/Python runtime, copy GPL third-party code

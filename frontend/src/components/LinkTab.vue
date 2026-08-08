@@ -141,7 +141,7 @@ function outputCapabilities(device) {
       </div>
 
       <div class="xn-link-card xn-link-card--ycy">
-        <div><strong>YCY 录制回放</strong><span>第一方录制导入、预览与确认播放</span></div>
+        <div><strong>YCY 音频与录制</strong><span>麦克风跟随、第一方录制与确认播放</span></div>
         <button type="button" @click="view = 'ycyReplay'">打开</button>
       </div>
 

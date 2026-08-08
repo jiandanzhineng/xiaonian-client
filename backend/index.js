@@ -48,6 +48,7 @@ async function startBackend(options = {}) {
     throw error;
   }
   let closePromise = null;
+  let closeAttempts = 0;
   return {
     app,
     runtime,
@@ -57,9 +58,10 @@ async function startBackend(options = {}) {
     url: `http://${host}:${server.address().port}`,
     close(reason = 'backend-shutdown', timeoutMs = 9000) {
       if (!closePromise) {
+        const attempt = ++closeAttempts;
         closePromise = (async () => {
           let shutdownOperation;
-          try { shutdownOperation = runtime.shutdown(reason); } catch (error) { shutdownOperation = Promise.reject(error); }
+          try { shutdownOperation = runtime.shutdown(reason, { retry: attempt > 1 }); } catch (error) { shutdownOperation = Promise.reject(error); }
           const serverClose = new Promise((resolve) => {
             if (!server.listening) return resolve({ closed: true });
             server.close((error) => resolve(error ? { closed: false, error } : { closed: true }));
@@ -77,11 +79,12 @@ async function startBackend(options = {}) {
             for (const socket of sockets) socket.destroy();
             finalServerClose = await outcomeWithTimeout(serverClose, 500);
           }
-          const shutdownOk = shutdown.status === 'fulfilled' && shutdown.value?.ok !== false;
+          const shutdownOk = shutdown.status === 'fulfilled' && shutdown.value?.ok === true;
           const serverOk = finalServerClose.status === 'fulfilled' && finalServerClose.value?.closed === true;
           return {
             ok: shutdownOk && serverOk,
             reason,
+            attempt,
             shutdown,
             server: {
               closed: serverOk,
@@ -92,6 +95,12 @@ async function startBackend(options = {}) {
             },
           };
         })();
+        void closePromise.then(
+          (result) => {
+            if (result?.ok === false) closePromise = null;
+          },
+          () => { closePromise = null; },
+        );
       }
       return closePromise;
     },
@@ -110,7 +119,7 @@ function registerShutdownSignals({ processLike = process, getBackend = () => und
         try {
           const backend = await getBackend();
           const result = backend?.close ? await backend.close(String(signal).toLowerCase()) : { ok: true, skipped: true };
-          if (result?.ok === false) {
+          if (result?.ok !== true) {
             exitCode = 1;
             processLike.stderr?.write?.('XiaoNian backend shutdown completed with failures\n');
           }

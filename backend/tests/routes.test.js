@@ -5,6 +5,7 @@ const http = require('node:http');
 const { afterEach, describe, test } = require('node:test');
 const { startBackend } = require('../index');
 const { createGddzVirtualDglabDevice } = require('../services/deviceCapabilityContracts');
+const { InMemoryControlPanelClient } = require('../services/inMemoryControlPanelClient');
 const { MAX_IMAGE_BYTES } = require('../services/voiceService');
 const { createTestRuntime, ycyDevice } = require('./helpers');
 
@@ -518,7 +519,7 @@ describe('backend routes', () => {
     assert.equal((await backend.runtime.controlPanelClient.getDevice('ycy-1')).data.speeds.B, 0);
   });
 
-  test('GDDZ YCY audio-reactive route requires preview and dispatches through scheduler', async () => {
+  test('legacy YCY audio-reactive analysis never trusts a client confirmation boolean for output', async () => {
     const backend = await launch({ devices: [ycyDevice('audio-ycy-1')] });
     backend.runtime.settings.save({ ycyEnabled: true });
 
@@ -536,7 +537,7 @@ describe('backend routes', () => {
       body: JSON.stringify({ rms: 0.5, channels: ['A'], durationMs: 80, previewConfirmed: true }),
     });
     assert.equal(noDevice.response.status, 200);
-    assert.equal(noDevice.body.runtimeDispatch.type, 'device-required');
+    assert.equal(noDevice.body.runtimeDispatch.type, 'preview-required');
     assert.equal(backend.runtime.controlPanelClient.commands.length, 0);
 
     const zero = await request(backend, '/api/gddz/ycy/audio-reactive', {
@@ -555,30 +556,176 @@ describe('backend routes', () => {
     assert.equal(secret.body.error.code, 'YCY_SECRET_FIELD_REJECTED');
     assert.equal(backend.runtime.controlPanelClient.commands.length, 0);
 
-    const dispatched = await request(backend, '/api/gddz/ycy/audio-reactive', {
+    const forged = await request(backend, '/api/gddz/ycy/audio-reactive', {
       method: 'POST',
       body: JSON.stringify({ intensity: 50, channels: ['A', 'B'], durationMs: 80, previewConfirmed: true, deviceId: 'audio-ycy-1' }),
     });
-    assert.equal(dispatched.response.status, 200);
-    assert.equal(dispatched.body.event.dispatch, 'runtime.outputScheduler');
-    assert.equal(dispatched.body.runtimeDispatch.type, 'output-scheduler');
-    assert.deepEqual(dispatched.body.runtimeDispatch.channels, ['A', 'B']);
-    assert.equal(dispatched.body.runtimeDispatch.outputs.length, 2);
-    assert.equal(backend.runtime.controlPanelClient.commands[0].kind, 'watchdog-heartbeat');
-    assert.equal((await backend.runtime.controlPanelClient.getDevice('audio-ycy-1')).data.speeds.A, 20);
-    assert.equal((await backend.runtime.controlPanelClient.getDevice('audio-ycy-1')).data.speeds.B, 20);
-
-    await new Promise((resolve) => setTimeout(resolve, 130));
+    assert.equal(forged.response.status, 200);
+    assert.equal(forged.body.event.dispatch, 'plan-only-no-device-write');
+    assert.equal(forged.body.runtimeDispatch.type, 'preview-required');
+    assert.equal(backend.runtime.controlPanelClient.commands.length, 0);
     const state = (await backend.runtime.controlPanelClient.getDevice('audio-ycy-1')).data;
     assert.equal(state.speeds.A, 0);
     assert.equal(state.speeds.B, 0);
   });
 
-  test('Tavern GDDZ YCY audio-reactive route shares the scheduler dispatch helper', async () => {
+  test('desktop YCY live audio routes require preview, reject replay and stop virtual channels at zero', async () => {
+    const backend = await launch({ devices: [ycyDevice('live-audio-ycy')] });
+    backend.runtime.settings.save({ ycyEnabled: true, ycySpeedRawMax: 20, cooldownMs: 0 });
+
+    const noPreview = await request(backend, '/api/gddz/ycy/audio-follow/sessions', {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+    assert.equal(noPreview.response.status, 409);
+    assert.equal(noPreview.body.error.code, 'YCY_AUDIO_PREVIEW_REQUIRED');
+    assert.equal(backend.runtime.controlPanelClient.commands.length, 0);
+
+    const preview = await request(backend, '/api/gddz/ycy/audio-follow/previews', {
+      method: 'POST',
+      body: JSON.stringify({
+        deviceId: 'live-audio-ycy',
+        channels: ['A', 'B', 'C'],
+        writeHz: 10,
+        maxDurationMs: 10_000,
+      }),
+    });
+    assert.equal(preview.response.status, 200);
+    assert.deepEqual(preview.body.preview.channels, ['A', 'B', 'C']);
+    assert.equal(backend.runtime.controlPanelClient.commands.length, 0, 'preview grant must not output');
+
+    const cancelledPreview = await request(backend, '/api/gddz/ycy/audio-follow/previews', {
+      method: 'POST',
+      body: JSON.stringify({ deviceId: 'live-audio-ycy', channels: ['A'], writeHz: 10, maxDurationMs: 10_000 }),
+    });
+    const cancelled = await request(backend, `/api/gddz/ycy/audio-follow/previews/${encodeURIComponent(cancelledPreview.body.preview.previewId)}/cancel`, {
+      method: 'POST',
+      body: JSON.stringify({ reason: 'route-preview-cancel' }),
+    });
+    assert.equal(cancelled.response.status, 200);
+    assert.equal(cancelled.body.cancelled, true);
+    const cancelledOpen = await request(backend, '/api/gddz/ycy/audio-follow/sessions', {
+      method: 'POST',
+      body: JSON.stringify({ previewId: cancelledPreview.body.preview.previewId }),
+    });
+    assert.equal(cancelledOpen.response.status, 409);
+    assert.equal(cancelledOpen.body.error.code, 'YCY_AUDIO_PREVIEW_INVALID');
+
+    const opened = await request(backend, '/api/gddz/ycy/audio-follow/sessions', {
+      method: 'POST',
+      body: JSON.stringify({ previewId: preview.body.preview.previewId }),
+    });
+    assert.equal(opened.response.status, 200);
+    assert.equal(opened.body.session.channels.join(','), 'A,B,C');
+    assert.equal(backend.runtime.controlPanelClient.commands.length, 0, 'session creation must not output');
+    const sessionId = opened.body.session.sessionId;
+
+    const reusedPreview = await request(backend, '/api/gddz/ycy/audio-follow/sessions', {
+      method: 'POST',
+      body: JSON.stringify({ previewId: preview.body.preview.previewId }),
+    });
+    assert.equal(reusedPreview.response.status, 409);
+    assert.equal(reusedPreview.body.error.code, 'YCY_AUDIO_PREVIEW_INVALID');
+
+    const poisoned = await request(backend, `/api/gddz/ycy/audio-follow/sessions/${sessionId}/samples`, {
+      method: 'POST',
+      body: JSON.stringify({ sequence: Number.MAX_SAFE_INTEGER, intensity: 40, unsupported: true }),
+    });
+    assert.equal(poisoned.response.status, 400);
+    assert.equal(poisoned.body.error.code, 'YCY_AUDIO_SAMPLE_FIELD_UNSUPPORTED');
+    assert.equal(backend.runtime.controlPanelClient.commands.length, 0);
+
+    const sample = await request(backend, `/api/gddz/ycy/audio-follow/sessions/${sessionId}/samples`, {
+      method: 'POST',
+      body: JSON.stringify({ sequence: 1, intensity: 100 }),
+    });
+    assert.equal(sample.response.status, 200);
+    assert.equal(sample.body.runtimeDispatch.speedRaw, 20);
+    const active = await backend.runtime.controlPanelClient.getDevice('live-audio-ycy');
+    assert.deepEqual({ A: active.data.speeds.A, B: active.data.speeds.B, C: active.data.speeds.C }, { A: 20, B: 20, C: 20 });
+
+    const replayed = await request(backend, `/api/gddz/ycy/audio-follow/sessions/${sessionId}/samples`, {
+      method: 'POST',
+      body: JSON.stringify({ sequence: 1, intensity: 30 }),
+    });
+    assert.equal(replayed.response.status, 409);
+    assert.equal(replayed.body.error.code, 'YCY_AUDIO_SAMPLE_REPLAYED');
+
+    await new Promise((resolve) => setTimeout(resolve, 110));
+    const secret = await request(backend, `/api/gddz/ycy/audio-follow/sessions/${sessionId}/samples`, {
+      method: 'POST',
+      body: JSON.stringify({ sequence: 2, intensity: 30, apiKey: `sk-proj-${'abcdefghijklmnopqrstuvwxyz'}` }),
+    });
+    assert.equal(secret.response.status, 400);
+    assert.equal(secret.body.error.code, 'YCY_SECRET_FIELD_REJECTED');
+
+    const stopped = await request(backend, `/api/gddz/ycy/audio-follow/sessions/${sessionId}/stop`, {
+      method: 'POST',
+      body: JSON.stringify({ reason: 'route-test-stop' }),
+    });
+    assert.equal(stopped.response.status, 200);
+    const safe = await backend.runtime.controlPanelClient.getDevice('live-audio-ycy');
+    assert.deepEqual({ A: safe.data.speeds.A, B: safe.data.speeds.B, C: safe.data.speeds.C }, { A: 0, B: 0, C: 0 });
+  });
+
+  test('YCY sample HTTP admission rejects a flood before repeated audio mapping', async () => {
+    const client = new InMemoryControlPanelClient({ devices: [ycyDevice('flood-ycy')] });
+    const originalInvoke = client.invokeCapability.bind(client);
+    let releaseWrite;
+    let markWriteStarted;
+    const writeStarted = new Promise((resolve) => { markWriteStarted = resolve; });
+    client.invokeCapability = async (deviceId, capability, action, input) => {
+      if (capability === 'ycy.speed' && action === 'set') {
+        markWriteStarted();
+        await new Promise((resolve) => { releaseWrite = resolve; });
+      }
+      return originalInvoke(deviceId, capability, action, input);
+    };
+    const backend = await launch({ controlPanelClient: client });
+    backend.runtime.settings.save({ ycyEnabled: true, ycySpeedRawMax: 20, cooldownMs: 0 });
+    let mappedSamples = 0;
+    const originalMap = backend.runtime.ycyFeatures.mapAudioReactive.bind(backend.runtime.ycyFeatures);
+    backend.runtime.ycyFeatures.mapAudioReactive = (...args) => {
+      mappedSamples += 1;
+      return originalMap(...args);
+    };
+
+    const preview = await request(backend, '/api/gddz/ycy/audio-follow/previews', {
+      method: 'POST',
+      body: JSON.stringify({ deviceId: 'flood-ycy', channels: ['A'], writeHz: 20, maxDurationMs: 10_000 }),
+    });
+    const opened = await request(backend, '/api/gddz/ycy/audio-follow/sessions', {
+      method: 'POST',
+      body: JSON.stringify({ previewId: preview.body.preview.previewId }),
+    });
+    const sessionId = opened.body.session.sessionId;
+    const first = request(backend, `/api/gddz/ycy/audio-follow/sessions/${sessionId}/samples`, {
+      method: 'POST',
+      body: JSON.stringify({ sequence: 1, rms: 0.5 }),
+    });
+    await writeStarted;
+    const flood = await Promise.all(Array.from({ length: 20 }, (_, index) => request(
+      backend,
+      `/api/gddz/ycy/audio-follow/sessions/${sessionId}/samples`,
+      { method: 'POST', body: JSON.stringify({ sequence: index + 2, rms: 0.75 }) },
+    )));
+    assert.equal(flood.every((entry) => entry.response.status === 429 && entry.body.error.code === 'YCY_AUDIO_SAMPLE_BUSY'), true);
+    assert.equal(mappedSamples, 1, 'rejected HTTP samples reached the audio mapper');
+
+    releaseWrite();
+    assert.equal((await first).response.status, 200);
+    await request(backend, `/api/gddz/ycy/audio-follow/sessions/${sessionId}/stop`, {
+      method: 'POST',
+      body: JSON.stringify({ reason: 'flood-test-stop' }),
+    });
+    assert.equal((await client.getDevice('flood-ycy')).data.speeds.A, 0);
+  });
+
+  test('Tavern YCY audio output also requires the server preview and session seam', async () => {
     const backend = await launch({ devices: [ycyDevice('tavern-audio-ycy-1')] });
     backend.runtime.settings.save({ ycyEnabled: true });
 
-    const dispatched = await request(backend, '/api/tavern/gddz/ycy/audio-reactive', {
+    const forged = await request(backend, '/api/tavern/gddz/ycy/audio-reactive', {
       method: 'POST',
       headers: { 'X-ST-Source': 'sillytavern-hud' },
       body: JSON.stringify({
@@ -589,16 +736,43 @@ describe('backend routes', () => {
         deviceId: 'tavern-audio-ycy-1',
       }),
     });
-    assert.equal(dispatched.response.status, 200);
-    assert.equal(dispatched.body.event.dispatch, 'runtime.outputScheduler');
-    assert.equal(dispatched.body.runtimeDispatch.type, 'output-scheduler');
-    assert.deepEqual(dispatched.body.runtimeDispatch.channels, ['C']);
-    assert.equal(dispatched.body.runtimeDispatch.speedRaw, 30);
-    assert.equal(dispatched.body.runtimeDispatch.outputs[0].value, 20);
-    assert.equal(dispatched.body.runtimeDispatch.outputs[0].wasClamped, true);
-    assert.equal((await backend.runtime.controlPanelClient.getDevice('tavern-audio-ycy-1')).data.speeds.C, 20);
+    assert.equal(forged.response.status, 200);
+    assert.equal(forged.body.event.dispatch, 'plan-only-no-device-write');
+    assert.equal(forged.body.runtimeDispatch.type, 'preview-required');
+    assert.equal(backend.runtime.controlPanelClient.commands.length, 0);
 
-    await new Promise((resolve) => setTimeout(resolve, 130));
+    const preview = await request(backend, '/api/tavern/gddz/ycy/audio-follow/previews', {
+      method: 'POST',
+      headers: { 'X-ST-Source': 'sillytavern-hud' },
+      body: JSON.stringify({ deviceId: 'tavern-audio-ycy-1', channels: ['C'], writeHz: 10, maxDurationMs: 10_000 }),
+    });
+    assert.equal(preview.response.status, 200);
+    const opened = await request(backend, '/api/tavern/gddz/ycy/audio-follow/sessions', {
+      method: 'POST',
+      headers: { 'X-ST-Source': 'sillytavern-hud' },
+      body: JSON.stringify({ previewId: preview.body.preview.previewId }),
+    });
+    assert.equal(opened.response.status, 200);
+    const oversized = await request(backend, `/api/tavern/gddz/ycy/audio-follow/sessions/${encodeURIComponent(opened.body.session.sessionId)}/samples`, {
+      method: 'POST',
+      headers: { 'X-ST-Source': 'sillytavern-hud' },
+      body: JSON.stringify({ sequence: 1, rms: 0.5, padding: 'x'.repeat(9000) }),
+    });
+    assert.equal(oversized.response.status, 413);
+    assert.equal(backend.runtime.controlPanelClient.commands.length, 0);
+    const dispatched = await request(backend, `/api/tavern/gddz/ycy/audio-follow/sessions/${encodeURIComponent(opened.body.session.sessionId)}/samples`, {
+      method: 'POST',
+      headers: { 'X-ST-Source': 'sillytavern-hud' },
+      body: JSON.stringify({ sequence: 1, rms: 0.75 }),
+    });
+    assert.equal(dispatched.response.status, 200);
+    assert.equal(dispatched.body.runtimeDispatch.speedRaw, 20);
+    assert.equal((await backend.runtime.controlPanelClient.getDevice('tavern-audio-ycy-1')).data.speeds.C, 20);
+    await request(backend, `/api/tavern/gddz/ycy/audio-follow/sessions/${encodeURIComponent(opened.body.session.sessionId)}/stop`, {
+      method: 'POST',
+      headers: { 'X-ST-Source': 'sillytavern-hud' },
+      body: JSON.stringify({ reason: 'tavern-route-stop' }),
+    });
     assert.equal((await backend.runtime.controlPanelClient.getDevice('tavern-audio-ycy-1')).data.speeds.C, 0);
   });
 
@@ -645,9 +819,9 @@ describe('backend routes', () => {
     assert.equal(stopped.speeds.A, 0);
     assert.equal(stopped.modes.B, 0);
 
-    const blocked = await request(backend, '/api/gddz/ycy/audio-reactive', {
+    const blocked = await request(backend, '/api/output/start', {
       method: 'POST',
-      body: JSON.stringify({ intensity: 50, channels: ['A'], durationMs: 80, previewConfirmed: true, deviceId: 'pause-ycy-1' }),
+      body: JSON.stringify({ deviceId: 'pause-ycy-1', capability: 'ycy.speed', channel: 'A', speedRaw: 10, durationMs: 80 }),
     });
     assert.equal(blocked.response.status, 403);
     assert.equal(blocked.body.error.code, 'YCY_TEMPORARY_PAUSE_ACTIVE');
@@ -665,9 +839,9 @@ describe('backend routes', () => {
     assert.equal((await backend.runtime.controlPanelClient.getDevice('pause-dglab-1')).data.strengths.A, 30);
 
     await new Promise((resolve) => setTimeout(resolve, 130));
-    const afterExpiry = await request(backend, '/api/gddz/ycy/audio-reactive', {
+    const afterExpiry = await request(backend, '/api/output/start', {
       method: 'POST',
-      body: JSON.stringify({ intensity: 25, channels: ['A'], durationMs: 80, previewConfirmed: true, deviceId: 'pause-ycy-1' }),
+      body: JSON.stringify({ deviceId: 'pause-ycy-1', capability: 'ycy.speed', channel: 'A', speedRaw: 10, durationMs: 80 }),
     });
     assert.equal(afterExpiry.response.status, 200);
     assert.equal((await backend.runtime.controlPanelClient.getDevice('pause-ycy-1')).data.speeds.A, 10);
@@ -685,20 +859,20 @@ describe('backend routes', () => {
     assert.equal(paused.response.status, 200);
     assert.equal(paused.body.pause.paused, true);
 
-    const blocked = await request(backend, '/api/tavern/gddz/ycy/audio-reactive', {
+    const blocked = await request(backend, '/api/tavern/gddz/ycy/audio-follow/previews', {
       method: 'POST',
       headers: { 'X-ST-Source': 'sillytavern-hud' },
-      body: JSON.stringify({ intensity: 50, channels: ['A'], durationMs: 80, previewConfirmed: true, deviceId: 'tavern-pause-ycy-1' }),
+      body: JSON.stringify({ deviceId: 'tavern-pause-ycy-1', channels: ['A'], writeHz: 10, maxDurationMs: 1000 }),
     });
     assert.equal(blocked.response.status, 403);
     assert.equal(blocked.body.error.code, 'YCY_TEMPORARY_PAUSE_ACTIVE');
 
     backend.runtime.settings.save({ ycyEnabled: false });
     await new Promise((resolve) => setTimeout(resolve, 100));
-    const stillDisabled = await request(backend, '/api/tavern/gddz/ycy/audio-reactive', {
+    const stillDisabled = await request(backend, '/api/tavern/gddz/ycy/audio-follow/previews', {
       method: 'POST',
       headers: { 'X-ST-Source': 'sillytavern-hud' },
-      body: JSON.stringify({ intensity: 50, channels: ['A'], durationMs: 80, previewConfirmed: true, deviceId: 'tavern-pause-ycy-1' }),
+      body: JSON.stringify({ deviceId: 'tavern-pause-ycy-1', channels: ['A'], writeHz: 10, maxDurationMs: 1000 }),
     });
     assert.equal(stillDisabled.response.status, 403);
     assert.equal(stillDisabled.body.error.code, 'YCY_DISABLED');

@@ -42,6 +42,7 @@ export class XiaoNianApi {
     contentType,
     signal,
     timeoutMs = this.timeoutMs,
+    acceptConfirmedIncompleteStop = false,
   } = {}) {
     if (body !== undefined && rawBody !== undefined) throw new TypeError('request body cannot be both JSON and raw');
     const controller = new AbortController();
@@ -69,7 +70,15 @@ export class XiaoNianApi {
       } catch (_) {
         throw new ApiError('服务返回了无法识别的内容', { code: 'INVALID_RESPONSE', status: response.status });
       }
-      if (!response.ok || payload?.ok === false) {
+      const confirmedIncompleteStop = acceptConfirmedIncompleteStop
+        && response.ok
+        && payload?.ok === false
+        && payload?.incomplete === true
+        && (
+          payload?.preliminaryStop?.stopAllConfirmed === true
+          || payload?.fallbackStop?.stopAllConfirmed === true
+        );
+      if (!response.ok || (payload?.ok === false && !confirmedIncompleteStop)) {
         throw new ApiError(payload?.error?.message || `请求失败 (${response.status})`, {
           code: payload?.error?.code || payload?.code || 'REQUEST_FAILED',
           status: response.status,
@@ -139,6 +148,21 @@ export class XiaoNianApi {
   playWaveform(id, input) { return this.request(`/waveforms/${encodeURIComponent(id)}/play`, { method: 'POST', body: input }); }
   stopWaveform(playbackId) { return this.request(`/waveforms/playback/${encodeURIComponent(playbackId)}/stop`, { method: 'POST', body: {} }); }
   ycyMappings() { return this.request('/gddz/ycy/mappings'); }
+  createYcyAudioPreview(input) { return this.request('/gddz/ycy/audio-follow/previews', { method: 'POST', body: input }); }
+  cancelYcyAudioPreview(previewId, reason = 'preview-cancelled') {
+    return this.request(`/gddz/ycy/audio-follow/previews/${encodeURIComponent(previewId)}/cancel`, { method: 'POST', body: { reason } });
+  }
+  openYcyAudioFollow(previewId) { return this.request('/gddz/ycy/audio-follow/sessions', { method: 'POST', body: { previewId } }); }
+  updateYcyAudioFollow(sessionId, input, { signal } = {}) {
+    return this.request(`/gddz/ycy/audio-follow/sessions/${encodeURIComponent(sessionId)}/samples`, { method: 'POST', body: input, signal });
+  }
+  stopYcyAudioFollow(sessionId, reason = 'manual-audio-follow-stop') {
+    return this.request(`/gddz/ycy/audio-follow/sessions/${encodeURIComponent(sessionId)}/stop`, {
+      method: 'POST',
+      body: { reason },
+      acceptConfirmedIncompleteStop: true,
+    });
+  }
   importYcyRecording(input) { return this.request('/gddz/ycy/recording/import', { method: 'POST', body: input }); }
   playYcyRecording(input) { return this.request('/gddz/ycy/recording/play', { method: 'POST', body: input }); }
   stopYcyReplay(playbackId, reason = 'manual-replay-stop') {

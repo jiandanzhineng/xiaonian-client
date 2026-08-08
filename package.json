@@ -15,6 +15,7 @@
     "test:frontend": "node --test \"tests/frontend/*.test.mjs\"",
     "verify:role-cards:browser": "npm run build && node scripts/verify-role-cards-browser.js",
     "verify:pet-preferences:browser": "npm run build && node scripts/verify-pet-preferences-browser.js",
+    "verify:ycy-audio:browser": "npm run build && node scripts/verify-ycy-audio-browser.js",
     "test:plugin": "node --test \"integrations/sillytavern/tests/*.test.js\"",
     "test:installer": "node --test \"tests/installer/*.test.js\"",
     "test:delivery": "node --test \"tests/delivery/*.test.js\"",

@@ -418,11 +418,13 @@ class YcyFeatureMapper {
     return { ok: true, event };
   }
 
-  mapAudioReactive(input = {}) {
+  mapAudioReactive(input = {}, { persist = true } = {}) {
     assertNoSecrets(input);
     assertKnownFields(input, AUDIO_FIELDS, 'YCY_AUDIO_FIELD_UNSUPPORTED');
     const rms = input.rms === undefined ? undefined : finite(input.rms, 'rms', { min: 0, max: 1 });
-    const intensity = Math.round(normalizeYcyScore(input.intensity ?? input.value ?? (rms === undefined ? 0 : rms * 100), 'intensity'));
+    const sensitivity = Math.round(finite(input.sensitivity ?? 1, 'sensitivity', { min: 0, max: 10 }) * 100) / 100;
+    const baseIntensity = normalizeYcyScore(input.intensity ?? input.value ?? (rms === undefined ? 0 : rms * 100), 'intensity');
+    const intensity = Math.round(Math.min(100, baseIntensity * sensitivity));
     const channels = normalizeYcyChannelList(input.channels) || [...YCY_CHANNELS];
     const writeHz = integer(input.writeHz ?? 10, 'writeHz', { min: 1, max: 20 });
     const durationMs = integer(input.durationMs ?? Math.max(50, Math.round(1000 / writeHz)), 'durationMs', { min: 50, max: 2000 });
@@ -436,7 +438,7 @@ class YcyFeatureMapper {
       input: {
         intensity,
         channels,
-        sensitivity: Math.round(finite(input.sensitivity ?? 1, 'sensitivity', { min: 0, max: 10 }) * 100) / 100,
+        sensitivity,
         writeHz,
         attackMs: integer(input.attackMs ?? 80, 'attackMs', { min: 10, max: 5000 }),
         releaseMs: integer(input.releaseMs ?? 160, 'releaseMs', { min: 10, max: 5000 }),
@@ -451,8 +453,10 @@ class YcyFeatureMapper {
       } : null,
       dispatch: 'plan-only-no-device-write',
     };
-    this.store.append('ycy_feature_events', event, 500);
-    this.record('audio-reactive', { intensity, channels });
+    if (persist) {
+      this.store.append('ycy_feature_events', event, 500);
+      this.record('audio-reactive', { intensity, channels });
+    }
     return { ok: true, event };
   }
 

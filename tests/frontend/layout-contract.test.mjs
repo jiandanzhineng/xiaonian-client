@@ -315,7 +315,7 @@ test('waveform studio keeps the original stage and two-step trial layout', () =>
 test('link tab keeps the original adapter, bridge, preview, waveform, YCY, and DG-Lab hierarchy', () => {
   const template = link.slice(link.indexOf('<template>'));
   const overview = template.slice(template.indexOf('<template v-else>'));
-  const orderedLabels = ['多设备联动', 'adapterCoverageLine', '第三方桥', 'gameAdapterLine', '输出预演', '波形工作区', 'YCY 录制回放', 'DG-Lab pulse 回放'];
+  const orderedLabels = ['多设备联动', 'adapterCoverageLine', '第三方桥', 'gameAdapterLine', '输出预演', '波形工作区', 'YCY 音频与录制', 'DG-Lab pulse 回放'];
   let offset = -1;
   for (const label of orderedLabels) {
     const next = overview.indexOf(label, offset + 1);
@@ -343,9 +343,21 @@ test('third-party bridge subview preserves legacy fields while delegating every 
   assert.doesNotMatch(link, /device-adapters|probeThirdPartyBridge|saveThirdPartyBridge|apiPost|fetchJson/);
 });
 
-test('YCY replay subview exposes import, preview, confirm, and stop without owning transports', () => {
-  assert.match(ycyReplay, /aria-label="YCY 录制回放"/);
-  assert.match(ycyReplay, /<span>YCY REPLAY<\/span><strong>录制回放<\/strong>/);
+test('YCY audio and replay subview exposes local preview, confirmation, import, and stop without owning transports', () => {
+  assert.match(ycyReplay, /aria-label="YCY 音频与录制"/);
+  assert.match(ycyReplay, /<span>YCY STUDIO<\/span><strong>音频与录制<\/strong>/);
+  assert.match(ycyReplay, /aria-label="麦克风跟随"/);
+  assert.match(ycyReplay, /先试听电平，再确认设备动作/);
+  assert.match(ycyReplay, /试听麦克风/);
+  assert.match(ycyReplay, /确认跟随/);
+  assert.match(ycyReplay, /停止麦克风/);
+  assert.match(ycyReplay, /\['A', 'B', 'C'\]/);
+  assert.match(ycyReplay, /const audioDeviceId = ref/);
+  assert.match(ycyReplay, /v-model="audioDeviceId"/);
+  assert.match(ycyReplay, /const blocker = computed[\s\S]*?if \(!selectedDeviceId\.value\) return '请选择 YCY 设备'/);
+  assert.match(ycyReplay, /const audioBlocker = computed[\s\S]*?if \(!audioDeviceId\.value\) return '请选择 YCY 设备'/);
+  assert.match(ycyReplay, /aria-label="YCY 播放设备"/);
+  assert.match(ycyReplay, /Boolean\(state\.ycyReplayPlayback\) \|\| state\.ycyAudioPreviewing/);
   assert.match(ycyReplay, /录制 JSON/);
   assert.match(ycyReplay, /选择文件/);
   assert.match(ycyReplay, /导入并预览/);
@@ -362,6 +374,9 @@ test('YCY replay subview exposes import, preview, confirm, and stop without owni
   assert.match(runtime, /importYcyRecordingJson/);
   assert.match(runtime, /playYcyReplay/);
   assert.match(runtime, /stopYcyReplay/);
+  assert.match(runtime, /startYcyAudioPreview/);
+  assert.match(runtime, /startYcyAudioFollow/);
+  assert.match(runtime, /stopYcyAudioFollow/);
   assert.match(css, /\.ycy-replay__pause/);
   assert.match(css, /\.ycy-replay__confirm\[data-confirm='true'\]/);
   assert.doesNotMatch(ycyReplay, /WebSocket|MQTT|Token|apiKey|clientId|targetId|localhost\.run|ngrok/);

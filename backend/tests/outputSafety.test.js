@@ -23,6 +23,23 @@ describe('watchdog and output safety', () => {
     await runtime.shutdown('test-complete');
   });
 
+  test('a confirmed but too-short watchdog lease cannot authorize output', async () => {
+    const { runtime, client } = createTestRuntime();
+    client.heartbeatWatchdog = async () => ({
+      ok: true,
+      expiresAt: new Date(Date.now() + 1000).toISOString(),
+    });
+
+    await assert.rejects(
+      runtime.outputScheduler.start({ deviceId: 'motor-1', capability: 'strength', value: 12, durationMs: 100 }),
+      (error) => error.code === 'WATCHDOG_HEARTBEAT_FAILED',
+    );
+    assert.equal(client.commands.some((entry) => entry.kind === 'capability' && entry.action !== 'stop'), false);
+    runtime.watchdog.block();
+    client.stopAll = async () => ({ ok: true });
+    await runtime.shutdown('test-complete');
+  });
+
   test('an old automatic stop cannot stop a newer output generation', async () => {
     const timers = [];
     const setTimeoutFn = (fn, ms) => {
@@ -165,6 +182,34 @@ describe('watchdog and output safety', () => {
     assert.equal((await client.getDevice('motor-1')).data.power, 0);
     assert.equal(runtime.audit.list(20).some((entry) => entry.kind === 'stop' && entry.ok === false), true);
     client.invokeCapability = invokeCapability;
+    await runtime.shutdown('test-complete');
+  });
+
+  test('an empty channel-stop response cannot mark a nonzero device inactive', async () => {
+    const { runtime, client } = createTestRuntime();
+    await runtime.outputScheduler.start({ deviceId: 'motor-1', capability: 'strength', value: 14, durationMs: 1000 });
+    const invokeCapability = client.invokeCapability.bind(client);
+    const stopAll = client.stopAll.bind(client);
+    let stopAllCalls = 0;
+    client.invokeCapability = async (deviceId, capability, action, input) => {
+      if (action === 'stop') return null;
+      return invokeCapability(deviceId, capability, action, input);
+    };
+    client.stopAll = async (options) => {
+      stopAllCalls += 1;
+      return stopAll(options);
+    };
+
+    await assert.rejects(
+      runtime.outputScheduler.stop({ deviceId: 'motor-1', capability: 'strength' }),
+      (error) => error.code === 'DEVICE_STOP_UNCONFIRMED',
+    );
+    assert.equal(stopAllCalls, 1);
+    assert.equal((await client.getDevice('motor-1')).data.power, 0);
+    assert.equal(runtime.outputScheduler.outputs.size, 0);
+
+    client.invokeCapability = invokeCapability;
+    client.stopAll = stopAll;
     await runtime.shutdown('test-complete');
   });
 

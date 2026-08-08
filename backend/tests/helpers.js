@@ -31,6 +31,9 @@ function createTestRuntime(options = {}) {
     clearIntervalFn: options.clearIntervalFn,
     watchdogRefreshMs: options.watchdogRefreshMs,
     shutdownFlushMs: options.shutdownFlushMs,
+    now: options.now,
+    ycyAudioSessionIdFactory: options.ycyAudioSessionIdFactory,
+    ycyAudioPreviewIdFactory: options.ycyAudioPreviewIdFactory,
   });
   runtime.settings.save({
     enabled: true,

@@ -100,6 +100,55 @@ describe('frontend API client', () => {
     assert.equal(calls.some((call) => /5278|3000|ws:|wss:|ble|mqtt/i.test(call.url)), false);
   });
 
+  test('GDDZ YCY live audio uses only the one-time preview and relative session routes', async () => {
+    const calls = [];
+    const client = new XiaoNianApi({
+      fetchImpl: async (url, options = {}) => {
+        calls.push({ url, options });
+        return jsonResponse({ ok: true });
+      },
+    });
+    await client.createYcyAudioPreview({ deviceId: 'ycy one', channels: ['A', 'C'], writeHz: 10, maxDurationMs: 30_000 });
+    await client.cancelYcyAudioPreview('preview/cancel', 'user-stop');
+    await client.openYcyAudioFollow('preview/one');
+    await client.updateYcyAudioFollow('session/one', { sequence: 1, rms: 0.25, sensitivity: 2 });
+    await client.stopYcyAudioFollow('session/one', 'manual-stop');
+
+    assert.deepEqual(calls.map((call) => call.url), [
+      '/api/gddz/ycy/audio-follow/previews',
+      '/api/gddz/ycy/audio-follow/previews/preview%2Fcancel/cancel',
+      '/api/gddz/ycy/audio-follow/sessions',
+      '/api/gddz/ycy/audio-follow/sessions/session%2Fone/samples',
+      '/api/gddz/ycy/audio-follow/sessions/session%2Fone/stop',
+    ]);
+    assert.deepEqual(JSON.parse(calls[1].options.body), { reason: 'user-stop' });
+    assert.deepEqual(JSON.parse(calls[2].options.body), { previewId: 'preview/one' });
+    assert.equal(calls.every((call) => call.options.method === 'POST'), true);
+    assert.equal(calls.some((call) => /5278|3000|ws:|wss:|ble|mqtt|token|secret/i.test(call.url)), false);
+  });
+
+  test('YCY stop preserves a confirmed incomplete global stop without weakening other failures', async () => {
+    const incomplete = {
+      ok: false,
+      incomplete: true,
+      preliminaryStop: { stopAllConfirmed: true },
+    };
+    const client = new XiaoNianApi({ fetchImpl: async () => jsonResponse(incomplete) });
+    assert.deepEqual(await client.stopYcyAudioFollow('session-1'), incomplete);
+    const laterFallback = {
+      ok: false,
+      incomplete: true,
+      preliminaryStop: { ok: true },
+      fallbackStop: { stopAllConfirmed: true },
+    };
+    const fallbackClient = new XiaoNianApi({ fetchImpl: async () => jsonResponse(laterFallback) });
+    assert.deepEqual(await fallbackClient.stopYcyAudioFollow('session-2'), laterFallback);
+    await assert.rejects(
+      client.stopAll(),
+      (error) => error instanceof ApiError && error.code === 'REQUEST_FAILED',
+    );
+  });
+
   test('GDDZ DG-Lab replay UI calls only relative XiaoNian backend routes', async () => {
     const calls = [];
     const client = new XiaoNianApi({
