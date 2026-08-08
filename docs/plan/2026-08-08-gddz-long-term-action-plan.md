@@ -55,8 +55,8 @@ GDDZ 采用六层结构。
 
 | 用户目标 | GDDZ 落地模块 | 当前具体下一步 | 当前证据 |
 | --- | --- | --- | --- |
-| `st-iot-bridge` 旧酒馆插件经验迁移 | SillyTavern 薄代理、旧功能对照、酒馆 HUD 体验迁移 | 继续把旧仓行为拆成“可迁移体验”和“旧架构不再沿用”两类；YCY 回放入口已进入 SillyTavern HUD 并通过空安装布局，下一步补真实浏览器矩阵 | `fresh-install-tested`：Tavern HUD 通过薄代理暴露 YCY 回放并安装到空 SillyTavern-shaped 目录；真实浏览器与硬件仍 `blocked` |
-| `ycy-controller-public` 全功能融合 | YCY/Yokonex 功能等价矩阵、服务映射、录制回放、虚拟设备合同、主客户端 driver 合同 | 逐功能补齐：人格、pattern、录制、反馈、语音寸止、音频跟随、desktop 回放和 Tavern HUD 回放已起步；下一步补完整 UI 矩阵和真实主客户端实现 | `fresh-install-tested`：服务映射、backend replay、frontend replay、Tavern HUD replay 与当前插件空安装布局；硬件 `blocked` |
+| 用户本人/本人授权的 `st-iot-bridge` 酒馆插件资产融合与超越 | SillyTavern 薄代理、旧功能对照、酒馆 HUD 体验迁移、旧架构淘汰、体验升级 | 把旧仓行为拆成“必须等价保留的用户体验”“旧架构不再沿用的设备/运行时代码”“需要在小念里做得更好的交互”三类；YCY 回放入口已进入 SillyTavern HUD 并完成空安装与浏览器 harness 矩阵，下一步补真实运行 SillyTavern 与缩放/用户主题矩阵 | `mock-tested`：Tavern HUD browser harness 覆盖 320/375/768/1024/1440/1920 在线播放态和离线浅色态；`fresh-install-tested`：当前插件安装到空 SillyTavern-shaped 目录；真实运行 SillyTavern 与硬件仍 `blocked` |
+| 用户本人/本人授权的 `ycy-controller-public` 全功能融合 | YCY/Yokonex 功能等价矩阵、服务映射、录制回放、虚拟设备合同、主客户端 driver 合同 | 逐功能补齐：人格、pattern、录制、反馈、语音寸止、音频跟随、desktop 回放和 Tavern HUD 回放已起步；下一步补真实运行 SillyTavern、真实主客户端实现和授权真机回读 | `mock-tested`：服务映射、backend replay、frontend replay 与 Tavern HUD browser harness；`fresh-install-tested`：当前插件空安装布局；硬件 `blocked` |
 | 只把本人创作/本人授权源当第一方 | 来源分级、secret 边界、许可边界 | `MrLing1202/st-iot-bridge` 与 `MrLing1202/ycy-controller-public` 可读、可迁移、可审计；token/令牌只作本机授权，不入库 | `implemented` |
 | DG-Lab 与 YCY/Yokonex 全部虚拟化 | 通用 capability contract、in-memory fixture、HTTP main-client fixture、输出调度器 | 已有 YCY speed/mode、DG-Lab intensity；下一步补 DG-Lab monitor/failure fixture、DG-Lab pulse playback、跨品牌 stop/readback 统一验收 | `mock-tested` 起步 |
 | 全局小念桌宠高度个性化 | 桌宠外观、停靠、透明度、互动频率、行为模式、回复朗读、看屏幕授权 | 建立角色/桌宠设置 schema 与预览式保存，先覆盖恶意字段、超大配置、恢复默认和导出隐私清理 | `blocked` |
@@ -75,7 +75,7 @@ GDDZ 采用六层结构。
 | 本地优先 STT/TTS | sherpa-onnx、whisper.cpp、Piper/OHF Piper、云端补强 | 建立候选模型体积、许可证、CPU/RAM、首字延迟和离线可用性对比 | `blocked` |
 | 屏幕理解双模式 | 单帧主动提问、持续观察、文本优先、图像补强 | 区分权限、频率、停止按钮和审计记录；敏感窗口遮罩或拒绝 | `blocked` |
 | 传感器闭环玩法 | 设备状态、语音、游戏、屏幕、外部传感器多源融合 | 先做传感器事件标准化、跳变过滤、断连降级和并发玩法 fail-closed | `blocked` |
-| 国际级 UI/UX | 信息责任表、少即是多、响应式、无学习成本、性能预算 | 每个 UI round 必须调用 `ui-ux-pro-max` 并跑真实浏览器/Electron 矩阵；当前只完成 desktop 与 Tavern YCY 回放入口的 focused 证据 | `mock-tested` 起步 |
+| 国际级 UI/UX | 信息责任表、少即是多、响应式、无学习成本、性能预算 | 每个 UI round 必须调用 `ui-ux-pro-max` 并跑浏览器/Electron 矩阵；当前 desktop 有既有矩阵，Tavern YCY 回放入口已补 browser harness，下一步是真实运行 SillyTavern、缩放与用户主题 | `mock-tested` 起步 |
 | 验证矩阵与真实验收 | 功能、兼容、性能、UX、安装、安全、真实用户验收 | 每个功能只按证据等级声明；真实硬件必须另行授权并满足同次四项回读 | `implemented`：矩阵存在；多数验收仍 `blocked` |
 
 ## 6. 里程碑

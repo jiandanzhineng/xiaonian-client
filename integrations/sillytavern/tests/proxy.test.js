@@ -532,7 +532,7 @@ describe('SillyTavern thin proxy', () => {
     const style = fs.readFileSync(path.join(__dirname, '..', 'ui', 'style.css'), 'utf8').replace(/\r?\n/g, '\r\n');
     assert.equal(
       crypto.createHash('sha256').update(style).digest('hex').toUpperCase(),
-      'A0AE1E6309E009BB534CEBEE8445D9B9975D62B61F356AA38B8B20AB3C4907C7',
+      'C083A509DAA54E8CB9F0790314984D3EBCAD3803C8D8C9E6D89BC28CCD92A14F',
     );
   });
 

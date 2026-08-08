@@ -6,7 +6,7 @@ Updated: 2026-08-08.
 
 | Priority | Item | Required evidence |
 | --- | --- | --- |
-| P0 | Extend the `ycy-controller-public` YCY/Yokonex feature-equivalence matrix into service mappings | First service mapper slice, cross-brand replay compiler, backend YCY replay player, frontend YCY recording import-preview-confirm-stop surface and SillyTavern HUD YCY replay tab are `mock-tested` for personality, pattern, recording/replay, feedback, voice-climax, audio-reactive plans, plan-only YCY replay actions, confirmed virtual YCY playback and the user-visible UI seams; the current six-tab plugin empty install layout is `fresh-install-tested`; remaining evidence is full UI matrix and hardware proof |
+| P0 | Extend the `ycy-controller-public` YCY/Yokonex feature-equivalence matrix into service mappings | First service mapper slice, cross-brand replay compiler, backend YCY replay player, frontend YCY recording import-preview-confirm-stop surface and SillyTavern HUD YCY replay tab are `mock-tested` for personality, pattern, recording/replay, feedback, voice-climax, audio-reactive plans, plan-only YCY replay actions, confirmed virtual YCY playback and the user-visible UI seams; the current six-tab plugin empty install layout is `fresh-install-tested`; the Tavern YCY browser harness matrix is `mock-tested`; remaining evidence is real running SillyTavern runtime, full zoom/user-theme matrix and hardware proof |
 | P0 | Define GDDZ capability contract and virtual devices for YCY/Yokonex and DG-Lab | YCY contract, speed/mode scheduler mapper, YCY production HTTP fixture, DG-Lab virtual contract/fixture, DG-Lab intensity scheduler mapper, DG-Lab production HTTP fixture, cross-brand replay compiler and backend YCY replay player are `mock-tested`; YCY main-client driver contract is `implemented`; remaining evidence is service mappings, monitor-stream/failure fixtures, DG-Lab pulse playback and fresh/hardware proof |
 | P0 | Keep the user's long-form GDDZ vision traceable to concrete actions | The long-term plan now contains a traceability matrix for first-party source fusion, device virtualization, pet/role/story/AI/latency/model/UI/feedback/game/waveform/voice/screen/sensor goals; every later checkpoint must update the row it advances and leave unimplemented rows as `blocked` |
 | P0 | Keep public and first-party source discovery current before each new device family | 2026-08-08 refresh is `implemented`; remaining evidence is per-repository read notes before code-level adoption and user-authenticated access for private/404 sources |
@@ -254,6 +254,14 @@ Updated: 2026-08-08.
   preserved the accepted CSS hash
   `A0AE1E6309E009BB534CEBEE8445D9B9975D62B61F356AA38B8B20AB3C4907C7`, avoided
   direct transport/secret runtime patterns and cleaned its temp root.
+- Added the first current-source SillyTavern HUD YCY browser harness matrix.
+  Evidence is `mock-tested`: Chromium rendered the canonical `extension.js` and
+  `style.css` through SillyTavern import stubs at `320`, `375`, `768`, `1024`,
+  `1440` and `1920` for online imported/armed/playing YCY replay, plus `320`
+  and `1024` offline light-theme states. The red-first run caught and the fix
+  removed a stale five-column override, sub-44px phone controls and live-status
+  clipping. `npm run test:plugin` now passes 27 tests and the accepted CSS hash
+  is `C083A509DAA54E8CB9F0790314984D3EBCAD3803C8D8C9E6D89BC28CCD92A14F`.
 - Expanded the GDDZ long-term action plan with a user-long-form traceability
   matrix. Evidence is `implemented`: first-party `st-iot-bridge` and
   `ycy-controller-public` fusion, DG-Lab/YCY virtualization, pet, role-card,

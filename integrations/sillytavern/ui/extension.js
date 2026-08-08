@@ -564,13 +564,21 @@ function renderDevicePicker(status, target) {
     const battery = numericOrNull(data.battery ?? data.battery_level);
     const reportDelay = numericOrNull(data.report_delay_ms ?? data.reportDelayMs);
     const suffix = [state.monitorPhase === 'connected' ? '实时' : '', reportDelay ? `${Math.round(reportDelay)}ms` : '', battery !== null ? `${Math.max(0, Math.min(100, Math.round(battery)))}%` : ''].filter(Boolean).join(' · ');
+    const compactStatusLabel = view.tone === 'danger'
+        ? '离线'
+        : state.monitorPhase === 'connected'
+            ? '实时'
+            : view.tone === 'warn'
+                ? '待机'
+                : view.label;
+    const statusLabel = isCompactHudViewport() ? compactStatusLabel : (suffix || view.label);
     return `<label class="st-iot-hud-device-picker" title="${escapeHtml(target ? `${deviceLabel(target)} · ${deviceId(target)}` : '当前没有可用设备')}">
         <i class="fa-solid fa-plug" aria-hidden="true"></i>
         <select class="interactable" data-setting="default-device" data-action="select-device" aria-label="当前设备">
             <option value="" ${state.selectedId ? '' : 'selected'}>自动选择设备</option>
             ${selectedExists ? '' : `<option value="${escapeHtml(state.selectedId)}" selected>固定设备未发现</option>`}${options}
         </select>
-    </label><span class="st-iot-hud-link-state" data-tone="${escapeHtml(view.tone)}" title="${escapeHtml(`${view.detail}${suffix ? `；${suffix}` : ''}`)}"><span class="st-iot-hud-status-dot" aria-hidden="true"></span><strong>${escapeHtml(suffix || view.label)}</strong></span>`;
+    </label><span class="st-iot-hud-link-state" data-tone="${escapeHtml(view.tone)}" title="${escapeHtml(`${view.detail}${suffix ? `；${suffix}` : ''}`)}"><span class="st-iot-hud-status-dot" aria-hidden="true"></span><strong>${escapeHtml(statusLabel)}</strong></span>`;
 }
 
 function renderRuntime(status, target) {

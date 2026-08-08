@@ -1,5 +1,158 @@
 # Quality Decay Ledger
 
+## 2026-08-08 GDDZ Tavern YCY Browser Harness Matrix
+
+Base commit and rollback point: `9845a43` (`docs: record Tavern YCY install
+evidence`). Latest checkpoint risk: the current six-tab SillyTavern HUD now has
+first-party/user-authorized YCY replay controls and fresh install-layout
+evidence, but visual acceptance still belongs to source strings and file hashes
+rather than a current rendered browser artifact. If this remains untested, long
+YCY recording names, six compact tabs, small-width HUD controls or keyboard
+focus could regress while the verification matrix still sounds stronger than
+the evidence.
+
+### Before Action
+
+- One step: add a temporary browser harness that serves the canonical
+  `integrations/sillytavern/ui/extension.js` and `style.css` with minimal
+  SillyTavern import stubs, then inspect the YCY tab across the required width
+  matrix without touching the user's existing `8001` listener.
+- Ten steps: this becomes the fast visual safety net before a real running
+  SillyTavern session, DG-Lab HUD exposure, story/role-card surfaces and the
+  future full information-architecture redesign.
+- Hundred steps: if GDDZ keeps relying on static HUD tests, the product can
+  recreate the old `st-iot-bridge` drift problem where the repository says a
+  feature exists but users see clipped, duplicated or unreachable controls. The
+  counterfactual is to start a full SillyTavern runtime now, but the local
+  `8001` port is already owned by another process and must not be overwritten
+  for mock-level visual evidence.
+
+### UI Skill Invocation
+
+- Skill: `evidence-led-delivery` read from
+  `/Users/apple/.codex/skills/evidence-led-delivery/SKILL.md`.
+- Shared standard: `/Users/apple/.agent/DEVELOPMENT.md` read and
+  `node /Users/apple/.agent/verify-entrypoints.js` passed.
+- Project rules: `AGENTS.md`, `docs/plan/2026-08-08-gddz-long-term-action-plan.md`,
+  `docs/plan/managed-delivery-ledger.md` and
+  `docs/test/current-verification-matrix.md` were reread.
+- Skill: `ui-ux-pro-max` read from
+  `/Users/apple/.codex/skills/ui-ux-pro-max/SKILL.md`.
+- References: `references/quick-reference.md` and `references/pro-rules.md`.
+- Query:
+  `SillyTavern companion HUD YCY replay real browser responsive clipping keyboard touch --domain ux`.
+- Selected rules: touch-friendly targets, keyboard navigation, visible focus
+  states, 8px touch spacing, no horizontal scroll, viewport meta, mobile-first
+  breakpoints, dynamic text/long-content resistance and reduced-motion support.
+- Rejected rules: a full visual redesign, density mode, font shrinking or
+  using truncation to hide layout failure. This round preserves the existing HUD
+  language and tests it honestly.
+- Playwright skill: `/Users/apple/.codex/skills/playwright/SKILL.md` was read;
+  `npx` is available (`10.9.8`). The milestone uses an automated browser test
+  because repository CI needs repeatable visual assertions; screenshots go
+  under `output/playwright/`.
+
+### Planned Falsification
+
+- The harness must import the current canonical extension and stylesheet rather
+  than a copied fixture.
+- Widths `320`, `375`, `768`, `1024`, `1440` and `1920` must render the open
+  YCY panel with no document/HUD horizontal overflow.
+- Critical labels, status badges, tabs, buttons, selects and compact values must
+  have positive visible dimensions, avoid vertical writing, and not exceed their
+  visible boxes except for body/explanatory copy that is allowed to wrap.
+- Long device names, long recording names, recent imports, disabled/backend
+  error state, imported/armed state and playing/stop state must all be exercised.
+- Keyboard focus must reach the YCY tab, JSON editor, YCY device selector,
+  import, confirm and stop controls with focus styling still detectable.
+- The harness must not claim real SillyTavern runtime, live backend, physical
+  YCY/Yokonex output or hardware readback.
+
+### Evidence
+
+- `mock-tested`: `node --check integrations/sillytavern/ui/extension.js` and
+  `node --check integrations/sillytavern/tests/hudVisual.test.js` returned no
+  syntax errors.
+- `mock-tested`: the first `node --test
+  integrations/sillytavern/tests/hudVisual.test.js` run failed before fixes.
+  It caught the stale five-column override for a six-tab HUD, sub-44px mobile
+  touch targets, horizontally clipped live runtime status and a Playwright
+  textarea fill/blur race that could hide the real UI assertions.
+- `implemented`: `integrations/sillytavern/ui/style.css` now keeps the tool
+  tabs at six columns, gives phone-width and coarse-pointer HUD controls
+  44px-minimum touch height, and widens the full-size runtime status chip.
+- `implemented`: `integrations/sillytavern/ui/extension.js` now uses compact
+  status labels such as `实时`, `待机` or `离线` at compact HUD widths while
+  preserving the full live detail in the title text.
+- `mock-tested`: `integrations/sillytavern/tests/hudVisual.test.js` serves the
+  canonical `extension.js` and `style.css` with SillyTavern import stubs and
+  mock plugin API routes. It covers online imported/armed/playing YCY replay at
+  `320`, `375`, `768`, `1024`, `1440` and `1920` widths, plus offline light
+  theme at `320` and `1024`.
+- `mock-tested`: the browser assertions verify no document/HUD horizontal
+  overflow, six visible tool tabs on one stable row, positive visible boxes, no
+  vertical writing, no critical label/button/select/status clipping, 44px
+  phone-width touch boxes for primary controls, keyboard focus reachability for
+  YCY tab/editor/select/import/stop controls and screenshot capture.
+- `mock-tested`: focused screenshots were captured under
+  `output/playwright/tavern-ycy-hud/` for
+  `online-playing-320/375/768/1024/1440/1920.png` and
+  `offline-light-320/1024.png`. The `320px` online and offline screenshots
+  were manually inspected after the passing run.
+- `mock-tested`: `node --test integrations/sillytavern/tests/hudVisual.test.js`
+  passed two browser-harness tests after fixes.
+- `mock-tested`: `npm run test:plugin` passed 27 plugin tests, including the
+  new browser matrix, existing proxy safety boundaries, HUD source guards and
+  the updated CRLF-normalized CSS baseline SHA-256
+  `C083A509DAA54E8CB9F0790314984D3EBCAD3803C8D8C9E6D89BC28CCD92A14F`.
+- `mock-tested`: `npm run test:installer` passed seven installer tests and
+  `git diff --check` returned no errors.
+- `mock-tested`: the non-test source boundary scan matched only pre-existing
+  `st-iot-hud-mqtt-pair*` CSS selectors. The added-line transport/secret scan
+  over changed HUD source and tests returned no matches for BLE, new WebSocket,
+  MQTT runtime, remote tunnels, `clientId`, `targetId`, bearer/API-key or
+  secret-shaped additions.
+- `blocked`: this is not a real running SillyTavern runtime attached to the
+  user's existing `8001` process, not a browser zoom matrix, not a live backend
+  acceptance run and not physical YCY/Yokonex hardware readback.
+
+### Hostile Review
+
+- The harness reads current source files directly from
+  `integrations/sillytavern/ui/`; there is no copied fixture that can drift
+  independently from the plugin shipped by the installer.
+- The initial failing run proved the test can detect the exact UI regressions
+  this milestone was meant to catch: stale CSS overrides, touch target
+  regression and status clipping.
+- The test advances YCY replay through mock Tavern plugin routes only. It does
+  not introduce BLE, WebSocket, MQTT, token, remote tunnel or physical device
+  runtime behavior into the SillyTavern HUD.
+- A remaining weak point is zoom and real SillyTavern chrome. The harness
+  proves browser-rendered HUD layout under controlled imports and API mocks,
+  but not SillyTavern's full DOM, extension loader timing, user themes or live
+  `8001` state.
+
+| Dimension | State | Evidence |
+| --- | --- | --- |
+| Functionality | improved | YCY HUD imported/armed/playing and offline states now have browser-harness coverage |
+| Safety | unchanged | No device output path or physical output authorization changed |
+| Evidence integrity | improved | Static HUD claims are now backed by failing-then-passing browser assertions |
+| Installation | unchanged | Installer still passed; no new fresh install was performed this round |
+| Compatibility | improved | Six-tab HUD no longer inherits a stale five-column CSS override |
+| UX | improved | 320/375 touch controls meet 44px height and runtime status avoids silent clipping |
+| Performance | unchanged | No runtime workload or model path changed |
+| Maintainability | improved | Visual harness reuses canonical HUD files and guards future CSS drift |
+| Observability | improved | Screenshots and layout issue strings expose future HUD regressions |
+| Security | unchanged | No new secret or transport surface was introduced |
+
+### Residual And Rollback
+
+Rollback by reverting the next checkpoint or returning to `9845a43`. The next
+evidence step for this surface is a real running SillyTavern visual matrix with
+the current six-tab HUD, browser zoom coverage, long-text user themes and the
+same no-overflow/no-clipping/focus/touch assertions. Physical-device readback
+still requires separate explicit user authorization.
+
 ## 2026-08-08 GDDZ Tavern YCY Fresh Install Layout
 
 Base commit and rollback point: `a844576` (`feat: expose YCY replay in Tavern
