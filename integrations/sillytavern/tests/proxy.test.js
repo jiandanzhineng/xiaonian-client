@@ -493,7 +493,7 @@ describe('SillyTavern thin proxy', () => {
     assert.equal(harness.bodyChildren.length, 2);
     assert.equal(elements.get(harness.runtime.TOUR_STEPS[0].selector).classList.contains('st-iot-tour-highlight'), true);
     assert.match(harness.runtime.tourState.tooltip.innerHTML, /设备状态面板/);
-    assert.match(harness.runtime.tourState.tooltip.innerHTML, /1 \/ 10/);
+    assert.match(harness.runtime.tourState.tooltip.innerHTML, /1 \/ 11/);
 
     harness.runtime.showTourStep(1);
     assert.equal(harness.runtime.state.collapsed, false);
@@ -524,7 +524,7 @@ describe('SillyTavern thin proxy', () => {
     assert.equal(harness.runtime.tourState.stepIndex, 1);
     assert.equal(harness.runtime.state.collapsed, false);
     assert.equal(actionPanel.classList.contains('st-iot-tour-highlight'), true);
-    assert.match(harness.runtime.tourState.tooltip.innerHTML, /2 \/ 10/);
+    assert.match(harness.runtime.tourState.tooltip.innerHTML, /2 \/ 11/);
     harness.runtime.endTour();
   });
 
@@ -532,7 +532,7 @@ describe('SillyTavern thin proxy', () => {
     const style = fs.readFileSync(path.join(__dirname, '..', 'ui', 'style.css'), 'utf8').replace(/\r?\n/g, '\r\n');
     assert.equal(
       crypto.createHash('sha256').update(style).digest('hex').toUpperCase(),
-      '7C6630F6DC597D1B5DD6C6CA1667628DF763BF979FD5A11242E14F97B7FEE3AF',
+      '7A00789C4DDA71EE172B3B183DC9D53F24A504AE4E083ADF2643632DAF9C25E4',
     );
   });
 
@@ -544,17 +544,17 @@ describe('SillyTavern thin proxy', () => {
     for (const contract of [
       '酒馆设备状态', '剧情承接', '感应输入', '真机输出状态',
       '震动', '电击', '总控', '管理与调整',
-      '安全', '控制', '试运行', 'YCY', '显示', '记录', '全部停止',
+      '安全', '控制', '试运行', 'YCY', 'DG-Lab', '显示', '记录', '全部停止',
     ]) assert.match(source, new RegExp(contract));
 
-    for (const panel of ['safety', 'control', 'channels', 'ycy', 'display', 'logs']) {
+    for (const panel of ['safety', 'control', 'channels', 'ycy', 'dglab', 'display', 'logs']) {
       assert.match(source, new RegExp(`\\['${panel}',`));
     }
     for (const selector of [
       '#st-iot-bridge-hud', '.st-iot-hud-runtime', '.st-iot-hud-storyline',
       '.st-iot-hud-grid', '.st-iot-hud-permission', '.st-iot-hud-tools-tabs',
       '.st-iot-hud-tools-panel', '.st-iot-hud-actions', '.st-iot-hud-ycy-editor',
-      '.st-iot-hud-ycy-pause',
+      '.st-iot-hud-ycy-pause', '.st-iot-hud-dglab-editor', '.st-iot-hud-dglab-preview',
     ]) assert.match(style, new RegExp(selector.replace('.', '\\.')));
 
     assert.match(style, /bottom:\s*88px/);
@@ -649,6 +649,96 @@ describe('SillyTavern thin proxy', () => {
     assert.equal(harness.runtime.state.ycyPlayback.playbackId, 'play-hud-1');
     await click('stop-ycy-replay');
     assert.equal(harness.runtime.state.ycyPlayback, null);
+    assert.ok(requests.every((request) => request.url.startsWith('/api/plugins/st-iot-bridge/')));
+  });
+
+  test('HUD exposes DG-Lab pulse replay through the plugin proxy with preview confirmation', async () => {
+    const requests = [];
+    const status = {
+      gatewayReachable: true,
+      configuredEnabled: true,
+      safetyConsentAccepted: true,
+      dglabEnabled: true,
+      watchdog: { state: 'idle', valid: false },
+      strengthMax: 50,
+      voltageMax: 20,
+      maxDurationMs: 5000,
+      cooldownMs: 3000,
+    };
+    const dglabDevice = {
+      id: 'dglab-hud-1',
+      name: 'DG-Lab HUD 设备',
+      connected: true,
+      capabilities: ['dglab.pulse', 'dglab.intensity'],
+      data: { dglab: { A: 0, B: 0 }, pulseFrames: { A: [], B: [] } },
+    };
+    const pulse = {
+      name: 'DG-Lab HUD pulse',
+      channel: 'A',
+      durationMs: 1200,
+      frames: [{ frequency: 25, intensity: 6 }, { frequency: 40, intensity: 0 }],
+    };
+    const harness = hudRenderHarness({
+      fetchImpl: async (url, options = {}) => {
+        requests.push({ url, options });
+        const body = options.body ? JSON.parse(options.body) : null;
+        if (url.endsWith('/status')) return { ok: true, status: 200, text: async () => JSON.stringify(status) };
+        if (url.endsWith('/devices')) return { ok: true, status: 200, text: async () => JSON.stringify({ ok: true, devices: [dglabDevice] }) };
+        if (url.endsWith('/logs?limit=8')) return { ok: true, status: 200, text: async () => JSON.stringify({ ok: true, entries: [] }) };
+        if (url.endsWith('/game/context')) return { ok: true, status: 200, text: async () => JSON.stringify({ ok: true, summary: '等待剧情动作' }) };
+        if (url.endsWith('/gddz/ycy/mappings')) return { ok: true, status: 200, text: async () => JSON.stringify({ ok: true, recordings: [] }) };
+        if (url.endsWith('/gddz/dglab/pulse/preview')) {
+          assert.deepEqual(body, pulse);
+          return { ok: true, status: 200, text: async () => JSON.stringify({
+            ok: true,
+            requiresUserPreview: true,
+            previewOnly: true,
+            actionCount: 2,
+            frameCount: 2,
+            durationMs: 1200,
+            targetDeviceId: 'secret-dglab-target-should-not-render',
+            token: 'visual-token-should-not-render',
+            actions: [{ capability: 'dglab.pulse', channel: 'A' }, { capability: 'dglab.clear', channel: 'A' }],
+          }) };
+        }
+        if (url.endsWith('/gddz/dglab/pulse/play')) {
+          assert.equal(body.deviceId, 'dglab-hud-1');
+          assert.equal(body.previewConfirmed, true);
+          assert.deepEqual(body.pulse, pulse);
+          assert.equal(body.compiledReplay, undefined);
+          assert.equal(body.targetDeviceId, undefined);
+          assert.equal(body.token, undefined);
+          return { ok: true, status: 200, text: async () => JSON.stringify({ ok: true, playbackId: 'dglab-play-hud-1', durationMs: 1200, dispatch: 'outputScheduler-confirmed-preview' }) };
+        }
+        if (url.endsWith('/gddz/dglab/replay/dglab-play-hud-1/stop')) {
+          assert.equal(body.reason, 'sillytavern-hud-dglab-replay-stop');
+          return { ok: true, status: 200, text: async () => JSON.stringify({ ok: true, stopped: true }) };
+        }
+        throw new Error(`unexpected request ${url}`);
+      },
+    });
+    Object.assign(harness.runtime.state, {
+      status,
+      devices: [dglabDevice],
+      dglabPulseText: JSON.stringify(pulse, null, 2),
+      settingsOpen: true,
+      activePanel: 'dglab',
+    });
+    harness.runtime.render();
+    assert.match(harness.html(), /DG-Lab pulse 回放/);
+    assert.match(harness.html(), /data-action="preview-dglab-pulse"/);
+    assert.match(harness.html(), /data-action="play-dglab-replay"/);
+
+    const click = (action) => harness.runtime.handleClick({ target: { closest: () => ({ dataset: { action } }) } });
+    await click('preview-dglab-pulse');
+    assert.deepEqual(harness.runtime.state.dglabImport.pulse, pulse);
+    await click('play-dglab-replay');
+    assert.equal(harness.runtime.state.dglabArmed, true);
+    assert.equal(requests.some((request) => request.url.endsWith('/gddz/dglab/pulse/play')), false);
+    await click('play-dglab-replay');
+    assert.equal(harness.runtime.state.dglabPlayback.playbackId, 'dglab-play-hud-1');
+    await click('stop-dglab-replay');
+    assert.equal(harness.runtime.state.dglabPlayback, null);
     assert.ok(requests.every((request) => request.url.startsWith('/api/plugins/st-iot-bridge/')));
   });
 

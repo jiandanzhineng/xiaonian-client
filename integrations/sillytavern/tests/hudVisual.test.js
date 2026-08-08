@@ -9,7 +9,7 @@ const { chromium } = require('playwright');
 
 const repoRoot = path.resolve(__dirname, '../../..');
 const uiRoot = path.resolve(__dirname, '../ui');
-const screenshotRoot = path.join(repoRoot, 'output', 'playwright', 'tavern-ycy-hud');
+const screenshotRoot = path.join(repoRoot, 'output', 'playwright', 'tavern-gddz-hud');
 const PLUGIN_BASE = '/api/plugins/st-iot-bridge';
 
 function contentType(filePath) {
@@ -30,6 +30,22 @@ function longRecording() {
       { atMs: 1300, channel: 'B', mode: 0 },
       { atMs: 1800, channel: 'A', speedRaw: 12, durationMs: 700 },
       { atMs: 2700, channel: 'A', speedRaw: 0 },
+    ],
+  };
+}
+
+function longDglabPulse() {
+  return {
+    name: 'DG-Lab-pulse-with-a-very-long-name-that-must-not-break-the-hud-layout',
+    channel: 'A',
+    durationMs: 2800,
+    frequency: 38,
+    frames: [
+      { atMs: 0, channel: 'A', frequency: 25, intensity: 8 },
+      { atMs: 420, channel: 'A', frequency: 45, intensity: 18 },
+      { atMs: 880, channel: 'A', frequency: 55, intensity: 0 },
+      { atMs: 1300, channel: 'B', frequency: 35, intensity: 12 },
+      { atMs: 2100, channel: 'B', frequency: 35, intensity: 0 },
     ],
   };
 }
@@ -112,6 +128,7 @@ function statusPayload(scenario = 'online') {
       safetyConsentAccepted: true,
       safetyConsentRequiredVersion: 'visual-harness',
       ycyEnabled: false,
+      dglabEnabled: false,
       ycyPause: { paused: false, remainingMs: 0, pauseUntil: null, reason: '' },
       watchdog: { state: 'blocked', valid: false },
       lastError: 'visual harness backend offline state with a long but recoverable message',
@@ -125,8 +142,10 @@ function statusPayload(scenario = 'online') {
     strengthEnabled: true,
     shockEnabled: true,
     ycyEnabled: true,
+    dglabEnabled: true,
     ycySpeedRawMax: 40,
     ycyModeMax: 7,
+    dglabIntensityMax: 80,
     defaultDeviceId: 'ycy-visual-main',
     strengthMax: 50,
     voltageMax: 20,
@@ -172,6 +191,19 @@ function devicesPayload(scenario = 'online') {
         capabilities: ['strength', 'shock', 'reporting'],
         data: { strength: 0, shock: 0, voltage: 0, battery: 64, reportDelayMs: 1000 },
       },
+      {
+        id: 'dglab-visual-main',
+        name: 'DG-Lab visual fixture with a long device name that should stay selectable',
+        nickname: 'Long DG-Lab visual fixture',
+        connected: true,
+        capabilities: ['dglab.pulse', 'dglab.intensity', 'reporting'],
+        data: {
+          battery: 76,
+          reportDelayMs: 250,
+          dglab: { A: 0, B: 0 },
+          pulseFrames: { A: [], B: [] },
+        },
+      },
     ],
   };
 }
@@ -203,6 +235,30 @@ function compiledReplay(recording) {
         { atMs: 380, capability: 'ycy.speed', channel: 'A', value: 0 },
         { atMs: 620, capability: 'ycy.mode', channel: 'B', value: 3, durationMs: 500 },
         { atMs: 1300, capability: 'ycy.mode', channel: 'B', value: 0 },
+      ],
+    },
+  };
+}
+
+function compiledDglabPulse(pulse) {
+  return {
+    pulse: {
+      id: 'imported-dglab-pulse',
+      name: pulse.name || 'imported-dglab-pulse',
+      channel: pulse.channel || 'A',
+      durationMs: pulse.durationMs || 2800,
+    },
+    compiledReplay: {
+      durationMs: pulse.durationMs || 2800,
+      actionCount: 3,
+      frameCount: Array.isArray(pulse.frames) ? pulse.frames.length : 4,
+      requiresUserPreview: true,
+      targetDeviceId: 'secret-dglab-target-should-not-render',
+      token: 'visual-token-should-not-render',
+      actions: [
+        { atMs: 0, capability: 'dglab.pulse', channel: 'A', value: { frequency: 25, intensity: 8 }, durationMs: 420 },
+        { atMs: 460, capability: 'dglab.pulse', channel: 'A', value: { frequency: 45, intensity: 18 }, durationMs: 420 },
+        { atMs: 930, capability: 'dglab.clear', channel: 'A', value: 0 },
       ],
     },
   };
@@ -306,6 +362,27 @@ function createHudServer() {
         res.end(JSON.stringify({ ok: true, stopped: true }));
         return;
       }
+      if (url.pathname === `${PLUGIN_BASE}/gddz/dglab/pulse/preview` && req.method === 'POST') {
+        const body = await readJsonBody(req);
+        requests.push({ method: 'POST_BODY', path: url.pathname, body });
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(compiledDglabPulse(body)));
+        return;
+      }
+      if (url.pathname === `${PLUGIN_BASE}/gddz/dglab/pulse/play` && req.method === 'POST') {
+        const body = await readJsonBody(req);
+        requests.push({ method: 'POST_BODY', path: url.pathname, body });
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, playbackId: 'visual-dglab-playback-1', durationMs: 2800, received: body }));
+        return;
+      }
+      if (url.pathname.startsWith(`${PLUGIN_BASE}/gddz/dglab/replay/`) && url.pathname.endsWith('/stop') && req.method === 'POST') {
+        const body = await readJsonBody(req);
+        requests.push({ method: 'POST_BODY', path: url.pathname, body });
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, stopped: true }));
+        return;
+      }
       if (url.pathname === `${PLUGIN_BASE}/settings` && req.method === 'POST') {
         const body = await readJsonBody(req);
         res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -335,7 +412,7 @@ function createHudServer() {
   });
 }
 
-async function openHud(browser, serverUrl, { width, height, scenario = 'online', colorScheme = 'dark' }) {
+async function openHud(browser, serverUrl, { width, height, scenario = 'online', colorScheme = 'dark', panel = 'ycy' }) {
   const context = await browser.newContext({
     viewport: { width, height },
     colorScheme,
@@ -353,8 +430,8 @@ async function openHud(browser, serverUrl, { width, height, scenario = 'online',
   if (await collapse.getAttribute('aria-expanded') === 'false') await collapse.click();
   const toolsToggle = page.locator('#st-iot-bridge-hud [data-action="toggle-tools"]');
   if (await toolsToggle.getAttribute('aria-expanded') !== 'true') await toolsToggle.click();
-  await page.locator('#st-iot-bridge-hud [data-tools-tab="ycy"]').click();
-  await page.waitForSelector('#st-iot-hud-panel-ycy:not([hidden])');
+  await page.locator(`#st-iot-bridge-hud [data-tools-tab="${panel}"]`).click();
+  await page.waitForSelector(`#st-iot-hud-panel-${panel}:not([hidden])`);
   return { context, page };
 }
 
@@ -372,11 +449,25 @@ async function importArmAndPlay(page) {
   await page.waitForSelector('#st-iot-hud-panel-ycy [data-action="stop-ycy-replay"]');
 }
 
-async function waitForPanelText(page, expected, label) {
+async function importArmAndPlayDglab(page) {
+  await page.locator('#st-iot-hud-panel-dglab [data-setting="dglab-pulse-text"]').evaluate((element, value) => {
+    element.value = value;
+    element.dispatchEvent(new Event('input', { bubbles: true }));
+  }, JSON.stringify(longDglabPulse(), null, 2));
+  await page.locator('#st-iot-hud-panel-dglab [data-action="preview-dglab-pulse"]').dispatchEvent('click');
+  await waitForPanelText(page, '已预览', 'DG-Lab import preview', '#st-iot-hud-panel-dglab');
+  const playButton = page.locator('#st-iot-hud-panel-dglab [data-action="play-dglab-replay"]');
+  await playButton.dispatchEvent('click');
+  await waitForPanelText(page, '确认播放', 'DG-Lab arm replay', '#st-iot-hud-panel-dglab');
+  await playButton.dispatchEvent('click');
+  await page.waitForSelector('#st-iot-hud-panel-dglab [data-action="stop-dglab-replay"]');
+}
+
+async function waitForPanelText(page, expected, label, panelSelector = '#st-iot-hud-panel-ycy') {
   try {
-    await page.waitForFunction((text) => document.querySelector('#st-iot-hud-panel-ycy')?.textContent?.includes(text), expected, { timeout: 5000 });
+    await page.waitForFunction(({ selector, text }) => document.querySelector(selector)?.textContent?.includes(text), { selector: panelSelector, text: expected }, { timeout: 5000 });
   } catch (error) {
-    const panelText = await page.locator('#st-iot-hud-panel-ycy').innerText().catch(() => '<missing panel>');
+    const panelText = await page.locator(panelSelector).innerText().catch(() => '<missing panel>');
     const errors = await page.evaluate(() => window.__hudErrors || []).catch(() => []);
     throw new Error(`${label} did not reach ${expected}; panel text: ${panelText}; browser errors: ${errors.join(' | ')}`);
   }
@@ -409,7 +500,7 @@ async function layoutIssues(page, { touch = false } = {}) {
     if (hudRect.left < -1 || hudRect.right > window.innerWidth + 1) issues.push(`HUD out of viewport ${hudRect.left}:${hudRect.right}/${window.innerWidth}`);
 
     const tabs = [...root.querySelectorAll('.st-iot-hud-tools-tab')].filter(visible);
-    if (tabs.length !== 6) issues.push(`expected 6 tool tabs, saw ${tabs.length}`);
+    if (tabs.length !== 7) issues.push(`expected 7 tool tabs, saw ${tabs.length}`);
     if (tabs.length) {
       const firstTop = Math.round(tabs[0].getBoundingClientRect().top);
       for (const [index, tab] of tabs.entries()) {
@@ -421,14 +512,23 @@ async function layoutIssues(page, { touch = false } = {}) {
     const strictSelectors = [
       ['tools toggle', '[data-action="toggle-tools"]'],
       ['YCY tab', '[data-tools-tab="ycy"]'],
+      ['DG-Lab tab', '[data-tools-tab="dglab"]'],
       ['YCY tab label', '[data-tools-tab="ycy"] span'],
+      ['DG-Lab tab label', '[data-tools-tab="dglab"] span'],
       ['YCY badge', '#st-iot-hud-panel-ycy .st-iot-hud-badge'],
+      ['DG-Lab badge', '#st-iot-hud-panel-dglab .st-iot-hud-badge'],
       ['YCY device select', '#st-iot-hud-panel-ycy [data-action="select-ycy-device"]'],
+      ['DG-Lab device select', '#st-iot-hud-panel-dglab [data-action="select-dglab-device"]'],
       ['YCY import button', '#st-iot-hud-panel-ycy [data-action="import-ycy-recording"]'],
+      ['DG-Lab preview button', '#st-iot-hud-panel-dglab [data-action="preview-dglab-pulse"]'],
       ['YCY permission button', '#st-iot-hud-panel-ycy [data-action="toggle-ycy-permission"]'],
+      ['DG-Lab permission button', '#st-iot-hud-panel-dglab [data-action="toggle-dglab-permission"]'],
       ['YCY play button', '#st-iot-hud-panel-ycy [data-action="play-ycy-replay"]'],
+      ['DG-Lab play button', '#st-iot-hud-panel-dglab [data-action="play-dglab-replay"]'],
       ['YCY stop button', '#st-iot-hud-panel-ycy [data-action="stop-ycy-replay"]'],
+      ['DG-Lab stop button', '#st-iot-hud-panel-dglab [data-action="stop-dglab-replay"]'],
       ['YCY preview state', '#st-iot-hud-panel-ycy .st-iot-hud-ycy-preview em'],
+      ['DG-Lab preview state', '#st-iot-hud-panel-dglab .st-iot-hud-dglab-preview em'],
       ['YCY pause label', '#st-iot-hud-panel-ycy .st-iot-hud-ycy-pause strong'],
       ['YCY pause timer', '#st-iot-hud-panel-ycy .st-iot-hud-ycy-pause em'],
       ['runtime status', '#st-iot-bridge-hud .st-iot-hud-link-state strong'],
@@ -439,15 +539,24 @@ async function layoutIssues(page, { touch = false } = {}) {
     for (const [index, element] of [...root.querySelectorAll('#st-iot-hud-panel-ycy .st-iot-hud-ycy-preview strong, #st-iot-hud-panel-ycy .st-iot-hud-ycy-preview span, #st-iot-hud-panel-ycy .st-iot-hud-inline-note')].entries()) {
       addBoxIssues(element, `YCY content ${index + 1}`, false);
     }
+    for (const [index, element] of [...root.querySelectorAll('#st-iot-hud-panel-dglab .st-iot-hud-dglab-preview strong, #st-iot-hud-panel-dglab .st-iot-hud-dglab-preview span, #st-iot-hud-panel-dglab .st-iot-hud-inline-note')].entries()) {
+      addBoxIssues(element, `DG-Lab content ${index + 1}`, false);
+    }
     if (touch) {
       const touchSelectors = [
         ['tools toggle', '[data-action="toggle-tools"]'],
         ['YCY tab', '[data-tools-tab="ycy"]'],
+        ['DG-Lab tab', '[data-tools-tab="dglab"]'],
         ['YCY device select', '#st-iot-hud-panel-ycy [data-action="select-ycy-device"]'],
+        ['DG-Lab device select', '#st-iot-hud-panel-dglab [data-action="select-dglab-device"]'],
         ['YCY import button', '#st-iot-hud-panel-ycy [data-action="import-ycy-recording"]'],
+        ['DG-Lab preview button', '#st-iot-hud-panel-dglab [data-action="preview-dglab-pulse"]'],
         ['YCY permission button', '#st-iot-hud-panel-ycy [data-action="toggle-ycy-permission"]'],
+        ['DG-Lab permission button', '#st-iot-hud-panel-dglab [data-action="toggle-dglab-permission"]'],
         ['YCY play button', '#st-iot-hud-panel-ycy [data-action="play-ycy-replay"]'],
+        ['DG-Lab play button', '#st-iot-hud-panel-dglab [data-action="play-dglab-replay"]'],
         ['YCY stop button', '#st-iot-hud-panel-ycy [data-action="stop-ycy-replay"]'],
+        ['DG-Lab stop button', '#st-iot-hud-panel-dglab [data-action="stop-dglab-replay"]'],
       ];
       for (const [label, selector] of touchSelectors) {
         for (const element of root.querySelectorAll(selector)) {
@@ -480,8 +589,8 @@ async function assertFocusable(page, selector, label) {
   assert.equal(hasFocusStyle, true, `${label} has no detectable focus style`);
 }
 
-describe('SillyTavern YCY HUD browser matrix', () => {
-  test('renders the current six-tab YCY replay HUD across responsive widths', { timeout: 120000 }, async () => {
+describe('SillyTavern GDDZ HUD browser matrix', () => {
+  test('renders the current seven-tab YCY replay HUD across responsive widths', { timeout: 120000 }, async () => {
     fs.mkdirSync(screenshotRoot, { recursive: true });
     const server = await createHudServer();
     let browser = null;
@@ -507,6 +616,52 @@ describe('SillyTavern YCY HUD browser matrix', () => {
       }
       assert.ok(server.requests.some((entry) => entry.path === `${PLUGIN_BASE}/gddz/ycy/recording/import`), 'import route was not exercised');
       assert.ok(server.requests.some((entry) => entry.path === `${PLUGIN_BASE}/gddz/ycy/recording/play`), 'play route was not exercised');
+    } finally {
+      await browser?.close();
+      await new Promise((resolve) => server.server.close(resolve));
+    }
+  });
+
+  test('renders the DG-Lab pulse replay HUD across responsive widths', { timeout: 120000 }, async () => {
+    fs.mkdirSync(screenshotRoot, { recursive: true });
+    const server = await createHudServer();
+    let browser = null;
+    try {
+      browser = await chromium.launch();
+      for (const width of [320, 375, 768, 1024, 1440, 1920]) {
+        const height = width <= 375 ? 812 : 900;
+        const { context, page } = await openHud(browser, server.url, { width, height, colorScheme: 'dark', panel: 'dglab' });
+        try {
+          await importArmAndPlayDglab(page);
+          await page.screenshot({ path: path.join(screenshotRoot, `dglab-playing-${width}.png`), fullPage: true });
+          assert.deepEqual(await layoutIssues(page, { touch: width <= 375 }), [], `DG-Lab layout issues at ${width}px`);
+          const panelText = await page.locator('#st-iot-hud-panel-dglab').innerText();
+          assert.doesNotMatch(panelText, /secret-dglab-target|targetDeviceId|visual-token|token|secret|BLE|MQTT|WebSocket/i);
+          if (width === 320) {
+            await assertFocusable(page, '#st-iot-bridge-hud [data-tools-tab="dglab"]', 'DG-Lab tab');
+            await assertFocusable(page, '#st-iot-hud-panel-dglab [data-setting="dglab-pulse-text"]', 'DG-Lab JSON editor');
+            await assertFocusable(page, '#st-iot-hud-panel-dglab [data-action="select-dglab-device"]', 'DG-Lab device select');
+            await assertFocusable(page, '#st-iot-hud-panel-dglab [data-action="preview-dglab-pulse"]', 'DG-Lab preview button');
+            await assertFocusable(page, '#st-iot-hud-panel-dglab [data-action="stop-dglab-replay"]', 'DG-Lab stop button');
+          }
+          await page.locator('#st-iot-hud-panel-dglab [data-action="stop-dglab-replay"]').dispatchEvent('click');
+          await waitForPanelText(page, '已停止', 'DG-Lab stop replay', '#st-iot-bridge-hud');
+        } finally {
+          await context.close();
+        }
+      }
+      assert.ok(server.requests.some((entry) => entry.path === `${PLUGIN_BASE}/gddz/dglab/pulse/preview`), 'DG-Lab preview route was not exercised');
+      assert.ok(server.requests.some((entry) => entry.path === `${PLUGIN_BASE}/gddz/dglab/pulse/play`), 'DG-Lab play route was not exercised');
+      assert.ok(server.requests.some((entry) => entry.path.startsWith(`${PLUGIN_BASE}/gddz/dglab/replay/`) && entry.path.endsWith('/stop')), 'DG-Lab stop route was not exercised');
+      const playBody = server.requests.find((entry) => entry.method === 'POST_BODY' && entry.path === `${PLUGIN_BASE}/gddz/dglab/pulse/play`)?.body;
+      assert.equal(playBody?.deviceId, 'dglab-visual-main');
+      assert.equal(playBody?.previewConfirmed, true);
+      assert.ok(playBody?.pulse && typeof playBody.pulse === 'object');
+      assert.equal(playBody?.compiledReplay, undefined);
+      assert.equal(playBody?.targetDeviceId, undefined);
+      assert.equal(playBody?.token, undefined);
+      const stopBody = server.requests.find((entry) => entry.method === 'POST_BODY' && entry.path.startsWith(`${PLUGIN_BASE}/gddz/dglab/replay/`))?.body;
+      assert.deepEqual(stopBody, { reason: 'sillytavern-hud-dglab-replay-stop' });
     } finally {
       await browser?.close();
       await new Promise((resolve) => server.server.close(resolve));

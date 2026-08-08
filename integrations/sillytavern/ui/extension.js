@@ -16,6 +16,7 @@ const TOOLS_TABS = [
     ['control', '控制'],
     ['channels', '试运行'],
     ['ycy', 'YCY'],
+    ['dglab', 'DG-Lab'],
     ['display', '显示'],
     ['logs', '记录'],
 ];
@@ -29,6 +30,17 @@ const YCY_SAMPLE_RECORDING = `{
     { "atMs": 1100, "channel": "A", "mode": 0 }
   ]
 }`;
+const DGLAB_SAMPLE_PULSE = `{
+  "name": "DG-Lab 酒馆安全预览",
+  "channel": "A",
+  "durationMs": 1200,
+  "frequency": 32,
+  "samples": [0, 12, 18, 0]
+}`;
+const DGLAB_PULSE_FIELDS = new Set([
+    'id', 'name', 'channel', 'frames', 'waveform', 'samples', 'data',
+    'durationMs', 'frequency', 'frequencyHz', 'version', 'tags', 'source',
+]);
 
 const state = {
     status: {},
@@ -57,6 +69,11 @@ const state = {
     ycyPlayback: null,
     ycyArmed: false,
     ycySelectedId: '',
+    dglabPulseText: DGLAB_SAMPLE_PULSE,
+    dglabImport: null,
+    dglabPlayback: null,
+    dglabArmed: false,
+    dglabSelectedId: '',
     interactionActive: false,
     selectInteracting: false,
     interactionStartedAt: 0,
@@ -73,6 +90,7 @@ const TOUR_STEPS = Object.freeze([
     { selector: `#${HUD_ID} [data-tools-tab="control"]`, title: '控制模式', content: '这里切换 AI 主动或被动，并调整当前设备的状态上报频率。', expandHud: true, panel: 'control' },
     { selector: `#${HUD_ID} [data-tools-tab="channels"]`, title: '低强度试运行', content: '正式联动前可在这里做短时测试，并随时停止单个通道或全部设备。', expandHud: true, panel: 'channels' },
     { selector: `#${HUD_ID} [data-tools-tab="ycy"]`, title: 'YCY 录制回放', content: '这里接入第一方 YCY/Yokonex 录制，先导入预览，再二次确认播放。真实连接仍由小念与主客户端负责。', expandHud: true, panel: 'ycy' },
+    { selector: `#${HUD_ID} [data-tools-tab="dglab"]`, title: 'DG-Lab pulse 回放', content: '这里预览 DG-Lab pulse JSON，再二次确认播放。真实连接与设备发现仍由小念主客户端负责。', expandHud: true, panel: 'dglab' },
     { selector: `#${HUD_ID} [data-tools-tab="display"]`, title: '显示设置', content: '调整面板停靠位置和透明度，偏好只影响当前酒馆 HUD。', expandHud: true, panel: 'display' },
     { selector: `#${HUD_ID} [data-tools-tab="logs"]`, title: '操作记录', content: '最近动作和诊断导出位于这里，便于核对失败与停止结果。', expandHud: true, panel: 'logs' },
     { selector: `#${HUD_ID} .st-iot-hud-collapse`, title: '引导完成', content: '需要复习时，再点右上角的新手引导按钮。' },
@@ -483,6 +501,92 @@ function ycyReplayBlocker(target = selectedYcyDevice()) {
     return '';
 }
 
+function objectValue(value) {
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : null;
+}
+
+function dglabSampleRows(source = {}) {
+    const waveform = objectValue(source.waveform) || {};
+    const rows = source.samples ?? source.data ?? waveform.samples;
+    return Array.isArray(rows) ? rows : [];
+}
+
+function parseDglabPulseText() {
+    const parsed = JSON.parse(state.dglabPulseText || '{}');
+    const envelope = objectValue(parsed?.pulse) ? parsed : null;
+    if (envelope) {
+        const unknownEnvelope = Object.keys(envelope).filter((field) => field !== 'pulse');
+        if (unknownEnvelope.length) throw new Error(`DG-Lab pulse 包含不支持的字段：${unknownEnvelope.join(', ')}`);
+    }
+    const pulse = Array.isArray(parsed)
+        ? { samples: parsed }
+        : objectValue(envelope?.pulse) || objectValue(parsed);
+    if (!pulse) throw new Error('DG-Lab pulse 必须是 JSON 对象或采样数组');
+    const unknown = Object.keys(pulse).filter((field) => !DGLAB_PULSE_FIELDS.has(field));
+    if (unknown.length) throw new Error(`DG-Lab pulse 包含不支持的字段：${unknown.join(', ')}`);
+    if (pulse.frames !== undefined) {
+        if (!Array.isArray(pulse.frames) || pulse.frames.length < 1) throw new Error('DG-Lab pulse 至少需要 1 个 frame');
+    } else if (dglabSampleRows(pulse).length < 2) {
+        throw new Error('DG-Lab pulse 至少需要 2 个采样或 1 个 frame');
+    }
+    return JSON.parse(JSON.stringify(pulse));
+}
+
+function dglabPulseSummary(pulse = {}) {
+    const frames = Array.isArray(pulse.frames) ? pulse.frames : [];
+    const samples = dglabSampleRows(pulse);
+    const durationMs = Number(pulse.durationMs) || Math.max(500, (frames.length || samples.length || 1) * 100);
+    return {
+        name: String(pulse.name || '未命名 DG-Lab pulse').trim(),
+        channel: String(pulse.channel || 'A').trim().toUpperCase(),
+        frameCount: frames.length || samples.length,
+        durationLabel: formatYcyDuration(durationMs),
+    };
+}
+
+function dglabReplayCapabilities(plan = {}) {
+    const actions = Array.isArray(plan.actions) ? plan.actions : [];
+    const capabilities = [...new Set(actions.map((action) => String(action?.capability || '').trim()).filter(Boolean))]
+        .filter((capability) => capability === 'dglab.pulse');
+    return capabilities.length ? capabilities : ['dglab.pulse'];
+}
+
+function dglabPlanSummary(plan = {}) {
+    const actions = Array.isArray(plan.actions) ? plan.actions : [];
+    const channels = [...new Set(actions.map((action) => String(action?.channel || '').trim()).filter(Boolean))];
+    return {
+        actionCount: Math.max(actions.length, Math.round(Number(plan.actionCount) || 0)),
+        frameCount: Math.max(0, Math.round(Number(plan.frameCount) || 0)),
+        channels,
+        capabilityLabels: dglabReplayCapabilities(plan).map(() => 'Pulse'),
+        durationLabel: formatYcyDuration(plan.durationMs),
+    };
+}
+
+function dglabDevices() {
+    return state.devices.filter((device) => online(device) && supports(device, 'dglab.pulse'));
+}
+
+function selectedDglabDevice() {
+    const devices = dglabDevices();
+    if (!devices.length) return null;
+    const preferredIds = [state.dglabSelectedId, state.selectedId, state.status.defaultDeviceId].filter(Boolean);
+    return preferredIds.map((id) => devices.find((device) => deviceId(device) === id)).find(Boolean) || devices[0];
+}
+
+function dglabReplayBlocker(target = selectedDglabDevice()) {
+    const status = state.status || {};
+    if (!state.dglabImport?.pulse) return '请先预览 DG-Lab pulse';
+    if (!target) return '没有在线 DG-Lab 设备';
+    if (status.gatewayReachable === false) return '主客户端离线';
+    if (status.configuredEnabled !== true || status.safetyConsentAccepted !== true) return '设备总控未确认';
+    if (status.dglabEnabled !== true) return 'DG-Lab 通道已关闭';
+    if (status.watchdog?.state === 'blocked') return '安全保护已锁定';
+    const missing = dglabReplayCapabilities(state.dglabImport?.compiledReplay || {}).find((capability) => !supports(target, capability));
+    if (missing) return '设备不支持 pulse 回放';
+    return '';
+}
+
 function watchdogView(status) {
     const watchdog = status.watchdog || {};
     if (watchdog.state === 'active' && watchdog.valid !== false) return { tone: 'ok', label: '保护中', detail: '主客户端安全倒计时有效' };
@@ -709,6 +813,37 @@ function renderYcyReplay() {
     </section>`;
 }
 
+function renderDglabReplay() {
+    const devices = dglabDevices();
+    const target = selectedDglabDevice();
+    const selectedId = deviceId(target);
+    const options = devices.map((device) => `<option value="${escapeHtml(deviceId(device))}" ${deviceId(device) === selectedId ? 'selected' : ''}>${escapeHtml(deviceLabel(device))}</option>`).join('');
+    let localSummary = null;
+    try { localSummary = dglabPulseSummary(parseDglabPulseText()); } catch (_) {}
+    const pulse = state.dglabImport?.pulse || null;
+    const plan = state.dglabImport?.compiledReplay || {};
+    const summary = pulse ? dglabPlanSummary(plan) : localSummary;
+    const blocker = dglabReplayBlocker(target);
+    const busy = state.commandBusy || state.stopBusy;
+    const channelEnabled = state.status?.dglabEnabled === true;
+    const title = pulse?.name || localSummary?.name || '等待 DG-Lab pulse';
+    const detail = pulse
+        ? `${summary.actionCount || 0} 动作 · ${(summary.channels || []).join('/') || '通道待定'} · ${summary.frameCount || 0} 帧 · ${summary.durationLabel}`
+        : localSummary
+            ? `${localSummary.channel} 通道 · ${localSummary.frameCount} 帧 · ${localSummary.durationLabel}`
+            : '粘贴 JSON 后先预览 pulse';
+    const badgeTone = state.dglabPlayback ? 'ok' : state.dglabImport ? 'warn' : 'muted';
+    const badgeText = state.dglabPlayback ? '播放中' : state.dglabArmed ? '待确认' : state.dglabImport ? '已预览' : '先预览';
+    return `<section id="st-iot-hud-panel-dglab" class="st-iot-hud-tools-panel" data-tools-panel="dglab" role="tabpanel" aria-labelledby="st-iot-hud-tab-dglab" ${state.activePanel === 'dglab' ? '' : 'hidden'}>
+        <div class="st-iot-hud-dglab-head"><div><strong>DG-Lab pulse 回放</strong><span>pulse 先预览，再确认输出</span></div><span class="st-iot-hud-badge" data-tone="${badgeTone}">${badgeText}</span></div>
+        <label class="st-iot-hud-dglab-editor"><span>Pulse JSON</span><textarea class="interactable" data-setting="dglab-pulse-text" spellcheck="false">${escapeHtml(state.dglabPulseText)}</textarea></label>
+        <div class="st-iot-hud-dglab-preview"><div><strong title="${escapeHtml(title)}">${escapeHtml(title)}</strong><span title="${escapeHtml(detail)}">${escapeHtml(detail)}</span></div><em>${pulse ? '后端预览有效' : '本地草稿'}</em></div>
+        <div class="st-iot-hud-form-row"><label class="st-iot-hud-device-picker st-iot-hud-dglab-device"><i class="fa-solid fa-plug" aria-hidden="true"></i><select class="interactable" data-action="select-dglab-device" aria-label="DG-Lab 播放设备"><option value="">${devices.length ? '选择 DG-Lab 设备' : '没有在线 DG-Lab 设备'}</option>${options}</select></label><button type="button" class="st-iot-hud-btn interactable ${state.commandBusy ? 'is-loading' : ''}" data-action="preview-dglab-pulse" ${busy ? 'disabled' : ''}>${state.commandBusy ? '预览中' : '预览 pulse'}</button></div>
+        <div class="st-iot-hud-subactions"><button type="button" class="st-iot-hud-btn interactable" data-action="toggle-dglab-permission" aria-pressed="${channelEnabled}" ${busy ? 'disabled' : ''}>${channelEnabled ? '暂停 DG-Lab' : '启用 DG-Lab'}</button><button type="button" class="st-iot-hud-btn ${state.dglabArmed ? 'warning' : ''} interactable" data-action="play-dglab-replay" aria-pressed="${state.dglabArmed}" title="${escapeHtml(blocker || (state.dglabArmed ? '再次点击会播放到所选 DG-Lab 设备' : '先锁定本次预览'))}" ${blocker || state.dglabPlayback || busy ? 'disabled' : ''}>${state.dglabArmed ? '确认播放' : '预览确认'}</button>${state.dglabPlayback ? `<button type="button" class="st-iot-hud-btn danger interactable" data-action="stop-dglab-replay" ${state.stopBusy ? 'disabled' : ''}>${state.stopBusy ? '停止中' : '停止回放'}</button>` : ''}</div>
+        <div class="st-iot-hud-inline-note" data-tone="${blocker ? 'warn' : state.dglabPlayback ? 'ok' : 'muted'}">${escapeHtml(state.dglabPlayback ? 'DG-Lab pulse 正在播放，可随时停止或使用全部停止。' : blocker || '真实连接与设备发现仍由小念主客户端负责。')}</div>
+    </section>`;
+}
+
 function renderDisplay() {
     const saved = preferences();
     const dock = saved.dock === 'left' ? 'left' : 'right';
@@ -738,6 +873,7 @@ function toolsTabIcon(key) {
         control: 'fa-sliders',
         channels: 'fa-vial',
         ycy: 'fa-film',
+        dglab: 'fa-wave-square',
         display: 'fa-display',
         logs: 'fa-clock-rotate-left',
     }[key] || 'fa-circle-dot';
@@ -745,7 +881,7 @@ function toolsTabIcon(key) {
 
 function renderTools(status, target) {
     const tabs = TOOLS_TABS.map(([key, label]) => `<button id="st-iot-hud-tab-${key}" type="button" class="st-iot-hud-tools-tab interactable" data-action="select-tools-panel" data-tools-tab="${key}" role="tab" aria-controls="st-iot-hud-panel-${key}" aria-selected="${state.activePanel === key}" tabindex="${state.activePanel === key ? '0' : '-1'}"><i class="fa-solid ${toolsTabIcon(key)}" aria-hidden="true"></i><span>${label}</span></button>`).join('');
-    return `<section class="st-iot-hud-tools"><button type="button" class="st-iot-hud-tools-toggle interactable" data-action="toggle-tools" aria-expanded="${state.settingsOpen}"><span><i class="fa-solid fa-sliders" aria-hidden="true"></i><span>管理与调整</span></span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button><div class="st-iot-hud-tools-body" ${state.settingsOpen ? '' : 'hidden'}><div class="st-iot-hud-tools-tabs" role="tablist" aria-label="酒馆设备管理">${tabs}</div>${renderSafety(status)}${renderControl(status, target)}${renderTest(target)}${renderYcyReplay()}${renderDisplay()}${renderLogs()}</div></section>`;
+    return `<section class="st-iot-hud-tools"><button type="button" class="st-iot-hud-tools-toggle interactable" data-action="toggle-tools" aria-expanded="${state.settingsOpen}"><span><i class="fa-solid fa-sliders" aria-hidden="true"></i><span>管理与调整</span></span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button><div class="st-iot-hud-tools-body" ${state.settingsOpen ? '' : 'hidden'}><div class="st-iot-hud-tools-tabs" role="tablist" aria-label="酒馆设备管理">${tabs}</div>${renderSafety(status)}${renderControl(status, target)}${renderTest(target)}${renderYcyReplay()}${renderDglabReplay()}${renderDisplay()}${renderLogs()}</div></section>`;
 }
 
 function render() {
@@ -803,7 +939,7 @@ function beginInteraction(event) {
     if (!control) return;
     state.interactionActive = true;
     state.interactionStartedAt = Date.now();
-    if (['select-device', 'select-ycy-device'].includes(control.dataset?.action)) state.selectInteracting = true;
+    if (['select-device', 'select-ycy-device', 'select-dglab-device'].includes(control.dataset?.action)) state.selectInteracting = true;
 }
 
 function endInteraction(event) {
@@ -816,7 +952,7 @@ function endInteraction(event) {
 }
 
 function handleHudFocusOut(event) {
-    if (!['select-device', 'select-ycy-device'].includes(event.target?.dataset?.action)) return;
+    if (!['select-device', 'select-ycy-device', 'select-dglab-device'].includes(event.target?.dataset?.action)) return;
     state.selectInteracting = false;
     endInteraction(event);
 }
@@ -838,7 +974,7 @@ function handleHudKeyDown(event) {
         return;
     }
     const control = interactiveControl(event);
-    if (['select-device', 'select-ycy-device'].includes(control?.dataset?.action) && ['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(event.key)) {
+    if (['select-device', 'select-ycy-device', 'select-dglab-device'].includes(control?.dataset?.action) && ['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(event.key)) {
         state.selectInteracting = true;
         state.interactionActive = true;
         state.interactionStartedAt = Date.now();
@@ -957,12 +1093,47 @@ async function stopYcyReplay() {
     state.ycyArmed = false;
 }
 
+async function previewDglabPulse() {
+    const pulse = parseDglabPulseText();
+    const compiledReplay = await post('/gddz/dglab/pulse/preview', pulse, 'sillytavern-hud');
+    state.dglabImport = { pulse, compiledReplay: compiledReplay || null };
+    state.dglabArmed = false;
+    return state.dglabImport;
+}
+
+async function playDglabReplay() {
+    const target = selectedDglabDevice();
+    const blocker = dglabReplayBlocker(target);
+    if (blocker) throw new Error(blocker);
+    if (!state.dglabArmed) {
+        state.dglabArmed = true;
+        setNotice('已锁定本次 DG-Lab pulse 预览；再次点击才会播放到设备。', 'warn');
+        return null;
+    }
+    const result = await post('/gddz/dglab/pulse/play', {
+        pulse: state.dglabImport.pulse,
+        deviceId: deviceId(target),
+        previewConfirmed: true,
+    }, 'sillytavern-hud');
+    state.dglabPlayback = result || null;
+    state.dglabArmed = false;
+    return result;
+}
+
+async function stopDglabReplay() {
+    const playbackId = state.dglabPlayback?.playbackId;
+    if (!playbackId) throw new Error('当前没有正在播放的 DG-Lab 回放');
+    await post(`/gddz/dglab/replay/${encodeURIComponent(playbackId)}/stop`, { reason: 'sillytavern-hud-dglab-replay-stop' }, 'sillytavern-hud');
+    state.dglabPlayback = null;
+    state.dglabArmed = false;
+}
+
 async function handleClick(event) {
     const button = event.target.closest('[data-action]');
     if (!button) return;
     const action = button.dataset.action;
-    const commandAction = ['report-delay', 'save-safety', 'test-strength', 'test-shock', 'toggle-strength-permission', 'toggle-shock-permission', 'toggle-all-permission', 'toggle-ai-autonomy', 'toggle-ycy-permission', 'import-ycy-recording', 'play-ycy-replay'].includes(action);
-    const stopAction = ['stop-strength', 'stop-shock', 'stop-all', 'stop-ycy-replay'].includes(action);
+    const commandAction = ['report-delay', 'save-safety', 'test-strength', 'test-shock', 'toggle-strength-permission', 'toggle-shock-permission', 'toggle-all-permission', 'toggle-ai-autonomy', 'toggle-ycy-permission', 'import-ycy-recording', 'play-ycy-replay', 'toggle-dglab-permission', 'preview-dglab-pulse', 'play-dglab-replay'].includes(action);
+    const stopAction = ['stop-strength', 'stop-shock', 'stop-all', 'stop-ycy-replay', 'stop-dglab-replay'].includes(action);
     if ((commandAction && (state.commandBusy || state.stopBusy)) || (stopAction && state.stopBusy)) return;
     let ownsCommandBusy = false;
     let ownsStopBusy = false;
@@ -1024,6 +1195,39 @@ async function handleClick(event) {
             if (!nextYcyEnabled) state.ycyPlayback = null;
             state.ycyArmed = false;
             await refresh();
+        } else if (action === 'preview-dglab-pulse') {
+            ownsCommandBusy = true;
+            state.commandBusy = true;
+            render();
+            const imported = await previewDglabPulse();
+            setNotice(imported?.pulse ? 'DG-Lab pulse 已预览，请二次确认后播放。' : 'DG-Lab pulse 已预览。', 'ok');
+        } else if (action === 'toggle-dglab-permission') {
+            ownsCommandBusy = true;
+            state.commandBusy = true;
+            const nextDglabEnabled = state.status.dglabEnabled !== true;
+            render();
+            await saveSettings({ dglabEnabled: nextDglabEnabled });
+            if (!nextDglabEnabled) state.dglabPlayback = null;
+            state.dglabArmed = false;
+            await refresh();
+        } else if (action === 'play-dglab-replay') {
+            if (!state.dglabArmed) {
+                await playDglabReplay();
+            } else {
+                ownsCommandBusy = true;
+                state.commandBusy = true;
+                render();
+                await playDglabReplay();
+                await refresh();
+                setNotice('DG-Lab pulse 已开始，可随时停止或使用全部停止。', 'ok');
+            }
+        } else if (action === 'stop-dglab-replay') {
+            ownsStopBusy = true;
+            state.stopBusy = true;
+            render();
+            await stopDglabReplay();
+            await refresh();
+            setNotice('DG-Lab 回放已停止。', 'ok');
         } else if (action === 'play-ycy-replay') {
             if (!state.ycyArmed) {
                 await playYcyReplay();
@@ -1152,6 +1356,12 @@ async function handleChange(event) {
         render();
         return;
     }
+    if (element.dataset.action === 'select-dglab-device') {
+        state.dglabSelectedId = element.value;
+        state.dglabArmed = false;
+        render();
+        return;
+    }
     const key = element.dataset.setting;
     if (!key) return;
     if (element.type === 'range') return;
@@ -1188,6 +1398,12 @@ function handleInput(event) {
         state.ycyRecordingText = event.target.value;
         state.ycyImport = null;
         state.ycyArmed = false;
+        return;
+    }
+    if (key === 'dglab-pulse-text') {
+        state.dglabPulseText = event.target.value;
+        state.dglabImport = null;
+        state.dglabArmed = false;
         return;
     }
     if (event.target.type !== 'range') return;

@@ -6,8 +6,8 @@ Updated: 2026-08-08.
 
 | Priority | Item | Required evidence |
 | --- | --- | --- |
-| P0 | Extend the `ycy-controller-public` YCY/Yokonex feature-equivalence matrix into service mappings | First service mapper slice, voice-climax runtime stop, confirmed audio-reactive scheduler dispatch, timed pause gate, visible pause status, cross-brand replay compiler, backend YCY replay player, frontend YCY recording import-preview-confirm-stop surface and SillyTavern HUD YCY replay tab are `mock-tested` for personality, pattern, recording/replay, feedback, triggered voice-climax emergency stop, preview-gated audio following, timed pause without auto-restart, pause-state rendering, plan-only YCY replay actions, confirmed virtual YCY playback and the user-visible UI seams; the current six-tab plugin empty install layout is `fresh-install-tested`; the Tavern YCY browser harness matrix is `mock-tested`; remaining evidence is live microphone/system-audio capture, real running SillyTavern runtime, full zoom/user-theme matrix and hardware proof |
-| P0 | Define GDDZ capability contract and virtual devices for YCY/Yokonex and DG-Lab | YCY contract, speed/mode scheduler mapper, YCY production HTTP fixture, DG-Lab virtual contract/fixture, DG-Lab intensity scheduler mapper, DG-Lab production HTTP fixture, monitor-stream/failure fixtures, DG-Lab pulse scheduler playback, DG-Lab backend replay player/API seam, cross-brand replay compiler, backend YCY replay player and desktop DG-Lab pulse replay UI are `mock-tested`; YCY main-client driver contract is `implemented`; remaining evidence is DG-Lab SillyTavern HUD surface, real independent-main-client implementation, fresh install and hardware proof |
+| P0 | Extend the `ycy-controller-public` YCY/Yokonex feature-equivalence matrix into service mappings | First service mapper slice, voice-climax runtime stop, confirmed audio-reactive scheduler dispatch, timed pause gate, visible pause status, cross-brand replay compiler, backend YCY replay player, frontend YCY recording import-preview-confirm-stop surface and the current seven-tab SillyTavern HUD YCY replay surface are `mock-tested` for personality, pattern, recording/replay, feedback, triggered voice-climax emergency stop, preview-gated audio following, timed pause without auto-restart, pause-state rendering, plan-only YCY replay actions, confirmed virtual YCY playback and the user-visible UI seams; only the previous six-tab plugin empty-install layout is `fresh-install-tested`; the current seven-tab Tavern YCY/DG-Lab browser harness matrix is `mock-tested`; remaining evidence is current seven-tab fresh install, live microphone/system-audio capture, real running SillyTavern runtime, full zoom/user-theme matrix and hardware proof |
+| P0 | Define GDDZ capability contract and virtual devices for YCY/Yokonex and DG-Lab | YCY contract, speed/mode scheduler mapper, YCY production HTTP fixture, DG-Lab virtual contract/fixture, DG-Lab intensity scheduler mapper, DG-Lab production HTTP fixture, monitor-stream/failure fixtures, DG-Lab pulse scheduler playback, DG-Lab backend replay player/API seam, cross-brand replay compiler, backend YCY replay player, desktop DG-Lab pulse replay UI and current seven-tab SillyTavern DG-Lab replay HUD are `mock-tested`; YCY main-client driver contract is `implemented`; remaining evidence is current seven-tab fresh install, real running SillyTavern, zoom/user-theme coverage, real independent-main-client implementation and hardware proof |
 | P0 | Keep the user's long-form GDDZ vision traceable to concrete actions | The long-term plan now contains a traceability matrix for first-party source fusion, device virtualization, pet/role/story/AI/latency/model/UI/feedback/game/waveform/voice/screen/sensor goals; every later checkpoint must update the row it advances and leave unimplemented rows as `blocked` |
 | P0 | Keep public and first-party source discovery current before each new device family | 2026-08-08 refresh is `implemented`; remaining evidence is per-repository read notes before code-level adoption and user-authenticated access for private/404 sources |
 | P0 | Add GDDZ latency instrumentation before optimizing models | Backend HTTP route, output-scheduler and replay-player P50/P95/P99 baseline is `mock-tested` through `/api/diagnostics/latency`; UI input, intent, model first-token, tool, dispatch, readback, auto-stop, low-end benchmark, fresh install and hardware latency remain `blocked` |
@@ -247,7 +247,7 @@ Updated: 2026-08-08.
   fields, escapes rendered text and avoids BLE/WebSocket/MQTT/token/remote
   runtime logic. `npm run test:plugin` passed 25 tests, `npm run test:backend`
   passed 136 tests and `npm run build` passed.
-- Verified the current six-tab SillyTavern plugin install layout. Evidence is
+- Verified the then-current six-tab SillyTavern plugin install layout. Evidence is
   `fresh-install-tested`: an empty SillyTavern-shaped `1.18.0` temp directory
   installed the canonical server/UI files, pinned port `8001`, enabled server
   plugins, matched source hashes, contained the YCY tab and confirm controls,
@@ -355,6 +355,19 @@ Updated: 2026-08-08.
   overflow, clipping, vertical writing or hostile pause-field leakage. Fresh
   install, real running SillyTavern, browser zoom/user-theme matrix and
   hardware remain unclaimed.
+- Added the DG-Lab pulse replay surface to the canonical SillyTavern HUD.
+  Evidence is `mock-tested`: the current seven-tab HUD accepts pulse JSON,
+  previews only through the XiaoNian plugin proxy, filters compatible devices,
+  requires a second explicit confirmation, plays with only `pulse`, `deviceId`
+  and `previewConfirmed: true`, and stops by an encoded backend playback id.
+  The Chromium harness covers YCY and DG-Lab replay at
+  `320/375/768/1024/1440/1920`, offline light states and the paused YCY dark
+  state under `output/playwright/tavern-gddz-hud/`; it measures one-row tab
+  stability, critical text/control fit, keyboard reachability, 44px phone
+  controls and non-rendering/non-replay of hostile target, token and secret
+  fields. `npm run test:plugin` passed 30 tests. Current seven-tab fresh install,
+  real running SillyTavern, browser zoom/user-theme matrix, real main-client
+  execution and hardware readback remain `blocked`.
 
 ## Residual
 
@@ -371,10 +384,10 @@ Updated: 2026-08-08.
   separately authorized physical-device readback are complete.
 - Non-user-authored reference repositories still carry license, copyright,
   provenance and compatibility risk until each one is explicitly reviewed.
-- The next GDDZ device step is either current six-tab SillyTavern real-browser
-  visual matrix evidence, a DG-Lab SillyTavern replay HUD surface, a real
-  independent-main-client conformance pass, or a fuller desktop/Tavern UI
-  visual matrix pass.
+- The next GDDZ device step is either a current seven-tab empty-install and real
+  SillyTavern acceptance pass, browser zoom/user-theme evidence, a real
+  independent-main-client conformance pass, or a fuller desktop UI visual
+  matrix pass.
   It must not import BLE/Web Bluetooth/Python runtime, copy GPL third-party code
   into this repository or enable the ycy-controller-public remote tunnel.
 - Latency optimization must continue from the new backend measurement seam:

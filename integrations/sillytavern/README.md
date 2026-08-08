@@ -1,6 +1,8 @@
-# 小念酒馆插件
+# 小念 Tavern 兼容层
 
-本目录是 SillyTavern 服务端插件与 HUD 的唯一源码。服务端只把
+本目录保留 SillyTavern 服务端插件与 HUD 的技术兼容源码，但产品口径
+不是“另一个酒馆插件”，而是把旧酒馆交互融进小念客户端的外部入口。
+服务端只把
 `/api/plugins/st-iot-bridge/*` 转发到本机小念 backend 的
 `/api/tavern/*`；设备发现、安全限制、冷却、输出定时、玩法和审计均
 由小念 backend 负责。
@@ -24,9 +26,9 @@ node scripts/install-sillytavern-plugin.js --sillytavern-dir "E:\path\to\SillyTa
 ```
 
 安装器只从本目录生成服务端插件和 UI 扩展，不存在第二份插件镜像。
-安装器识别固定的 SillyTavern `1.18.0`，启用 server plugins，并把酒馆端口
+安装器识别固定的 SillyTavern `1.18.0`，启用 server plugins，并把兼容端口
 明确设置为 `8001`。重复运行只覆盖受管插件文件。需要同时确认正在运行的
-酒馆身份时，可在命令末尾增加 `--verify-running`，安装器会检查
+外部兼容宿主身份时，可在命令末尾增加 `--verify-running`，安装器会检查
 `/csrf-token`，不会把其它本机网站误认为 SillyTavern。
 
 ## 保留接口

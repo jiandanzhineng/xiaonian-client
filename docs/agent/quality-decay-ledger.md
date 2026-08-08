@@ -1,5 +1,134 @@
 # Quality Decay Ledger
 
+## 2026-08-08 GDDZ DG-Lab SillyTavern HUD Replay UI
+
+Base commit and rollback point: `222070b` (`test: add DG-Lab desktop replay
+UI`). The worktree was clean before this round.
+
+### Latest Commit Risk Review
+
+- The desktop global-pet DG-Lab replay surface is `mock-tested`, but the
+  SillyTavern HUD still exposes only YCY replay. This creates a product split:
+  desktop users can exercise the backend DG-Lab replay seam while Tavern users
+  cannot, even though `st-iot-bridge` is a first-party/user-authorized source
+  whose HUD experience must be fully fused and improved in GDDZ.
+- Adding a seventh compact HUD tab can regress the current one-row phone layout,
+  touch target size, focus restoration and no-horizontal-overflow guarantees.
+- Reusing the YCY replay flow too mechanically could leak brand-specific
+  language, route names, target ids, token-shaped fields or direct-transport
+  copy into the user-facing HUD.
+- A browser harness mock can prove UI flow and proxy route shape, but it cannot
+  prove a real running SillyTavern session, user themes, browser zoom, main
+  client execution or physical DG-Lab device output.
+
+### UI Skill Invocation
+
+- Skill: `ui-ux-pro-max`, read
+  `/Users/apple/.codex/skills/ui-ux-pro-max/SKILL.md`,
+  `references/pro-rules.md` and `references/quick-reference.md`.
+- Search evidence:
+  `python3 /Users/apple/.codex/skills/ui-ux-pro-max/scripts/search.py "sillytavern hud device replay preview confirm stop safety compact responsive" --domain ux -n 8`
+  and
+  `python3 /Users/apple/.codex/skills/ui-ux-pro-max/scripts/search.py "compact game companion hud tab controls touch target status safety" --design-system -p "XiaoNian Tavern HUD" --variance 5 --motion 2 --density 8`.
+- Final-review search evidence:
+  `python3 /Users/apple/.codex/skills/ui-ux-pro-max/scripts/search.py "compact entertainment device control HUD safety confirmation responsive tabs" --domain ux -n 12`
+  and
+  `python3 /Users/apple/.codex/skills/ui-ux-pro-max/scripts/search.py "responsive tabs forms feedback touch accessibility" --stack html-tailwind`.
+- Selected rules: visible submit/success/error feedback, no horizontal scroll,
+  mobile-first responsive checks, one-row tab stability, visible labels,
+  semantic buttons/selects/textareas, keyboard focus visibility, 44px
+  coarse-pointer controls and reduced-motion compatibility.
+- Rejected rules: no marketplace/search-page information architecture, no new
+  visual language, no decorative animation, no density toggle, no icon-only
+  DG-Lab controls, no direct BLE/WebSocket/MQTT/token setup, and no client-side
+  replay plan execution outside XiaoNian backend.
+
+### Planned Falsification
+
+- Red tests should prove the HUD has no DG-Lab tab, preview route, play route
+  or stop route before implementation.
+- Plugin browser harness must exercise DG-Lab pulse JSON import, backend
+  preview, two-step confirm playback and stop through
+  `/api/plugins/st-iot-bridge/gddz/dglab/*`.
+- HUD checks must prove seven tabs stay on one row at 320/375/768/1024/1440/1920
+  widths, DG-Lab labels/status/buttons do not clip, phone controls remain at
+  least 44px, keyboard focus reaches the DG-Lab tab/editor/device/preview/stop
+  controls, and hostile `targetDeviceId`/token/secret fields are not rendered.
+- Route payload checks must prove playback sends only `pulse`, `deviceId` and
+  `previewConfirmed: true`, while stop uses an encoded backend playback id and
+  a HUD-specific reason.
+- This round must not claim real running SillyTavern, browser zoom/user-theme
+  matrix, fresh install, independent main-client execution or physical-device
+  readback.
+
+### Result And Evidence
+
+- Red-first `node --test integrations/sillytavern/tests/hudVisual.test.js`
+  failed against the inherited HUD because it had no DG-Lab tab or DG-Lab
+  preview/play/stop flow.
+- Added a seventh `DG-Lab` tools tab to the canonical SillyTavern HUD source.
+  The panel accepts pulse JSON, shows local/preview summary, filters to online
+  DG-Lab-compatible devices, toggles the backend `dglabEnabled` permission,
+  requires a second explicit click before playback and exposes a stop button
+  while a playback id is active.
+- The HUD calls only the existing plugin proxy namespace:
+  `/api/plugins/st-iot-bridge/gddz/dglab/pulse/preview`,
+  `/api/plugins/st-iot-bridge/gddz/dglab/pulse/play` and
+  `/api/plugins/st-iot-bridge/gddz/dglab/replay/:playbackId/stop`.
+  Playback sends only `pulse`, `deviceId` and `previewConfirmed: true`; stop
+  sends only the HUD stop reason.
+- `mock-tested`: `node --test integrations/sillytavern/tests/hudVisual.test.js`
+  passed after implementation. The Chromium harness covers YCY seven-tab replay
+  at `320/375/768/1024/1440/1920`, DG-Lab pulse replay at
+  `320/375/768/1024/1440/1920`, offline light states at `320/1024`, and paused
+  YCY state at `320`, with screenshots under
+  `output/playwright/tavern-gddz-hud/`.
+- `mock-tested`: `npm run test:plugin` passed 30 proxy/HUD/browser-harness
+  tests after the tour assertions, DG-Lab route contracts and CRLF-normalized
+  stylesheet hash were updated.
+- Final verification reran `npm run test:plugin` with 30/30 tests, completed
+  the production `npm run build`, and returned clean from `git diff --check`.
+
+### Hostile Review
+
+- No direct BLE, MQTT, WebSocket, Web Bluetooth, Python bridge, firmware,
+  broker, remote tunnel or control-panel runtime code was added to the plugin.
+- User-facing DG-Lab copy keeps real connection and device discovery owned by
+  the XiaoNian main client; it does not instruct users to paste tokens or
+  configure protocol endpoints inside SillyTavern.
+- The visual harness injects hostile `targetDeviceId`, `token` and secret-like
+  fields into preview responses and asserts they are not rendered or sent back
+  during play.
+- Seven-tab mobile layout is measured rather than inferred from outer overflow:
+  tab row stability, critical label/button/select/text visibility, vertical
+  writing, keyboard focus and 44px phone controls are checked.
+- No physical output, physical readback, real running SillyTavern session,
+  browser zoom/user-theme matrix, fresh install or independent main-client
+  execution is claimed for this round.
+
+| Dimension | State | Evidence |
+| --- | --- | --- |
+| Functionality | improved | Tavern users now have the same visible DG-Lab preview-confirm-stop seam that desktop users had |
+| Safety | improved | DG-Lab playback remains permission-gated, preview-gated, backend-owned and stoppable from the HUD |
+| Evidence integrity | improved | Seven-tab and DG-Lab claims are recorded as `mock-tested`; fresh install and hardware remain unclaimed |
+| Installation | unchanged, blocked | Current seven-tab plugin was not installed into an empty SillyTavern tree in this round |
+| Compatibility | unchanged | Existing `/api/plugins/st-iot-bridge/*` route namespace and loopback proxy boundary are preserved |
+| UX | improved | DG-Lab controls are visible in the compact HUD and measured across the required width matrix |
+| Performance | unchanged | The slice adds small DOM/CSS logic only; no runtime or long-session performance benchmark was run |
+| Maintainability | improved | DG-Lab mirrors the existing replay contract without adding a second safety or transport owner |
+| Observability | unchanged | Existing notices and backend route responses surface preview/play/stop outcomes; no new tracing was added |
+| Security | improved | Proxy payload allow-listing and hostile-field non-rendering were added to tests |
+
+### Residual And Rollback
+
+- Current seven-tab empty SillyTavern install, real running SillyTavern HUD
+  matrix, browser zoom/user-theme matrix, independent main-client conformance
+  and physical-device readback remain `blocked`.
+- Browser harness evidence is not release acceptance for custom Tavern themes
+  or installed user plugins that may modify the DOM/CSS around the HUD.
+- Roll back this round to `222070b` if the seven-tab HUD conflicts with a later
+  real SillyTavern acceptance pass.
+
 ## 2026-08-08 GDDZ DG-Lab Desktop Pulse Replay UI
 
 Base commit and rollback point: `819518a` (`test: show YCY pause in UI`).
