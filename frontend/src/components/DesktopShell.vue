@@ -1,16 +1,13 @@
 <script setup>
 import { computed, nextTick, ref } from 'vue';
 import {
-  Bot,
   Gamepad2,
-  Gauge,
   MessageCircleMore,
   Moon,
   Pause,
   RadioTower,
   RefreshCw,
   Settings2,
-  ShieldCheck,
   Sparkles,
   Sun,
   Usb,
@@ -20,12 +17,15 @@ import DeviceAccessView from '../views/DeviceAccessView.vue';
 import ControlView from '../views/ControlView.vue';
 import PlaysView from '../views/PlaysView.vue';
 import SettingsView from '../views/SettingsView.vue';
+import StatusCockpit from './StatusCockpit.vue';
+import FlowPanel from './FlowPanel.vue';
 import { useXiaoNianRuntime } from '../runtime.mjs';
 
 const runtime = useXiaoNianRuntime();
 const state = runtime.state;
 const storage = globalThis.localStorage;
 const activeView = ref('xiaonian');
+const activePanel = ref('');
 const theme = ref(globalThis.document?.documentElement?.dataset?.theme === 'dark' ? 'dark' : 'light');
 const mainContent = ref(null);
 const views = Object.freeze([
@@ -36,54 +36,24 @@ const views = Object.freeze([
   { key: 'settings', label: '设置', icon: Settings2 },
 ]);
 const current = computed(() => views.find((item) => item.key === activeView.value) || views[0]);
-const selectedDevice = runtime.selectedDevice;
-const output = computed(() => runtime.helpers.deviceOutput(selectedDevice.value));
-const outputActive = computed(() => output.value.strength > 0 || output.value.shock);
-const strengthPermission = computed(() => runtime.outputPermission('strength', selectedDevice.value));
-const shockPermission = computed(() => runtime.outputPermission('shock', selectedDevice.value));
-const contextBlockers = computed(() => [...new Set([
-  ...(strengthPermission.value.reasons || []),
-  ...(shockPermission.value.reasons || []),
-])]);
-const contextProjection = computed(() => {
-  const deviceLabel = selectedDevice.value ? runtime.helpers.deviceName(selectedDevice.value) : '未选择设备';
-  const safetyReady = state.settings?.enabled === true && state.settings?.safetyConsentAccepted === true;
-  const modelReady = runtime.aiReady.value === true;
-  const firstBlocker = contextBlockers.value[0] || '';
-  const settingsBlockers = ['设备控制未开启', '安全确认未完成', '安全保护不可用', '震动通道已关闭', '电击通道已关闭', '输出上限尚未确认', '输出时长上限尚未确认'];
-  const deviceBlockers = ['小念服务未连接', '未选择设备', '设备离线', '设备不支持当前通道', '设备状态尚未确认', '主客户端未连接'];
-  const repairTarget = firstBlocker
-    ? deviceBlockers.includes(firstBlocker)
-      ? 'devices'
-      : settingsBlockers.includes(firstBlocker)
-        ? 'settings'
-        : 'control'
-    : !modelReady
-    ? 'settings'
-    : 'control';
-  return {
-    deviceLabel,
-    deviceTone: selectedDevice.value && runtime.helpers.deviceOnline(selectedDevice.value) ? 'ok' : selectedDevice.value ? 'danger' : 'warn',
-    outputLabel: outputActive.value ? `输出中 ${output.value.strength || 0}/${output.value.shock ? `${output.value.voltage}V` : '0V'}` : '输出归零',
-    outputTone: outputActive.value ? 'danger' : 'ok',
-    safetyLabel: safetyReady ? '安全门就绪' : (state.settings?.enabled === true ? '等待安全确认' : '控制未开启'),
-    safetyTone: safetyReady ? 'ok' : 'warn',
-    modelLabel: modelReady ? '模型已配置' : '模型待配置',
-    modelTone: modelReady ? 'ok' : 'warn',
-    blocker: firstBlocker || (!modelReady ? '模型尚未配置' : ''),
-    repairTarget,
-    repairText: repairTarget === 'settings' ? '打开设置修复' : repairTarget === 'devices' ? '查看设备状态' : '进入控制',
-  };
-});
 
 function persist(key, value) {
   try { storage?.setItem(key, value); } catch (_) {}
+}
+
+function togglePanel(panel) {
+  activePanel.value = activePanel.value === panel ? '' : panel;
 }
 
 async function navigate(view) {
   activeView.value = views.some((item) => item.key === view) ? view : 'xiaonian';
   await nextTick();
   mainContent.value?.focus?.({ preventScroll: true });
+}
+
+async function navigateFromPanel(view) {
+  activePanel.value = '';
+  await navigate(view);
 }
 
 function toggleTheme() {
@@ -95,6 +65,10 @@ function toggleTheme() {
 async function showPetWindow() {
   const result = await globalThis.window?.xiaonianDesktop?.showPetWindow?.();
   if (result?.ok === false) runtime.notify('桌宠窗口暂时无法打开', 'danger');
+}
+
+function unavailable(message) {
+  runtime.notify(message, 'warning');
 }
 </script>
 
@@ -123,15 +97,19 @@ async function showPetWindow() {
       </div>
     </header>
 
-    <aside class="app-context-strip" aria-label="当前控制与安全状态" aria-live="polite">
-      <span :data-tone="contextProjection.deviceTone"><Usb :size="15" /><em>设备</em><strong>{{ contextProjection.deviceLabel }}</strong></span>
-      <span :data-tone="contextProjection.outputTone"><Gauge :size="15" /><em>输出</em><strong>{{ contextProjection.outputLabel }}</strong></span>
-      <span :data-tone="contextProjection.safetyTone"><ShieldCheck :size="15" /><em>安全</em><strong>{{ contextProjection.safetyLabel }}</strong></span>
-      <span :data-tone="contextProjection.modelTone"><Bot :size="15" /><em>模型</em><strong>{{ contextProjection.modelLabel }}</strong></span>
-      <button v-if="contextProjection.blocker" type="button" class="app-context-strip__repair" @click="navigate(contextProjection.repairTarget)">
-        {{ contextProjection.blocker }} · {{ contextProjection.repairText }}
-      </button>
-    </aside>
+    <section class="app-command-center" aria-label="全局高级判断与快捷控制" data-testid="global-advanced-judgment">
+      <StatusCockpit :active-panel="activePanel" @toggle="togglePanel" />
+      <Transition name="flow-panel">
+        <FlowPanel
+          v-if="activePanel"
+          :panel="activePanel"
+          @close="activePanel = ''"
+          @provision="unavailable('设备发现、配对与配网请在主客户端完成')"
+          @chat="navigateFromPanel('xiaonian')"
+          @navigate="navigateFromPanel"
+        />
+      </Transition>
+    </section>
 
     <main ref="mainContent" class="native-shell__content" tabindex="-1">
       <CompanionView v-if="activeView === 'xiaonian'" @navigate="navigate" />

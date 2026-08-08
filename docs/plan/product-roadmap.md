@@ -50,6 +50,12 @@ firmware or device registry.
   Yokonex and DG-Lab physical transports remain in the independent control
   panel; this repository may add capability contracts, virtual devices,
   frontend/backend orchestration and tests.
+- `MrLing1202/ycy-controller-public` is a first-party source to fully fuse and
+  improve, not the complete YCY/Yokonex brand boundary. YCY/Yokonex must be
+  researched and integrated as a brand-level device family on the same standard
+  as DG-Lab: official protocol/interface documentation first, then public SDKs,
+  bridge services, community game/voice/live/automation adapters and licensed
+  third-party implementations as isolated reference material.
 - The first YCY/Yokonex main-client driver requirement is recorded in
   `docs/plan/2026-08-08-ycy-yokonex-main-client-driver-contract.md`; it is a
   production seam contract, not hardware evidence.
@@ -91,9 +97,16 @@ firmware or device registry.
   details behind advanced disclosure when the real main-client contract exists.
 - Desktop state must be contextual rather than page-isolated. Device, ownership,
   output, safety and model readiness are projected beside the action that needs
-  them, with an exact repair path and return to the original task. Device,
-  Control and Settings retain one editing owner each but cannot force page
-  switching merely to inspect prerequisites.
+  them, with an exact repair path and return to the original task. The shell
+  now owns the always-visible `全局高级判断与快捷控制` strip; Settings must not
+  host a second copy of that cockpit, and the old read-only context strip is not
+  a sufficient replacement for quick judgment and repair.
+- Device, Control and Settings are a single product-control problem, not three
+  isolated destinations. The next IA milestone must converge them into one
+  control center with sections for authorized devices, live output/sensors,
+  safety consent/limits, model readiness and diagnostics. Until that merge is
+  implemented, each page may only own its current bounded editor and must
+  project/repair shared prerequisites through the global control strip.
 - Before the next desktop UI implementation slice, run a product-coherence audit
   instead of patching only the latest screenshot. Compare current GDDZ against
   the refactored `main` baseline and first-party source behavior, then map every

@@ -16,6 +16,13 @@ in-memory 虚拟设备 fixture、`outputScheduler` 的 `ycy.speed/ycy.mode` 安�
 调度、定时暂停 gate 和敌意输入测试是 `mock-tested`；未运行 `ycy-controller-public`，未接入真实独立
 主客户端 driver，未做 fresh install，未测试真实音频输入或真实硬件。
 
+边界澄清：本矩阵只证明用户本人第一方 `ycy-controller-public` 的功能融合进度。
+YCY/Yokonex 本身必须按与 DG-Lab 同级的品牌设备族继续补齐官方协议、官方接口、
+官方/近官方桥接文档、公开 SDK、第三方游戏/语音/直播/自动化适配和社区实现。
+因此，即使本矩阵未来全部验收，也不能单独代表“YCY/Yokonex 品牌所有功能完成”。
+品牌级完成必须另有官方协议/生态能力矩阵、许可证审查、主客户端 driver 合同、
+虚拟设备、UI 工作流、fresh install 和授权硬件读回证据。
+
 ## 1. 审计方法
 
 本轮只读审计：

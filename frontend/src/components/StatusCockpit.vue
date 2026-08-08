@@ -30,6 +30,10 @@ const selectedOnline = computed(() => runtime.helpers.deviceOnline(device.value)
 const deviceLabel = computed(() => device.value ? runtime.helpers.deviceName(device.value) : '等待设备');
 const outputTone = computed(() => output.value.strength > 0 || output.value.shock ? 'warn' : selectedOnline.value ? 'ok' : 'idle');
 const sensorTone = computed(() => pressure.value > 0 || tiptoe.value > 0 ? 'ok' : selectedOnline.value ? 'idle' : 'warn');
+const modelReady = computed(() => runtime.aiReady.value === true);
+const modelTone = computed(() => modelReady.value ? 'ok' : 'warn');
+const modelLabel = computed(() => modelReady.value ? '模型已配置' : '模型待配置');
+const modelHint = computed(() => state.settings?.deepseekConfigured ? '语言模型就绪' : '打开设置修复');
 
 function meter(value, maximum) {
   return Math.min(1, Math.max(0, Number(value || 0) / Math.max(1, Number(maximum || 100))));
@@ -69,9 +73,15 @@ function meter(value, maximum) {
       <em>{{ state.settings?.safetyConsentAccepted ? '边界已确认' : '等待确认' }}</em>
     </button>
 
+    <button type="button" class="flow-dashboard__tile" :data-tone="modelTone" :data-open="activePanel === 'model'" @click="emit('toggle', 'model')">
+      <span>模型</span>
+      <strong class="flow-dashboard__model-value">{{ modelLabel }}</strong>
+      <em>{{ modelHint }}</em>
+    </button>
+
     <div class="flow-dashboard__actions" aria-label="常用操作">
-      <button type="button" class="flow-dashboard__ghost" :data-open="activePanel === 'bridge'" @click="emit('toggle', 'bridge')">接入</button>
-      <button type="button" class="flow-dashboard__ghost" :data-open="activePanel === 'commands'" @click="emit('toggle', 'commands')">指令</button>
+      <button type="button" class="flow-dashboard__ghost" :data-open="activePanel === 'bridge'" @click="emit('toggle', 'bridge')">链路</button>
+      <button type="button" class="flow-dashboard__ghost" :data-open="activePanel === 'commands'" @click="emit('toggle', 'commands')">记录</button>
     </div>
   </section>
 </template>

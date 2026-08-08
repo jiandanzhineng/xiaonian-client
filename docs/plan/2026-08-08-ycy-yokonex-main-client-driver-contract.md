@@ -9,12 +9,16 @@
 
 来源边界：`https://github.com/MrLing1202/ycy-controller-public` 是用户本人第一方授权来源，
 可用于功能等价和需求迁移；本地 token/令牌许可不得写入本仓、日志、测试夹具、截图、
-提交或发布产物。非用户本人作者仓库仍按第三方或未确认来源处理。
+提交或发布产物。该仓库不是 YCY/Yokonex 品牌全量协议或全量功能来源；独立主客户端
+driver 仍必须优先读取 YCY/Yokonex 官方协议、官方接口、官方/近官方桥接文档和公开 SDK，
+并把第三方实现作为许可隔离后的行为参考。非用户本人作者仓库仍按第三方或未确认来源处理。
 
 ## 1. 目标
 
-独立主客户端需要把 YCY/Yokonex 设备虚拟化为标准 control-panel 设备，让小念 backend
-只通过既有 HTTP/SSE seam 访问：
+独立主客户端需要把 YCY/Yokonex 设备族虚拟化为标准 control-panel 设备，让小念 backend
+只通过既有 HTTP/SSE seam 访问。YCY/Yokonex 的处理标准必须与 DG-Lab/郊狼一致：官方
+协议和接口定义能力事实，第一方旧仓补充用户已实现玩法与 AI 行为，第三方仓库补充兼容、
+游戏、语音、直播、自动化和错误场景矩阵：
 
 ```text
 xiaonian-client outputScheduler

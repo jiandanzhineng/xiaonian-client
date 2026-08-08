@@ -15,6 +15,10 @@ ledger 和 verification matrix 合并生成，明确 `xiaonian-client/GDDZ` 是�
 `st-iot-bridge` 与 `ycy-controller-public` 是用户本人第一方来源、其它仓库是需
 许可审查的第三方/未确认来源，并保留小念对话默认首屏、系统级桌宠、状态上下文
 投影、语义控件和统一波形工作区等后续纠正。
+其中 `ycy-controller-public` 是必须完整融合并优化的第一方来源，但不是
+YCY/Yokonex 品牌全量协议、官方接口或生态功能的替代品；YCY/Yokonex 要按与
+DG-Lab 同级的品牌设备族持续读取官方协议、官方/近官方 API、SDK、桥接服务和
+第三方公开适配。
 
 ## 1. 仓库边界
 
@@ -30,7 +34,10 @@ GDDZ 分支允许新增设备能力合同、虚拟设备规格、测试夹具、
 
 当前 `main` 已完成的可靠基础包括：独立 XiaoNian backend、共享 watchdog、输出调度、SillyTavern loopback 薄代理、Electron 壳、人物配置、设备快照驱动的主动回合、八类本地玩法、浏览器朗读、录音转写、单帧/持续屏幕理解、波形搜索/草稿/导入/播放，以及多轮虚拟设备安全闭环。
 
-当前明确未完成或未授权的内容包括：真实物理设备回读、YCY/Yokonex 飞机杯接入、DG-Lab 与 YCY 全量虚拟化、真实 Groq 语音/视觉验收、长时屏幕观察 soak、发布远端、配网恢复、网站反馈入口、云端学习闭环和国际级 UI/UX 重新打磨。
+当前明确未完成或未授权的内容包括：真实物理设备回读、YCY/Yokonex 飞机杯接入、
+YCY/Yokonex 官方协议与公开生态能力矩阵、DG-Lab 与 YCY 全量虚拟化、真实 Groq
+语音/视觉验收、长时屏幕观察 soak、发布远端、配网恢复、网站反馈入口、云端学习
+闭环和国际级 UI/UX 重新打磨。
 
 ## 3. 总目标
 
@@ -49,6 +56,10 @@ GDDZ 的长期目标不是堆功能，而是交付一个普通用户能下载即
 页面不是能力边界。每项能力只有一个权威编辑工作台，但设备、安全、控制权、
 模型和同步状态必须投影在实际使用位置。用户不得为了核对前置条件手动往返；
 缺失条件在动作附近解释并打开精确修复流程，完成后返回原任务且不丢上下文。
+当前桌面外壳的 `全局高级判断与快捷控制` 是设备/输出/安全/模型的最高优先级
+投影与快速调节入口，不得降级为只读状态条，也不得复制回设置页高级诊断。
+设备、实时控制和设备相关设置必须逐步收口到同一个控制中枢；过渡期保留页面
+只是为了安全迁移，不是长期信息架构终点。
 
 用户指出一个问题时，下一步不是只修该截图。先抽象错误假设，再搜索同类页面、
 悬浮层、设置、pet、Tavern、空/错/离线/权限态和窄屏/缩放/长文本场景。每轮
@@ -84,8 +95,9 @@ GDDZ 采用六层结构。
 | --- | --- | --- | --- |
 | 用户本人/本人授权的 `st-iot-bridge` 资产融合，但插件不再是主要制作点 | 第一方行为对照、SillyTavern 薄代理、兼容 HUD、旧架构淘汰 | 保留旧仓行为和安全合同，但不得把旧后台终端一比一复刻为桌面主界面；当前全页设备接入和插件式实时 HUD 已被用户判定为产品架构偏差。下一轮必须从 `main` 对照重做原生接入与实时控制，旧终端移入高级诊断，七标签 HUD 只在 SillyTavern 内维护 | `mock-tested`：旧行为迁移与当前七标签 browser harness；桌面新信息架构 `blocked`，上一版六标签为 `fresh-install-tested`；当前七标签宿主/安装证据仍 `blocked`，按 P2 维护 |
 | 用户本人/本人授权的 `ycy-controller-public` 全功能融合 | YCY/Yokonex 功能等价矩阵、服务映射、录制回放、音频跟随、定时暂停、虚拟设备合同、主客户端 driver 合同 | 人格、pattern、录制、反馈、语音寸止、音频跟随、定时暂停、desktop 回放和当前七标签 Tavern HUD 回放已起步；桌面麦克风现已支持仅本地电平预览、服务端一次性预览凭据与主动撤销、二次确认、明确设备/A-B-C 通道、1-20Hz 服务端限频、原生/Tavern 统一 `8kb` sample 门、HTTP 前置 admission、单在途样本、原子通道所有权、流丢失/最长时限/暂停/急停归零和离线/关闭清理；浏览器已证明选中通道运行中非零且有界、未选通道不动、普通停止及全局急停后全零；下一步补打包 Electron 麦克风权限与撤销实测、系统音频源、当前七标签空安装、真实运行 SillyTavern、真实主客户端实现和授权真机回读 | `mock-tested`：服务映射、voice-climax stop、analysis-only legacy audio route、timed pause、backend/frontend replay、桌面 live microphone lifecycle、三十九项变异负控与完整宽度/主题浏览器矩阵、当前七标签 Tavern HUD；`fresh-install-tested` 仅覆盖上一版六标签布局；打包权限、系统音频、真实主客户端与硬件 `blocked` |
+| YCY/Yokonex 官方协议与公开生态品牌矩阵 | 官方协议、官方接口、官方/近官方 API bridge、公开 SDK、社区游戏/语音/直播/自动化适配、许可证隔离、品牌能力与错误语义矩阵 | 2026-08-09 已重新确认 `YCY-YOKONEX/YCY-YOKONEX-OpenSource`、`YCY-YOKONEX/API-bridge`、`tzwgoo/yokonex-device`、`CiE-XinYuChen/YoKonex-BLE-WS`、YokoNex OpenCLI/GameHub/直播/键盘/游戏适配等候选；用户再次强调 YCY 控制、DG-Lab 全功能和所有波形工作台属于品牌级能力矩阵，不等于第一方 `ycy-controller-public` 功能集合。下一步逐仓阅读官方协议和接口文档，提取 capability、readback、waveform、event、reconnect、error 和 safety recovery，不因完成第一方仓库融合而关闭品牌级目标 | `implemented`：公开元数据和边界澄清；官方协议逐条映射、许可证审查、driver 合同扩展、UI/虚拟设备/fresh install/硬件证据仍 `blocked` |
 | 只把本人创作/本人授权源当第一方 | 来源分级、secret 边界、许可边界 | `MrLing1202/st-iot-bridge` 与 `MrLing1202/ycy-controller-public` 可读、可迁移、可审计；token/令牌只作本机授权，不入库 | `implemented` |
-| DG-Lab 与 YCY/Yokonex 全部虚拟化 | 通用 capability contract、in-memory fixture、HTTP main-client fixture、输出调度器、回放播放器、桌面/HUD 可见入口 | 已有 YCY speed/mode、DG-Lab intensity、DG-Lab pulse scheduler playback、DG-Lab backend replay player/API seam、in-memory/HTTP monitor-stream、failure fixture、桌面 DG-Lab pulse 入口与当前七标签 Tavern DG-Lab 预览确认播放停止入口；下一步补当前七标签空安装、真实 SillyTavern、真实独立主客户端实现与跨品牌 stop/readback 统一验收 | `mock-tested` 起步；当前七标签 fresh install、真实主客户端与硬件 `blocked` |
+| DG-Lab 与 YCY/Yokonex 全部虚拟化 | 通用 capability contract、in-memory fixture、HTTP main-client fixture、输出调度器、回放播放器、品牌协议/波形能力矩阵、桌面/HUD 可见入口 | 已有 YCY speed/mode、DG-Lab intensity、DG-Lab pulse scheduler playback、DG-Lab backend replay player/API seam、in-memory/HTTP monitor-stream、failure fixture、桌面 DG-Lab pulse 入口与当前七标签 Tavern DG-Lab 预览确认播放停止入口；下一步补官方协议/接口逐条能力表、当前七标签空安装、真实 SillyTavern、真实独立主客户端实现与跨品牌 stop/readback 统一验收 | `mock-tested` 起步；官方协议映射、当前七标签 fresh install、真实主客户端与硬件 `blocked` |
 | 全局小念桌宠高度个性化 | 独立透明 Electron 桌宠窗口、系统级置顶、跨屏停靠，以及外观、球体尺寸、卡片尺寸、透明度、互动频率、行为模式、回复朗读和看屏幕授权 | 独立主窗/桌宠窗、compact-orb/expanded-card 两套真实 OS 几何、球体锚点/直径/卡片尺寸 v2 持久化、顶/左边缘可达、直接球体缩放、可见东南卡片边界缩放、键盘移动和 pet-only IPC 已在当前 Electron 验证中跑通。下一步补全八方向 live visual、多显示器/DPI/断连/重启、打包/fresh install、低资源、主客户端原生尺寸控制和真实用户验收 | 当前本地 Electron 为 `mock-tested`；完整产品验收仍 `blocked`，不得把单机 CDP 证据称为发布接受 |
 | 角色卡导入导出 | `.xiaonian-card.json`、SillyTavern V1/V2 JSON、PNG 元数据、后续 YAML | JSON 格式识别、清洗预览、二次确认应用、原生/V2 安全导出及由当前工作树自启隔离服务的全宽度/主题/缩放浏览器矩阵已完成；下一步补 PNG/YAML、云同步冲突、多个角色与原生文件对话框 | `mock-tested`：JSON MVP；扩展格式、fresh install 与真实用户验收仍 `blocked` |
 | AI NPC 拟真人控制实体设备 | 意图识别、结构化动作计划、安全调度、设备状态反馈、角色叙事分层 | 先做本地意图与规则计划基准；LLM 不得直接下发非零设备动作，急停零模型依赖 | `blocked` |
@@ -102,7 +114,7 @@ GDDZ 采用六层结构。
 | 本地优先 STT/TTS | sherpa-onnx、whisper.cpp、Piper/OHF Piper、云端补强 | 建立候选模型体积、许可证、CPU/RAM、首字延迟和离线可用性对比 | `blocked` |
 | 屏幕理解双模式 | 单帧主动提问、持续观察、文本优先、图像补强 | 区分权限、频率、停止按钮和审计记录；敏感窗口遮罩或拒绝 | `blocked` |
 | 传感器闭环玩法 | 设备状态、语音、游戏、屏幕、外部传感器多源融合 | 先做传感器事件标准化、跳变过滤、断连降级和并发玩法 fail-closed | `blocked` |
-| 国际级 UI/UX | 信息责任表、少即是多、响应式、无学习成本、性能预算 | 每个 UI round 必须调用 `ui-ux-pro-max` 并跑浏览器/Electron 矩阵；当前 desktop 有既有矩阵，Tavern YCY 回放入口已补 browser harness，下一步是真实运行 SillyTavern、缩放与用户主题 | `mock-tested` 起步 |
+| 国际级 UI/UX | 信息责任表、全局高级判断控制带、设备/控制/设置收口、少即是多、响应式、无学习成本、性能预算 | 每个 UI round 必须调用 `ui-ux-pro-max` 并跑浏览器/Electron 矩阵；当前全局判断带已从设置页提升到桌面外壳并加入模型修复，但设备/控制/设备设置尚未完成控制中枢合并。下一步是真实运行 SillyTavern、缩放、用户主题和完整 IA 视觉矩阵 | `mock-tested` 起步；完整 UI/UX 接受仍 `blocked` |
 | 验证矩阵与真实验收 | 功能、兼容、性能、UX、安装、安全、真实用户验收 | 每个功能只按证据等级声明；真实硬件必须另行授权并满足同次四项回读 | `implemented`：矩阵存在；多数验收仍 `blocked` |
 
 ## 6. 里程碑
@@ -143,9 +155,9 @@ DPI/缩放、开机/重启位置恢复、主窗口最小化与
 
 ### M2：YCY/Yokonex 飞机杯功能等价接入
 
-范围：以 `https://github.com/MrLing1202/st-iot-bridge` 和 `https://github.com/MrLing1202/ycy-controller-public` 为第一方/用户本人授权来源，把旧酒馆插件经验与 YCY/Yokonex 控制能力融合到 GDDZ，而不是继续沿用旧仓已经走不下去的架构。`ycy-controller-public` 已核验公开可读，`main` 的 HEAD 为 `d9aadfafcd7cd6aab17be8c25f0d80aa113ae16f`；GitHub API 未返回 SPDX 许可证，README 声明严格专有许可，但用户在本任务中声明自己是作者并授权 GDDZ 读取、迁移和整合该仓库。用户同时说明本地存在 token/令牌许可；该许可只能作为本机授权证明或访问凭据，严禁写入源码、文档、日志、测试快照、截图、提交信息或发布产物。后续工作可以进入源码/资源审查，但必须保留 secret scan、依赖审计、二进制/字节码审计、安全调度和仓库边界拆分。
+范围：以 `https://github.com/MrLing1202/st-iot-bridge` 和 `https://github.com/MrLing1202/ycy-controller-public` 为第一方/用户本人授权来源，把旧酒馆插件经验与 YCY/Yokonex 控制能力融合到 GDDZ，而不是继续沿用旧仓已经走不下去的架构。`ycy-controller-public` 已核验公开可读，`main` 的 HEAD 为 `d9aadfafcd7cd6aab17be8c25f0d80aa113ae16f`；GitHub API 未返回 SPDX 许可证，README 声明严格专有许可，但用户在本任务中声明自己是作者并授权 GDDZ 读取、迁移和整合该仓库。用户同时说明本地存在 token/令牌许可；该许可只能作为本机授权证明或访问凭据，严禁写入源码、文档、日志、测试快照、截图、提交信息或发布产物。后续工作可以进入源码/资源审查，但必须保留 secret scan、依赖审计、二进制/字节码审计、安全调度和仓库边界拆分。该里程碑只关闭第一方仓库功能等价，不关闭 YCY/Yokonex 品牌全量协议和公开生态覆盖；品牌级覆盖由 M3 与公开生态矩阵继续推进。
 
-来源分级：`st-iot-bridge` 和 `ycy-controller-public` 是第一方/用户本人授权来源，不按第三方侵权风险阻塞；YCY-YOKONEX 官方协议仓、DG-Lab 生态、Buttplug/Intiface、游戏插件和语音/模型仓库默认是第三方或未确认来源，必须逐仓记录许可证、归属、可借鉴范围和拒绝理由。看似同账号或同生态的仓库也不能自动继承本授权，除非用户明确说明属于本人或已有授权。
+来源分级：`st-iot-bridge` 和 `ycy-controller-public` 是第一方/用户本人授权来源，不按第三方侵权风险阻塞；`YCY-YOKONEX/YCY-YOKONEX-OpenSource`、`YCY-YOKONEX/API-bridge`、DG-Lab 官方协议/SDK、Buttplug/Intiface、游戏插件和语音/模型仓库默认是第三方或未确认来源，必须逐仓记录许可证、归属、可借鉴范围和拒绝理由。官方协议和官方接口是能力事实的优先来源，但不等于源码复制许可。看似同账号或同生态的仓库也不能自动继承本授权，除非用户明确说明属于本人或已有授权。
 
 执行要求：对第一方/用户本人授权仓库不能只摘取“看起来方便”的片段，而要按全量功能等价清单推进。每个旧功能都必须落到四种结论之一：已在 GDDZ 等价保留、已在 GDDZ 改良超越、因新架构边界迁入独立主客户端、或经用户确认淘汰。令牌、许可文件、远端隧道、私有 endpoint 和任何个人凭据只作为本机授权或审计事实存在，不进入源码、文档细节、日志、截图、测试夹具或发布包。
 
@@ -159,7 +171,7 @@ DPI/缩放、开机/重启位置恢复、主窗口最小化与
 
 范围：参考公开生态建立统一设备抽象层，包括 `brand`、`model`、`capabilities`、`channels`、`waveformUnits`、`safetyLimits`、`transportHints`、`readbackShape`、`stopSemantics` 和 `permissionLifecycle`。
 
-公开参考方向：DG-Lab 官方 `dglab-kit`、`dglab-kit-python`、`dglab-websocket-server`、DG-Lab BLE protocol、已归档的 `dglab-websocket-simple` 历史样例、PyDGLab-WS、Buttplug/Intiface 适配、OpenDGLab/OpenClaw 生态、YCY OpenSource、YCY API-bridge、YoKonex BLE/WS 兼容层、跨品牌游戏适配器。2026-08-09 公开检索还记录了 YokoNex OpenCLI/Awesome、GameHub、直播/键盘/Slay the Spire/Terraria/云顶等 YCY 事件适配，以及 DG-Lab Game Hub、Game Controller、Unity/C#、VRChat/OSC、Minecraft、IDE/鼠标/语音/LLM 触发等候选。它们只扩大调研索引；是否采用必须由源码阅读、许可证、维护状态和安全边界单独决定。
+公开参考方向：DG-Lab 官方 `dglab-kit`、`dglab-kit-python`、`dglab-websocket-server`、DG-Lab BLE protocol、已归档的 `dglab-websocket-simple` 历史样例、PyDGLab-WS、Buttplug/Intiface 适配、OpenDGLab/OpenClaw 生态、`YCY-YOKONEX/YCY-YOKONEX-OpenSource`、`YCY-YOKONEX/API-bridge`、YoKonex BLE/WS 兼容层、跨品牌游戏适配器。2026-08-09 公开检索还记录了 YokoNex OpenCLI/Awesome、GameHub、直播/键盘/Slay the Spire/Terraria/云顶等 YCY 事件适配，以及 DG-Lab Game Hub、Game Controller、Unity/C#、VRChat/OSC、Minecraft、IDE/鼠标/语音/LLM 触发等候选。它们只扩大调研索引；是否采用必须由源码阅读、许可证、维护状态和安全边界单独决定。
 
 合规边界：只吸收协议事实、接口形状、测试思路、错误场景和许可证信息；不整段复制源码。GPL/AGPL/MPL/BSD/MIT/Apache 等仓库分别进入许可审查表，未确认前只可作为行为参考。
 
@@ -301,6 +313,7 @@ AI 模型响应慢不是宿命，但也不能把所有交互都寄托在云端�
 | 优先级 | 事项 | 下一步 |
 | --- | --- | --- |
 | P0 | `ycy-controller-public` 功能等价审查 | 仓库已公开可见且作者已授权；功能矩阵、人格、pattern、录制回放、反馈、语音寸止、预览确认后的音频跟随 scheduler dispatch、定时暂停 gate 与可见暂停状态、跨品牌回放编译、backend YCY replay player、前端导入预览确认播放入口和当前七标签 SillyTavern HUD 入口已进入小念服务并为 `mock-tested`；仅上一版六标签空安装为 `fresh-install-tested`；下一步补当前七标签空安装、真实音频输入、完整 UI 矩阵和授权真机回读 |
+| P0 | YCY/Yokonex 官方协议与公开生态矩阵 | `YCY-YOKONEX/YCY-YOKONEX-OpenSource`、`YCY-YOKONEX/API-bridge` 和公开第三方生态已进入阅读队列；下一步逐仓读取协议/接口/SDK/事件适配，建立与 DG-Lab 同级的品牌能力矩阵，许可证未明或强 copyleft 源码不得复制 |
 | P0 | GDDZ 设备 capability contract v1 | YCY/Yokonex 虚拟合同、`outputScheduler` speed/mode mapper、生产 HTTP fixture、backend replay player、DG-Lab 虚拟合同、`dglab.intensity` mapper、`dglab.pulse` scheduler playback、DG-Lab backend replay player/API seam、in-memory/HTTP monitor-stream、failure fixture、桌面 DG-Lab pulse 回放与当前七标签 Tavern DG-Lab HUD 已 `mock-tested`；独立主客户端 driver 需求已 `implemented`；下一步补当前七标签空安装、真实 SillyTavern 和真实主客户端实现 |
 | P0 | 延迟埋点和基准 | `/api/diagnostics/latency` 已提供 backend HTTP、输出调度和回放播放器 P50/P95/P99 基线；下一步补 UI 输入、意图、模型首 token、工具生成、主客户端下发、回读、自动停止和低端设备 benchmark |
 | P0 | UI/UX 信息架构冻结 | 为主界面、设置、桌宠、设备、波形、语音、剧情建立信息责任表 |

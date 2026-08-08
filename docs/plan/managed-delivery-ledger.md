@@ -23,6 +23,13 @@ this repository ledger owns the durable implementation queue.
   `st-iot-bridge` or first-party `ycy-controller-public` must be classified as
   preserved, improved, moved to the correct boundary, user-retired or blocked;
   it must not disappear because the new surface is visually simpler.
+- P0: treat YCY/Yokonex as a complete brand-level device family, not as only the
+  user-authored `ycy-controller-public` feature set. Build and maintain a
+  separate YCY/Yokonex official-protocol and public-ecosystem capability matrix
+  parallel to DG-Lab/郊狼: official protocol/interface docs, official or
+  near-official bridge/API repositories, SDKs, third-party game/voice/live/
+  automation adapters, waveform formats, telemetry/readback, error semantics,
+  safety recovery, license boundaries and adoption/rejection reasons.
 - P0: restore the mature desktop core journey around XiaoNian conversation and
   nearby contextual projections. The client must not open on a device access
   center, backend terminal, setup checklist, plugin HUD, log stream or settings
@@ -31,6 +38,12 @@ this repository ledger owns the durable implementation queue.
   slice. Current Settings no longer renders safety consent as a checkbox and
   now gates brand/channel switches behind the parent control; remaining sibling
   surfaces must be audited for the same command/switch/status/consent mismatch.
+- P0: converge device status, realtime control and device-related Settings into
+  one control center. The shell-level `全局高级判断与快捷控制` is now the
+  shared top projection and quick-repair host; the old read-only context strip
+  and Settings-hosted duplicate are rejected. Remaining work is to merge the
+  actual device, live-control, safety-limit, model-blocker and diagnostic
+  workflows so users do not switch pages just to inspect prerequisites.
 - P0: extend the global safety/control projection to every output-producing
   workflow. The desktop shell now projects current device, output, safety and
   model repair, and Control short tests have repair commands; waveforms, YCY,
@@ -104,6 +117,25 @@ this repository ledger owns the durable implementation queue.
   `scripts/verify-native-desktop.js` successfully at `1180x800` against
   explicit unreachable `CONTROL_PANEL_URL=http://127.0.0.1:9`. Screenshots are
   under `output/playwright/native-desktop/`.
+- `mock-tested`: the 2026-08-09 Settings priority correction moves the
+  `高级判断` control/status/repair region above detailed settings, keeps it open
+  by default, adds a static layout contract for the ordering and reruns the
+  native verifier with a new Settings screenshot at
+  `output/playwright/native-desktop/main-settings-light-1180x800.png`.
+- `mock-tested`: the 2026-08-09 global-judgment correction promotes
+  `StatusCockpit`/`FlowPanel` from Settings into the desktop shell as the single
+  `全局高级判断与快捷控制` host, adds a first-class `模型` tile and model repair
+  panel, changes misleading `接入` wording to `链路`, and removes the duplicate
+  Settings advanced block. `npm run test:frontend`, `npm run build`,
+  `git diff --check` and `npm run verify:native-desktop` passed; native evidence
+  includes `main-global-judgment-light-1180x800.png` and
+  `main-settings-light-1180x800.png`. Full visual and IA acceptance remains
+  `blocked` until the complete device/control/settings consolidation matrix and
+  viewport/theme/zoom/keyboard/fresh-install gates pass.
+- `implemented`: the 2026-08-09 YCY/Yokonex brand-scope correction records that
+  `ycy-controller-public` is first-party and fully fusible, but not the whole
+  YCY/Yokonex brand. YCY/Yokonex official protocol/API/SDK/ecosystem mapping is
+  now a separate P0 matrix parallel to DG-Lab.
 - `blocked`: the full desktop UI is still not accepted. The current native
   script is a focused development-window pass; settings only has a focused
   current screenshot, not the full width/theme/zoom/keyboard/reduced-motion/
@@ -122,6 +154,12 @@ this repository ledger owns the durable implementation queue.
   comparison, capability responsibility table and sibling-defect inventory that
   covers desktop shell, conversation, devices, control, settings, waveform,
   pet, Tavern and non-happy states.
+- `implemented`: the 2026-08-09 YCY/Yokonex scope correction records that
+  `ycy-controller-public` is first-party and fully fusible, but not the whole
+  YCY/Yokonex brand. Public metadata now prioritizes
+  `YCY-YOKONEX/YCY-YOKONEX-OpenSource`, `YCY-YOKONEX/API-bridge` and
+  `dungeonlab-open/dglab-bluetooth-protocol` as protocol/interface reading
+  queues; all non-user-authored code remains license-gated.
 
 ### Next Safe Slice
 

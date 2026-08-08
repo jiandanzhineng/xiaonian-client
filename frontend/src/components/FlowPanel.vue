@@ -4,12 +4,12 @@ import { Check, Download, MessageCircleMore, PlugZap, RefreshCw, X } from '@luci
 import { useXiaoNianRuntime } from '../runtime.mjs';
 
 const props = defineProps({ panel: { type: String, required: true } });
-const emit = defineEmits(['close', 'provision', 'chat']);
+const emit = defineEmits(['close', 'provision', 'chat', 'navigate']);
 const runtime = useXiaoNianRuntime();
 const state = runtime.state;
 const device = runtime.selectedDevice;
 
-const panelLabels = Object.freeze({ device: '设备状态', bridge: '酒馆接入', output: '设备输出', sensor: '感应输入', safety: '小念安全上限', commands: '指令轨迹' });
+const panelLabels = Object.freeze({ device: '设备状态', bridge: '链路与兼容', output: '设备输出', sensor: '感应输入', safety: '小念安全上限', model: '模型配置', commands: '指令记录' });
 const data = computed(() => ({
   ...(device.value?.properties || {}),
   ...(device.value?.data || {}),
@@ -87,7 +87,7 @@ function commandMeta(entry) {
       <div class="flow-panel__device-card"><span>设备类型</span><strong>{{ device?.type || device?.deviceType || '未识别' }}</strong><em>{{ capabilities.length ? `${capabilities.length} 项能力` : '暂无能力信息' }}</em></div>
       <div class="flow-panel__device-card"><span>链路</span><strong>{{ device?.transport || device?.connection?.transport || (runtime.helpers.deviceOnline(device) ? '主客户端' : '离线') }}</strong><em>{{ device?.connection?.summary || runtime.connection.value.label }}</em></div>
       <label class="flow-panel__picker"><span>控制目标</span><select :value="state.selectedDeviceId" :disabled="state.devices.length < 2" @change="chooseDevice"><option v-for="row in state.devices" :key="row.id" :value="row.id">{{ runtime.helpers.deviceName(row) }} · {{ row.online || row.connected ? '在线' : '离线' }}</option></select></label>
-      <div class="flow-panel__buttons"><button type="button" @click="emit('provision')"><PlugZap :size="14" />首次配网</button><button type="button" :disabled="!device" @click="emit('chat')"><MessageCircleMore :size="14" />设备概况</button></div>
+      <div class="flow-panel__buttons"><button type="button" @click="emit('provision')"><PlugZap :size="14" />主客户端交接</button><button type="button" :disabled="!device" @click="emit('chat')"><MessageCircleMore :size="14" />回到小念</button></div>
     </div>
 
     <div v-else-if="panel === 'bridge'" class="flow-panel__bridge">
@@ -97,14 +97,32 @@ function commandMeta(entry) {
         <span><em>剧情模型</em><strong>{{ runtime.aiReady.value ? '已就绪' : '待配置' }}</strong></span>
         <span><em>安全保护</em><strong>{{ runtime.watchdog.value.label }}</strong></span>
       </div>
-      <p>小念前端和酒馆插件共用本机小念服务，再由统一接口访问主客户端。</p>
+      <p>小念前端和酒馆插件共用本机小念服务；设备发现、配对、固件和传输仍由独立主客户端负责。</p>
       <div class="flow-panel__bridge-action">
         <div><span>酒馆部署</span><strong>安装到 SillyTavern 1.18.0</strong><em>选择酒馆目录后，由桌面端完成受管安装。</em></div>
         <button type="button" :disabled="!state.pluginInstallAvailable || state.pluginBusy" @click="runtime.installSillyTavernPlugin"><Download :size="14" />{{ state.pluginBusy ? '安装中' : '安装插件' }}</button>
       </div>
       <div class="flow-panel__bridge-action">
-        <div><span>模型配置</span><strong>{{ runtime.aiReady.value ? 'DeepSeek 已连接' : '等待进程密钥' }}</strong><em>密钥只由小念 backend 进程读取，不在界面中保存或回显。</em></div>
-        <span class="flow-panel__code">DEEPSEEK_API_KEY</span>
+        <div><span>设备低层</span><strong>主客户端拥有发现与驱动</strong><em>本客户端只消费授权设备、快照、能力和安全调度结果。</em></div>
+        <button type="button" @click="emit('provision')">查看交接</button>
+      </div>
+    </div>
+
+    <div v-else-if="panel === 'model'" class="flow-panel__bridge">
+      <div class="flow-panel__facts">
+        <span><em>语言模型</em><strong>{{ state.settings?.deepseekConfigured ? '已配置' : '待配置' }}</strong></span>
+        <span><em>语音/视觉</em><strong>{{ state.voiceConfig?.cloudConfigured ? '云端可用' : '待配置' }}</strong></span>
+        <span><em>主动回合</em><strong>{{ state.settings?.proactiveEnabled ? '已开启' : '未开启' }}</strong></span>
+        <span><em>上下文</em><strong>{{ runtime.aiReady.value ? '可用于对话' : '等待模型' }}</strong></span>
+      </div>
+      <p>模型状态是全局前置条件；对话、剧情、语音、看屏幕和设备动作被阻止时，都应从这里或原任务旁就地修复。</p>
+      <div class="flow-panel__bridge-action">
+        <div><span>模型密钥</span><strong>{{ state.settings?.deepseekConfigured ? '进程环境已检测' : '等待模型密钥' }}</strong><em>密钥只由小念 backend 进程读取，不进入前端、日志、截图或导出文件。</em></div>
+        <button type="button" @click="emit('navigate', 'settings')">打开模型设置</button>
+      </div>
+      <div class="flow-panel__bridge-action">
+        <div><span>重新检测</span><strong>{{ state.refreshBusy ? '正在刷新' : '刷新运行状态' }}</strong><em>用于确认模型、语音视觉和主客户端连接是否恢复。</em></div>
+        <button type="button" :disabled="state.refreshBusy" @click="runtime.refresh()"><RefreshCw :size="14" :class="{ spinning: state.refreshBusy }" />{{ state.refreshBusy ? '刷新中' : '立即刷新' }}</button>
       </div>
     </div>
 

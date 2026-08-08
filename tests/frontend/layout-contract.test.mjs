@@ -140,20 +140,25 @@ test('desktop shell owns native product views without embedding legacy or pet su
 });
 
 test('desktop shell projects contextual device safety output and model repair state', () => {
-  assert.match(desktopShell, /class="app-context-strip"/);
-  assert.match(desktopShell, /aria-label="当前控制与安全状态"/);
-  for (const label of ['设备', '输出', '安全', '模型']) assert.match(desktopShell, new RegExp(`<em>${label}<\\/em>`));
-  assert.match(desktopShell, /runtime\.helpers\.deviceOutput\(selectedDevice\.value\)/);
-  assert.match(desktopShell, /runtime\.outputPermission\('strength', selectedDevice\.value\)/);
-  assert.match(desktopShell, /runtime\.outputPermission\('shock', selectedDevice\.value\)/);
-  assert.match(desktopShell, /runtime\.aiReady\.value === true/);
-  assert.match(desktopShell, /const repairTarget = firstBlocker/);
-  assert.match(desktopShell, /deviceBlockers\.includes\(firstBlocker\)[\s\S]*\? 'devices'/);
-  assert.match(desktopShell, /: !modelReady[\s\S]*\? 'settings'/);
-  assert.match(desktopShell, /contextProjection\.blocker/);
-  assert.match(desktopShell, /@click="navigate\(contextProjection\.repairTarget\)"/);
-  assert.match(css, /\.app-context-strip\s*\{/);
-  assert.match(css, /\.app-context-strip__repair/);
+  assert.match(desktopShell, /import StatusCockpit from '.\/StatusCockpit\.vue'/);
+  assert.match(desktopShell, /import FlowPanel from '.\/FlowPanel\.vue'/);
+  assert.match(desktopShell, /const activePanel = ref\(''\)/);
+  assert.match(desktopShell, /function togglePanel\(panel\)/);
+  assert.match(desktopShell, /class="app-command-center"/);
+  assert.match(desktopShell, /aria-label="全局高级判断与快捷控制"/);
+  assert.match(desktopShell, /data-testid="global-advanced-judgment"/);
+  assert.match(desktopShell, /<StatusCockpit :active-panel="activePanel" @toggle="togglePanel" \/>/);
+  assert.match(desktopShell, /<FlowPanel[\s\S]*:panel="activePanel"[\s\S]*@navigate="navigateFromPanel"/);
+  assert.match(desktopShell, /设备发现、配对与配网请在主客户端完成/);
+  assert.doesNotMatch(desktopShell, /class="app-context-strip"/);
+  assert.match(cockpit, /const modelReady = computed\(\(\) => runtime\.aiReady\.value === true\)/);
+  assert.match(cockpit, /activePanel === 'model'/);
+  assert.match(cockpit, /<span>模型<\/span>/);
+  assert.match(cockpit, /模型待配置/);
+  assert.match(flowPanel, /model: '模型配置'/);
+  assert.match(flowPanel, /@click="emit\('navigate', 'settings'\)">打开模型设置<\/button>/);
+  assert.match(css, /\.app-command-center\s*\{/);
+  assert.match(css, /\.app-command-center \.flow-dashboard/);
   assert.match(css, /grid-template-rows:\s*72px auto minmax\(0,\s*1fr\)/);
 });
 
@@ -199,17 +204,17 @@ test('secondary device status is native while the legacy cockpit is advanced-onl
   assert.match(deviceAccess, /历史授权/);
   assert.match(deviceAccess, /runtime\.onlineDevices/);
   assert.doesNotMatch(deviceAccess, /StatusCockpit|DeviceSpiritChat|FlowPanel|SETUP FLOW|酒馆|接入新设备|扫描设备|配网|固件|BLE|MQTT/);
-  assert.match(settingsView, /<details[^>]*class="native-diagnostics"/);
-  assert.match(settingsView, /<StatusCockpit :active-panel="activePanel" @toggle="togglePanel" \/>/);
-  assert.match(settingsView, /<FlowPanel v-if="activePanel"/);
+  assert.match(desktopShell, /data-testid="global-advanced-judgment"/);
+  assert.doesNotMatch(settingsView, /native-diagnostics|settings-advanced-judgment|StatusCockpit|FlowPanel|高级判断/);
   assert.match(cockpit, /data-testid="status-cockpit"/);
   const regions = [
     ["'device'", 'deviceLabel'],
-    ["'bridge'", '接入'],
+    ["'bridge'", '链路'],
     ["'output'", '输出'],
     ["'sensor'", '感应'],
     ["'safety'", '安全'],
-    ["'commands'", '指令'],
+    ["'model'", '模型'],
+    ["'commands'", '记录'],
   ];
   for (const [panel, label] of regions) {
     assert.match(cockpit, new RegExp(`emit\\('toggle', ${panel}\\)[\\s\\S]*?${label}|${label}[\\s\\S]*?emit\\('toggle', ${panel}\\)`));
@@ -251,10 +256,11 @@ test('device spirit remains migration inventory and is absent from native defaul
 });
 
 test('advanced diagnostics retains command audit without owning the default device page', () => {
-  assert.match(cockpit, /@click="emit\('toggle', 'commands'\)">指令<\/button>/);
-  assert.match(settingsView, /<FlowPanel v-if="activePanel" :panel="activePanel"/);
+  assert.match(cockpit, /@click="emit\('toggle', 'commands'\)">记录<\/button>/);
+  assert.match(desktopShell, /<FlowPanel[\s\S]*v-if="activePanel"[\s\S]*:panel="activePanel"/);
   assert.match(flowPanel, /watch\(\(\) => props\.panel, \(panel\) => \{\s*if \(panel === 'commands'\) void runtime\.loadAudit\(80\);\s*\}, \{ immediate: true \}\);/);
   assert.match(flowPanel, /@click="runtime\.loadAudit\(80\)"/);
+  assert.doesNotMatch(settingsView, /FlowPanel|StatusCockpit/);
 });
 
 test('native realtime workspace keeps safety behavior without Tavern HUD composition', () => {

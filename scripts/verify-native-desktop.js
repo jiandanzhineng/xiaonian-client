@@ -167,6 +167,38 @@ async function main() {
     await mainPage.getByRole('button', { name: alternateTheme === 'dark' ? '切换浅色主题' : '切换深色主题' }).click();
     process.stderr.write('[native-desktop] conversation default captured in both themes\n');
 
+    const globalJudgment = mainPage.locator('[data-testid="global-advanced-judgment"]');
+    await globalJudgment.waitFor();
+    const globalJudgmentText = await globalJudgment.innerText();
+    assert.match(globalJudgmentText, /输出/);
+    assert.match(globalJudgmentText, /安全/);
+    assert.match(globalJudgmentText, /模型/);
+    assert.match(globalJudgmentText, /链路/);
+    assert.equal(await mainPage.locator('[data-testid="flow-panel"]').count(), 0);
+    await globalJudgment.locator('.flow-dashboard__tile').filter({ hasText: '模型' }).click();
+    const modelPanel = mainPage.locator('[data-testid="flow-panel"][data-panel="model"]');
+    await modelPanel.waitFor();
+    const modelPanelText = await modelPanel.innerText();
+    assert.match(modelPanelText, /模型配置/);
+    assert.match(modelPanelText, /打开模型设置/);
+    assert.match(modelPanelText, /模型密钥/);
+    assert.deepEqual(await inspectTextFit(mainPage, [
+      '.app-command-center .flow-dashboard__copy strong',
+      '.app-command-center .flow-dashboard__device-pill',
+      '.app-command-center .flow-dashboard__tile > span',
+      '.app-command-center .flow-dashboard__tile > em',
+      '.app-command-center .flow-dashboard__safety-values i',
+      '.app-command-center .flow-dashboard__model-value',
+      '.app-command-center .flow-dashboard__ghost',
+      '.app-command-center .flow-panel__facts strong',
+      '.app-command-center .flow-panel__bridge-action strong',
+      '.app-command-center .flow-panel__bridge-action button',
+    ]), []);
+    await captureMain(mainPage, `main-global-judgment-${initialTheme}-${mainViewport.width}x${mainViewport.height}.png`);
+    await modelPanel.getByRole('button', { name: /关闭模型配置面板/ }).click();
+    await mainPage.waitForFunction(() => document.querySelectorAll('[data-testid="flow-panel"]').length === 0);
+    process.stderr.write('[native-desktop] global advanced judgment captured\n');
+
     await mainPage.getByRole('button', { name: '设备', exact: true }).click();
     await mainPage.locator('[data-testid="device-access-view"]').waitFor();
     const deviceText = await mainPage.locator('[data-testid="device-access-view"]').innerText();
@@ -218,10 +250,29 @@ async function main() {
     await captureMain(mainPage, `main-control-${initialTheme}-${mainViewport.width}x${mainViewport.height}.png`);
     process.stderr.write('[native-desktop] control page captured\n');
 
+    await mainPage.getByRole('button', { name: '设置', exact: true }).click();
+    await mainPage.locator('[data-testid="settings-view"]').waitFor();
+    const settingsText = await mainPage.locator('[data-testid="settings-view"]').innerText();
+    assert.doesNotMatch(settingsText, /高级判断/);
+    assert.equal(await mainPage.locator('[data-testid="settings-advanced-judgment"]').count(), 0);
+    const settingsPanelBox = await mainPage.locator('.settings-view .xn-settings-panel').boundingBox();
+    const globalJudgmentBox = await globalJudgment.boundingBox();
+    assert.ok(globalJudgmentBox && settingsPanelBox, 'global judgment or settings panel has no visible box');
+    assert.ok(globalJudgmentBox.y < settingsPanelBox.y, 'global judgment must stay above Settings details');
+    assert.deepEqual(await inspectTextFit(mainPage, [
+      '.xn-config-card__head strong',
+      '.xn-switch-row b',
+      '.xn-consent-review b',
+      '.xn-model-status b',
+    ]), []);
+    await captureMain(mainPage, `main-settings-${initialTheme}-${mainViewport.width}x${mainViewport.height}.png`);
+    process.stderr.write('[native-desktop] settings details captured below global judgment\n');
+
     await petPage.locator('.xn-pet__orb').waitFor();
     const compactLayout = await setPetMode(petPage, 'compact');
     assert.equal(compactLayout.windowBounds.width, compactLayout.orbDiameter + compactLayout.hitPadding * 2);
     assert.equal(compactLayout.windowBounds.height, compactLayout.orbDiameter + compactLayout.hitPadding * 2);
+    await petPage.waitForFunction(() => document.querySelectorAll('.xn-panel').length === 0);
     assert.equal(await petPage.locator('.xn-panel').count(), 0);
     await petPage.screenshot({ path: path.join(outputRoot, `pet-collapsed-${compactLayout.windowBounds.width}x${compactLayout.windowBounds.height}.png`), omitBackground: true });
 
@@ -321,6 +372,8 @@ async function main() {
       mainViewport,
       petViewport,
       petMoveResizeVerified: true,
+      globalJudgmentPromoted: true,
+      settingsJudgmentDeduplicated: true,
       petLayout: await getPetLayout(petPage),
       petVisibleAlongsideMain: true,
       mainFocusedFromPet: true,

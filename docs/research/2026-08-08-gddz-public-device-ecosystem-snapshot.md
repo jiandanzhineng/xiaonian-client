@@ -45,6 +45,33 @@ YokoNex、Buttplug 与 Android 等跨端控制方向；其 AGPL-3.0 许可意味
 隔离参考或行为/测试思路队列，不能把源码直接融合进本仓。这些条目只表示公开检索命中；
 源码阅读、许可证兼容性、维护质量、安全边界和是否采纳仍是后续逐仓工作。
 
+2026-08-09 用户进一步澄清：`ycy-controller-public` 是用户本人第一方可融合来源，
+但它不是 YCY/Yokonex 品牌全量协议或全量生态功能的替代物。YCY/Yokonex 要像 DG-Lab
+一样按品牌设备族处理，持续检索并优先读取官方协议、官方接口和详细文档，再把第三方
+公开实现作为许可隔离参考。补充执行 `gh search repos "yokonex"`、
+`gh search repos "YCY Yokonex"`、`gh search repos "dglab bluetooth protocol"`，
+并单仓库查看 `YCY-YOKONEX/YCY-YOKONEX-OpenSource`、
+`YCY-YOKONEX/API-bridge`、`dungeonlab-open/dglab-bluetooth-protocol`。当前公开元数据
+显示：`YCY-YOKONEX/YCY-YOKONEX-OpenSource` 描述为“役次元开源”，主题含
+`estim/yiciyuan/yokonex/ycy`，2026-08-08 更新，GitHub API 未给出 SPDX 许可证；
+`YCY-YOKONEX/API-bridge` 描述为“役次元玩具控制接口 IM 协议转 HTTP & WebSocket”，
+主题含 `ycy/yokonex`，2026-07-17 更新，GitHub API 未给出 SPDX 许可证；
+`dungeonlab-open/dglab-bluetooth-protocol` 描述为 “The Bluetooth Protocol Of DG-LAB
+Devices”，主题含 `bluetooth/coyote3/dg-lab`，2026-08-08 更新，GitHub API 未给出 SPDX
+许可证。以上条目优先进入协议事实、接口形状、错误语义、波形/事件能力和测试矩阵的
+阅读队列；许可证未明不等于可复制源码。
+
+2026-08-09 用户再次强调范围：`YCY 控制`、`YCY/Yokonex 品牌功能`、`DG-Lab/郊狼
+品牌功能` 和所有波形工作台是品牌级长期目标，不同于用户本人
+`ycy-controller-public` 的第一方功能融合。重新用浏览器打开公开页面核对：
+`YCY-YOKONEX/YCY-YOKONEX-OpenSource` README 覆盖蓝牙协议、IM 协议、WebSocket
+和 HTTP 协议；`YCY-YOKONEX/API-bridge` README 明确是 IM 协议转 HTTP 与
+WebSocket 的桥接服务，并列出状态、发送指令、重连、心跳和接口文档入口；
+`dungeonlab-open/dglab-bluetooth-protocol` README 列出 DG-Lab 蓝牙协议 V2/V3、
+脉冲波形解释、爪印按钮传感器、灵猫边缘控制传感器和负鼠振动控制器等协议资料。
+这些事实必须进入 YCY/Yokonex 与 DG-Lab 的品牌级能力矩阵；非本人源码仍按许可证
+隔离，仅抽取协议事实、行为样例、错误语义和测试夹具思路。
+
 限制：未登录 GitHub API 有速率限制；GitHub 搜索排序和可见性会变化；私有仓库、被删除仓库、组织内仓库和搜索未命中仓库不能被称为已覆盖。`securitylab/claude-tengu-analysis`、`KCDC2038/guijizhixia-KCDC` 和 `MrLing1202/st-iot-bridge` 在未登录 GitHub API 下返回 404；前两个按“可能私有或不可见的第三方/协作者来源”记录，`MrLing1202/st-iot-bridge` 根据用户说明和本项目上下文按第一方/用户本人创作资产处理，不能因为 API 404 被误判为不存在或第三方。后续核验确认 `ycy-controller-public` 公开可读，`main` 的 HEAD 为 `d9aadfafcd7cd6aab17be8c25f0d80aa113ae16f`，另有 `test/audio-reactive-controller` 分支。GitHub API 未返回 SPDX 许可证；README 声明严格专有许可，但用户在本任务中声明自己是作者并授权 GDDZ 读取、迁移和整合该仓库。用户同时说明本地存在 token/令牌许可；该许可只能作为本机授权证明或访问凭据使用，严禁写入源码、文档、日志、测试快照、截图、提交信息或发布产物。后续限制转为工程和安全边界：不得泄露密钥，不得未经审计引入二进制/字节码，不得绕过小念安全调度器，不得把本应属于独立主客户端的 BLE/MQTT/固件运行时代码塞回本仓。
 
 ## 2. 来源分级
@@ -52,7 +79,8 @@ YokoNex、Buttplug 与 Android 等跨端控制方向；其 AGPL-3.0 许可意味
 | 分级 | 当前来源 | 权限状态 | GDDZ 处理方式 |
 | --- | --- | --- | --- |
 | 第一方/用户本人授权 | `https://github.com/MrLing1202/st-iot-bridge`、`https://github.com/MrLing1202/ycy-controller-public` | 用户声明 `st-iot-bridge` 与 `ycy-controller-public` 属于本人创作或本人授权资产；`ycy-controller-public` 另有本地 token/令牌许可但不得入库 | 可进入功能等价、源码/资源审查、迁移设计和测试；仍需 secret/dependency/binary 审计和安全调度证明 |
-| 第三方开源/公开参考 | YCY-YOKONEX、DG-Lab、Buttplug、游戏适配、语音/模型等非用户本人作者仓库 | 仅按各自许可证、公开协议事实和合理引用边界使用 | 记录许可证、维护状态、可借鉴行为、拒绝理由；未确认兼容前不复制源码或受保护资源 |
+| 官方/近官方协议与接口事实来源 | `YCY-YOKONEX/YCY-YOKONEX-OpenSource`、`YCY-YOKONEX/API-bridge`、`dungeonlab-open/dglab-bluetooth-protocol`、`dungeonlab-open/dglab-kit*` 等 | 仍需逐仓核验许可证和权利边界；官方协议事实优先于第三方猜测，但源码复制仍受许可证约束 | 优先读取协议、接口、错误码、状态推送、心跳、重连、读回和安全约束，转为独立兼容实现与测试矩阵 |
+| 第三方开源/公开参考 | YCY/Yokonex、DG-Lab、Buttplug、游戏适配、语音/模型等非用户本人作者仓库 | 仅按各自许可证、公开协议事实和合理引用边界使用 | 记录许可证、维护状态、可借鉴行为、拒绝理由；未确认兼容前不复制源码或受保护资源 |
 | 未确认归属/同生态候选 | `MrLing1202/astrbot_plugin_YCY_YoKonex`、看似相关、同账号、协作者或用户尚未明确归属的仓库 | 不自动继承 `st-iot-bridge` 或 `ycy-controller-public` 的授权 | 先向用户或仓库元信息确认归属，再决定第一方整合或第三方审查路径 |
 | 私有/不可见候选 | `securitylab/claude-tengu-analysis`、`KCDC2038/guijizhixia-KCDC` | 未登录 API 返回 404，不能判断不存在、私有或已删除 | 需要用户登录授权或提供可读副本后再审计；当前不作为实现依据 |
 
@@ -62,8 +90,8 @@ YokoNex、Buttplug 与 Android 等跨端控制方向；其 AGPL-3.0 许可意味
 | --- | --- | --- | --- |
 | https://github.com/MrLing1202/st-iot-bridge | 原酒馆插件/桥接库；未登录 API 返回 404，但用户上下文确认其为本人创作或本人授权资产 | 第一方/用户本人授权；若访问需要 token，不得暴露或入库 | 作为旧功能、SillyTavern 接入、UI/玩法迁移和历史行为对照的一等来源；不再把旧架构直接塞进新仓 |
 | https://github.com/MrLing1202/ycy-controller-public | 用户补充的 BLE 设备 AI 人格控制引擎；公开目录包含 README、启动脚本、依赖清单、静态/模板目录和若干 `.pyc` 交付文件 | 第一方/用户本人授权；本地 token/令牌许可不得暴露或入库 | P0 必读来源；先做功能等价矩阵、secret/dependency/binary 审计和仓库边界拆分，再把可迁移能力接入 GDDZ |
-| https://github.com/YCY-YOKONEX/YCY-YOKONEX-OpenSource | 官方开源仓，包含蓝牙协议、IM 协议、WebSocket、HTTP 协议 | GitHub API 未给出 SPDX | 优先作为协议事实来源，先读文档，不复制代码 |
-| https://github.com/YCY-YOKONEX/API-bridge | IM 协议转 HTTP 与 WebSocket，包含自动连接、HTTP API、WebSocket、状态推送、心跳、重连 | GitHub API 未给出 SPDX | 借鉴桥接边界、心跳、错误码和重连测试 |
+| https://github.com/YCY-YOKONEX/YCY-YOKONEX-OpenSource | 官方/近官方开源仓，描述为“役次元开源”，主题含 `estim/yiciyuan/yokonex/ycy` | GitHub API 未给出 SPDX | YCY/Yokonex 品牌级 P0 协议事实来源；先读蓝牙、IM、WebSocket、HTTP、波形和设备状态文档，不复制源码 |
+| https://github.com/YCY-YOKONEX/API-bridge | IM 协议转 HTTP 与 WebSocket，公开描述覆盖玩具控制接口、协议转换、HTTP/WebSocket | GitHub API 未给出 SPDX | YCY/Yokonex 品牌级 P0 接口事实来源；借鉴桥接边界、状态推送、心跳、错误码和重连测试 |
 | https://github.com/CiE-XinYuChen/YoKonex-BLE-WS | 役次元主机兼容 DG-Lab App Socket 控制终端和 Python 库，含本地蓝牙客户端与协议转换层 | BSD-3-Clause | 借鉴跨品牌兼容层和协议转换，不搬 BLE runtime 到本仓 |
 | https://github.com/CiE-XinYuChen/yokonex-awesone | YokoNex 资料索引/awesome 仓库 | 无 SPDX | 用作发现入口；每个下游链接仍单独审查 |
 | https://github.com/CiE-XinYuChen/YokoNex-OpenCLI | YokoNex Bluetooth Union CLI | 无 SPDX | 主客户端 CLI/蓝牙行为候选；不把低层 runtime 移入本仓 |
@@ -143,7 +171,12 @@ YokoNex、Buttplug 与 Android 等跨端控制方向；其 AGPL-3.0 许可意味
 
 ## 6. 本轮结论
 
-GDDZ 不应该把 DG-Lab 与 YCY 的低层协议直接塞回小念客户端。正确方向是本仓定义能力合同、虚拟设备、UI、AI 工具和验收矩阵，主客户端实现真实设备 driver。
+GDDZ 不应该把 DG-Lab 与 YCY/Yokonex 的低层协议直接塞回小念客户端。正确方向是本仓
+定义能力合同、虚拟设备、UI、AI 工具和验收矩阵，主客户端实现真实设备 driver。
+`ycy-controller-public` 是用户本人第一方功能融合来源；它必须被完整吸收和超越，但
+不能替代 YCY/Yokonex 官方协议、官方接口、官方/近官方桥接文档和第三方生态功能矩阵。
+YCY/Yokonex 与 DG-Lab 都要按品牌族持续补全协议、状态、波形、事件、游戏、语音、
+直播、自动化、错误和安全恢复场景。
 
 “AI 模型 10ms 延迟”“量化节省 70% 计算且精度损失小于 5%”“意图误差率 15%”“噪声过滤率 90%”这些数字本轮没有作为项目事实接受。行业资料证明存在量化、边缘推理、推测解码、联邦学习和本地语音工具，但每个数字都必须在小念目标硬件、目标模型、目标数据和目标网络条件下重新测。
 

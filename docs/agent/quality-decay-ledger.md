@@ -1,5 +1,263 @@
 # Quality Decay Ledger
 
+## 2026-08-09 Global Advanced Judgment And Control-Center Deduplication
+
+Base commit and rollback point: `0abad61` (`fix: stabilize offline desktop
+device snapshots`). The worktree was already dirty from the preceding Settings
+priority and YCY/Yokonex scope-correction slice; this round continues that
+uncommitted checkpoint rather than reverting it. No physical-device output is
+authorized or performed.
+
+### Before Action
+
+- Entry and context evidence: `node /Users/apple/.agent/verify-entrypoints.js`
+  passed. Reread `/Users/apple/.agent/DEVELOPMENT.md`, repository `AGENTS.md`,
+  `docs/plan/product-roadmap.md`,
+  `docs/plan/2026-08-09-gddz-complete-requirements-charter.md`,
+  `docs/plan/managed-delivery-ledger.md`,
+  `docs/test/current-verification-matrix.md`, `evidence-led-delivery/SKILL.md`,
+  `ui-ux-pro-max/SKILL.md`, `references/quick-reference.md` and
+  `references/pro-rules.md`.
+- UI skill evidence: ran `desktop app control center global status safety
+  device settings progressive disclosure` and `navigation hierarchy proximity
+  common region contextual controls` with `--domain ux`, plus
+  `desktop app information architecture dashboard control center` with
+  `--design-system`. Selected rules: visible system status, proximity/common
+  region grouping, predictable navigation, one active hierarchy layer, keyboard
+  reachability, no hidden high-priority controls, and semantic distinction
+  between status, commands and persistent switches. Rejected approach: keeping
+  a separate compact context strip while also placing `StatusCockpit` in
+  Settings, because it creates two mental models and forces page switching.
+- Current public-source refresh: opened the public GitHub pages for
+  `YCY-YOKONEX/YCY-YOKONEX-OpenSource`,
+  `YCY-YOKONEX/API-bridge` and
+  `dungeonlab-open/dglab-bluetooth-protocol`. The YCY OpenSource README states
+  that the repo contains Bluetooth, IM, WebSocket and HTTP protocol material;
+  API-bridge exposes HTTP and WebSocket bridge docs; the DG-Lab protocol repo
+  lists Bluetooth V2/V3, pulse waveform explanation and sensor/controller
+  protocol folders. These are protocol/interface reading queues, not copied
+  code.
+- Baseline defect: the row showing device, output, safety and model state in
+  `DesktopShell` was only a read-only `app-context-strip`, while the actionable
+  `StatusCockpit`/`FlowPanel` lived inside Settings. That inverted the user's
+  intended hierarchy: the global high-priority judgment area was a thin status
+  banner, and Settings became a second control island.
+- One-step horizon: move the actionable judgment surface to the shell, add model
+  as a first-class panel, rename misleading `接入` copy to `链路`, and remove
+  the duplicate Settings-hosted copy. Ten-step horizon: this becomes the stable
+  seam for later merging device/control/settings into a single control center
+  without deleting the existing safety workbench prematurely. Hundred-step
+  horizon: every output, story, waveform, pet and Tavern shortcut can project
+  the same status and deep-link to one owner instead of spawning shallow copies.
+- Counterfactual: if `控制` stays as a separate top-level page forever, the new
+  global panel may become a second realtime editor. To avoid that trap, this
+  round only gives it bounded quick panels and records full device/control/
+  settings consolidation as the next IA milestone.
+
+### Decision And Planned Falsification
+
+- `DesktopShell` becomes the single global host for `StatusCockpit` and
+  `FlowPanel`, labelled `全局高级判断与快捷控制`.
+- `SettingsView` must not import or render `StatusCockpit`, `FlowPanel` or a
+  `settings-advanced-judgment` block. Settings remains the detailed editor for
+  persistent switches, safety consent, limits, model repair and plugin install.
+- `StatusCockpit` must include a `模型` tile with `模型已配置/模型待配置`, and
+  `FlowPanel` must include a model repair panel with a Settings deep link.
+- The global dashboard must use `链路` rather than `接入` so it cannot be
+  mistaken for device discovery, pairing or provisioning authority.
+- Falsification tests: static layout contract must fail if the global host is
+  removed, if Settings regains the duplicate advanced block, if the model tile
+  disappears, or if command audit is no longer available through the global
+  panel. Native verification must open the real Electron artifact, inspect the
+  global model panel, verify Settings is below the global panel, and capture a
+  screenshot. Full product IA acceptance remains blocked pending the complete
+  device/control/settings consolidation and full viewport/theme/zoom matrix.
+
+### Result
+
+- `mock-tested`: `DesktopShell` now renders one global
+  `data-testid="global-advanced-judgment"` control strip that hosts
+  `StatusCockpit` and the expandable `FlowPanel`. The previous read-only
+  `app-context-strip` was removed from the shell.
+- `mock-tested`: `StatusCockpit` now has a first-class `模型` tile alongside
+  output, sensor, safety and link/record actions. `FlowPanel` now has a model
+  repair panel with a Settings deep link and uses user-facing copy for model
+  key readiness instead of rendering a raw environment variable name in the
+  global panel.
+- `mock-tested`: Settings no longer imports or renders `StatusCockpit`,
+  `FlowPanel`, `native-diagnostics` or `settings-advanced-judgment`. It remains
+  the detailed settings editor below the global strip.
+- `implemented`: `AGENTS.md`, the complete requirements charter, roadmap,
+  desktop responsibility audit, long-term action plan, managed ledger, public
+  ecosystem snapshot and verification matrix now record that YCY/Yokonex and
+  DG-Lab brand-level protocol/interface/waveform/ecosystem matrices are
+  separate from first-party `ycy-controller-public` fusion.
+- Verification: `npm run test:frontend` passed 107 tests, `npm run build`
+  passed, `git diff --check` passed and `npm run verify:native-desktop` passed
+  against Electron CDP `127.0.0.1:9224`. The native run captured
+  `output/playwright/native-desktop/main-global-judgment-light-1180x800.png`
+  and `main-settings-light-1180x800.png`, and reported
+  `globalJudgmentPromoted:true` plus `settingsJudgmentDeduplicated:true`.
+- Credential scan: changed-diff scan for common key/token/password/bearer
+  shapes produced no matches.
+
+### Hostile Review Before Checkpoint
+
+- The diff does not add BLE, MQTT, Web Bluetooth, firmware, physical transport,
+  device registry code, raw device drivers, provider-key values or third-party
+  source code. All new YCY/DG-Lab references are documentation and reading
+  queues.
+- The global strip is a contextual control and repair projection, not a second
+  unsafe output owner. Persistent control authority, safety consent, output
+  limits and model repair still route through existing Settings/runtime paths;
+  real device discovery/pairing/provisioning still routes to the independent
+  main client.
+- The word `链路` replaces the misleading global `接入` action, reducing the
+  risk that users think this client owns pairing. Device-panel handoff copy now
+  says discovery, pairing and provisioning belong to the main client.
+- Residual P0: device page, realtime control page and device-related Settings
+  are still not fully merged into one control center. This round establishes
+  the shared shell seam and deduplicates Settings, but it does not complete the
+  larger IA redesign.
+- Residual P0/P1: the expanded pet large-head/empty-card issue and the unified
+  waveform workspace remain unfixed in code during this slice and stay in the
+  managed ledger.
+- Full product UI acceptance remains `blocked`: current native evidence is a
+  focused `1180x800` Electron development pass, not the full
+  320/375/768/1024/1440/1920, zoom, theme, keyboard, reduced-motion, long-text,
+  packaged, multi-display/DPI, low-resource or real-user matrix.
+- Quality dimensions: functionality improved for global status/repair access;
+  safety unchanged for physical output and improved for responsibility wording;
+  evidence integrity improved through static and native checks; installation
+  unchanged; compatibility unchanged; UX improved for control visibility but
+  still `blocked` for full IA; performance unchanged; maintainability improved
+  by removing the duplicate Settings cockpit and recording source boundaries;
+  observability improved through the new native screenshot; security unchanged
+  with no secrets added.
+
+## 2026-08-09 Superseded Settings Advanced Judgment Priority Attempt
+
+Base commit and rollback point: `0abad61` (`fix: stabilize offline desktop
+device snapshots`). The worktree was clean at entry. No physical-device output
+is authorized; this round only changes desktop UI information order,
+documentation and tests.
+
+Status: superseded inside the same uncommitted checkpoint. This intermediate
+attempt moved `高级判断` to the top of Settings, but the user then clarified
+that the row belongs in the desktop shell as a global control/judgment strip.
+Current evidence and current product state are recorded in
+`2026-08-09 Global Advanced Judgment And Control-Center Deduplication`; do not
+treat the intermediate Settings-hosted result below as accepted current state.
+
+### Before Action
+
+- Entry and context evidence: `node /Users/apple/.agent/verify-entrypoints.js`
+  passed. Reread `/Users/apple/.agent/DEVELOPMENT.md`, repository `AGENTS.md`,
+  `docs/plan/product-roadmap.md`,
+  `docs/plan/2026-08-09-gddz-complete-requirements-charter.md`,
+  `docs/plan/managed-delivery-ledger.md`,
+  `docs/test/current-verification-matrix.md`, `evidence-led-delivery/SKILL.md`,
+  `ui-ux-pro-max/SKILL.md`, `references/quick-reference.md` and
+  `references/pro-rules.md`.
+- UI skill evidence: ran `desktop settings safety control decision panel
+  hierarchy progressive disclosure` with `--domain ux` and `Vue desktop
+  settings control panel information architecture visible status` with
+  `--stack vue`. Selected rules: heading hierarchy, visible status, progressive
+  disclosure, state preservation, semantic controls and Vue focused component
+  tests. Rejected approach: using the global context strip as a replacement for
+  the Settings control/judgment workbench, because it is only a compact
+  projection and cannot own safety limits, diagnostic state or repair panels.
+- Baseline evidence: current screenshot
+  `output/playwright/semantic-safety-settings/settings-semantic-controls.png`
+  shows the global context strip above the Settings page while the
+  `StatusCockpit`/`FlowPanel` judgment region is rendered inside a bottom
+  `native-diagnostics` details block after `SettingsPanel`. The user explicitly
+  clarified that the bottom `高级判断` belongs at the top.
+- Latest-commit decay risk: the previous semantic safety slice improved switch
+  semantics but still allowed a high-priority control-judgment surface to read
+  as low-priority diagnostics. That creates the same defect class the user
+  reported elsewhere: critical state is projected or duplicated in odd places
+  while the authoritative repair context is hidden below ordinary settings.
+
+### Decision And Planned Falsification
+
+- Promote the Settings advanced judgment region to the first page-level module
+  after the Settings header, keep it open by default, rename it from developer
+  diagnostics language to user-facing `高级判断`, and leave `SettingsPanel` below
+  it as detailed configuration.
+- Do not remove the separate `控制` destination in this slice; the roadmap
+  still treats its realtime input/output workbench as a larger IA decision.
+  Record that consolidation remains unfinished instead of deleting behavior.
+- Add static layout contracts proving the promoted block precedes
+  `SettingsPanel`, is open by default, uses the user-facing label and no longer
+  leaves a `native-diagnostics` block after the settings form.
+- Focused verification will run frontend tests and build. Full native visual
+  acceptance remains `blocked` until the broader UI matrix is rerun.
+- During-action scope clarification: the user clarified that
+  `ycy-controller-public` is first-party and must be fully fused, but
+  YCY/Yokonex itself is a brand-level device family like DG-Lab. Official
+  protocols, official APIs, detailed docs, SDKs and third-party public ecosystem
+  sources must all enter the separate brand capability matrix. Updated the
+  charter, roadmap, public research snapshot, first-party feature matrix,
+  main-client driver contract, managed ledger and verification matrix so future
+  rounds cannot close YCY/Yokonex by completing only the first-party old repo.
+
+### Result
+
+- `mock-tested`: Settings now renders the `高级判断` region immediately after
+  the page header and before `SettingsPanel`, open by default with
+  `data-testid="settings-advanced-judgment"`. The user-facing copy describes
+  current device, output, safety and repair entry points instead of burying the
+  same surface as bottom diagnostics.
+- `mock-tested`: static layout contracts now require the advanced judgment
+  block to precede detailed settings, remain open by default and keep
+  `StatusCockpit`/`FlowPanel` available. This prevents future regressions that
+  hide high-priority control judgment under low-priority settings content.
+- `mock-tested`: `scripts/verify-native-desktop.js` now visits Settings in the
+  live Electron artifact, asserts the judgment block is visible above
+  `SettingsPanel`, checks text fit for the promoted region and saves
+  `output/playwright/native-desktop/main-settings-light-1180x800.png`.
+- `implemented`: the roadmap, complete requirements charter, long-term action
+  plan, public research snapshot, YCY first-party feature matrix, YCY main-client
+  driver contract, managed ledger and verification matrix now state that
+  `ycy-controller-public` is a first-party source to fully fuse, but not the
+  complete YCY/Yokonex brand boundary. YCY/Yokonex now has an explicit separate
+  official-protocol and public-ecosystem matrix requirement parallel to DG-Lab.
+- Verification: `npm run test:frontend` passed 107 tests, `npm run build`
+  passed, `git diff --check` passed and `npm run verify:native-desktop` passed
+  against Electron CDP `127.0.0.1:9224` with explicit unreachable
+  `CONTROL_PANEL_URL=http://127.0.0.1:9`.
+
+### Hostile Review Before Checkpoint
+
+- The diff does not add hardware output, BLE, MQTT, firmware, physical transport,
+  credentials, provider keys, third-party source code or token values. The new
+  public-source entries are metadata and reading queues, not copied code.
+- The Settings promotion changes information order, not safety semantics:
+  persistent control switches, safety consent review, output limits and model
+  configuration still save through the existing settings path.
+- The native verifier failure on `.xn-panel` after compact mode exposed a
+  transition-timing assumption, not a product relaxation. The check now waits
+  for Vue to remove the panel after the compact transition, while still requiring
+  no expanded card DOM before the collapsed screenshot.
+- Residual risk: the separate `控制` page still overlaps with the promoted
+  Settings judgment panel and needs a larger information-architecture decision
+  before deletion or merge. The expanded pet screenshot still shows the large
+  avatar and underused right-side card space; that remains a P0/P1 follow-up and
+  is not claimed fixed in this checkpoint.
+- Full product UI acceptance remains `blocked`: current native visual evidence
+  is a focused `1180x800` development artifact, not the full
+  320/375/768/1024/1440/1920, zoom, theme, keyboard, reduced-motion, long-text,
+  packaged, multi-display/DPI, low-resource or real-user matrix.
+- Quality dimensions: functionality improved for Settings entry priority and
+  long-term source traceability; safety unchanged; evidence integrity improved
+  through static and live native order checks; installation unchanged;
+  compatibility unchanged; UX improved for Settings priority and still
+  `blocked` for complete desktop IA and pet presentation; performance
+  unchanged; maintainability improved by centralizing the clarified YCY brand
+  boundary; observability improved for native verifier screenshots; security
+  unchanged with no secrets added.
+
 ## 2026-08-09 Native Offline Device Snapshot Console Hardening
 
 Base commit and rollback point: `848055b` (`docs: harden active critique

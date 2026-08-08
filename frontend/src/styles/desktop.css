@@ -190,7 +190,7 @@
 
 /* Setup cockpit. */
 .studio-view { width: min(var(--xn-content-width), 100%); margin: 0 auto; display: grid; gap: 14px; padding: 16px clamp(12px, 2.4vw, 30px) 110px; }
-.flow-dashboard { position: relative; min-height: 86px; display: grid; grid-template-columns: minmax(280px, 1.5fr) repeat(3, minmax(138px, 0.72fr)) minmax(130px, 0.52fr); gap: 6px; padding: 7px; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.8); border-radius: 8px; background: rgba(255, 255, 255, 0.5); box-shadow: var(--xn-shadow), inset 0 1px rgba(255, 255, 255, 0.82); backdrop-filter: blur(22px) saturate(1.3); }
+.flow-dashboard { position: relative; min-height: 86px; display: grid; grid-template-columns: minmax(280px, 1.45fr) repeat(4, minmax(124px, 0.68fr)) minmax(130px, 0.5fr); gap: 6px; padding: 7px; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.8); border-radius: 8px; background: rgba(255, 255, 255, 0.5); box-shadow: var(--xn-shadow), inset 0 1px rgba(255, 255, 255, 0.82); backdrop-filter: blur(22px) saturate(1.3); }
 .flow-dashboard__glass-band { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(110deg, rgba(52, 199, 154, 0.08), transparent 34%, rgba(45, 140, 255, 0.08)); }
 .flow-dashboard__now, .flow-dashboard__tile, .flow-dashboard__actions { position: relative; z-index: 1; min-width: 0; }
 .flow-dashboard__now { display: grid; grid-template-columns: 9px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--xn-line); border-radius: 6px; background: rgba(255, 255, 255, 0.38); }
@@ -215,6 +215,7 @@
 .flow-dashboard__battery-pair strong { min-width: 18px; font-size: 9px; }
 .flow-dashboard__safety-values { display: flex; justify-content: flex-end; gap: 5px; }
 .flow-dashboard__safety-values i { padding: 3px 5px; border-radius: 4px; color: var(--xn-teal); background: rgba(52, 199, 154, 0.1); font-size: 9px; font-style: normal; }
+.flow-dashboard__model-value { justify-self: end; overflow: hidden; color: var(--xn-text); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .flow-dashboard__actions { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
 .flow-dashboard__ghost { min-width: 0; border: 1px solid var(--xn-line); border-radius: 6px; color: var(--xn-muted); background: rgba(255, 255, 255, 0.3); font-size: 10px; }
 :root[data-theme='dark'] .flow-dashboard { border-color: rgba(202, 255, 246, 0.16); background: rgba(8, 28, 34, 0.66); box-shadow: var(--xn-shadow), inset 0 1px rgba(202, 255, 246, 0.08); }
@@ -542,7 +543,7 @@
 @media (max-width: 1100px) {
   .console-header { grid-template-columns: minmax(130px, 0.7fr) auto minmax(230px, 0.7fr); gap: 10px; }
   .console-header__status { display: none; }
-  .flow-dashboard { grid-template-columns: minmax(230px, 1.25fr) repeat(3, minmax(112px, 0.72fr)) minmax(100px, 0.5fr); }
+  .flow-dashboard { grid-template-columns: minmax(230px, 1.25fr) repeat(4, minmax(108px, 0.68fr)) minmax(100px, 0.5fr); }
   .flow-dashboard__copy em, .flow-dashboard__tile > em { display: none; }
   .flow-panel__device { grid-template-columns: 1fr 1fr; }
   .flow-panel__picker { grid-column: 1 / -1; }

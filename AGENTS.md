@@ -28,6 +28,15 @@ This repository must not contain a control-panel source copy, device runtime,
 firmware or broker. Only `backend/services/controlPanelClient.js` may know the
 control-panel URL and HTTP/SSE route shapes.
 
+`MrLing1202/st-iot-bridge` and `MrLing1202/ycy-controller-public` are
+first-party/user-authorized source references for this project. They may be
+fully audited and fused, while still passing secret, binary, dependency and
+safety-boundary review. `ycy-controller-public` is not the full YCY/Yokonex
+brand boundary: YCY/Yokonex and DG-Lab/郊狼 must each keep a brand-level
+protocol/interface/waveform/ecosystem matrix based on official docs first, then
+licensed third-party references. Non-user-authored code is never copied before
+license and clean-room boundaries are verified.
+
 The frontend calls relative XiaoNian `/api/*` routes. The SillyTavern server
 plugin is a loopback-only thin proxy to XiaoNian. `integrations/sillytavern/`
 is the single plugin source and must not be duplicated in the application
@@ -83,6 +92,13 @@ one authoritative editor; other surfaces may project the same state, perform a
 safe reversible shortcut or deep-link to that editor. Required device, control,
 safety and model state must appear beside the action that consumes it so users
 do not switch pages merely to remember prerequisites.
+
+The desktop shell owns the single global `全局高级判断与快捷控制` strip for
+device, output, safety, model, chain/link and command-record judgment. Settings
+must not host a duplicate advanced judgment cockpit. Device status, realtime
+control and device-related settings are one control-center journey; until they
+are fully merged, each page is only a bounded transition surface and must route
+shared prerequisites through the global strip.
 
 Use controls by semantics: switches for persistent binary state, buttons for
 commands, radio/segments for modes, checkboxes for independent selections and
