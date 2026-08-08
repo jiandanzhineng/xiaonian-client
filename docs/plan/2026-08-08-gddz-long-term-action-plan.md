@@ -9,6 +9,13 @@
 上下文状态、控件语义、模型修复、能力唯一所有者、桌宠两态原生几何和主动
 兄弟审计；后续不得只修用户点名的单个组件。
 
+当前 active 目标保持运行，不在本计划里伪造完成或阻塞。若用户之后清除或授权
+重建 active，必须从本计划、完整需求宪章、managed-delivery ledger、quality-decay
+ledger 和 verification matrix 合并生成，明确 `xiaonian-client/GDDZ` 是实施主线、
+`st-iot-bridge` 与 `ycy-controller-public` 是用户本人第一方来源、其它仓库是需
+许可审查的第三方/未确认来源，并保留小念对话默认首屏、系统级桌宠、状态上下文
+投影、语义控件和统一波形工作区等后续纠正。
+
 ## 1. 仓库边界
 
 本仓库负责小念桌面陪伴、人物与角色卡、AI 编排、安全策略、输出调度、波形、语音、屏幕理解、Electron、SillyTavern 薄代理、游戏视觉适配插件的客户端侧体验。
@@ -147,7 +154,7 @@ DPI/缩放、开机/重启位置恢复、主窗口最小化与
 
 范围：参考公开生态建立统一设备抽象层，包括 `brand`、`model`、`capabilities`、`channels`、`waveformUnits`、`safetyLimits`、`transportHints`、`readbackShape`、`stopSemantics` 和 `permissionLifecycle`。
 
-公开参考方向：DG-Lab 官方 `dglab-kit`、`dglab-kit-python`、`dglab-websocket-server`、DG-Lab BLE protocol、已归档的 `dglab-websocket-simple` 历史样例、PyDGLab-WS、Buttplug/Intiface 适配、OpenClaw 插件、YCY OpenSource、YCY API-bridge、YoKonex BLE/WS 兼容层、跨品牌游戏适配器。
+公开参考方向：DG-Lab 官方 `dglab-kit`、`dglab-kit-python`、`dglab-websocket-server`、DG-Lab BLE protocol、已归档的 `dglab-websocket-simple` 历史样例、PyDGLab-WS、Buttplug/Intiface 适配、OpenDGLab/OpenClaw 生态、YCY OpenSource、YCY API-bridge、YoKonex BLE/WS 兼容层、跨品牌游戏适配器。2026-08-09 公开检索还记录了 YokoNex OpenCLI/Awesome、GameHub、直播/键盘/Slay the Spire/Terraria/云顶等 YCY 事件适配，以及 DG-Lab Game Hub、Game Controller、Unity/C#、VRChat/OSC、Minecraft、IDE/鼠标/语音/LLM 触发等候选。它们只扩大调研索引；是否采用必须由源码阅读、许可证、维护状态和安全边界单独决定。
 
 合规边界：只吸收协议事实、接口形状、测试思路、错误场景和许可证信息；不整段复制源码。GPL/AGPL/MPL/BSD/MIT/Apache 等仓库分别进入许可审查表，未确认前只可作为行为参考。
 

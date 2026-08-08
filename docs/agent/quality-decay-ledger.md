@@ -1,5 +1,120 @@
 # Quality Decay Ledger
 
+## 2026-08-09 Long-Term Charter And Universal Rules Hardening
+
+Base commit and rollback point: `a533987` (`fix: implement native pet two-state
+geometry`). The worktree was clean at the start of this documentation round.
+No physical-device output is authorized, and the existing active goal remains
+active rather than being completed, blocked or recreated.
+
+### Before Action
+
+- Entry and context evidence: `node /Users/apple/.agent/verify-entrypoints.js`
+  passed. Reread `/Users/apple/.agent/DEVELOPMENT.md`, repository `AGENTS.md`,
+  `docs/plan/product-roadmap.md`,
+  `docs/plan/2026-08-09-gddz-complete-requirements-charter.md`,
+  `docs/plan/2026-08-08-gddz-long-term-action-plan.md`,
+  `docs/plan/managed-delivery-ledger.md`,
+  `docs/test/current-verification-matrix.md`, the desktop universal rule
+  document and the two global AGENTS files before editing.
+- UI skill evidence: reread `ui-ux-pro-max/SKILL.md`,
+  `references/quick-reference.md` and `references/pro-rules.md`. Ran current
+  searches for `desktop companion safety control settings semantic switches
+  consent contextual status device ownership` and `Vue desktop settings safety
+  consent switch dialog form controls focus`. Selected visible system status,
+  semantic controls, form feedback, progressive disclosure, focus management,
+  disabled-state clarity, state preservation, touch target minimums and
+  no-nested-scroll rules. Rejected marketing hero patterns, generic card piles,
+  density/font/truncation workarounds, hover-only gestures and checkbox-style
+  consent for high-risk authority.
+- Public-source refresh evidence: `gh search repos "yokonex"`,
+  `"YCY-YOKONEX"`, `"dglab"`, `"DG-Lab"`, `"郊狼 WebSocket"`,
+  `"dglab websocket"`, `"DG-Lab-Coyote Game"`, `"buttplug dg-lab"` and
+  `"dungeonlab-open"` were run on 2026-08-09. The search produced additional
+  public candidates and also showed that some query forms return empty results;
+  therefore the durable claim remains a dated, auditable search snapshot, not
+  an impossible assertion that the whole changing GitHub corpus has no
+  omissions.
+- Latest-commit decay risk: the native pet geometry checkpoint solved a real
+  interaction defect, but a long-running product can still decay if the active
+  objective, project charter, research inventory and global rules do not keep
+  the user's later criticisms as hard constraints. The main risks are
+  accidental active-goal replacement, first-party source misclassification,
+  old-terminal UI resurrection, state islands, shallow duplicate workspaces,
+  missing XiaoNian conversation as the primary journey and safety controls
+  being rendered as generic checkmarks again.
+
+### Decision And Planned Falsification
+
+- Harden project documents so the next implementation round starts from the
+  refactored `main` desktop client and user-approved GDDZ responsibilities,
+  not from a browser-plugin, backend-terminal or full-page device-access mental
+  model.
+- Record that active-goal rebuilding is only needed if the user clears or
+  authorizes replacing the existing active object; the durable source for that
+  future objective is the project requirements charter plus the managed ledger,
+  not a partial memory of the chat.
+- Expand the public prior-art snapshot with the 2026-08-09 search terms and
+  newly observed candidates while keeping all non-user-authored code under
+  license and clean-room review.
+- Strengthen the desktop universal rule document and global agent rules so they
+  generalize beyond XiaoNian: user-reported examples trigger sibling defect
+  expansion, legacy systems are behavior evidence rather than UI architecture,
+  complete user workflows beat page/module organization, and evidence language
+  remains explicit.
+- Falsification checks: document diffs must contain no token/license secret
+  material, no hardware acceptance claim, no third-party source-copy permission
+  claim, no statement that public search is exhaustive, no active-goal
+  completion claim and no wording that reclassifies the old plugin/terminal as
+  the desktop product template.
+
+### Result
+
+- `implemented`: project requirements, roadmap, long-term plan, managed ledger,
+  verification matrix and public-source snapshot now preserve the user's later
+  corrections as durable constraints: XiaoNian conversation is the native
+  desktop default, device access is not the first-page product job, old terminal
+  and plugin HUD surfaces are behavior/compatibility evidence only, model
+  configuration is a first-class repair workspace, safety consent is not a
+  checkbox, waveforms/Pulse/YCY replay converge into one workspace, and future
+  active-goal replacement must be generated from persistent project records.
+- `implemented`: `/Users/apple/Desktop/通用项目长期优化与高质量交付总则.md`,
+  `/Users/apple/.codex/AGENTS.md`, `/Users/apple/AGENTS.md` and
+  `/Users/apple/.agent/DEVELOPMENT.md` were hardened with cross-project rules
+  for proactive defect expansion, mature-client core journeys, legacy-system
+  migration boundaries and generated-scaffolding checks.
+- `implemented`: the 2026-08-09 public GitHub search refresh is recorded in
+  `docs/research/2026-08-08-gddz-public-device-ecosystem-snapshot.md`, including
+  both newly observed candidates and the fact that some queries returned empty
+  results. This is not claimed as exhaustive coverage of all public GitHub.
+- Verification: `npm run test:delivery` passed 15 tests, `git diff --check`
+  passed, and a focused added-line credential-shape scan passed after a first
+  broad scan produced a false positive on a normal commit SHA in documentation.
+  No code path, package artifact or physical-device behavior was changed.
+
+### Hostile Review Before Checkpoint
+
+- The diff does not contain literal token/license secret values, only policy
+  references telling future agents not to expose them. No hardware-tested,
+  ready, release or full-function-equivalence claim was added for YCY/Yokonex,
+  DG-Lab, desktop UI or the active goal.
+- Public-source language uses dated search terms and candidate lists rather
+  than claiming absolute no-omission coverage. Third-party and unconfirmed
+  repositories remain license-reviewed references, while only user-authored or
+  explicitly authorized `MrLing1202` sources are first-party.
+- Remaining risk: this round hardens durable memory but does not implement the
+  next UI slice. Settings semantic switches, versioned safety consent,
+  contextual shell state, model repair deep links and unified waveform
+  workspace remain unfinished implementation work.
+- Quality dimensions: functionality unchanged for runtime code and improved
+  for planning traceability; safety unchanged at runtime and improved in
+  documented gates; evidence integrity improved through dated search and
+  explicit active-goal state; installation unchanged; compatibility unchanged;
+  UX improved in requirements but still blocked in implementation; performance
+  unchanged; maintainability improved by reducing future ambiguity; observability
+  improved in ledgers; security improved in source-boundary rules with no new
+  secret exposure found.
+
 ## 2026-08-09 Native Pet Two-State Geometry
 
 Base commit and rollback point: `1b39f89` (`checkpoint: preserve blocked native

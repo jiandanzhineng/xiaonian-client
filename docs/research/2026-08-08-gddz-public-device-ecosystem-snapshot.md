@@ -24,6 +24,24 @@
 
 同日 UI 回放入口之后再次刷新公开搜索：`gh search repos "yokonex"`、`"YCY-YOKONEX"`、`"dglab"`、`"DG-LAB WebSocket"`、`"郊狼 WebSocket"`、`"dungeonlab-open"`。新增或重新确认的参考候选包括 `tzwgoo/yokonex-device`、`tzwgoo/Yokonex-Gamehub-Adapter`、`tzwgoo/Terraria-YOKONEX`、`tzwgoo/Bililive-YOKONEX`、`Carumbad/HomeAssistant_YokoNex-EnemaMachine`、`lxyddice/DGLabMouseListener`、`ccvrc/DG-LAB-VRCOSC`、`OpenDGLab/OpenDGLab-Desktop`、`OpenDGLab/OpenDGLab-Core`、`OpenDGLab/OpenDGLab-Connect`、`OpenDGLab/OpenDGLab-OpenProtocol`、`bilbillm/DGLab-Craft`、`VoiceLinkVR/VoiceLinkDGLAB`、`berry-coding/DgLab-Websocket-Server` 等。它们未进入源码级采用，只扩展长期参考索引。
 
+2026-08-09 根据用户要求再次刷新公开检索，执行 `gh search repos "yokonex"`、
+`"YCY-YOKONEX"`、`"dglab"`、`"DG-Lab"`、`"郊狼 WebSocket"`、`"dglab websocket"`、
+`"DG-Lab-Coyote Game"`、`"buttplug dg-lab"` 和 `"dungeonlab-open"`。`yokonex` 与
+`YCY-YOKONEX` 返回了近期活跃的 YCY/Yokonex 候选，`dglab`、`DG-Lab`、`dglab websocket`
+和 `DG-Lab-Coyote Game` 返回了 DG-Lab/郊狼协议、桌面、游戏、语音、LLM 与事件触发
+候选；`郊狼 WebSocket`、`dungeonlab-open` 等查询在本轮 `gh search repos` 下返回空
+结果，因此不能把单一查询写法当成生态不存在的证据。新增或重新确认的候选包括
+`CiE-XinYuChen/yokonex-awesone`、`CiE-XinYuChen/YokoNex-OpenCLI`、
+`tzwgoo/keybord-link-yokonex`、`tzwgoo/STS2-Link-YOKONEX`、
+`tzwgoo/BiliLive-YOKONEX-App`、`undivisible/ycyestim`、
+`hyperzlib/DG-Lab-Coyote-Game-Hub`、`LYQBING/DG-Lab-Game-Controller`、
+`lyqbice/DG-Lab-For-Unity-And-C-Sharp`、`CaiJi-ikun/DG_LAB`、
+`YingXIAmour/DG-Lab-Punishment`、`Ljzd-PRO/nonebot-plugin-dg-lab-play`、
+`YuuLuo/DG-Lab-Mod`、`WastingMisaka/DG-Lab-Warden`、`RC-CHN/astrbot_dg_lab_plugin`、
+`CaPowo/DGBOT`、`XiaoLan9999/maimai-dghub-link`、`QNV5/Dglab-Websocket-api` 和
+`nxibjzC/DglabWebControl`。这些条目只表示公开检索命中；源码阅读、许可证兼容性、
+维护质量、安全边界和是否采纳仍是后续逐仓工作。
+
 限制：未登录 GitHub API 有速率限制；GitHub 搜索排序和可见性会变化；私有仓库、被删除仓库、组织内仓库和搜索未命中仓库不能被称为已覆盖。`securitylab/claude-tengu-analysis`、`KCDC2038/guijizhixia-KCDC` 和 `MrLing1202/st-iot-bridge` 在未登录 GitHub API 下返回 404；前两个按“可能私有或不可见的第三方/协作者来源”记录，`MrLing1202/st-iot-bridge` 根据用户说明和本项目上下文按第一方/用户本人创作资产处理，不能因为 API 404 被误判为不存在或第三方。后续核验确认 `ycy-controller-public` 公开可读，`main` 的 HEAD 为 `d9aadfafcd7cd6aab17be8c25f0d80aa113ae16f`，另有 `test/audio-reactive-controller` 分支。GitHub API 未返回 SPDX 许可证；README 声明严格专有许可，但用户在本任务中声明自己是作者并授权 GDDZ 读取、迁移和整合该仓库。用户同时说明本地存在 token/令牌许可；该许可只能作为本机授权证明或访问凭据使用，严禁写入源码、文档、日志、测试快照、截图、提交信息或发布产物。后续限制转为工程和安全边界：不得泄露密钥，不得未经审计引入二进制/字节码，不得绕过小念安全调度器，不得把本应属于独立主客户端的 BLE/MQTT/固件运行时代码塞回本仓。
 
 ## 2. 来源分级
@@ -44,6 +62,8 @@
 | https://github.com/YCY-YOKONEX/YCY-YOKONEX-OpenSource | 官方开源仓，包含蓝牙协议、IM 协议、WebSocket、HTTP 协议 | GitHub API 未给出 SPDX | 优先作为协议事实来源，先读文档，不复制代码 |
 | https://github.com/YCY-YOKONEX/API-bridge | IM 协议转 HTTP 与 WebSocket，包含自动连接、HTTP API、WebSocket、状态推送、心跳、重连 | GitHub API 未给出 SPDX | 借鉴桥接边界、心跳、错误码和重连测试 |
 | https://github.com/CiE-XinYuChen/YoKonex-BLE-WS | 役次元主机兼容 DG-Lab App Socket 控制终端和 Python 库，含本地蓝牙客户端与协议转换层 | BSD-3-Clause | 借鉴跨品牌兼容层和协议转换，不搬 BLE runtime 到本仓 |
+| https://github.com/CiE-XinYuChen/yokonex-awesone | YokoNex 资料索引/awesome 仓库 | 无 SPDX | 用作发现入口；每个下游链接仍单独审查 |
+| https://github.com/CiE-XinYuChen/YokoNex-OpenCLI | YokoNex Bluetooth Union CLI | 无 SPDX | 主客户端 CLI/蓝牙行为候选；不把低层 runtime 移入本仓 |
 | https://github.com/yomo40/dglab_yokonex-charging-panel | C# + Avalonia 跨平台桌面应用，连接 DG-Lab 和 Yokonex；2026-08-06 仍有更新 | GPL-3.0 | 借鉴功能矩阵、游戏事件和跨品牌抽象；源码需许可审查，不复制到本仓 |
 | https://github.com/undivisible/ycyestim | SwiftUI 役次元设备控制应用 | MPL-2.0 | 借鉴移动端信息架构、控制边界和格式样本 |
 | https://github.com/julezhou/ycy_control | 役次元设备控制 | MIT | 候选参考，需要后续读 README/代码 |
@@ -55,7 +75,10 @@
 | https://github.com/tzwgoo/Yokonex-Gamehub-Adapter | Yokonex GameHub 游戏适配器与 Mod 集合 | 无 SPDX | 游戏适配/事件抽象候选，许可证确认前不复制源码 |
 | https://github.com/tzwgoo/Terraria-YOKONEX | Terraria YOKONEX IM 联动模组 | 无 SPDX | 游戏事件映射候选，需读协议与许可证 |
 | https://github.com/tzwgoo/Bililive-YOKONEX | Bilibili 直播礼物互动与指令派发控制台 | 无 SPDX | 直播/外部事件接入候选，需隐私与滥用风险审查 |
+| https://github.com/tzwgoo/BiliLive-YOKONEX-App | Bilibili 直播联动应用候选 | 无 SPDX | 直播/外部事件 UX 候选，需账号、隐私、限流和许可证审查 |
 | https://github.com/Carumbad/HomeAssistant_YokoNex-EnemaMachine | Home Assistant 本地蓝牙控制 YokoNex 设备 | MIT | 家居自动化抽象参考；真实蓝牙仍归主客户端 |
+| https://github.com/tzwgoo/keybord-link-yokonex | 键盘事件联动 YokoNex | 无 SPDX | 输入事件到输出计划的安全 gating 候选 |
+| https://github.com/tzwgoo/STS2-Link-YOKONEX | Slay the Spire 2 本地联动 Mod 桥接 | 无 SPDX | 游戏事件 profile 候选，需版本/事件源/许可证审查 |
 
 ## 4. DG-Lab 相关仓库
 
@@ -68,6 +91,9 @@
 | https://github.com/dungeonlab-open/dglab-websocket-simple | DG-LAB WebSocket 协议示例，GitHub API 标记 archived | 无 SPDX | 旧示例/历史参考；不作为新实现优先来源 |
 | https://github.com/Ljzd-PRO/PyDGLab-WS | 用于创建 DG-Lab App Socket 控制终端和服务端的 Python 库 | BSD-3-Clause | 借鉴服务端/终端职责、协议测试和错误处理 |
 | https://github.com/open-toys-controller/open-DGLAB-controller | 郊狼 3.0 API 网络控制器，支持多语言控制 | 无 SPDX | 借鉴开放 API 教程和控制模型 |
+| https://github.com/hyperzlib/DG-Lab-Coyote-Game-Hub | 郊狼游戏控制器/战败惩罚 hub | GPL-3.0 | 游戏事件 hub 与通用控制边界候选；不复制 GPL 源码 |
+| https://github.com/LYQBING/DG-Lab-Game-Controller | 通用 DG-Lab 游戏控制器 | Apache-2.0 | 游戏事件到控制 API 的职责拆分候选 |
+| https://github.com/lyqbice/DG-Lab-For-Unity-And-C-Sharp | Unity/C# 接入 DG-Lab-Coyote-Game-Hub 的示例 | 无 SPDX | Unity 游戏适配候选，许可证确认前仅作行为参考 |
 | https://github.com/Ljzd-PRO/buttplug-dg-lab | Buttplug/Intiface 适配 DG-LAB V2/V3 | GPL-3.0 | 借鉴通用设备抽象和生态兼容；源码需许可审查 |
 | https://github.com/shilapi/DGLAB-python-driver | 第三方 DG-Lab Python driver | GPL-3.0 | 候选协议行为参考，需许可审查 |
 | https://github.com/mebutkinky/dungeonctl | Rust 控制 DG-LAB toys | Apache-2.0 | 借鉴 Rust/低层抽象与错误处理 |
@@ -84,8 +110,18 @@
 | https://github.com/OpenDGLab/OpenDGLab-Connect | OpenDGLab 现代网页客户端 | AGPL-3.0 | 配对/连接 UX 候选；源码级采用需拒绝或隔离 |
 | https://github.com/OpenDGLab/OpenDGLab-OpenProtocol | OpenDGLab 开放协议 | AGPL-3.0 | 协议事实参考，许可证需单独审查 |
 | https://github.com/bilbillm/DGLab-Craft | Minecraft Forge mod，将游戏事件转成 DG-Lab 反馈 | GPL-3.0 | 游戏事件矩阵参考；不复制 GPL 源码 |
+| https://github.com/CaiJi-ikun/DG_LAB | Minecraft Fabric DG-LAB mod | GPL-3.0 | Minecraft 事件映射候选，需隔离 GPL 源码 |
+| https://github.com/hitachiMaco/DGLabForHollowKnight-OTC | Hollow Knight 与郊狼 3.0 OTC 控制器联动 | MIT | 单机游戏事件 profile 候选 |
 | https://github.com/VoiceLinkVR/VoiceLinkDGLAB | 语音关键词触发 DG-Lab | MIT | 语音事件安全 gating 参考 |
 | https://github.com/berry-coding/DgLab-Websocket-Server | DgLab websocket protocol Kotlin implementation | MIT | WebSocket 错误处理/兼容性参考；真实 relay 不进入本仓 |
+| https://github.com/Ljzd-PRO/nonebot-plugin-dg-lab-play | nonebot2 群聊互动 DG-Lab 插件 | BSD-3-Clause | 聊天/群体事件滥用防护候选 |
+| https://github.com/YingXIAmour/DG-Lab-Punishment | 可扩展郊狼惩罚姬 | Apache-2.0 | 插件扩展结构候选 |
+| https://github.com/WastingMisaka/DG-Lab-Warden | JetBrains IDE 侧边栏连接 DG-Lab | 无 SPDX | 桌面侧栏/开发者工具集成候选 |
+| https://github.com/RC-CHN/astrbot_dg_lab_plugin | AstrBot DG-Lab 插件 | 无 SPDX | LLM 工具边界候选，许可证确认前不采纳源码 |
+| https://github.com/CaPowo/DGBOT | LLM 接入 DG-Lab 候选 | 无 SPDX | AI 设备控制安全边界反例/候选 |
+| https://github.com/XiaoLan9999/maimai-dghub-link | maimai DX 判定桥接与 DGHub 插件 | GPL-3.0 | 节奏游戏事件与判定流候选 |
+| https://github.com/QNV5/Dglab-Websocket-api | 郊狼演示程序参数结构 | 无 SPDX | WebSocket 参数形状候选，需核验 |
+| https://github.com/nxibjzC/DglabWebControl | DGLab WebSocket 远控 Web 应用 | 无 SPDX | WebSocket 控制 UX/安全反例候选 |
 
 ## 5. 低延迟、模型和语音候选
 

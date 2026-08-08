@@ -40,6 +40,13 @@ this repository ledger owns the durable implementation queue.
 - P1: unify generic waveforms, DG-Lab Pulse and YCY replay under one waveform
   workspace after the shell/settings/context round; pet and HUD retain status,
   stop and exact-workspace handoff only.
+- P1: when the user next clears or authorizes replacing the active goal, rebuild
+  it from the complete requirements charter plus this ledger and the verification
+  matrix. Do not rebuild from memory, and do not mark the existing active
+  complete or blocked merely to replace wording.
+- P2: keep the 2026-08-09 public-source refresh alive as an auditable search
+  process. Read candidate repositories before any code-level adoption, and keep
+  third-party license boundaries separate from first-party `MrLing1202` sources.
 
 ### Current Evidence And Rejection
 
@@ -62,6 +69,13 @@ this repository ledger owns the durable implementation queue.
   excessive page switching, repeated control treatments, missing contextual
   repair and unclear model configuration. They are diagnostic evidence, not UI
   acceptance.
+- `implemented`: the requirements charter, roadmap, long-term plan, public
+  research snapshot and universal rules now record the user's later corrections
+  as durable constraints: XiaoNian conversation is the native desktop default,
+  old terminal/plugin surfaces are behavior evidence only, state is projected
+  at the point of action, safety consent is versioned review rather than a
+  checkbox, waveform/Pulse/YCY replay converge into one workspace, and user
+  examples trigger sibling-defect expansion.
 
 ### Next Safe Slice
 
