@@ -241,6 +241,68 @@ async function handleYcyVoiceClimax(runtime, input = {}) {
   };
 }
 
+async function handleYcyAudioReactive(runtime, input = {}, source = 'manual-audio-reactive') {
+  const mapped = runtime.ycyFeatures.mapAudioReactive(input || {});
+  const suggested = mapped.event?.suggestedOutput;
+  if (!suggested || Number(suggested.speedRaw || 0) <= 0) {
+    return {
+      ...mapped,
+      runtimeDispatch: {
+        type: 'observe-only',
+        reason: suggested ? 'non-positive-suggested-output' : 'zero-intensity',
+      },
+    };
+  }
+  if (input.previewConfirmed !== true) {
+    return {
+      ...mapped,
+      runtimeDispatch: { type: 'preview-required', reason: 'preview-confirmation-required' },
+    };
+  }
+  const deviceId = String(input.deviceId || '').trim();
+  if (!deviceId) {
+    return {
+      ...mapped,
+      runtimeDispatch: { type: 'device-required', reason: 'explicit-device-required' },
+    };
+  }
+  const outputs = [];
+  try {
+    for (const channel of suggested.channels || []) {
+      outputs.push(await runtime.outputScheduler.start({
+        deviceId,
+        capability: suggested.capability,
+        channel,
+        speedRaw: suggested.speedRaw,
+        durationMs: suggested.durationMs,
+        source,
+      }));
+    }
+  } catch (error) {
+    await Promise.allSettled(outputs.map((output) => runtime.outputScheduler.stop({
+      deviceId: output.deviceId || deviceId,
+      capability: suggested.capability,
+      channel: output.channel,
+      source: `${source}-rollback`,
+    })));
+    throw error;
+  }
+  return {
+    ...mapped,
+    event: { ...mapped.event, dispatch: 'runtime.outputScheduler' },
+    runtimeDispatch: {
+      type: 'output-scheduler',
+      deviceId,
+      capability: suggested.capability,
+      channels: outputs.map((output) => output.channel),
+      speedRaw: suggested.speedRaw,
+      speedPercent: suggested.speedPercent,
+      durationMs: suggested.durationMs,
+      outputs,
+    },
+  };
+}
+
 function installLatencyTracing(app, runtime) {
   const latency = runtime.latencyDiagnostics;
   if (!latency || typeof latency.mark !== 'function') return;
@@ -354,6 +416,9 @@ function createTavernRouter(runtime) {
   router.post('/gddz/ycy/voice-climax', asyncRoute(async (req, res) => {
     res.json(await handleYcyVoiceClimax(runtime, req.body || {}));
   }));
+  router.post('/gddz/ycy/audio-reactive', asyncRoute(async (req, res) => {
+    res.json(await handleYcyAudioReactive(runtime, req.body || {}, 'tavern-audio-reactive'));
+  }));
   router.all('/provision/*', provisionUnavailable);
   router.all('/provision', provisionUnavailable);
   return router;
@@ -456,9 +521,7 @@ function createApp(runtime, { frontendDir = path.join(__dirname, '..', 'frontend
     try { res.json(runtime.ycyFeatures.recordFeedback(req.body || {})); } catch (error) { next(error); }
   });
   app.post('/api/gddz/ycy/voice-climax', asyncRoute(async (req, res) => res.json(await handleYcyVoiceClimax(runtime, req.body || {}))));
-  app.post('/api/gddz/ycy/audio-reactive', (req, res, next) => {
-    try { res.json(runtime.ycyFeatures.mapAudioReactive(req.body || {})); } catch (error) { next(error); }
-  });
+  app.post('/api/gddz/ycy/audio-reactive', asyncRoute(async (req, res) => res.json(await handleYcyAudioReactive(runtime, req.body || {}))));
   app.get('/api/logs', (req, res) => res.json({ ok: true, entries: runtime.audit.list(req.query.limit) }));
   app.get('/api/audit', (req, res) => res.json({ ok: true, overall: 'informational', entries: runtime.audit.list(req.query.limit || 80) }));
   app.get('/api/diagnostics/latency', (req, res) => res.json(runtime.latencyDiagnostics.summary({ recentLimit: req.query.limit })));

@@ -518,6 +518,90 @@ describe('backend routes', () => {
     assert.equal((await backend.runtime.controlPanelClient.getDevice('ycy-1')).data.speeds.B, 0);
   });
 
+  test('GDDZ YCY audio-reactive route requires preview and dispatches through scheduler', async () => {
+    const backend = await launch({ devices: [ycyDevice('audio-ycy-1')] });
+    backend.runtime.settings.save({ ycyEnabled: true });
+
+    const noPreview = await request(backend, '/api/gddz/ycy/audio-reactive', {
+      method: 'POST',
+      body: JSON.stringify({ rms: 0.5, channels: ['A'], durationMs: 80 }),
+    });
+    assert.equal(noPreview.response.status, 200);
+    assert.equal(noPreview.body.event.dispatch, 'plan-only-no-device-write');
+    assert.equal(noPreview.body.runtimeDispatch.type, 'preview-required');
+    assert.equal(backend.runtime.controlPanelClient.commands.length, 0);
+
+    const noDevice = await request(backend, '/api/gddz/ycy/audio-reactive', {
+      method: 'POST',
+      body: JSON.stringify({ rms: 0.5, channels: ['A'], durationMs: 80, previewConfirmed: true }),
+    });
+    assert.equal(noDevice.response.status, 200);
+    assert.equal(noDevice.body.runtimeDispatch.type, 'device-required');
+    assert.equal(backend.runtime.controlPanelClient.commands.length, 0);
+
+    const zero = await request(backend, '/api/gddz/ycy/audio-reactive', {
+      method: 'POST',
+      body: JSON.stringify({ intensity: 0, channels: ['A'], durationMs: 80, previewConfirmed: true, deviceId: 'audio-ycy-1' }),
+    });
+    assert.equal(zero.response.status, 200);
+    assert.equal(zero.body.runtimeDispatch.type, 'observe-only');
+    assert.equal(backend.runtime.controlPanelClient.commands.length, 0);
+
+    const secret = await request(backend, '/api/gddz/ycy/audio-reactive', {
+      method: 'POST',
+      body: JSON.stringify({ intensity: 80, channels: ['A'], previewConfirmed: true, deviceId: 'audio-ycy-1', apiKey: `sk-proj-${'abcdefghijklmnopqrstuvwxyz'}` }),
+    });
+    assert.equal(secret.response.status, 400);
+    assert.equal(secret.body.error.code, 'YCY_SECRET_FIELD_REJECTED');
+    assert.equal(backend.runtime.controlPanelClient.commands.length, 0);
+
+    const dispatched = await request(backend, '/api/gddz/ycy/audio-reactive', {
+      method: 'POST',
+      body: JSON.stringify({ intensity: 50, channels: ['A', 'B'], durationMs: 80, previewConfirmed: true, deviceId: 'audio-ycy-1' }),
+    });
+    assert.equal(dispatched.response.status, 200);
+    assert.equal(dispatched.body.event.dispatch, 'runtime.outputScheduler');
+    assert.equal(dispatched.body.runtimeDispatch.type, 'output-scheduler');
+    assert.deepEqual(dispatched.body.runtimeDispatch.channels, ['A', 'B']);
+    assert.equal(dispatched.body.runtimeDispatch.outputs.length, 2);
+    assert.equal(backend.runtime.controlPanelClient.commands[0].kind, 'watchdog-heartbeat');
+    assert.equal((await backend.runtime.controlPanelClient.getDevice('audio-ycy-1')).data.speeds.A, 20);
+    assert.equal((await backend.runtime.controlPanelClient.getDevice('audio-ycy-1')).data.speeds.B, 20);
+
+    await new Promise((resolve) => setTimeout(resolve, 130));
+    const state = (await backend.runtime.controlPanelClient.getDevice('audio-ycy-1')).data;
+    assert.equal(state.speeds.A, 0);
+    assert.equal(state.speeds.B, 0);
+  });
+
+  test('Tavern GDDZ YCY audio-reactive route shares the scheduler dispatch helper', async () => {
+    const backend = await launch({ devices: [ycyDevice('tavern-audio-ycy-1')] });
+    backend.runtime.settings.save({ ycyEnabled: true });
+
+    const dispatched = await request(backend, '/api/tavern/gddz/ycy/audio-reactive', {
+      method: 'POST',
+      headers: { 'X-ST-Source': 'sillytavern-hud' },
+      body: JSON.stringify({
+        rms: 0.75,
+        channels: ['C'],
+        durationMs: 80,
+        previewConfirmed: true,
+        deviceId: 'tavern-audio-ycy-1',
+      }),
+    });
+    assert.equal(dispatched.response.status, 200);
+    assert.equal(dispatched.body.event.dispatch, 'runtime.outputScheduler');
+    assert.equal(dispatched.body.runtimeDispatch.type, 'output-scheduler');
+    assert.deepEqual(dispatched.body.runtimeDispatch.channels, ['C']);
+    assert.equal(dispatched.body.runtimeDispatch.speedRaw, 30);
+    assert.equal(dispatched.body.runtimeDispatch.outputs[0].value, 20);
+    assert.equal(dispatched.body.runtimeDispatch.outputs[0].wasClamped, true);
+    assert.equal((await backend.runtime.controlPanelClient.getDevice('tavern-audio-ycy-1')).data.speeds.C, 20);
+
+    await new Promise((resolve) => setTimeout(resolve, 130));
+    assert.equal((await backend.runtime.controlPanelClient.getDevice('tavern-audio-ycy-1')).data.speeds.C, 0);
+  });
+
   test('GDDZ YCY recording replay route requires preview confirmation and uses the scheduler', async () => {
     const backend = await launch({ devices: [ycyDevice('route-ycy-1')] });
     const imported = await request(backend, '/api/gddz/ycy/recording/import', {

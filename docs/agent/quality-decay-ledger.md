@@ -1,5 +1,119 @@
 # Quality Decay Ledger
 
+## 2026-08-08 GDDZ YCY Audio-Reactive Runtime Dispatch
+
+Base commit and rollback point: `4a9d136` (`test: execute YCY voice climax
+stop`). Latest checkpoint risk: first-party `ycy-controller-public` audio
+reactive behavior is parsed into a safe plan, but confirmed user intent still
+does not reach the runtime scheduler. That leaves the user's first-party
+audio-following detail under-integrated and easy to lose behind broad roadmap
+language.
+
+### Before Action
+
+- One step: keep unconfirmed or device-less audio-reactive events plan-only,
+  then dispatch confirmed positive-intensity events through the existing
+  `outputScheduler` `ycy.speed` path for each mapped channel.
+- Ten steps: this should become the common pattern for first-party sensor
+  features: mapper validation and secret rejection first, explicit preview and
+  target device second, shared watchdog/cooldown/auto-stop scheduling third,
+  and native/Tavern route helpers sharing one implementation.
+- Hundred steps: if sensor outputs gain direct device-writing shortcuts now,
+  future AI NPC, game, screen and audio loops could gradually bypass the safety
+  scheduler. The counterfactual is to leave audio-reactive plan-only forever,
+  but that fails the user's request to fully fuse their first-party
+  controller. The selected compromise executes only after explicit preview
+  confirmation and remains scheduler-owned.
+
+### Planned Falsification
+
+- Audio-reactive requests without `previewConfirmed: true` must not send device
+  commands and must explain that preview confirmation is required.
+- Preview-confirmed requests without `deviceId` must not resolve an arbitrary
+  default device.
+- Zero-intensity requests must stay observe-only even when confirmed and a
+  device id is present.
+- Secret fields, token-shaped values, remote tunnels and unsupported fields
+  must fail before runtime dispatch.
+- Confirmed positive-intensity native and Tavern requests must heartbeat first,
+  write `ycy.speed` through `outputScheduler`, and auto-stop the virtual YCY
+  channel back to zero.
+- This round must not add BLE, Web Bluetooth, WebSocket, MQTT, Python runtime
+  driver code, fresh-install claims or physical-device claims.
+
+### Evidence
+
+- `mock-tested`: the red-first run of
+  `node --test backend/tests/routes.test.js` failed on the new native
+  audio-reactive assertion because the route returned no `runtimeDispatch`, and
+  failed on the new Tavern assertion because
+  `/api/tavern/gddz/ycy/audio-reactive` did not exist yet.
+- `implemented`: `backend/app.js` now routes native
+  `/api/gddz/ycy/audio-reactive` and Tavern
+  `/api/tavern/gddz/ycy/audio-reactive` through one
+  `handleYcyAudioReactive` helper. The helper keeps unconfirmed, device-less or
+  non-positive suggested output plan-only, and dispatches confirmed
+  positive-intensity events only through `runtime.outputScheduler.start`.
+- `implemented`: `backend/services/ycyFeatureMapper.js` now accepts
+  `previewConfirmed` and `deviceId` as route control fields for audio-reactive
+  input while still scanning them for secret-shaped values and without storing
+  them inside the mapped event body.
+- `mock-tested`: `backend/tests/routes.test.js` covers no-preview,
+  no-device, zero-intensity, secret-field rejection before dispatch, confirmed
+  native A/B channel scheduling, confirmed Tavern C-channel scheduling, safety
+  clamping and automatic virtual-channel stop back to zero.
+- `mock-tested`: syntax checks for `backend/app.js`,
+  `backend/services/ycyFeatureMapper.js` and `backend/tests/routes.test.js`
+  returned no syntax errors.
+- `mock-tested`: `node --test backend/tests/routes.test.js` passed 29 tests.
+- `mock-tested`: `npm run test:backend` passed 155 backend tests.
+- `mock-tested`: final `git diff --check` returned clean.
+- `mock-tested`: the added-line boundary scan over changed backend/docs files
+  produced only intentional test canaries and documentation prohibitions for
+  token/secret/transport terminology; a product-source-only scan over changed
+  backend runtime/service files had no matches for BLE/WebSocket/MQTT,
+  remote-tunnel, credential or secret-boundary patterns.
+- `blocked`: no live microphone/system-audio capture, real SillyTavern runtime,
+  fresh install, independent main-client driver or physical-device readback is
+  claimed.
+
+### Hostile Review
+
+- Mapper validation still runs before dispatch. A hostile `apiKey` field fails
+  with `YCY_SECRET_FIELD_REJECTED` and leaves the virtual command log unchanged.
+- `previewConfirmed` and `deviceId` are required for nonzero dispatch, so the
+  route does not silently select the default device or convert ambient audio
+  into a hidden control plane.
+- The helper never calls BLE, Web Bluetooth, WebSocket, MQTT, Python runtime
+  code, remote tunnels or direct `invokeCapability`; every nonzero write goes
+  through `outputScheduler.start` and inherits watchdog lease, consent,
+  `ycyEnabled`, speed max clamping, cooldown, duration and auto-stop behavior.
+- Multi-channel dispatch is sequential and records the scheduler outputs. If a
+  later channel fails after an earlier one starts, the helper attempts a
+  scheduler stop rollback for already-started channels before rethrowing.
+- Native and Tavern routes share one helper, reducing duplicate-copy drift
+  between XiaoNian and the SillyTavern plugin seam.
+
+| Dimension | State | Evidence |
+| --- | --- | --- |
+| Functionality | improved | First-party YCY audio-reactive events can now execute preview-confirmed virtual `ycy.speed` output |
+| Safety | improved | No-preview, no-device, zero-intensity and secret-bearing inputs remain non-dispatching; confirmed output uses scheduler limits and auto-stop |
+| Evidence integrity | improved | Red-first failures proved the route gap; tests cover native and Tavern siblings |
+| Installation | unchanged | No installer behavior changed |
+| Compatibility | improved | Tavern and native API paths share the same helper |
+| UX | unchanged | No visible UI changed |
+| Performance | unchanged | No latency optimization changed; scheduler latency tracing remains existing behavior |
+| Maintainability | improved | Audio-reactive runtime dispatch is centralized beside voice-climax dispatch |
+| Observability | unchanged | Existing scheduler audit and latency records are reused |
+| Security | unchanged | No credential storage, direct transport runtime or remote tunnel was added |
+
+### Residual And Rollback
+
+Rollback by reverting the next checkpoint or returning to `4a9d136`. Real audio
+capture, live microphone/system-audio timing, real running SillyTavern, fresh
+install, independent main-client implementation and physical YCY/Yokonex
+readback remain outside this slice unless separately authorized and evidenced.
+
 ## 2026-08-08 GDDZ YCY Voice-Climax Runtime Stop
 
 Base commit and rollback point: `ef614ef` (`test: add latency diagnostics

@@ -12,8 +12,9 @@ token/令牌许可；token 只作为本机授权或访问凭据，不得写入�
 `xiaonian-client` 的实施蓝图，不是“所有功能完成”声明。当前证据等级为：
 静态审计和迁移矩阵是 `implemented`；YCY/Yokonex capability contract、
 in-memory 虚拟设备 fixture、`outputScheduler` 的 `ycy.speed/ycy.mode` 安全映射、
-语音寸止触发态 `runtime.emergencyStop` 和敌意输入测试是 `mock-tested`；未运行
-`ycy-controller-public`，未接入真实独立主客户端 driver，未做 fresh install，未测试真实硬件。
+语音寸止触发态 `runtime.emergencyStop`、预览确认后的音频跟随 `outputScheduler`
+调度和敌意输入测试是 `mock-tested`；未运行 `ycy-controller-public`，未接入真实独立
+主客户端 driver，未做 fresh install，未测试真实音频输入或真实硬件。
 
 ## 1. 审计方法
 
@@ -55,7 +56,7 @@ in-memory 虚拟设备 fixture、`outputScheduler` 的 `ycy.speed/ycy.mode` 安�
 | 语音消息 | `voice_message`、前端 MediaRecorder 控件 | 对接小念现有录音转写/语音输入路径 | Live STT provider 未验收前保持 `blocked` |
 | 反向反馈 | `ai_feedback`、前端 👍/👎 | 映射为 AI director feedback 事件，影响节奏、强度和休息 | 反馈只改变计划建议，不能扩大安全上限 |
 | 声音寸止 | `VoiceAnalyzer`、`voice_data`、`voice_climax_triggered`，阈值/保持/冷却配置 | 本地传感器事件进入小念玩法和安全策略；临界触发必须发出强制停止 | 需要 mock 音频帧测试误触、冷却、持续触发和最终归零 |
-| 音频跟随 | 文件/屏幕音频输入、demo mode、simple/advanced、RMS/intensity/speed | 作为标准 sensor/game adapter，输出节奏建议到虚拟能力合同 | 屏幕/系统音频捕获需显式授权；不直接写 BLE |
+| 音频跟随 | 文件/屏幕音频输入、demo mode、simple/advanced、RMS/intensity/speed | 作为标准 sensor/game adapter，先输出节奏建议；用户明确预览确认并指定设备后，经 `outputScheduler` 写入 `ycy.speed` 虚拟能力 | 屏幕/系统音频捕获需显式授权；不直接写 BLE；真实音频流与硬件回读仍未验收 |
 | 手动控制 | 三通道滑条 A/B/C，HTML 范围 0-100；CLI 文案写 speed 0-40 | GDDZ contract v1 同时保留 UI 百分比 0-100 与设备 raw speed 0-40，并验证两者一致 | 当前范围存在双标；实现已把冲突输入设为 fail closed |
 | 内建模式 | `set_mode(channel, mode)`，mode 0-7，A/B/C 三通道 | 作为 `ycy.mode` 能力，支持 channel、mode、duration、auto stop 和 readback | 必须验证不支持的 mode fail closed |
 | 停止/急停 | `stop_all`、`emergency_stop`、声音触发急停、停止按钮 | 复用小念 stop-all、逐通道自动停止、退出全停和最终全零读回 | 任何非零输出都必须同轮证明自动停止 |
@@ -119,11 +120,20 @@ battery 写入、未知 pattern、非法语音维度、越界音频强度、声�
 observe-only，不会写设备；测试覆盖 native 与 Tavern 两条路径、自动化暂停、stop-all
 调用和虚拟 YCY A/B 通道最终归零。
 
+后续 GDDZ route 层也把音频跟随从纯计划推进到确认后调度：
+`/api/gddz/ycy/audio-reactive` 与 `/api/tavern/gddz/ycy/audio-reactive`
+共用同一 helper。输入仍先由 `YcyFeatureMapper` 做密钥、远程隧道、字段、强度、
+通道和写入频率校验；未 `previewConfirmed`、未指定 `deviceId` 或强度为零时保持
+plan-only；明确确认后按建议通道逐个调用 `outputScheduler.start` 写入 `ycy.speed`，
+继承 watchdog、`ycyEnabled`、速度上限钳制、冷却、duration 和自动停止。route 测试覆盖
+native/Tavern 两条路径、密钥字段先拒绝、无确认不写、无设备不写、零强度不写、
+安全钳制和虚拟 YCY 通道自动归零。
+
 ## 7. 下一步
 
 1. 为 YCY duration 过长、重复命令、并发启动、自动恢复、watchdog 失效和无设备读回
    增加 adversarial tests；在这些测试前仍不得声明真实设备可控。
-2. 继续把 `ycy-controller-public` 的人格、pattern、录制回放、反馈、音频跟随和更多玩法
+2. 继续把 `ycy-controller-public` 的人格、pattern、录制回放、反馈、真实音频输入和更多玩法
    映射到小念角色卡、波形与玩法系统；除语音寸止这类降风险 emergency stop 外，所有非零输出仍走统一安全调度器。
 3. 基于 `docs/plan/2026-08-08-ycy-yokonex-main-client-driver-contract.md`
    增加生产 HTTP fixture 测试，证明真实主客户端只要按合同暴露接口，小念即可通过

@@ -40,7 +40,7 @@ const SCRIPT_STEP_FIELDS = new Set(['atMs', 'timeMs', 't', 'channel', 'speedRaw'
 const RECORDING_FIELDS = new Set(['id', 'name', 'events', 'steps', 'durationMs', 'tags', 'channels', 'source']);
 const FEEDBACK_FIELDS = new Set(['outcome', 'rating', 'waveformId', 'patternId', 'recordingId', 'intensity', 'note', 'tags', 'bodyPart', 'accessory']);
 const VOICE_FIELDS = new Set(['score', 'dimensions', 'threshold', 'holdMs', 'sustainMs', 'cooldownMs', 'triggered', 'source', ...YCY_VOICE_DIMENSIONS]);
-const AUDIO_FIELDS = new Set(['intensity', 'value', 'rms', 'channels', 'sensitivity', 'writeHz', 'attackMs', 'releaseMs', 'durationMs', 'source']);
+const AUDIO_FIELDS = new Set(['intensity', 'value', 'rms', 'channels', 'sensitivity', 'writeHz', 'attackMs', 'releaseMs', 'durationMs', 'source', 'previewConfirmed', 'deviceId']);
 const FEEDBACK_OUTCOMES = new Set(['liked', 'disliked', 'tooStrong', 'tooWeak', 'neutral', 'climax', 'skip', 'good', 'bad']);
 
 function clone(value) {
