@@ -1,5 +1,165 @@
 # Quality Decay Ledger
 
+## 2026-08-08 GDDZ DG-Lab Desktop Pulse Replay UI
+
+Base commit and rollback point: `819518a` (`test: show YCY pause in UI`).
+Latest checkpoint risk: the backend already exposes a `mock-tested` DG-Lab
+pulse preview/play/stop seam, but the desktop product has no visible DG-Lab
+replay surface. A user can see DG-Lab in the bridge area and waveforms, yet
+cannot perform the same preview-confirm-stop workflow that now exists for
+first-party YCY/Yokonex recordings.
+
+### Before Action
+
+- One step: add a desktop-only DG-Lab pulse replay surface that previews a
+  pasted/file pulse JSON, requires a second explicit confirmation before
+  output, targets only compatible online DG-Lab virtual devices and exposes a
+  stop button for active playback.
+- Ten steps: YCY, DG-Lab, future game adapters and AI NPC actions should share
+  the same permission explanation and backend replay player ownership, so UI
+  additions do not fork safety state or teach users different control habits
+  per brand.
+- Hundred steps: if DG-Lab UI grows from the bridge form or waveform import
+  without a replay-specific contract, the product will accumulate hidden
+  transport assumptions, stale identifiers and duplicated stop semantics. The
+  counterfactual is to wait for a full information-architecture redesign, but
+  that delays an already available safe backend seam. The selected approach is
+  a small visible panel that preserves the current legacy link hierarchy and
+  keeps real transport ownership in the independent main client.
+
+### UI Skill Invocation
+
+- Skill: `ui-ux-pro-max`, read
+  `/Users/apple/.codex/skills/ui-ux-pro-max/SKILL.md`,
+  `references/pro-rules.md` and `references/quick-reference.md`.
+- Search evidence:
+  `python3 /Users/apple/.codex/skills/ui-ux-pro-max/scripts/search.py "device control replay preview confirm stop safety visible status responsive dashboard" --domain ux -n 8`
+  and
+  `python3 /Users/apple/.codex/skills/ui-ux-pro-max/scripts/search.py "vue component state rendering disabled controls accessibility responsive" --stack vue -n 8`.
+- Selected rules: visible loading/success/error feedback, visible input labels,
+  focus states, no horizontal scroll, semantic buttons, dynamic ARIA/state
+  attributes, mobile-first responsive checks and touch targets at 44px on phone
+  width.
+- Rejected rules: no new design-system regeneration, no bridge transport
+  editor activation, no direct WebSocket/BLE/MQTT path, no icon-only controls,
+  no decorative animation, no density toggle and no client-side action plan
+  playback that bypasses the backend compiler.
+
+### Planned Falsification
+
+- API client tests must prove DG-Lab preview/play/stop calls use only relative
+  `/api/gddz/dglab/*` XiaoNian routes and URL-encode playback ids.
+- State/runtime tests must prove DG-Lab replay requires preview, compatible
+  `dglab.pulse` support, enabled `dglabEnabled`, bounded status updates and a
+  backend-owned `previewConfirmed: true` play request; hostile raw identifiers
+  and token-shaped fields must not become rendered UI state.
+- Layout tests must prove the link tab exposes a DG-Lab pulse replay subview,
+  preview/confirm/stop copy, semantic status regions and no transport/token
+  runtime language in the component.
+- Focused verification: `node --test tests/frontend/state.test.mjs`,
+  `node --test tests/frontend/dglabReplay.test.mjs`,
+  `node --test tests/frontend/api-client.test.mjs`,
+  `node --test tests/frontend/runtime.test.mjs`,
+  `node --test tests/frontend/layout-contract.test.mjs`, then
+  `npm run test:frontend`, `npm run build`, `git diff --check`, added-line
+  boundary scan and a focused production-bundle browser harness for the changed
+  desktop surface.
+- This round must not claim SillyTavern DG-Lab HUD controls, fresh install,
+  real independent main-client execution, browser zoom/user-theme matrix or
+  physical-device readback.
+
+### Evidence
+
+- `mock-tested`: red-first `node --test tests/frontend/dglabReplay.test.mjs`
+  failed because `frontend/src/dglabReplay.mjs` did not exist.
+- `mock-tested`: red-first `node --test tests/frontend/api-client.test.mjs`
+  failed because `XiaoNianApi.previewDglabPulse()` did not exist.
+- `mock-tested`: red-first `node --test tests/frontend/state.test.mjs`
+  failed because `deriveOutputPermission()` still rejected `dglab.pulse` as an
+  invalid output channel.
+- `mock-tested`: red-first `node --test tests/frontend/runtime.test.mjs`
+  failed because the runtime had no DG-Lab preview/play/stop methods.
+- `mock-tested`: red-first
+  `node --test tests/frontend/layout-contract.test.mjs` failed because
+  `DglabPulseReplayStudio.vue` did not exist.
+- `implemented`: `frontend/src/dglabReplay.mjs` now parses local DG-Lab pulse
+  JSON/envelopes/sample arrays, rejects unsupported fields before backend
+  calls, summarizes backend plans and exposes only `dglab.pulse` as the
+  user-facing replay capability.
+- `implemented`: `frontend/src/api/client.mjs` adds relative
+  `/api/gddz/dglab/pulse/preview`, `/play` and encoded replay stop routes.
+- `implemented`: `frontend/src/state.mjs` and `frontend/src/runtime.mjs` add
+  shared DG-Lab replay permission, preview, two-step playback and stop state
+  without adding direct transport runtime paths.
+- `implemented`: `frontend/src/components/DglabPulseReplayStudio.vue`,
+  `frontend/src/components/LinkTab.vue`, `frontend/src/styles.css` and
+  `frontend/src/styles/dglab-replay.css` expose a desktop DG-Lab pulse replay
+  entry in the existing global pet `联动` tab.
+- `mock-tested`: `node --test tests/frontend/dglabReplay.test.mjs` passed 3
+  tests.
+- `mock-tested`: `node --test tests/frontend/api-client.test.mjs` passed 10
+  tests.
+- `mock-tested`: `node --test tests/frontend/state.test.mjs` passed 10 tests.
+- `mock-tested`: `node --test tests/frontend/runtime.test.mjs` passed 16
+  tests.
+- `mock-tested`: `node --test tests/frontend/layout-contract.test.mjs` passed
+  20 tests.
+- `mock-tested`: `npm run test:frontend` passed 68 tests.
+- `implemented`: `npm run build` produced the production frontend bundle.
+- `mock-tested`: the first production-bundle Playwright harness caught a
+  `30px` phone-width DG-Lab back button and a default pulse textarea requiring
+  internal scroll. The component was corrected with a shorter default sample
+  and a 44px phone-width back target.
+- `mock-tested`: the rerun production-bundle Playwright harness clicked through
+  the real global pet `联动` tab, opened DG-Lab pulse replay, exercised preview,
+  two-step confirm, play and stop at `375x812` dark and `1024x768` light,
+  verified no horizontal overflow, no critical clipping, no vertical writing,
+  no sub-44px phone controls, no browser/page errors and no hostile
+  `targetDeviceId`/token-shaped preview fields rendered. Screenshots:
+  `output/playwright/desktop-dglab-replay/dglab-375-dark.png` and
+  `output/playwright/desktop-dglab-replay/dglab-1024-light.png`.
+- `blocked`: SillyTavern DG-Lab HUD controls, real running SillyTavern,
+  browser zoom/user-theme matrix, current fresh install, real independent
+  main-client execution and physical-device readback were not run in this
+  slice.
+
+### Hostile Review
+
+- The desktop UI sends only user pulse input plus backend-owned
+  `previewConfirmed: true`; it never accepts client-supplied action envelopes
+  or replay plans for playback.
+- The permission path is centralized through `deriveOutputPermission()`, so
+  disabled DG-Lab settings, incompatible devices, stale device state, missing
+  safety consent and unsafe watchdog state all produce visible fail-closed
+  reasons.
+- The panel copy avoids token and protocol setup language; it tells ordinary
+  users that real connection and discovery belong to the main client.
+- The component does not render hostile preview fields such as target ids or
+  token-shaped values returned by the mock backend.
+- No BLE, Web Bluetooth, WebSocket, MQTT, remote tunnel, token, password,
+  provider key, first-party license secret or physical-device output path was
+  added to product code.
+
+| Dimension | State | Evidence |
+| --- | --- | --- |
+| Functionality | improved | Desktop global-pet link tab now exposes DG-Lab pulse preview-confirm-stop |
+| Safety | improved | DG-Lab replay uses shared permission and backend replay compiler/player gates |
+| Evidence integrity | improved | Red-first failures, focused tests and a production browser harness caught real UI regressions |
+| Installation | unchanged | No installer behavior changed; fresh install was not rerun |
+| Compatibility | improved | Desktop consumes existing native `/api/gddz/dglab/*` backend routes |
+| UX | improved | Visible DG-Lab replay workflow, status feedback and phone-width 44px touch target evidence |
+| Performance | unchanged | Added bounded computed state and no polling/animation frequency changes |
+| Maintainability | improved | DG-Lab helper mirrors YCY replay seams without copying transport logic |
+| Observability | improved | Playback state and failure reasons become visible in the desktop UI |
+| Security | unchanged | Relative API calls and hostile-field non-rendering are tested; no secret path added |
+
+### Residual And Rollback
+
+Rollback by reverting the next checkpoint or returning to `819518a`. SillyTavern
+DG-Lab HUD controls, real running SillyTavern, browser zoom/user-theme matrix,
+fresh install, real independent main-client execution and physical-device
+readback remain unclaimed.
+
 ## 2026-08-08 GDDZ YCY Pause UI/HUD Visibility
 
 Base commit and rollback point: `e7f107e` (`test: expose YCY pause status`).

@@ -22,6 +22,7 @@ const settings = {
 
 const device = { id: 'virtual-1', online: true, capabilities: ['strength', 'shock'] };
 const ycyDevice = { id: 'ycy-1', online: true, capabilities: ['ycy.speed', 'ycy.mode'] };
+const dglabDevice = { id: 'dg-1', online: true, capabilities: ['dglab.pulse', 'dglab.intensity'] };
 const status = { gatewayReachable: true, watchdog: { state: 'idle', valid: false } };
 
 describe('frontend fail-closed state', () => {
@@ -128,6 +129,37 @@ describe('frontend fail-closed state', () => {
     assert.equal(paused.allowed, false);
     assert.ok(paused.reasons.includes('YCY/Yokonex 定时暂停中'));
     assert.doesNotMatch(JSON.stringify(paused), /secret-target|targetDeviceId|visual-test/);
+  });
+
+  test('DG-Lab replay capabilities use the same visible fail-closed safety explanation', () => {
+    const dglabSettings = { ...settings, dglabEnabled: true, dglabIntensityMax: 80 };
+    assert.equal(
+      deriveOutputPermission({ backendOnline: true, devicesFresh: true, status, settings: dglabSettings, device: dglabDevice, capability: 'dglab.pulse' }).allowed,
+      true,
+    );
+    const disabled = deriveOutputPermission({
+      backendOnline: true,
+      devicesFresh: true,
+      status,
+      settings: { ...dglabSettings, dglabEnabled: false },
+      device: dglabDevice,
+      capability: 'dglab.pulse',
+    });
+    assert.equal(disabled.allowed, false);
+    assert.ok(disabled.reasons.includes('DG-Lab 通道已关闭'));
+    const unsupported = deriveOutputPermission({ backendOnline: true, devicesFresh: true, status, settings: dglabSettings, device, capability: 'dglab.pulse' });
+    assert.equal(unsupported.allowed, false);
+    assert.ok(unsupported.reasons.includes('设备不支持当前通道'));
+    const zeroLimit = deriveOutputPermission({
+      backendOnline: true,
+      devicesFresh: true,
+      status,
+      settings: { ...dglabSettings, dglabIntensityMax: 0 },
+      device: dglabDevice,
+      capability: 'dglab.pulse',
+    });
+    assert.equal(zeroLimit.allowed, false);
+    assert.ok(zeroLimit.reasons.includes('输出上限尚未确认'));
   });
 
   test('long and markup-like chat text remains plain data without truncation', () => {

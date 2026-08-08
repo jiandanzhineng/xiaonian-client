@@ -24,6 +24,7 @@ const link = read('frontend', 'src', 'components', 'LinkTab.vue');
 const settings = read('frontend', 'src', 'components', 'SettingsPanel.vue');
 const waveform = read('frontend', 'src', 'components', 'WaveformStudio.vue');
 const ycyReplay = read('frontend', 'src', 'components', 'YcyReplayStudio.vue');
+const dglabReplay = read('frontend', 'src', 'components', 'DglabPulseReplayStudio.vue');
 const runtime = read('frontend', 'src', 'runtime.mjs');
 const css = [
   read('frontend', 'src', 'styles.css'),
@@ -31,6 +32,7 @@ const css = [
   read('frontend', 'src', 'styles', 'tabs.css'),
   read('frontend', 'src', 'styles', 'waveform.css'),
   read('frontend', 'src', 'styles', 'ycy-replay.css'),
+  read('frontend', 'src', 'styles', 'dglab-replay.css'),
   read('frontend', 'src', 'styles', 'settings.css'),
 ].join('\n');
 
@@ -255,10 +257,10 @@ test('waveform studio keeps the original stage and two-step trial layout', () =>
   assert.doesNotMatch(waveform, /\.pulse 未接入|importJson|wave-import/);
 });
 
-test('link tab keeps the original adapter, bridge, preview, waveform, and YCY hierarchy', () => {
+test('link tab keeps the original adapter, bridge, preview, waveform, YCY, and DG-Lab hierarchy', () => {
   const template = link.slice(link.indexOf('<template>'));
   const overview = template.slice(template.indexOf('<template v-else>'));
-  const orderedLabels = ['多设备联动', 'adapterCoverageLine', '第三方桥', 'gameAdapterLine', '输出预演', '波形工作区', 'YCY 录制回放'];
+  const orderedLabels = ['多设备联动', 'adapterCoverageLine', '第三方桥', 'gameAdapterLine', '输出预演', '波形工作区', 'YCY 录制回放', 'DG-Lab pulse 回放'];
   let offset = -1;
   for (const label of orderedLabels) {
     const next = overview.indexOf(label, offset + 1);
@@ -269,6 +271,8 @@ test('link tab keeps the original adapter, bridge, preview, waveform, and YCY hi
   assert.match(link, /@click="view = 'bridge'">第三方桥<\/button>/);
   assert.match(link, /<YcyReplayStudio v-else-if="view === 'ycyReplay'"/);
   assert.match(link, /@click="view = 'ycyReplay'">打开<\/button>/);
+  assert.match(link, /<DglabPulseReplayStudio v-else-if="view === 'dglabReplay'"/);
+  assert.match(link, /@click="view = 'dglabReplay'">打开<\/button>/);
 });
 
 test('third-party bridge subview preserves legacy fields while delegating every real-device action', () => {
@@ -306,6 +310,27 @@ test('YCY replay subview exposes import, preview, confirm, and stop without owni
   assert.match(css, /\.ycy-replay__pause/);
   assert.match(css, /\.ycy-replay__confirm\[data-confirm='true'\]/);
   assert.doesNotMatch(ycyReplay, /WebSocket|MQTT|Token|apiKey|clientId|targetId|localhost\.run|ngrok/);
+});
+
+test('DG-Lab pulse replay subview exposes preview, confirm, and stop without owning transports', () => {
+  assert.match(dglabReplay, /aria-label="DG-Lab pulse 回放"/);
+  assert.match(dglabReplay, /<span>DG-LAB REPLAY<\/span><strong>pulse 回放<\/strong>/);
+  assert.match(dglabReplay, /Pulse JSON/);
+  assert.match(dglabReplay, /选择文件/);
+  assert.match(dglabReplay, /预览 pulse/);
+  assert.match(dglabReplay, /预览已生成。再次点击确认按钮才会播放到设备。/);
+  assert.match(dglabReplay, /PREVIEW/);
+  assert.match(dglabReplay, /CONFIRM/);
+  assert.match(dglabReplay, /再次点击才会输出/);
+  assert.match(dglabReplay, /停止回放/);
+  assert.match(dglabReplay, /role="status" aria-live="polite"/);
+  assert.match(dglabReplay, /真实连接与设备发现仍由主客户端负责/);
+  assert.match(runtime, /previewDglabPulseJson/);
+  assert.match(runtime, /playDglabPulseReplay/);
+  assert.match(runtime, /stopDglabReplay/);
+  assert.match(css, /\.dglab-replay/);
+  assert.match(css, /\.dglab-replay__confirm\[data-confirm='true'\]/);
+  assert.doesNotMatch(dglabReplay, /WebSocket|MQTT|BLE|Token|apiKey|clientId|targetId|localhost\.run|ngrok/);
 });
 
 test('the retired three-column console does not return', () => {

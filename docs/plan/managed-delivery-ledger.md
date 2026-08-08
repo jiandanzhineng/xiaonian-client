@@ -7,7 +7,7 @@ Updated: 2026-08-08.
 | Priority | Item | Required evidence |
 | --- | --- | --- |
 | P0 | Extend the `ycy-controller-public` YCY/Yokonex feature-equivalence matrix into service mappings | First service mapper slice, voice-climax runtime stop, confirmed audio-reactive scheduler dispatch, timed pause gate, visible pause status, cross-brand replay compiler, backend YCY replay player, frontend YCY recording import-preview-confirm-stop surface and SillyTavern HUD YCY replay tab are `mock-tested` for personality, pattern, recording/replay, feedback, triggered voice-climax emergency stop, preview-gated audio following, timed pause without auto-restart, pause-state rendering, plan-only YCY replay actions, confirmed virtual YCY playback and the user-visible UI seams; the current six-tab plugin empty install layout is `fresh-install-tested`; the Tavern YCY browser harness matrix is `mock-tested`; remaining evidence is live microphone/system-audio capture, real running SillyTavern runtime, full zoom/user-theme matrix and hardware proof |
-| P0 | Define GDDZ capability contract and virtual devices for YCY/Yokonex and DG-Lab | YCY contract, speed/mode scheduler mapper, YCY production HTTP fixture, DG-Lab virtual contract/fixture, DG-Lab intensity scheduler mapper, DG-Lab production HTTP fixture, monitor-stream/failure fixtures, DG-Lab pulse scheduler playback, DG-Lab backend replay player/API seam, cross-brand replay compiler and backend YCY replay player are `mock-tested`; YCY main-client driver contract is `implemented`; remaining evidence is DG-Lab visible UI/HUD surface, real independent-main-client implementation, fresh install and hardware proof |
+| P0 | Define GDDZ capability contract and virtual devices for YCY/Yokonex and DG-Lab | YCY contract, speed/mode scheduler mapper, YCY production HTTP fixture, DG-Lab virtual contract/fixture, DG-Lab intensity scheduler mapper, DG-Lab production HTTP fixture, monitor-stream/failure fixtures, DG-Lab pulse scheduler playback, DG-Lab backend replay player/API seam, cross-brand replay compiler, backend YCY replay player and desktop DG-Lab pulse replay UI are `mock-tested`; YCY main-client driver contract is `implemented`; remaining evidence is DG-Lab SillyTavern HUD surface, real independent-main-client implementation, fresh install and hardware proof |
 | P0 | Keep the user's long-form GDDZ vision traceable to concrete actions | The long-term plan now contains a traceability matrix for first-party source fusion, device virtualization, pet/role/story/AI/latency/model/UI/feedback/game/waveform/voice/screen/sensor goals; every later checkpoint must update the row it advances and leave unimplemented rows as `blocked` |
 | P0 | Keep public and first-party source discovery current before each new device family | 2026-08-08 refresh is `implemented`; remaining evidence is per-repository read notes before code-level adoption and user-authenticated access for private/404 sources |
 | P0 | Add GDDZ latency instrumentation before optimizing models | Backend HTTP route, output-scheduler and replay-player P50/P95/P99 baseline is `mock-tested` through `/api/diagnostics/latency`; UI input, intent, model first-token, tool, dispatch, readback, auto-stop, low-end benchmark, fresh install and hardware latency remain `blocked` |
@@ -285,6 +285,18 @@ Updated: 2026-08-08.
   after cancellation, and exposes native plus Tavern preview/play/stop routes.
   Focused service and route tests pass; `npm run test:backend` now passes 150
   backend tests.
+- Added the first desktop DG-Lab pulse replay surface. Evidence is
+  `mock-tested`: the global pet `联动` tab now exposes DG-Lab pulse JSON/file
+  preview, backend plan summary, compatible-device selection, two-step confirm
+  playback and stop; frontend API calls remain relative `/api/gddz/dglab/*`;
+  disabled `dglabEnabled`, missing preview and incompatible devices fail before
+  playback calls; hostile `targetDeviceId` and token-shaped preview fields are
+  not rendered. `npm run test:frontend` now passes 68 tests, `npm run build`
+  passes, and a production-bundle Playwright harness clicked preview/play/stop
+  at `375x812` dark and `1024x768` light with screenshots under
+  `output/playwright/desktop-dglab-replay/`. The first visual run caught a
+  `30px` phone-width back button and default textarea internal scroll; both
+  were corrected before the rerun passed.
 - Expanded the GDDZ long-term action plan with a user-long-form traceability
   matrix. Evidence is `implemented`: first-party `st-iot-bridge` and
   `ycy-controller-public` fusion, DG-Lab/YCY virtualization, pet, role-card,
@@ -360,7 +372,7 @@ Updated: 2026-08-08.
 - Non-user-authored reference repositories still carry license, copyright,
   provenance and compatibility risk until each one is explicitly reviewed.
 - The next GDDZ device step is either current six-tab SillyTavern real-browser
-  visual matrix evidence, a DG-Lab visible replay UI/HUD surface, a real
+  visual matrix evidence, a DG-Lab SillyTavern replay HUD surface, a real
   independent-main-client conformance pass, or a fuller desktop/Tavern UI
   visual matrix pass.
   It must not import BLE/Web Bluetooth/Python runtime, copy GPL third-party code

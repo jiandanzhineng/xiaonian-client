@@ -14,6 +14,7 @@ import {
   supportsCapability,
   watchdogView,
 } from './state.mjs';
+import { dglabReplayCapabilities, parseDglabPulseImport } from './dglabReplay.mjs';
 import { createWaveformDraftPayload, parseWaveformImport } from './waveformEditor.mjs';
 import { parseYcyRecordingImport, ycyReplayCapabilities } from './ycyReplay.mjs';
 
@@ -78,6 +79,8 @@ export function createXiaoNianRuntime({
     ycyMappings: null,
     ycyReplayImport: null,
     ycyReplayPlayback: null,
+    dglabReplayImport: null,
+    dglabReplayPlayback: null,
     gameState: null,
     gameContext: null,
     auditEntries: [],
@@ -108,6 +111,7 @@ export function createXiaoNianRuntime({
     waveformsLoaded: false,
     waveformsError: '',
     ycyReplayError: '',
+    dglabReplayError: '',
     ycyReplayLoaded: false,
     chatPending: null,
     outputBusy: false,
@@ -119,6 +123,7 @@ export function createXiaoNianRuntime({
     voiceBusy: false,
     waveformBusy: false,
     ycyReplayBusy: false,
+    dglabReplayBusy: false,
     gameBusy: false,
     gameError: '',
     auditBusy: false,
@@ -137,6 +142,7 @@ export function createXiaoNianRuntime({
   let pollTimer = null;
   let playbackTimer = null;
   let ycyReplayTimer = null;
+  let dglabReplayTimer = null;
   let noticeTimer = null;
   let eventSource = null;
   let speechRequestId = 0;
@@ -1284,6 +1290,89 @@ export function createXiaoNianRuntime({
     }
   }
 
+  async function previewDglabPulseJson(value) {
+    state.dglabReplayBusy = true;
+    state.dglabReplayError = '';
+    try {
+      const pulse = parseDglabPulseImport(value);
+      const compiledReplay = await api.previewDglabPulse(pulse);
+      state.dglabReplayImport = { pulse, compiledReplay };
+      notify('DG-Lab pulse 已预览，请再次确认再播放', 'good');
+      return compiledReplay || null;
+    } catch (error) {
+      state.dglabReplayImport = null;
+      state.dglabReplayError = humanError(error, 'DG-Lab pulse 预览失败');
+      notify(state.dglabReplayError, 'danger');
+      return null;
+    } finally {
+      state.dglabReplayBusy = false;
+    }
+  }
+
+  function dglabReplayPermission(device = selectedDevice.value) {
+    const plan = state.dglabReplayImport?.compiledReplay || {};
+    const capabilities = dglabReplayCapabilities(plan);
+    const permissions = capabilities.map((capability) => outputPermission(capability, device));
+    const reasons = [...new Set(permissions.flatMap((permission) => permission.reasons || []))];
+    return { allowed: reasons.length === 0, reasons, capabilities };
+  }
+
+  async function playDglabPulseReplay({ device = selectedDevice.value } = {}) {
+    if (state.dglabReplayBusy || state.outputBusy) return null;
+    const pulse = state.dglabReplayImport?.pulse;
+    if (!pulse) {
+      notify('请先预览 DG-Lab pulse', 'danger');
+      return null;
+    }
+    const permission = dglabReplayPermission(device);
+    if (!permission.allowed) {
+      notify(permission.reasons[0] || 'DG-Lab pulse 回放当前不可用', 'danger');
+      return null;
+    }
+    state.dglabReplayBusy = true;
+    state.outputBusy = true;
+    try {
+      const result = await api.playDglabPulse({
+        pulse,
+        deviceId: deviceId(device),
+        previewConfirmed: true,
+      });
+      state.dglabReplayPlayback = result;
+      clearTimeoutFn(dglabReplayTimer);
+      dglabReplayTimer = setTimeoutFn(() => {
+        state.dglabReplayPlayback = null;
+        refresh({ quiet: true });
+      }, Number(result.durationMs || 0) + 350);
+      notify('DG-Lab pulse 回放已开始，可随时停止或使用全局急停', 'good');
+      return result;
+    } catch (error) {
+      notify(humanError(error, 'DG-Lab pulse 回放未开始'), 'danger');
+      await refresh({ quiet: true });
+      return null;
+    } finally {
+      state.outputBusy = false;
+      state.dglabReplayBusy = false;
+    }
+  }
+
+  async function stopDglabReplay() {
+    if (!state.dglabReplayPlayback?.playbackId) return false;
+    state.dglabReplayBusy = true;
+    try {
+      await api.stopDglabReplay(state.dglabReplayPlayback.playbackId);
+      clearTimeoutFn(dglabReplayTimer);
+      state.dglabReplayPlayback = null;
+      notify('DG-Lab pulse 回放已停止', 'good');
+      return true;
+    } catch (error) {
+      notify(humanError(error, 'DG-Lab pulse 停止未确认'), 'danger');
+      return false;
+    } finally {
+      state.dglabReplayBusy = false;
+      await refresh({ quiet: true });
+    }
+  }
+
   async function setReportDelay(ms) {
     if (!deviceId(selectedDevice.value)) return false;
     try {
@@ -1358,6 +1447,7 @@ export function createXiaoNianRuntime({
     clearIntervalFn(pollTimer);
     clearTimeoutFn(playbackTimer);
     clearTimeoutFn(ycyReplayTimer);
+    clearTimeoutFn(dglabReplayTimer);
     clearTimeoutFn(noticeTimer);
     transcriptionController?.abort();
     transcriptionController = null;
@@ -1432,6 +1522,10 @@ export function createXiaoNianRuntime({
     ycyReplayPermission,
     playYcyReplay,
     stopYcyReplay,
+    previewDglabPulseJson,
+    dglabReplayPermission,
+    playDglabPulseReplay,
+    stopDglabReplay,
     outputPermission,
     startManualOutput,
     stopManualOutput,

@@ -100,6 +100,30 @@ describe('frontend API client', () => {
     assert.equal(calls.some((call) => /5278|3000|ws:|wss:|ble|mqtt/i.test(call.url)), false);
   });
 
+  test('GDDZ DG-Lab replay UI calls only relative XiaoNian backend routes', async () => {
+    const calls = [];
+    const client = new XiaoNianApi({
+      fetchImpl: async (url, options = {}) => {
+        calls.push({ url, options });
+        return jsonResponse({ ok: true, playbackId: 'dg-play-1', durationMs: 800 });
+      },
+    });
+    const pulse = { name: 'demo', channel: 'A', frames: [{ frequency: 25, intensity: 12 }] };
+
+    await client.previewDglabPulse(pulse);
+    await client.playDglabPulse({ pulse, deviceId: 'dg one', previewConfirmed: true });
+    await client.stopDglabReplay('dg/replay one');
+
+    assert.deepEqual(calls.map((call) => call.url), [
+      '/api/gddz/dglab/pulse/preview',
+      '/api/gddz/dglab/pulse/play',
+      '/api/gddz/dglab/replay/dg%2Freplay%20one/stop',
+    ]);
+    assert.ok(calls.every((call) => call.options.method === 'POST'));
+    assert.deepEqual(JSON.parse(calls[1].options.body), { pulse, deviceId: 'dg one', previewConfirmed: true });
+    assert.equal(calls.some((call) => /5278|3000|ws:|wss:|ble|mqtt|token|secret/i.test(call.url)), false);
+  });
+
   test('desktop game controls and read-only activity stay on relative backend routes', async () => {
     const calls = [];
     const client = new XiaoNianApi({

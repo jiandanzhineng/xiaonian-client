@@ -136,6 +136,11 @@ export class XiaoNianApi {
   stopYcyReplay(playbackId, reason = 'manual-replay-stop') {
     return this.request(`/gddz/ycy/replay/${encodeURIComponent(playbackId)}/stop`, { method: 'POST', body: { reason } });
   }
+  previewDglabPulse(input) { return this.request('/gddz/dglab/pulse/preview', { method: 'POST', body: input }); }
+  playDglabPulse(input) { return this.request('/gddz/dglab/pulse/play', { method: 'POST', body: input }); }
+  stopDglabReplay(playbackId, reason = 'manual-dglab-replay-stop') {
+    return this.request(`/gddz/dglab/replay/${encodeURIComponent(playbackId)}/stop`, { method: 'POST', body: { reason } });
+  }
   logs(limit) { return this.request(`/logs${limit === undefined ? '' : `?limit=${encodeURIComponent(limit)}`}`); }
   audit(limit) { return this.request(`/audit${limit === undefined ? '' : `?limit=${encodeURIComponent(limit)}`}`); }
   gameState() { return this.request('/game/state'); }

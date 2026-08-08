@@ -45,11 +45,20 @@ export function outputLimits(settings = {}, capability = 'strength') {
   const isShock = capability === 'shock';
   const isYcySpeed = capability === 'ycy.speed';
   const isYcyMode = capability === 'ycy.mode';
+  const isDglab = capability === 'dglab.intensity' || capability === 'dglab.pulse';
   const minDurationMs = Math.max(50, Math.round(asFiniteNumber(settings.minDurationMs, 200)));
   if (isYcySpeed || isYcyMode) {
     return {
       minValue: 1,
       maxValue: Math.max(0, Math.round(asFiniteNumber(isYcyMode ? settings.ycyModeMax : settings.ycySpeedRawMax, isYcyMode ? 7 : 20))),
+      minDurationMs,
+      maxDurationMs: Math.max(minDurationMs, Math.round(asFiniteNumber(settings.maxDurationMs, 5000))),
+    };
+  }
+  if (isDglab) {
+    return {
+      minValue: 1,
+      maxValue: Math.max(0, Math.round(asFiniteNumber(settings.dglabIntensityMax, 80))),
       minDurationMs,
       maxDurationMs: Math.max(minDurationMs, Math.round(asFiniteNumber(settings.maxDurationMs, 5000))),
     };
@@ -85,13 +94,16 @@ export function deriveOutputPermission({ backendOnline, devicesFresh, status, se
   if (channel === 'shock' && settings?.shockEnabled !== true) reasons.push('电击通道已关闭');
   if (['ycy.speed', 'ycy.mode'].includes(channel) && settings?.ycyEnabled !== true) reasons.push('YCY/Yokonex 通道已关闭');
   if (['ycy.speed', 'ycy.mode'].includes(channel) && status?.ycyPause?.paused === true) reasons.push('YCY/Yokonex 定时暂停中');
-  if (!['strength', 'shock', 'ycy.speed', 'ycy.mode'].includes(channel)) reasons.push('输出通道无效');
+  if (['dglab.intensity', 'dglab.pulse'].includes(channel) && settings?.dglabEnabled !== true) reasons.push('DG-Lab 通道已关闭');
+  if (!['strength', 'shock', 'ycy.speed', 'ycy.mode', 'dglab.intensity', 'dglab.pulse'].includes(channel)) reasons.push('输出通道无效');
   const configuredMaximum = channel === 'shock'
     ? settings?.voltageMax
     : channel === 'ycy.speed'
       ? settings?.ycySpeedRawMax
       : channel === 'ycy.mode'
         ? settings?.ycyModeMax
+        : ['dglab.intensity', 'dglab.pulse'].includes(channel)
+          ? settings?.dglabIntensityMax
         : settings?.strengthMax;
   if (!Number.isFinite(Number(configuredMaximum)) || Number(configuredMaximum) <= 0) reasons.push('输出上限尚未确认');
   if (!Number.isFinite(Number(settings?.minDurationMs)) || !Number.isFinite(Number(settings?.maxDurationMs))) reasons.push('输出时长上限尚未确认');

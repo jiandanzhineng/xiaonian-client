@@ -51,8 +51,8 @@ firmware or device registry.
   production seam contract, not hardware evidence.
 - First playable GDDZ milestones are: global pet personalization, safe role-card
   import/export, YCY/Yokonex feature-equivalence matrix, DG-Lab/Yokonex virtual
-  device contracts, latency instrumentation, and an information-architecture
-  pass for the desktop UI.
+  device contracts and visible replay surfaces, latency instrumentation, and an
+  information-architecture pass for the desktop UI.
 - Restore provisioning only after the control panel exposes the independent
   provision interface.
 - Add signed macOS/Linux packages after their own clean install and permission

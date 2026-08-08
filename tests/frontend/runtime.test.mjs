@@ -715,3 +715,129 @@ test('runtime keeps timed YCY pause visible and refuses replay without leaking i
   assert.doesNotMatch(JSON.stringify(permission), /secret-target|targetDeviceId|runtime-test/);
   paused.runtime.dispose();
 });
+
+function dglabReplayHarness({ dglabEnabled = true, deviceCapabilities = ['dglab.pulse', 'dglab.intensity'] } = {}) {
+  const previews = [];
+  const played = [];
+  const stopped = [];
+  const timers = [];
+  const device = { id: 'dg-1', name: 'DG-Lab 虚拟设备', online: true, capabilities: deviceCapabilities };
+  const settings = {
+    enabled: true,
+    safetyConsentAccepted: true,
+    dglabEnabled,
+    dglabIntensityMax: 90,
+    minDurationMs: 200,
+    maxDurationMs: 2000,
+  };
+  const api = {
+    async previewDglabPulse(input) {
+      previews.push(input);
+      return {
+        ok: true,
+        brand: 'DG-Lab',
+        name: input.name || 'DG-Lab pulse',
+        requiresUserPreview: true,
+        previewOnly: true,
+        actionCount: 2,
+        frameCount: input.frames?.length || input.samples?.length || 0,
+        durationMs: 800,
+        actions: [
+          { capability: 'dglab.pulse', channel: input.channel || 'A' },
+          { capability: 'dglab.clear', channel: input.channel || 'A' },
+        ],
+      };
+    },
+    async playDglabPulse(input) {
+      played.push(input);
+      return { ok: true, playbackId: 'dg-play-1', durationMs: 800 };
+    },
+    async stopDglabReplay(playbackId) {
+      stopped.push(playbackId);
+      return { ok: true };
+    },
+    async health() { return { ok: true, gatewayReachable: true }; },
+    async settings() { return { ok: true, settings }; },
+    async devices() { return { ok: true, devices: [device] }; },
+    async watchdog() { return { ok: true, watchdog: { state: 'idle', valid: false } }; },
+    async autopilot() { return { ok: true, enabled: false }; },
+    async gameState() { return { running: false, phase: 'idle' }; },
+    async gameContext() { return { ok: true, running: false }; },
+    async provisionStatus() { return { ok: true, available: false, owner: 'control-panel' }; },
+  };
+  const runtime = createXiaoNianRuntime({
+    api,
+    windowRef: {},
+    storage: null,
+    setTimeoutFn(callback, delay) {
+      const timer = { callback, delay, cleared: false };
+      timers.push(timer);
+      return timer;
+    },
+    clearTimeoutFn(timer) {
+      if (timer) timer.cleared = true;
+    },
+  });
+  Object.assign(runtime.state, {
+    backendOnline: true,
+    devicesFresh: true,
+    status: { gatewayReachable: true, watchdog: { state: 'idle', valid: false } },
+    settings,
+    devices: [device],
+    selectedDeviceId: device.id,
+  });
+  return { device, played, previews, runtime, stopped, timers };
+}
+
+test('runtime previews and confirms DG-Lab pulse replay through the backend seam', async () => {
+  const harness = dglabReplayHarness();
+
+  const preview = await harness.runtime.previewDglabPulseJson('{"name":"demo","channel":"A","frames":[{"frequency":25,"intensity":12}],"durationMs":800}');
+  assert.equal(preview.brand, 'DG-Lab');
+  assert.deepEqual(harness.previews, [{ name: 'demo', channel: 'A', frames: [{ frequency: 25, intensity: 12 }], durationMs: 800 }]);
+  assert.equal(harness.runtime.state.dglabReplayBusy, false);
+  assert.equal(harness.runtime.state.dglabReplayImport.pulse.name, 'demo');
+
+  const permission = harness.runtime.dglabReplayPermission(harness.device);
+  assert.equal(permission.allowed, true);
+  assert.deepEqual(permission.capabilities, ['dglab.pulse']);
+
+  const played = await harness.runtime.playDglabPulseReplay({ device: harness.device });
+  assert.equal(played.playbackId, 'dg-play-1');
+  assert.deepEqual(harness.played, [{
+    pulse: { name: 'demo', channel: 'A', frames: [{ frequency: 25, intensity: 12 }], durationMs: 800 },
+    deviceId: 'dg-1',
+    previewConfirmed: true,
+  }]);
+  assert.equal(harness.runtime.state.dglabReplayPlayback.playbackId, 'dg-play-1');
+  assert.ok(harness.timers.some((timer) => timer.delay === 1150));
+
+  assert.equal(await harness.runtime.stopDglabReplay(), true);
+  assert.deepEqual(harness.stopped, ['dg-play-1']);
+  assert.equal(harness.runtime.state.dglabReplayPlayback, null);
+  harness.runtime.dispose();
+});
+
+test('runtime refuses DG-Lab replay before preview or when the channel is unavailable', async () => {
+  const noPreview = dglabReplayHarness();
+  assert.equal(await noPreview.runtime.playDglabPulseReplay({ device: noPreview.device }), null);
+  assert.equal(noPreview.played.length, 0);
+  assert.match(noPreview.runtime.state.notice.message, /请先预览/);
+  noPreview.runtime.dispose();
+
+  const disabled = dglabReplayHarness({ dglabEnabled: false });
+  await disabled.runtime.previewDglabPulseJson('{"frames":[{"frequency":25,"intensity":12}]}');
+  assert.equal(disabled.runtime.dglabReplayPermission(disabled.device).allowed, false);
+  assert.equal(await disabled.runtime.playDglabPulseReplay({ device: disabled.device }), null);
+  assert.equal(disabled.played.length, 0);
+  assert.match(disabled.runtime.state.notice.message, /DG-Lab 通道已关闭/);
+  disabled.runtime.dispose();
+
+  const unsupported = dglabReplayHarness({ deviceCapabilities: ['strength'] });
+  await unsupported.runtime.previewDglabPulseJson('{"frames":[{"frequency":25,"intensity":12}]}');
+  assert.equal(unsupported.runtime.dglabReplayPermission(unsupported.device).allowed, false);
+  assert.equal(await unsupported.runtime.playDglabPulseReplay({ device: unsupported.device }), null);
+  assert.equal(unsupported.played.length, 0);
+  assert.match(unsupported.runtime.state.notice.message, /设备不支持当前通道/);
+  unsupported.runtime.dispose();
+});
