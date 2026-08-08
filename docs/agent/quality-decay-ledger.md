@@ -1,5 +1,123 @@
 # Quality Decay Ledger
 
+## 2026-08-09 Semantic Safety Projection And Settings Controls
+
+Base commit and rollback point: `bc84c06` (`docs: harden gddz long-term
+operating rules`). The worktree was clean after that checkpoint. No
+physical-device output is authorized in this round.
+
+### Before Action
+
+- Entry and context evidence: this round continues after the documented
+  `verify-entrypoints`, `/Users/apple/.agent/DEVELOPMENT.md`, repository
+  `AGENTS.md`, roadmap, complete requirements charter, managed ledger and
+  verification matrix rereads recorded in the immediately preceding ledger
+  entry. The active goal remains active and is not recreated.
+- UI skill evidence: current round reread `ui-ux-pro-max/SKILL.md`,
+  `references/quick-reference.md` and `references/pro-rules.md`, then ran
+  `desktop companion safety control settings semantic switches consent
+  contextual status device ownership` and `Vue desktop settings safety consent
+  switch dialog form controls focus`. Selected semantic controls, visible
+  system status, progressive disclosure, form feedback, disabled-state clarity,
+  focus management, state preservation, touch target minimums and no nested
+  scroll as relevant rules. Rejected card-pile polish, checkbox-style consent,
+  hidden advanced repair, hover-only status and density/truncation shortcuts.
+- Baseline audit: `SettingsPanel.vue` still renders device-control total
+  enablement, safety consent, strength and shock permissions as the same
+  `type="checkbox"` treatment. It does not expose YCY/DG-Lab channel switches
+  beside the legacy strength/shock channels, and model configuration is only a
+  tiny header badge. `DesktopShell.vue` projects only connection state in the
+  header; it does not show current device, output zero/nonzero, safety consent,
+  model readiness or repair paths near the product shell. `RealtimeControlHud`
+  shows permission reasons in test cards, but without a contextual repair
+  action and without parent/child safety hierarchy.
+- Root cause: persistent state, command, consent and read-only status were
+  visually flattened. The UI delegated prerequisite discovery to users moving
+  between pages or waiting for failed commands/toasts, instead of projecting
+  authoritative state at the point of action.
+
+### Decision And Planned Falsification
+
+- Add one concise global context strip below the native header. It projects
+  selected device, connection/watchdog, safety/control readiness, model
+  readiness, output zero/nonzero and a first repair action without creating a
+  second editor.
+- Convert settings binary states to switch semantics with parent/child gating:
+  global device control owns strength, shock, YCY/Yokonex and DG-Lab channel
+  switches. Safety consent becomes a review/confirm/revoke flow, not a switch
+  or checkbox. Model readiness becomes a first-class Settings section without
+  accepting or rendering secret values.
+- Add contextual repair buttons in the realtime test pane so blocked output
+  actions can open Settings or Devices and return through the normal shell.
+- Falsification cases: tests must fail if safety consent is still a checkbox,
+  if the global context strip disappears, if settings lacks YCY/DG-Lab semantic
+  switches, if child channels are not disabled by the parent gate, or if model
+  repair remains only a hidden/advanced detail. No code may send physical
+  output or add device transport/runtime logic.
+
+### Result
+
+- `mock-tested`: the native desktop shell now adds a concise context strip for
+  selected device, output zero/nonzero, safety/control readiness, model
+  readiness and first repair destination. It does not create a second editor;
+  repair navigates to Settings, Devices or Control through the existing shell.
+- `mock-tested`: realtime short-test cards no longer leave blocked actions as
+  dead disabled buttons. They show the current safety reason and a contextual
+  repair command while preserving the existing two-click 0.5-second output
+  confirmation path for allowed mock/simulator states.
+- `mock-tested`: Settings separates persistent switches, command buttons,
+  versioned safety review/revoke and read-only model state. Global device
+  control visibly gates strength, shock, YCY/Yokonex and DG-Lab switches; safety
+  consent is no longer bound to `form.consent` through a checkbox; model
+  readiness is visible without accepting or rendering secret values.
+- Verification: `npm run test:frontend` passed 106 tests, `npm run build`
+  passed, `npm run test:delivery` passed 15 tests and `git diff --check`
+  passed. A focused added-line credential scan matched only policy text and the
+  public environment-variable name `DEEPSEEK_API_KEY`, not a literal secret.
+  A current Playwright CDP inspection with explicit unreachable
+  `CONTROL_PANEL_URL=http://127.0.0.1:9` passed for `.app-context-strip` and
+  Settings semantic controls, produced screenshots under
+  `output/playwright/semantic-safety-settings/`, confirmed no consent checkbox,
+  parent-gated channel fieldset, no password/key/token input fields, correct
+  device repair routing for the visible `主客户端未连接` blocker, no text-fit
+  failures in checked selectors and no page/console errors.
+- `blocked`: full visual acceptance remains incomplete. The existing
+  `scripts/verify-native-desktop.js` run captured current conversation, device
+  and control pages, then failed in the pet-geometry section while waiting for
+  compact pet mode after `setPetMode`. That failure is not caused by physical
+  hardware and no output was authorized, but it means this exact worktree does
+  not have a fresh passing native-desktop script result. Full width/theme/zoom,
+  settings/dialog, reduced-motion, keyboard, long-text, low-resource and
+  packaged Electron matrices remain unproved.
+
+### Hostile Review Before Checkpoint
+
+- The diff adds no BLE, MQTT, firmware, physical-device transport, copied
+  control-panel runtime or third-party source. All new navigation remains inside
+  the XiaoNian shell and backend seam.
+- The repaired UI still has product-depth debt: Settings is semantically
+  clearer, but the broader desktop information architecture still contains
+  duplicated/shallow workspaces and the unified waveform workspace is not built.
+  The context strip is a projection, not a substitute for contextual gating in
+  every future output workflow.
+- Hostile review found and fixed a sibling-priority defect before checkpoint:
+  the context strip originally showed `主客户端未连接` while routing to Settings
+  because an unshown model blocker took precedence. The repair target now
+  follows the visible blocker first; model repair is used only when no output
+  blocker is present.
+- The settings screenshot is improved against the checkbox/hidden-model defect
+  class, but it is not accepted as award-level design. Remaining visual risks
+  include oversized operational headings, repeated large cards, incomplete
+  narrow/zoom inspection and pre-existing low-contrast control surfaces.
+- Quality dimensions: functionality improved for repair navigation and settings
+  semantics; safety improved in visible gating and revoke behavior but unchanged
+  for backend enforcement; evidence integrity improved through adversarial
+  contract tests and current browser inspection; installation unchanged;
+  compatibility unchanged; UX improved for the targeted defect class and still
+  `blocked` for full product acceptance; performance unchanged; maintainability
+  improved by contract tests; observability unchanged; security unchanged at
+  runtime and improved by keeping model secrets environment-only.
+
 ## 2026-08-09 Long-Term Charter And Universal Rules Hardening
 
 Base commit and rollback point: `a533987` (`fix: implement native pet two-state

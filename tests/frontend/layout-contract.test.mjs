@@ -127,7 +127,7 @@ test('desktop shell owns native product views without embedding legacy or pet su
   assert.doesNotMatch(desktopShell, /WelcomeView|StudioView|XiaoNianPet/);
   assert.match(desktopShell, /<CompanionView v-if="activeView === 'xiaonian'"/);
   assert.match(desktopShell, /<DeviceAccessView v-else-if="activeView === 'devices'"/);
-  assert.match(desktopShell, /<ControlView v-else-if="activeView === 'control'" \/>/);
+  assert.match(desktopShell, /<ControlView v-else-if="activeView === 'control'" @navigate="navigate" \/>/);
   assert.match(desktopShell, /<PlaysView v-else-if="activeView === 'plays'" \/>/);
   assert.match(desktopShell, /<SettingsView v-else \/>/);
   assert.match(desktopShell, /\{ key: 'xiaonian', label: '小念'/);
@@ -137,6 +137,24 @@ test('desktop shell owns native product views without embedding legacy or pet su
   assert.match(desktopShell, /\{ key: 'settings', label: '设置'/);
   assert.match(desktopShell, /runtime\.emergencyStop/);
   assert.match(desktopShell, /showMainWindow|showPetWindow/);
+});
+
+test('desktop shell projects contextual device safety output and model repair state', () => {
+  assert.match(desktopShell, /class="app-context-strip"/);
+  assert.match(desktopShell, /aria-label="当前控制与安全状态"/);
+  for (const label of ['设备', '输出', '安全', '模型']) assert.match(desktopShell, new RegExp(`<em>${label}<\\/em>`));
+  assert.match(desktopShell, /runtime\.helpers\.deviceOutput\(selectedDevice\.value\)/);
+  assert.match(desktopShell, /runtime\.outputPermission\('strength', selectedDevice\.value\)/);
+  assert.match(desktopShell, /runtime\.outputPermission\('shock', selectedDevice\.value\)/);
+  assert.match(desktopShell, /runtime\.aiReady\.value === true/);
+  assert.match(desktopShell, /const repairTarget = firstBlocker/);
+  assert.match(desktopShell, /deviceBlockers\.includes\(firstBlocker\)[\s\S]*\? 'devices'/);
+  assert.match(desktopShell, /: !modelReady[\s\S]*\? 'settings'/);
+  assert.match(desktopShell, /contextProjection\.blocker/);
+  assert.match(desktopShell, /@click="navigate\(contextProjection\.repairTarget\)"/);
+  assert.match(css, /\.app-context-strip\s*\{/);
+  assert.match(css, /\.app-context-strip__repair/);
+  assert.match(css, /grid-template-rows:\s*72px auto minmax\(0,\s*1fr\)/);
 });
 
 test('native XiaoNian conversation is the cold-start client surface and keeps rich context controls', () => {
@@ -241,8 +259,17 @@ test('advanced diagnostics retains command audit without owning the default devi
 
 test('native realtime workspace keeps safety behavior without Tavern HUD composition', () => {
   assert.match(controlView, /data-testid="control-view"/);
+  assert.match(controlView, /defineEmits\(\['navigate'\]\)/);
+  assert.match(controlView, /<RealtimeControlHud @navigate="emit\('navigate', \$event\)" \/>/);
   assert.doesNotMatch(controlView, /STORY LINK|实时桥接监看|控制 HUD/);
   assert.match(realtimeHud, /data-testid="realtime-control-workspace"/);
+  assert.match(realtimeHud, /defineEmits\(\['navigate'\]\)/);
+  assert.match(realtimeHud, /const repairTargets = Object\.freeze/);
+  assert.match(realtimeHud, /'设备控制未开启': 'settings'/);
+  assert.match(realtimeHud, /'主客户端未连接': 'devices'/);
+  assert.match(realtimeHud, /class="native-control__repair"/);
+  assert.match(realtimeHud, /emit\('navigate', repairTarget\(permissionStrength\)\)/);
+  assert.match(realtimeHud, /emit\('navigate', repairTarget\(permissionShock\)\)/);
   assert.doesNotMatch(realtimeHud, /酒馆桥接|cp-realtime-control-hud|collapsed/);
   for (const tab of [
     "{ key: 'connection', label: '连接' }",
@@ -256,6 +283,30 @@ test('native realtime workspace keeps safety behavior without Tavern HUD composi
   assert.match(realtimeHud, /runtime\.loadAudit\(40\)/);
   assert.ok((realtimeHud.match(/runtime\.emergencyStop/g) || []).length >= 1);
   assert.match(desktopShell, /class="app-header__stop"[^>]*@click="runtime\.emergencyStop"/);
+});
+
+test('settings safety controls use semantic switches, review consent, and visible model repair', () => {
+  assert.match(settings, /xn-switch-row--parent/);
+  assert.match(settings, /设备控制总开关/);
+  assert.match(settings, /role="switch" type="checkbox"/);
+  assert.match(settings, /class="xn-consent-review"/);
+  assert.match(settings, /查看并确认/);
+  assert.match(settings, /重新查看条款/);
+  assert.match(settings, /revokeConsent/);
+  assert.match(settings, /fieldset class="xn-channel-fieldset" :disabled="!form\.enabled"/);
+  assert.match(settings, /v-model="form\.ycyEnabled" role="switch"/);
+  assert.match(settings, /v-model="form\.dglabEnabled" role="switch"/);
+  assert.match(settings, /<strong>模型配置<\/strong>/);
+  assert.match(settings, /state\.settings\?\.deepseekConfigured/);
+  assert.match(settings, /密钥只从启动环境读取，不在前端保存或回显。/);
+  assert.match(settings, /runtime\.refresh\(\)/);
+  assert.match(settings, /const previous = form\.consent/);
+  assert.doesNotMatch(settings, /v-model="form\.consent" type="checkbox"/);
+  assert.doesNotMatch(settings, /type="password"|apiKey|token|deepseekApiKey|groqApiKey/);
+  assert.match(css, /\.xn-switch-row input\[role='switch'\]/);
+  assert.match(css, /\.xn-channel-fieldset/);
+  assert.match(css, /\.xn-consent-review/);
+  assert.match(css, /\.xn-model-status/);
 });
 
 test('all three pressure plays remain available and use the safe program engine', () => {

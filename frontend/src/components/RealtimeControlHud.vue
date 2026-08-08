@@ -3,6 +3,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { Activity, Gauge, Pause, RefreshCw, ShieldCheck } from '@lucide/vue';
 import { useXiaoNianRuntime } from '../runtime.mjs';
 
+const emit = defineEmits(['navigate']);
 const runtime = useXiaoNianRuntime();
 const state = runtime.state;
 const activeTab = ref('connection');
@@ -29,6 +30,21 @@ const deviceLabel = computed(() => device.value ? runtime.helpers.deviceName(dev
 const permissionStrength = computed(() => runtime.outputPermission('strength'));
 const permissionShock = computed(() => runtime.outputPermission('shock'));
 const auditEntries = computed(() => Array.isArray(state.auditEntries) ? state.auditEntries : []);
+const repairTargets = Object.freeze({
+  '小念服务未连接': 'settings',
+  '主客户端未连接': 'devices',
+  '设备状态尚未确认': 'devices',
+  '设备控制未开启': 'settings',
+  '安全确认未完成': 'settings',
+  '安全保护不可用': 'settings',
+  '未选择设备': 'devices',
+  '设备离线': 'devices',
+  '设备不支持当前通道': 'devices',
+  '震动通道已关闭': 'settings',
+  '电击通道已关闭': 'settings',
+  '输出上限尚未确认': 'settings',
+  '输出时长上限尚未确认': 'settings',
+});
 
 watch(() => state.settings, (settings) => {
   if (!settings) return;
@@ -97,6 +113,14 @@ function entryTitle(entry) {
   return String(entry?.kind || entry?.action || entry?.event || '设备记录');
 }
 
+function repairTarget(permission) {
+  return repairTargets[permission?.reasons?.[0]] || 'settings';
+}
+
+function repairText(permission) {
+  return repairTarget(permission) === 'devices' ? '查看设备状态' : '打开设置修复';
+}
+
 onMounted(() => runtime.loadAudit(40));
 </script>
 
@@ -142,7 +166,18 @@ onMounted(() => runtime.loadAudit(40));
 
     <section v-else-if="activeTab === 'test'" class="native-control__pane">
       <div class="native-control__pane-head"><div><h2>短时测试</h2><p>首次点击预备，四秒内再次点击才会输出 0.5 秒</p></div><button type="button" class="native-button native-button--danger" :disabled="state.stopBusy" @click="runtime.emergencyStop"><Pause :size="16" />全部停止</button></div>
-      <div class="native-control__tests"><article><div><strong>震动</strong><span>{{ permissionStrength.allowed ? '安全检查通过' : permissionStrength.reasons[0] }}</span></div><button type="button" :disabled="!permissionStrength.allowed || state.outputBusy" @click="runTest('strength')">{{ armedTest === 'strength' ? '再次点击确认' : '低强度测试' }}</button></article><article><div><strong>电压</strong><span>{{ permissionShock.allowed ? '安全检查通过' : permissionShock.reasons[0] }}</span></div><button type="button" :disabled="!permissionShock.allowed || state.outputBusy" @click="runTest('shock')">{{ armedTest === 'shock' ? '再次点击确认' : '低电压测试' }}</button></article></div>
+      <div class="native-control__tests">
+        <article>
+          <div><strong>震动</strong><span>{{ permissionStrength.allowed ? '安全检查通过' : permissionStrength.reasons[0] }}</span></div>
+          <button v-if="!permissionStrength.allowed" type="button" class="native-control__repair" @click="emit('navigate', repairTarget(permissionStrength))">{{ repairText(permissionStrength) }}</button>
+          <button v-else type="button" :disabled="state.outputBusy" @click="runTest('strength')">{{ armedTest === 'strength' ? '再次点击确认' : '低强度测试' }}</button>
+        </article>
+        <article>
+          <div><strong>电压</strong><span>{{ permissionShock.allowed ? '安全检查通过' : permissionShock.reasons[0] }}</span></div>
+          <button v-if="!permissionShock.allowed" type="button" class="native-control__repair" @click="emit('navigate', repairTarget(permissionShock))">{{ repairText(permissionShock) }}</button>
+          <button v-else type="button" :disabled="state.outputBusy" @click="runTest('shock')">{{ armedTest === 'shock' ? '再次点击确认' : '低电压测试' }}</button>
+        </article>
+      </div>
     </section>
 
     <section v-else class="native-control__pane">

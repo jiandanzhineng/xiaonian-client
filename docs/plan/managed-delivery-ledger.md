@@ -11,16 +11,18 @@ this repository ledger owns the durable implementation queue.
 
 ### Unfinished
 
-- P0: replace the settings panel's identical checkbox/button treatment for
-  global device control, brand/channel permissions and safety consent. Consent
-  becomes a versioned review/confirm/expiry/revoke flow while existing immediate
-  stop behavior remains mandatory.
-- P0: create one authoritative global safety/control projection in the desktop
-  shell and contextual gates beside every output-producing action. Device,
-  Control and Settings remain editor/detail destinations, not state islands.
-- P1: make model configuration a first-class deep-linkable Settings workspace;
-  conversation, story, voice and play surfaces must repair missing model state
-  and return without losing context.
+- P0: continue semantic-control expansion beyond the first Settings/Control
+  slice. Current Settings no longer renders safety consent as a checkbox and
+  now gates brand/channel switches behind the parent control; remaining sibling
+  surfaces must be audited for the same command/switch/status/consent mismatch.
+- P0: extend the global safety/control projection to every output-producing
+  workflow. The desktop shell now projects current device, output, safety and
+  model repair, and Control short tests have repair commands; waveforms, YCY,
+  DG-Lab, games, story and pet shortcuts still need the same contextual gate.
+- P1: make model configuration deep-linkable from every blocked model-using
+  surface. Settings now has a visible model section; conversation, story, voice
+  and play surfaces must repair missing model state and return without losing
+  context.
 - P1: replace fixed `420x620` pet geometry with compact-orb and expanded-card
   native bounds. Persist orb anchor, orb diameter and card size separately;
   preserve the anchor during transitions and keep the orb fully reachable on
@@ -65,10 +67,20 @@ this repository ledger owns the durable implementation queue.
   display-disconnect coverage, packaged Electron restart/fresh-install
   evidence, low-resource measurement, main-client native size controls and
   real-user acceptance.
-- `blocked`: settings, device and control screenshots demonstrate state islands,
-  excessive page switching, repeated control treatments, missing contextual
-  repair and unclear model configuration. They are diagnostic evidence, not UI
-  acceptance.
+- `mock-tested`: the 2026-08-09 semantic safety slice adds a desktop context
+  strip, Control repair actions and Settings semantic switches/review consent/
+  model status. `npm run test:frontend` passed 106 tests, `npm run build`
+  passed, `npm run test:delivery` passed 15 tests, `git diff --check` passed,
+  and a current Playwright CDP check captured
+  `output/playwright/semantic-safety-settings/context-strip-current.png` plus
+  `settings-semantic-controls.png` without checked text-fit, consent-checkbox,
+  secret-input, wrong visible-blocker repair routing or console/page-error
+  failures.
+- `blocked`: the full desktop UI is still not accepted. The current
+  `scripts/verify-native-desktop.js` run captured conversation, device and
+  control pages, then failed during pet compact-mode verification; settings
+  only has a focused current screenshot, not the full width/theme/zoom/keyboard/
+  reduced-motion/long-text matrix.
 - `implemented`: the requirements charter, roadmap, long-term plan, public
   research snapshot and universal rules now record the user's later corrections
   as durable constraints: XiaoNian conversation is the native desktop default,
@@ -79,10 +91,10 @@ this repository ledger owns the durable implementation queue.
 
 ### Next Safe Slice
 
-After this pet geometry checkpoint, implement contextual safety and semantic
-settings controls as one coherent shell round, not isolated patches; that round
-should also inventory every state island and duplicated shallow editor before
-touching visual components.
+After the first contextual safety/settings checkpoint, inventory every remaining
+state island and duplicated shallow editor, then move to the unified waveform
+workspace. Do not polish Pulse, generic waveforms and YCY replay separately
+unless the work directly contributes to that single workspace model.
 
 Updated: 2026-08-09.
 
