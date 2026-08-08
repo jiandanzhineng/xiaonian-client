@@ -464,4 +464,87 @@ describe('GDDZ DG-Lab virtual capability contracts', () => {
     const safe = await client.getDevice('virtual-dglab');
     assert.deepEqual(safe.data.strengths, { A: 0, B: 0 });
   });
+
+  test('virtual YCY and DG-Lab monitor streams emit history, updates and stop after close', async () => {
+    const client = new InMemoryControlPanelClient({
+      devices: [
+        createGddzVirtualYcyDevice({ id: 'virtual-ycy' }),
+        createGddzVirtualDglabDevice({ id: 'virtual-dglab' }),
+      ],
+    });
+    const ycyEvents = [];
+    const dglabEvents = [];
+    const ycyStream = client.openMonitorStream('virtual-ycy', {
+      onData: (data, event) => ycyEvents.push({ event, data }),
+    });
+    const dglabStream = client.openMonitorStream('virtual-dglab', {
+      onData: (data, event) => dglabEvents.push({ event, data }),
+    });
+    await tick();
+
+    assert.equal(ycyEvents[0].event, 'history');
+    assert.deepEqual(ycyEvents[0].data.data.speeds, { A: 0, B: 0, C: 0 });
+    assert.equal(dglabEvents[0].event, 'history');
+    assert.deepEqual(dglabEvents[0].data.data.strengths, { A: 0, B: 0 });
+
+    await client.invokeCapability('virtual-ycy', 'ycy.speed', 'set', { channel: 'A', speedRaw: 16 });
+    await client.invokeCapability('virtual-dglab', 'dglab.intensity', 'set', { channel: 'B', value: 90 });
+    await tick();
+    assert.equal(ycyEvents.at(-1).event, 'update');
+    assert.equal(ycyEvents.at(-1).data.data.speeds.A, 16);
+    assert.equal(dglabEvents.at(-1).event, 'update');
+    assert.equal(dglabEvents.at(-1).data.data.strengths.B, 90);
+
+    ycyStream.close();
+    dglabStream.close();
+    const ycyCount = ycyEvents.length;
+    const dglabCount = dglabEvents.length;
+    await client.invokeCapability('virtual-ycy', 'ycy.speed', 'set', { channel: 'A', speedRaw: 0 });
+    await client.invokeCapability('virtual-dglab', 'dglab.intensity', 'set', { channel: 'B', value: 0 });
+    await tick();
+    assert.equal(ycyEvents.length, ycyCount);
+    assert.equal(dglabEvents.length, dglabCount);
+  });
+
+  test('virtual monitor streams never emit updates before initial history', async () => {
+    const client = new InMemoryControlPanelClient({
+      devices: [createGddzVirtualYcyDevice({ id: 'virtual-ycy' })],
+    });
+    const events = [];
+    const stream = client.openMonitorStream('virtual-ycy', {
+      onData: (data, event) => events.push({ event, data }),
+    });
+    await client.invokeCapability('virtual-ycy', 'ycy.speed', 'set', { channel: 'A', speedRaw: 8 });
+    await tick();
+
+    assert.equal(events[0].event, 'history');
+    assert.equal(events[0].data.data.speeds.A, 8);
+    assert.equal(events.length, 1);
+    stream.close();
+  });
+
+  test('virtual monitor stream failures report errors without mutating device output', async () => {
+    const client = new InMemoryControlPanelClient({
+      devices: [createGddzVirtualDglabDevice({ id: 'virtual-dglab' })],
+    });
+    const events = [];
+    const errors = [];
+    client.failNextMonitorStream('virtual-dglab', { code: 'DGLAB_MONITOR_TEST_FAILURE', message: 'forced failure' });
+    const stream = client.openMonitorStream('virtual-dglab', {
+      onData: (data, event) => events.push({ event, data }),
+      onError: (error) => errors.push(error),
+    });
+    await tick();
+
+    assert.equal(errors.length, 1);
+    assert.equal(errors[0].code, 'DGLAB_MONITOR_TEST_FAILURE');
+    assert.deepEqual(events, []);
+    assert.deepEqual((await client.getDevice('virtual-dglab')).data.strengths, { A: 0, B: 0 });
+
+    await client.invokeCapability('virtual-dglab', 'dglab.intensity', 'set', { channel: 'A', value: 80 });
+    await tick();
+    assert.deepEqual(events, []);
+    assert.equal((await client.getDevice('virtual-dglab')).data.strengths.A, 80);
+    stream.close();
+  });
 });

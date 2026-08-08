@@ -95,9 +95,73 @@ function createIsolatedMainClient() {
       data: createDglabZeroData(),
     }],
   ]);
+  const monitorStreams = new Map();
+  const monitorFailures = new Map();
   const events = [];
   let lease = null;
   let leaseGeneration = 0;
+
+  function writeSse(res, event, data) {
+    res.write(`event: ${event}\n`);
+    res.write(`data: ${JSON.stringify(data)}\n\n`);
+  }
+
+  function monitorPayload(device) {
+    return {
+      deviceId: device.id,
+      data: clone(device.data),
+      receivedAt: new Date().toISOString(),
+    };
+  }
+
+  function addMonitorStream(deviceId, res) {
+    const set = monitorStreams.get(deviceId) || new Set();
+    set.add(res);
+    monitorStreams.set(deviceId, set);
+    res.once('close', () => {
+      set.delete(res);
+      if (set.size === 0) monitorStreams.delete(deviceId);
+    });
+  }
+
+  function notifyMonitorStreams(deviceId, event = 'update') {
+    const device = devices.get(deviceId);
+    const set = monitorStreams.get(deviceId);
+    if (!device || !set?.size) return;
+    const payload = monitorPayload(device);
+    for (const res of [...set]) writeSse(res, event, payload);
+  }
+
+  function closeMonitorStreams() {
+    for (const set of monitorStreams.values()) {
+      for (const res of [...set]) res.end();
+    }
+    monitorStreams.clear();
+  }
+
+  function failNextMonitorStream(deviceId, error = {}) {
+    const id = String(deviceId || '*');
+    const current = monitorFailures.get(id) || { remaining: 0, error: null };
+    monitorFailures.set(id, {
+      remaining: current.remaining + 1,
+      error: {
+        code: error.code || 'MONITOR_STREAM_FAILED',
+        message: error.message || '模拟监控流失败',
+        status: error.status || 503,
+      },
+    });
+  }
+
+  function consumeMonitorFailure(deviceId) {
+    for (const key of [String(deviceId), '*']) {
+      const current = monitorFailures.get(key);
+      if (!current?.remaining) continue;
+      current.remaining -= 1;
+      if (current.remaining <= 0) monitorFailures.delete(key);
+      return current.error;
+    }
+    return null;
+  }
 
   function clearLease() {
     if (lease?.timer) clearTimeout(lease.timer);
@@ -118,6 +182,7 @@ function createIsolatedMainClient() {
       if (device.capabilities.some((capability) => GDDZ_DGLAB_CAPABILITIES.includes(capability))) {
         device.data = stopDglabData(device.data);
       }
+      notifyMonitorStreams(device.id);
     }
     const stopped = [...devices.values()].map((device) => ({
       deviceId: device.id,
@@ -170,6 +235,29 @@ function createIsolatedMainClient() {
         return;
       }
       json(res, 200, clone(device));
+      return;
+    }
+
+    const monitorMatch = url.pathname.match(/^\/api\/devices\/([^/]+)\/monitor-stream$/);
+    if (req.method === 'GET' && monitorMatch) {
+      const deviceId = decodeURIComponent(monitorMatch[1]);
+      const failure = consumeMonitorFailure(deviceId);
+      if (failure) {
+        json(res, failure.status, { error: { code: failure.code, message: failure.message } });
+        return;
+      }
+      const device = devices.get(deviceId);
+      if (!device) {
+        json(res, 404, { error: { code: 'DEVICE_NOT_FOUND', message: '设备不存在' } });
+        return;
+      }
+      res.writeHead(200, {
+        'Content-Type': 'text/event-stream',
+        'Cache-Control': 'no-cache',
+        Connection: 'keep-alive',
+      });
+      writeSse(res, 'history', monitorPayload(device));
+      addMonitorStream(deviceId, res);
       return;
     }
 
@@ -241,6 +329,7 @@ function createIsolatedMainClient() {
         return;
       }
       events.push({ kind: 'capability', deviceId, capability, action, input: clone(input) });
+      notifyMonitorStreams(deviceId);
       json(res, 200, { success: true, deviceId, capability, action, data: clone(device.data) });
       return;
     }
@@ -271,6 +360,7 @@ function createIsolatedMainClient() {
   return {
     devices,
     events,
+    failNextMonitorStream,
     async start() {
       await new Promise((resolve, reject) => {
         server.once('error', reject);
@@ -283,6 +373,7 @@ function createIsolatedMainClient() {
     },
     async close() {
       clearLease();
+      closeMonitorStreams();
       if (!server.listening) return;
       await new Promise((resolve) => server.close(resolve));
     },
@@ -351,6 +442,105 @@ function assertAllZero(state) {
   assert.deepEqual(state.dglab.pulses.B.frames, []);
   assert.equal(state.dglab.websocket.targetIdPresent, false);
 }
+
+test('isolated HTTP YCY and DG-Lab monitor streams expose brand state through the production adapter', { timeout: 10000 }, async () => {
+  const isolatedMain = createIsolatedMainClient();
+  const controlPanelUrl = await isolatedMain.start();
+  const client = new HttpControlPanelClient({ baseUrl: controlPanelUrl, timeoutMs: 500 });
+  const ycyEvents = [];
+  const dglabEvents = [];
+  const errors = [];
+  let ycyStream;
+  let dglabStream;
+
+  try {
+    ycyStream = client.openMonitorStream(DEVICE_IDS.ycy, {
+      reconnectMs: 60000,
+      onData: (data, event) => ycyEvents.push({ event, data }),
+      onError: (error) => errors.push(error),
+    });
+    dglabStream = client.openMonitorStream(DEVICE_IDS.dglab, {
+      reconnectMs: 60000,
+      onData: (data, event) => dglabEvents.push({ event, data }),
+      onError: (error) => errors.push(error),
+    });
+
+    await waitFor(() => (
+      ycyEvents.some((row) => row.event === 'history')
+      && dglabEvents.some((row) => row.event === 'history')
+    ), 1500);
+    const ycyHistory = ycyEvents.find((row) => row.event === 'history').data;
+    const dglabHistory = dglabEvents.find((row) => row.event === 'history').data;
+    assert.equal(ycyHistory.deviceId, DEVICE_IDS.ycy);
+    assert.deepEqual(ycyHistory.data.speeds, { A: 0, B: 0, C: 0 });
+    assert.deepEqual(ycyHistory.data.modes, { A: 0, B: 0, C: 0 });
+    assert.equal(dglabHistory.deviceId, DEVICE_IDS.dglab);
+    assert.deepEqual(dglabHistory.data.strengths, { A: 0, B: 0 });
+    assert.equal(dglabHistory.data.pulses.A.running, false);
+    assert.deepEqual(dglabHistory.data.pulses.A.frames, []);
+    assert.equal(dglabHistory.data.websocket.targetIdPresent, false);
+
+    await client.invokeCapability(DEVICE_IDS.ycy, 'ycy.speed', 'set', { channel: 'A', speedRaw: 24 });
+    await client.invokeCapability(DEVICE_IDS.ycy, 'ycy.mode', 'set', { channel: 'B', mode: 4 });
+    await client.invokeCapability(DEVICE_IDS.dglab, 'dglab.intensity', 'set', { channel: 'B', value: 90 });
+    await waitFor(() => (
+      ycyEvents.some((row) => row.event === 'update' && row.data.data.speeds.A === 24)
+      && ycyEvents.some((row) => row.event === 'update' && row.data.data.modes.B === 4)
+      && dglabEvents.some((row) => row.event === 'update' && row.data.data.strengths.B === 90)
+    ), 1500);
+
+    assert.equal(errors.length, 0);
+    assert.equal(ycyEvents.at(-1).data.data.speedPercents.A, 60);
+    assert.equal(dglabEvents.at(-1).data.data.pulses.B.running, false);
+    assert.equal(dglabEvents.at(-1).data.data.websocket.targetIdPresent, false);
+  } finally {
+    ycyStream?.close();
+    dglabStream?.close();
+    await Promise.allSettled([ycyStream?.done, dglabStream?.done].filter(Boolean));
+    await isolatedMain.close();
+  }
+});
+
+test('isolated HTTP monitor stream failure reports errors without stale success evidence', { timeout: 10000 }, async () => {
+  const isolatedMain = createIsolatedMainClient();
+  const controlPanelUrl = await isolatedMain.start();
+  const client = new HttpControlPanelClient({ baseUrl: controlPanelUrl, timeoutMs: 500, cacheMs: 60000 });
+  const events = [];
+  const errors = [];
+  let opens = 0;
+  let stream;
+
+  try {
+    await client.discover();
+    assert.notEqual(client.cached, null);
+    isolatedMain.failNextMonitorStream(DEVICE_IDS.ycy, {
+      code: 'YCY_MONITOR_TEST_FAILURE',
+      message: 'forced monitor failure',
+      status: 503,
+    });
+    stream = client.openMonitorStream(DEVICE_IDS.ycy, {
+      reconnectMs: 60000,
+      onOpen: () => { opens += 1; },
+      onData: (data, event) => events.push({ event, data }),
+      onError: (error) => errors.push(error),
+    });
+
+    await waitFor(() => errors.length === 1, 1500);
+    stream.close();
+    await stream.done;
+
+    assert.equal(opens, 0);
+    assert.deepEqual(events, []);
+    assert.equal(errors[0].code, 'MONITOR_STREAM_FAILED');
+    assert.equal(errors[0].status, 503);
+    assert.equal(client.cached, null);
+    assertAllZero(await readAll(client));
+  } finally {
+    stream?.close();
+    await Promise.allSettled([stream?.done].filter(Boolean));
+    await isolatedMain.close();
+  }
+});
 
 test('isolated HTTP main-client acceptance leaves every output at zero', { timeout: 15000 }, async () => {
   const isolatedMain = createIsolatedMainClient();

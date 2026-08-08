@@ -1,5 +1,121 @@
 # Quality Decay Ledger
 
+## 2026-08-08 GDDZ DG-Lab/YCY Monitor Failure Fixtures
+
+Base commit and rollback point: `8bee685` (`test: add Tavern YCY HUD browser
+matrix`). Latest checkpoint risk: YCY/Yokonex and DG-Lab virtual devices have
+scheduler and production HTTP fixtures, but monitor-stream evidence is still
+mostly generic. If brand-specific monitor updates and failure paths are not
+tested now, later DG-Lab pulse playback or real main-client work could ship with
+stale readback, reconnect loops that silently fail, or closed streams that still
+emit device state.
+
+### Before Action
+
+- One step: add focused in-memory and isolated HTTP main-client tests for
+  YCY/DG-Lab monitor-stream initial snapshots, update events, failure events
+  and close behavior without adding new physical output.
+- Ten steps: these fixtures become the readback contract for future DG-Lab
+  pulse playback, Tavern HUD live state, desktop UI telemetry and main-client
+  conformance tests.
+- Hundred steps: if monitor readback is treated as generic transport plumbing,
+  brand-specific fields such as YCY speeds/modes, DG-Lab strengths/pulses and
+  websocket pairing presence can drift from UI and AI decisions. The
+  counterfactual is to wait until real hardware, but then failure semantics
+  would be discovered too late and harder to isolate.
+
+### Planned Falsification
+
+- In-memory monitor streams must emit an initial history/snapshot before any
+  command-driven update and must stop emitting after `close()`.
+- A forced in-memory monitor failure must call `onError` without mutating
+  device output state or pretending the stream is still healthy.
+- Isolated HTTP monitor fixtures must stream YCY and DG-Lab device state through
+  the production `HttpControlPanelClient.openMonitorStream()` parser.
+- A broken isolated HTTP stream must trigger `onError`, invalidate discovery and
+  avoid replaying stale success evidence.
+- No test may send real BLE/MQTT/WebSocket commands, persist token/clientId or
+  targetId strings, or claim hardware readback.
+
+### Evidence
+
+- `implemented`: `backend/services/inMemoryControlPanelClient.js` now supports
+  brand monitor-stream failure injection, initial `history` snapshots, update
+  events, missing-device errors and idempotent `close()` listener cleanup.
+- `mock-tested`: `backend/tests/deviceCapabilityContracts.test.js` now covers
+  virtual YCY and DG-Lab monitor streams for initial history, command-driven
+  updates, same-tick update-before-history ordering, no post-close events and
+  forced monitor failures that report `onError` without mutating device output.
+- `implemented`: `backend/tests/isolatedHttpAcceptance.test.js` now exposes an
+  isolated main-client `/api/devices/:id/monitor-stream` SSE fixture with
+  `history`/`update` events, per-device stream cleanup, failure injection and
+  stream shutdown during fixture close.
+- `mock-tested`: the isolated HTTP fixture proves
+  `HttpControlPanelClient.openMonitorStream()` receives YCY speed/mode state
+  and DG-Lab strength/pulse/websocket-pairing-shaped state through the
+  production adapter.
+- `mock-tested`: a forced isolated HTTP monitor failure calls `onError`, does
+  not call `onOpen`, emits no stale `onData`, invalidates the discovery cache
+  and leaves all virtual outputs at zero.
+- `mock-tested`: `node --check backend/tests/isolatedHttpAcceptance.test.js`
+  returned no syntax errors.
+- `mock-tested`: `node --test backend/tests/deviceCapabilityContracts.test.js`
+  passed 20 tests.
+- `mock-tested`: `node --test backend/tests/isolatedHttpAcceptance.test.js`
+  passed seven tests.
+- `mock-tested`: `npm run test:backend` passed 141 backend tests.
+- `mock-tested`: `git diff --check` returned no errors.
+- `mock-tested`: the added-line source scan over
+  `backend/services/inMemoryControlPanelClient.js` found no new
+  BLE/WebSocket/MQTT/remote-tunnel/client-id/target-id/bearer/API-key/secret
+  patterns; the broader code/test scan only matched `targetIdPresent` boolean
+  assertions for DG-Lab pairing-shape readback, not a persisted identifier.
+- `blocked`: this round did not implement DG-Lab pulse playback, did not run a
+  real independent main-client process, did not run a reconnect/soak matrix and
+  did not perform physical YCY/Yokonex or DG-Lab hardware readback.
+
+### Hostile Review
+
+- The in-memory failure path removes its listener before reporting `onError`,
+  and the regression test proves later device updates do not leak into the
+  failed stream. This guards a future UI from rendering stale success after a
+  broken monitor channel.
+- The isolated HTTP fixture uses only loopback HTTP/SSE routes in the test
+  process. It adds no BLE, MQTT, WebSocket, firmware, token, client-id or
+  target-id runtime to this repository.
+- The production-adapter failure test starts from a populated discovery cache,
+  forces the monitor route to fail, then asserts the cache is cleared. That
+  specifically targets the stale-readback failure mode instead of only checking
+  that an error callback fires.
+- The positive SSE test checks brand-shaped payloads, not just generic
+  sequences: YCY `speeds`, `speedPercents` and `modes`; DG-Lab `strengths`,
+  `pulses` and websocket pairing presence. This keeps the future main-client
+  contract from collapsing into an untyped message pipe.
+- Remaining weak points are intentional: this is not a live main-client
+  conformance run, not V4 client/slot routing, not DG-Lab pulse playback and
+  not hardware evidence. Those stay in the unfinished list.
+
+| Dimension | State | Evidence |
+| --- | --- | --- |
+| Functionality | improved | YCY/DG-Lab monitor history, update, update-before-history, failure and close paths now have virtual and isolated HTTP coverage |
+| Safety | unchanged | No new physical output path or nonzero hardware authorization was added |
+| Evidence integrity | improved | Failure tests prove no stale monitor data or cached discovery success is reused after a broken stream |
+| Installation | unchanged | No installer or fresh-install path changed |
+| Compatibility | improved | `HttpControlPanelClient` is now exercised against brand-shaped SSE fixture payloads |
+| UX | unchanged | No user-facing UI changed |
+| Performance | unknown | No reconnect soak, latency budget or resource-pressure run was performed |
+| Maintainability | improved | Shared monitor fixture semantics now exist before DG-Lab pulse playback and live HUD telemetry |
+| Observability | improved | Tests expose history/update/error/close event ordering explicitly |
+| Security | unchanged | Added-line scans found no new source transport or secret boundary drift; test-only `targetIdPresent` matches are pairing-shape booleans |
+
+### Residual And Rollback
+
+Rollback by reverting the next checkpoint or returning to `8bee685`. Next
+evidence steps are DG-Lab pulse playback through the scheduler, a live
+independent main-client conformance run, longer reconnect/close soak, V4
+client/slot routing and separately authorized hardware readback with the full
+four-item physical evidence protocol.
+
 ## 2026-08-08 GDDZ Tavern YCY Browser Harness Matrix
 
 Base commit and rollback point: `9845a43` (`docs: record Tavern YCY install

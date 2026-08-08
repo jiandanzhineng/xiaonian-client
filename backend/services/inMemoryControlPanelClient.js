@@ -41,6 +41,7 @@ class InMemoryControlPanelClient {
     this.commands = [];
     this.events = new EventEmitter();
     this.heartbeatFailuresRemaining = 0;
+    this.monitorFailures = new Map();
     this.leases = new Map();
     for (const device of devices) this.addDevice(device);
   }
@@ -250,14 +251,66 @@ class InMemoryControlPanelClient {
     return this.invokeCapability(deviceId, 'reporting', 'setReportDelay', { delayMs: ms });
   }
 
+  failNextMonitorStream(deviceId, error = {}) {
+    const id = String(deviceId || '*');
+    const current = this.monitorFailures.get(id) || { remaining: 0, error: null };
+    this.monitorFailures.set(id, {
+      remaining: current.remaining + 1,
+      error: {
+        code: error.code || 'MONITOR_STREAM_FAILED',
+        message: error.message || '模拟监控流失败',
+        status: error.status || 503,
+      },
+    });
+  }
+
+  consumeMonitorFailure(deviceId) {
+    const keys = [String(deviceId), '*'];
+    for (const key of keys) {
+      const current = this.monitorFailures.get(key);
+      if (!current?.remaining) continue;
+      current.remaining -= 1;
+      if (current.remaining <= 0) this.monitorFailures.delete(key);
+      return current.error;
+    }
+    return null;
+  }
+
   openMonitorStream(deviceId, handlers = {}) {
-    const listener = (data) => {
-      handlers.onEvent?.({ event: 'update', data: clone(data) });
-      handlers.onData?.(clone(data), 'update');
+    const id = String(deviceId);
+    let closed = false;
+    const emit = (event, data) => {
+      if (closed) return;
+      const payload = clone(data);
+      handlers.onEvent?.({ event, data: payload });
+      handlers.onData?.(payload, event);
     };
-    this.events.on(String(deviceId), listener);
-    queueMicrotask(() => handlers.onOpen?.());
-    return { close: () => this.events.off(String(deviceId), listener) };
+    const listener = (data) => emit('update', data);
+    queueMicrotask(() => {
+      if (closed) return;
+      const failure = this.consumeMonitorFailure(id);
+      if (failure) {
+        closed = true;
+        handlers.onError?.(new XiaoNianError(failure.code, failure.message, failure.status));
+        return;
+      }
+      const device = this.devices.get(id);
+      if (!device) {
+        closed = true;
+        handlers.onError?.(new XiaoNianError('DEVICE_NOT_FOUND', '设备不存在', 404));
+        return;
+      }
+      handlers.onOpen?.();
+      emit('history', { deviceId: id, data: clone(device.data), receivedAt: this.now() });
+      if (!closed) this.events.on(id, listener);
+    });
+    return {
+      close: () => {
+        if (closed) return;
+        closed = true;
+        this.events.off(id, listener);
+      },
+    };
   }
 
   failNextHeartbeats(count = 1) {

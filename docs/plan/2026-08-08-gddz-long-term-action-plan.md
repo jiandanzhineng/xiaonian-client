@@ -58,7 +58,7 @@ GDDZ 采用六层结构。
 | 用户本人/本人授权的 `st-iot-bridge` 酒馆插件资产融合与超越 | SillyTavern 薄代理、旧功能对照、酒馆 HUD 体验迁移、旧架构淘汰、体验升级 | 把旧仓行为拆成“必须等价保留的用户体验”“旧架构不再沿用的设备/运行时代码”“需要在小念里做得更好的交互”三类；YCY 回放入口已进入 SillyTavern HUD 并完成空安装与浏览器 harness 矩阵，下一步补真实运行 SillyTavern 与缩放/用户主题矩阵 | `mock-tested`：Tavern HUD browser harness 覆盖 320/375/768/1024/1440/1920 在线播放态和离线浅色态；`fresh-install-tested`：当前插件安装到空 SillyTavern-shaped 目录；真实运行 SillyTavern 与硬件仍 `blocked` |
 | 用户本人/本人授权的 `ycy-controller-public` 全功能融合 | YCY/Yokonex 功能等价矩阵、服务映射、录制回放、虚拟设备合同、主客户端 driver 合同 | 逐功能补齐：人格、pattern、录制、反馈、语音寸止、音频跟随、desktop 回放和 Tavern HUD 回放已起步；下一步补真实运行 SillyTavern、真实主客户端实现和授权真机回读 | `mock-tested`：服务映射、backend replay、frontend replay 与 Tavern HUD browser harness；`fresh-install-tested`：当前插件空安装布局；硬件 `blocked` |
 | 只把本人创作/本人授权源当第一方 | 来源分级、secret 边界、许可边界 | `MrLing1202/st-iot-bridge` 与 `MrLing1202/ycy-controller-public` 可读、可迁移、可审计；token/令牌只作本机授权，不入库 | `implemented` |
-| DG-Lab 与 YCY/Yokonex 全部虚拟化 | 通用 capability contract、in-memory fixture、HTTP main-client fixture、输出调度器 | 已有 YCY speed/mode、DG-Lab intensity；下一步补 DG-Lab monitor/failure fixture、DG-Lab pulse playback、跨品牌 stop/readback 统一验收 | `mock-tested` 起步 |
+| DG-Lab 与 YCY/Yokonex 全部虚拟化 | 通用 capability contract、in-memory fixture、HTTP main-client fixture、输出调度器 | 已有 YCY speed/mode、DG-Lab intensity、in-memory/HTTP monitor-stream 与 failure fixture；下一步补 DG-Lab pulse playback、真实独立主客户端实现与跨品牌 stop/readback 统一验收 | `mock-tested` 起步 |
 | 全局小念桌宠高度个性化 | 桌宠外观、停靠、透明度、互动频率、行为模式、回复朗读、看屏幕授权 | 建立角色/桌宠设置 schema 与预览式保存，先覆盖恶意字段、超大配置、恢复默认和导出隐私清理 | `blocked` |
 | 角色卡导入导出 | `.xiaonian-card.json`、SillyTavern JSON、PNG 元数据、后续 YAML | 先做导入预览与安全导出，不直接覆盖当前人格，不导出密钥/设备 token/隐私路径 | `blocked` |
 | AI NPC 拟真人控制实体设备 | 意图识别、结构化动作计划、安全调度、设备状态反馈、角色叙事分层 | 先做本地意图与规则计划基准；LLM 不得直接下发非零设备动作，急停零模型依赖 | `blocked` |
@@ -256,12 +256,12 @@ AI 模型响应慢不是宿命，但也不能把所有交互都寄托在云端�
 | 优先级 | 事项 | 下一步 |
 | --- | --- | --- |
 | P0 | `ycy-controller-public` 功能等价审查 | 仓库已公开可见且作者已授权；功能矩阵、人格、pattern、录制回放、反馈、语音寸止、音频跟随、跨品牌回放编译、backend YCY replay player、前端导入预览确认播放入口和 SillyTavern HUD 入口已进入小念服务，当前插件空安装布局已 `fresh-install-tested`；下一步补完整 UI 矩阵和授权真机回读 |
-| P0 | GDDZ 设备 capability contract v1 | YCY/Yokonex 虚拟合同、`outputScheduler` speed/mode mapper、生产 HTTP fixture、backend replay player、DG-Lab 虚拟合同与 `dglab.intensity` mapper 已 `mock-tested`；独立主客户端 driver 需求已 `implemented`；下一步补 DG-Lab monitor/failure fixture、DG-Lab pulse 播放和真实主客户端实现 |
+| P0 | GDDZ 设备 capability contract v1 | YCY/Yokonex 虚拟合同、`outputScheduler` speed/mode mapper、生产 HTTP fixture、backend replay player、DG-Lab 虚拟合同、`dglab.intensity` mapper、in-memory/HTTP monitor-stream 与 failure fixture 已 `mock-tested`；独立主客户端 driver 需求已 `implemented`；下一步补 DG-Lab pulse 播放和真实主客户端实现 |
 | P0 | 延迟埋点和基准 | 增加本地端到端 tracing，先测当前慢在哪里 |
 | P0 | UI/UX 信息架构冻结 | 为主界面、设置、桌宠、设备、波形、语音、剧情建立信息责任表 |
 | P1 | 角色卡导入导出 MVP | 支持原生 JSON、SillyTavern JSON/PNG 预览和安全导出 |
 | P1 | YCY/Yokonex 虚拟设备 | backend 虚拟设备、scheduler、HTTP fixture、录制 replay player、前端 YCY 回放入口和 SillyTavern HUD 回放入口已 `mock-tested`，当前插件空安装布局已 `fresh-install-tested`；下一步补完整 UI 和真机证据 |
-| P1 | DG-Lab 虚拟设备 | 虚拟合同、强度 mapper 和 HTTP fixture 已 `mock-tested`；下一步补 monitor/failure fixture 与 pulse 播放 |
+| P1 | DG-Lab 虚拟设备 | 虚拟合同、强度 mapper、HTTP fixture、monitor-stream 与 failure fixture 已 `mock-tested`；下一步补 pulse 播放 |
 | P1 | 本地语音模型选型 | 比较 sherpa-onnx、whisper.cpp、Piper/OHF Piper 的体积、延迟和许可 |
 | P1 | 波形推荐闭环 | 在现有特征/反馈上加入推荐解释和污染样本防护 |
 | P2 | 游戏视觉插件 SDK | 先做录屏回放和 OCR/文本事件标准化 |
