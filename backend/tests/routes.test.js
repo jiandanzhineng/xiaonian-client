@@ -736,6 +736,34 @@ describe('backend routes', () => {
     assert.equal((await backend.runtime.controlPanelClient.getDevice('pause-failure-ycy-1')).data.speeds.A, 0);
   });
 
+  test('GDDZ YCY timed pause status is visible through native and Tavern status payloads', async () => {
+    const backend = await launch({ devices: [ycyDevice('pause-status-ycy-1')] });
+    backend.runtime.settings.save({ ycyEnabled: true });
+
+    const paused = await request(backend, '/api/gddz/ycy/pause', {
+      method: 'POST',
+      body: JSON.stringify({ durationMs: 70, deviceId: 'pause-status-ycy-1', reason: 'status-test-pause' }),
+    });
+    assert.equal(paused.response.status, 200);
+
+    const health = await request(backend, '/api/health');
+    const tavern = await request(backend, '/api/tavern/status');
+    for (const body of [health.body, tavern.body]) {
+      assert.equal(body.ycyPause.paused, true);
+      assert.equal(body.ycyPause.reason, 'status-test-pause');
+      assert.equal(body.ycyPause.remainingMs > 0, true);
+      assert.match(body.ycyPause.pauseUntil, /^\d{4}-\d{2}-\d{2}T/);
+      assert.equal(JSON.stringify(body.ycyPause).includes('pause-status-ycy-1'), false);
+      assert.equal(Object.hasOwn(body, 'ycyEnabled'), true);
+      assert.equal(Object.hasOwn(body, 'watchdog'), true);
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, 90));
+    const expired = await request(backend, '/api/tavern/status');
+    assert.equal(expired.body.ycyPause.paused, false);
+    assert.equal(expired.body.ycyPause.remainingMs, 0);
+  });
+
   test('GDDZ YCY recording replay route requires preview confirmation and uses the scheduler', async () => {
     const backend = await launch({ devices: [ycyDevice('route-ycy-1')] });
     const imported = await request(backend, '/api/gddz/ycy/recording/import', {

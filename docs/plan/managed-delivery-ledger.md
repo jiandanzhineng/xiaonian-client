@@ -323,6 +323,11 @@ Updated: 2026-08-08.
   `YCY_TEMPORARY_PAUSE_ACTIVE` until expiry; DG-Lab output is not blocked by the
   YCY gate; expiry never bypasses a later `ycyEnabled` revocation; and YCY
   stop failure escalates to global stop-all.
+- Exposed YCY pause visibility in shared native/Tavern status. Evidence is
+  `mock-tested`: `/api/health` and `/api/tavern/status` return sanitized
+  `ycyPause` state with pause flag, remaining time, expiry and reason during a
+  pause, then return `paused: false` after expiry without leaking the target
+  device id. Visible UI/HUD rendering remains unclaimed.
 
 ## Residual
 

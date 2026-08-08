@@ -144,6 +144,7 @@ async function statusPayload(runtime) {
     strengthEnabled: settings.strengthEnabled,
     shockEnabled: settings.shockEnabled,
     ycyEnabled: settings.ycyEnabled,
+    ycyPause: runtime.outputScheduler.ycyPauseStatus?.() || { paused: false, remainingMs: 0, pauseUntil: null, reason: '' },
     dglabEnabled: settings.dglabEnabled,
     aiAutonomy: settings.aiAutonomy,
     safetyConsentAccepted: settings.safetyConsentAccepted,

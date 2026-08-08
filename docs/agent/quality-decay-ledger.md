@@ -1,5 +1,92 @@
 # Quality Decay Ledger
 
+## 2026-08-08 GDDZ YCY Pause Status Visibility
+
+Base commit and rollback point: `2c89413` (`test: add YCY timed pause gate`).
+Latest checkpoint risk: YCY timed pause is enforced in the scheduler, but
+native and Tavern status payloads do not expose that pause state. A future UI
+could therefore show only `ycyEnabled: true` and make a temporary pause look
+like an unexplained output failure.
+
+### Before Action
+
+- One step: expose sanitized `ycyPause` status in the shared status payload so
+  native UI and Tavern HUD can show whether output is temporarily paused.
+- Ten steps: desktop replay, audio-reactive controls, Tavern HUD, AI/game
+  controls and future role/story surfaces should all consume the same backend
+  pause status instead of inferring it from failed commands.
+- Hundred steps: if pause visibility is omitted now, future UX may paper over
+  safety gates with retries or hidden state. The counterfactual is to make each
+  feature call a separate pause status route, but that creates duplicate UI
+  contracts. The selected design is one shared status field.
+
+### Planned Falsification
+
+- `/api/health` and `/api/tavern/status` must both show `ycyPause.paused: true`
+  during a pause with bounded `remainingMs`, `pauseUntil` and `reason`.
+- The same shared status must return `paused: false` after expiry without
+  leaking device identifiers, secrets, raw commands or audit details.
+- Existing status fields such as `ycyEnabled`, `watchdog`, device counts and
+  online devices must remain present.
+- This round must not add UI, direct transport runtime, fresh-install claims or
+  hardware claims.
+
+### Evidence
+
+- `mock-tested`: the red-first run of
+  `node --test backend/tests/routes.test.js` failed on the new status
+  visibility assertion because `body.ycyPause` was undefined in the shared
+  status payload.
+- `implemented`: `backend/app.js` now adds sanitized `ycyPause` status from
+  `runtime.outputScheduler.ycyPauseStatus()` to the shared `statusPayload`.
+  Native `/api/health`, Tavern `/api/tavern/status`, doctor and diagnostics
+  status consumers inherit the same contract.
+- `mock-tested`: `backend/tests/routes.test.js` covers a timed pause appearing
+  in both native and Tavern status payloads with `paused`, `reason`,
+  `remainingMs` and `pauseUntil`, verifies the serialized pause status does not
+  include the target device id, and verifies status returns `paused: false`
+  after expiry.
+- `mock-tested`: syntax checks for `backend/app.js` and
+  `backend/tests/routes.test.js` returned no syntax errors.
+- `mock-tested`: `node --test backend/tests/routes.test.js` passed 33 tests.
+- `mock-tested`: `npm run test:backend` passed 159 backend tests.
+- `blocked`: no visible UI/HUD rendering, browser visual matrix, fresh install,
+  real SillyTavern runtime or physical-device evidence is claimed.
+
+### Hostile Review
+
+- The status payload exposes only scheduler pause status: `paused`,
+  `remainingMs`, `pauseUntil` and `reason`. It does not include target device
+  ids, command logs, raw stop responses, secrets, transport details or audit
+  entries.
+- Native and Tavern status share the same `statusPayload`, so the HUD will not
+  drift from desktop status semantics when a pause is active.
+- Expired pauses report `paused: false` rather than stale positive state. The
+  test waits past expiry and verifies the shared status resets without
+  requiring a separate cleanup timer.
+- This round only adds backend observability. It intentionally does not claim a
+  user-visible pause banner, button state, accessibility behavior or visual
+  acceptance.
+
+| Dimension | State | Evidence |
+| --- | --- | --- |
+| Functionality | improved | Native and Tavern status can now report active YCY timed pauses |
+| Safety | improved | UI/HUD consumers can distinguish a safety pause from unexplained output failure |
+| Evidence integrity | improved | Red-first status failure proves the field was absent |
+| Installation | unchanged | No installer behavior changed |
+| Compatibility | improved | Native and Tavern status share the same field |
+| UX | unchanged | No visible UI changed |
+| Performance | unchanged | Status computation is in-memory and bounded |
+| Maintainability | improved | Pause visibility is centralized in `statusPayload` |
+| Observability | improved | `ycyPause` is visible to backend status consumers |
+| Security | unchanged | No device id, secret, transport or audit payload is added to pause status |
+
+### Residual And Rollback
+
+Rollback by reverting the next checkpoint or returning to `2c89413`. Visible
+desktop/HUD pause rendering, UI matrix, fresh install, real SillyTavern runtime
+and physical-device readback remain unclaimed.
+
 ## 2026-08-08 GDDZ YCY Timed Pause Gate
 
 Base commit and rollback point: `51c3464` (`test: execute YCY audio reactive
