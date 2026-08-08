@@ -295,8 +295,8 @@ export function createXiaoNianRuntime({
     state.settings = settings.status === 'fulfilled' ? settings.value.settings || {} : null;
     if (devices.status === 'fulfilled') {
       state.devices = Array.isArray(devices.value.devices) ? devices.value.devices : [];
-      state.devicesFresh = true;
-      ensureSelection();
+      state.devicesFresh = devices.value.gatewayReachable !== false;
+      if (state.devicesFresh) ensureSelection();
     } else {
       state.devicesFresh = false;
     }

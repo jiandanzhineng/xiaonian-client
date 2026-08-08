@@ -57,6 +57,41 @@ describe('backend routes', () => {
     assert.equal(tavern.body.controllerHub.unrestricted, true);
   });
 
+  test('read-only device snapshots degrade without browser-visible 503 when the main client is offline', async () => {
+    const offlineClient = new InMemoryControlPanelClient({ devices: [] });
+    offlineClient.listDevices = async () => {
+      throw Object.assign(new Error('未找到兼容的主客户端'), {
+        code: 'CONTROL_PANEL_NOT_FOUND',
+        status: 503,
+        details: { failures: [{ baseUrl: 'http://127.0.0.1:9', code: 'CONTROL_PANEL_UNREACHABLE' }] },
+      });
+    };
+    const backend = await launch({ controlPanelClient: offlineClient });
+
+    for (const path of ['/api/devices', '/api/tavern/devices']) {
+      const result = await request(backend, path);
+      assert.equal(result.response.status, 200);
+      assert.equal(result.body.ok, true);
+      assert.equal(result.body.gatewayReachable, false);
+      assert.equal(result.body.error.code, 'CONTROL_PANEL_NOT_FOUND');
+      assert.deepEqual(result.body.devices, []);
+      assert.equal(JSON.stringify(result.body).includes('127.0.0.1:9'), false);
+    }
+  });
+
+  test('device snapshot routes still expose unexpected backend defects instead of hiding them as offline', async () => {
+    const defectiveClient = new InMemoryControlPanelClient({ devices: [] });
+    defectiveClient.listDevices = async () => {
+      throw new Error('summarizer exploded');
+    };
+    const backend = await launch({ controlPanelClient: defectiveClient });
+
+    const result = await request(backend, '/api/devices');
+    assert.equal(result.response.status, 500);
+    assert.equal(result.body.ok, false);
+    assert.equal(result.body.error.code, 'INTERNAL_ERROR');
+  });
+
   test('latency diagnostics reports sanitized route percentiles', async () => {
     const backend = await launch();
     const health = await request(backend, '/api/health?token=must-not-store');

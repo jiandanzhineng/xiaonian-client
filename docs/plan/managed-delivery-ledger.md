@@ -74,7 +74,7 @@ this repository ledger owns the durable implementation queue.
 ### Current Evidence And Rejection
 
 - `mock-tested`: the current worktree creates separate main and always-on-top
-  pet BrowserWindows; 42 Electron tests, 104 frontend tests, `npm run build`,
+  pet BrowserWindows; 43 Electron tests, 107 frontend tests, `npm run build`,
   `npm run test:delivery` and live CDP verification prove the compact native
   window is the visible orb plus `8px` hit padding, the visible orb reaches the
   top/left work-area edge, direct orb scaling changes native bounds, expanded
@@ -97,11 +97,18 @@ this repository ledger owns the durable implementation queue.
   `settings-semantic-controls.png` without checked text-fit, consent-checkbox,
   secret-input, wrong visible-blocker repair routing or console/page-error
   failures.
-- `blocked`: the full desktop UI is still not accepted. The current
-  `scripts/verify-native-desktop.js` run captured conversation, device and
-  control pages, then failed during pet compact-mode verification; settings
-  only has a focused current screenshot, not the full width/theme/zoom/keyboard/
-  reduced-motion/long-text matrix.
+- `mock-tested`: the 2026-08-09 native offline snapshot/preload round keeps
+  expected main-client-offline device reads out of the browser error console,
+  keeps output permission stale while offline, synchronizes direct pet bridge
+  layout calls through the preload event path, and reruns
+  `scripts/verify-native-desktop.js` successfully at `1180x800` against
+  explicit unreachable `CONTROL_PANEL_URL=http://127.0.0.1:9`. Screenshots are
+  under `output/playwright/native-desktop/`.
+- `blocked`: the full desktop UI is still not accepted. The current native
+  script is a focused development-window pass; settings only has a focused
+  current screenshot, not the full width/theme/zoom/keyboard/reduced-motion/
+  long-text matrix, and the broader product-coherence sibling audit remains
+  the next P0 gate.
 - `implemented`: the requirements charter, roadmap, long-term plan, public
   research snapshot and universal rules now record the user's later corrections
   as durable constraints: XiaoNian conversation is the native desktop default,

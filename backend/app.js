@@ -132,6 +132,41 @@ function summarizeDevice(device = {}) {
   };
 }
 
+const CONTROL_PANEL_SNAPSHOT_ERROR_PREFIX = 'CONTROL_PANEL_';
+
+function isControlPanelSnapshotError(error) {
+  return String(error?.code || '').startsWith(CONTROL_PANEL_SNAPSHOT_ERROR_PREFIX);
+}
+
+function offlineDeviceSnapshot(error) {
+  const normalized = asXiaoNianError(error);
+  return {
+    ok: true,
+    devices: [],
+    gatewayReachable: false,
+    lastError: normalized.message,
+    error: {
+      code: normalized.code,
+      message: normalized.message,
+    },
+  };
+}
+
+async function deviceSnapshotPayload(runtime) {
+  try {
+    const devices = (await runtime.controlPanelClient.listDevices()).map(summarizeDevice);
+    return {
+      ok: true,
+      devices,
+      gatewayReachable: true,
+      lastError: '',
+    };
+  } catch (error) {
+    if (isControlPanelSnapshotError(error)) return offlineDeviceSnapshot(error);
+    throw error;
+  }
+}
+
 async function statusPayload(runtime) {
   const settings = runtime.settings.get();
   let devices = [];
@@ -418,10 +453,7 @@ function latencyRouteLabel(req) {
 function createTavernRouter(runtime) {
   const router = express.Router();
   router.get('/status', asyncRoute(async (_req, res) => res.json(await statusPayload(runtime))));
-  router.get('/devices', asyncRoute(async (_req, res) => {
-    const devices = (await runtime.controlPanelClient.listDevices()).map(summarizeDevice);
-    res.json({ ok: true, devices });
-  }));
+  router.get('/devices', asyncRoute(async (_req, res) => res.json(await deviceSnapshotPayload(runtime))));
   router.get('/devices/:deviceId/monitor-stream', asyncRoute(async (req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
     res.flushHeaders?.();
@@ -586,7 +618,7 @@ function createApp(runtime, { frontendDir = path.join(__dirname, '..', 'frontend
   app.get('/api/role-cards/export', (req, res, next) => {
     try { res.json(runtime.roleCards.export(String(req.query.format || 'xiaonian'))); } catch (error) { next(error); }
   });
-  app.get('/api/devices', asyncRoute(async (_req, res) => res.json({ ok: true, devices: (await runtime.controlPanelClient.listDevices()).map(summarizeDevice) })));
+  app.get('/api/devices', asyncRoute(async (_req, res) => res.json(await deviceSnapshotPayload(runtime))));
   app.post('/api/devices/:deviceId/report-delay', asyncRoute(async (req, res) => res.json({ ok: true, result: await runtime.controlPanelClient.setReportDelay(req.params.deviceId, req.body?.ms) })));
   app.post('/api/output/start', asyncRoute(async (req, res) => res.json(await runtime.outputScheduler.start(outputInput(req.body, 'manual')))));
   app.post('/api/output/stop', asyncRoute(async (req, res) => res.json(await runtime.outputScheduler.stop({ ...req.body, source: 'manual-stop' }))));
@@ -710,6 +742,7 @@ function createApp(runtime, { frontendDir = path.join(__dirname, '..', 'frontend
 module.exports = {
   createApp,
   createTavernRouter,
+  deviceSnapshotPayload,
   isLoopbackHostHeader,
   isLoopbackOrigin,
   localRequestBoundary,

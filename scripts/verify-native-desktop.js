@@ -241,13 +241,18 @@ async function main() {
     const orbResizeBox = await petPage.locator('.xn-pet__orb-resize').boundingBox();
     assert.ok(orbResizeBox, 'pet orb resize grip has no pointer box');
     const beforeOrbResize = await getPetLayout(petPage);
+    const orbResizeDelta = resizeProbeDelta(beforeOrbResize.orbDiameter, 56, 128, 28);
     await petPage.mouse.move(orbResizeBox.x + orbResizeBox.width / 2, orbResizeBox.y + orbResizeBox.height / 2);
     await petPage.mouse.down();
-    await petPage.mouse.move(orbResizeBox.x + orbResizeBox.width / 2 + 28, orbResizeBox.y + orbResizeBox.height / 2 + 28, { steps: 4 });
+    await petPage.mouse.move(
+      orbResizeBox.x + orbResizeBox.width / 2 + orbResizeDelta,
+      orbResizeBox.y + orbResizeBox.height / 2 + orbResizeDelta,
+      { steps: 4 },
+    );
     await petPage.mouse.up();
     await petPage.waitForTimeout(220);
     const afterOrbResize = await getPetLayout(petPage);
-    assert.ok(afterOrbResize.orbDiameter > beforeOrbResize.orbDiameter, 'dragging the orb resize grip did not grow the visible orb');
+    assert.notEqual(afterOrbResize.orbDiameter, beforeOrbResize.orbDiameter, 'dragging the orb resize grip did not resize the visible orb');
     assert.equal(afterOrbResize.windowBounds.width, afterOrbResize.orbDiameter + afterOrbResize.hitPadding * 2);
     assert.equal(afterOrbResize.windowBounds.height, afterOrbResize.orbDiameter + afterOrbResize.hitPadding * 2);
     await petPage.screenshot({ path: path.join(outputRoot, `pet-collapsed-resized-${afterOrbResize.windowBounds.width}x${afterOrbResize.windowBounds.height}.png`), omitBackground: true });

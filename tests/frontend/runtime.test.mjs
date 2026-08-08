@@ -68,6 +68,48 @@ test('refresh hydrates game and provisioning handoff state without touching a de
   runtime.dispose();
 });
 
+test('refresh treats structured offline device snapshots as stale state, not output permission', async () => {
+  const api = {
+    health: async () => ({ ok: true, gatewayReachable: false, lastError: '未找到兼容的主客户端' }),
+    settings: async () => ({
+      ok: true,
+      settings: {
+        enabled: true,
+        safetyConsentAccepted: true,
+        strengthEnabled: true,
+        strengthMax: 30,
+        minDurationMs: 200,
+        maxDurationMs: 1000,
+      },
+    }),
+    devices: async () => ({
+      ok: true,
+      gatewayReachable: false,
+      lastError: '未找到兼容的主客户端',
+      error: { code: 'CONTROL_PANEL_NOT_FOUND', message: '未找到兼容的主客户端' },
+      devices: [],
+    }),
+    watchdog: async () => ({ ok: true, watchdog: { state: 'idle', valid: false } }),
+    autopilot: async () => ({ ok: true, enabled: false }),
+    gameState: async () => ({ running: false, phase: 'idle' }),
+    gameContext: async () => ({ ok: true, running: false }),
+    provisionStatus: async () => ({ ok: true, available: false, owner: 'control-panel' }),
+  };
+  const runtime = createXiaoNianRuntime({ api, windowRef: {}, storage: null });
+
+  await runtime.refresh();
+
+  assert.equal(runtime.state.backendOnline, true);
+  assert.equal(runtime.state.status.gatewayReachable, false);
+  assert.equal(runtime.state.devicesFresh, false);
+  assert.deepEqual(runtime.state.devices, []);
+  const permission = runtime.outputPermission('strength');
+  assert.equal(permission.allowed, false);
+  assert.equal(permission.reasons.includes('主客户端未连接'), true);
+  assert.equal(permission.reasons.includes('设备状态尚未确认'), true);
+  runtime.dispose();
+});
+
 test('runtime game actions refresh backend-owned state and audit loads separately', async () => {
   const actions = [];
   let game = { running: false, type: '', phase: 'idle', config: {} };

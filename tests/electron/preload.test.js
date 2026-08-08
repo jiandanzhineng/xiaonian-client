@@ -76,3 +76,63 @@ test('preload exposes only the fixed desktop contract and never accepts an insta
     [CHANNELS.requestQuit],
   ]);
 });
+
+test('preload publishes pet layout events for direct bridge layout calls', async () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', '..', 'electron', 'preload.js'), 'utf8');
+  const events = [];
+  let exposedApi;
+  const layout = {
+    mode: 'compact',
+    orbDiameter: 88,
+    hitPadding: 8,
+    cardSize: { width: 380, height: 560 },
+    orbOffset: { x: 8, y: 8 },
+    placement: { horizontal: 'start', vertical: 'top' },
+    windowBounds: { x: 0, y: 0, width: 104, height: 104 },
+  };
+  class CustomEvent {
+    constructor(type, options = {}) {
+      this.type = type;
+      this.detail = options.detail;
+    }
+  }
+  const electron = {
+    contextBridge: {
+      exposeInMainWorld(_name, api) {
+        exposedApi = api;
+      },
+    },
+    ipcRenderer: {
+      invoke(channel, input) {
+        if (channel === CHANNELS.petWindowSetLayoutMode) {
+          return Promise.resolve({ ok: true, layout: { ...layout, mode: input.mode } });
+        }
+        if (channel === CHANNELS.petWindowUpdateInteraction) {
+          return Promise.resolve({ ok: true, layout: { ...layout, orbOffset: { x: 12, y: 16 } } });
+        }
+        return Promise.resolve({ ok: true });
+      },
+    },
+  };
+  const context = vm.createContext({
+    CustomEvent,
+    dispatchEvent(event) {
+      events.push({ type: event.type, detail: event.detail });
+    },
+    require(id) {
+      assert.equal(id, 'electron');
+      return electron;
+    },
+  });
+
+  vm.runInContext(source, context, { filename: 'electron/preload.js' });
+
+  await exposedApi.showMainWindow();
+  await exposedApi.setPetWindowLayoutMode({ mode: 'expanded' });
+  await exposedApi.updatePetWindowInteraction({ interactionId: 'pet-1', sequence: 1, dx: 4, dy: 8 });
+
+  assert.deepEqual(events, [
+    { type: 'xiaonian:pet-layout', detail: { ...layout, mode: 'expanded' } },
+    { type: 'xiaonian:pet-layout', detail: { ...layout, orbOffset: { x: 12, y: 16 } } },
+  ]);
+});

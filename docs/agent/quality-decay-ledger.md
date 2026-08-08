@@ -1,5 +1,143 @@
 # Quality Decay Ledger
 
+## 2026-08-09 Native Offline Device Snapshot Console Hardening
+
+Base commit and rollback point: `848055b` (`docs: harden active critique
+expansion rules`). The worktree was clean at entry. No physical-device output
+is authorized; this round must not start device transports or send nonzero
+hardware commands.
+
+### Before Action
+
+- Entry and context evidence: `node /Users/apple/.agent/verify-entrypoints.js`
+  passed. Reread `/Users/apple/.agent/DEVELOPMENT.md`, repository `AGENTS.md`,
+  `docs/plan/product-roadmap.md`,
+  `docs/plan/2026-08-09-gddz-complete-requirements-charter.md`,
+  `docs/plan/managed-delivery-ledger.md`,
+  `docs/test/current-verification-matrix.md`,
+  `docs/plan/2026-08-04-xiaonian-client-repository-migration.md` and
+  `integrations/sillytavern/README.md`.
+- UI skill evidence: reread `evidence-led-delivery/SKILL.md`,
+  `ui-ux-pro-max/SKILL.md`, `references/pro-rules.md` and
+  `references/quick-reference.md`; ran
+  `desktop floating companion orb resize drag z-index safety status contextual
+  controls` with `--domain ux`, and
+  `Vue Electron desktop companion offline error handling console failure native
+  window verification` with `--stack vue`. Selected rules: visible system
+  status, clear error recovery, no arbitrary z-index workaround, direct
+  rendered behavior verification, and no weakening of console/page-error
+  checks. Rejected approach: filtering all 503 console errors in
+  `scripts/verify-native-desktop.js`, because that would hide real regressions.
+- Baseline evidence: with development Electron already listening on CDP
+  `127.0.0.1:9224` and backend `127.0.0.1:5280`,
+  `curl /api/health` returned `200` with `gatewayReachable:false`, while
+  `curl /api/devices` returned `503 CONTROL_PANEL_NOT_FOUND` for the explicit
+  unreachable `CONTROL_PANEL_URL=http://127.0.0.1:9`. A CDP probe captured
+  `response 503 http://127.0.0.1:5174/api/devices` plus browser console
+  `Failed to load resource: the server responded with a status of 503`.
+- Latest-commit decay risk: the pet geometry may now be correct, but native
+  acceptance is still blocked because expected offline state produces a red
+  browser resource error. Treating the verifier as noisy would create an
+  evidence-integrity regression; treating every control-panel outage as a hard
+  route failure creates an avoidable UX/observability regression.
+
+### Decision And Planned Falsification
+
+- Convert read-only device snapshot routes used for UI status into structured
+  offline snapshots when the independent main client is unreachable or not
+  found: `ok:true`, empty `devices`, `gatewayReachable:false`, sanitized
+  `lastError` and machine-readable `error.code`. Do not change output,
+  watchdog, replay, report-delay, stop-all, settings or other safety-critical
+  mutation routes.
+- Make the Vue runtime keep `devicesFresh:false` when the payload explicitly
+  says the gateway is unreachable, so output permission remains blocked with
+  the current `主客户端未连接` and `设备状态尚未确认` reasons.
+- Add adversarial tests for native and Tavern device-list degradation, and keep
+  existing tests proving output paths fail closed. Re-run the native verifier
+  without ignoring console errors; it must pass only if the product no longer
+  creates the expected offline console error.
+- During-action discovery: after the offline snapshot fix, the current native
+  verifier no longer failed on `/api/devices` 503, but exposed a separate
+  renderer synchronization defect. Direct preload calls to
+  `setPetWindowLayoutMode()` returned `{ ok:true, layout }` while the Vue pet
+  surface only heard layout updates dispatched by `nativePetWindowInteractions`.
+  This left `documentElement.dataset.petMode` stale when a direct bridge caller
+  switched compact/expanded mode. The fix belongs in the preload bridge so all
+  layout-returning pet IPC calls publish the same sanitized layout event; the
+  verifier must still wait on rendered state and must not be weakened.
+- Second during-action discovery: after the preload event fix, the native
+  verifier reached orb resizing but failed when a previous run had persisted
+  the orb at its maximum diameter. The card verifier already chose a resize
+  direction based on current size; the orb verifier must use the same
+  state-independent probe and assert visible diameter change, not one fixed
+  growth direction.
+
+### Result
+
+- `mock-tested`: native and Tavern read-only device snapshot routes now return
+  structured offline payloads instead of HTTP 503 when the independent main
+  client is unavailable. The payload is `ok:true`, `devices:[]`,
+  `gatewayReachable:false`, sanitized `lastError` and `error.code`; upstream
+  `details.failures` such as probe URLs are not exposed.
+- `mock-tested`: Vue runtime now treats a structured offline device snapshot as
+  stale for output permission (`devicesFresh:false`) while still allowing the
+  desktop to render the offline state and repair path without a browser
+  resource error.
+- `mock-tested`: direct preload bridge calls that return pet layout now publish
+  `xiaonian:pet-layout`, so verifier, components and future main-client
+  controls use the same compact/expanded layout synchronization path without
+  changing fixed IPC argument shapes.
+- `mock-tested`: `scripts/verify-native-desktop.js` now chooses an orb resize
+  direction based on the current persisted diameter and still requires the
+  visible orb diameter to change. This prevents stale persisted max/min size
+  from creating a false failure or encouraging a reset-to-default shortcut.
+- Verification: `node --test backend/tests/routes.test.js` passed 37 tests,
+  `node --test tests/frontend/runtime.test.mjs` passed 17 tests,
+  `npm run test:electron` passed 43 tests, `npm run test:frontend` passed 107
+  tests, `npm test` passed the full local suite, `npm run build` passed,
+  `git diff --check` passed and `scripts/verify-native-desktop.js` passed
+  against Electron CDP `127.0.0.1:9224` with explicit unreachable
+  `CONTROL_PANEL_URL=http://127.0.0.1:9`. The native run captured conversation
+  light/dark, device, control, compact pet, edge pet, resized pet and expanded
+  pet screenshots under `output/playwright/native-desktop/` with no console or
+  page errors.
+- Credential scan: changed-line scan matched only the synthetic test query
+  `token=must-not-store`, not a literal credential.
+
+### Hostile Review Before Checkpoint
+
+- The diff does not add BLE, MQTT, firmware, physical transport, credentials,
+  model-provider secrets or third-party code. It changes read-only status
+  snapshots, renderer state handling, preload event propagation, verification
+  robustness and tests.
+- Safety-critical mutation routes remain fail-closed. Output start/stop,
+  report-delay, replay, watchdog recovery and shutdown stop-all are not
+  converted to success payloads by the offline snapshot helper.
+- The native verifier was not weakened to ignore console errors; the product no
+  longer emits the expected `/api/devices` resource error, and unrelated
+  console/page errors still fail the script.
+- Residual risk: Ctrl-C of the development Electron instance with an explicit
+  unreachable main client logged a structured backend-close failure because
+  stop-all could not be confirmed. No physical output was authorized or sent,
+  but the dev-offline exit experience and release safe-close wording remain a
+  future observability/UX item.
+- Full product UI acceptance remains `blocked`: this round verifies one
+  `1180x800` native development artifact and targeted route/runtime behavior,
+  not the full 320/375/768/1024/1440/1920, zoom, keyboard, reduced-motion,
+  long-text, packaged, multi-display/DPI, low-resource or real-user matrix, and
+  it does not complete the broader product-coherence audit requested by the
+  user.
+- Quality dimensions: functionality improved for offline desktop/Tavern status
+  reads and direct pet layout synchronization; safety unchanged for physical
+  output and improved for permission freshness; evidence integrity improved by
+  avoiding verifier filtering and adding adversarial route/preload/runtime
+  tests; installation unchanged; compatibility improved for Tavern read-only
+  offline state; UX improved for expected offline state and still `blocked` for
+  complete desktop information architecture; performance unchanged;
+  maintainability improved through shared snapshot/event helpers;
+  observability improved for structured offline payloads and still has the
+  dev-offline quit residual; security unchanged with no secrets added.
+
 ## 2026-08-09 Active Continuity, User-Critique Expansion, And Universal Rules Refresh
 
 Base commit and rollback point: `50d6a04` (`fix: project semantic safety state
