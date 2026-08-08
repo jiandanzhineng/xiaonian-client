@@ -4,12 +4,14 @@ const path = require('path');
 const {
   PET_WINDOW_LIMITS,
   applyPetWindowInteraction,
-  clampPetWindowBounds,
+  boundsFromPetWindowLayout,
+  clampPetWindowLayout,
   createPetWindowBoundsStore,
-  defaultPetWindowBounds,
+  defaultPetWindowLayout,
   normalizeBounds,
+  petWindowLayoutView,
   validateInteractionInput,
-  workAreaForBounds,
+  workAreaForLayout,
 } = require('./petWindowBounds');
 
 const CHANNELS = Object.freeze({
@@ -18,6 +20,8 @@ const CHANNELS = Object.freeze({
   openSillyTavern: 'xiaonian:open-sillytavern',
   showMainWindow: 'xiaonian:show-main-window',
   showPetWindow: 'xiaonian:show-pet-window',
+  petWindowGetLayout: 'xiaonian:pet-window-get-layout',
+  petWindowSetLayoutMode: 'xiaonian:pet-window-set-layout-mode',
   petWindowBeginInteraction: 'xiaonian:pet-window-begin-interaction',
   petWindowUpdateInteraction: 'xiaonian:pet-window-update-interaction',
   petWindowEndInteraction: 'xiaonian:pet-window-end-interaction',
@@ -210,6 +214,8 @@ function registerIpcHandlers({
   getMainWindow,
   focusMainWindow,
   focusPetWindow,
+  getPetWindowLayout,
+  setPetWindowLayoutMode,
   beginPetWindowInteraction,
   updatePetWindowInteraction,
   endPetWindowInteraction,
@@ -219,6 +225,8 @@ function registerIpcHandlers({
   ipcMain.handle(CHANNELS.getVersion, () => String(app.getVersion()));
   ipcMain.handle(CHANNELS.showMainWindow, () => ({ ok: focusMainWindow() }));
   ipcMain.handle(CHANNELS.showPetWindow, async () => ({ ok: await focusPetWindow() }));
+  ipcMain.handle(CHANNELS.petWindowGetLayout, getPetWindowLayout);
+  ipcMain.handle(CHANNELS.petWindowSetLayoutMode, setPetWindowLayoutMode);
   ipcMain.handle(CHANNELS.petWindowBeginInteraction, beginPetWindowInteraction);
   ipcMain.handle(CHANNELS.petWindowUpdateInteraction, updatePetWindowInteraction);
   ipcMain.handle(CHANNELS.petWindowEndInteraction, endPetWindowInteraction);
@@ -317,6 +325,7 @@ function createDesktopLifecycle({
     petWindowInteraction: null,
     petWindowInteractionSerial: 0,
     petWindowStateTimer: null,
+    petWindowLayout: null,
   };
 
   function cancelStartupFailureExit() {
@@ -384,11 +393,19 @@ function createDesktopLifecycle({
     return window;
   }
 
-  function persistPetWindowBounds(window = state.petWindow) {
-    if (!window || window.isDestroyed?.()) return false;
-    const current = normalizeBounds(window.getBounds?.());
-    const workArea = current ? workAreaForBounds(screen, current) : null;
-    const safe = current && workArea ? clampPetWindowBounds(current, workArea) : null;
+  function currentPetWorkArea(layout = state.petWindowLayout) {
+    return workAreaForLayout(screen, layout) || screen.getPrimaryDisplay?.()?.workArea;
+  }
+
+  function petLayoutView(layout = state.petWindowLayout) {
+    const workArea = currentPetWorkArea(layout);
+    const safe = clampPetWindowLayout(layout, workArea);
+    return safe ? petWindowLayoutView(safe, workArea) : null;
+  }
+
+  function persistPetWindowLayout(layout = state.petWindowLayout) {
+    const workArea = currentPetWorkArea(layout);
+    const safe = clampPetWindowLayout(layout, workArea);
     if (!safe) return false;
     try {
       boundsStore.write(safe);
@@ -401,22 +418,40 @@ function createDesktopLifecycle({
     }
   }
 
-  function schedulePetWindowBoundsPersistence(window) {
+  function schedulePetWindowLayoutPersistence() {
     if (state.petWindowStateTimer !== null) petWindowStateClearTimeoutFn(state.petWindowStateTimer);
     state.petWindowStateTimer = petWindowStateSetTimeoutFn(() => {
       state.petWindowStateTimer = null;
-      persistPetWindowBounds(window);
+      persistPetWindowLayout();
     }, 180);
   }
 
-  function petWindowBounds() {
-    const saved = normalizeBounds(boundsStore.read?.());
+  function petWindowLayout() {
+    const primaryArea = screen.getPrimaryDisplay?.()?.workArea;
+    const saved = boundsStore.read?.(primaryArea);
     if (saved) {
-      const savedArea = workAreaForBounds(screen, saved);
-      const restored = savedArea ? clampPetWindowBounds(saved, savedArea) : null;
+      const savedArea = currentPetWorkArea(saved);
+      const restored = clampPetWindowLayout(saved, savedArea);
       if (restored) return restored;
     }
-    return defaultPetWindowBounds(screen.getPrimaryDisplay?.()?.workArea);
+    return defaultPetWindowLayout(primaryArea);
+  }
+
+  function applyPetWindowLayout(layout, { persist = false } = {}) {
+    const window = state.petWindow;
+    const workArea = currentPetWorkArea(layout);
+    const safe = clampPetWindowLayout(layout, workArea);
+    const bounds = safe ? boundsFromPetWindowLayout(safe, workArea) : null;
+    if (!safe || !bounds) return null;
+    state.petWindowLayout = safe;
+    if (window && !window.isDestroyed?.()) window.setBounds?.(bounds, false);
+    if (persist) persistPetWindowLayout(safe);
+    return petWindowLayoutView(safe, workArea);
+  }
+
+  function petLayoutOk(layout = state.petWindowLayout) {
+    const view = petLayoutView(layout);
+    return view ? { ok: true, layout: view } : petInteractionError('PET_WINDOW_LAYOUT_INVALID', 'Pet window layout is not available');
   }
 
   function petInteractionError(code, message) {
@@ -429,21 +464,39 @@ function createDesktopLifecycle({
     return window;
   }
 
+  function getPetWindowLayout(event) {
+    const window = petWindowForSender(event);
+    if (!window) return petInteractionError('PET_WINDOW_CALLER_REJECTED', 'Only the pet window can read its native layout');
+    return petLayoutOk();
+  }
+
+  function setPetWindowLayoutMode(event, input) {
+    const window = petWindowForSender(event);
+    if (!window) return petInteractionError('PET_WINDOW_CALLER_REJECTED', 'Only the pet window can change its native layout');
+    const mode = input?.mode;
+    if (mode !== 'compact' && mode !== 'expanded') {
+      return petInteractionError('PET_WINDOW_LAYOUT_MODE_INVALID', 'Pet window mode must be compact or expanded');
+    }
+    const view = applyPetWindowLayout({ ...state.petWindowLayout, mode }, { persist: true });
+    return view ? { ok: true, layout: view } : petInteractionError('PET_WINDOW_LAYOUT_INVALID', 'Pet window layout is not available');
+  }
+
   function beginPetWindowInteraction(event, input) {
     const window = petWindowForSender(event);
     if (!window) return petInteractionError('PET_WINDOW_CALLER_REJECTED', 'Only the pet window can control its bounds');
     const interaction = validateInteractionInput(input);
-    const bounds = normalizeBounds(window.getBounds?.());
-    if (!interaction || !bounds) return petInteractionError('PET_WINDOW_INTERACTION_INVALID', 'Invalid pet window interaction');
+    const layout = clampPetWindowLayout(state.petWindowLayout, currentPetWorkArea(state.petWindowLayout));
+    const view = petLayoutView(layout);
+    if (!interaction || !layout || !view) return petInteractionError('PET_WINDOW_INTERACTION_INVALID', 'Invalid pet window interaction');
     const interactionId = `pet-${++state.petWindowInteractionSerial}-${Date.now().toString(36)}`;
     state.petWindowInteraction = {
       interactionId,
       window,
-      baseBounds: bounds,
+      baseLayout: layout,
       interaction,
       lastSequence: 0,
     };
-    return { ok: true, interactionId, bounds: { ...bounds } };
+    return { ok: true, interactionId, bounds: { ...view.windowBounds }, layout: view };
   }
 
   function updatePetWindowInteraction(event, input) {
@@ -459,14 +512,14 @@ function createDesktopLifecycle({
     const dx = Number.isFinite(input?.dx) ? Math.round(input.dx) : null;
     const dy = Number.isFinite(input?.dy) ? Math.round(input.dy) : null;
     const displayProbe = active.interaction.kind === 'move' && dx !== null && dy !== null
-      ? { ...active.baseBounds, x: active.baseBounds.x + dx, y: active.baseBounds.y + dy }
-      : active.baseBounds;
-    const workArea = workAreaForBounds(screen, displayProbe);
-    const next = applyPetWindowInteraction(active.baseBounds, active.interaction, { dx, dy }, workArea);
-    if (!next) return petInteractionError('PET_WINDOW_DELTA_INVALID', 'Pet window movement is outside the accepted range');
+      ? { ...active.baseLayout, orbAnchor: { x: active.baseLayout.orbAnchor.x + dx, y: active.baseLayout.orbAnchor.y + dy } }
+      : active.baseLayout;
+    const workArea = currentPetWorkArea(displayProbe);
+    const next = applyPetWindowInteraction(active.baseLayout, active.interaction, { dx, dy }, workArea);
+    const view = next && applyPetWindowLayout(next);
+    if (!next || !view) return petInteractionError('PET_WINDOW_DELTA_INVALID', 'Pet window movement is outside the accepted range');
     active.lastSequence = input.sequence;
-    window.setBounds?.(next, false);
-    return { ok: true, bounds: { ...next }, sequence: active.lastSequence };
+    return { ok: true, bounds: { ...view.windowBounds }, layout: view, sequence: active.lastSequence };
   }
 
   function endPetWindowInteraction(event, input) {
@@ -478,17 +531,17 @@ function createDesktopLifecycle({
     }
     state.petWindowInteraction = null;
     if (input?.cancel === true) {
-      const workArea = workAreaForBounds(screen, active.baseBounds);
-      const restored = workArea ? clampPetWindowBounds(active.baseBounds, workArea) : null;
-      if (restored) window.setBounds?.(restored, false);
+      applyPetWindowLayout(active.baseLayout);
     } else {
-      persistPetWindowBounds(window);
+      persistPetWindowLayout();
     }
-    return { ok: true, bounds: normalizeBounds(window.getBounds?.()) };
+    const view = petLayoutView();
+    return { ok: true, bounds: view?.windowBounds || normalizeBounds(window.getBounds?.()), layout: view };
   }
 
   function createPetWindow() {
-    const bounds = petWindowBounds();
+    state.petWindowLayout = petWindowLayout();
+    const bounds = boundsFromPetWindowLayout(state.petWindowLayout, currentPetWorkArea(state.petWindowLayout));
     const window = new BrowserWindow({
       ...bounds,
       useContentSize: true,
@@ -500,12 +553,12 @@ function createDesktopLifecycle({
       autoHideMenuBar: true,
       alwaysOnTop: true,
       skipTaskbar: true,
-      resizable: true,
+      resizable: false,
       movable: true,
-      minWidth: PET_WINDOW_LIMITS.minWidth,
-      minHeight: PET_WINDOW_LIMITS.minHeight,
-      maxWidth: PET_WINDOW_LIMITS.maxWidth,
-      maxHeight: PET_WINDOW_LIMITS.maxHeight,
+      minWidth: PET_WINDOW_LIMITS.minOrbDiameter + PET_WINDOW_LIMITS.hitPadding * 2,
+      minHeight: PET_WINDOW_LIMITS.minOrbDiameter + PET_WINDOW_LIMITS.hitPadding * 2,
+      maxWidth: PET_WINDOW_LIMITS.maxCardWidth + PET_WINDOW_LIMITS.hitPadding * 2,
+      maxHeight: PET_WINDOW_LIMITS.maxCardHeight + PET_WINDOW_LIMITS.hitPadding * 2,
       fullscreenable: false,
       webPreferences: {
         preload: preloadPath,
@@ -523,8 +576,12 @@ function createDesktopLifecycle({
     window.setAlwaysOnTop?.(true, platform === 'darwin' ? 'screen-saver' : 'pop-up-menu');
     window.setVisibleOnAllWorkspaces?.(true, { visibleOnFullScreen: true });
     if (platform === 'darwin') window.setWindowButtonVisibility?.(false);
-    window.on('move', () => schedulePetWindowBoundsPersistence(window));
-    window.on('resize', () => schedulePetWindowBoundsPersistence(window));
+    window.on('move', () => {
+      if (!state.petWindowInteraction) schedulePetWindowLayoutPersistence();
+    });
+    window.on('resize', () => {
+      if (!state.petWindowInteraction) schedulePetWindowLayoutPersistence();
+    });
     window.once('ready-to-show', () => window.show());
     window.once('closed', () => {
       if (state.petWindowInteraction?.window === window) state.petWindowInteraction = null;
@@ -700,6 +757,8 @@ function createDesktopLifecycle({
       getMainWindow: () => state.mainWindow,
       focusMainWindow,
       focusPetWindow,
+      getPetWindowLayout,
+      setPetWindowLayoutMode,
       beginPetWindowInteraction,
       updatePetWindowInteraction,
       endPetWindowInteraction,

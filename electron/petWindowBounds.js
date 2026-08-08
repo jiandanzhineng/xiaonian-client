@@ -5,17 +5,23 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const PET_WINDOW_LIMITS = Object.freeze({
-  defaultWidth: 420,
-  defaultHeight: 620,
-  minWidth: 320,
-  minHeight: 360,
-  maxWidth: 760,
-  maxHeight: 900,
+  defaultMode: 'compact',
+  defaultOrbDiameter: 72,
+  minOrbDiameter: 56,
+  maxOrbDiameter: 128,
+  defaultCardWidth: 380,
+  defaultCardHeight: 560,
+  minCardWidth: 320,
+  minCardHeight: 360,
+  maxCardWidth: 760,
+  maxCardHeight: 900,
+  hitPadding: 8,
   margin: 24,
   maxDelta: 100000,
 });
 
 const RESIZE_EDGES = Object.freeze(['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw']);
+const LAYOUT_MODES = Object.freeze(['compact', 'expanded']);
 
 function finiteInteger(value) {
   return Number.isFinite(value) ? Math.round(value) : null;
@@ -32,6 +38,18 @@ function normalizeBounds(value) {
   return Object.values(bounds).every(Number.isFinite) ? bounds : null;
 }
 
+function normalizePoint(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const point = { x: finiteInteger(value.x), y: finiteInteger(value.y) };
+  return Object.values(point).every(Number.isFinite) ? point : null;
+}
+
+function normalizeSize(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const size = { width: finiteInteger(value.width), height: finiteInteger(value.height) };
+  return Object.values(size).every(Number.isFinite) ? size : null;
+}
+
 function normalizeWorkArea(value) {
   const area = normalizeBounds(value);
   return area && area.width > 0 && area.height > 0 ? area : null;
@@ -41,37 +59,78 @@ function clamp(value, minimum, maximum) {
   return Math.min(Math.max(value, minimum), Math.max(minimum, maximum));
 }
 
-function clampPetWindowBounds(value, workArea, limits = PET_WINDOW_LIMITS) {
-  const area = normalizeWorkArea(workArea);
-  const source = normalizeBounds(value);
-  if (!area || !source) return null;
-  const minWidth = Math.min(limits.minWidth, area.width);
-  const minHeight = Math.min(limits.minHeight, area.height);
-  const width = clamp(source.width, minWidth, Math.min(limits.maxWidth, area.width));
-  const height = clamp(source.height, minHeight, Math.min(limits.maxHeight, area.height));
+function cardLimits(area, limits = PET_WINDOW_LIMITS) {
   return {
-    x: clamp(source.x, area.x, area.x + area.width - width),
-    y: clamp(source.y, area.y, area.y + area.height - height),
-    width,
-    height,
+    minWidth: Math.min(limits.minCardWidth, area.width),
+    minHeight: Math.min(limits.minCardHeight, area.height),
+    maxWidth: Math.min(limits.maxCardWidth, area.width),
+    maxHeight: Math.min(limits.maxCardHeight, area.height),
   };
 }
 
-function defaultPetWindowBounds(workArea, limits = PET_WINDOW_LIMITS) {
+function clampOrbDiameter(value, area, limits = PET_WINDOW_LIMITS) {
+  const maximum = Math.min(limits.maxOrbDiameter, area.width, area.height);
+  const minimum = Math.min(limits.minOrbDiameter, maximum);
+  return clamp(finiteInteger(value) ?? limits.defaultOrbDiameter, minimum, maximum);
+}
+
+function normalizePetWindowLayout(value, limits = PET_WINDOW_LIMITS) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const mode = LAYOUT_MODES.includes(value.mode) ? value.mode : limits.defaultMode;
+  const orbAnchor = normalizePoint(value.orbAnchor);
+  const rawDiameter = finiteInteger(value.orbDiameter);
+  const cardSize = normalizeSize(value.cardSize);
+  if (!orbAnchor || rawDiameter === null || !cardSize) return null;
+  return {
+    mode,
+    orbAnchor,
+    orbDiameter: rawDiameter,
+    cardSize,
+  };
+}
+
+function defaultPetWindowLayout(workArea, limits = PET_WINDOW_LIMITS) {
   const area = normalizeWorkArea(workArea) || {
     x: 0,
     y: 0,
-    width: limits.defaultWidth + limits.margin * 2,
-    height: limits.defaultHeight + limits.margin * 2,
+    width: limits.defaultCardWidth + limits.margin * 2,
+    height: limits.defaultCardHeight + limits.defaultOrbDiameter + limits.margin * 2,
   };
-  const width = Math.min(limits.defaultWidth, area.width);
-  const height = Math.min(limits.defaultHeight, area.height);
-  return clampPetWindowBounds({
-    x: area.x + area.width - width - limits.margin,
-    y: area.y + area.height - height - limits.margin,
-    width,
-    height,
-  }, area, limits);
+  const orbDiameter = clampOrbDiameter(limits.defaultOrbDiameter, area, limits);
+  const sizes = cardLimits(area, limits);
+  return {
+    mode: limits.defaultMode,
+    orbAnchor: {
+      x: area.x + area.width - orbDiameter - limits.margin,
+      y: area.y + area.height - orbDiameter - limits.margin,
+    },
+    orbDiameter,
+    cardSize: {
+      width: clamp(limits.defaultCardWidth, sizes.minWidth, sizes.maxWidth),
+      height: clamp(limits.defaultCardHeight, sizes.minHeight, sizes.maxHeight),
+    },
+  };
+}
+
+function clampPetWindowLayout(value, workArea, limits = PET_WINDOW_LIMITS) {
+  const area = normalizeWorkArea(workArea);
+  const source = normalizePetWindowLayout(value, limits);
+  if (!area || !source) return null;
+  const orbDiameter = clampOrbDiameter(source.orbDiameter, area, limits);
+  const sizes = cardLimits(area, limits);
+  const cardSize = {
+    width: clamp(source.cardSize.width, sizes.minWidth, sizes.maxWidth),
+    height: clamp(source.cardSize.height, sizes.minHeight, sizes.maxHeight),
+  };
+  return {
+    mode: source.mode,
+    orbAnchor: {
+      x: clamp(source.orbAnchor.x, area.x, area.x + area.width - orbDiameter),
+      y: clamp(source.orbAnchor.y, area.y, area.y + area.height - orbDiameter),
+    },
+    orbDiameter,
+    cardSize,
+  };
 }
 
 function centerOf(bounds) {
@@ -90,11 +149,101 @@ function workAreaForBounds(screen, bounds) {
   return normalizeWorkArea(screen.getPrimaryDisplay?.()?.workArea);
 }
 
+function workAreaForLayout(screen, layout, limits = PET_WINDOW_LIMITS) {
+  const source = normalizePetWindowLayout(layout, limits);
+  if (!source) return normalizeWorkArea(screen.getPrimaryDisplay?.()?.workArea);
+  const probe = {
+    x: source.orbAnchor.x,
+    y: source.orbAnchor.y,
+    width: source.orbDiameter,
+    height: source.orbDiameter,
+  };
+  return workAreaForBounds(screen, probe);
+}
+
+function chooseExpandedPlacement(layout, workArea, limits = PET_WINDOW_LIMITS) {
+  const area = normalizeWorkArea(workArea);
+  const source = normalizePetWindowLayout(layout, limits);
+  if (!area || !source) return null;
+  const orbCenter = {
+    x: source.orbAnchor.x + source.orbDiameter / 2,
+    y: source.orbAnchor.y + source.orbDiameter / 2,
+  };
+  return {
+    horizontal: orbCenter.x < area.x + area.width / 2 ? 'start' : 'end',
+    vertical: orbCenter.y < area.y + area.height / 2 ? 'top' : 'bottom',
+  };
+}
+
+function visibleCardBounds(layout, workArea, limits = PET_WINDOW_LIMITS) {
+  const area = normalizeWorkArea(workArea);
+  const source = clampPetWindowLayout(layout, area, limits);
+  if (!area || !source) return null;
+  const placement = chooseExpandedPlacement(source, area, limits);
+  let x = placement.horizontal === 'start'
+    ? source.orbAnchor.x
+    : source.orbAnchor.x + source.orbDiameter - source.cardSize.width;
+  let y = placement.vertical === 'top'
+    ? source.orbAnchor.y
+    : source.orbAnchor.y + source.orbDiameter - source.cardSize.height;
+  x = clamp(x, area.x, area.x + area.width - source.cardSize.width);
+  y = clamp(y, area.y, area.y + area.height - source.cardSize.height);
+  return { x, y, width: source.cardSize.width, height: source.cardSize.height };
+}
+
+function boundsFromPetWindowLayout(layout, workArea, limits = PET_WINDOW_LIMITS) {
+  const area = normalizeWorkArea(workArea);
+  const source = clampPetWindowLayout(layout, area, limits);
+  if (!area || !source) return null;
+  const pad = limits.hitPadding;
+  if (source.mode === 'compact') {
+    return {
+      x: source.orbAnchor.x - pad,
+      y: source.orbAnchor.y - pad,
+      width: source.orbDiameter + pad * 2,
+      height: source.orbDiameter + pad * 2,
+    };
+  }
+  const card = visibleCardBounds(source, area, limits);
+  return {
+    x: card.x - pad,
+    y: card.y - pad,
+    width: card.width + pad * 2,
+    height: card.height + pad * 2,
+  };
+}
+
+function petWindowLayoutView(layout, workArea, limits = PET_WINDOW_LIMITS) {
+  const area = normalizeWorkArea(workArea);
+  const source = clampPetWindowLayout(layout, area, limits);
+  const bounds = source && boundsFromPetWindowLayout(source, area, limits);
+  if (!area || !source || !bounds) return null;
+  const placement = source.mode === 'expanded'
+    ? chooseExpandedPlacement(source, area, limits)
+    : { horizontal: 'start', vertical: 'top' };
+  return {
+    mode: source.mode,
+    orbAnchor: { ...source.orbAnchor },
+    orbDiameter: source.orbDiameter,
+    cardSize: { ...source.cardSize },
+    hitPadding: limits.hitPadding,
+    windowBounds: { ...bounds },
+    orbOffset: {
+      x: source.orbAnchor.x - bounds.x,
+      y: source.orbAnchor.y - bounds.y,
+    },
+    placement,
+  };
+}
+
 function validateInteractionInput(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
   if (input.kind === 'move') return { kind: 'move', edge: '' };
-  if (input.kind !== 'resize' || !RESIZE_EDGES.includes(input.edge)) return null;
-  return { kind: 'resize', edge: input.edge };
+  if ((input.kind === 'resize-card' || input.kind === 'resize') && RESIZE_EDGES.includes(input.edge)) {
+    return { kind: 'resize-card', edge: input.edge };
+  }
+  if (input.kind === 'resize-orb') return { kind: 'resize-orb', edge: RESIZE_EDGES.includes(input.edge) ? input.edge : 'se' };
+  return null;
 }
 
 function normalizeDelta(value, limits = PET_WINDOW_LIMITS) {
@@ -102,65 +251,105 @@ function normalizeDelta(value, limits = PET_WINDOW_LIMITS) {
   return normalized !== null && Math.abs(normalized) <= limits.maxDelta ? normalized : null;
 }
 
-function applyPetWindowInteraction(baseValue, interaction, deltaValue, workArea, limits = PET_WINDOW_LIMITS) {
-  const base = normalizeBounds(baseValue);
-  const mode = validateInteractionInput(interaction);
+function resizeCardSize(base, interaction, dx, dy, workArea, limits = PET_WINDOW_LIMITS) {
+  const sizes = cardLimits(workArea, limits);
+  const growsWest = interaction.edge.includes('w');
+  const growsEast = interaction.edge.includes('e');
+  const growsNorth = interaction.edge.includes('n');
+  const growsSouth = interaction.edge.includes('s');
+  return {
+    width: clamp(
+      base.cardSize.width + (growsEast ? dx : 0) - (growsWest ? dx : 0),
+      sizes.minWidth,
+      sizes.maxWidth,
+    ),
+    height: clamp(
+      base.cardSize.height + (growsSouth ? dy : 0) - (growsNorth ? dy : 0),
+      sizes.minHeight,
+      sizes.maxHeight,
+    ),
+  };
+}
+
+function resizeOrb(base, interaction, dx, dy, workArea, limits = PET_WINDOW_LIMITS) {
+  const right = base.orbAnchor.x + base.orbDiameter;
+  const bottom = base.orbAnchor.y + base.orbDiameter;
+  const growsWest = interaction.edge.includes('w');
+  const growsEast = interaction.edge.includes('e');
+  const growsNorth = interaction.edge.includes('n');
+  const growsSouth = interaction.edge.includes('s');
+  const horizontal = growsEast ? dx : growsWest ? -dx : 0;
+  const vertical = growsSouth ? dy : growsNorth ? -dy : 0;
+  const dominant = Math.abs(horizontal) >= Math.abs(vertical) ? horizontal : vertical;
+  const orbDiameter = clampOrbDiameter(base.orbDiameter + dominant, workArea, limits);
+  return {
+    orbDiameter,
+    orbAnchor: {
+      x: growsWest ? right - orbDiameter : base.orbAnchor.x,
+      y: growsNorth ? bottom - orbDiameter : base.orbAnchor.y,
+    },
+  };
+}
+
+function applyPetWindowInteraction(baseValue, interactionValue, deltaValue, workArea, limits = PET_WINDOW_LIMITS) {
+  const area = normalizeWorkArea(workArea);
+  const base = clampPetWindowLayout(baseValue, area, limits);
+  const interaction = validateInteractionInput(interactionValue);
   const dx = normalizeDelta(deltaValue?.dx, limits);
   const dy = normalizeDelta(deltaValue?.dy, limits);
+  if (!area || !base || !interaction || dx === null || dy === null) return null;
+
+  let next = { ...base, orbAnchor: { ...base.orbAnchor }, cardSize: { ...base.cardSize } };
+  if (interaction.kind === 'move') {
+    next.orbAnchor = { x: base.orbAnchor.x + dx, y: base.orbAnchor.y + dy };
+  } else if (interaction.kind === 'resize-card') {
+    next.mode = 'expanded';
+    next.cardSize = resizeCardSize(base, interaction, dx, dy, area, limits);
+  } else if (interaction.kind === 'resize-orb') {
+    const resized = resizeOrb(base, interaction, dx, dy, area, limits);
+    next.orbDiameter = resized.orbDiameter;
+    next.orbAnchor = resized.orbAnchor;
+  }
+  return clampPetWindowLayout(next, area, limits);
+}
+
+function layoutFromLegacyBounds(boundsValue, workArea, limits = PET_WINDOW_LIMITS) {
   const area = normalizeWorkArea(workArea);
-  if (!base || !mode || dx === null || dy === null || !area) return null;
-
-  if (mode.kind === 'move') {
-    return clampPetWindowBounds({ ...base, x: base.x + dx, y: base.y + dy }, area, limits);
-  }
-
-  const right = base.x + base.width;
-  const bottom = base.y + base.height;
-  const growsWest = mode.edge.includes('w');
-  const growsEast = mode.edge.includes('e');
-  const growsNorth = mode.edge.includes('n');
-  const growsSouth = mode.edge.includes('s');
-  const minWidth = Math.min(limits.minWidth, area.width);
-  const minHeight = Math.min(limits.minHeight, area.height);
-  let width = base.width;
-  let height = base.height;
-  let x = base.x;
-  let y = base.y;
-
-  if (growsWest) {
-    width = clamp(base.width - dx, minWidth, Math.min(limits.maxWidth, right - area.x));
-    x = right - width;
-  } else if (growsEast) {
-    width = clamp(base.width + dx, minWidth, Math.min(limits.maxWidth, area.x + area.width - base.x));
-  }
-  if (growsNorth) {
-    height = clamp(base.height - dy, minHeight, Math.min(limits.maxHeight, bottom - area.y));
-    y = bottom - height;
-  } else if (growsSouth) {
-    height = clamp(base.height + dy, minHeight, Math.min(limits.maxHeight, area.y + area.height - base.y));
-  }
-  return clampPetWindowBounds({ x, y, width, height }, area, limits);
+  const bounds = normalizeBounds(boundsValue);
+  if (!area || !bounds) return null;
+  const defaults = defaultPetWindowLayout(area, limits);
+  const orbDiameter = defaults.orbDiameter;
+  return clampPetWindowLayout({
+    mode: 'compact',
+    orbAnchor: {
+      x: bounds.x + Math.max(limits.hitPadding, bounds.width - orbDiameter - limits.hitPadding),
+      y: bounds.y + Math.max(limits.hitPadding, bounds.height - orbDiameter - limits.hitPadding),
+    },
+    orbDiameter,
+    cardSize: defaults.cardSize,
+  }, area, limits);
 }
 
 function createPetWindowBoundsStore({ filePath, fsModule = fs } = {}) {
   if (!filePath) throw new TypeError('pet window bounds file path is required');
   const target = path.resolve(filePath);
 
-  function read() {
+  function read(workArea) {
     try {
       const stat = fsModule.lstatSync(target);
       if (stat.isSymbolicLink() || !stat.isFile() || stat.size > 4096) return null;
       const payload = JSON.parse(fsModule.readFileSync(target, 'utf8'));
-      if (payload?.version !== 1) return null;
-      return normalizeBounds(payload.petWindow);
+      if (payload?.version === 2) return normalizePetWindowLayout(payload.petWindow);
+      if (payload?.version === 1) return layoutFromLegacyBounds(payload.petWindow, workArea);
+      return null;
     } catch (_) {
       return null;
     }
   }
 
-  function write(bounds) {
-    const normalized = normalizeBounds(bounds);
-    if (!normalized) throw new TypeError('valid pet window bounds are required');
+  function write(layout) {
+    const normalized = normalizePetWindowLayout(layout);
+    if (!normalized) throw new TypeError('valid pet window layout is required');
     fsModule.mkdirSync(path.dirname(target), { recursive: true, mode: 0o700 });
     try {
       if (fsModule.lstatSync(target).isSymbolicLink()) throw new Error('pet window state file must not be a symbolic link');
@@ -171,13 +360,17 @@ function createPetWindowBoundsStore({ filePath, fsModule = fs } = {}) {
     let descriptor;
     try {
       descriptor = fsModule.openSync(temporary, 'wx', 0o600);
-      fsModule.writeFileSync(descriptor, `${JSON.stringify({ version: 1, petWindow: normalized }, null, 2)}\n`, 'utf8');
+      fsModule.writeFileSync(descriptor, `${JSON.stringify({ version: 2, petWindow: normalized }, null, 2)}\n`, 'utf8');
       fsModule.fsyncSync?.(descriptor);
       fsModule.closeSync(descriptor);
       descriptor = undefined;
       fsModule.renameSync(temporary, target);
       if (process.platform !== 'win32') fsModule.chmodSync?.(target, 0o600);
-      return { ...normalized };
+      return {
+        ...normalized,
+        orbAnchor: { ...normalized.orbAnchor },
+        cardSize: { ...normalized.cardSize },
+      };
     } finally {
       if (descriptor !== undefined) fsModule.closeSync(descriptor);
       try { fsModule.unlinkSync(temporary); } catch (_) {}
@@ -188,13 +381,19 @@ function createPetWindowBoundsStore({ filePath, fsModule = fs } = {}) {
 }
 
 module.exports = {
+  LAYOUT_MODES,
   PET_WINDOW_LIMITS,
   RESIZE_EDGES,
   applyPetWindowInteraction,
-  clampPetWindowBounds,
+  boundsFromPetWindowLayout,
+  clampPetWindowLayout,
   createPetWindowBoundsStore,
-  defaultPetWindowBounds,
+  defaultPetWindowLayout,
   normalizeBounds,
+  normalizePetWindowLayout,
+  petWindowLayoutView,
   validateInteractionInput,
+  visibleCardBounds,
   workAreaForBounds,
+  workAreaForLayout,
 };

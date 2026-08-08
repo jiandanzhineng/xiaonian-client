@@ -62,6 +62,20 @@ async function captureMain(page, filename) {
   });
 }
 
+async function getPetLayout(page) {
+  const result = await page.evaluate(() => window.xiaonianDesktop.getPetWindowLayout());
+  assert.equal(result?.ok, true, result?.error?.code || 'pet layout was not available');
+  return result.layout;
+}
+
+async function setPetMode(page, mode) {
+  const result = await page.evaluate((value) => window.xiaonianDesktop.setPetWindowLayoutMode({ mode: value }), mode);
+  assert.equal(result?.ok, true, result?.error?.code || `pet mode did not switch to ${mode}`);
+  await page.waitForFunction((expected) => document.documentElement.dataset.petMode === expected, mode);
+  await page.waitForFunction((expected) => innerWidth === expected.width && innerHeight === expected.height, result.layout.windowBounds);
+  return result.layout;
+}
+
 async function beginPetInteraction(page, input) {
   const result = await page.evaluate((value) => window.xiaonianDesktop.beginPetWindowInteraction(value), input);
   assert.equal(result?.ok, true, result?.error?.code || 'pet interaction did not start');
@@ -83,15 +97,6 @@ async function endPetInteraction(page, interactionId, cancel = false) {
   const result = await page.evaluate((value) => window.xiaonianDesktop.endPetWindowInteraction(value), { interactionId, cancel });
   assert.equal(result?.ok, true, result?.error?.code || 'pet interaction did not end');
   return result;
-}
-
-async function restorePetBounds(page, target) {
-  let started = await beginPetInteraction(page, { kind: 'resize', edge: 'se' });
-  await updatePetInteraction(page, started.interactionId, target.width - started.bounds.width, target.height - started.bounds.height);
-  await endPetInteraction(page, started.interactionId);
-  started = await beginPetInteraction(page, { kind: 'move' });
-  await updatePetInteraction(page, started.interactionId, target.x - started.bounds.x, target.y - started.bounds.y);
-  await endPetInteraction(page, started.interactionId);
 }
 
 function resizeProbeDelta(size, minimum, maximum, amount) {
@@ -121,8 +126,8 @@ async function main() {
     ]);
     assert.ok(mainViewport.width >= 900, `main content width fell below 900px: ${mainViewport.width}`);
     assert.ok(mainViewport.height >= 640, `main content height fell below 640px: ${mainViewport.height}`);
-    assert.ok(petViewport.width >= 320 && petViewport.width <= 760, `pet width is outside its contract: ${petViewport.width}`);
-    assert.ok(petViewport.height >= 360 && petViewport.height <= 900, `pet height is outside its contract: ${petViewport.height}`);
+    assert.ok(petViewport.width >= 72 && petViewport.width <= 776, `pet width is outside its contract: ${petViewport.width}`);
+    assert.ok(petViewport.height >= 72 && petViewport.height <= 916, `pet height is outside its contract: ${petViewport.height}`);
     assert.equal(await mainPage.locator('.xn-pet').count(), 0, 'main client still embeds the global pet');
     assert.equal(await petPage.locator('[data-testid="desktop-shell"]').count(), 0, 'pet window loaded the full desktop shell');
 
@@ -214,40 +219,59 @@ async function main() {
     process.stderr.write('[native-desktop] control page captured\n');
 
     await petPage.locator('.xn-pet__orb').waitFor();
-    const originalPet = await beginPetInteraction(petPage, { kind: 'move' });
-    await endPetInteraction(petPage, originalPet.interactionId, true);
-    const orbBox = await petPage.locator('.xn-pet__orb').boundingBox();
-    assert.ok(orbBox, 'pet orb has no pointer box');
-    await petPage.mouse.move(orbBox.x + orbBox.width / 2, orbBox.y + orbBox.height / 2);
+    const compactLayout = await setPetMode(petPage, 'compact');
+    assert.equal(compactLayout.windowBounds.width, compactLayout.orbDiameter + compactLayout.hitPadding * 2);
+    assert.equal(compactLayout.windowBounds.height, compactLayout.orbDiameter + compactLayout.hitPadding * 2);
+    assert.equal(await petPage.locator('.xn-panel').count(), 0);
+    await petPage.screenshot({ path: path.join(outputRoot, `pet-collapsed-${compactLayout.windowBounds.width}x${compactLayout.windowBounds.height}.png`), omitBackground: true });
+
+    const edgeMove = await beginPetInteraction(petPage, { kind: 'move' });
+    const edgeMoved = await updatePetInteraction(petPage, edgeMove.interactionId, -100000, -100000);
+    await endPetInteraction(petPage, edgeMove.interactionId);
+    assert.equal(edgeMoved.layout.orbOffset.x, edgeMoved.layout.hitPadding);
+    assert.equal(edgeMoved.layout.orbOffset.y, edgeMoved.layout.hitPadding);
+    assert.equal(edgeMoved.bounds.width, edgeMoved.layout.orbDiameter + edgeMoved.layout.hitPadding * 2);
+    assert.equal(edgeMoved.bounds.height, edgeMoved.layout.orbDiameter + edgeMoved.layout.hitPadding * 2);
+    const edgeOrbBox = await petPage.locator('.xn-pet__orb').boundingBox();
+    assert.ok(edgeOrbBox, 'edge-positioned pet orb has no box');
+    assert.ok(Math.abs(edgeOrbBox.x - edgeMoved.layout.hitPadding) <= 1, `orb visible x did not align with hit padding: ${edgeOrbBox.x}`);
+    assert.ok(Math.abs(edgeOrbBox.y - edgeMoved.layout.hitPadding) <= 1, `orb visible y did not align with hit padding: ${edgeOrbBox.y}`);
+    await petPage.screenshot({ path: path.join(outputRoot, `pet-collapsed-edge-${edgeMoved.bounds.width}x${edgeMoved.bounds.height}.png`), omitBackground: true });
+
+    const orbResizeBox = await petPage.locator('.xn-pet__orb-resize').boundingBox();
+    assert.ok(orbResizeBox, 'pet orb resize grip has no pointer box');
+    const beforeOrbResize = await getPetLayout(petPage);
+    await petPage.mouse.move(orbResizeBox.x + orbResizeBox.width / 2, orbResizeBox.y + orbResizeBox.height / 2);
     await petPage.mouse.down();
-    await petPage.mouse.move(orbBox.x + orbBox.width / 2 - 32, orbBox.y + orbBox.height / 2 - 24, { steps: 4 });
+    await petPage.mouse.move(orbResizeBox.x + orbResizeBox.width / 2 + 28, orbResizeBox.y + orbResizeBox.height / 2 + 28, { steps: 4 });
     await petPage.mouse.up();
     await petPage.waitForTimeout(220);
-    let movedPet = await beginPetInteraction(petPage, { kind: 'move' });
-    if (movedPet.bounds.x === originalPet.bounds.x && movedPet.bounds.y === originalPet.bounds.y) {
-      await endPetInteraction(petPage, movedPet.interactionId, true);
-      const retryBox = await petPage.locator('.xn-pet__orb').boundingBox();
-      assert.ok(retryBox, 'pet orb disappeared after first drag');
-      await petPage.mouse.move(retryBox.x + retryBox.width / 2, retryBox.y + retryBox.height / 2);
-      await petPage.mouse.down();
-      await petPage.mouse.move(retryBox.x + retryBox.width / 2 + 32, retryBox.y + retryBox.height / 2 + 24, { steps: 4 });
-      await petPage.mouse.up();
-      await petPage.waitForTimeout(220);
-      movedPet = await beginPetInteraction(petPage, { kind: 'move' });
-    }
-    assert.notDeepEqual(
-      { x: movedPet.bounds.x, y: movedPet.bounds.y },
-      { x: originalPet.bounds.x, y: originalPet.bounds.y },
-      'dragging the orb did not move the operating-system window',
-    );
-    await endPetInteraction(petPage, movedPet.interactionId, true);
+    const afterOrbResize = await getPetLayout(petPage);
+    assert.ok(afterOrbResize.orbDiameter > beforeOrbResize.orbDiameter, 'dragging the orb resize grip did not grow the visible orb');
+    assert.equal(afterOrbResize.windowBounds.width, afterOrbResize.orbDiameter + afterOrbResize.hitPadding * 2);
+    assert.equal(afterOrbResize.windowBounds.height, afterOrbResize.orbDiameter + afterOrbResize.hitPadding * 2);
+    await petPage.screenshot({ path: path.join(outputRoot, `pet-collapsed-resized-${afterOrbResize.windowBounds.width}x${afterOrbResize.windowBounds.height}.png`), omitBackground: true });
+
+    await petPage.locator('.xn-pet__orb').click();
+    await petPage.getByRole('region', { name: '小念全局入口' }).waitFor();
+    const expandedLayout = await getPetLayout(petPage);
+    assert.equal(expandedLayout.mode, 'expanded');
+    assert.equal(expandedLayout.windowBounds.width, expandedLayout.cardSize.width + expandedLayout.hitPadding * 2);
+    assert.equal(expandedLayout.windowBounds.height, expandedLayout.cardSize.height + expandedLayout.hitPadding * 2);
+    await petPage.waitForFunction(() => getComputedStyle(document.querySelector('.xn-panel')).transform === 'none');
+    const panelBox = await petPage.locator('.xn-panel').boundingBox();
+    assert.ok(panelBox, 'expanded pet card has no visible box');
+    assert.ok(Math.abs(panelBox.x - expandedLayout.hitPadding) <= 1, `panel x is not the visible card boundary: ${panelBox.x}`);
+    assert.ok(Math.abs(panelBox.y - expandedLayout.hitPadding) <= 1, `panel y is not the visible card boundary: ${panelBox.y}`);
+    assert.ok(Math.abs(panelBox.width - expandedLayout.cardSize.width) <= 1, `panel width ${panelBox.width} != card width ${expandedLayout.cardSize.width}`);
+    assert.ok(Math.abs(panelBox.height - expandedLayout.cardSize.height) <= 1, `panel height ${panelBox.height} != card height ${expandedLayout.cardSize.height}`);
 
     const resizeBox = await petPage.locator('.pet-surface__resize[data-edge="se"]').boundingBox();
-    assert.ok(resizeBox, 'pet resize grip has no pointer box');
-    const beforeResize = await petPage.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+    assert.ok(resizeBox, 'pet card resize grip has no pointer box');
+    const beforeCardResize = await getPetLayout(petPage);
     const resizeDelta = {
-      x: resizeProbeDelta(beforeResize.width, 320, 760, 36),
-      y: resizeProbeDelta(beforeResize.height, 360, 900, 44),
+      x: resizeProbeDelta(beforeCardResize.cardSize.width, 320, 760, 36),
+      y: resizeProbeDelta(beforeCardResize.cardSize.height, 360, 900, 44),
     };
     await petPage.mouse.move(resizeBox.x + resizeBox.width / 2, resizeBox.y + resizeBox.height / 2);
     await petPage.mouse.down();
@@ -258,25 +282,16 @@ async function main() {
     );
     await petPage.mouse.up();
     await petPage.waitForTimeout(220);
-    const afterResize = await petPage.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+    const afterCardResize = await getPetLayout(petPage);
     assert.ok(
-      afterResize.width !== beforeResize.width || afterResize.height !== beforeResize.height,
-      'dragging the southeast boundary did not resize the operating-system window',
+      afterCardResize.cardSize.width !== beforeCardResize.cardSize.width
+        || afterCardResize.cardSize.height !== beforeCardResize.cardSize.height,
+      'dragging the visible southeast card boundary did not resize the card',
     );
-    await restorePetBounds(petPage, originalPet.bounds);
-    await petPage.waitForFunction((expected) => innerWidth === expected.width && innerHeight === expected.height, originalPet.bounds);
-    process.stderr.write('[native-desktop] native pet move and resize gestures verified\n');
+    assert.equal(afterCardResize.windowBounds.width, afterCardResize.cardSize.width + afterCardResize.hitPadding * 2);
+    assert.equal(afterCardResize.windowBounds.height, afterCardResize.cardSize.height + afterCardResize.hitPadding * 2);
+    process.stderr.write('[native-desktop] native pet compact edge reach, orb resize and card resize verified\n');
 
-    if (await petPage.locator('.xn-panel').count()) {
-      await petPage.getByRole('button', { name: '收起小念' }).click();
-      await petPage.locator('.xn-panel').waitFor({ state: 'detached' });
-    }
-    assert.equal(await petPage.locator('.xn-panel').count(), 0);
-    const restoredPetViewport = await petPage.evaluate(() => ({ width: innerWidth, height: innerHeight }));
-    await petPage.screenshot({ path: path.join(outputRoot, `pet-collapsed-${restoredPetViewport.width}x${restoredPetViewport.height}.png`), omitBackground: true });
-    await petPage.locator('.xn-pet__orb').click();
-    await petPage.getByRole('region', { name: '小念全局入口' }).waitFor();
-    await petPage.waitForFunction(() => getComputedStyle(document.querySelector('.xn-panel')).transform === 'none');
     assert.deepEqual(await inspectTextFit(petPage, [
       '.xn-panel__head strong',
       '.xn-panel__head-actions button',
@@ -284,7 +299,7 @@ async function main() {
       '.xn-status-grid strong',
       '.xn-command-rail button',
     ]), []);
-    await petPage.screenshot({ path: path.join(outputRoot, `pet-expanded-${restoredPetViewport.width}x${restoredPetViewport.height}.png`), omitBackground: true });
+    await petPage.screenshot({ path: path.join(outputRoot, `pet-expanded-${afterCardResize.windowBounds.width}x${afterCardResize.windowBounds.height}.png`), omitBackground: true });
     process.stderr.write('[native-desktop] collapsed and expanded pet captured\n');
 
     assert.equal(await petPage.evaluate(() => document.visibilityState), 'visible');
@@ -301,6 +316,7 @@ async function main() {
       mainViewport,
       petViewport,
       petMoveResizeVerified: true,
+      petLayout: await getPetLayout(petPage),
       petVisibleAlongsideMain: true,
       mainFocusedFromPet: true,
       screenshots: fs.readdirSync(outputRoot).sort(),

@@ -1,5 +1,129 @@
 # Quality Decay Ledger
 
+## 2026-08-09 Native Pet Two-State Geometry
+
+Base commit and rollback point: `1b39f89` (`checkpoint: preserve blocked native
+pet bounds mechanics`). That checkpoint intentionally preserved the lower-level
+bounds IPC while recording product acceptance as `blocked`. No physical-device
+output is authorized in this round.
+
+### Before Action
+
+- Entry and context evidence: `node /Users/apple/.agent/verify-entrypoints.js`
+  passed. Reread `/Users/apple/.agent/DEVELOPMENT.md`, repository `AGENTS.md`,
+  `docs/plan/product-roadmap.md`,
+  `docs/plan/2026-08-09-gddz-complete-requirements-charter.md`,
+  `docs/test/current-verification-matrix.md`,
+  `docs/plan/2026-08-04-xiaonian-client-repository-migration.md` and
+  `integrations/sillytavern/README.md`. Current branch is `GDDZ`, merge base
+  with `main` is `140f87c`, and inherited dirty work was limited to native pet
+  geometry code/tests and `scripts/verify-native-desktop.js`.
+- UI skill evidence: reread `ui-ux-pro-max/SKILL.md`,
+  `references/quick-reference.md` and `references/pro-rules.md`. Ran current
+  searches for `desktop floating AI companion compact orb popover resize drag
+  visible boundaries keyboard accessibility`, `desktop companion productivity
+  tool restrained glass contextual safety direct manipulation`, `Vue pointer
+  keyboard resize draggable window accessibility focus touch` and
+  `animation accessibility z-index loading focus resize floating desktop`.
+  Selected visible direct-manipulation boundaries, keyboard access, semantic
+  Vue buttons/ARIA, visible focus, no hover-only gestures, stable motion and
+  current-runtime visual inspection. Rejected the generated landing-page
+  hierarchy, Inter recommendation, decorative palette direction and any density
+  or invisible-window workaround because the task is an operational desktop
+  overlay with established product language.
+- Latest-commit decay: the previous checkpoint proved sender-scoped IPC and raw
+  OS movement, but still let the collapsed orb live inside a large transparent
+  `420x620` BrowserWindow. That meant the visible object could not reach the
+  top work area and card resize handles followed invisible edges rather than the
+  card the user could see.
+- Root cause: geometry state conflated three meanings: OS window bounds,
+  compact orb placement and expanded card size. Persisting only one rectangle
+  made collapse/expand a visual CSS state instead of two real native window
+  layouts.
+- Siblings and hidden risks: mode switching, direct orb resize, card-edge
+  resize, keyboard movement, cancelled gestures, corrupt or legacy state,
+  negative-coordinate displays, renderer authorization and restart restoration
+  all share the same contract. If any path keeps raw bounds as authority, the
+  old transparent-window defect can reappear.
+
+### Decision And Planned Falsification
+
+- Replace the single bounds model with a layout model: `mode`, `orbAnchor`,
+  `orbDiameter` and `cardSize`. Project compact mode to visible orb plus hit
+  padding; project expanded mode to visible card plus hit padding. Keep hit
+  padding small and allow it to extend beyond the work-area edge so the visible
+  orb can align at the top/left boundary.
+- Keep pet layout IPC sender-scoped to the pet renderer. The main renderer may
+  show or recreate the pet but cannot read, move, resize or switch pet geometry.
+- One step: prove compact/expanded projections, persistence migration and live
+  Electron edge/resize behavior. Ten steps: add main-client controls for native
+  orb/card preferences, then run multi-display, DPI, restart, packaged and
+  low-resource evidence. Hundred steps: the same layout contract should survive
+  future Windows/Linux/macOS packaging, detachable displays and alternate pet
+  renderers without copying geometry math into CSS-only surfaces.
+- Counterfactual: native OS resize borders might be more familiar on some
+  platforms. They remain a possible platform supplement later, but the current
+  cross-platform contract must still expose visible card/orb handles and
+  keyboard alternatives because transparent frameless overlays cannot rely on
+  default chrome.
+- Falsification cases: v1 bounds migration; corrupt/symlink state rejection;
+  compact window size equals orb diameter plus padding; expanded window size
+  equals card size plus padding; large negative movement aligns the visible orb
+  to the work-area top/left; direct orb resize changes diameter and native
+  bounds; visible southeast card handle changes card size; main renderer
+  authorization failure; stale/duplicate sequences; cancellation restoration;
+  current Electron screenshots and text-fit checks.
+
+### Result
+
+- `mock-tested`: `scripts/verify-native-desktop.js` connected to current
+  Electron CDP `127.0.0.1:9224`, verified separate main and pet renderers,
+  confirmed main cold-start conversation, captured device/control pages, proved
+  compact `88x88` pet bounds, moved the visible orb to the top/left edge,
+  resized the visible orb to `116x116`, expanded to a card whose native bounds
+  equal visible card size plus padding, resized the visible southeast card
+  boundary, checked key pet/main text fit and focused the main client from the
+  pet. Screenshots are under `output/playwright/native-desktop/`.
+- `mock-tested`: `npm run test:electron` passed 42 tests, `npm run
+  test:frontend` passed 104 tests, `npm run build` passed and `npm run
+  test:delivery` passed 15 tests. `git diff --check` passed after the
+  documentation update, and a focused added-line credential scan found no
+  credential-shaped additions after excluding diff file headers.
+- Mutation negative control: a temporary Node require hook removed the
+  `event.sender !== window.webContents` check from `electron/lifecycle.js`.
+  `node --test tests/electron/lifecycle.test.js` failed as expected with one
+  subtest failure, proving the pet-renderer authorization guard is protected by
+  a live regression test.
+- `blocked` for full product acceptance: this round did not prove multi-display
+  continuous movement beyond the simulated negative-coordinate contract, DPI
+  changes, display disconnect/reconnect, packaged macOS/Windows/Linux behavior,
+  fresh install, low-resource performance, restart persistence in a packaged
+  profile or real-user acceptance. Main-client controls for native orb/card
+  sizes also remain future work.
+
+### Hostile Review Before Checkpoint
+
+- Latest dirty-diff review finds no physical-device output path and no
+  control-panel transport copy. The changed surface is Electron pet geometry,
+  pet preload IPC, pet renderer gestures/styles, native verification and
+  adversarial tests.
+- The main renderer can show or recreate windows but cannot call pet layout,
+  move or resize IPC; `preload.js` exposes only fixed bridge functions, not raw
+  BrowserWindow mutation. Gesture persistence is suppressed while a cancellable
+  interaction is active, and cancelled card resize restores the base layout.
+- Remaining risk: the live CDP verifier exercises one current display and a
+  simulated negative-coordinate unit contract, not every attached monitor/DPI
+  topology. Visual acceptance is therefore narrower than the final product
+  matrix and must stay recorded as `mock-tested`, not accepted/released.
+- Quality dimensions: functionality improved for the native pet geometry slice;
+  safety improved through pet-only IPC and negative control; evidence integrity
+  improved through live Electron CDP plus mutation; installation unchanged;
+  compatibility unchanged for packaged platforms and unknown beyond local
+  Electron; UX improved for the reported orb/card boundary defect but remains
+  blocked for full product review; performance unknown beyond local runtime;
+  maintainability improved by centralizing layout projection; observability
+  unchanged; security improved at the IPC sender boundary.
+
 ## 2026-08-09 Native Pet Window Move And Resize
 
 Base commit and rollback point: `c7e3b7f` (`docs: define deep desktop

@@ -6,14 +6,14 @@ import { createNativePetWindowController, keyboardDelta } from '../nativePetWind
 const bridge = globalThis.window?.xiaonianDesktop;
 const controller = createNativePetWindowController({ bridge });
 const resizeHandles = Object.freeze([
-  { edge: 'n', label: '调整桌宠上边界' },
-  { edge: 'ne', label: '调整桌宠右上边界' },
-  { edge: 'e', label: '调整桌宠右边界' },
-  { edge: 'se', label: '调整桌宠右下边界' },
-  { edge: 's', label: '调整桌宠下边界' },
-  { edge: 'sw', label: '调整桌宠左下边界' },
-  { edge: 'w', label: '调整桌宠左边界' },
-  { edge: 'nw', label: '调整桌宠左上边界' },
+  { edge: 'n', label: '调整小念卡片上边界' },
+  { edge: 'ne', label: '调整小念卡片右上边界' },
+  { edge: 'e', label: '调整小念卡片右边界' },
+  { edge: 'se', label: '调整小念卡片右下边界' },
+  { edge: 's', label: '调整小念卡片下边界' },
+  { edge: 'sw', label: '调整小念卡片左下边界' },
+  { edge: 'w', label: '调整小念卡片左边界' },
+  { edge: 'nw', label: '调整小念卡片左上边界' },
 ]);
 
 function begin(event, input) {
@@ -51,11 +51,11 @@ function handleKeydown(event, input) {
       :tabindex="handle.edge === 'se' ? 0 : -1"
       :aria-hidden="handle.edge === 'se' ? undefined : 'true'"
       :aria-label="handle.edge === 'se' ? `${handle.label}；方向键微调` : undefined"
-      @pointerdown="begin($event, { kind: 'resize', edge: handle.edge })"
+      @pointerdown="begin($event, { kind: 'resize-card', edge: handle.edge })"
       @pointermove="controller.move"
       @pointerup="controller.end"
       @pointercancel="(event) => controller.end(event, true)"
-      @keydown="handleKeydown($event, { kind: 'resize', edge: handle.edge })"
+      @keydown="handleKeydown($event, { kind: 'resize-card', edge: handle.edge })"
     ></button>
     <XiaoNianPet />
   </section>

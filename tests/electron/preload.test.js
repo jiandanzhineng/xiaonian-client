@@ -40,9 +40,11 @@ test('preload exposes only the fixed desktop contract and never accepts an insta
     'beginPetWindowInteraction',
     'chooseAndInstallSillyTavernPlugin',
     'endPetWindowInteraction',
+    'getPetWindowLayout',
     'getVersion',
     'openSillyTavern',
     'requestQuit',
+    'setPetWindowLayoutMode',
     'showMainWindow',
     'showPetWindow',
     'updatePetWindowInteraction',
@@ -54,6 +56,8 @@ test('preload exposes only the fixed desktop contract and never accepts an insta
   await exposedApi.openSillyTavern('https://example.com/untrusted');
   await exposedApi.showMainWindow('ignored');
   await exposedApi.showPetWindow('ignored');
+  await exposedApi.getPetWindowLayout('ignored');
+  await exposedApi.setPetWindowLayoutMode({ mode: 'expanded' });
   await exposedApi.beginPetWindowInteraction({ kind: 'move' });
   await exposedApi.updatePetWindowInteraction({ interactionId: 'pet-1', sequence: 1, dx: 4, dy: 8 });
   await exposedApi.endPetWindowInteraction({ interactionId: 'pet-1', cancel: false });
@@ -64,6 +68,8 @@ test('preload exposes only the fixed desktop contract and never accepts an insta
     [CHANNELS.openSillyTavern],
     [CHANNELS.showMainWindow],
     [CHANNELS.showPetWindow],
+    [CHANNELS.petWindowGetLayout],
+    [CHANNELS.petWindowSetLayoutMode, { mode: 'expanded' }],
     [CHANNELS.petWindowBeginInteraction, { kind: 'move' }],
     [CHANNELS.petWindowUpdateInteraction, { interactionId: 'pet-1', sequence: 1, dx: 4, dy: 8 }],
     [CHANNELS.petWindowEndInteraction, { interactionId: 'pet-1', cancel: false }],

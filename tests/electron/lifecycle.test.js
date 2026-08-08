@@ -52,20 +52,20 @@ describe('Electron lifecycle', () => {
     assert.equal(window.options.useContentSize, true);
     assert.equal(window.options.minWidth, 900);
     assert.equal(window.options.minHeight, 640);
-    assert.equal(petWindow.options.width, 420);
-    assert.equal(petWindow.options.height, 620);
-    assert.equal(petWindow.options.x, 996);
-    assert.equal(petWindow.options.y, 256);
+    assert.equal(petWindow.options.width, 88);
+    assert.equal(petWindow.options.height, 88);
+    assert.equal(petWindow.options.x, 1336);
+    assert.equal(petWindow.options.y, 796);
     assert.equal(petWindow.options.transparent, true);
     assert.equal(petWindow.options.frame, false);
     assert.equal(petWindow.options.skipTaskbar, true);
     assert.equal(petWindow.options.alwaysOnTop, true);
-    assert.equal(petWindow.options.resizable, true);
+    assert.equal(petWindow.options.resizable, false);
     assert.equal(petWindow.options.movable, true);
-    assert.equal(petWindow.options.minWidth, 320);
-    assert.equal(petWindow.options.minHeight, 360);
-    assert.equal(petWindow.options.maxWidth, 760);
-    assert.equal(petWindow.options.maxHeight, 900);
+    assert.equal(petWindow.options.minWidth, 72);
+    assert.equal(petWindow.options.minHeight, 72);
+    assert.equal(petWindow.options.maxWidth, 776);
+    assert.equal(petWindow.options.maxHeight, 916);
     assert.deepEqual(petWindow.alwaysOnTopCalls, [[true, 'pop-up-menu']]);
     assert.deepEqual(petWindow.visibleOnAllWorkspacesCalls, [[true, { visibleOnFullScreen: true }]]);
     assert.deepEqual(harness.calls.backendOptions, [{
@@ -119,7 +119,7 @@ describe('Electron lifecycle', () => {
     assert.equal(harness.app.quitCalls, 1);
   });
 
-  test('allows only the pet renderer to move and resize within display bounds with monotonic gestures', async () => {
+  test('allows only the pet renderer to move, resize and switch native pet geometry', async () => {
     const harness = createHarness();
     const lifecycle = createDesktopLifecycle(harness.dependencies);
     await lifecycle.start();
@@ -128,22 +128,27 @@ describe('Electron lifecycle', () => {
     const begin = harness.ipcMain.handlers.get(CHANNELS.petWindowBeginInteraction);
     const update = harness.ipcMain.handlers.get(CHANNELS.petWindowUpdateInteraction);
     const end = harness.ipcMain.handlers.get(CHANNELS.petWindowEndInteraction);
+    const getLayout = harness.ipcMain.handlers.get(CHANNELS.petWindowGetLayout);
+    const setMode = harness.ipcMain.handlers.get(CHANNELS.petWindowSetLayoutMode);
     const petEvent = { sender: petWindow.webContents };
 
     const rejected = begin({ sender: mainWindow.webContents }, { kind: 'move' });
     assert.equal(rejected.ok, false);
     assert.equal(rejected.error.code, 'PET_WINDOW_CALLER_REJECTED');
+    assert.equal(getLayout({ sender: mainWindow.webContents }).error.code, 'PET_WINDOW_CALLER_REJECTED');
 
     const movement = begin(petEvent, { kind: 'move' });
     assert.equal(movement.ok, true);
-    assert.deepEqual(movement.bounds, { x: 996, y: 256, width: 420, height: 620 });
+    assert.deepEqual(movement.bounds, { x: 1336, y: 796, width: 88, height: 88 });
+    assert.deepEqual(movement.layout.orbAnchor, { x: 1344, y: 804 });
     const moved = update(petEvent, {
       interactionId: movement.interactionId,
       sequence: 1,
       dx: -5000,
-      dy: 5000,
+      dy: -5000,
     });
-    assert.deepEqual(moved.bounds, { x: 0, y: 280, width: 420, height: 620 });
+    assert.deepEqual(moved.bounds, { x: -8, y: -8, width: 88, height: 88 });
+    assert.deepEqual(moved.layout.orbAnchor, { x: 0, y: 0 });
     assert.deepEqual(petWindow.getBounds(), moved.bounds);
 
     const duplicate = update(petEvent, {
@@ -161,21 +166,40 @@ describe('Electron lifecycle', () => {
     });
     assert.equal(malformed.error.code, 'PET_WINDOW_DELTA_INVALID');
     assert.deepEqual(end(petEvent, { interactionId: movement.interactionId, cancel: false }).bounds, moved.bounds);
-    assert.deepEqual(harness.calls.petBoundsWrites.at(-1), moved.bounds);
+    assert.deepEqual(harness.calls.petBoundsWrites.at(-1).orbAnchor, { x: 0, y: 0 });
 
-    const resize = begin(petEvent, { kind: 'resize', edge: 'nw' });
-    const resized = update(petEvent, {
-      interactionId: resize.interactionId,
+    const expanded = setMode(petEvent, { mode: 'expanded' });
+    assert.equal(expanded.ok, true);
+    assert.equal(expanded.layout.mode, 'expanded');
+    assert.deepEqual(expanded.bounds, undefined);
+    assert.deepEqual(petWindow.getBounds(), { x: -8, y: -8, width: 396, height: 576 });
+
+    const cardResize = begin(petEvent, { kind: 'resize-card', edge: 'se' });
+    const cardResized = update(petEvent, {
+      interactionId: cardResize.interactionId,
       sequence: 1,
-      dx: 5000,
-      dy: 5000,
+      dx: 100,
+      dy: 80,
     });
-    assert.deepEqual(resized.bounds, { x: 100, y: 540, width: 320, height: 360 });
-    const cancelled = end(petEvent, { interactionId: resize.interactionId, cancel: true });
-    assert.deepEqual(cancelled.bounds, moved.bounds);
-    assert.deepEqual(petWindow.getBounds(), moved.bounds);
+    assert.deepEqual(cardResized.layout.cardSize, { width: 480, height: 640 });
+    assert.deepEqual(cardResized.bounds, { x: -8, y: -8, width: 496, height: 656 });
+    const cancelled = end(petEvent, { interactionId: cardResize.interactionId, cancel: true });
+    assert.deepEqual(cancelled.bounds, { x: -8, y: -8, width: 396, height: 576 });
 
-    assert.equal(begin(petEvent, { kind: 'resize', edge: 'center' }).error.code, 'PET_WINDOW_INTERACTION_INVALID');
+    const compact = setMode(petEvent, { mode: 'compact' });
+    assert.equal(compact.layout.mode, 'compact');
+    const orbResize = begin(petEvent, { kind: 'resize-orb', edge: 'se' });
+    const orbResized = update(petEvent, {
+      interactionId: orbResize.interactionId,
+      sequence: 1,
+      dx: 40,
+      dy: 40,
+    });
+    assert.deepEqual(orbResized.layout.orbAnchor, { x: 0, y: 0 });
+    assert.equal(orbResized.layout.orbDiameter, 112);
+    assert.deepEqual(orbResized.bounds, { x: -8, y: -8, width: 128, height: 128 });
+
+    assert.equal(begin(petEvent, { kind: 'resize-card', edge: 'center' }).error.code, 'PET_WINDOW_INTERACTION_INVALID');
     assert.equal(update(petEvent, { interactionId: 'stale', sequence: 3, dx: 0, dy: 0 }).error.code, 'PET_WINDOW_INTERACTION_STALE');
   });
 
@@ -193,12 +217,17 @@ describe('Electron lifecycle', () => {
     };
     const harness = createHarness({
       screen,
-      storedPetBounds: { x: -2000, y: -500, width: 900, height: 1000 },
+      storedPetLayout: {
+        mode: 'compact',
+        orbAnchor: { x: -2000, y: -500 },
+        orbDiameter: 128,
+        cardSize: { width: 900, height: 1000 },
+      },
     });
     const lifecycle = createDesktopLifecycle(harness.dependencies);
     await lifecycle.start();
     const petWindow = lifecycle.getPetWindow();
-    assert.deepEqual(petWindow.getBounds(), { x: -1280, y: 0, width: 760, height: 800 });
+    assert.deepEqual(petWindow.getBounds(), { x: -1288, y: -8, width: 144, height: 144 });
 
     const begin = harness.ipcMain.handlers.get(CHANNELS.petWindowBeginInteraction);
     const update = harness.ipcMain.handlers.get(CHANNELS.petWindowUpdateInteraction);
@@ -212,6 +241,38 @@ describe('Electron lifecycle', () => {
       dy: 20,
     });
     assert.equal(stale.error.code, 'PET_WINDOW_CALLER_REJECTED');
+  });
+
+  test('does not schedule pet layout persistence while a cancellable gesture is active', async () => {
+    let scheduled = 0;
+    let cleared = 0;
+    const harness = createHarness({
+      petWindowStateSetTimeoutFn(callback) {
+        scheduled += 1;
+        return { callback };
+      },
+      petWindowStateClearTimeoutFn() {
+        cleared += 1;
+      },
+    });
+    const lifecycle = createDesktopLifecycle(harness.dependencies);
+    await lifecycle.start();
+    const petWindow = lifecycle.getPetWindow();
+    const begin = harness.ipcMain.handlers.get(CHANNELS.petWindowBeginInteraction);
+    const update = harness.ipcMain.handlers.get(CHANNELS.petWindowUpdateInteraction);
+    const end = harness.ipcMain.handlers.get(CHANNELS.petWindowEndInteraction);
+    const petEvent = { sender: petWindow.webContents };
+
+    const resize = begin(petEvent, { kind: 'resize-orb', edge: 'se' });
+    assert.equal(resize.ok, true);
+    assert.equal(update(petEvent, { interactionId: resize.interactionId, sequence: 1, dx: 24, dy: 24 }).ok, true);
+    petWindow.emit('resize');
+    assert.equal(scheduled, 0);
+
+    assert.equal(end(petEvent, { interactionId: resize.interactionId, cancel: true }).ok, true);
+    petWindow.emit('resize');
+    assert.equal(scheduled, 1);
+    assert.equal(cleared, 0);
   });
 
   test('keeps a healthy main renderer available when only the pet renderer fails and retries the pet independently', async () => {

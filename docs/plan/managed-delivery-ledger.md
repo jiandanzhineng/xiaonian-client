@@ -24,10 +24,15 @@ this repository ledger owns the durable implementation queue.
 - P1: replace fixed `420x620` pet geometry with compact-orb and expanded-card
   native bounds. Persist orb anchor, orb diameter and card size separately;
   preserve the anchor during transitions and keep the orb fully reachable on
-  every work-area edge, including negative-coordinate displays.
+  every work-area edge, including negative-coordinate displays. Current local
+  Electron and unit evidence is `mock-tested`; multi-display/DPI/disconnect,
+  packaged profiles, fresh install, low-resource and real-user acceptance remain
+  unfinished.
 - P1: expose direct orb scaling and visible card-edge/corner resizing with
-  keyboard alternatives. Hit regions must coincide with visible surfaces, not
-  transparent dead space.
+  keyboard alternatives. Current direct orb scaling, visible southeast card
+  resize, keyboard movement and pointer-edge contract are `mock-tested`;
+  full eight-direction live visual matrix and main-client size controls remain
+  unfinished.
 - P1: complete a task/state/control/entry/context/recovery inventory across all
   views, overlays, pet tabs and SillyTavern surfaces. Search for duplicate
   editors, isolated state, generic Settings jumps, nested navigation, empty
@@ -39,16 +44,20 @@ this repository ledger owns the durable implementation queue.
 ### Current Evidence And Rejection
 
 - `mock-tested`: the current worktree creates separate main and always-on-top
-  pet BrowserWindows; 40 Electron tests, 103 frontend tests, `npm run build`,
-  `npm run test:delivery`, `git diff --check`, a focused added-line credential
-  scan and live CDP verification prove initial OS movement and southeast
-  resizing at `1180x800`. A temporary mutation negative control removed the
-  pet-renderer sender guard and made the lifecycle test fail, so the IPC
-  authorization test is active evidence.
-- `blocked`: a collapsed `420x620` transparent window strands the visible orb
-  in the lower display, and window-edge handles do not correspond to the visible
-  card. Lower-level bounds evidence is retained, but product interaction is not
-  accepted.
+  pet BrowserWindows; 42 Electron tests, 104 frontend tests, `npm run build`,
+  `npm run test:delivery` and live CDP verification prove the compact native
+  window is the visible orb plus `8px` hit padding, the visible orb reaches the
+  top/left work-area edge, direct orb scaling changes native bounds, expanded
+  card native bounds match visible card plus padding, the visible southeast
+  card boundary resizes the card, and the pet can focus the main client.
+  Screenshots are under `output/playwright/native-desktop/`.
+- `mock-tested`: a temporary mutation negative control removed the pet-renderer
+  sender guard in memory and made `tests/electron/lifecycle.test.js` fail,
+  proving the IPC authorization test is active evidence.
+- `blocked`: full product acceptance still lacks real multi-display/DPI and
+  display-disconnect coverage, packaged Electron restart/fresh-install
+  evidence, low-resource measurement, main-client native size controls and
+  real-user acceptance.
 - `blocked`: settings, device and control screenshots demonstrate state islands,
   excessive page switching, repeated control treatments, missing contextual
   repair and unclear model configuration. They are diagnostic evidence, not UI
@@ -56,11 +65,10 @@ this repository ledger owns the durable implementation queue.
 
 ### Next Safe Slice
 
-Model the pet as a native two-state geometry contract before adding more pet
-features. Add failing anchor/bounds tests, implement compact/expanded transitions
-in the main process, connect visible orb/card resize controls, and verify every
-work-area edge plus restart restoration. Then implement contextual safety and
-semantic settings controls as one coherent shell round, not isolated patches.
+After this pet geometry checkpoint, implement contextual safety and semantic
+settings controls as one coherent shell round, not isolated patches; that round
+should also inventory every state island and duplicated shallow editor before
+touching visual components.
 
 Updated: 2026-08-09.
 
@@ -74,7 +82,7 @@ Updated: 2026-08-09.
 | P0 | Keep public and first-party source discovery current before each new device family | 2026-08-08 refresh is `implemented`; remaining evidence is per-repository read notes before code-level adoption and user-authenticated access for private/404 sources |
 | P0 | Add GDDZ latency instrumentation before optimizing models | Backend HTTP route, output-scheduler and replay-player P50/P95/P99 baseline is `mock-tested` through `/api/diagnostics/latency`; UI input, intent, model first-token, tool, dispatch, readback, auto-stop, low-end benchmark, fresh install and hardware latency remain `blocked` |
 | P0 | Correct the GDDZ desktop information architecture against the refactored `main` baseline | `implemented`: `2026-08-09-desktop-capability-responsibility-audit.md` now inventories main/pet/Tavern ownership and missing depth. Conversation-first cold start, secondary authorized-device context, integrated realtime control, advanced-only diagnostics and separate pet are `mock-tested`; user acceptance remains `blocked` until editors move to the main client, the five-destination `小念/工作区/控制/设备/设置` model is implemented and full visual/interaction evidence exists |
-| P0 | Replace the in-client pet panel with a true global desktop pet window | Separate renderer/lifecycle plus lower-level bounded native move/resize IPC, persistence, keyboard alternatives and negative-coordinate clamping are `mock-tested`. Product acceptance remains `blocked` because the collapsed pet is still a fixed `420x620` transparent window, visible hit regions do not match the orb/card boundaries and direct orb scaling is absent. Next slice must replace this with compact-orb/expanded-card geometry, separate anchor/diameter/card persistence and live edge/restart evidence |
+| P0 | Replace the in-client pet panel with a true global desktop pet window | Separate renderer/lifecycle plus compact-orb/expanded-card native geometry, sender-scoped layout IPC, v2 anchor/diameter/card persistence, direct orb resize, visible southeast card resize, keyboard movement, negative-coordinate contract tests and current Electron CDP edge screenshots are `mock-tested`. Remaining acceptance is full eight-edge live verification, multi-display/DPI/disconnect/restart matrix, main-client native size controls, packaged platforms, fresh install, low-resource measurement and real-user acceptance |
 | P0 | Consolidate waveform authoring and replay into one native workspace | Current `WaveformStudio`, `DglabPulseReplayStudio` and `YcyReplayStudio` duplicate the same import-preview-map-arm-play-stop chain inside the pet while the desktop has no full entry. Required architecture is one `工作区 / 波形` with source adapters for XiaoNian JSON, `.pulse`, YCY recording and live audio; normalized timeline; brand mapping; single safety/playback owner; feedback/history. Pet and Tavern keep bounded shortcuts only |
 | P1 | Extend safe role cards and global pet personalization beyond the current workbenches | `mock-tested`: JSON role-card preview/apply/export and independent revision-aware pet appearance, motion, size, density, docking, opacity, interaction frequency, behavior and performance settings passed adversarial tests and current production-browser matrices. Remaining evidence is avatar assets, PNG/YAML cards, cloud and multi-client conflict recovery, multiple roles, per-character preferences, Electron-native file dialogs, fresh install and real-user acceptance |
 | P1 | Select local STT/TTS candidates and model packaging rules | Measured model size, startup, memory, first-audio/partial-transcript latency and license review |

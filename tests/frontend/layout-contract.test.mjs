@@ -288,14 +288,22 @@ test('pet dimensions and controls stay aligned with the original component', () 
 test('native pet surface exposes one keyboard resize grip while retaining all pointer edges', () => {
   const petSurface = fs.readFileSync(path.join(root, 'frontend/src/components/PetSurface.vue'), 'utf8');
   const nativeInteractions = fs.readFileSync(path.join(root, 'frontend/src/nativePetWindowInteractions.mjs'), 'utf8');
+  const nativeDesktopCss = fs.readFileSync(path.join(root, 'frontend/src/styles/native-desktop.css'), 'utf8');
   for (const edge of ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw']) {
     assert.match(petSurface, new RegExp(`edge: '${edge}'`));
   }
   assert.match(petSurface, /handle\.edge === 'se' \? 0 : -1/);
+  assert.match(petSurface, /kind: 'resize-card'/);
+  assert.match(pet, /class="xn-pet__orb-resize"/);
+  assert.match(pet, /kind: 'resize-orb'/);
   assert.match(petSurface, /aria-label="拖动小念窗口；方向键微调位置"/);
   assert.match(pet, /nativeWindowController\.begin\(event, \{ kind: 'move' \}\)/);
   assert.match(nativeInteractions, /Math\.hypot\(dx, dy\) > 5/);
   assert.match(nativeInteractions, /interactionId:[\s\S]*sequence,[\s\S]*dx,[\s\S]*dy/);
+  assert.match(nativeInteractions, /setPetWindowLayoutMode/);
+  assert.match(nativeDesktopCss, /\[data-pet-mode='compact'\] \.pet-surface__resize \{ display: none; \}/);
+  assert.match(nativeDesktopCss, /--xn-orb-diameter/);
+  assert.match(nativeDesktopCss, /--xn-card-width/);
 });
 
 test('connection and watchdog state reuse the original pet and STOP controls', () => {

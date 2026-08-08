@@ -21,7 +21,19 @@ const activeTab = ref('chat');
 const roleStudioOpen = ref(false);
 const preferencesOpen = ref(false);
 const isNativePetSurface = globalThis.document?.documentElement?.dataset?.surface === 'pet';
-const nativeWindowController = createNativePetWindowController({ bridge: globalThis.window?.xiaonianDesktop });
+const nativeLayout = reactive({
+  mode: 'compact',
+  orbDiameter: 72,
+  hitPadding: 8,
+  cardSize: { width: 380, height: 560 },
+  orbOffset: { x: 8, y: 8 },
+  placement: { horizontal: 'start', vertical: 'top' },
+});
+let applyingNativeLayout = false;
+const nativeWindowController = createNativePetWindowController({
+  bridge: globalThis.window?.xiaonianDesktop,
+  onLayout: applyNativeLayout,
+});
 const position = reactive({ x: null, y: null });
 const panelHorizontal = ref('end');
 const panelVertical = ref('bottom');
@@ -61,7 +73,16 @@ const screenRailLabel = computed(() => {
 const petStyle = computed(() => ({
   '--xn-panel-opacity-percent': `${petPreferences.value.opacity}%`,
   '--xn-efficient-panel-opacity-percent': `${(70 + petPreferences.value.opacity * 0.3).toFixed(1)}%`,
-  ...(petPreferences.value.dock === 'left'
+  ...(isNativePetSurface
+    ? {
+      '--xn-hit-pad': `${nativeLayout.hitPadding}px`,
+      '--xn-orb-diameter': `${nativeLayout.orbDiameter}px`,
+      '--xn-card-width': `${nativeLayout.cardSize.width}px`,
+      '--xn-card-height': `${nativeLayout.cardSize.height}px`,
+      '--xn-orb-left': `${nativeLayout.orbOffset.x}px`,
+      '--xn-orb-top': `${nativeLayout.orbOffset.y}px`,
+    }
+    : petPreferences.value.dock === 'left'
     ? { left: 'max(18px, env(safe-area-inset-left))', right: 'auto', bottom: 'max(18px, env(safe-area-inset-bottom))', top: 'auto' }
     : petPreferences.value.dock === 'right'
       ? { right: 'max(18px, env(safe-area-inset-right))', left: 'auto', bottom: 'max(18px, env(safe-area-inset-bottom))', top: 'auto' }
@@ -69,6 +90,29 @@ const petStyle = computed(() => ({
     ? { left: `${position.x}px`, top: `${position.y}px`, right: 'auto', bottom: 'auto' }
     : {}),
 }));
+
+function applyNativeLayout(layout) {
+  if (!isNativePetSurface || !layout) return;
+  nativeLayout.mode = layout.mode === 'expanded' ? 'expanded' : 'compact';
+  nativeLayout.orbDiameter = Number.isFinite(layout.orbDiameter) ? layout.orbDiameter : nativeLayout.orbDiameter;
+  nativeLayout.hitPadding = Number.isFinite(layout.hitPadding) ? layout.hitPadding : nativeLayout.hitPadding;
+  if (Number.isFinite(layout.cardSize?.width)) nativeLayout.cardSize.width = layout.cardSize.width;
+  if (Number.isFinite(layout.cardSize?.height)) nativeLayout.cardSize.height = layout.cardSize.height;
+  if (Number.isFinite(layout.orbOffset?.x)) nativeLayout.orbOffset.x = layout.orbOffset.x;
+  if (Number.isFinite(layout.orbOffset?.y)) nativeLayout.orbOffset.y = layout.orbOffset.y;
+  nativeLayout.placement.horizontal = layout.placement?.horizontal === 'end' ? 'end' : 'start';
+  nativeLayout.placement.vertical = layout.placement?.vertical === 'bottom' ? 'bottom' : 'top';
+  panelHorizontal.value = nativeLayout.placement.horizontal;
+  panelVertical.value = nativeLayout.placement.vertical;
+  document.documentElement.dataset.petMode = nativeLayout.mode;
+  document.documentElement.dataset.petHorizontal = nativeLayout.placement.horizontal;
+  document.documentElement.dataset.petVertical = nativeLayout.placement.vertical;
+  if (petOpen.value !== (nativeLayout.mode === 'expanded')) {
+    applyingNativeLayout = true;
+    petOpen.value = nativeLayout.mode === 'expanded';
+    queueMicrotask(() => { applyingNativeLayout = false; });
+  }
+}
 
 function updatePanelAnchor(rect = dockRef.value?.getBoundingClientRect()) {
   if (!rect) return;
@@ -122,6 +166,12 @@ function handlePointerDown(event) {
   event.currentTarget.setPointerCapture?.(event.pointerId);
 }
 
+function handleOrbResizePointerDown(event) {
+  if (!isNativePetSurface) return;
+  event.stopPropagation();
+  nativeWindowController.begin(event, { kind: 'resize-orb', edge: 'se' });
+}
+
 function handlePointerMove(event) {
   if (isNativePetSurface) {
     nativeWindowController.move(event);
@@ -169,12 +219,23 @@ function handleOrbKeydown(event) {
   }
 }
 
+function handleOrbResizeKeydown(event) {
+  const delta = keyboardDelta(event);
+  if (!isNativePetSurface || !delta) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const amount = Math.abs(delta.dx || delta.dy);
+  const sign = delta.dx < 0 || delta.dy < 0 ? -1 : 1;
+  void nativeWindowController.nudge({ kind: 'resize-orb', edge: 'se' }, { dx: amount * sign, dy: amount * sign });
+}
+
 async function showMainWindow() {
   const result = await globalThis.window?.xiaonianDesktop?.showMainWindow?.();
   if (result?.ok === false) runtime.notify('主窗口暂时无法打开', 'danger');
 }
 
 function handleResize() {
+  if (isNativePetSurface) return;
   if (petPreferences.value.dock === 'free' && Number.isFinite(position.x) && Number.isFinite(position.y)) {
     const next = clampPosition(position.x, position.y);
     position.x = next.x;
@@ -182,6 +243,10 @@ function handleResize() {
     savePosition();
   }
   updatePanelAnchor();
+}
+
+function handleNativeLayoutEvent(event) {
+  applyNativeLayout(event.detail);
 }
 
 function toggleRoleStudio() {
@@ -203,12 +268,27 @@ function handleScreenRailClick() {
 }
 
 onMounted(() => {
-  restorePosition();
+  if (isNativePetSurface) {
+    document.documentElement.dataset.petMode = nativeLayout.mode;
+    document.documentElement.dataset.petHorizontal = nativeLayout.placement.horizontal;
+    document.documentElement.dataset.petVertical = nativeLayout.placement.vertical;
+    window.addEventListener('xiaonian:pet-layout', handleNativeLayoutEvent);
+    void nativeWindowController.refreshLayout();
+  } else {
+    restorePosition();
+  }
   window.addEventListener('resize', handleResize);
 });
 watch(() => state.petPreferences.position, restorePosition, { deep: true });
 watch(() => state.petPreferences.dock, () => requestAnimationFrame(() => updatePanelAnchor()));
-onBeforeUnmount(() => window.removeEventListener('resize', handleResize));
+watch(petOpen, (open) => {
+  if (!isNativePetSurface || applyingNativeLayout) return;
+  void nativeWindowController.setMode(open ? 'expanded' : 'compact');
+});
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', handleResize);
+  if (isNativePetSurface) window.removeEventListener('xiaonian:pet-layout', handleNativeLayoutEvent);
+});
 </script>
 
 <template>
@@ -257,6 +337,18 @@ onBeforeUnmount(() => window.removeEventListener('resize', handleResize));
         <em>{{ petHint }}</em>
       </span>
     </button>
+    <button
+      v-if="isNativePetSurface"
+      type="button"
+      class="xn-pet__orb-resize"
+      title="调整小念球体大小；方向键微调"
+      aria-label="调整小念球体大小；方向键微调"
+      @pointerdown="handleOrbResizePointerDown"
+      @pointermove="nativeWindowController.move"
+      @pointerup="nativeWindowController.end"
+      @pointercancel="(event) => nativeWindowController.end(event, true)"
+      @keydown="handleOrbResizeKeydown"
+    ></button>
 
     <Transition name="xn-panel">
       <section v-if="petOpen" class="xn-panel" aria-label="小念全局入口">

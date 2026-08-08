@@ -211,11 +211,12 @@ function createHarness(overrides = {}) {
       petWindowBoundsStore: overrides.petWindowBoundsStore || {
         read() {
           calls.petBoundsReads += 1;
-          return overrides.storedPetBounds ? { ...overrides.storedPetBounds } : null;
+          const stored = overrides.storedPetLayout || overrides.storedPetBounds;
+          return stored ? structuredClone(stored) : null;
         },
-        write(bounds) {
-          calls.petBoundsWrites.push({ ...bounds });
-          return { ...bounds };
+        write(layout) {
+          calls.petBoundsWrites.push(structuredClone(layout));
+          return structuredClone(layout);
         },
       },
       petWindowStateSetTimeoutFn: overrides.petWindowStateSetTimeoutFn,

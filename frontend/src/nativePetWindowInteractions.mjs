@@ -18,13 +18,21 @@ export function keyboardDelta(event, step = 12) {
   return null;
 }
 
-export function createNativePetWindowController({ bridge, requestFrame, cancelFrame } = {}) {
+export function createNativePetWindowController({ bridge, requestFrame, cancelFrame, onLayout } = {}) {
   const raf = requestFrame || globalThis.requestAnimationFrame || ((callback) => setTimeout(callback, 16));
   const caf = cancelFrame || globalThis.cancelAnimationFrame || clearTimeout;
   let active = null;
   let frame = null;
   let completedMove = false;
   let keyboardTail = Promise.resolve();
+
+  function applyResultLayout(result) {
+    if (result?.ok !== true || !result.layout) return;
+    if (typeof onLayout === 'function') onLayout(result.layout);
+    if (typeof globalThis.dispatchEvent === 'function' && typeof globalThis.CustomEvent === 'function') {
+      globalThis.dispatchEvent(new CustomEvent('xiaonian:pet-layout', { detail: result.layout }));
+    }
+  }
 
   function queueUpdate(interaction) {
     if (!interaction?.id || interaction.cancelled) return;
@@ -36,7 +44,10 @@ export function createNativePetWindowController({ bridge, requestFrame, cancelFr
       sequence,
       dx,
       dy,
-    })).catch(() => null);
+    })).then((result) => {
+      applyResultLayout(result);
+      return result;
+    }).catch(() => null);
   }
 
   function scheduleUpdate(interaction) {
@@ -56,10 +67,11 @@ export function createNativePetWindowController({ bridge, requestFrame, cancelFr
     }
     if (!interaction.cancelled && interaction.moved) queueUpdate(interaction);
     await interaction.tail;
-    await bridge.endPetWindowInteraction({
+    const ended = await bridge.endPetWindowInteraction({
       interactionId: interaction.id,
       cancel: interaction.cancelled,
     }).catch(() => null);
+    applyResultLayout(ended);
     if (active === interaction) active = null;
   }
 
@@ -87,6 +99,7 @@ export function createNativePetWindowController({ bridge, requestFrame, cancelFr
         if (active === interaction) active = null;
         return;
       }
+      applyResultLayout(result);
       interaction.id = result.interactionId;
       if (active !== interaction) {
         void bridge.endPetWindowInteraction({ interactionId: interaction.id, cancel: true }).catch(() => null);
@@ -134,17 +147,34 @@ export function createNativePetWindowController({ bridge, requestFrame, cancelFr
     keyboardTail = keyboardTail.then(async () => {
       const started = await bridge.beginPetWindowInteraction(input);
       if (started?.ok !== true || !started.interactionId) return false;
+      applyResultLayout(started);
       const updated = await bridge.updatePetWindowInteraction({
         interactionId: started.interactionId,
         sequence: 1,
         dx: delta.dx,
         dy: delta.dy,
       });
-      await bridge.endPetWindowInteraction({ interactionId: started.interactionId, cancel: updated?.ok !== true });
+      applyResultLayout(updated);
+      const ended = await bridge.endPetWindowInteraction({ interactionId: started.interactionId, cancel: updated?.ok !== true });
+      applyResultLayout(ended);
       return updated?.ok === true;
     }).catch(() => false);
     return keyboardTail;
   }
 
-  return Object.freeze({ begin, move, end, consumeCompletedMove, nudge });
+  async function refreshLayout() {
+    if (typeof bridge?.getPetWindowLayout !== 'function') return null;
+    const result = await bridge.getPetWindowLayout().catch(() => null);
+    applyResultLayout(result);
+    return result;
+  }
+
+  async function setMode(mode) {
+    if (typeof bridge?.setPetWindowLayoutMode !== 'function') return null;
+    const result = await bridge.setPetWindowLayoutMode({ mode }).catch(() => null);
+    applyResultLayout(result);
+    return result;
+  }
+
+  return Object.freeze({ begin, move, end, consumeCompletedMove, nudge, refreshLayout, setMode });
 }
