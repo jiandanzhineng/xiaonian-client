@@ -6,6 +6,8 @@ const CHANNELS = Object.freeze({
   getVersion: 'xiaonian:get-version',
   installSillyTavernPlugin: 'xiaonian:install-sillytavern-plugin',
   openSillyTavern: 'xiaonian:open-sillytavern',
+  showMainWindow: 'xiaonian:show-main-window',
+  showPetWindow: 'xiaonian:show-pet-window',
   requestQuit: 'xiaonian:request-quit',
 });
 
@@ -184,10 +186,12 @@ function boundedOutcome(operation, timeoutMs) {
   ]).finally(() => clearTimeout(timer));
 }
 
-function registerIpcHandlers({ app, BrowserWindow, dialog, ipcMain, shell, installPlugin, packagedSourceDir, getMainWindow }) {
+function registerIpcHandlers({ app, BrowserWindow, dialog, ipcMain, shell, installPlugin, packagedSourceDir, getMainWindow, focusMainWindow, focusPetWindow }) {
   for (const channel of Object.values(CHANNELS)) ipcMain.removeHandler?.(channel);
 
   ipcMain.handle(CHANNELS.getVersion, () => String(app.getVersion()));
+  ipcMain.handle(CHANNELS.showMainWindow, () => ({ ok: focusMainWindow() }));
+  ipcMain.handle(CHANNELS.showPetWindow, async () => ({ ok: await focusPetWindow() }));
   ipcMain.handle(CHANNELS.requestQuit, () => {
     app.quit();
     return { ok: true };
@@ -239,6 +243,7 @@ function createDesktopLifecycle({
   desktopCapturer,
   dialog,
   ipcMain,
+  screen,
   session,
   shell,
   startBackend,
@@ -254,7 +259,7 @@ function createDesktopLifecycle({
   setTimeoutFn = setTimeout,
   clearTimeoutFn = clearTimeout,
 } = {}) {
-  if (!app || !BrowserWindow || !desktopCapturer || !dialog || !ipcMain || !session || !shell || !startBackend || !installPlugin || !packagedSourceDir || !preloadPath) {
+  if (!app || !BrowserWindow || !desktopCapturer || !dialog || !ipcMain || !screen || !session || !shell || !startBackend || !installPlugin || !packagedSourceDir || !preloadPath) {
     throw new TypeError('Electron lifecycle dependencies are incomplete');
   }
 
@@ -262,6 +267,8 @@ function createDesktopLifecycle({
     backend: null,
     backendStartPromise: null,
     mainWindow: null,
+    petWindow: null,
+    petWindowLoadPromise: null,
     trustedOrigin: '',
     currentTarget: '',
     startPromise: null,
@@ -299,6 +306,10 @@ function createDesktopLifecycle({
     return true;
   }
 
+  async function focusPetWindow() {
+    return ensurePetWindow({ focus: true });
+  }
+
   function createMainWindow() {
     const window = new BrowserWindow({
       width: 1180,
@@ -323,25 +334,125 @@ function createDesktopLifecycle({
     state.mainWindow = window;
     configureWebContentsSecurity(window.webContents, () => state.trustedOrigin);
     window.once('ready-to-show', () => window.show());
+    window.on('close', (event) => {
+      if (state.allowQuit || state.quitRequested) return;
+      event.preventDefault();
+      window.hide();
+    });
     window.once('closed', () => {
       if (state.mainWindow === window) state.mainWindow = null;
     });
     return window;
   }
 
-  async function loadWindow(window, target) {
-    state.currentTarget = target;
+  function petWindowBounds() {
+    const workArea = screen.getPrimaryDisplay?.()?.workArea || {};
+    const width = 420;
+    const height = 620;
+    const margin = 24;
+    const x = Number.isFinite(workArea.x) && Number.isFinite(workArea.width)
+      ? Math.round(workArea.x + workArea.width - width - margin)
+      : undefined;
+    const y = Number.isFinite(workArea.y) && Number.isFinite(workArea.height)
+      ? Math.round(workArea.y + workArea.height - height - margin)
+      : undefined;
+    return { width, height, x, y };
+  }
+
+  function createPetWindow() {
+    const bounds = petWindowBounds();
+    const window = new BrowserWindow({
+      ...bounds,
+      useContentSize: true,
+      show: false,
+      transparent: true,
+      frame: false,
+      hasShadow: false,
+      backgroundColor: '#00000000',
+      autoHideMenuBar: true,
+      alwaysOnTop: true,
+      skipTaskbar: true,
+      resizable: false,
+      fullscreenable: false,
+      webPreferences: {
+        preload: preloadPath,
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        webviewTag: false,
+        webSecurity: true,
+        allowRunningInsecureContent: false,
+        navigateOnDragDrop: false,
+      },
+    });
+    state.petWindow = window;
+    configureWebContentsSecurity(window.webContents, () => state.trustedOrigin);
+    window.setAlwaysOnTop?.(true, platform === 'darwin' ? 'screen-saver' : 'pop-up-menu');
+    window.setVisibleOnAllWorkspaces?.(true, { visibleOnFullScreen: true });
+    if (platform === 'darwin') window.setWindowButtonVisibility?.(false);
+    window.once('ready-to-show', () => window.show());
+    window.once('closed', () => {
+      if (state.petWindow === window) state.petWindow = null;
+    });
+    return window;
+  }
+
+  function petTarget(target) {
+    const url = new URL(target);
+    url.searchParams.set('surface', 'pet');
+    return url.toString();
+  }
+
+  async function loadWindow(window, target, { trackMain = false } = {}) {
+    if (trackMain) state.currentTarget = target;
     state.trustedOrigin = originOf(target);
     await window.loadURL(target);
     window.show?.();
   }
 
+  async function ensurePetWindow({ focus = false } = {}) {
+    if (state.quitRequested || !state.currentTarget) return false;
+
+    let window = state.petWindow;
+    if (window && !window.isDestroyed?.()) {
+      if (state.petWindowLoadPromise) {
+        const loaded = await state.petWindowLoadPromise;
+        if (!loaded) return false;
+        window = state.petWindow;
+      }
+      if (!window || window.isDestroyed?.()) return false;
+      window.show?.();
+      if (focus) window.focus?.();
+      return true;
+    }
+
+    window = createPetWindow();
+    const loadPromise = (async () => {
+      try {
+        await loadWindow(window, petTarget(state.currentTarget));
+        return true;
+      } catch (error) {
+        logFailure(logger, 'electron.pet_window_load_failed', {
+          error: errorDetails(error, 'PET_WINDOW_LOAD_FAILED'),
+        });
+        if (state.petWindow === window) state.petWindow = null;
+        if (!window.isDestroyed?.()) window.destroy?.();
+        return false;
+      }
+    })();
+    state.petWindowLoadPromise = loadPromise;
+    const loaded = await loadPromise;
+    if (state.petWindowLoadPromise === loadPromise) state.petWindowLoadPromise = null;
+    if (loaded && focus && state.petWindow === window && !window.isDestroyed?.()) window.focus?.();
+    return loaded;
+  }
+
   async function showBackendError(window, error) {
-    await loadWindow(window, backendErrorPage(error));
+    await loadWindow(window, backendErrorPage(error), { trackMain: true });
   }
 
   async function showRendererError(window, error) {
-    await loadWindow(window, rendererErrorPage(error));
+    await loadWindow(window, rendererErrorPage(error), { trackMain: true });
   }
 
   function closeBackend(reason = 'electron-before-quit') {
@@ -412,17 +523,20 @@ function createDesktopLifecycle({
   }
 
   async function onActivate() {
-    if (state.quitRequested || focusMainWindow() || !state.currentTarget) return;
-    const window = createMainWindow();
-    try {
-      await loadWindow(window, state.currentTarget);
-    } catch (error) {
-      logFailure(logger, 'electron.window_load_failed', { error: errorDetails(error, 'WINDOW_LOAD_FAILED') });
+    if (state.quitRequested || !state.currentTarget) return;
+    if (!focusMainWindow()) {
+      const window = createMainWindow();
+      try {
+        await loadWindow(window, state.currentTarget, { trackMain: true });
+      } catch (error) {
+        logFailure(logger, 'electron.window_load_failed', { error: errorDetails(error, 'WINDOW_LOAD_FAILED') });
+      }
     }
+    await ensurePetWindow();
   }
 
   async function startLockedInstance() {
-    app.on('second-instance', focusMainWindow);
+    app.on('second-instance', () => { void onActivate(); });
     app.on('before-quit', onBeforeQuit);
     app.on('window-all-closed', () => {
       if (platform !== 'darwin') app.quit();
@@ -444,6 +558,8 @@ function createDesktopLifecycle({
       installPlugin,
       packagedSourceDir,
       getMainWindow: () => state.mainWindow,
+      focusMainWindow,
+      focusPetWindow,
     });
 
     const window = createMainWindow();
@@ -483,8 +599,7 @@ function createDesktopLifecycle({
     }
     const target = isDevelopment ? DEVELOPMENT_URL : state.backend.url;
     try {
-      await loadWindow(window, target);
-      return { singleInstance: true, backendStarted: true, url: target };
+      await loadWindow(window, target, { trackMain: true });
     } catch (error) {
       logFailure(logger, 'electron.window_load_failed', {
         error: errorDetails(error, 'WINDOW_LOAD_FAILED'),
@@ -504,6 +619,18 @@ function createDesktopLifecycle({
         error: errorDetails(error, 'WINDOW_LOAD_FAILED'),
       };
     }
+
+    const petLoaded = await ensurePetWindow();
+    if (!petLoaded) {
+      return {
+        singleInstance: true,
+        backendStarted: true,
+        rendererLoaded: true,
+        petLoaded: false,
+        url: target,
+      };
+    }
+    return { singleInstance: true, backendStarted: true, url: target, petUrl: petTarget(target) };
   }
 
   function start() {
@@ -521,8 +648,10 @@ function createDesktopLifecycle({
     start,
     closeBackend,
     focusMainWindow,
+    focusPetWindow,
     getBackend: () => state.backend,
     getMainWindow: () => state.mainWindow,
+    getPetWindow: () => state.petWindow,
   };
 }
 

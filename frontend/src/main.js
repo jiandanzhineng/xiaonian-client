@@ -12,5 +12,8 @@ function applyInitialTheme() {
   }
 }
 
+const surface = new URLSearchParams(window.location.search).get('surface') === 'pet' ? 'pet' : 'main';
+document.documentElement.dataset.surface = surface;
+if (surface === 'pet') document.title = '小念桌宠';
 applyInitialTheme();
 createApp(App).mount('#app');

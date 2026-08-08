@@ -3,6 +3,7 @@ import { nextTick, reactive, ref, watch } from 'vue';
 import { ArrowLeft, Check, Download, ShieldAlert } from '@lucide/vue';
 import { useXiaoNianRuntime } from '../runtime.mjs';
 
+defineProps({ standalone: { type: Boolean, default: false } });
 const emit = defineEmits(['close']);
 const runtime = useXiaoNianRuntime();
 const state = runtime.state;
@@ -73,7 +74,7 @@ async function save() {
 
 <template>
   <section class="xn-settings-panel" aria-label="小念设置">
-    <header class="xn-subview-head">
+    <header v-if="!standalone" class="xn-subview-head">
       <button type="button" aria-label="返回联动" title="返回联动" @click="emit('close')"><ArrowLeft :size="15" /></button>
       <div><span>XIAONIAN SETUP</span><strong>安全与主动回合</strong></div>
       <em>{{ state.settings?.deepseekConfigured ? 'AI 已配置' : 'AI 待配置' }}</em>

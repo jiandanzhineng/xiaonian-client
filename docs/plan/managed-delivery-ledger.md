@@ -11,7 +11,7 @@ Updated: 2026-08-08.
 | P0 | Keep the user's long-form GDDZ vision traceable to concrete actions | The long-term plan now contains a traceability matrix for first-party source fusion, device virtualization, pet/role/story/AI/latency/model/UI/feedback/game/waveform/voice/screen/sensor goals; every later checkpoint must update the row it advances and leave unimplemented rows as `blocked` |
 | P0 | Keep public and first-party source discovery current before each new device family | 2026-08-08 refresh is `implemented`; remaining evidence is per-repository read notes before code-level adoption and user-authenticated access for private/404 sources |
 | P0 | Add GDDZ latency instrumentation before optimizing models | Backend HTTP route, output-scheduler and replay-player P50/P95/P99 baseline is `mock-tested` through `/api/diagnostics/latency`; UI input, intent, model first-token, tool, dispatch, readback, auto-stop, low-end benchmark, fresh install and hardware latency remain `blocked` |
-| P0 | Correct the GDDZ desktop information architecture against the refactored `main` baseline | The user rejected the current legacy-terminal reproduction: full-page device access, plugin-shaped realtime HUD and in-client pet composition are not accepted desktop product surfaces. Required work is a `main` versus `GDDZ` screenshot/code comparison, guided native device setup, integrated realtime control, advanced-only legacy diagnostics, compatibility-only SillyTavern HUD, independent global-pet window, offline/error states, Electron/package matrix and real-user acceptance |
+| P0 | Correct the GDDZ desktop information architecture against the refactored `main` baseline | The user rejected the legacy-terminal reproduction and the later local device-center direction. Required work is a conversation-first XiaoNian workspace, authorized-device context plus independent-main-client handoff, integrated realtime control, advanced-only legacy diagnostics, compatibility-only SillyTavern HUD, independent global-pet window, offline/error states, Electron/package matrix and real-user acceptance |
 | P0 | Replace the in-client pet panel with a true global desktop pet window | User-confirmed contract: a separate transparent, frameless, system-level always-on-top Electron window lives outside the main client; the main client only configures/controls it, and minimizing or closing only the main window cannot destroy it. Required evidence covers native window properties, main-window lifecycle independence, explicit whole-app quit, drag/dock, click/through behavior, multi-display bounds, DPI/zoom, persistence/restart, themes, accessibility and low-resource behavior. Current in-client screenshots are explicitly not acceptance evidence |
 | P1 | Extend safe role cards and global pet personalization beyond the current workbenches | `mock-tested`: JSON role-card preview/apply/export and independent revision-aware pet appearance, motion, size, density, docking, opacity, interaction frequency, behavior and performance settings passed adversarial tests and current production-browser matrices. Remaining evidence is avatar assets, PNG/YAML cards, cloud and multi-client conflict recovery, multiple roles, per-character preferences, Electron-native file dialogs, fresh install and real-user acceptance |
 | P1 | Select local STT/TTS candidates and model packaging rules | Measured model size, startup, memory, first-audio/partial-transcript latency and license review |
@@ -20,6 +20,39 @@ Updated: 2026-08-08.
 | P2 | Maintain SillyTavern as a compatibility entry, not the primary product surface | Current seven-tab HUD is `mock-tested`; previous six-tab layout is `fresh-install-tested`. Re-run current clean install, real SillyTavern, zoom and user-theme gates at a release boundary or when compatibility code changes; do not displace main desktop milestones |
 
 ## Before Action
+
+- Native desktop correction rollback point: `d1189a3`. A real Electron
+  1180x800 baseline captured the default device page as a legacy setup cockpit,
+  realtime control as a floating panel labelled `酒馆桥接`, and the pet as an
+  overlapping in-client layer. `main@140f87c` contains the same restored shell,
+  so the round preserves its behavior contracts but does not copy its page
+  composition.
+- The user's review of the first native-device screenshot rejects that page as
+  visually weak, functionally shallow and incorrectly scoped. It remains an
+  unaccepted architecture prototype. The correction removes discovery,
+  filtering, pairing and setup workflow from XiaoNian; the page may show only
+  devices already authorized by the independent main client, safe control
+  context, refresh/recovery and a clear handoff. XiaoNian must never simulate
+  transport or provisioning success.
+- User clarification supersedes the proposed device-center expansion:
+  `xiaonian-client` is the companion and orchestration product, not the owner of
+  physical-device onboarding. The default client destination must be a complete
+  XiaoNian conversation workspace. Device discovery/pairing stays in the
+  independent main client; XiaoNian displays only authorized device context,
+  safety/control state and handoff. The first device-center helper prototype was
+  never integrated and is removed rather than preserved as accidental scope.
+- The selected architecture keeps one backend and one Electron process while
+  separating main and pet BrowserWindows. Main close hides only the main window;
+  explicit application quit alone runs the safe shutdown gate. The rejected
+  alternatives are CSS-only z-index, which cannot leave the main window, and a
+  second pet process, which would duplicate lifecycle and updater ownership.
+- Current-round UI evidence includes a fresh `ui-ux-pro-max` design-system
+  query, desktop navigation/progressive-disclosure search, mandatory
+  animation/accessibility/z-index/loading search and Vue stack search. Selected
+  rules preserve visible safety status, focus, current location, error recovery,
+  reduced motion and restrained glass hierarchy. Marketing hero structure,
+  Inter, red-dominant/dark-only styling, ambient decoration and GSAP reveal were
+  explicitly rejected.
 
 - Repository extraction base: `05584ed`.
 - Final closeout base: `725f836`.

@@ -1,7 +1,7 @@
 'use strict';
 
 const path = require('path');
-const { app, BrowserWindow, desktopCapturer, dialog, ipcMain, session, shell } = require('electron');
+const { app, BrowserWindow, desktopCapturer, dialog, ipcMain, screen, session, shell } = require('electron');
 const { startBackend } = require('../backend');
 const {
   installPlugin,
@@ -16,6 +16,7 @@ function runDesktopApp() {
     desktopCapturer,
     dialog,
     ipcMain,
+    screen,
     session,
     shell,
     startBackend,

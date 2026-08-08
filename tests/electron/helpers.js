@@ -44,9 +44,14 @@ function createBrowserWindowMock() {
       this.webContents = new MockWebContents();
       this.loadedUrls = [];
       this.showCalls = 0;
+      this.hideCalls = 0;
       this.focusCalls = 0;
       this.restoreCalls = 0;
+      this.alwaysOnTopCalls = [];
+      this.visibleOnAllWorkspacesCalls = [];
+      this.windowButtonVisibilityCalls = [];
       this.minimized = false;
+      this.visible = false;
       this.destroyed = false;
       instances.push(this);
     }
@@ -54,10 +59,15 @@ function createBrowserWindowMock() {
     async loadURL(url) {
       this.loadedUrls.push(url);
       this.webContents.currentUrl = url;
-      if (MockBrowserWindow.loadError && this.loadedUrls.length === 1) throw MockBrowserWindow.loadError;
+      const loadError = typeof MockBrowserWindow.loadError === 'function'
+        ? MockBrowserWindow.loadError(this, url)
+        : MockBrowserWindow.loadError;
+      if (loadError && this.loadedUrls.length === 1) throw loadError;
     }
 
-    show() { this.showCalls += 1; }
+    show() { this.showCalls += 1; this.visible = true; }
+
+    hide() { this.hideCalls += 1; this.visible = false; }
 
     focus() { this.focusCalls += 1; }
 
@@ -66,6 +76,21 @@ function createBrowserWindowMock() {
     isMinimized() { return this.minimized; }
 
     isDestroyed() { return this.destroyed; }
+
+    isVisible() { return this.visible; }
+
+    setAlwaysOnTop(...args) { this.alwaysOnTopCalls.push(args); }
+
+    setVisibleOnAllWorkspaces(...args) { this.visibleOnAllWorkspacesCalls.push(args); }
+
+    setWindowButtonVisibility(...args) { this.windowButtonVisibilityCalls.push(args); }
+
+    destroy() {
+      if (this.destroyed) return;
+      this.destroyed = true;
+      this.visible = false;
+      this.emit('closed');
+    }
   }
   MockBrowserWindow.instances = instances;
   MockBrowserWindow.getFocusedWindow = () => instances.at(-1) || null;
@@ -118,6 +143,11 @@ function createHarness(overrides = {}) {
     dependencies: {
       app,
       BrowserWindow,
+      screen: overrides.screen || {
+        getPrimaryDisplay() {
+          return { workArea: { x: 0, y: 0, width: 1440, height: 900 } };
+        },
+      },
       desktopCapturer,
       session,
       ipcMain,

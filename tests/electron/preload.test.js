@@ -41,17 +41,23 @@ test('preload exposes only the fixed desktop contract and never accepts an insta
     'getVersion',
     'openSillyTavern',
     'requestQuit',
+    'showMainWindow',
+    'showPetWindow',
   ]);
   assert.equal(Object.isFrozen(exposedApi), true);
 
   await exposedApi.getVersion('ignored');
   await exposedApi.chooseAndInstallSillyTavernPlugin('C:\\renderer-path-must-be-ignored');
   await exposedApi.openSillyTavern('https://example.com/untrusted');
+  await exposedApi.showMainWindow('ignored');
+  await exposedApi.showPetWindow('ignored');
   await exposedApi.requestQuit('ignored');
   assert.deepEqual(invokes, [
     [CHANNELS.getVersion],
     [CHANNELS.installSillyTavernPlugin],
     [CHANNELS.openSillyTavern],
+    [CHANNELS.showMainWindow],
+    [CHANNELS.showPetWindow],
     [CHANNELS.requestQuit],
   ]);
 });

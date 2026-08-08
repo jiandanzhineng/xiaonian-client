@@ -6,9 +6,15 @@ import { test } from 'node:test';
 const root = process.cwd();
 const read = (...parts) => fs.readFileSync(path.join(root, ...parts), 'utf8');
 const app = read('frontend', 'src', 'App.vue');
+const mainEntry = read('frontend', 'src', 'main.js');
 const desktopShell = read('frontend', 'src', 'components', 'DesktopShell.vue');
+const petSurface = read('frontend', 'src', 'components', 'PetSurface.vue');
 const welcome = read('frontend', 'src', 'views', 'WelcomeView.vue');
 const studio = read('frontend', 'src', 'views', 'StudioView.vue');
+const companionView = read('frontend', 'src', 'views', 'CompanionView.vue');
+const deviceAccess = read('frontend', 'src', 'views', 'DeviceAccessView.vue');
+const settingsView = read('frontend', 'src', 'views', 'SettingsView.vue');
+const controlView = read('frontend', 'src', 'views', 'ControlView.vue');
 const plays = read('frontend', 'src', 'views', 'PlaysView.vue');
 const cockpit = read('frontend', 'src', 'components', 'StatusCockpit.vue');
 const provision = read('frontend', 'src', 'components', 'ProvisionHandoff.vue');
@@ -41,14 +47,20 @@ const css = [
   read('frontend', 'src', 'styles', 'role-cards.css'),
   read('frontend', 'src', 'styles', 'pet-preferences.css'),
   read('frontend', 'src', 'styles', 'settings.css'),
+  read('frontend', 'src', 'styles', 'native-desktop.css'),
+  read('frontend', 'src', 'styles', 'companion.css'),
 ].join('\n');
 
-test('desktop UI keeps the original XiaoNian pet structure', () => {
+test('desktop and global pet use separate renderer surfaces', () => {
   assert.match(app, /import DesktopShell from '.\/components\/DesktopShell\.vue'/);
-  assert.match(app, /<DesktopShell\s*\/>/);
-  assert.match(desktopShell, /import XiaoNianPet from '.\/XiaoNianPet\.vue'/);
-  assert.match(desktopShell, /<XiaoNianPet\s*\/>/);
-  assert.match(pet, /const petOpen = ref\(Boolean\(globalThis\.window\?\.xiaonianDesktop\)\)/);
+  assert.match(app, /import PetSurface from '.\/components\/PetSurface\.vue'/);
+  assert.match(app, /<PetSurface v-if="surface === 'pet'" \/>/);
+  assert.match(app, /<DesktopShell v-else \/>/);
+  assert.match(mainEntry, /document\.documentElement\.dataset\.surface = surface/);
+  assert.doesNotMatch(desktopShell, /XiaoNianPet/);
+  assert.match(petSurface, /import XiaoNianPet from '.\/XiaoNianPet\.vue'/);
+  assert.match(petSurface, /<XiaoNianPet \/>/);
+  assert.match(pet, /const petOpen = ref\(false\)/);
   assert.match(pet, /class="xn-pet__orb"/);
   assert.match(pet, /class="xn-pet__face"/);
   assert.match(pet, /class="xn-status-grid"/);
@@ -111,19 +123,41 @@ test('role-card browser verification builds and owns an isolated current-worktre
   assert.doesNotMatch(roleCardBrowser, /127\.0\.0\.1:5280/);
 });
 
-test('desktop shell restores the reachable legacy views without replacing the pet', () => {
-  assert.match(desktopShell, /const welcomeOpen = ref\(stored\('xiaonian-welcome-complete-v1'\) !== 'true'\)/);
-  assert.match(desktopShell, /<WelcomeView v-if="welcomeOpen" @enter="enter" \/>/);
-  assert.match(desktopShell, /<StudioView v-if="activeView === 'studio'"/);
+test('desktop shell owns native product views without embedding legacy or pet surfaces', () => {
+  assert.doesNotMatch(desktopShell, /WelcomeView|StudioView|XiaoNianPet/);
+  assert.match(desktopShell, /<CompanionView v-if="activeView === 'xiaonian'"/);
+  assert.match(desktopShell, /<DeviceAccessView v-else-if="activeView === 'devices'"/);
   assert.match(desktopShell, /<ControlView v-else-if="activeView === 'control'" \/>/);
-  assert.match(desktopShell, /<PlaysView v-else \/>/);
-  assert.match(desktopShell, /\{ key: 'studio', label: '设备接入'/);
-  assert.match(desktopShell, /\{ key: 'control', label: '实时控制'/);
-  assert.match(desktopShell, /\{ key: 'plays', label: '气压玩法'/);
-  assert.equal((desktopShell.match(/<XiaoNianPet\s*\/>/g) || []).length, 1);
+  assert.match(desktopShell, /<PlaysView v-else-if="activeView === 'plays'" \/>/);
+  assert.match(desktopShell, /<SettingsView v-else \/>/);
+  assert.match(desktopShell, /\{ key: 'xiaonian', label: '小念'/);
+  assert.match(desktopShell, /\{ key: 'devices', label: '设备'/);
+  assert.match(desktopShell, /\{ key: 'control', label: '控制'/);
+  assert.match(desktopShell, /\{ key: 'plays', label: '玩法'/);
+  assert.match(desktopShell, /\{ key: 'settings', label: '设置'/);
+  assert.match(desktopShell, /runtime\.emergencyStop/);
+  assert.match(desktopShell, /showMainWindow|showPetWindow/);
 });
 
-test('welcome view preserves the full safety gate and both original entry choices', () => {
+test('native XiaoNian conversation is the default client surface and keeps rich context controls', () => {
+  assert.match(desktopShell, /getItem\('xiaonian-desktop-view-v2'\) \|\| 'xiaonian'/);
+  assert.match(companionView, /data-testid="companion-view"/);
+  assert.match(companionView, /aria-label="小念对话工作区"/);
+  assert.match(companionView, /runtime\.sendChatDraft\(\)/);
+  assert.match(companionView, /runtime\.toggleRecording/);
+  assert.match(companionView, /runtime\.runSelectedScreenMode\(\)/);
+  assert.match(companionView, /runtime\.launchContextMode\(mode\.key\)/);
+  assert.match(companionView, /runtime\.setTtsEnabled/);
+  assert.match(companionView, /runtime\.loadRoleCardCurrent\(\)/);
+  assert.match(companionView, /runtime\.selectedDevice/);
+  assert.match(companionView, /emit\('navigate', 'devices'\)/);
+  assert.doesNotMatch(companionView, /BLE|MQTT|PROVISION|SETUP FLOW|酒馆桥接|DeviceSpiritChat/);
+  assert.match(css, /\.companion-workspace/);
+  assert.match(css, /\.companion-thread/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
+});
+
+test('legacy welcome remains migration inventory and is absent from the default shell', () => {
   assert.match(welcome, /data-testid="welcome-view"/);
   assert.match(welcome, /ST IOT BRIDGE/);
   assert.match(welcome, /让剧情有体温/);
@@ -134,10 +168,18 @@ test('welcome view preserves the full safety gate and both original entry choice
   assert.match(welcome, /v-model="consentAccepted" type="checkbox"/);
   assert.match(welcome, /@click="enter\('studio'\)"[^>]*>开始使用</);
   assert.match(welcome, /@click="enter\('bridge'\)"[^>]*>配置模型 \/ 酒馆</);
+  assert.doesNotMatch(desktopShell, /WelcomeView|welcomeOpen/);
 });
 
-test('studio cockpit retains the six device, access, output, sensor, safety, and command regions', () => {
-  assert.match(studio, /<StatusCockpit :active-panel="activePanel" @toggle="togglePanel" \/>/);
+test('secondary device status is native while the legacy cockpit is advanced-only', () => {
+  assert.match(deviceAccess, /data-testid="device-access-view"/);
+  assert.match(deviceAccess, /runtime\.persistSelectedDevice/);
+  assert.match(deviceAccess, /runtime\.refresh\(\)/);
+  assert.match(deviceAccess, /安全准备/);
+  assert.doesNotMatch(deviceAccess, /StatusCockpit|DeviceSpiritChat|FlowPanel|SETUP FLOW|酒馆/);
+  assert.match(settingsView, /<details[^>]*class="native-diagnostics"/);
+  assert.match(settingsView, /<StatusCockpit :active-panel="activePanel" @toggle="togglePanel" \/>/);
+  assert.match(settingsView, /<FlowPanel v-if="activePanel"/);
   assert.match(cockpit, /data-testid="status-cockpit"/);
   const regions = [
     ["'device'", 'deviceLabel'],
@@ -154,7 +196,7 @@ test('studio cockpit retains the six device, access, output, sensor, safety, and
   assert.match(cockpit, /state\.settings\?\.safetyConsentAccepted/);
 });
 
-test('provisioning keeps the four-step legacy UI but hands device-layer work to the main client', () => {
+test('legacy provisioning handoff remains available as migration inventory but not the default device page', () => {
   assert.match(provision, /data-testid="provision-handoff"/);
   for (const label of ['扫描设备', '填写 Wi-Fi', '确认环境', '等待上线']) assert.match(provision, new RegExp(label));
   assert.match(provision, /const payload = await runtime\.provisionStatus\?\.\(\)/);
@@ -162,6 +204,7 @@ test('provisioning keeps the four-step legacy UI but hands device-layer work to 
   assert.match(provision, /小念不会直接扫描 BLE、保存 Wi-Fi 或启动 MQTT/);
   assert.match(provision, /由主客户端继续/);
   assert.match(provision, /@click="runtime\.refresh\(\)"/);
+  assert.doesNotMatch(deviceAccess, /ProvisionHandoff/);
 });
 
 test('device spirit restores the large chat, consent gate, slash stops, tavern, and play entry', () => {
@@ -177,34 +220,38 @@ test('device spirit restores the large chat, consent gate, slash stops, tavern, 
   assert.match(spiritChat, /emit\('open-play', selectedPlayId\)/);
 });
 
-test('device spirit welcome requests travel through StudioView to DesktopShell', () => {
+test('device spirit remains migration inventory and is absent from native default navigation', () => {
   assert.match(spiritChat, /@click="emit\('open-welcome'\)">查看完整引导<\/button>/);
   assert.match(studio, /defineEmits\(\['navigate', 'bridge-focused', 'open-welcome'\]\)/);
   assert.match(studio, /<DeviceSpiritChat[^>]*@open-welcome="emit\('open-welcome'\)"/);
-  assert.match(desktopShell, /<StudioView[^>]*@open-welcome="welcomeOpen = true"/);
-  assert.match(desktopShell, /<WelcomeView v-if="welcomeOpen" @enter="enter" \/>/);
+  assert.doesNotMatch(desktopShell, /StudioView|DeviceSpiritChat|open-welcome/);
+  assert.doesNotMatch(deviceAccess, /DeviceSpiritChat|设备精灵/);
 });
 
-test('opening and refreshing the command panel both load eighty audit entries', () => {
+test('advanced diagnostics retains command audit without owning the default device page', () => {
   assert.match(cockpit, /@click="emit\('toggle', 'commands'\)">指令<\/button>/);
-  assert.match(studio, /<FlowPanel v-if="activePanel" :panel="activePanel"/);
+  assert.match(settingsView, /<FlowPanel v-if="activePanel" :panel="activePanel"/);
   assert.match(flowPanel, /watch\(\(\) => props\.panel, \(panel\) => \{\s*if \(panel === 'commands'\) void runtime\.loadAudit\(80\);\s*\}, \{ immediate: true \}\);/);
   assert.match(flowPanel, /@click="runtime\.loadAudit\(80\)"/);
 });
 
-test('realtime HUD keeps connection, safety, low-output test, records, and global stop controls', () => {
-  assert.match(realtimeHud, /data-testid="realtime-control-hud"/);
+test('native realtime workspace keeps safety behavior without Tavern HUD composition', () => {
+  assert.match(controlView, /data-testid="control-view"/);
+  assert.doesNotMatch(controlView, /STORY LINK|实时桥接监看|控制 HUD/);
+  assert.match(realtimeHud, /data-testid="realtime-control-workspace"/);
+  assert.doesNotMatch(realtimeHud, /酒馆桥接|cp-realtime-control-hud|collapsed/);
   for (const tab of [
     "{ key: 'connection', label: '连接' }",
     "{ key: 'safety', label: '安全' }",
     "{ key: 'test', label: '测试' }",
     "{ key: 'records', label: '记录' }",
-  ]) assert.ok(realtimeHud.includes(tab), `${tab} should remain in the HUD`);
+  ]) assert.ok(realtimeHud.includes(tab), `${tab} should remain in the workspace`);
   assert.match(realtimeHud, /runtime\.setReportDelay\(value\)/);
   assert.match(realtimeHud, /runtime\.startManualOutput\(\{ capability, value:[\s\S]*durationMs: 500 \}\)/);
   assert.match(realtimeHud, /首次点击预备，四秒内再次点击才会输出 0\.5 秒/);
   assert.match(realtimeHud, /runtime\.loadAudit\(40\)/);
-  assert.ok((realtimeHud.match(/runtime\.emergencyStop/g) || []).length >= 2);
+  assert.ok((realtimeHud.match(/runtime\.emergencyStop/g) || []).length >= 1);
+  assert.match(desktopShell, /class="app-header__stop"[^>]*@click="runtime\.emergencyStop"/);
 });
 
 test('all three pressure plays remain available and use the safe program engine', () => {
@@ -231,7 +278,7 @@ test('pet dimensions and controls stay aligned with the original component', () 
   assert.match(css, /\.xn-panel\s*\{[^}]*width:\s*min\(364px,\s*calc\(100vw - 24px\)\)/is);
   assert.match(css, /data-density='roomy'[^}]*\.xn-panel\s*\{[^}]*width:\s*min\(390px/is);
   assert.doesNotMatch(pet, /xn-pet__quick-stop|xn-safety-rail|刷新状态|颜色主题/);
-  assert.doesNotMatch(css, /\.xn-pet__quick-stop|\.xn-safety-rail|\.xn-panel__icon/);
+  assert.doesNotMatch(css, /\.xn-pet__quick-stop|\.xn-safety-rail/);
 });
 
 test('connection and watchdog state reuse the original pet and STOP controls', () => {

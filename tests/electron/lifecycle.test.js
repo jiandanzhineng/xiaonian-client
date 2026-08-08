@@ -33,32 +33,141 @@ describe('Electron lifecycle', () => {
     assert.equal(harness.BrowserWindow.instances.length, 0);
   });
 
-  test('uses fixed backend settings and focuses the existing window for a second instance', async () => {
+  test('creates separate main and global-pet windows and focuses main for a second instance', async () => {
     const harness = createHarness();
     const lifecycle = createDesktopLifecycle(harness.dependencies);
 
     const result = await lifecycle.start();
     const window = harness.BrowserWindow.instances[0];
+    const petWindow = harness.BrowserWindow.instances[1];
 
-    assert.deepEqual(result, { singleInstance: true, backendStarted: true, url: DEVELOPMENT_URL });
+    assert.deepEqual(result, {
+      singleInstance: true,
+      backendStarted: true,
+      url: DEVELOPMENT_URL,
+      petUrl: `${DEVELOPMENT_URL}/?surface=pet`,
+    });
     assert.equal(window.options.width, 1180);
     assert.equal(window.options.height, 800);
     assert.equal(window.options.useContentSize, true);
     assert.equal(window.options.minWidth, 900);
     assert.equal(window.options.minHeight, 640);
+    assert.equal(petWindow.options.width, 420);
+    assert.equal(petWindow.options.height, 620);
+    assert.equal(petWindow.options.x, 996);
+    assert.equal(petWindow.options.y, 256);
+    assert.equal(petWindow.options.transparent, true);
+    assert.equal(petWindow.options.frame, false);
+    assert.equal(petWindow.options.skipTaskbar, true);
+    assert.equal(petWindow.options.alwaysOnTop, true);
+    assert.equal(petWindow.options.resizable, false);
+    assert.deepEqual(petWindow.alwaysOnTopCalls, [[true, 'pop-up-menu']]);
+    assert.deepEqual(petWindow.visibleOnAllWorkspacesCalls, [[true, { visibleOnFullScreen: true }]]);
     assert.deepEqual(harness.calls.backendOptions, [{
       host: BACKEND_HOST,
       port: BACKEND_PORT,
       dataDir: path.join(harness.app.getPath('userData'), 'data'),
     }]);
     assert.deepEqual(window.loadedUrls, [DEVELOPMENT_URL]);
+    assert.deepEqual(petWindow.loadedUrls, [`${DEVELOPMENT_URL}/?surface=pet`]);
     assert.equal(window.showCalls, 1);
+    assert.equal(petWindow.showCalls, 1);
 
     window.minimized = true;
     harness.app.emit('second-instance');
     assert.equal(window.restoreCalls, 1);
     assert.equal(window.showCalls, 2);
     assert.equal(window.focusCalls, 1);
+    assert.equal(petWindow.focusCalls, 0);
+  });
+
+  test('hides only the main window on close and keeps the pet alive until explicit quit', async () => {
+    let closeCalls = 0;
+    const backend = { url: 'http://127.0.0.1:5280', close: async () => { closeCalls += 1; return { ok: true }; } };
+    const harness = createHarness({ backend });
+    const lifecycle = createDesktopLifecycle(harness.dependencies);
+    await lifecycle.start();
+    const mainWindow = harness.BrowserWindow.instances[0];
+    const petWindow = harness.BrowserWindow.instances[1];
+    const closeEvent = quitEvent();
+
+    mainWindow.emit('close', closeEvent);
+    assert.equal(closeEvent.prevented, true);
+    assert.equal(mainWindow.hideCalls, 1);
+    assert.equal(petWindow.hideCalls, 0);
+    assert.equal(petWindow.isDestroyed(), false);
+    assert.equal(closeCalls, 0);
+
+    const shown = await harness.ipcMain.handlers.get(CHANNELS.showMainWindow)();
+    assert.deepEqual(shown, { ok: true });
+    assert.equal(mainWindow.showCalls, 2);
+    assert.equal(mainWindow.focusCalls, 1);
+
+    const petShown = await harness.ipcMain.handlers.get(CHANNELS.showPetWindow)();
+    assert.deepEqual(petShown, { ok: true });
+    assert.equal(petWindow.showCalls, 2);
+    assert.equal(petWindow.focusCalls, 1);
+
+    harness.app.emit('before-quit', quitEvent());
+    await immediate();
+    assert.equal(closeCalls, 1);
+    assert.equal(harness.app.quitCalls, 1);
+  });
+
+  test('keeps a healthy main renderer available when only the pet renderer fails and retries the pet independently', async () => {
+    const logs = [];
+    const failure = Object.assign(new Error('pet renderer unavailable'), { code: 'ERR_PET_LOAD_FAILED' });
+    const harness = createHarness({ logger: { error(entry) { logs.push(JSON.parse(entry)); } } });
+    harness.BrowserWindow.loadError = (window) => (
+      window === harness.BrowserWindow.instances[1] ? failure : null
+    );
+    const lifecycle = createDesktopLifecycle(harness.dependencies);
+
+    const result = await lifecycle.start();
+    const mainWindow = harness.BrowserWindow.instances[0];
+    const failedPetWindow = harness.BrowserWindow.instances[1];
+
+    assert.deepEqual(result, {
+      singleInstance: true,
+      backendStarted: true,
+      rendererLoaded: true,
+      petLoaded: false,
+      url: DEVELOPMENT_URL,
+    });
+    assert.deepEqual(mainWindow.loadedUrls, [DEVELOPMENT_URL]);
+    assert.equal(mainWindow.isVisible(), true);
+    assert.equal(failedPetWindow.isDestroyed(), true);
+    assert.equal(lifecycle.getPetWindow(), null);
+    assert.equal(logs[0].event, 'electron.pet_window_load_failed');
+    assert.equal(logs[0].error.code, 'ERR_PET_LOAD_FAILED');
+
+    const retried = await harness.ipcMain.handlers.get(CHANNELS.showPetWindow)();
+    const recoveredPetWindow = harness.BrowserWindow.instances[2];
+    assert.deepEqual(retried, { ok: true });
+    assert.deepEqual(recoveredPetWindow.loadedUrls, [`${DEVELOPMENT_URL}/?surface=pet`]);
+    assert.equal(recoveredPetWindow.isVisible(), true);
+    assert.equal(recoveredPetWindow.focusCalls, 1);
+    assert.equal(lifecycle.getMainWindow(), mainWindow);
+  });
+
+  test('recreates one missing pet through IPC, activation, or a second-instance event', async () => {
+    const harness = createHarness();
+    const lifecycle = createDesktopLifecycle(harness.dependencies);
+    await lifecycle.start();
+    const mainWindow = lifecycle.getMainWindow();
+
+    lifecycle.getPetWindow().destroy();
+    assert.equal(lifecycle.getPetWindow(), null);
+    assert.deepEqual(await harness.ipcMain.handlers.get(CHANNELS.showPetWindow)(), { ok: true });
+    assert.equal(harness.BrowserWindow.instances.length, 3);
+
+    lifecycle.getPetWindow().destroy();
+    harness.app.emit('activate');
+    harness.app.emit('second-instance');
+    await immediate();
+    assert.equal(harness.BrowserWindow.instances.length, 4);
+    assert.equal(lifecycle.getPetWindow().isVisible(), true);
+    assert.ok(mainWindow.focusCalls >= 2);
   });
 
   test('loads the backend URL in production and a local error page after backend startup failure', async (t) => {
@@ -68,6 +177,7 @@ describe('Electron lifecycle', () => {
       const result = await lifecycle.start();
       assert.equal(result.url, 'http://127.0.0.1:5280');
       assert.deepEqual(harness.BrowserWindow.instances[0].loadedUrls, ['http://127.0.0.1:5280']);
+      assert.deepEqual(harness.BrowserWindow.instances[1].loadedUrls, ['http://127.0.0.1:5280/?surface=pet']);
     });
 
     await t.test('backend error page', async () => {

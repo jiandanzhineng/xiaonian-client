@@ -1,11 +1,10 @@
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue';
-import { ChevronDown, Pause, RefreshCw } from '@lucide/vue';
+import { Activity, Gauge, Pause, RefreshCw, ShieldCheck } from '@lucide/vue';
 import { useXiaoNianRuntime } from '../runtime.mjs';
 
 const runtime = useXiaoNianRuntime();
 const state = runtime.state;
-const collapsed = ref(false);
 const activeTab = ref('connection');
 const armedTest = ref('');
 const reportDelay = ref(1000);
@@ -26,7 +25,7 @@ const data = computed(() => ({
   ...(device.value?.nativeState || {}),
 }));
 const output = computed(() => runtime.helpers.deviceOutput(device.value));
-const deviceLabel = computed(() => device.value ? runtime.helpers.deviceName(device.value) : '等待设备');
+const deviceLabel = computed(() => device.value ? runtime.helpers.deviceName(device.value) : '未选择设备');
 const permissionStrength = computed(() => runtime.outputPermission('strength'));
 const permissionShock = computed(() => runtime.outputPermission('shock'));
 const auditEntries = computed(() => Array.isArray(state.auditEntries) ? state.auditEntries : []);
@@ -56,7 +55,7 @@ const sensorMetrics = computed(() => [
 ].filter((item) => item.value !== null));
 const outputMetrics = computed(() => [
   { key: 'strength', label: '震动', value: output.value.strength, max: Math.max(1, Number(state.settings?.strengthMax || 255)) },
-  { key: 'shock', label: '电击', value: output.value.shock ? output.value.voltage : 0, max: Math.max(1, Number(state.settings?.voltageMax || 100)) },
+  { key: 'shock', label: '电压', value: output.value.shock ? output.value.voltage : 0, max: Math.max(1, Number(state.settings?.voltageMax || 100)), unit: 'V' },
 ]);
 
 function percentage(metric) {
@@ -102,58 +101,53 @@ onMounted(() => runtime.loadAudit(40));
 </script>
 
 <template>
-  <div id="cp-realtime-control-hud" :class="{ collapsed, streaming: state.eventsConnected }" data-testid="realtime-control-hud">
-    <div class="cp-realtime-control-hud__shell">
-      <button type="button" class="cp-realtime-control-hud__collapse" :aria-expanded="!collapsed" @click="collapsed = !collapsed">
-        <span><i :data-tone="runtime.connection.value.tone"></i>酒馆桥接</span><span><em>{{ deviceLabel }}</em><ChevronDown :size="15" /></span>
-      </button>
+  <div class="native-control" data-testid="realtime-control-workspace">
+    <header class="native-control__bar">
+      <label><span>当前设备</span><select :value="state.selectedDeviceId" @change="selectDevice"><option value="">自动选择</option><option v-for="row in state.devices" :key="row.id" :value="row.id">{{ runtime.helpers.deviceName(row) }} · {{ row.online || row.connected ? '在线' : '离线' }}</option></select></label>
+      <div class="native-control__status"><span :data-tone="runtime.helpers.deviceOnline(device) ? 'ok' : 'danger'"><i></i>{{ runtime.helpers.deviceOnline(device) ? '设备在线' : '设备离线' }}</span><span :data-tone="runtime.watchdog.value.tone"><ShieldCheck :size="15" />{{ runtime.watchdog.value.label }}</span></div>
+      <button type="button" class="native-button" :disabled="state.refreshBusy" @click="runtime.refresh()"><RefreshCw :size="16" :class="{ spinning: state.refreshBusy }" />刷新</button>
+    </header>
 
-      <div v-if="!collapsed" class="cp-realtime-control-hud__body">
-        <section class="cp-realtime-control-hud__hero">
-          <div class="cp-realtime-control-hud__identity"><div><strong>{{ deviceLabel }}</strong><span>{{ device?.type || device?.deviceType || '未识别设备' }}<i></i><em>{{ device?.id || '—' }}</em></span></div><div><b :data-tone="runtime.helpers.deviceOnline(device) ? 'ok' : 'danger'">{{ runtime.helpers.deviceOnline(device) ? '已连接' : '未连接' }}</b><small>小念实时控制</small></div></div>
-
-          <div class="cp-realtime-control-hud__live-grid">
-            <div><h3>感应输入</h3><p v-if="!sensorMetrics.length">尚未收到感应字段</p><label v-for="metric in sensorMetrics" :key="metric.key"><span>{{ metric.label }}</span><i><b :style="{ transform: `scaleX(${percentage(metric) / 100})` }"></b></i><strong>{{ metric.value }}</strong></label></div>
-            <div><h3>设备输出</h3><label v-for="metric in outputMetrics" :key="metric.key"><span>{{ metric.label }}</span><i><b :style="{ transform: `scaleX(${percentage(metric) / 100})` }"></b></i><strong>{{ metric.value }}</strong></label></div>
-          </div>
-
-          <div class="cp-realtime-control-hud__telemetry"><span><em>电量</em><strong>{{ finite(['battery', 'batteryPercent']) ?? '—' }}%</strong></span><span><em>采样</em><strong>{{ reportDelay }}ms</strong></span><span><em>链路</em><strong>{{ runtime.connection.value.label }}</strong></span><span><em>更新</em><strong>{{ state.lastSyncAt ? '刚刚' : '等待' }}</strong></span></div>
-        </section>
-
-        <details class="cp-realtime-control-hud__advanced" open>
-          <summary><span>调整层</span><small>连接 · 安全 · 测试 · 记录</small><ChevronDown :size="14" /></summary>
-          <div class="cp-realtime-control-hud__adjuster">
-            <div class="cp-realtime-control-hud__tabs" role="tablist"><button v-for="tab in tabs" :key="tab.key" type="button" role="tab" :aria-selected="activeTab === tab.key" :data-active="activeTab === tab.key" @click="activeTab = tab.key">{{ tab.label }}</button></div>
-
-            <section v-if="activeTab === 'connection'" class="cp-realtime-control-hud__pane">
-              <header><div><h3>桥接会话</h3><p :data-tone="runtime.connection.value.tone">{{ runtime.connection.value.label }}</p></div><span>{{ runtime.watchdog.value.label }}</span></header>
-              <div class="cp-realtime-control-hud__device-line"><select :value="state.selectedDeviceId" @change="selectDevice"><option value="">跟随当前设备</option><option v-for="row in state.devices" :key="row.id" :value="row.id">{{ runtime.helpers.deviceName(row) }} · {{ row.online || row.connected ? '在线' : '离线' }}</option></select><button type="button" :disabled="state.refreshBusy" @click="runtime.refresh()"><RefreshCw :size="13" />刷新</button></div>
-              <div class="cp-realtime-control-hud__rate"><span>采样速度</span><div><button v-for="preset in [250, 500, 1000, 2000]" :key="preset" type="button" :data-active="reportDelay === preset" :disabled="!device" @click="applyReportDelay(preset)">{{ preset }}ms</button></div></div>
-              <p>小念和酒馆可同时控制当前设备；所有调用都经过同一套安全限制和自动停止。</p>
-            </section>
-
-            <form v-else-if="activeTab === 'safety'" class="cp-realtime-control-hud__pane" @submit.prevent="saveSafety">
-              <header><div><h3>桥接剧情上限</h3><p>小念、酒馆和玩法共用。</p></div></header>
-              <label class="cp-realtime-control-hud__slider"><span>震动强度 {{ safety.strengthMax }} / 255</span><input v-model.number="safety.strengthMax" type="range" min="0" max="255" /></label>
-              <label class="cp-realtime-control-hud__slider"><span>电击电压 {{ safety.voltageMax }} / 100 V</span><input v-model.number="safety.voltageMax" type="range" min="0" max="100" /></label>
-              <div class="cp-realtime-control-hud__inline-fields"><label><span>最长输出</span><input v-model.number="safety.maxDurationMs" type="number" min="100" max="30000" step="100" /></label><label><span>冷却</span><input v-model.number="safety.cooldownMs" type="number" min="0" max="60000" step="100" /></label><button type="submit" :disabled="state.settingsBusy">保存</button></div>
-            </form>
-
-            <section v-else-if="activeTab === 'test'" class="cp-realtime-control-hud__pane">
-              <header><div><h3>低强试运行</h3><p>首次点击预备，四秒内再次点击才会输出 0.5 秒。</p></div></header>
-              <div class="cp-realtime-control-hud__test"><article><div><strong>震动通道</strong><span>{{ permissionStrength.allowed ? '安全检查通过' : permissionStrength.reasons[0] }}</span></div><button type="button" :disabled="!permissionStrength.allowed || state.outputBusy" @click="runTest('strength')">{{ armedTest === 'strength' ? '再次点击确认' : '低强试运行' }}</button></article><article><div><strong>电击通道</strong><span>{{ permissionShock.allowed ? '安全检查通过' : permissionShock.reasons[0] }}</span></div><button type="button" :disabled="!permissionShock.allowed || state.outputBusy" @click="runTest('shock')">{{ armedTest === 'shock' ? '再次点击确认' : '低压试运行' }}</button></article></div>
-              <button type="button" class="cp-realtime-control-hud__stop" :disabled="state.stopBusy" @click="runtime.emergencyStop"><Pause :size="14" />全部停止</button>
-            </section>
-
-            <section v-else class="cp-realtime-control-hud__pane">
-              <header><div><h3>最近记录</h3><p>{{ state.auditError || '小念本地审计记录' }}</p></div><button type="button" :disabled="state.auditBusy" @click="runtime.loadAudit(40)"><RefreshCw :size="13" />刷新</button></header>
-              <ol v-if="auditEntries.length" class="cp-realtime-control-hud__logs"><li v-for="(entry, index) in auditEntries.slice(0, 12)" :key="entry.id || `${entry.at}-${index}`"><span><strong>{{ entryTitle(entry) }}</strong><time>{{ entry.at || entry.timestamp || '刚刚' }}</time></span><p>{{ [entry.deviceId, entry.capability, entry.source, entry.reason].filter(Boolean).join(' · ') || '本地事件' }}</p></li></ol><p v-else class="cp-realtime-control-hud__empty">暂无设备记录。</p>
-            </section>
-          </div>
-        </details>
-
-        <div class="cp-realtime-control-hud__footer"><button type="button" :disabled="state.refreshBusy" @click="runtime.refresh()"><RefreshCw :size="14" />刷新全部</button><button type="button" class="danger" :disabled="state.stopBusy" @click="runtime.emergencyStop"><Pause :size="14" />全部停止</button></div>
-      </div>
+    <div class="native-control__live">
+      <section>
+        <header><div><Activity :size="19" /><span><strong>感应输入</strong><small>{{ state.eventsConnected ? '实时更新' : '等待连接' }}</small></span></div></header>
+        <div v-if="sensorMetrics.length" class="native-control__meters"><label v-for="metric in sensorMetrics" :key="metric.key"><span>{{ metric.label }}</span><i><b :style="{ transform: `scaleX(${percentage(metric) / 100})` }"></b></i><strong>{{ metric.value }}</strong></label></div>
+        <p v-else class="native-control__empty">尚未收到感应数据</p>
+      </section>
+      <section>
+        <header><div><Gauge :size="19" /><span><strong>设备输出</strong><small>{{ output.strength || output.shock ? '输出进行中' : '当前归零' }}</small></span></div></header>
+        <div class="native-control__meters"><label v-for="metric in outputMetrics" :key="metric.key"><span>{{ metric.label }}</span><i><b :style="{ transform: `scaleX(${percentage(metric) / 100})` }"></b></i><strong>{{ metric.value }}{{ metric.unit || '' }}</strong></label></div>
+      </section>
     </div>
+
+    <div class="native-control__tabs" role="tablist" aria-label="控制页面">
+      <button v-for="tab in tabs" :key="tab.key" type="button" role="tab" :aria-selected="activeTab === tab.key" :data-active="activeTab === tab.key" @click="activeTab = tab.key">{{ tab.label }}</button>
+    </div>
+
+    <section v-if="activeTab === 'connection'" class="native-control__pane">
+      <div class="native-control__pane-head"><div><h2>连接状态</h2><p>{{ runtime.connection.value.label }}</p></div><strong>{{ deviceLabel }}</strong></div>
+      <div class="native-control__facts"><span><em>数据更新</em><strong>{{ state.lastSyncAt ? '刚刚' : '等待' }}</strong></span><span><em>采样间隔</em><strong>{{ reportDelay }} ms</strong></span><span><em>保护状态</em><strong>{{ runtime.watchdog.value.label }}</strong></span></div>
+      <div class="native-control__rate"><span>采样间隔</span><div><button v-for="preset in [250, 500, 1000, 2000]" :key="preset" type="button" :data-active="reportDelay === preset" :disabled="!device" @click="applyReportDelay(preset)">{{ preset }}ms</button></div></div>
+    </section>
+
+    <form v-else-if="activeTab === 'safety'" class="native-control__pane" @submit.prevent="saveSafety">
+      <div class="native-control__pane-head"><div><h2>输出边界</h2><p>所有控制入口共用</p></div><button type="submit" class="native-button native-button--primary" :disabled="state.settingsBusy">{{ state.settingsBusy ? '保存中' : '保存边界' }}</button></div>
+      <div class="native-control__safety-grid">
+        <label><span>震动上限</span><strong>{{ safety.strengthMax }} / 255</strong><input v-model.number="safety.strengthMax" type="range" min="0" max="255" /></label>
+        <label><span>电压上限</span><strong>{{ safety.voltageMax }} / 100 V</strong><input v-model.number="safety.voltageMax" type="range" min="0" max="100" /></label>
+        <label><span>最长输出</span><span><input v-model.number="safety.maxDurationMs" type="number" min="100" max="30000" step="100" /><b>ms</b></span></label>
+        <label><span>冷却时间</span><span><input v-model.number="safety.cooldownMs" type="number" min="0" max="60000" step="100" /><b>ms</b></span></label>
+      </div>
+    </form>
+
+    <section v-else-if="activeTab === 'test'" class="native-control__pane">
+      <div class="native-control__pane-head"><div><h2>短时测试</h2><p>首次点击预备，四秒内再次点击才会输出 0.5 秒</p></div><button type="button" class="native-button native-button--danger" :disabled="state.stopBusy" @click="runtime.emergencyStop"><Pause :size="16" />全部停止</button></div>
+      <div class="native-control__tests"><article><div><strong>震动</strong><span>{{ permissionStrength.allowed ? '安全检查通过' : permissionStrength.reasons[0] }}</span></div><button type="button" :disabled="!permissionStrength.allowed || state.outputBusy" @click="runTest('strength')">{{ armedTest === 'strength' ? '再次点击确认' : '低强度测试' }}</button></article><article><div><strong>电压</strong><span>{{ permissionShock.allowed ? '安全检查通过' : permissionShock.reasons[0] }}</span></div><button type="button" :disabled="!permissionShock.allowed || state.outputBusy" @click="runTest('shock')">{{ armedTest === 'shock' ? '再次点击确认' : '低电压测试' }}</button></article></div>
+    </section>
+
+    <section v-else class="native-control__pane">
+      <div class="native-control__pane-head"><div><h2>最近记录</h2><p>{{ state.auditError || '本地安全审计' }}</p></div><button type="button" class="native-button" :disabled="state.auditBusy" @click="runtime.loadAudit(40)"><RefreshCw :size="15" />刷新</button></div>
+      <ol v-if="auditEntries.length" class="native-control__logs"><li v-for="(entry, index) in auditEntries.slice(0, 12)" :key="entry.id || `${entry.at}-${index}`"><span><strong>{{ entryTitle(entry) }}</strong><time>{{ entry.at || entry.timestamp || '刚刚' }}</time></span><p>{{ [entry.capability, entry.source, entry.reason].filter(Boolean).join(' · ') || '本地事件' }}</p></li></ol><p v-else class="native-control__empty">暂无设备记录</p>
+    </section>
   </div>
 </template>

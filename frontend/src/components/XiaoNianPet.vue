@@ -1,4 +1,5 @@
 <script setup>
+import { MonitorUp } from '@lucide/vue';
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import ChatTab from './ChatTab.vue';
 import LinkTab from './LinkTab.vue';
@@ -14,11 +15,11 @@ const activeDevice = runtime.selectedDevice;
 const connection = runtime.connection;
 const watchdog = runtime.watchdog;
 
-const petOpen = ref(Boolean(globalThis.window?.xiaonianDesktop));
+const petOpen = ref(false);
 const activeTab = ref('chat');
 const roleStudioOpen = ref(false);
 const preferencesOpen = ref(false);
-const showGuide = ref(readStored('xiaonian-pet-guide-dismissed', '') !== '1');
+const isNativePetSurface = globalThis.document?.documentElement?.dataset?.surface === 'pet';
 const position = reactive({ x: null, y: null });
 const panelHorizontal = ref('end');
 const panelVertical = ref('bottom');
@@ -67,19 +68,6 @@ const petStyle = computed(() => ({
     : {}),
 }));
 
-function readStored(key, fallback) {
-  try { return localStorage.getItem(key) || fallback; } catch (_) { return fallback; }
-}
-
-function writeStored(key, value) {
-  try { localStorage.setItem(key, String(value)); } catch (_) {}
-}
-
-function dismissGuide() {
-  showGuide.value = false;
-  writeStored('xiaonian-pet-guide-dismissed', '1');
-}
-
 function updatePanelAnchor(rect = dockRef.value?.getBoundingClientRect()) {
   if (!rect) return;
   panelHorizontal.value = rect.left + rect.width / 2 < window.innerWidth / 2 ? 'start' : 'end';
@@ -114,6 +102,7 @@ function restorePosition() {
 }
 
 function handlePointerDown(event) {
+  if (isNativePetSurface) return;
   if (event.button !== 0) return;
   const rect = dockRef.value?.getBoundingClientRect();
   if (!rect) return;
@@ -141,11 +130,21 @@ function handlePointerMove(event) {
 }
 
 function finishPointer(event, canceled = false) {
+  if (isNativePetSurface) return;
   if (!drag || drag.pointerId !== event.pointerId) return;
   const moved = drag.moved;
   drag = null;
   if (moved) savePosition();
   else if (!canceled) petOpen.value = !petOpen.value;
+}
+
+function handleOrbClick() {
+  if (isNativePetSurface) petOpen.value = !petOpen.value;
+}
+
+async function showMainWindow() {
+  const result = await globalThis.window?.xiaonianDesktop?.showMainWindow?.();
+  if (result?.ok === false) runtime.notify('主窗口暂时无法打开', 'danger');
 }
 
 function handleResize() {
@@ -210,6 +209,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', handleResize));
       @pointermove="handlePointerMove"
       @pointerup="finishPointer"
       @pointercancel="(event) => finishPointer(event, true)"
+      @click="handleOrbClick"
       @keydown.enter.prevent="petOpen = !petOpen"
       @keydown.space.prevent="petOpen = !petOpen"
     >
@@ -240,18 +240,12 @@ onBeforeUnmount(() => window.removeEventListener('resize', handleResize));
             <strong>{{ petHeadline }}</strong>
           </div>
           <div class="xn-panel__head-actions">
+            <button v-if="isNativePetSurface" type="button" class="xn-panel__icon-action" title="打开小念客户端" aria-label="打开小念客户端" @click="showMainWindow"><MonitorUp :size="15" /></button>
             <button type="button" class="xn-panel__close" :aria-pressed="roleStudioOpen" @click="toggleRoleStudio">角色</button>
             <button type="button" class="xn-panel__close" :aria-pressed="preferencesOpen" @click="togglePreferences">个性</button>
             <button type="button" class="xn-panel__close" aria-label="收起小念" @click="petOpen = false">收起</button>
           </div>
         </header>
-
-        <div v-if="showGuide" class="xn-guide">
-          <button type="button" class="xn-guide__dismiss" aria-label="关闭首次提示" @click="dismissGuide">知道了</button>
-          <strong>先看四项状态</strong>
-          <span>设备、模型、闭环与屏幕一眼确认；语音和画面只在主动授权后启用。</span>
-          <small>小念会常驻 WebUI 与酒馆 HUD；桌面级悬浮会由后续桌面端承接。</small>
-        </div>
 
         <div class="xn-status-grid" aria-label="当前全局状态">
           <span :data-tone="runtime.helpers.deviceOnline(activeDevice) ? 'ok' : 'idle'" :title="activeDevice ? runtime.helpers.deviceName(activeDevice) : '未接入设备'">

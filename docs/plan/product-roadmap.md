@@ -56,10 +56,13 @@ firmware or device registry.
   device contracts and visible replay surfaces, latency instrumentation, and an
   information-architecture pass for the desktop UI.
 - The desktop information-architecture pass starts with a visual and structural
-  comparison against `main`, not with the old `st-iot-bridge` terminal. Device
-  access becomes a guided native setup journey, realtime control becomes an
-  integrated client workspace, the SillyTavern HUD remains compatibility-only,
-  and the legacy terminal is available only as explicitly labelled diagnostics.
+  comparison against `main`, not with the old `st-iot-bridge` terminal. Native
+  XiaoNian conversation is the default journey. The secondary device page shows
+  only already-authorized context, safety and a handoff to the independent main
+  client; discovery, pairing, provisioning and firmware remain there. Realtime
+  control becomes an integrated client workspace, the SillyTavern HUD remains
+  compatibility-only, and the legacy terminal is available only as explicitly
+  labelled diagnostics.
 - The global pet is a separate transparent Electron window above other desktop
   applications, not a panel rendered inside the main client. The main client
   configures and controls that window. Minimizing or closing only the main

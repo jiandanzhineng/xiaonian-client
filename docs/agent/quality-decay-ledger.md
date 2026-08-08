@@ -1,5 +1,209 @@
 # Quality Decay Ledger
 
+## 2026-08-08 Native Desktop Responsibilities And Global Pet Window
+
+Base commit and rollback point: `d1189a3` (`feat: add safe YCY microphone
+following`). The worktree was clean before this round. The current Electron
+process was launched through development CDP `9224` without physical output;
+baseline screenshots at 1180x800 show the device-access page reproducing the
+legacy setup cockpit, realtime control rendering a component labelled
+`酒馆桥接`, and `XiaoNianPet` overlapping both pages inside the main window.
+Those screenshots are defect evidence, not an accepted design baseline.
+
+User review also rejected the first native device-page implementation after its
+real 1153x800 capture. That implementation removed the legacy terminal but was
+only an architecture prototype: ten offline fixtures dominated the page, the
+detail pane had low information value and excessive empty space, brand and
+capability identity were weak, and the setup action exposed only a static
+three-line handoff. It is not an accepted visual or functional baseline.
+The follow-up proposal to deepen that page into a local device center was also
+rejected before integration. Repository contracts and the user's clarification
+agree that physical discovery/pairing belongs to the independent main client;
+making device access XiaoNian's default task would duplicate ownership. The
+unreferenced presentation helper prototype is removed. The new default surface
+must instead restore XiaoNian conversation as a first-class native workspace,
+with device information limited to authorized context and safe handoff.
+
+### Latest Commit, Main Comparison And Hidden Risks
+
+- `main@140f87c` is a grafted commit named `feat: restore reachable legacy
+  xiaonian ui`; it is the post-migration repository baseline, but its frontend
+  was intentionally restored as behavior inventory. `App.vue`, `DesktopShell`,
+  `StudioView`, `ControlView`, `RealtimeControlHud` and the embedded pet are
+  otherwise unchanged between `main` and the pre-round `GDDZ` shell. There is no
+  newer native information architecture to copy from `main`.
+- `DesktopShell` unconditionally mounts `XiaoNianPet`, so CSS `position: fixed`
+  can never make it a desktop-global object. It is clipped to and destroyed with
+  the main renderer, and currently obscures realtime controls.
+- Electron owns only one `BrowserWindow`; closing it enters whole-app shutdown.
+  A global pet therefore requires a second native window plus an explicit
+  distinction between hiding the main window and quitting the application.
+- `RealtimeControlHud` is a full-page wrapper around a floating/collapsible
+  SillyTavern-shaped panel and visibly says `酒馆桥接`. This duplicates a
+  compatibility surface instead of making device state, output, sensors,
+  safety and the next action native desktop responsibilities.
+- `StudioView` combines a six-region status cockpit, large setup hero, device
+  spirit, game launcher, provision handoff and protocol vocabulary. The first
+  device journey must retain safe handoff behavior without presenting the old
+  backend terminal as the product.
+- Two renderer windows will create two frontend runtime instances. They may
+  independently read the backend, but backend safety remains authoritative and
+  the pet renderer must not gain direct transport, token, provisioning or
+  process-shutdown ownership.
+- Hostile lifecycle review found that startup currently loads the main and pet
+  windows in one `try` block. A pet-only renderer failure therefore replaces an
+  already healthy main window with the generic renderer error page. It also
+  found that closing or destroying the pet leaves `showPetWindow`, activation
+  and second-instance handling unable to recreate it. Pet loading must have an
+  independent error boundary, one in-flight creation owner and an explicit
+  recovery path that never weakens main-window or backend availability.
+
+### UI Skill Invocation And Selected Rules
+
+- Reread `ui-ux-pro-max/SKILL.md`, `references/quick-reference.md`,
+  `references/pro-rules.md`, repository `AGENTS.md`, product roadmap, migration
+  plan, SillyTavern boundary, desktop information-responsibility document and
+  current verification matrix.
+- Executed the design-system query `desktop AI companion IoT device control
+  safety native minimal liquid glass` with variance 5, motion 3 and density 7;
+  UX query `desktop application navigation native device onboarding realtime
+  control progressive disclosure`; mandatory validation query `animation
+  accessibility z-index loading`; and Vue stack query `desktop shell responsive
+  navigation forms state lifecycle`.
+- Selected: clearly separate primary and secondary navigation; keep current
+  location visible; use progressive disclosure for protocol diagnostics;
+  preserve visible focus, keyboard order, local loading/error recovery and
+  reduced motion; define an explicit native window stacking policy; keep
+  status and emergency stop visible; avoid horizontal scroll and nested
+  unlabeled scrolling; retain the existing restrained light/dark liquid-glass
+  language where it supports hierarchy.
+- Rejected generated guidance: a marketing single-column hero, Inter font,
+  red-dominant palette, dark-only cinema treatment, animated ambient blobs and
+  GSAP scroll reveal conflict with the operational desktop product, established
+  typography, low-end budget and the user's request for less plugin-like
+  decoration.
+- After the user's screenshot review, reread the same skill and project rules
+  and executed `native desktop device manager setup pairing inventory online
+  offline recovery information hierarchy polished` as a design-system query,
+  `device onboarding search filter offline recovery empty state progressive
+  disclosure status clarity` in the UX domain, and `Vue desktop device list
+  modal focus management filters loading error responsive` for the Vue stack.
+  Selected rules are online-first task priority, explicit search/filter state,
+  useful no-result recovery, visible loading and error feedback, labelled
+  status beyond color, keyboard focus restoration, and honest progressive
+  disclosure of unavailable provisioning. Rejected results are landing-page
+  bento/hero composition, editorial Bodoni typography, decorative streaming
+  animation, a floating CTA and Pinia adoption for one local page; each would
+  conflict with the existing application shell or add no current product value.
+- After the user clarified that XiaoNian does not own device onboarding, reread
+  `ui-ux-pro-max/SKILL.md`, `references/quick-reference.md` and
+  `references/pro-rules.md`, then executed `AI desktop companion conversation
+  native app calm playful glass accessibility` as a design-system query and
+  `desktop companion conversation navigation progressive disclosure status
+  controls` in the UX domain. Selected rules are conversation-first task
+  priority, an immediately recognizable composer, persistent but subordinate
+  safety context, predictable primary navigation, 44px interaction targets,
+  visible disabled reasons, restrained motion and no decorative card nesting.
+  Rejected results are marketing hero composition, dark-only cinematic styling,
+  ornamental gradients and a dense device dashboard because they compete with
+  the companion conversation or duplicate the independent main client.
+
+### Alternatives, Horizons And Decision
+
+- Chosen: one Electron process and backend with two BrowserWindows. A dedicated
+  query-selected pet renderer shares only backend APIs and the isolated preload;
+  the main shell does not mount the pet. The pet window is transparent,
+  frameless, skip-taskbar and always-on-top; closing the main window hides it,
+  while explicit application quit remains the sole owner of safe backend
+  shutdown.
+- Rejected: keep the pet in the main DOM and raise `z-index`. CSS cannot cross
+  an operating-system window boundary, so it cannot satisfy global desktop
+  layering or main-window lifecycle independence.
+- Rejected for this milestone: a second executable/process for the pet. It
+  multiplies backend, single-instance, updater and shutdown coordination before
+  the independent-window contract is proven.
+- One step: prove exact native window options, distinct URLs, main-close hide,
+  pet survival, second-instance focus and explicit quit gating; then capture the
+  actual two-window Electron composition.
+- Ten steps: main-client settings can open/focus the pet, pet preference changes
+  can update bounds/docking through bounded IPC, and role/voice/screen/link
+  surfaces can be progressively separated without giving renderers device
+  transport ownership.
+- Hundred steps: desktop, mobile and embedded companions may use different
+  presentation hosts while sharing backend contracts. Native window policy,
+  platform permissions, updater lifecycle, multi-display persistence and
+  accessibility remain platform-specific acceptance surfaces.
+- Counterfactual: a permanently visible always-on-top window can itself become
+  obstructive. The pet must offer collapse and an obvious way to reopen the
+  main client; click-through and topmost levels must remain user-controlled in
+  later policy work rather than silently swallowing input.
+- Pre-mortem: the pet accidentally loads the full shell, the main shell still
+  embeds a pet, main close quits the backend, a stale close handler hides during
+  explicit quit, the pet inherits opaque background, second instance focuses
+  the pet instead of the main window, controls retain Tavern wording, narrow
+  labels clip, or a screenshot comes from a stale dev process.
+
+### Planned Falsification And Acceptance
+
+- Electron tests will assert two windows with distinct main/pet options and
+  URLs, isolated/sandboxed preload, transparent frameless always-on-top pet,
+  main close prevention plus hide, pet survival, second-instance main focus,
+  and exact `ok:true` backend shutdown before explicit app exit.
+- Adversarial Electron tests will inject a pet-only load failure and prove the
+  healthy main renderer is not replaced by an error page, then retry through
+  IPC. They will destroy the pet after startup and prove IPC, activation and a
+  second-instance event recreate one pet window without creating a duplicate.
+- The first native-CDP verifier attempt exposed a stale-state blind spot: the
+  selected desktop page persists across runs, so waiting for a default device
+  page can hang after an earlier control-page session. Acceptance now navigates
+  explicitly to each page and records the current constrained native viewport;
+  constructor defaults and minimum bounds remain separate unit-test evidence.
+- The first strict inner-text measurement found the Chinese product title used
+  a `15px/1.1` line box whose `scrollHeight` exceeded `clientHeight` by two
+  pixels under the real macOS fallback font. The title now uses a fixed `1.4`
+  line height; the assertion remains strict rather than treating visible glyphs
+  as proof that Windows, zoom and fallback-font rendering cannot clip.
+- The earlier device-center test plan is superseded. XiaoNian will test only
+  authorized-device context, stale/offline/read-error handling, deterministic
+  selected-device persistence, safe refresh and an honest handoff to the
+  independent main client. Discovery, pairing, provisioning, firmware and
+  transport controls must remain absent from the XiaoNian page.
+- Frontend contracts will assert query-selected surface ownership, no
+  `XiaoNianPet` import in `DesktopShell`, no `酒馆桥接`/`控制 HUD` wording in the
+  main realtime page, no old setup cockpit/device-spirit composition in the
+  default device page, and preserved visible emergency stop, device selection,
+  sensor/output values, safety controls and audit access.
+- Real Electron acceptance will use the current worktree and owned
+  `5174/5280/9224` processes. It must capture main device and realtime pages plus
+  the separate pet window, check main-window hide/pet survival, light/dark,
+  focus, reduced motion, continuous resize and required desktop widths. Browser
+  checks remain supporting evidence; native window properties cannot be closed
+  by browser-only screenshots.
+- Multi-display/DPI docking, click-through policy, packaged Windows/macOS
+  behavior, fresh install, low-end/soak and real-user acceptance remain
+  `blocked` unless separately executed in this round. No physical-device output
+  is authorized.
+
+### In-Review Checkpoint Evidence
+
+- `mock-tested`: the inherited implementation passed 100 frontend tests, 35
+  Electron tests and a production Vite build. The Electron tests cover distinct
+  main/pet renderer URLs, transparent frameless always-on-top pet properties,
+  main-close hide, explicit-quit shutdown, pet-only load failure isolation and
+  recreation through IPC, activation and second-instance handling.
+- A real Electron CDP run at `1153x800` proved the main renderer contains no
+  embedded pet and the pet uses a separate `420x620` renderer. The first
+  conversation capture exposed a stale Vite HMR stylesheet graph: the new DOM
+  had loaded while the newly imported companion stylesheet had not. A full
+  renderer reload loaded `.companion-workspace` as a grid and produced the
+  styled conversation workspace. Verification must reload the exact artifact
+  before capture and assert a sentinel computed style so a naked DOM cannot be
+  mistaken for visual evidence.
+- This is a recoverable in-review checkpoint, not visual acceptance. The device
+  page still overstates XiaoNian's onboarding responsibility, the native verifier
+  still begins at that stale page, the conversation matrix is incomplete, and
+  the user has not frozen any desktop surface.
+
 ## 2026-08-08 GDDZ YCY Live Microphone Follow
 
 Base commit and rollback point: `43f2378` (`feat: add global pet

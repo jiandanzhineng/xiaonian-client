@@ -7,6 +7,8 @@
 @import './styles/pet-preferences.css';
 @import './styles/settings.css';
 @import './styles/desktop.css';
+@import './styles/native-desktop.css';
+@import './styles/companion.css';
 
 :root {
   color-scheme: light;

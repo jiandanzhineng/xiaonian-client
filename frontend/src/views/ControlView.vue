@@ -3,8 +3,10 @@ import RealtimeControlHud from '../components/RealtimeControlHud.vue';
 </script>
 
 <template>
-  <section class="control-view" data-testid="control-view">
-    <div class="control-view__backdrop"><span>STORY LINK</span><strong>实时桥接监看</strong><p>剧情运行时，控制 HUD 会保持设备、感应、输出和安全状态在同一视野。</p></div>
+  <section class="native-page control-view" data-testid="control-view">
+    <header class="native-page__header">
+      <div><span>LIVE</span><h1>实时控制</h1><p>输入、输出与安全状态</p></div>
+    </header>
     <RealtimeControlHud />
   </section>
 </template>

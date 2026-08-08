@@ -11,15 +11,18 @@ physical-device authority into presentation code.
 
 ## First-View Contract
 
-Every desktop state must answer three questions without opening a secondary
-settings page: which device or runtime is available, whether automated physical
-output is safe, and which action the user can take next. The global status row,
-`STOP`, `SENSE`, `AUTO` and `VIEW` retain that responsibility while a role or
-personalization subview is open.
+The default desktop destination is XiaoNian conversation and companionship, not
+device provisioning or a restored operations terminal. Every desktop state
+must still answer three questions without opening a secondary settings page:
+which device or runtime is available, whether automated physical output is
+safe, and which action the user can take next. Conversation, current role,
+voice/screen consent and device context must remain understandable without
+moving physical-device authority into the renderer.
 
 | Surface | Owns | Must not own |
 | --- | --- | --- |
-| Desktop shell | First-run entry, top-level product navigation, backend availability and global emergency-stop reachability | Device transports, model prompts or duplicated pet controls |
+| Desktop shell | Default XiaoNian conversation, top-level product navigation, backend availability and global emergency-stop reachability | Device transports, provisioning, model prompts or duplicated pet controls |
+| Native conversation | Text dialogue, current role, explicit voice/screen actions, context attachment, proactive-turn status and read-only authorized-device context | Discovery, pairing, firmware, direct transport, hidden capture or bypassing output safety |
 | Global XiaoNian pet | Current companion state, four primary commands, conversation/voice/screen/link entry, role and personalization subviews | BLE/MQTT routes, credentials, firmware, device registry or hidden output permission changes |
 | Pet personalization | Appearance, motion, avatar size, panel density, docking, opacity, interaction frequency, behavior mode, performance tier and reset/migration recovery | Safety consent, output limits, default device, screen-capture consent, persona identity, memory or story content |
 | Role-card workbench | Character identity import, sanitized preview, explicit apply and safe export | Pet appearance, memory/story packages, provider settings or device authority |
