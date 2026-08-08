@@ -11,16 +11,7 @@ import { useXiaoNianRuntime } from '../runtime.mjs';
 const runtime = useXiaoNianRuntime();
 const state = runtime.state;
 const storage = globalThis.localStorage;
-
-function storedView() {
-  try {
-    return storage?.getItem('xiaonian-desktop-view-v2') || 'xiaonian';
-  } catch (_) {
-    return 'xiaonian';
-  }
-}
-
-const activeView = ref(storedView());
+const activeView = ref('xiaonian');
 const theme = ref(globalThis.document?.documentElement?.dataset?.theme === 'dark' ? 'dark' : 'light');
 const mainContent = ref(null);
 const views = Object.freeze([
@@ -38,7 +29,6 @@ function persist(key, value) {
 
 async function navigate(view) {
   activeView.value = views.some((item) => item.key === view) ? view : 'xiaonian';
-  persist('xiaonian-desktop-view-v2', activeView.value);
   await nextTick();
   mainContent.value?.focus?.({ preventScroll: true });
 }

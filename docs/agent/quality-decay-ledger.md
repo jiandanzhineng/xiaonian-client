@@ -1,5 +1,112 @@
 # Quality Decay Ledger
 
+## 2026-08-08 Conversation-First Device Boundary Correction
+
+Base commit and rollback point: `45fad44` (`checkpoint: restore native
+companion shell and global pet`). That checkpoint is recoverable and
+`mock-tested`, but remains visually in review. No physical-device output is
+authorized in this round.
+
+### Before Action
+
+- Root cause: the restored shell treated a device page as a primary onboarding
+  destination even though repository ownership assigns discovery, pairing,
+  provisioning, firmware and physical transports to the independent main
+  client. Persisting the last navigation destination also allowed a cold reload
+  to bypass the intended XiaoNian conversation default.
+- The first live conversation screenshot looked like naked HTML because the
+  long-running Vite process retained a stale CSS import graph while accepting
+  the new Vue module through HMR. A full renderer reload applied the stylesheet.
+  Visual verification must reload first and assert a companion layout sentinel,
+  not merely wait for the DOM test id.
+- Sibling review found the responsive header declares four columns for five
+  navigation items below `900px`, which can strand Settings on an accidental
+  second row. The same round must verify all five destinations at every required
+  width instead of inspecting only the reported page.
+
+### Decision, Alternatives And Horizons
+
+- Chosen: every cold renderer load starts on XiaoNian conversation; navigation
+  remains in memory while the hidden main window stays alive. The secondary
+  device page lists only currently online authorized devices, discloses offline
+  authorization history separately, explains control ownership through status
+  facts, and offers only safe refresh, selection, settings/control navigation
+  and return-to-conversation actions.
+- Rejected: deepen XiaoNian into a pairing center. It duplicates the independent
+  main client and would either copy forbidden transports or present controls
+  that cannot truthfully work.
+- Rejected: keep restoring the last page on process restart. Convenience is
+  outweighed by the surprise of launching a companion product into diagnostics,
+  settings or device context with no visible conversation.
+- One step: remove navigation persistence, rewrite the device page, fix the
+  five-item responsive track and update the native verifier to start from and
+  capture the conversation surface after a real reload.
+- Ten steps: the independent main client can later expose a bounded launch or
+  deep-link contract without moving pairing state into XiaoNian; authorized
+  capability changes will continue to arrive through the existing backend seam.
+- Hundred steps: desktop, mobile and embedded companions may present different
+  device context, but transport ownership and safety authority remain stable.
+  Counterfactual: if the products are later merged into one executable, this
+  separation may create an extra handoff; the cheapest validating experiment is
+  still an explicit launch contract, not speculative transport duplication.
+
+### Planned Falsification
+
+- Set valid and hostile stale navigation values before reload and prove the
+  native conversation is always the initial page.
+- Assert XiaoNian device markup contains no scan, pair, provision, firmware,
+  BLE, MQTT or setup flow and still exposes online/offline authorization,
+  selected-device persistence, safety state, refresh and return to conversation.
+- Reload the exact Electron renderer, assert `.companion-workspace` computes to
+  a grid, capture conversation/device/control/pet, and measure all stable labels
+  for clipping, overlap, vertical writing and document overflow.
+- Exercise light/dark, empty/offline and long-device-name states at focused
+  desktop widths during review. The full `320/375/768/1024/1440/1920`, zoom,
+  keyboard, reduced-motion, packaged and user-acceptance matrices remain
+  required before visual acceptance.
+
+### Result And Hostile Review
+
+- `mock-tested`: 100 frontend tests and the production Vite build pass. The
+  cold-start shell no longer reads or writes a persisted desktop destination,
+  so a deliberately stale `devices` value still reloads into the XiaoNian
+  conversation workspace.
+- Current Electron CDP at `1180x800` reloaded both renderer targets, asserted
+  the companion stylesheet sentinel, captured light/dark conversation, the
+  secondary device page, native realtime control, and collapsed/expanded pet.
+  Stable text-fit checks found and corrected two inherited pet line-box clips;
+  all checked labels then had positive dimensions, horizontal writing and no
+  scroll overflow. No physical output was requested.
+- The device page now has no scan, pair, provision, firmware or transport
+  command. It separates online devices from collapsed authorization history and
+  does not auto-select an offline history entry. Its screenshot is evidence for
+  the ownership boundary only, not final visual acceptance.
+- A repeated-run failure showed the verifier inherited an already-expanded pet;
+  it now normalizes that state. A renderer `window.close()` attempt was removed
+  because it destroys the CDP target and is not equivalent to an operating
+  system close-button event; native close/hide remains covered by Electron unit
+  tests rather than misrepresented as visual evidence.
+- User review exposed the larger residual: the desktop shell still makes too
+  few capabilities reachable and distributes related workflows shallowly.
+  DG-Lab pulse replay, generic waveform authoring and YCY recording/audio are
+  overlapping waveform/source/playback responsibilities; pet chat, screen,
+  role and preference surfaces also need explicit full-workspace versus quick-
+  control ownership. This blocks acceptance and becomes the next architecture
+  round rather than a list of additional navigation buttons.
+
+| Dimension | State | Evidence |
+| --- | --- | --- |
+| Functionality | improved, blocked | Conversation is the cold-start destination and device commands match repository ownership; broad desktop feature reachability remains incomplete |
+| Safety | unchanged | Emergency stop and scheduler authority were not changed; no physical output occurred |
+| Evidence integrity | improved | Both renderers reload, stylesheet presence is asserted and false close-path evidence was removed |
+| Installation | unchanged | Development Electron only; no package or fresh-install claim |
+| Compatibility | improved | Device discovery/provisioning remain in the independent main client while authorized context remains readable |
+| UX | improved, blocked | Naked-DOM, offline-history dominance, five-item navigation and line-box defects were corrected; capability depth and real-user acceptance remain blocked |
+| Performance | unchanged | No new continuous loop or asset was added; no low-end measurement was run |
+| Maintainability | improved | Device onboarding responsibility and cold-start behavior are explicit and contract-tested |
+| Observability | unchanged | Existing refresh, connection and watchdog states remain visible |
+| Security | unchanged | No new IPC, external URL or credential surface was added |
+
 ## 2026-08-08 Native Desktop Responsibilities And Global Pet Window
 
 Base commit and rollback point: `d1189a3` (`feat: add safe YCY microphone

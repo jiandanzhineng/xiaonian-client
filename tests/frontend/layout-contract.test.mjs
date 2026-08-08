@@ -139,8 +139,9 @@ test('desktop shell owns native product views without embedding legacy or pet su
   assert.match(desktopShell, /showMainWindow|showPetWindow/);
 });
 
-test('native XiaoNian conversation is the default client surface and keeps rich context controls', () => {
-  assert.match(desktopShell, /getItem\('xiaonian-desktop-view-v2'\) \|\| 'xiaonian'/);
+test('native XiaoNian conversation is the cold-start client surface and keeps rich context controls', () => {
+  assert.match(desktopShell, /const activeView = ref\('xiaonian'\)/);
+  assert.doesNotMatch(desktopShell, /xiaonian-desktop-view|getItem\([^)]*desktop-view/);
   assert.match(companionView, /data-testid="companion-view"/);
   assert.match(companionView, /aria-label="小念对话工作区"/);
   assert.match(companionView, /runtime\.sendChatDraft\(\)/);
@@ -175,8 +176,11 @@ test('secondary device status is native while the legacy cockpit is advanced-onl
   assert.match(deviceAccess, /data-testid="device-access-view"/);
   assert.match(deviceAccess, /runtime\.persistSelectedDevice/);
   assert.match(deviceAccess, /runtime\.refresh\(\)/);
-  assert.match(deviceAccess, /安全准备/);
-  assert.doesNotMatch(deviceAccess, /StatusCockpit|DeviceSpiritChat|FlowPanel|SETUP FLOW|酒馆/);
+  assert.match(deviceAccess, /安全状态/);
+  assert.match(deviceAccess, /emit\('navigate', 'xiaonian'\)/);
+  assert.match(deviceAccess, /历史授权/);
+  assert.match(deviceAccess, /runtime\.onlineDevices/);
+  assert.doesNotMatch(deviceAccess, /StatusCockpit|DeviceSpiritChat|FlowPanel|SETUP FLOW|酒馆|接入新设备|扫描设备|配网|固件|BLE|MQTT/);
   assert.match(settingsView, /<details[^>]*class="native-diagnostics"/);
   assert.match(settingsView, /<StatusCockpit :active-panel="activePanel" @toggle="togglePanel" \/>/);
   assert.match(settingsView, /<FlowPanel v-if="activePanel"/);
