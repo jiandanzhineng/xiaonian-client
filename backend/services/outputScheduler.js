@@ -84,6 +84,8 @@ class OutputScheduler {
     this.safetyStopRequired = false;
     this.pausedAutomationSources = new Set();
     this.automationPauseReason = '';
+    this.ycyPauseUntil = 0;
+    this.ycyPauseReason = '';
     this.latency = latencyDiagnostics || null;
   }
 
@@ -180,7 +182,118 @@ class OutputScheduler {
     if (capability === 'strength' && !config.strengthEnabled) throw new XiaoNianError('STRENGTH_DISABLED', '震动通道已关闭', 403);
     if (capability === 'shock' && !config.shockEnabled) throw new XiaoNianError('SHOCK_DISABLED', '电击通道已关闭', 403);
     if (this.isYcyOutput(capability) && !config.ycyEnabled) throw new XiaoNianError('YCY_DISABLED', 'YCY/Yokonex 通道已关闭', 403);
+    if (this.isYcyOutput(capability)) this.assertYcyPauseInactive();
     if (this.isDglabOutput(capability) && !config.dglabEnabled) throw new XiaoNianError('DGLAB_DISABLED', 'DG-Lab 通道已关闭', 403);
+  }
+
+  ycyPauseStatus() {
+    const remainingMs = Math.max(0, Math.ceil(this.ycyPauseUntil - this.now()));
+    if (remainingMs <= 0) return { paused: false, remainingMs: 0, pauseUntil: null, reason: '' };
+    return {
+      paused: true,
+      remainingMs,
+      pauseUntil: new Date(this.ycyPauseUntil).toISOString(),
+      reason: this.ycyPauseReason,
+    };
+  }
+
+  assertYcyPauseInactive() {
+    const pause = this.ycyPauseStatus();
+    if (pause.paused) {
+      throw new XiaoNianError('YCY_TEMPORARY_PAUSE_ACTIVE', 'YCY/Yokonex 正在定时暂停中', 403, pause);
+    }
+  }
+
+  clearTrackedYcyOutputs(deviceId = '') {
+    const targetId = String(deviceId || '').trim();
+    const cleared = [];
+    for (const [key, current] of this.outputs.entries()) {
+      if (!current?.active || !this.isYcyOutput(current.capability)) continue;
+      if (targetId && current.deviceId !== targetId) continue;
+      this.clearTimer(key);
+      this.outputs.set(key, { ...current, timer: null, active: false, stopping: true });
+      cleared.push({
+        deviceId: current.deviceId,
+        capability: current.capability,
+        channel: current.channel,
+      });
+    }
+    return cleared;
+  }
+
+  async ycyStopTargets(deviceId = '') {
+    const targetId = String(deviceId || '').trim();
+    const devices = await this.client.listDevices();
+    const targets = (Array.isArray(devices) ? devices : []).filter((device) => {
+      const id = deviceIdOf(device);
+      return isOnline(device)
+        && (!targetId || id === targetId)
+        && Array.isArray(device.capabilities)
+        && device.capabilities.includes('ycy.stopAll');
+    });
+    if (targetId && targets.length === 0) {
+      throw new XiaoNianError('DEVICE_NOT_AVAILABLE', '目标 YCY/Yokonex 设备离线或不支持暂停停止', 404, { deviceId: targetId });
+    }
+    return targets;
+  }
+
+  async pauseYcy({ durationMs, deviceId = '', reason = 'ycy-timed-pause', source = 'manual-ycy-pause' } = {}) {
+    const requestedDurationMs = finiteOutput(durationMs, 'durationMs');
+    if (requestedDurationMs <= 0) throw new XiaoNianError('YCY_PAUSE_DURATION_INVALID', 'YCY 暂停时长必须大于 0', 400);
+    const boundedDurationMs = Math.min(60_000, Math.max(1, Math.round(requestedDurationMs)));
+    const targetId = String(deviceId || '').trim();
+    const targets = await this.ycyStopTargets(targetId);
+    this.ycyPauseUntil = Math.max(this.ycyPauseUntil, this.now() + boundedDurationMs);
+    this.ycyPauseReason = String(reason || 'ycy-timed-pause').slice(0, 120);
+    const trackedOutputs = this.clearTrackedYcyOutputs(targetId);
+    const stopped = [];
+    try {
+      for (const target of targets) {
+        const id = deviceIdOf(target);
+        const upstream = await this.client.invokeCapability(id, 'ycy.stopAll', 'stop', {
+          reason: this.ycyPauseReason,
+          durationMs: boundedDurationMs,
+        });
+        if (isExplicitFailure(upstream)) {
+          throw new XiaoNianError('DEVICE_STOP_UNCONFIRMED', '主客户端未确认 YCY/Yokonex 暂停停止', 503, { deviceId: id });
+        }
+        stopped.push({ deviceId: id, capability: 'ycy.stopAll', action: 'stop', upstream });
+      }
+      const pause = this.ycyPauseStatus();
+      this.audit.record({ kind: 'ycy-timed-pause', ok: true, source, reason: this.ycyPauseReason, deviceId: targetId, durationMs: boundedDurationMs, stopped: stopped.map((item) => item.deviceId), trackedOutputs });
+      return { ok: true, pause, durationMs: boundedDurationMs, stopped, trackedOutputs };
+    } catch (error) {
+      let escalationError = null;
+      try {
+        await this.emergencyStop('ycy-timed-pause-stop-failed');
+      } catch (stopAllError) {
+        escalationError = stopAllError;
+      }
+      this.audit.record({
+        kind: 'ycy-timed-pause',
+        ok: false,
+        source,
+        reason: this.ycyPauseReason,
+        deviceId: targetId,
+        durationMs: boundedDurationMs,
+        code: error?.code,
+        error: error?.message,
+        escalation: 'stop-all',
+        escalationOk: escalationError === null,
+        escalationCode: escalationError?.code,
+      });
+      if (escalationError) {
+        const pauseError = new XiaoNianError(
+          'YCY_PAUSE_STOP_ESCALATION_FAILED',
+          'YCY/Yokonex 暂停停止失败，且全设备停止升级也失败',
+          503,
+          { pauseStopCode: error?.code, stopAllCode: escalationError?.code },
+        );
+        pauseError.cause = new AggregateError([error, escalationError], pauseError.message);
+        throw pauseError;
+      }
+      throw error;
+    }
   }
 
   normalizeDuration(input, config) {

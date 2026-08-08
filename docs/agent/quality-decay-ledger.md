@@ -1,5 +1,124 @@
 # Quality Decay Ledger
 
+## 2026-08-08 GDDZ YCY Timed Pause Gate
+
+Base commit and rollback point: `51c3464` (`test: execute YCY audio reactive
+output`). Latest checkpoint risk: first-party `ycy-controller-public` records a
+timed pause/resume behavior, but the safe GDDZ interpretation is not yet
+implemented. If copied literally, a pause expiry could restart or permit output
+without rechecking current consent, settings, watchdog, device presence or
+target ownership.
+
+### Before Action
+
+- One step: add a YCY-only temporary pause gate that stops current YCY scheduler
+  outputs, blocks new YCY nonzero scheduling until `pauseUntil`, then only
+  removes the block; it must never auto-restart output.
+- Ten steps: this gate should work for manual, audio-reactive, replay, Tavern
+  and future AI/game YCY paths because they all pass through `outputScheduler`.
+  Native and Tavern routes must share one helper to prevent drift.
+- Hundred steps: if timed pauses become ad-hoc route state, future role cards,
+  stories, games and sensor loops could each implement different pause
+  semantics. The counterfactual is to treat pause as a broad emergency stop,
+  but that overreaches by blocking non-YCY brands. The selected design is a
+  scheduler-owned YCY gate with ordinary authorization checks still required
+  after expiry.
+
+### Planned Falsification
+
+- Calling timed pause while YCY output is active must stop virtual YCY speed and
+  mode channels and leave readback at zero.
+- Starting YCY output before the pause expires must fail with a YCY-specific
+  pause error without sending a new device command.
+- Starting YCY output after the pause expires must still require `ycyEnabled`,
+  consent, watchdog and a valid device; revoking `ycyEnabled` during the pause
+  must keep later output rejected.
+- DG-Lab and legacy strength/shock paths must not inherit the YCY-specific
+  pause gate.
+- Native and Tavern pause routes must share the same helper and reject secret
+  or unsupported route fields before stopping output.
+- This round must not add BLE, Web Bluetooth, WebSocket, MQTT, Python runtime
+  driver code, fresh-install claims or physical-device claims.
+
+### Evidence
+
+- `mock-tested`: the first red run of
+  `node --test backend/tests/routes.test.js` failed on the two new pause route
+  tests because native `/api/gddz/ycy/pause` and Tavern
+  `/api/tavern/gddz/ycy/pause` returned HTML 404s instead of JSON route
+  responses.
+- `implemented`: `backend/app.js` now exposes native and Tavern YCY timed pause
+  routes through one `handleYcyPause` helper. The helper reuses
+  `YcyFeatureMapper.assertNoSecrets`, rejects unsupported fields, accepts
+  `durationMs` or old-style `stopDuration`, and caps the pause duration at 60
+  seconds.
+- `implemented`: `backend/services/outputScheduler.js` now owns YCY pause
+  status. It stops active tracked YCY scheduler outputs, invokes `ycy.stopAll`
+  on matching online YCY devices, blocks new `ycy.speed` and `ycy.mode`
+  scheduling with `YCY_TEMPORARY_PAUSE_ACTIVE` until expiry, and does not block
+  DG-Lab/legacy output capabilities.
+- `mock-tested`: a hostile follow-up route test first failed because a rejected
+  `ycy.stopAll` did not escalate to global stop-all. `pauseYcy` now escalates
+  to `emergencyStop('ycy-timed-pause-stop-failed')` on YCY stop failure.
+- `mock-tested`: route tests cover secret-field rejection before stopping
+  output, active virtual YCY speed/mode stop and readback zero, pause blocking
+  confirmed audio-reactive output, DG-Lab output during a YCY pause, expiry
+  allowing new output only when settings still allow it, later `ycyEnabled`
+  revocation remaining effective after expiry, Tavern route parity and YCY stop
+  failure escalation to global stop-all.
+- `mock-tested`: syntax checks for `backend/app.js`,
+  `backend/services/outputScheduler.js` and `backend/tests/routes.test.js`
+  returned no syntax errors.
+- `mock-tested`: `node --test backend/tests/routes.test.js` passed 32 tests.
+- `mock-tested`: `npm run test:backend` passed 158 backend tests.
+- `mock-tested`: final `git diff --check` returned clean.
+- `mock-tested`: the added-line boundary scan over changed backend/docs files
+  produced intentional test canaries, documentation prohibitions, the defensive
+  `assertNoYcySecrets` helper reference and local `targetId` variables; it did
+  not add BLE/WebSocket/MQTT, remote tunnel runtime code or real credential
+  material.
+- `blocked`: no real timed pause on physical YCY/Yokonex hardware, real
+  independent main-client driver, fresh install or physical readback is
+  claimed.
+
+### Hostile Review
+
+- Pause expiry never restarts output. It only removes the scheduler gate; any
+  later nonzero YCY command must again pass `enabled`, consent, `ycyEnabled`,
+  source permission, target device support, watchdog lease, output limits,
+  cooldown and duration checks.
+- Secret and remote-tunnel fields are rejected before output is stopped, so a
+  hostile payload cannot smuggle credentials into audit or use an invalid route
+  body to trigger device changes.
+- The YCY pause gate is capability-specific. It blocks `ycy.speed` and
+  `ycy.mode`, but route tests prove DG-Lab scheduling still works during a YCY
+  pause.
+- A failed YCY-specific stop now escalates to global emergency stop/stop-all and
+  keeps the original failure visible. The test proves virtual YCY readback ends
+  at zero even when the first YCY stop path rejects.
+- Native and Tavern routes share one helper, reducing duplicate-copy drift
+  between the desktop API and SillyTavern plugin seam.
+
+| Dimension | State | Evidence |
+| --- | --- | --- |
+| Functionality | improved | First-party timed pause semantics are available through native and Tavern routes |
+| Safety | improved | Pause stops active YCY output, blocks new YCY output, does not auto-restart and escalates failed YCY stop to stop-all |
+| Evidence integrity | improved | Red-first missing-route and missing-escalation failures prove both gaps were real |
+| Installation | unchanged | No installer behavior changed |
+| Compatibility | improved | Tavern and native API paths share the same pause helper |
+| UX | unchanged | No visible UI changed |
+| Performance | unchanged | No latency or scheduling frequency behavior changed |
+| Maintainability | improved | Pause ownership lives in `outputScheduler` rather than per-route state |
+| Observability | improved | Pause success/failure and escalation are audited |
+| Security | unchanged | No credential storage, direct transport runtime or remote tunnel was added |
+
+### Residual And Rollback
+
+Rollback by reverting the next checkpoint or returning to `51c3464`. The route
+does not yet expose a user-visible UI, real SillyTavern browser flow, fresh
+install, independent main-client implementation or physical YCY/Yokonex
+readback. Timed pause is `mock-tested` only.
+
 ## 2026-08-08 GDDZ YCY Audio-Reactive Runtime Dispatch
 
 Base commit and rollback point: `4a9d136` (`test: execute YCY voice climax

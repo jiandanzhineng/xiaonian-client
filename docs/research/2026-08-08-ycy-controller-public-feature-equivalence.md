@@ -13,7 +13,7 @@ token/令牌许可；token 只作为本机授权或访问凭据，不得写入�
 静态审计和迁移矩阵是 `implemented`；YCY/Yokonex capability contract、
 in-memory 虚拟设备 fixture、`outputScheduler` 的 `ycy.speed/ycy.mode` 安全映射、
 语音寸止触发态 `runtime.emergencyStop`、预览确认后的音频跟随 `outputScheduler`
-调度和敌意输入测试是 `mock-tested`；未运行 `ycy-controller-public`，未接入真实独立
+调度、定时暂停 gate 和敌意输入测试是 `mock-tested`；未运行 `ycy-controller-public`，未接入真实独立
 主客户端 driver，未做 fresh install，未测试真实音频输入或真实硬件。
 
 ## 1. 审计方法
@@ -60,7 +60,7 @@ in-memory 虚拟设备 fixture、`outputScheduler` 的 `ycy.speed/ycy.mode` 安�
 | 手动控制 | 三通道滑条 A/B/C，HTML 范围 0-100；CLI 文案写 speed 0-40 | GDDZ contract v1 同时保留 UI 百分比 0-100 与设备 raw speed 0-40，并验证两者一致 | 当前范围存在双标；实现已把冲突输入设为 fail closed |
 | 内建模式 | `set_mode(channel, mode)`，mode 0-7，A/B/C 三通道 | 作为 `ycy.mode` 能力，支持 channel、mode、duration、auto stop 和 readback | 必须验证不支持的 mode fail closed |
 | 停止/急停 | `stop_all`、`emergency_stop`、声音触发急停、停止按钮 | 复用小念 stop-all、逐通道自动停止、退出全停和最终全零读回 | 任何非零输出都必须同轮证明自动停止 |
-| 定时暂停后恢复 | README 声明永久停止/定时暂停后自动恢复，UI 有 `stopDuration` 0-60 | 做成显式暂停 lease，恢复前重新检查授权、设备状态和 watchdog | 自动恢复不能越过用户撤销或设备变化 |
+| 定时暂停后恢复 | README 声明永久停止/定时暂停后自动恢复，UI 有 `stopDuration` 0-60 | 做成显式暂停 lease：先停止 YCY 输出，暂停期内阻断新的 YCY 调度，到期后只允许重新申请输出 | 自动恢复不能越过用户撤销或设备变化；当前 native/Tavern route 已 `mock-tested`，真机仍未验收 |
 | 随机模式 | `start_random`，休息概率、interval min/max，多通道随机 | 可作为玩法策略，输出标准设备动作草案 | 随机不允许超过上限或绕过冷却 |
 | 自动节奏 | `wave`、`pulse`、`escalate`、`random`、`combo`、`script` | 迁移为小念 waveform/game pattern source | `script` 需要沙箱 schema，不执行任意代码 |
 | 录制回放 | `toggleRecord`、`playRecording`、`exportRecording` | 映射到波形导入/草稿/预览/播放流程 | 导出格式不得包含密钥、设备 token 或私密日志 |
@@ -129,9 +129,20 @@ plan-only；明确确认后按建议通道逐个调用 `outputScheduler.start` �
 native/Tavern 两条路径、密钥字段先拒绝、无确认不写、无设备不写、零强度不写、
 安全钳制和虚拟 YCY 通道自动归零。
 
+后续 GDDZ route 层把定时暂停后恢复改造成更安全的暂停 gate：
+`/api/gddz/ycy/pause` 与 `/api/tavern/gddz/ycy/pause` 共用同一 helper，
+先复用 `YcyFeatureMapper.assertNoSecrets` 拒绝密钥/远程隧道字段，再把
+`durationMs` 或旧式 `stopDuration` 归一到最多 60 秒。`outputScheduler.pauseYcy`
+设置 YCY 专用暂停状态，停止当前虚拟 YCY speed/mode 输出，暂停期间让所有
+`ycy.speed`/`ycy.mode` 新调度以 `YCY_TEMPORARY_PAUSE_ACTIVE` 失败；暂停到期不自动恢复
+任何输出，只解除 gate，后续输出仍重新检查 `ycyEnabled`、同意、watchdog、设备和上限。
+route 测试覆盖 native/Tavern、密钥字段先拒绝、暂停停止读回归零、DG-Lab 不受 YCY gate
+影响、到期后仍不能绕过用户撤销的 YCY 设置；若 YCY 专用 `ycy.stopAll` 失败，则升级到
+全局 emergency stop/stop-all，并通过虚拟设备测试证明最终归零。
+
 ## 7. 下一步
 
-1. 为 YCY duration 过长、重复命令、并发启动、自动恢复、watchdog 失效和无设备读回
+1. 为 YCY duration 过长、重复命令、并发启动、watchdog 失效和无设备读回
    增加 adversarial tests；在这些测试前仍不得声明真实设备可控。
 2. 继续把 `ycy-controller-public` 的人格、pattern、录制回放、反馈、真实音频输入和更多玩法
    映射到小念角色卡、波形与玩法系统；除语音寸止这类降风险 emergency stop 外，所有非零输出仍走统一安全调度器。

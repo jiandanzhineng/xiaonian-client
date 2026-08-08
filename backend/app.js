@@ -5,6 +5,7 @@ const express = require('express');
 const { asXiaoNianError, XiaoNianError } = require('./errors');
 const { SAFETY_CONSENT_VERSION } = require('./services/settingsService');
 const { deviceIdOf, isOnline } = require('./services/outputScheduler');
+const { assertNoSecrets: assertNoYcySecrets } = require('./services/ycyFeatureMapper');
 const {
   AUDIO_MIME_TYPES,
   IMAGE_MIME_TYPES,
@@ -241,6 +242,35 @@ async function handleYcyVoiceClimax(runtime, input = {}) {
   };
 }
 
+const YCY_PAUSE_FIELDS = new Set(['durationMs', 'stopDuration', 'deviceId', 'reason', 'source']);
+
+function cleanRouteString(value, fallback = '', max = 120) {
+  const text = String(value ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return (text || fallback).slice(0, max);
+}
+
+function normalizeYcyPauseInput(input = {}) {
+  assertNoYcySecrets(input);
+  const unsupported = Object.keys(input || {}).filter((key) => !YCY_PAUSE_FIELDS.has(key));
+  if (unsupported.length) {
+    throw new XiaoNianError('YCY_PAUSE_FIELD_UNSUPPORTED', 'YCY 暂停输入包含不支持字段', 400, { fields: unsupported });
+  }
+  const rawDurationMs = input.durationMs !== undefined
+    ? input.durationMs
+    : input.stopDuration !== undefined
+      ? Number(input.stopDuration) * 1000
+      : undefined;
+  const durationMs = Number(rawDurationMs);
+  if (!Number.isFinite(durationMs) || durationMs <= 0) {
+    throw new XiaoNianError('YCY_PAUSE_DURATION_INVALID', 'YCY 暂停时长必须大于 0', 400);
+  }
+  return {
+    durationMs: Math.min(60_000, Math.max(1, Math.round(durationMs))),
+    deviceId: cleanRouteString(input.deviceId, '', 120),
+    reason: cleanRouteString(input.reason, 'ycy-timed-pause', 120),
+  };
+}
+
 async function handleYcyAudioReactive(runtime, input = {}, source = 'manual-audio-reactive') {
   const mapped = runtime.ycyFeatures.mapAudioReactive(input || {});
   const suggested = mapped.event?.suggestedOutput;
@@ -301,6 +331,11 @@ async function handleYcyAudioReactive(runtime, input = {}, source = 'manual-audi
       outputs,
     },
   };
+}
+
+async function handleYcyPause(runtime, input = {}, source = 'manual-ycy-pause') {
+  const normalized = normalizeYcyPauseInput(input || {});
+  return runtime.outputScheduler.pauseYcy({ ...normalized, source });
 }
 
 function installLatencyTracing(app, runtime) {
@@ -419,6 +454,9 @@ function createTavernRouter(runtime) {
   router.post('/gddz/ycy/audio-reactive', asyncRoute(async (req, res) => {
     res.json(await handleYcyAudioReactive(runtime, req.body || {}, 'tavern-audio-reactive'));
   }));
+  router.post('/gddz/ycy/pause', asyncRoute(async (req, res) => {
+    res.json(await handleYcyPause(runtime, req.body || {}, 'tavern-ycy-pause'));
+  }));
   router.all('/provision/*', provisionUnavailable);
   router.all('/provision', provisionUnavailable);
   return router;
@@ -522,6 +560,7 @@ function createApp(runtime, { frontendDir = path.join(__dirname, '..', 'frontend
   });
   app.post('/api/gddz/ycy/voice-climax', asyncRoute(async (req, res) => res.json(await handleYcyVoiceClimax(runtime, req.body || {}))));
   app.post('/api/gddz/ycy/audio-reactive', asyncRoute(async (req, res) => res.json(await handleYcyAudioReactive(runtime, req.body || {}))));
+  app.post('/api/gddz/ycy/pause', asyncRoute(async (req, res) => res.json(await handleYcyPause(runtime, req.body || {}))));
   app.get('/api/logs', (req, res) => res.json({ ok: true, entries: runtime.audit.list(req.query.limit) }));
   app.get('/api/audit', (req, res) => res.json({ ok: true, overall: 'informational', entries: runtime.audit.list(req.query.limit || 80) }));
   app.get('/api/diagnostics/latency', (req, res) => res.json(runtime.latencyDiagnostics.summary({ recentLimit: req.query.limit })));

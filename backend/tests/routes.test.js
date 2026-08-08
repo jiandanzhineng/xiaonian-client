@@ -602,6 +602,140 @@ describe('backend routes', () => {
     assert.equal((await backend.runtime.controlPanelClient.getDevice('tavern-audio-ycy-1')).data.speeds.C, 0);
   });
 
+  test('GDDZ YCY timed pause stops YCY output and blocks only YCY scheduling until expiry', async () => {
+    const backend = await launch({
+      devices: [ycyDevice('pause-ycy-1'), createGddzVirtualDglabDevice({ id: 'pause-dglab-1' })],
+    });
+    backend.runtime.settings.save({ ycyEnabled: true, dglabEnabled: true });
+    await backend.runtime.outputScheduler.start({
+      deviceId: 'pause-ycy-1',
+      capability: 'ycy.speed',
+      channel: 'A',
+      speedRaw: 12,
+      durationMs: 500,
+      source: 'test-ycy-timed-pause',
+    });
+    await backend.runtime.outputScheduler.start({
+      deviceId: 'pause-ycy-1',
+      capability: 'ycy.mode',
+      channel: 'B',
+      mode: 3,
+      durationMs: 500,
+      source: 'test-ycy-timed-pause',
+    });
+    assert.equal((await backend.runtime.controlPanelClient.getDevice('pause-ycy-1')).data.speeds.A, 12);
+    assert.equal((await backend.runtime.controlPanelClient.getDevice('pause-ycy-1')).data.modes.B, 3);
+
+    const secret = await request(backend, '/api/gddz/ycy/pause', {
+      method: 'POST',
+      body: JSON.stringify({ durationMs: 80, deviceId: 'pause-ycy-1', apiKey: `sk-proj-${'abcdefghijklmnopqrstuvwxyz'}` }),
+    });
+    assert.equal(secret.response.status, 400);
+    assert.equal(secret.body.error.code, 'YCY_SECRET_FIELD_REJECTED');
+    assert.equal((await backend.runtime.controlPanelClient.getDevice('pause-ycy-1')).data.speeds.A, 12);
+
+    const paused = await request(backend, '/api/gddz/ycy/pause', {
+      method: 'POST',
+      body: JSON.stringify({ durationMs: 100, deviceId: 'pause-ycy-1', reason: 'test-ycy-pause' }),
+    });
+    assert.equal(paused.response.status, 200);
+    assert.equal(paused.body.pause.paused, true);
+    assert.equal(paused.body.pause.reason, 'test-ycy-pause');
+    const stopped = (await backend.runtime.controlPanelClient.getDevice('pause-ycy-1')).data;
+    assert.equal(stopped.speeds.A, 0);
+    assert.equal(stopped.modes.B, 0);
+
+    const blocked = await request(backend, '/api/gddz/ycy/audio-reactive', {
+      method: 'POST',
+      body: JSON.stringify({ intensity: 50, channels: ['A'], durationMs: 80, previewConfirmed: true, deviceId: 'pause-ycy-1' }),
+    });
+    assert.equal(blocked.response.status, 403);
+    assert.equal(blocked.body.error.code, 'YCY_TEMPORARY_PAUSE_ACTIVE');
+    assert.equal((await backend.runtime.controlPanelClient.getDevice('pause-ycy-1')).data.speeds.A, 0);
+
+    const dglab = await backend.runtime.outputScheduler.start({
+      deviceId: 'pause-dglab-1',
+      capability: 'dglab.intensity',
+      channel: 'A',
+      value: 30,
+      durationMs: 80,
+      source: 'test-dglab-during-ycy-pause',
+    });
+    assert.equal(dglab.ok, true);
+    assert.equal((await backend.runtime.controlPanelClient.getDevice('pause-dglab-1')).data.strengths.A, 30);
+
+    await new Promise((resolve) => setTimeout(resolve, 130));
+    const afterExpiry = await request(backend, '/api/gddz/ycy/audio-reactive', {
+      method: 'POST',
+      body: JSON.stringify({ intensity: 25, channels: ['A'], durationMs: 80, previewConfirmed: true, deviceId: 'pause-ycy-1' }),
+    });
+    assert.equal(afterExpiry.response.status, 200);
+    assert.equal((await backend.runtime.controlPanelClient.getDevice('pause-ycy-1')).data.speeds.A, 10);
+  });
+
+  test('Tavern YCY timed pause shares the gate and expiry never bypasses revoked settings', async () => {
+    const backend = await launch({ devices: [ycyDevice('tavern-pause-ycy-1')] });
+    backend.runtime.settings.save({ ycyEnabled: true });
+
+    const paused = await request(backend, '/api/tavern/gddz/ycy/pause', {
+      method: 'POST',
+      headers: { 'X-ST-Source': 'sillytavern-hud' },
+      body: JSON.stringify({ durationMs: 70, deviceId: 'tavern-pause-ycy-1', stopDuration: 0.07 }),
+    });
+    assert.equal(paused.response.status, 200);
+    assert.equal(paused.body.pause.paused, true);
+
+    const blocked = await request(backend, '/api/tavern/gddz/ycy/audio-reactive', {
+      method: 'POST',
+      headers: { 'X-ST-Source': 'sillytavern-hud' },
+      body: JSON.stringify({ intensity: 50, channels: ['A'], durationMs: 80, previewConfirmed: true, deviceId: 'tavern-pause-ycy-1' }),
+    });
+    assert.equal(blocked.response.status, 403);
+    assert.equal(blocked.body.error.code, 'YCY_TEMPORARY_PAUSE_ACTIVE');
+
+    backend.runtime.settings.save({ ycyEnabled: false });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const stillDisabled = await request(backend, '/api/tavern/gddz/ycy/audio-reactive', {
+      method: 'POST',
+      headers: { 'X-ST-Source': 'sillytavern-hud' },
+      body: JSON.stringify({ intensity: 50, channels: ['A'], durationMs: 80, previewConfirmed: true, deviceId: 'tavern-pause-ycy-1' }),
+    });
+    assert.equal(stillDisabled.response.status, 403);
+    assert.equal(stillDisabled.body.error.code, 'YCY_DISABLED');
+    assert.equal((await backend.runtime.controlPanelClient.getDevice('tavern-pause-ycy-1')).data.speeds.A, 0);
+  });
+
+  test('GDDZ YCY timed pause escalates to global stop-all if YCY stop fails', async () => {
+    const backend = await launch({ devices: [ycyDevice('pause-failure-ycy-1')] });
+    backend.runtime.settings.save({ ycyEnabled: true });
+    await backend.runtime.outputScheduler.start({
+      deviceId: 'pause-failure-ycy-1',
+      capability: 'ycy.speed',
+      channel: 'A',
+      speedRaw: 12,
+      durationMs: 500,
+      source: 'test-ycy-pause-failure',
+    });
+    const originalInvoke = backend.runtime.controlPanelClient.invokeCapability.bind(backend.runtime.controlPanelClient);
+    let rejected = false;
+    backend.runtime.controlPanelClient.invokeCapability = async (deviceId, capability, action, input) => {
+      if (capability === 'ycy.stopAll' && rejected === false) {
+        rejected = true;
+        throw Object.assign(new Error('simulated ycy stop failure'), { code: 'TEST_YCY_STOP_REJECTED', status: 503 });
+      }
+      return originalInvoke(deviceId, capability, action, input);
+    };
+
+    const paused = await request(backend, '/api/gddz/ycy/pause', {
+      method: 'POST',
+      body: JSON.stringify({ durationMs: 100, deviceId: 'pause-failure-ycy-1', reason: 'test-ycy-stop-failed' }),
+    });
+    assert.equal(paused.response.status, 503);
+    assert.equal(paused.body.error.code, 'TEST_YCY_STOP_REJECTED');
+    assert.equal(backend.runtime.controlPanelClient.commands.some((command) => command.kind === 'stop-all'), true);
+    assert.equal((await backend.runtime.controlPanelClient.getDevice('pause-failure-ycy-1')).data.speeds.A, 0);
+  });
+
   test('GDDZ YCY recording replay route requires preview confirmation and uses the scheduler', async () => {
     const backend = await launch({ devices: [ycyDevice('route-ycy-1')] });
     const imported = await request(backend, '/api/gddz/ycy/recording/import', {
