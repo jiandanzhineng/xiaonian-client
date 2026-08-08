@@ -7,7 +7,7 @@ Updated: 2026-08-08.
 | Priority | Item | Required evidence |
 | --- | --- | --- |
 | P0 | Extend the `ycy-controller-public` YCY/Yokonex feature-equivalence matrix into service mappings | First service mapper slice, cross-brand replay compiler, backend YCY replay player, frontend YCY recording import-preview-confirm-stop surface and SillyTavern HUD YCY replay tab are `mock-tested` for personality, pattern, recording/replay, feedback, voice-climax, audio-reactive plans, plan-only YCY replay actions, confirmed virtual YCY playback and the user-visible UI seams; the current six-tab plugin empty install layout is `fresh-install-tested`; the Tavern YCY browser harness matrix is `mock-tested`; remaining evidence is real running SillyTavern runtime, full zoom/user-theme matrix and hardware proof |
-| P0 | Define GDDZ capability contract and virtual devices for YCY/Yokonex and DG-Lab | YCY contract, speed/mode scheduler mapper, YCY production HTTP fixture, DG-Lab virtual contract/fixture, DG-Lab intensity scheduler mapper, DG-Lab production HTTP fixture, monitor-stream/failure fixtures, cross-brand replay compiler and backend YCY replay player are `mock-tested`; YCY main-client driver contract is `implemented`; remaining evidence is DG-Lab pulse playback, real independent-main-client implementation, fresh install and hardware proof |
+| P0 | Define GDDZ capability contract and virtual devices for YCY/Yokonex and DG-Lab | YCY contract, speed/mode scheduler mapper, YCY production HTTP fixture, DG-Lab virtual contract/fixture, DG-Lab intensity scheduler mapper, DG-Lab production HTTP fixture, monitor-stream/failure fixtures, DG-Lab pulse scheduler playback, cross-brand replay compiler and backend YCY replay player are `mock-tested`; YCY main-client driver contract is `implemented`; remaining evidence is DG-Lab replay UI/player surface, real independent-main-client implementation, fresh install and hardware proof |
 | P0 | Keep the user's long-form GDDZ vision traceable to concrete actions | The long-term plan now contains a traceability matrix for first-party source fusion, device virtualization, pet/role/story/AI/latency/model/UI/feedback/game/waveform/voice/screen/sensor goals; every later checkpoint must update the row it advances and leave unimplemented rows as `blocked` |
 | P0 | Keep public and first-party source discovery current before each new device family | 2026-08-08 refresh is `implemented`; remaining evidence is per-repository read notes before code-level adoption and user-authenticated access for private/404 sources |
 | P0 | Add GDDZ latency instrumentation before optimizing models | P50/P95/P99 trace across UI, backend, intent, model, tool, dispatch, readback and stop paths |
@@ -271,6 +271,12 @@ Updated: 2026-08-08.
   `HttpControlPanelClient`, and forced monitor failures clear discovery cache
   without stale data or output mutation. `npm run test:backend` now passes 141
   backend tests.
+- Added DG-Lab pulse scheduler playback. Evidence is `mock-tested`: `dglab.pulse`
+  now uses the shared `outputScheduler` path with explicit `dglabEnabled`,
+  frame/version validation, all-zero frame rejection, watchdog-before-write,
+  channel cooldown, auto-stop, shutdown clearing, HTTP input allow-listing,
+  isolated HTTP append/stop fixture coverage and settings-reduction emergency
+  clearing. `npm run test:backend` now passes 145 backend tests.
 - Expanded the GDDZ long-term action plan with a user-long-form traceability
   matrix. Evidence is `implemented`: first-party `st-iot-bridge` and
   `ycy-controller-public` fusion, DG-Lab/YCY virtualization, pet, role-card,
@@ -295,7 +301,8 @@ Updated: 2026-08-08.
 - Non-user-authored reference repositories still carry license, copyright,
   provenance and compatibility risk until each one is explicitly reviewed.
 - The next GDDZ device step is either current six-tab SillyTavern real-browser
-  visual matrix evidence, DG-Lab pulse playback, a real independent-main-client
-  conformance pass, or a fuller desktop/Tavern UI visual matrix pass.
+  visual matrix evidence, a DG-Lab replay UI/player surface, a real
+  independent-main-client conformance pass, or a fuller desktop/Tavern UI
+  visual matrix pass.
   It must not import BLE/Web Bluetooth/Python runtime, copy GPL third-party code
   into this repository or enable the ycy-controller-public remote tunnel.

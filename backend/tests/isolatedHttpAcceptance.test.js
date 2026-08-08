@@ -11,7 +11,10 @@ const {
   createDglabZeroData,
   createYcyZeroData,
   normalizeDglabChannel,
+  normalizeDglabDurationMs,
   normalizeDglabIntensity,
+  normalizeDglabPulseFrames,
+  normalizeDglabPulseVersion,
   normalizeYcyChannel,
   normalizeYcyMode,
   normalizeYcySpeedRaw,
@@ -316,6 +319,23 @@ function createIsolatedMainClient() {
           device.data.strengths[channel] = normalizeDglabIntensity(input.value, 'value');
         } else {
           json(res, 400, { error: { code: 'INVALID_DGLAB_ACTION', message: '不支持的 DG-Lab intensity 动作' } });
+          return;
+        }
+      } else if (capability === 'dglab.pulse') {
+        if (action === 'stop') {
+          device.data = input.channel ? stopDglabChannelData(device.data, input.channel) : stopDglabData(device.data);
+        } else if (action === 'append') {
+          const channel = normalizeDglabChannel(input.channel);
+          const frames = normalizeDglabPulseFrames(input.frames || input.waveform || input.data);
+          device.data.pulses = { ...(device.data.pulses || {}) };
+          device.data.pulses[channel] = {
+            running: true,
+            frames,
+            version: normalizeDglabPulseVersion(input.version),
+            durationMs: normalizeDglabDurationMs(input.durationMs),
+          };
+        } else {
+          json(res, 400, { error: { code: 'INVALID_DGLAB_ACTION', message: '不支持的 DG-Lab pulse 动作' } });
           return;
         }
       } else if (capability === 'dglab.stopAll') {
@@ -764,10 +784,10 @@ test('isolated HTTP DG-Lab output stays local-fail-closed when the DG-Lab switch
         deviceId: DEVICE_IDS.dglab,
         capability: 'dglab.pulse',
         channel: 'A',
-        value: 50,
+        frames: [{ frequency: 10, intensity: 20 }],
         durationMs: 100,
       }),
-      (error) => error.code === 'CAPABILITY_UNSUPPORTED',
+      (error) => error.code === 'DGLAB_DISABLED',
     );
     assert.equal(isolatedMain.events.length, 0);
     assertAllZero(await readAll(runtime.client));
@@ -831,6 +851,53 @@ test('isolated HTTP DG-Lab main-client contract schedules intensity through the 
   } finally {
     if (runtime?.runtime.watchdog.status().state !== 'shutdown') {
       await runtime.runtime.shutdown('dglab-acceptance-cleanup').catch(() => {});
+    }
+    await isolatedMain.close();
+  }
+});
+
+test('isolated HTTP DG-Lab main-client contract schedules pulse through the production adapter', { timeout: 10000 }, async () => {
+  const isolatedMain = createIsolatedMainClient();
+  const controlPanelUrl = await isolatedMain.start();
+  let runtime;
+
+  try {
+    runtime = createIsolatedRuntime(controlPanelUrl);
+    const frames = [{ frequency: 10, intensity: 20 }, { frequency: 120, intensity: 80 }];
+    await runtime.runtime.outputScheduler.start({
+      deviceId: DEVICE_IDS.dglab,
+      capability: 'dglab.pulse',
+      channel: 'B',
+      frames,
+      version: 3,
+      durationMs: 100,
+    });
+    const active = await runtime.client.getDevice(DEVICE_IDS.dglab);
+    assert.equal(active.data.pulses.B.running, true);
+    assert.deepEqual(active.data.pulses.B.frames, frames);
+    assert.deepEqual(isolatedMain.events.slice(0, 2).map((event) => event.kind), ['heartbeat', 'capability']);
+    assert.equal(isolatedMain.events[1].capability, 'dglab.pulse');
+    assert.deepEqual(isolatedMain.events[1].input, { channel: 'B', frames, version: 3, durationMs: 100 });
+    await waitFor(async () => {
+      const data = (await runtime.client.getDevice(DEVICE_IDS.dglab)).data;
+      return data.pulses.B.running === false && data.pulses.B.frames.length === 0;
+    }, 1500);
+    assert.equal(isolatedMain.events.some((event) => (
+      event.kind === 'capability'
+      && event.deviceId === DEVICE_IDS.dglab
+      && event.capability === 'dglab.pulse'
+      && event.action === 'stop'
+      && event.input.channel === 'B'
+    )), true);
+
+    const finalStop = await runtime.client.stopAll({
+      reason: 'final-dglab-pulse-explicit-readback',
+    });
+    assert.equal(finalStop.ok, true);
+    assertAllZero(await readAll(runtime.client));
+  } finally {
+    if (runtime?.runtime.watchdog.status().state !== 'shutdown') {
+      await runtime.runtime.shutdown('dglab-pulse-acceptance-cleanup').catch(() => {});
     }
     await isolatedMain.close();
   }

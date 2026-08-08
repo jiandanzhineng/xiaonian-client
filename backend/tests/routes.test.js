@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 const { afterEach, describe, test } = require('node:test');
 const { startBackend } = require('../index');
+const { createGddzVirtualDglabDevice } = require('../services/deviceCapabilityContracts');
 const { MAX_IMAGE_BYTES } = require('../services/voiceService');
 const { createTestRuntime, ycyDevice } = require('./helpers');
 
@@ -599,6 +600,37 @@ describe('backend routes', () => {
     assert.equal(saved.response.status, 200);
     assert.equal(saved.body.stopped.ok, true);
     assert.equal((await request(backend, '/api/devices')).body.devices[0].data.power, 0);
+  });
+
+  test('disabling DG-Lab immediately clears active pulse output', async () => {
+    const backend = await launch({ devices: [createGddzVirtualDglabDevice({ id: 'virtual-dglab' })] });
+    await request(backend, '/api/settings', {
+      method: 'PUT',
+      body: JSON.stringify({ dglabEnabled: true }),
+    });
+    const frames = [{ frequency: 10, intensity: 20 }, { frequency: 120, intensity: 80 }];
+    const started = await request(backend, '/api/output/start', {
+      method: 'POST',
+      body: JSON.stringify({
+        deviceId: 'virtual-dglab',
+        capability: 'dglab.pulse',
+        channel: 'A',
+        frames,
+        durationMs: 1000,
+      }),
+    });
+    assert.equal(started.response.status, 200);
+    assert.equal((await request(backend, '/api/devices')).body.devices[0].data.pulses.A.running, true);
+
+    const saved = await request(backend, '/api/settings', {
+      method: 'PUT',
+      body: JSON.stringify({ dglabEnabled: false }),
+    });
+    assert.equal(saved.response.status, 200);
+    assert.equal(saved.body.stopped.ok, true);
+    const safe = (await request(backend, '/api/devices')).body.devices[0].data;
+    assert.equal(safe.pulses.A.running, false);
+    assert.deepEqual(safe.pulses.A.frames, []);
   });
 
   test('revoking consent or reducing an output limit immediately stops active output', async () => {

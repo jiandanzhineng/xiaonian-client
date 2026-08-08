@@ -1,5 +1,133 @@
 # Quality Decay Ledger
 
+## 2026-08-08 GDDZ DG-Lab Pulse Scheduler Playback
+
+Base commit and rollback point: `5aafe3d` (`test: add GDDZ monitor failure
+fixtures`). Latest checkpoint risk: DG-Lab pulse frames are already normalized
+by the capability contract and the cross-brand replay compiler, but the shared
+`outputScheduler` still rejects `dglab.pulse`. If playback is added without a
+small scheduler-gated slice, future UI or replay-player work could bypass
+watchdog, duration, auto-clear or final-zero semantics.
+
+### Before Action
+
+- One step: add only `dglab.pulse` scheduler playback behind the existing
+  `dglabEnabled` switch, watchdog lease, channel keying, duration clamp and
+  automatic stop path.
+- Ten steps: this becomes the execution seam for the future DG-Lab replay
+  player, Tavern HUD exposure, desktop replay timeline, monitor-stream
+  readback, live main-client conformance and settings-reduction cancellation.
+- Hundred steps: if pulse playback is implemented as a special replay runtime
+  instead of a scheduler capability, DG-Lab can drift away from YCY and legacy
+  output safety. The counterfactual is to postpone pulse playback until a full
+  DG-Lab UI exists, but that would leave the already compiled pulse plans with
+  no safe execution contract.
+
+### Planned Falsification
+
+- Default settings must reject `dglab.pulse` before heartbeat or device writes,
+  and invalid channels, invalid frames, unsupported versions and non-positive
+  durations must fail closed.
+- Enabled `dglab.pulse` must heartbeat before the first nonzero/pulse write,
+  invoke only the virtual or isolated HTTP main-client capability, and
+  auto-stop the same channel through `dglab.pulse` stop or equivalent clear.
+- Same-channel cooldown must block overlapping pulse playback while the other
+  channel remains independent.
+- Watchdog unsafe, emergency stop, shutdown and settings reduction must clear
+  active pulse frames back to inactive/empty.
+- No test may introduce real BLE, MQTT, Web Bluetooth, remote tunnel,
+  persisted token/client-id/target-id strings or physical hardware claims.
+
+### Evidence
+
+- `mock-tested`: the first focused run of
+  `node --test backend/tests/deviceCapabilityContracts.test.js` failed as
+  expected because `dglab.pulse` still returned `CAPABILITY_UNSUPPORTED`. This
+  red-first failure proved the new assertions exercised the missing scheduler
+  seam.
+- `implemented`: `backend/services/outputScheduler.js` now accepts
+  `dglab.pulse` as a DG-Lab output capability, normalizes channel, frames and
+  pulse version, rejects all-zero pulse frames, routes playback through
+  `append`, records frame count as the scheduled value and auto-stops the same
+  channel through the existing stop path.
+- `implemented`: `backend/app.js` now forwards only explicit scheduler-safe
+  output fields needed by YCY/DG-Lab manual starts, including channel,
+  speed/mode and pulse frame fields. It does not forward client identifiers,
+  target identifiers, credentials or arbitrary token material.
+- `implemented`: `backend/tests/isolatedHttpAcceptance.test.js` now gives the
+  isolated main-client fixture a `dglab.pulse` append/stop handler using the
+  shared DG-Lab validators.
+- `mock-tested`: `backend/tests/deviceCapabilityContracts.test.js` covers
+  default-disabled `dglab.pulse`, invalid channels, invalid frames, unsupported
+  versions, zero duration, all-zero frames, watchdog-before-write, command
+  ordering, auto-stop frame clearing, per-channel cooldown, independent channel
+  playback and shutdown clearing.
+- `mock-tested`: `backend/tests/isolatedHttpAcceptance.test.js` covers
+  production-adapter `dglab.pulse` scheduling through
+  `HttpControlPanelClient`, active pulse readback, auto-stop and final all-zero
+  readback in the isolated HTTP fixture.
+- `mock-tested`: `backend/tests/routes.test.js` covers the `/api/output/start`
+  input boundary forwarding pulse fields and disabling `dglabEnabled` through
+  `/api/settings` immediately clearing an active pulse output.
+- `mock-tested`: focused syntax checks for `backend/app.js`,
+  `backend/services/outputScheduler.js`, `backend/tests/routes.test.js`,
+  `backend/tests/deviceCapabilityContracts.test.js` and
+  `backend/tests/isolatedHttpAcceptance.test.js` returned no syntax errors.
+- `mock-tested`: `node --test backend/tests/deviceCapabilityContracts.test.js`
+  passed 22 tests.
+- `mock-tested`: `node --test backend/tests/isolatedHttpAcceptance.test.js`
+  passed eight tests.
+- `mock-tested`: `node --test backend/tests/routes.test.js` passed 23 tests.
+- `mock-tested`: `npm run test:backend` passed 145 backend tests.
+- `mock-tested`: `git diff --check` returned no errors.
+- `mock-tested`: the added-line boundary scan over changed backend source and
+  tests found no new `navigator.bluetooth`, WebSocket, MQTT, remote tunnel,
+  client-id, target-id, bearer/API-key or secret-shaped additions.
+- `blocked`: this round did not add a DG-Lab user-facing replay player or HUD,
+  did not run a real independent main-client process, did not fresh-install the
+  product and did not perform physical DG-Lab hardware readback.
+
+### Hostile Review
+
+- The new `/api/output/start` forwarding is an explicit allow-list for scheduler
+  fields; it does not pass browser headers, client IDs, target IDs, secrets or
+  transport/runtime configuration into the scheduler.
+- `dglab.pulse` still uses the same output scheduler path as strength, shock,
+  YCY and DG-Lab intensity: settings permission, source permission, current
+  device resolution, watchdog lease, serialized channel writes, cooldown,
+  audit, auto-stop and emergency-stop shutdown.
+- The pulse scheduler path does not expose `updateActive`; DG-Lab waveform
+  updates remain forced through replay-compiled starts, avoiding ad-hoc live
+  mutation of pulse frames.
+- The settings-reduction route test proved that turning off DG-Lab while pulse
+  frames are active triggers the existing safety stop and clears frames. This
+  closes the largest fail-open risk in this slice.
+- Remaining weak points are intentionally unclaimed: no real main-client driver
+  has consumed these actions, no V4 client/slot routing was implemented, no UI
+  import/playback surface exists for DG-Lab pulse plans and no hardware was
+  authorized.
+
+| Dimension | State | Evidence |
+| --- | --- | --- |
+| Functionality | improved | `dglab.pulse` can now schedule virtual and isolated HTTP playback through the shared output scheduler |
+| Safety | improved | Disabled settings, malformed frames, all-zero frames, cooldown, auto-stop, shutdown and settings reduction fail closed or clear frames |
+| Evidence integrity | improved | Red-first scheduler failure plus focused and backend suites prove the new path was missing and is now exercised |
+| Installation | unchanged | No installer or fresh-install path changed |
+| Compatibility | improved | The production HTTP fixture now covers DG-Lab pulse append/stop shape behind `HttpControlPanelClient` |
+| UX | unchanged | No user-facing UI changed in this round |
+| Performance | unknown | No pulse soak, low-resource or latency benchmark was run |
+| Maintainability | improved | DG-Lab pulse uses the same scheduler abstractions instead of a separate replay runtime |
+| Observability | improved | Audit and tests now expose pulse action, frame count, stop and settings-reduction behavior |
+| Security | unchanged | No transport runtime, remote tunnel or secret-bearing field was introduced |
+
+### Residual And Rollback
+
+Rollback by reverting the next checkpoint or returning to `5aafe3d`. The next
+device-side steps are a DG-Lab replay player/HUD surface that consumes
+preview-confirmed pulse plans, live independent-main-client conformance,
+reconnect/soak testing, V4 client/slot routing and separately authorized
+hardware readback with the full four-item physical evidence protocol.
+
 ## 2026-08-08 GDDZ DG-Lab/YCY Monitor Failure Fixtures
 
 Base commit and rollback point: `8bee685` (`test: add Tavern YCY HUD browser
