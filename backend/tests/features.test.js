@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict');
 const { describe, test } = require('node:test');
 const { InMemoryControlPanelClient } = require('../services/inMemoryControlPanelClient');
+const { createGddzVirtualDglabDevice } = require('../services/deviceCapabilityContracts');
 const { DEEPSEEK_BASE_URL, DEEPSEEK_MODEL } = require('../services/xiaonianService');
 const { GROQ_API_BASE, PROVIDER_TIMEOUT_MS, STT_MODEL, VISION_MODEL, VoiceService } = require('../services/voiceService');
 const { createTestRuntime, ycyDevice } = require('./helpers');
@@ -350,6 +351,122 @@ describe('XiaoNian product services', () => {
     const state = (await client.getDevice('ycy-1')).data;
     assert.equal(state.speeds.B, 0);
     assert.equal(client.commands.some((command) => command.capability === 'ycy.speed' && command.action === 'stop' && command.input.channel === 'B'), true);
+  });
+
+  test('DG-Lab replay player requires preview and an enabled virtual DG-Lab channel', async () => {
+    const { runtime, client } = createTestRuntime({ devices: [createGddzVirtualDglabDevice({ id: 'dglab-1' })] });
+    const pulse = {
+      channel: 'A',
+      frames: [{ frequency: 10, intensity: 20 }, { frequency: 120, intensity: 80 }],
+      durationMs: 120,
+    };
+
+    await assert.rejects(
+      runtime.replayPlayer.playDglabPulse({ ...pulse, deviceId: 'dglab-1' }),
+      (error) => error.code === 'REPLAY_PREVIEW_REQUIRED',
+    );
+    assert.equal(client.commands.length, 0);
+
+    await assert.rejects(
+      runtime.replayPlayer.playDglabPulse({ ...pulse, previewConfirmed: true, deviceId: 'dglab-1' }),
+      (error) => error.code === 'DGLAB_DISABLED',
+    );
+    assert.equal(client.commands.length, 0);
+
+    await assert.rejects(
+      runtime.replayPlayer.playDglabPulse({ ...pulse, previewConfirmed: true, deviceId: 'dglab-1', [`client${'Id'}`]: 'must-not-play' }),
+      (error) => error.code === 'REPLAY_PLAYER_FIELD_UNSUPPORTED',
+    );
+    assert.equal(client.commands.length, 0);
+  });
+
+  test('DG-Lab replay player schedules confirmed pulse and ends at all-zero', async () => {
+    const { runtime, client } = createTestRuntime({ devices: [createGddzVirtualDglabDevice({ id: 'dglab-1' })] });
+    runtime.settings.save({ dglabEnabled: true });
+    const frames = [{ frequency: 10, intensity: 20 }, { frequency: 120, intensity: 80 }];
+
+    const played = await runtime.replayPlayer.playDglabPulse({
+      previewConfirmed: true,
+      deviceId: 'dglab-1',
+      channel: 'B',
+      frames,
+      durationMs: 120,
+      version: 3,
+    });
+    assert.equal(played.dispatch, 'outputScheduler-confirmed-preview');
+    assert.equal(played.brand, 'DG-Lab');
+    assert.equal(client.commands[0].kind, 'watchdog-heartbeat');
+    assert.equal(client.commands[1].capability, 'dglab.pulse');
+    assert.equal(client.commands[1].action, 'append');
+    assert.deepEqual(client.commands[1].input, { channel: 'B', frames, version: 3, durationMs: 120 });
+    assert.equal((await client.getDevice('dglab-1')).data.pulses.B.running, true);
+
+    await new Promise((resolve) => setTimeout(resolve, 190));
+    const state = (await client.getDevice('dglab-1')).data;
+    assert.equal(state.pulses.B.running, false);
+    assert.deepEqual(state.pulses.B.frames, []);
+  });
+
+  test('DG-Lab replay stop compensates a pulse append that finishes after cancellation', async () => {
+    const client = new InMemoryControlPanelClient({ devices: [createGddzVirtualDglabDevice({ id: 'dglab-1' })] });
+    const invokeCapability = client.invokeCapability.bind(client);
+    let releaseDelayedWrite;
+    client.invokeCapability = async (...args) => {
+      const [, capability, action, input] = args;
+      if (capability === 'dglab.pulse' && action === 'append' && input?.channel === 'B') {
+        await new Promise((resolve) => { releaseDelayedWrite = resolve; });
+      }
+      return invokeCapability(...args);
+    };
+    const { runtime } = createTestRuntime({ controlPanelClient: client });
+    runtime.settings.save({ dglabEnabled: true });
+
+    const frames = [{ frequency: 10, intensity: 30 }, { frequency: 120, intensity: 60 }];
+    const played = await runtime.replayPlayer.playPlan({
+      ok: true,
+      kind: 'cross-brand-replay-plan',
+      brand: 'DG-Lab',
+      id: 'delayed-dglab-plan',
+      durationMs: 400,
+      actionCount: 2,
+      requiresUserPreview: true,
+      previewOnly: true,
+      actions: [
+        {
+          id: 'delayed-dglab-plan:append',
+          atMs: 40,
+          capability: 'dglab.pulse',
+          action: 'append',
+          channel: 'B',
+          input: { channel: 'B', frames, version: 3, durationMs: 300 },
+          durationMs: 300,
+        },
+        {
+          id: 'delayed-dglab-plan:clear',
+          atMs: 340,
+          capability: 'dglab.clear',
+          action: 'stop',
+          channel: 'B',
+          input: { channel: 'B' },
+        },
+      ],
+    }, {
+      previewConfirmed: true,
+      deviceId: 'dglab-1',
+    });
+    for (let index = 0; index < 10 && !releaseDelayedWrite; index += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    assert.equal(typeof releaseDelayedWrite, 'function');
+    const stopped = await runtime.replayPlayer.stop(played.playbackId, 'test-stop-during-dglab-write');
+    assert.equal(stopped.ok, true);
+
+    releaseDelayedWrite();
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    const state = (await client.getDevice('dglab-1')).data;
+    assert.equal(state.pulses.B.running, false);
+    assert.deepEqual(state.pulses.B.frames, []);
+    assert.equal(client.commands.some((command) => command.capability === 'dglab.pulse' && command.action === 'stop' && command.input.channel === 'B'), true);
   });
 
   test('YCY mapper rejects secrets, remote tunnels and executable pattern scripts', () => {

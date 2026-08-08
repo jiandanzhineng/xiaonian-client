@@ -5,8 +5,11 @@ const { XiaoNianError } = require('../errors');
 const { ReplayCompiler } = require('./replayCompiler');
 
 const YCY_REPLAY_CAPABILITIES = Object.freeze(['ycy.speed', 'ycy.mode']);
+const DGLAB_REPLAY_CAPABILITIES = Object.freeze(['dglab.pulse', 'dglab.clear']);
 const RECORDING_FIELDS = Object.freeze(['id', 'name', 'events', 'steps', 'durationMs', 'tags', 'channels', 'source']);
+const DGLAB_PULSE_FIELDS = Object.freeze(['id', 'name', 'channel', 'frames', 'waveform', 'samples', 'data', 'durationMs', 'frequency', 'frequencyHz', 'version', 'tags', 'source']);
 const PLAYBACK_FIELDS = new Set(['recording', 'recordingId', 'deviceId', 'deviceType', 'previewConfirmed', ...RECORDING_FIELDS]);
+const DGLAB_PLAYBACK_FIELDS = new Set(['pulse', 'deviceId', 'deviceType', 'previewConfirmed', ...DGLAB_PULSE_FIELDS]);
 
 function clone(value) {
   return value === undefined ? undefined : JSON.parse(JSON.stringify(value));
@@ -27,12 +30,27 @@ function ycyRecordingInput(input = {}) {
   return recording;
 }
 
-function actionKey(action = {}) {
-  return `${action.capability}:${action.channel || ''}`;
+function dglabPulseInput(input = {}) {
+  const source = input.pulse && typeof input.pulse === 'object' && !Array.isArray(input.pulse)
+    ? input.pulse
+    : input;
+  const pulse = {};
+  for (const field of DGLAB_PULSE_FIELDS) {
+    if (source[field] !== undefined) pulse[field] = source[field];
+  }
+  return pulse;
 }
 
-function assertPlaybackEnvelope(input = {}) {
-  const unknown = Object.keys(input || {}).filter((key) => !PLAYBACK_FIELDS.has(key));
+function outputCapabilityForAction(action = {}) {
+  return action.capability === 'dglab.clear' ? 'dglab.pulse' : action.capability;
+}
+
+function actionKey(action = {}) {
+  return `${outputCapabilityForAction(action)}:${action.channel || ''}`;
+}
+
+function assertPlaybackEnvelope(input = {}, allowedFields = PLAYBACK_FIELDS) {
+  const unknown = Object.keys(input || {}).filter((key) => !allowedFields.has(key));
   if (unknown.length) {
     throw new XiaoNianError('REPLAY_PLAYER_FIELD_UNSUPPORTED', '回放播放请求包含不支持字段', 400, { fields: unknown });
   }
@@ -65,15 +83,20 @@ class ReplayPlayer {
     }
   }
 
-  assertPlayableYcyPlan(plan = {}) {
-    if (plan?.kind !== 'cross-brand-replay-plan' || plan?.brand !== 'YCY/Yokonex') {
-      throw new XiaoNianError('REPLAY_PLAYER_BRAND_UNSUPPORTED', '本轮只支持 YCY/Yokonex 回放播放', 400);
-    }
+  assertPreviewPlanContract(plan = {}) {
     if (plan.requiresUserPreview !== true || plan.previewOnly !== true) {
       throw new XiaoNianError('REPLAY_PLAYER_PREVIEW_CONTRACT_REQUIRED', '回放计划必须保留预览确认合同', 400);
     }
     const actions = Array.isArray(plan.actions) ? plan.actions : [];
     if (!actions.length) throw new XiaoNianError('REPLAY_PLAYER_ACTIONS_REQUIRED', '回放计划没有可播放动作', 400);
+    return actions;
+  }
+
+  assertPlayableYcyPlan(plan = {}) {
+    if (plan?.kind !== 'cross-brand-replay-plan' || plan?.brand !== 'YCY/Yokonex') {
+      throw new XiaoNianError('REPLAY_PLAYER_BRAND_UNSUPPORTED', '本轮只支持 YCY/Yokonex 与 DG-Lab pulse 回放播放', 400);
+    }
+    const actions = this.assertPreviewPlanContract(plan);
     for (const action of actions) {
       if (!YCY_REPLAY_CAPABILITIES.includes(action?.capability)) {
         throw new XiaoNianError('REPLAY_PLAYER_CAPABILITY_UNSUPPORTED', '回放播放器不接受未验收能力', 400, { capability: action?.capability });
@@ -82,6 +105,30 @@ class ReplayPlayer {
         throw new XiaoNianError('REPLAY_PLAYER_ACTION_UNSUPPORTED', '回放播放器不接受未验收动作', 400, { action: action.action });
       }
     }
+  }
+
+  assertPlayableDglabPlan(plan = {}) {
+    if (plan?.kind !== 'cross-brand-replay-plan' || plan?.brand !== 'DG-Lab') {
+      throw new XiaoNianError('REPLAY_PLAYER_BRAND_UNSUPPORTED', '本轮只支持 YCY/Yokonex 与 DG-Lab pulse 回放播放', 400);
+    }
+    const actions = this.assertPreviewPlanContract(plan);
+    for (const action of actions) {
+      if (!DGLAB_REPLAY_CAPABILITIES.includes(action?.capability)) {
+        throw new XiaoNianError('REPLAY_PLAYER_CAPABILITY_UNSUPPORTED', 'DG-Lab 回放播放器不接受未验收能力', 400, { capability: action?.capability });
+      }
+      if (action.capability === 'dglab.pulse' && action.action !== 'append') {
+        throw new XiaoNianError('REPLAY_PLAYER_ACTION_UNSUPPORTED', 'DG-Lab pulse 只能通过 append 播放', 400, { action: action.action });
+      }
+      if (action.capability === 'dglab.clear' && action.action !== 'stop') {
+        throw new XiaoNianError('REPLAY_PLAYER_ACTION_UNSUPPORTED', 'DG-Lab clear 只能通过 stop 清空', 400, { action: action.action });
+      }
+    }
+  }
+
+  assertPlayablePlan(plan = {}) {
+    if (plan?.brand === 'YCY/Yokonex') return this.assertPlayableYcyPlan(plan);
+    if (plan?.brand === 'DG-Lab') return this.assertPlayableDglabPlan(plan);
+    throw new XiaoNianError('REPLAY_PLAYER_BRAND_UNSUPPORTED', '本轮只支持 YCY/Yokonex 与 DG-Lab pulse 回放播放', 400, { brand: plan?.brand });
   }
 
   createPlayback(plan, input = {}) {
@@ -112,9 +159,17 @@ class ReplayPlayer {
     return this.playPlan(plan, input);
   }
 
+  async playDglabPulse(input = {}) {
+    this.assertPreview(input);
+    assertPlaybackEnvelope(input, DGLAB_PLAYBACK_FIELDS);
+    const pulse = dglabPulseInput(input);
+    const plan = this.compiler.compileDglabPulse(pulse);
+    return this.playPlan(plan, input);
+  }
+
   async playPlan(plan, input = {}) {
     this.assertPreview(input);
-    this.assertPlayableYcyPlan(plan);
+    this.assertPlayablePlan(plan);
     const playback = this.createPlayback(plan, input);
     try {
       const immediate = [];
@@ -176,12 +231,13 @@ class ReplayPlayer {
   async runAction(playback, action = {}) {
     if (!this.playbacks.has(playback.playbackId) || playback.cancelled) return { ok: true, stale: true };
     const key = actionKey(action);
+    const outputCapability = outputCapabilityForAction(action);
     if (action.action === 'stop') {
       const current = playback.activeOutputs.get(key);
       const stopped = await this.track(playback, this.output.stop({
         deviceId: current?.deviceId || playback.deviceId,
         deviceType: playback.deviceType,
-        capability: action.capability,
+        capability: outputCapability,
         channel: action.channel,
         source: 'replay-stop',
         expectedGeneration: current?.scheduleId,
@@ -192,7 +248,7 @@ class ReplayPlayer {
     const started = await this.track(playback, this.output.start({
       deviceId: playback.deviceId,
       deviceType: playback.deviceType,
-      capability: action.capability,
+      capability: outputCapability,
       channel: action.channel,
       durationMs: action.durationMs ?? action.input?.durationMs,
       ...(action.input || {}),

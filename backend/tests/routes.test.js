@@ -565,6 +565,117 @@ describe('backend routes', () => {
     assert.equal(backend.runtime.controlPanelClient.commands.some((command) => command.capability === 'ycy.speed' && command.input.channel === 'B'), false);
   });
 
+  test('GDDZ DG-Lab pulse replay route requires preview confirmation and uses the scheduler', async () => {
+    const backend = await launch({ devices: [createGddzVirtualDglabDevice({ id: 'route-dglab-1' })] });
+    const pulse = {
+      name: '路由 DG-Lab pulse',
+      channel: 'B',
+      frames: [{ frequency: 10, intensity: 20 }, { frequency: 120, intensity: 80 }],
+      durationMs: 140,
+      version: 3,
+    };
+
+    const preview = await request(backend, '/api/gddz/dglab/pulse/preview', {
+      method: 'POST',
+      body: JSON.stringify(pulse),
+    });
+    assert.equal(preview.response.status, 200);
+    assert.equal(preview.body.brand, 'DG-Lab');
+    assert.equal(preview.body.dispatch, 'plan-only-no-device-write');
+    assert.equal(preview.body.requiresUserPreview, true);
+    assert.equal(backend.runtime.controlPanelClient.commands.length, 0);
+
+    const noPreview = await request(backend, '/api/gddz/dglab/pulse/play', {
+      method: 'POST',
+      body: JSON.stringify({ ...pulse, deviceId: 'route-dglab-1' }),
+    });
+    assert.equal(noPreview.response.status, 403);
+    assert.equal(noPreview.body.error.code, 'REPLAY_PREVIEW_REQUIRED');
+    assert.equal(backend.runtime.controlPanelClient.commands.length, 0);
+
+    const unsupportedField = await request(backend, '/api/gddz/dglab/pulse/play', {
+      method: 'POST',
+      body: JSON.stringify({ ...pulse, previewConfirmed: true, deviceId: 'route-dglab-1', [`target${'Id'}`]: 'must-not-play' }),
+    });
+    assert.equal(unsupportedField.response.status, 400);
+    assert.equal(unsupportedField.body.error.code, 'REPLAY_PLAYER_FIELD_UNSUPPORTED');
+    assert.equal(backend.runtime.controlPanelClient.commands.length, 0);
+
+    backend.runtime.settings.save({ dglabEnabled: true });
+    const played = await request(backend, '/api/gddz/dglab/pulse/play', {
+      method: 'POST',
+      body: JSON.stringify({ ...pulse, deviceId: 'route-dglab-1', previewConfirmed: true }),
+    });
+    assert.equal(played.response.status, 200);
+    assert.equal(played.body.dispatch, 'outputScheduler-confirmed-preview');
+    assert.equal(backend.runtime.controlPanelClient.commands[0].kind, 'watchdog-heartbeat');
+    assert.equal(backend.runtime.controlPanelClient.commands[1].capability, 'dglab.pulse');
+    assert.equal((await request(backend, '/api/devices')).body.devices[0].data.pulses.B.running, true);
+
+    const stopped = await request(backend, `/api/gddz/dglab/replay/${encodeURIComponent(played.body.playbackId)}/stop`, {
+      method: 'POST',
+      body: JSON.stringify({ reason: 'route-test-stop' }),
+    });
+    assert.equal(stopped.response.status, 200);
+    const state = (await request(backend, '/api/devices')).body.devices[0].data;
+    assert.equal(state.pulses.B.running, false);
+    assert.deepEqual(state.pulses.B.frames, []);
+  });
+
+  test('Tavern DG-Lab pulse replay seam stays preview-confirmed and loopback-only', async () => {
+    const backend = await launch({ devices: [createGddzVirtualDglabDevice({ id: 'tavern-dglab-1' })] });
+    const status = await request(backend, '/api/tavern/status');
+    assert.equal(status.response.status, 200);
+    assert.equal(Object.hasOwn(status.body, 'dglabEnabled'), true);
+
+    const enabled = await request(backend, '/api/tavern/settings', {
+      method: 'POST',
+      body: JSON.stringify({ dglabEnabled: true }),
+    });
+    assert.equal(enabled.response.status, 200);
+    assert.equal(enabled.body.settings.dglabEnabled, true);
+
+    const pulse = {
+      channel: 'A',
+      frames: [{ frequency: 10, intensity: 20 }, { frequency: 120, intensity: 80 }],
+      durationMs: 140,
+      version: 3,
+    };
+    const preview = await request(backend, '/api/tavern/gddz/dglab/pulse/preview', {
+      method: 'POST',
+      headers: { 'X-ST-Source': 'sillytavern-hud' },
+      body: JSON.stringify(pulse),
+    });
+    assert.equal(preview.response.status, 200);
+    assert.equal(preview.body.dispatch, 'plan-only-no-device-write');
+    assert.equal(backend.runtime.controlPanelClient.commands.length, 0);
+
+    const noPreview = await request(backend, '/api/tavern/gddz/dglab/pulse/play', {
+      method: 'POST',
+      headers: { 'X-ST-Source': 'sillytavern-hud' },
+      body: JSON.stringify({ ...pulse, deviceId: 'tavern-dglab-1' }),
+    });
+    assert.equal(noPreview.response.status, 403);
+    assert.equal(noPreview.body.error.code, 'REPLAY_PREVIEW_REQUIRED');
+
+    const played = await request(backend, '/api/tavern/gddz/dglab/pulse/play', {
+      method: 'POST',
+      headers: { 'X-ST-Source': 'sillytavern-hud' },
+      body: JSON.stringify({ ...pulse, deviceId: 'tavern-dglab-1', previewConfirmed: true }),
+    });
+    assert.equal(played.response.status, 200);
+    assert.equal(played.body.brand, 'DG-Lab');
+    assert.equal((await request(backend, '/api/tavern/devices')).body.devices[0].data.pulses.A.running, true);
+
+    const stopped = await request(backend, `/api/tavern/gddz/dglab/replay/${encodeURIComponent(played.body.playbackId)}/stop`, {
+      method: 'POST',
+      headers: { 'X-ST-Source': 'sillytavern-hud' },
+      body: JSON.stringify({ reason: 'tavern-dglab-test-stop' }),
+    });
+    assert.equal(stopped.response.status, 200);
+    assert.equal((await request(backend, '/api/tavern/devices')).body.devices[0].data.pulses.A.running, false);
+  });
+
   test('pulse imports honor the 2 MB service contract through the JSON boundary', async () => {
     const backend = await launch();
     const validContent = `Dungeonlab+pulse:${'x'.repeat(1024 * 1024)}/0,25,50`;

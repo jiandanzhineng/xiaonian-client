@@ -143,6 +143,7 @@ async function statusPayload(runtime) {
     strengthEnabled: settings.strengthEnabled,
     shockEnabled: settings.shockEnabled,
     ycyEnabled: settings.ycyEnabled,
+    dglabEnabled: settings.dglabEnabled,
     aiAutonomy: settings.aiAutonomy,
     safetyConsentAccepted: settings.safetyConsentAccepted,
     safetyConsentRequiredVersion: SAFETY_CONSENT_VERSION,
@@ -301,6 +302,15 @@ function createTavernRouter(runtime) {
   router.post('/gddz/ycy/replay/:playbackId/stop', asyncRoute(async (req, res) => {
     res.json(await runtime.replayPlayer.stop(req.params.playbackId, req.body?.reason || 'sillytavern-hud-replay-stop'));
   }));
+  router.post('/gddz/dglab/pulse/preview', (req, res, next) => {
+    try { res.json(runtime.replayCompiler.compileDglabPulse(req.body || {})); } catch (error) { next(error); }
+  });
+  router.post('/gddz/dglab/pulse/play', asyncRoute(async (req, res) => {
+    res.json(await runtime.replayPlayer.playDglabPulse(req.body || {}));
+  }));
+  router.post('/gddz/dglab/replay/:playbackId/stop', asyncRoute(async (req, res) => {
+    res.json(await runtime.replayPlayer.stop(req.params.playbackId, req.body?.reason || 'sillytavern-hud-dglab-replay-stop'));
+  }));
   router.all('/provision/*', provisionUnavailable);
   router.all('/provision', provisionUnavailable);
   return router;
@@ -388,6 +398,15 @@ function createApp(runtime, { frontendDir = path.join(__dirname, '..', 'frontend
   }));
   app.post('/api/gddz/ycy/replay/:playbackId/stop', asyncRoute(async (req, res) => {
     res.json(await runtime.replayPlayer.stop(req.params.playbackId, req.body?.reason || 'manual-replay-stop'));
+  }));
+  app.post('/api/gddz/dglab/pulse/preview', (req, res, next) => {
+    try { res.json(runtime.replayCompiler.compileDglabPulse(req.body || {})); } catch (error) { next(error); }
+  });
+  app.post('/api/gddz/dglab/pulse/play', asyncRoute(async (req, res) => {
+    res.json(await runtime.replayPlayer.playDglabPulse(req.body || {}));
+  }));
+  app.post('/api/gddz/dglab/replay/:playbackId/stop', asyncRoute(async (req, res) => {
+    res.json(await runtime.replayPlayer.stop(req.params.playbackId, req.body?.reason || 'manual-dglab-replay-stop'));
   }));
   app.post('/api/gddz/ycy/feedback', (req, res, next) => {
     try { res.json(runtime.ycyFeatures.recordFeedback(req.body || {})); } catch (error) { next(error); }

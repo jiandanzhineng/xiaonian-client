@@ -1,5 +1,123 @@
 # Quality Decay Ledger
 
+## 2026-08-08 GDDZ DG-Lab Replay Player Backend
+
+Base commit and rollback point: `3237ac7` (`test: add DG-Lab pulse scheduler
+playback`). Latest checkpoint risk: DG-Lab pulse frames can now be scheduled
+safely, but the replay compiler still produces preview-only DG-Lab plans with
+no confirmed playback API. If the next UI or Tavern HUD directly calls
+`/api/output/start`, it could bypass preview confirmation, replay cancellation,
+plan field filtering or active playback bookkeeping.
+
+### Before Action
+
+- One step: add only a backend DG-Lab replay player/API slice that consumes
+  preview-confirmed pulse inputs, compiles them through the existing
+  `ReplayCompiler`, maps `dglab.clear` to the scheduler-backed `dglab.pulse`
+  stop path and preserves emergency/settings stop behavior.
+- Ten steps: this becomes the seam for desktop DG-Lab replay UI, Tavern HUD DG
+  controls, independent-main-client conformance, monitor readback, reconnect
+  tests and later V4 slot routing without duplicating device writes.
+- Hundred steps: if DG-Lab replay grows a separate execution runtime, YCY and
+  DG-Lab will drift in safety, audit and cancellation semantics. The
+  counterfactual is to wait for full UI, but that would leave route and player
+  contracts untested until visual work increases the blast radius.
+
+### Planned Falsification
+
+- DG-Lab replay must reject playback without `previewConfirmed: true`, disabled
+  `dglabEnabled`, unsupported request fields and malformed/secret-shaped pulse
+  input before any output write.
+- Confirmed playback must heartbeat before the first pulse append, write only
+  `dglab.pulse` through `outputScheduler`, preserve channel keying, and finish
+  with pulse frames cleared.
+- Stopping a playback while a pulse append is still pending must compensate the
+  late write back to zero.
+- Emergency stop and settings reduction must cancel pending replay timers and
+  clear active DG-Lab pulse frames.
+- No route or test may introduce Web Bluetooth, WebSocket, MQTT, remote tunnels,
+  persisted raw client/target identifiers, token strings or physical hardware
+  claims.
+
+### Evidence
+
+- `mock-tested`: the first focused run of
+  `node --test backend/tests/features.test.js` failed as expected because
+  `runtime.replayPlayer.playDglabPulse` did not exist. This red-first failure
+  proved the new service assertions exercised the missing DG-Lab player seam.
+- `mock-tested`: the first focused run of
+  `node --test backend/tests/routes.test.js` failed as expected because
+  `/api/gddz/dglab/pulse/preview` fell through to the frontend HTML fallback.
+  This proved the route test exercised a missing API route, not an existing
+  happy path.
+- `implemented`: `backend/services/replayPlayer.js` now supports
+  `playDglabPulse()`, DG-Lab replay plan validation, explicit DG-Lab playback
+  field allow-listing, and maps compiler `dglab.clear` actions back to the
+  scheduler-backed `dglab.pulse` stop path.
+- `implemented`: `backend/app.js` now exposes native and Tavern thin-proxy DG
+  routes for pulse preview, confirmed play and playback stop. Tavern status
+  also reports `dglabEnabled` so a HUD can reflect the real backend switch.
+- `mock-tested`: `backend/tests/features.test.js` covers DG-Lab replay preview
+  requirement, disabled `dglabEnabled`, unsupported client field rejection,
+  confirmed pulse scheduling, heartbeat-before-append, all-zero completion and
+  compensation of a delayed append that finishes after playback cancellation.
+- `mock-tested`: `backend/tests/routes.test.js` covers native and Tavern DG-Lab
+  pulse preview/play/stop seams, no-write preview, preview-required playback,
+  rejected raw target identifier fields, scheduler dispatch and stop readback.
+- `mock-tested`: syntax checks for `backend/services/replayPlayer.js`,
+  `backend/app.js`, `backend/tests/features.test.js` and
+  `backend/tests/routes.test.js` returned no syntax errors.
+- `mock-tested`: `node --test backend/tests/features.test.js` passed 19 tests.
+- `mock-tested`: `node --test backend/tests/routes.test.js` passed 25 tests.
+- `mock-tested`: `npm run test:backend` passed 150 backend tests.
+- `mock-tested`: `git diff --check` returned no errors.
+- `mock-tested`: the added-line boundary scan over changed backend source and
+  tests found no new Web Bluetooth, WebSocket, MQTT, remote tunnel, raw
+  client-id, raw target-id, bearer/API-key, secret, token or password-shaped
+  additions.
+- `blocked`: this round did not add a desktop DG-Lab UI, SillyTavern HUD visual
+  controls, real independent main-client execution, fresh install evidence or
+  physical DG-Lab device readback.
+
+### Hostile Review
+
+- DG-Lab playback still enters output through `ReplayCompiler` and
+  `outputScheduler`; no route accepts arbitrary compiled action envelopes from
+  the browser, and unsupported fields such as `targetId` fail before any write.
+- `dglab.clear` is not treated as a new scheduler output family. It is reduced
+  to `dglab.pulse` stop with the active schedule generation when present, so
+  stop, stale-stop and auto-stop semantics stay shared with the scheduler.
+- Tavern exposure is only the existing loopback thin proxy namespace under
+  `/api/tavern`; this round added no Web Bluetooth, WebSocket, MQTT, remote
+  tunnel, transport runtime, token handling or physical-device driver.
+- The delayed-write test specifically attacks the window where a playback is
+  cancelled before a scheduled append finishes. The late append is compensated
+  back to a channel stop, preventing cancelled playback from leaving pulse
+  frames running.
+- Remaining weak points are intentionally unclaimed: no UI matrix, no real
+  SillyTavern runtime, no independent main-client implementation, no reconnect
+  soak and no hardware evidence.
+
+| Dimension | State | Evidence |
+| --- | --- | --- |
+| Functionality | improved | DG-Lab pulse preview/play/stop now has backend and Tavern route seams |
+| Safety | improved | Preview confirmation, disabled switch rejection, scheduler dispatch, stop generation and late-write compensation are covered |
+| Evidence integrity | improved | Red-first service and route failures prove the added tests covered missing seams |
+| Installation | unchanged | No installer, package or fresh install path changed |
+| Compatibility | improved | Tavern loopback API now exposes the same DG-Lab replay player as native API |
+| UX | unchanged | No visible UI or HUD controls changed |
+| Performance | unknown | No replay latency, low-resource or soak benchmark was run |
+| Maintainability | improved | DG-Lab replay shares YCY replay/player abstractions and scheduler safety instead of a separate runtime |
+| Observability | improved | Replay audit events now include DG-Lab plan/play/stop outcomes through the existing player |
+| Security | unchanged | Field allow-listing was added; no new secret-bearing transport or credential path was introduced |
+
+### Residual And Rollback
+
+Rollback by reverting the next checkpoint or returning to `3237ac7`. UI/HUD
+surfaces, real independent main-client execution, reconnect/soak, fresh install
+and physical DG-Lab readback remain outside this backend slice unless separately
+implemented and evidenced.
+
 ## 2026-08-08 GDDZ DG-Lab Pulse Scheduler Playback
 
 Base commit and rollback point: `5aafe3d` (`test: add GDDZ monitor failure
