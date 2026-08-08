@@ -80,6 +80,23 @@ firmware or device registry.
   card size separately. The orb must reach the full work area, and visible orb/
   card boundaries must own direct resize interactions. A fixed large transparent
   window or invisible-edge handle is blocked even when raw bounds IPC works.
+- Character identity, persona, memory, permissions and story state are a stable
+  domain core; CSS, Live2D, VRM and future platform characters are replaceable
+  presentation adapters. Resizing a presentation viewport must preserve
+  normalized feature/anchor geometry. The current CSS face is `mock-tested` at
+  `42/52/80/108px` plus expanded-card presentation; imported engines remain later
+  work.
+- Sensing and memory stay local-first with explicit retention, inspection,
+  correction, export and deletion. Model and sensor results create expiring
+  candidate intents; they do not become device actions before ownership,
+  permission, safety, fresh-state, bounds, duration, watchdog and stop gates.
+  Silence, posture or other implicit context never alone authorizes sensitive
+  nonzero output.
+- Inference uses a provider-neutral interface with explicit local/cloud routing,
+  cancellation, timeout, privacy destination and fallback. Device-ready or
+  preconnected state comes only from the independent main client and is not
+  output permission. When a device is unavailable, XiaoNian degrades to
+  dialogue, voice and visual companionship instead of failing as a product.
 - The first desktop information-responsibility freeze is recorded in
   `docs/plan/2026-08-08-desktop-information-responsibilities.md`; pet
   presentation, persona, story/memory, capture consent and device authority

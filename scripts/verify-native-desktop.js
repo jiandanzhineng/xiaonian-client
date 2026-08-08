@@ -105,6 +105,105 @@ function resizeProbeDelta(size, minimum, maximum, amount) {
   return size - minimum >= amount ? -amount : amount;
 }
 
+async function resizePetOrbTo(page, targetDiameter) {
+  const before = await getPetLayout(page);
+  const interaction = await beginPetInteraction(page, { kind: 'resize-orb', edge: 'se' });
+  const updated = await updatePetInteraction(
+    page,
+    interaction.interactionId,
+    targetDiameter - before.orbDiameter,
+    targetDiameter - before.orbDiameter,
+  );
+  await endPetInteraction(page, interaction.interactionId);
+  assert.equal(updated.layout.orbDiameter, targetDiameter, `pet orb did not resize to ${targetDiameter}px`);
+  await page.waitForFunction(
+    (expected) => innerWidth === expected.windowBounds.width && innerHeight === expected.windowBounds.height,
+    updated.layout,
+  );
+  await page.waitForFunction((expected) => {
+    const orb = document.querySelector('.xn-pet__orb');
+    if (!orb) return false;
+    const box = orb.getBoundingClientRect();
+    return Math.abs(box.width - expected) <= 1 && Math.abs(box.height - expected) <= 1;
+  }, targetDiameter);
+  return updated.layout;
+}
+
+async function inspectPetFaceGeometry(page) {
+  return page.evaluate(() => {
+    const face = document.querySelector('.xn-pet__face');
+    if (!face) throw new Error('pet face is missing');
+    const faceStyle = getComputedStyle(face);
+    const faceWidth = Number.parseFloat(faceStyle.width);
+    const faceHeight = Number.parseFloat(faceStyle.height);
+    const finite = (value) => {
+      const parsed = Number.parseFloat(value);
+      return Number.isFinite(parsed) ? parsed : null;
+    };
+    const metric = (selector, pseudo = null) => {
+      const element = pseudo ? face : face.querySelector(selector);
+      if (!element) throw new Error(`pet face feature is missing: ${selector}`);
+      const style = getComputedStyle(element, pseudo);
+      const width = finite(style.width);
+      const height = finite(style.height);
+      const left = finite(style.left);
+      const right = finite(style.right);
+      const top = finite(style.top);
+      const bottom = finite(style.bottom);
+      if (![width, height].every(Number.isFinite)) throw new Error(`pet face feature has invalid size: ${selector}`);
+      const centerX = Number.isFinite(left)
+        ? left + width / 2
+        : faceWidth - right - width / 2;
+      const centerY = Number.isFinite(top)
+        ? top + height / 2
+        : faceHeight - bottom - height / 2;
+      return {
+        centerX: centerX / faceWidth,
+        centerY: centerY / faceHeight,
+        width: width / faceWidth,
+        height: height / faceHeight,
+        borderBottom: finite(style.borderBottomWidth) / faceHeight,
+      };
+    };
+    const features = {
+      decoration: metric('::after', '::after'),
+      leftEar: metric('.xn-pet__ear--left'),
+      rightEar: metric('.xn-pet__ear--right'),
+      hair: metric('.xn-pet__hair'),
+      leftBang: metric('.xn-pet__bang--left'),
+      rightBang: metric('.xn-pet__bang--right'),
+      leftEye: metric('.xn-pet__eye--left'),
+      rightEye: metric('.xn-pet__eye--right'),
+      leftCheek: metric('.xn-pet__cheek--left'),
+      rightCheek: metric('.xn-pet__cheek--right'),
+      mouth: metric('.xn-pet__mouth'),
+    };
+    return {
+      faceWidth,
+      faceHeight,
+      eyeGap: features.rightEye.centerX - features.leftEye.centerX,
+      features,
+    };
+  });
+}
+
+function assertPetFaceProportions(reference, candidate, label, tolerance = 0.012) {
+  assert.ok(reference.faceWidth > 0 && candidate.faceWidth > 0, `${label}: face has no width`);
+  assert.ok(Math.abs(candidate.faceWidth - candidate.faceHeight) <= 0.5, `${label}: face is not square`);
+  assert.ok(Math.abs(reference.eyeGap - candidate.eyeGap) <= tolerance, `${label}: normalized eye gap drifted`);
+  for (const [feature, expected] of Object.entries(reference.features)) {
+    const actual = candidate.features[feature];
+    assert.ok(actual, `${label}: missing ${feature}`);
+    for (const key of ['centerX', 'centerY', 'width', 'height', 'borderBottom']) {
+      assert.ok(Number.isFinite(actual[key]), `${label}: ${feature}.${key} is not finite`);
+      assert.ok(
+        Math.abs(expected[key] - actual[key]) <= tolerance,
+        `${label}: ${feature}.${key} drifted from ${expected[key]} to ${actual[key]}`,
+      );
+    }
+  }
+}
+
 async function main() {
   fs.rmSync(outputRoot, { recursive: true, force: true });
   fs.mkdirSync(outputRoot, { recursive: true });
@@ -288,12 +387,15 @@ async function main() {
     process.stderr.write('[native-desktop] settings details captured below global judgment\n');
 
     await petPage.locator('.xn-pet__orb').waitFor();
-    const compactLayout = await setPetMode(petPage, 'compact');
+    await petPage.emulateMedia({ reducedMotion: 'reduce' });
+    let compactLayout = await setPetMode(petPage, 'compact');
+    compactLayout = await resizePetOrbTo(petPage, 72);
     assert.equal(compactLayout.windowBounds.width, compactLayout.orbDiameter + compactLayout.hitPadding * 2);
     assert.equal(compactLayout.windowBounds.height, compactLayout.orbDiameter + compactLayout.hitPadding * 2);
     await petPage.waitForFunction(() => document.querySelectorAll('.xn-panel').length === 0);
     assert.equal(await petPage.locator('.xn-panel').count(), 0);
     await petPage.screenshot({ path: path.join(outputRoot, `pet-collapsed-${compactLayout.windowBounds.width}x${compactLayout.windowBounds.height}.png`), omitBackground: true });
+    const defaultFaceGeometry = await inspectPetFaceGeometry(petPage);
 
     const edgeMove = await beginPetInteraction(petPage, { kind: 'move' });
     const edgeMoved = await updatePetInteraction(petPage, edgeMove.interactionId, -100000, -100000);
@@ -307,6 +409,13 @@ async function main() {
     assert.ok(Math.abs(edgeOrbBox.x - edgeMoved.layout.hitPadding) <= 1, `orb visible x did not align with hit padding: ${edgeOrbBox.x}`);
     assert.ok(Math.abs(edgeOrbBox.y - edgeMoved.layout.hitPadding) <= 1, `orb visible y did not align with hit padding: ${edgeOrbBox.y}`);
     await petPage.screenshot({ path: path.join(outputRoot, `pet-collapsed-edge-${edgeMoved.bounds.width}x${edgeMoved.bounds.height}.png`), omitBackground: true });
+
+    const minimumOrbLayout = await resizePetOrbTo(petPage, 56);
+    const minimumFaceGeometry = await inspectPetFaceGeometry(petPage);
+    assertPetFaceProportions(defaultFaceGeometry, minimumFaceGeometry, 'minimum compact pet face');
+    await petPage.screenshot({ path: path.join(outputRoot, `pet-collapsed-min-${minimumOrbLayout.windowBounds.width}x${minimumOrbLayout.windowBounds.height}.png`), omitBackground: true });
+    await resizePetOrbTo(petPage, 72);
+    assertPetFaceProportions(defaultFaceGeometry, await inspectPetFaceGeometry(petPage), 'restored default compact pet face');
 
     const orbResizeBox = await petPage.locator('.xn-pet__orb-resize').boundingBox();
     assert.ok(orbResizeBox, 'pet orb resize grip has no pointer box');
@@ -325,7 +434,14 @@ async function main() {
     assert.notEqual(afterOrbResize.orbDiameter, beforeOrbResize.orbDiameter, 'dragging the orb resize grip did not resize the visible orb');
     assert.equal(afterOrbResize.windowBounds.width, afterOrbResize.orbDiameter + afterOrbResize.hitPadding * 2);
     assert.equal(afterOrbResize.windowBounds.height, afterOrbResize.orbDiameter + afterOrbResize.hitPadding * 2);
+    const largerFaceGeometry = await inspectPetFaceGeometry(petPage);
+    assertPetFaceProportions(defaultFaceGeometry, largerFaceGeometry, 'larger compact pet face');
     await petPage.screenshot({ path: path.join(outputRoot, `pet-collapsed-resized-${afterOrbResize.windowBounds.width}x${afterOrbResize.windowBounds.height}.png`), omitBackground: true });
+
+    const maximumOrbLayout = await resizePetOrbTo(petPage, 128);
+    const maximumFaceGeometry = await inspectPetFaceGeometry(petPage);
+    assertPetFaceProportions(defaultFaceGeometry, maximumFaceGeometry, 'maximum compact pet face');
+    await petPage.screenshot({ path: path.join(outputRoot, `pet-collapsed-max-${maximumOrbLayout.windowBounds.width}x${maximumOrbLayout.windowBounds.height}.png`), omitBackground: true });
 
     await petPage.locator('.xn-pet__orb').click();
     await petPage.getByRole('region', { name: '小念全局入口' }).waitFor();
@@ -340,6 +456,7 @@ async function main() {
     assert.ok(Math.abs(panelBox.y - expandedLayout.hitPadding) <= 1, `panel y is not the visible card boundary: ${panelBox.y}`);
     assert.ok(Math.abs(panelBox.width - expandedLayout.cardSize.width) <= 1, `panel width ${panelBox.width} != card width ${expandedLayout.cardSize.width}`);
     assert.ok(Math.abs(panelBox.height - expandedLayout.cardSize.height) <= 1, `panel height ${panelBox.height} != card height ${expandedLayout.cardSize.height}`);
+    assertPetFaceProportions(defaultFaceGeometry, await inspectPetFaceGeometry(petPage), 'expanded-card pet face');
 
     const resizeBox = await petPage.locator('.pet-surface__resize[data-edge="se"]').boundingBox();
     assert.ok(resizeBox, 'pet card resize grip has no pointer box');
@@ -391,6 +508,14 @@ async function main() {
       mainViewport,
       petViewport,
       petMoveResizeVerified: true,
+      petFaceProportionsVerified: true,
+      petFaceGeometry: {
+        minimumFaceSize: minimumFaceGeometry.faceWidth,
+        defaultFaceSize: defaultFaceGeometry.faceWidth,
+        largerFaceSize: largerFaceGeometry.faceWidth,
+        maximumFaceSize: maximumFaceGeometry.faceWidth,
+        normalizedEyeGap: defaultFaceGeometry.eyeGap,
+      },
       globalJudgmentPromoted: true,
       settingsJudgmentDeduplicated: true,
       controlCenterConsolidated: true,

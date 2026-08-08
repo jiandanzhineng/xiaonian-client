@@ -1,5 +1,181 @@
 # Quality Decay Ledger
 
+## 2026-08-09 Native Pet Face Proportion Stability And Advisory Plan Intake
+
+Base commit and rollback point: `26f1d57` (`fix: consolidate desktop device
+control center`). The `GDDZ` worktree was clean at entry. The existing Electron
+development runtime remained available on CDP `127.0.0.1:9224` with
+`CONTROL_PANEL_URL=http://127.0.0.1:9`; this intentionally proves the
+main-client-offline presentation only. No physical-device output is authorized
+or performed in this round.
+
+### Before Action
+
+- Entry and context evidence: `node /Users/apple/.agent/verify-entrypoints.js`
+  passed. Reread `/Users/apple/.agent/DEVELOPMENT.md`, repository `AGENTS.md`,
+  `evidence-led-delivery/SKILL.md`, `ui-ux-pro-max/SKILL.md`,
+  `references/quick-reference.md`, `references/pro-rules.md`, the product
+  roadmap, complete requirements charter, long-term action plan, managed
+  delivery ledger, current verification matrix, current pet component/styles,
+  native verifier, recent Git history and the user-provided 178-line advisory
+  article at
+  `/Users/apple/.codex/attachments/71bef614-d7b0-4aa7-8d46-caf450ad54da/pasted-text.txt`.
+- UI skill evidence: ran `resizable avatar proportional geometry aspect ratio
+  stable visual anchor reduced motion` with `--domain ux` and `Vue component
+  responsive image geometry` with `--stack vue`. Selected the stable declared
+  aspect-ratio, proportional geometry, real-time resize feedback, unchanged
+  interaction bounds, reduced-motion and component-behavior rules. Rejected
+  generated palette, typography, landing-page and decorative recommendations:
+  this is a repair inside XiaoNian's established visual language, not a new
+  design-system round.
+- Reproducible baseline: native screenshots
+  `pet-collapsed-88x88.png`, `pet-collapsed-resized-116x116.png` and
+  `pet-expanded-336x389.png` show that increasing orb diameter changes the
+  normalized eye spacing and pulls the eyes, cheeks, mouth, bangs and ears away
+  from their original composition. `pet.css` defines a `52x52` face and all
+  features in fixed pixels, while `native-desktop.css` changes the face to
+  `orbDiameter - 20px`. Existing native verification proves only window and
+  resize geometry, so it can pass while the character artwork is visibly
+  broken.
+- Latest-commit decay risk: `26f1d57` correctly consolidated device/control
+  responsibilities, but its native verifier recaptures the resized pet without
+  checking character proportions. This false-positive path can preserve a
+  severe visual regression through otherwise green frontend, build and native
+  checks. The current face also animates through `transform`; a naive wrapper
+  scale could conflict with `xnFloat` or `xnBlink` and create another
+  size-dependent defect.
+- Sibling inventory: face background/radius, face pseudo-element, both ears,
+  hair, both bangs, both eyes, both cheeks and mouth share the fixed-coordinate
+  assumption. Compact minimum/default/maximum probes, the expanded card avatar,
+  appearance tones, motion modes and reduced-motion behavior share the same
+  component. Orb position/window resizing itself is unchanged and remains a
+  separate geometry contract.
+- Advisory intake boundary: the attachment is inspiration, not an accepted
+  specification. Candidate plan principles are identity/presentation-engine
+  separation, local-first sensing with retention/export/delete controls,
+  layered memory, provider-neutral local/cloud inference, candidate-intent
+  authorization and safety filtering, auditable/revocable proactivity,
+  device-unavailable companionship fallback, preconnection as observable
+  main-client state, product mental model/first greeting/explicit non-capability
+  contract, and personality consistency across expression/language/timing/device
+  behavior. Named engines, models, databases, daemons, protocols and latency
+  figures remain research candidates until benchmarked and licensed.
+- Safety/ownership correction: pairing, BLE, MQTT, firmware and physical
+  connection runtimes remain in the independent main client. Preconnection is
+  not output permission. Inferred mood, silence, posture, app switching or
+  other implicit gestures may inform a candidate intent but can never alone
+  authorize sensitive nonzero output; all existing explicit authorization,
+  watchdog, bounds, duration, automatic-stop and audit gates remain mandatory.
+
+### Decision And Planned Falsification
+
+- Preserve one `52x52` artwork coordinate system and express every child
+  feature's position and size proportionally to the face. Native orb resizing
+  may resize the face square, but must not recompose the character. Keep face
+  float and eye blink animations on their current elements rather than adding a
+  transform-based sizing layer that competes with animation transforms.
+- Add a native-browser geometry helper that records normalized centers and
+  dimensions for ears, bangs, eyes, cheeks, mouth and face decoration. Capture
+  compact minimum, default and larger sizes plus the expanded-card avatar. The
+  verifier must reject normalized eye-center, eye-gap, feature-center or
+  feature-size drift outside a small pixel-normalized tolerance and report
+  `petFaceProportionsVerified:true` only after all probes agree.
+- Counterfactual: percentage conversion can introduce subpixel rounding and
+  make a mathematically exact image look softer or slightly asymmetric. The
+  test therefore compares normalized geometry with tolerance rather than raw
+  pixels, while real screenshots remain mandatory to catch visual defects that
+  geometry cannot describe. The original `52x52` composition is the reference,
+  not whichever distorted large screenshot happens to be current.
+- One-step horizon: remove the visible resize defect without changing pet
+  interaction or window bounds. Ten-step horizon: future Live2D/VRM or imported
+  character renderers receive a stable presentation viewport instead of
+  inheriting CSS feature coordinates. Hundred-step horizon: identity,
+  personality, permissions and memory remain independent of the selected 2D/3D
+  presentation engine and platform shell.
+- Planned verification: run focused frontend/native interaction tests, the
+  production build, the live Electron native verifier, inspect compact and
+  expanded screenshots, run `git diff --check`, perform a hostile sibling/diff
+  review, update the plan and evidence ledgers, and commit a non-amended
+  checkpoint. Packaged platforms, multi-display/DPI, fresh install, real-user
+  acceptance and physical hardware remain `blocked`.
+
+### Result
+
+- `mock-tested`: `pet.css` now defines `--xn-face-size:52px` and derives a
+  single face unit from that design coordinate. Face radius/shadow plus the
+  decoration, ears, hair, bangs, eyes, cheeks and mouth use the same scalable
+  unit. `native-desktop.css` changes only `--xn-face-size`, so native orb
+  resizing cannot recompose fixed-pixel features. Float/blink transforms remain
+  separate from sizing, and `prefers-reduced-motion` disables pet animations.
+- `mock-tested`: `scripts/verify-native-desktop.js` now resets the compact orb
+  to the default, directly probes `56`, `72`, `100` and `128px` diameters,
+  exercises the visible pointer resize grip, measures `42`, `52`, `80` and
+  `108px` square faces, compares normalized centers/sizes for every face
+  feature, compares normalized eye gap, repeats the contract in expanded mode
+  and reports `petFaceProportionsVerified:true`. The first native run exposed a
+  verifier race between native-window bounds and Vue layout projection; the
+  helper now waits for both window and visible-orb dimensions before pointer
+  input, and an independent pointer reproduction confirmed product drag still
+  changed `72px` to `100px`.
+- `mock-tested`: current screenshots
+  `pet-collapsed-min-72x72.png`, `pet-collapsed-88x88.png`,
+  `pet-collapsed-resized-116x116.png`, `pet-collapsed-max-144x144.png` and
+  `pet-expanded-336x451.png` show one stable composition rather than the old
+  diverging eye/cheek/mouth geometry. These are live development Electron
+  captures with reduced motion, not packaged-platform or real-user acceptance.
+- `implemented`: the advisory article was converted into bounded durable plan
+  rules in the complete requirements charter, long-term action plan, product
+  roadmap and managed ledger. Identity/presentation separation, layered
+  local-first memory, provider-neutral inference, candidate-intent filtering,
+  revocable/auditable proactivity, device-unavailable fallback and explicit
+  first-run capability boundaries were accepted as future contracts. Named
+  technologies and claimed metrics remain candidates. BLE/MQTT/preconnection
+  ownership and implicit-signal restrictions were corrected to the existing
+  main-client and safety boundaries. The current Active goal object was not
+  rewritten or replaced.
+- Verification: `npm run test:frontend` passed 108 tests, `npm run
+  test:electron` passed 43 tests, `npm run test:delivery` passed 15 tests,
+  `npm run build` passed, `npm run verify:native-desktop` passed against CDP
+  `127.0.0.1:9224`, and `git diff --check` passed. No device command or physical
+  output was sent.
+
+### Hostile Review And Residual
+
+- The geometry verifier no longer infers face integrity from outer window
+  bounds. It measures computed feature geometry from the exact live renderer,
+  includes minimum and maximum contract boundaries, retains a real pointer
+  resize step and requires DOM projection to catch up after direct IPC. Static
+  layout contracts alone are supporting evidence and cannot satisfy the visual
+  claim.
+- The `em` coordinate system is intentionally scoped to the aria-hidden face;
+  it cannot alter card text sizing. Existing face and eye animation transforms
+  do not replace coordinate sizing. Appearance filters operate on the same
+  elements and do not change geometry. Real screenshots were inspected after
+  the computed-style assertions to catch composition defects the numeric
+  checks cannot describe.
+- The plan intake does not copy the advisory scenario or commit to its named
+  libraries, models, database, protocol topology or latency figures. It
+  explicitly keeps physical connection ownership in the independent main
+  client and rejects implicit nonzero authorization, silent cloud fallback and
+  preconnection-as-permission.
+- `blocked`: packaged macOS/Windows/Linux rendering, OS text/display scaling,
+  real multi-display/DPI/disconnect/restart, GPU/low-resource behavior, every
+  appearance/motion preference, imported Live2D/VRM assets and real-user visual
+  acceptance are unproved. Full card information architecture also remains
+  under active product review; this round accepts only the reported face
+  proportion class and its tested siblings.
+
+Quality dimensions: functionality `improved` by stable face scaling across the
+full orb-size boundary; safety `unchanged` because no output path or authority
+changed; evidence integrity `improved` by normalized live-renderer assertions
+and boundary screenshots; installation `unknown` because no package/fresh
+install ran; compatibility `unknown` outside the current development Electron;
+UX `improved` for compact and expanded character consistency; performance
+`unchanged` with no benchmark and only CSS arithmetic; maintainability
+`improved` by one explicit artwork coordinate system; observability `improved`
+through structured face metrics; security `unchanged`. No unexplained
+degradation or high-risk unknown was found in the reviewed scope.
+
 ## 2026-08-09 Unified Device Control Center
 
 Base commit and rollback point: `0ccbb09` (`fix: promote desktop global

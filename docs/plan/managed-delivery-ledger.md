@@ -64,6 +64,12 @@ this repository ledger owns the durable implementation queue.
   resize, keyboard movement and pointer-edge contract are `mock-tested`;
   full eight-direction live visual matrix and main-client size controls remain
   unfinished.
+- P1: keep character identity independent from its renderer. Define a
+  presentation-adapter contract for CSS/static, Live2D, VRM and future platform
+  shapes; include viewport, asset lifecycle, expression/action/lip mapping,
+  input hit regions, low-resource fallback and import/license validation. The
+  current CSS face proportion defect is fixed and `mock-tested`; non-CSS engines
+  remain research/implementation work rather than implied current capability.
 - P1: promote every desktop-pet-only capability into a complete main-client
   configuration or workbench when it is more than a bounded shortcut. The pet
   may expose conversation, status, emergency stop and reversible shortcuts; it
@@ -85,6 +91,22 @@ this repository ledger owns the durable implementation queue.
   third-party license boundaries separate from first-party `MrLing1202` sources.
 
 ### Current Evidence And Rejection
+
+- `mock-tested`: the native pet face now uses one `52x52` proportional design
+  coordinate system for the face decoration, ears, hair, bangs, eyes, cheeks
+  and mouth. The live Electron verifier resizes the orb to `56`, `72` and
+  `100` and `128px`, measures visible face sizes `42`, `52`, `80` and `108px`, preserves a
+  normalized eye gap of `0.211538...`, checks every normalized feature metric
+  again in the expanded card, reports `petFaceProportionsVerified:true`, and
+  captures all four presentations under `output/playwright/native-desktop/`.
+- `implemented`: the user-provided 178-line fusion article has been ingested as
+  advisory input, not requirement authority. Durable accepted plan principles
+  are identity/presentation separation, layered local-first memory,
+  provider-neutral inference, candidate-intent safety filtering, auditable and
+  revocable proactivity, device-unavailable fallback, explicit product mental
+  model and preconnection as main-client state. Named libraries/models and
+  latency claims remain research candidates; implicit context cannot authorize
+  sensitive output and this repository cannot absorb BLE/MQTT ownership.
 
 - `mock-tested`: the current worktree creates separate main and always-on-top
   pet BrowserWindows; 43 Electron tests, 107 frontend tests, `npm run build`,

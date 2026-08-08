@@ -337,6 +337,19 @@ test('pet dimensions and controls stay aligned with the original component', () 
   assert.doesNotMatch(css, /\.xn-pet__quick-stop|\.xn-safety-rail/);
 });
 
+test('pet face keeps one proportional design coordinate system at every orb size', () => {
+  const petCss = read('frontend', 'src', 'styles', 'pet.css');
+  const nativeDesktopCss = read('frontend', 'src', 'styles', 'native-desktop.css');
+  assert.match(petCss, /--xn-face-size:\s*52px/);
+  assert.match(petCss, /--xn-face-unit:\s*calc\(var\(--xn-face-size\) \/ 52\)/);
+  assert.match(petCss, /\.xn-pet__face\s*\{[^}]*width:\s*var\(--xn-face-size\)[^}]*height:\s*var\(--xn-face-size\)[^}]*font-size:\s*var\(--xn-face-unit\)/is);
+  assert.match(petCss, /\.xn-pet__eye--left\s*\{\s*left:\s*17em/);
+  assert.match(petCss, /\.xn-pet__eye--right\s*\{\s*right:\s*17em/);
+  assert.match(petCss, /\.xn-pet__mouth\s*\{[^}]*left:\s*24em[^}]*border-bottom:\s*2em/is);
+  assert.match(nativeDesktopCss, /\.xn-pet__face\s*\{[^}]*--xn-face-size:\s*max\(42px,\s*calc\(var\(--xn-orb-diameter, 72px\) - 20px\)\)/is);
+  assert.doesNotMatch(nativeDesktopCss, /\.xn-pet__face\s*\{[^}]*width:\s*max\(/is);
+});
+
 test('native pet surface exposes one keyboard resize grip while retaining all pointer edges', () => {
   const petSurface = fs.readFileSync(path.join(root, 'frontend/src/components/PetSurface.vue'), 'utf8');
   const nativeInteractions = fs.readFileSync(path.join(root, 'frontend/src/nativePetWindowInteractions.mjs'), 'utf8');
