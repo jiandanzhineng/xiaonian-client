@@ -4,6 +4,7 @@ const { EventEmitter } = require('events');
 const { LocalStore } = require('./services/localStore');
 const { HttpControlPanelClient, assertControlPanelClient } = require('./services/controlPanelClient');
 const { SettingsService } = require('./services/settingsService');
+const { PetPreferencesService } = require('./services/petPreferencesService');
 const { AuditService } = require('./services/auditService');
 const { WatchdogClient } = require('./services/watchdogClient');
 const { OutputScheduler } = require('./services/outputScheduler');
@@ -22,6 +23,8 @@ const { LatencyDiagnosticsService } = require('./services/latencyDiagnosticsServ
 
 function createRuntime(options = {}) {
   const store = options.store || new LocalStore({ dataDir: options.dataDir, memory: options.memoryStore });
+  const legacySettings = store.read('settings', {});
+  const petPreferences = options.petPreferences || new PetPreferencesService(store, { legacySettings });
   const settings = options.settings || new SettingsService(store);
   const audit = options.audit || new AuditService(store, { now: options.now });
   const latencyDiagnostics = options.latencyDiagnostics || new LatencyDiagnosticsService({
@@ -87,6 +90,7 @@ function createRuntime(options = {}) {
   const autoPilot = options.autoPilot || new AutoPilotService({
     xiaonianService: xiaonian,
     settings,
+    petPreferences,
     deviceContext,
     games,
     now: options.now,
@@ -135,6 +139,7 @@ function createRuntime(options = {}) {
   const runtime = {
     store,
     settings,
+    petPreferences,
     audit,
     latencyDiagnostics,
     controlPanelClient,
@@ -155,6 +160,21 @@ function createRuntime(options = {}) {
     resumeAutomation(reason = 'settings-saved') {
       outputScheduler.resumeAutomation(reason);
       return autoPilot.applySettings();
+    },
+    savePetPreferences(patch, saveOptions) {
+      const preferences = petPreferences.save(patch, saveOptions);
+      if (Object.hasOwn(patch, 'interactionFrequency') || Object.hasOwn(patch, 'behaviorMode')) {
+        autoPilot.applyPreferences();
+      }
+      return preferences;
+    },
+    migratePetPreferences(input) {
+      return petPreferences.migrateBrowser(input);
+    },
+    resetPetPreferences(resetOptions) {
+      const preferences = petPreferences.reset(resetOptions);
+      autoPilot.applyPreferences();
+      return preferences;
     },
     async emergencyStop(reason = 'emergency-stop') {
       outputScheduler.pauseAutomation(reason);

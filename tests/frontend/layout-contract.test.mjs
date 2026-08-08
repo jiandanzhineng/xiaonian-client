@@ -26,17 +26,20 @@ const waveform = read('frontend', 'src', 'components', 'WaveformStudio.vue');
 const ycyReplay = read('frontend', 'src', 'components', 'YcyReplayStudio.vue');
 const dglabReplay = read('frontend', 'src', 'components', 'DglabPulseReplayStudio.vue');
 const roleCardStudio = read('frontend', 'src', 'components', 'RoleCardStudio.vue');
+const petPreferencesPanel = read('frontend', 'src', 'components', 'PetPreferencesPanel.vue');
 const roleCardBrowser = read('scripts', 'verify-role-cards-browser.js');
 const packageJson = JSON.parse(read('package.json'));
 const runtime = read('frontend', 'src', 'runtime.mjs');
 const css = [
   read('frontend', 'src', 'styles.css'),
+  read('frontend', 'src', 'styles', 'desktop.css'),
   read('frontend', 'src', 'styles', 'pet.css'),
   read('frontend', 'src', 'styles', 'tabs.css'),
   read('frontend', 'src', 'styles', 'waveform.css'),
   read('frontend', 'src', 'styles', 'ycy-replay.css'),
   read('frontend', 'src', 'styles', 'dglab-replay.css'),
   read('frontend', 'src', 'styles', 'role-cards.css'),
+  read('frontend', 'src', 'styles', 'pet-preferences.css'),
   read('frontend', 'src', 'styles', 'settings.css'),
 ].join('\n');
 
@@ -73,6 +76,30 @@ test('role cards use a dedicated pet subview without becoming a fifth primary ta
   assert.match(roleCardStudio, /小念 JSON/);
   assert.match(roleCardStudio, /SillyTavern V2/);
   assert.doesNotMatch(roleCardStudio, /apiKey|token|deviceId|endpoint|baseUrl|system_prompt/);
+});
+
+test('pet personalization is a separate persisted subview without safety-setting authority', () => {
+  assert.match(pet, /import PetPreferencesPanel from '.\/PetPreferencesPanel\.vue'/);
+  assert.match(pet, /<PetPreferencesPanel v-else-if="preferencesOpen" @close="preferencesOpen = false" \/>/);
+  assert.match(pet, />个性<\/button>/);
+  assert.match(pet, /:data-appearance="petPreferences\.appearance"/);
+  assert.match(pet, /:data-motion="petPreferences\.motion"/);
+  assert.match(pet, /:data-size="petPreferences\.size"/);
+  assert.match(pet, /:data-performance="petPreferences\.performanceTier"/);
+  assert.doesNotMatch(pet, /xiaonian-pet-density|xiaonian-pet-opacity|xiaonian-pet-position/);
+  for (const field of ['appearance', 'motion', 'size', 'density', 'dock', 'interactionFrequency', 'behaviorMode', 'performanceTier']) {
+    assert.match(petPreferencesPanel, new RegExp(`field: '${field}'`));
+  }
+  assert.match(petPreferencesPanel, /type="range" min="72" max="100"/);
+  assert.match(petPreferencesPanel, /runtime\.savePetPreferences/);
+  assert.match(petPreferencesPanel, /runtime\.resetPetPreferences/);
+  assert.doesNotMatch(petPreferencesPanel, /enabled|safetyConsent|DeviceId|strengthMax|voltageMax|apiKey|token/);
+  assert.doesNotMatch(settings, /proactiveIntervalSeconds|回合间隔/);
+  assert.match(css, /data-appearance='blush'/);
+  assert.match(css, /data-motion='still'/);
+  assert.match(css, /data-size='large'/);
+  assert.match(css, /data-performance='efficient'/);
+  assert.match(css, /\.desktop-shell__mobile-stop[^}]*min-height:\s*44px/is);
 });
 
 test('role-card browser verification builds and owns an isolated current-worktree backend', () => {

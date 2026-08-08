@@ -578,7 +578,7 @@
   .console-header__emergency { display: none; }
   .console-header__nav { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .console-header__nav button { min-width: 0; min-height: 31px; padding: 0 5px; font-size: 10px; }
-  .desktop-shell__mobile-stop { position: fixed; z-index: 1200; left: max(10px, env(safe-area-inset-left)); bottom: max(10px, env(safe-area-inset-bottom)); min-height: 42px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border: 1px solid rgba(185, 68, 76, 0.35); border-radius: 7px; color: #fff; background: #9b3540; box-shadow: 0 12px 30px rgba(96, 24, 33, 0.25); font-size: 10px; font-weight: 750; }
+  .desktop-shell__mobile-stop { position: fixed; z-index: 1200; left: max(10px, env(safe-area-inset-left)); bottom: max(10px, env(safe-area-inset-bottom)); min-height: 44px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border: 1px solid rgba(185, 68, 76, 0.35); border-radius: 7px; color: #fff; background: #9b3540; box-shadow: 0 12px 30px rgba(96, 24, 33, 0.25); font-size: 10px; font-weight: 750; }
   .studio-view { padding: 10px 10px 110px; }
   .flow-dashboard { grid-template-columns: 1fr 1fr; }
   .flow-dashboard__now, .flow-dashboard__actions { grid-column: 1 / -1; }

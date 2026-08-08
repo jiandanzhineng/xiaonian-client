@@ -15,7 +15,6 @@ const form = reactive({
   aiAutonomy: 'passive',
   proactiveEnabled: false,
   sensorLoopEnabled: false,
-  proactiveIntervalSeconds: 120,
   strengthMax: 50,
   voltageMax: 20,
   maxDurationMs: 5000,
@@ -32,7 +31,6 @@ watch(() => state.settings, (settings) => {
     aiAutonomy: settings.aiAutonomy === 'active' ? 'active' : 'passive',
     proactiveEnabled: settings.proactiveEnabled === true,
     sensorLoopEnabled: settings.sensorLoopEnabled === true,
-    proactiveIntervalSeconds: Number(settings.proactiveIntervalSeconds ?? 120),
     strengthMax: Number(settings.strengthMax ?? 50),
     voltageMax: Number(settings.voltageMax ?? 20),
     maxDurationMs: Number(settings.maxDurationMs ?? 5000),
@@ -65,7 +63,6 @@ async function save() {
     aiAutonomy: form.aiAutonomy,
     proactiveEnabled: form.proactiveEnabled,
     sensorLoopEnabled: form.sensorLoopEnabled,
-    proactiveIntervalSeconds: Number(form.proactiveIntervalSeconds),
     strengthMax: Number(form.strengthMax),
     voltageMax: Number(form.voltageMax),
     maxDurationMs: Number(form.maxDurationMs),
@@ -96,7 +93,6 @@ async function save() {
         <label class="xn-config-field"><span>AI 设备权限</span><select v-model="form.aiAutonomy"><option value="passive">仅停止</option><option value="active">允许短时输出</option></select></label>
         <label class="xn-switch-row"><span><b>主动回合</b><small>按设定间隔发起</small></span><input v-model="form.proactiveEnabled" type="checkbox" /></label>
         <label class="xn-switch-row"><span><b>传感器闭环</b><small>读数变化时发起回合</small></span><input v-model="form.sensorLoopEnabled" type="checkbox" /></label>
-        <label class="xn-config-field"><span>回合间隔</span><span class="xn-input-unit"><input v-model.number="form.proactiveIntervalSeconds" type="number" min="30" max="3600" step="10" /><b>秒</b></span></label>
       </div>
 
       <div class="xn-config-card xn-limit-grid">

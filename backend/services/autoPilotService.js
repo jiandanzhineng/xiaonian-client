@@ -49,6 +49,7 @@ class AutoPilotService {
   constructor({
     xiaonianService,
     settings,
+    petPreferences,
     deviceContext,
     games,
     now = () => Date.now(),
@@ -62,6 +63,7 @@ class AutoPilotService {
   } = {}) {
     this.xiaonian = xiaonianService;
     this.settings = settings;
+    this.petPreferences = petPreferences;
     this.deviceContext = deviceContext;
     this.games = games;
     this.now = now;
@@ -91,10 +93,12 @@ class AutoPilotService {
 
   status() {
     const config = this.settings.get();
+    const preferences = this.petPreferences?.get?.() || { interactionIntervalSeconds: 120, behaviorMode: 'gentle' };
     return {
       ok: true,
       enabled: config.proactiveEnabled,
-      intervalSeconds: config.proactiveIntervalSeconds,
+      intervalSeconds: preferences.interactionIntervalSeconds,
+      behaviorMode: preferences.behaviorMode,
       sensorLoopEnabled: config.sensorLoopEnabled,
       running: this.running,
       paused: this.paused,
@@ -118,7 +122,8 @@ class AutoPilotService {
     this.paused = false;
     this.pauseReason = '';
     if (config.proactiveEnabled) {
-      this.timer = this.setIntervalFn(() => { void this.runTurn().catch(() => {}); }, config.proactiveIntervalSeconds * 1000);
+      const intervalSeconds = this.petPreferences?.get?.().interactionIntervalSeconds || 120;
+      this.timer = this.setIntervalFn(() => { void this.runTurn().catch(() => {}); }, intervalSeconds * 1000);
       this.timer?.unref?.();
     }
     if (config.sensorLoopEnabled) {
@@ -127,6 +132,19 @@ class AutoPilotService {
       this.sensorTimer?.unref?.();
     } else {
       this.lastSensorSnapshot = null;
+    }
+    return this.status();
+  }
+
+  applyPreferences() {
+    this.generation += 1;
+    if (this.timer) this.clearIntervalFn(this.timer);
+    this.timer = null;
+    const config = this.settings.get();
+    if (!this.shuttingDown && !this.paused && config.proactiveEnabled) {
+      const intervalSeconds = this.petPreferences?.get?.().interactionIntervalSeconds || 120;
+      this.timer = this.setIntervalFn(() => { void this.runTurn().catch(() => {}); }, intervalSeconds * 1000);
+      this.timer?.unref?.();
     }
     return this.status();
   }
@@ -211,9 +229,10 @@ class AutoPilotService {
   }
 
   runTurn() {
+    const guidance = this.petPreferences?.behaviorGuidance?.() || '保持自然、简短且不过度打扰。';
     return this.executeTurn({
       trigger: 'proactive',
-      message: '发起一个自然、简短的主动回合。结合本轮设备快照，但没有充分上下文或设备不可用时只聊天，不要调用设备工具。',
+      message: `发起一个自然、简短的主动回合。${guidance}结合本轮设备快照，但没有充分上下文或设备不可用时只聊天，不要调用设备工具。`,
     });
   }
 

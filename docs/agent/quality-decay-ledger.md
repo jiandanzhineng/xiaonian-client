@@ -1,5 +1,200 @@
 # Quality Decay Ledger
 
+## 2026-08-08 GDDZ Global Pet Preferences And Desktop Responsibility Freeze
+
+Base commit and rollback point: `a8df46f` (`feat: add safe desktop role card
+workbench`). The worktree was clean at round start. The prior production-browser
+role-card matrix and 315-test suite are baseline evidence for that checkpoint,
+not acceptance evidence for the UI and runtime changes planned here. The owned
+preview server's shutdown request failed when intentionally configured against
+unreachable `127.0.0.1:65534`; no device existed and no output occurred, so the
+failure is recorded as a harness baseline rather than a product pass. The
+protected SillyTavern process on `127.0.0.1:8001` remains untouched. No physical
+device output is authorized.
+
+### Latest Commit Risk Review
+
+- The role workbench correctly separates persona from settings and device
+  commands, but `XiaoNianPet.vue` still owns density, opacity and free position
+  through three independent `localStorage` values. Browser/Electron profiles
+  can drift, invalid values are silently coerced, persistence failures are
+  swallowed and reset has no backend-confirmed recovery state.
+- `proactiveIntervalSeconds` currently lives in `SettingsService` beside safety
+  consent, device selection and output limits. Extending that object with pet
+  appearance and behavior would let a presentation domain share the same save
+  path as physical-device authority. Adding a second interaction interval to a
+  pet service would instead create two authoritative cadence values.
+- The current `AUTO` switch is a safety-relevant automation enablement and must
+  remain in settings. Only its cadence and fixed behavior guidance move to pet
+  preferences. A preference save or migration must never enable automation,
+  change output limits, select a device, issue a command or resume a paused
+  automation loop.
+- The existing compact/roomy choice is a real presentation preference, not a
+  responsive repair. No additional density mode will be added, and every mode
+  must retain the same safety and information priority at all required widths.
+
+### Before Action And Alternatives
+
+- Chosen approach: add a dedicated backend `PetPreferencesService`, relative
+  `/api/pet/preferences` routes, revision-aware persistence and a focused pet
+  personalization subview. Persist appearance, motion, avatar size, density,
+  docking/free position, opacity, interaction frequency, behavior mode and
+  performance tier independently. `AutoPilotService` consumes the resulting
+  fixed cadence and behavior guidance; `proactiveEnabled` remains in safety
+  settings.
+- Rejected approach: extending the existing browser `localStorage` keys keeps
+  the implementation small but cannot provide one authority, schema migration,
+  error recovery or parity between renderer profiles.
+- Rejected approach: putting all fields in `SettingsService` minimizes files
+  but couples visual imports and resets to the object that authorizes device
+  output. That creates a ten-step migration and security trap.
+- One step: freeze information responsibility, define the strict service and
+  migration contract with failing tests, then make every exposed preference
+  visibly or behaviorally effective.
+- Ten steps: role-specific presentation, cloud sync and future mobile clients
+  can reuse the preference contract without receiving settings/device access;
+  revisions and explicit migration protect concurrent surfaces and upgrades.
+- Hundred steps: if pet, persona, story, capture consent and device authority
+  collapse into one profile, marketplace imports and federated sync can become
+  privilege-transfer paths. Separate records and APIs preserve independent
+  consent, export and rollback lifecycles.
+- Counterfactual: a backend preference service may be unnecessary for a purely
+  single-window offline pet. GDDZ explicitly targets Electron, WebUI, Tavern and
+  later clients, so cross-renderer persistence and migration already justify
+  the boundary; cloud sync and analytics are intentionally not built now.
+- Pre-mortem: likely failures are stale save responses, legacy pixel positions
+  landing off-screen, reduced-motion being overridden, rapid slider writes,
+  settings cadence continuing to win, preference fields reaching prompts as
+  arbitrary text, and reset silently changing automation. Each has an explicit
+  falsification check below.
+
+### UI And Architecture Skill Invocation
+
+- Reread `/Users/apple/.codex/skills/ui-ux-pro-max/SKILL.md`,
+  `references/quick-reference.md`, `references/pro-rules.md`, repository
+  `AGENTS.md`, the product roadmap, GDDZ action plan and verification matrix.
+- Queries executed:
+  `python3 /Users/apple/.codex/skills/ui-ux-pro-max/scripts/search.py "desktop companion personalization appearance motion size dock interaction frequency behavior performance minimal accessible" --design-system -p "XiaoNian Pet Preferences" --variance 5 --motion 3 --density 6`,
+  `python3 /Users/apple/.codex/skills/ui-ux-pro-max/scripts/search.py "settings personalization segmented control color swatch slider toggle responsive mobile accessibility" --domain ux -n 12`, and
+  `python3 /Users/apple/.codex/skills/ui-ux-pro-max/scripts/search.py "Vue settings form segmented controls range input responsive reduced motion touch targets" --stack vue -n 12`.
+- Selected rules: visible labels, text plus swatches rather than color alone,
+  segmented bounded options, numeric input semantics, inline errors, 44px phone
+  targets, reduced-motion override, mobile-first fit and exact production
+  viewport testing. Preserve the existing XiaoNian glass language and keep
+  status plus `STOP` visible while personalization is open.
+- Rejected rules: generated landing-page/personalized-hero guidance, Space
+  Grotesk, black/gold replacement, analytics-dependent adaptation, GSAP,
+  nested cards and another density mode do not fit this operational desktop
+  surface or its accepted product language.
+
+### Planned Falsification
+
+- Service tests will reject unknown/prototype/secret fields, invalid enums,
+  booleans as numbers, out-of-range opacity/position, stale revisions and
+  repeated legacy migrations; persistence will survive a fresh service
+  instance and malformed stored data will fail to bounded defaults.
+- Backend migration will map the legacy settings interval once, then remove it
+  as an authority. The mapped pet record must be durable across restart before
+  the legacy field is removed; an injected pet-record write failure must leave
+  the old setting recoverable. Browser migration will accept only bounded
+  density, opacity and position keys, be idempotent and remove local keys only
+  after confirmed persistence.
+- Isolation tests will compare settings bytes and control-client calls across
+  save, reset and migration. Preferences must not enable automation, resume a
+  paused loop, alter device settings or issue output.
+- AutoPilot tests will prove the dedicated preference cadence controls its
+  timer, fixed behavior modes change only audited guidance, and disabling or
+  emergency-pausing automation still wins over preferences.
+- Frontend tests will cover relative API routes, initial loading, queued saves,
+  stale/conflict recovery, failed-save rollback, one-time local migration and
+  reset. Save and reset mutations must share one invocation-ordered queue so
+  direct runtime calls cannot race on the same revision in either direction.
+  Exposed appearance, motion, size, docking, opacity, frequency,
+  behavior and performance choices must affect actual UI/runtime behavior.
+- Production-browser acceptance will exercise 320/375/768/1024/1440/1920,
+  light/dark, continuous resize, zoom, keyboard, reduced motion, long labels,
+  loading/error/offline states, 44px phone targets, internal text fit and
+  floating-surface occlusion. Fresh Electron install, cross-device sync,
+  uploaded avatar assets and real-user acceptance remain `blocked`.
+
+### Hostile Review Findings And Corrections
+
+- The first visual implementation applied opacity to the whole panel, fading
+  text and controls while exposing background copy. Opacity now changes only
+  the panel background composition; all content remains fully opaque.
+- A negative-z-index panel background passed static checks but failed in the
+  production screenshot. It was removed in favor of the panel's own bounded
+  background color and image layers. The efficient tier retains an 8px blur so
+  background text cannot become visually entangled with controls.
+- Left docking initially occupied the phone emergency-stop area. Phone left
+  docking now reserves the stop target, and both controls are measured for
+  non-overlap at 320 and 375 CSS pixels.
+- The static 44px assertion initially omitted `styles/desktop.css`, so a real
+  44px control produced a false failure. The contract now reads the stylesheet
+  that owns the mobile stop rule; the production browser still measures the
+  rendered target independently.
+- Save requests were queued while reset could bypass them and race on the same
+  revision. Save and reset now share one invocation-ordered mutation queue,
+  with tests for both orderings and conflict reconciliation.
+- Legacy cadence was removed from settings before its mapped pet record was
+  durable. Initialization now persists the new authority first; restart keeps
+  the selected cadence, and an injected write failure leaves the old field
+  recoverable. Concurrent first-load migration conflicts perform one bounded
+  authority reload and do not delete unconfirmed local values.
+
+### Result And Evidence
+
+- `mock-tested`: `PetPreferencesService` owns strict, revision-aware appearance,
+  motion, size, density, docking, opacity, interaction frequency, fixed behavior
+  mode, performance tier and position records. Unknown, prototype, secret-shaped,
+  invalid, stale and failed-persistence inputs do not become confirmed state.
+- `mock-tested`: settings cadence migration survives restart and fails without
+  deleting its source when the destination write is injected to fail. Browser
+  density, opacity and position migrate once; migration, save and reset cannot
+  change settings, resume emergency-paused automation or issue device commands.
+- `mock-tested`: `AutoPilotService` consumes the dedicated cadence and audited
+  behavior guidance. Appearance-only changes do not restart its timer;
+  `proactiveEnabled`, shutdown and emergency pause remain authoritative.
+- `mock-tested`: the desktop pet exposes a header-level personalization view
+  without adding a fifth primary tab. Status and STOP remain visible, and every
+  exposed choice changes presentation or backend behavior.
+- `npm test` passed 333 tests: backend 175, frontend 83, SillyTavern 30,
+  installer 7, Electron 23 and delivery 15. The production Vite build transformed
+  1,808 modules and emitted the current worktree bundle.
+- `npm run verify:pet-preferences:browser` passed 12 width/theme cases at
+  320/375/768/1024/1440/1920 plus old-value migration, full personalization,
+  loading, injected 409 recovery, continuous 320-to-620 resize, 125% zoom and
+  reduced motion. It checks internal text fit, one-line controls, 44px phone
+  targets and mobile pet/STOP non-overlap. Current screenshots are under
+  `output/playwright/desktop-pet-preferences/`.
+- The revision negative control copied the current worktree to a run-scoped
+  temporary root, disabled `assertRevision`, and made the stale-write route
+  return 200 instead of the required 409. The mutated suite failed two tests
+  and exited 1; the temporary root was removed.
+- No physical device was selected or controlled. The protected SillyTavern
+  listener on `127.0.0.1:8001` remained running and untouched.
+
+| Dimension | State | Evidence |
+| --- | --- | --- |
+| Functionality | improved | Dedicated preference CRUD, migration, reset, visual application and AutoPilot cadence/guidance are exercised |
+| Safety | unchanged | Output authority, consent, STOP and automation enablement remain separate; preference isolation tests send no commands |
+| Evidence integrity | improved | Red-first races, restart/write-failure cases, current-bundle browser checks and a revision mutation control can fail |
+| Installation | unknown | No fresh Electron or packaged-desktop install was run for this milestone |
+| Compatibility | improved | Legacy settings and browser values have bounded migration; real multi-client and package upgrade acceptance remain blocked |
+| UX | improved | One focused subview provides visible labels, swatches, bounded controls, status, recovery and responsive phone targets |
+| Performance | unknown | Efficient/balanced/quality rendering paths exist, but startup, frame-time, memory and low-end-device budgets were not measured |
+| Maintainability | improved | Presentation preferences, persona, story/capture and device settings now have explicit independent authorities |
+| Observability | improved | Loading, saving, synchronized, retry and conflict states are visible without exposing internal data |
+| Security | improved | Strict envelopes, allow-listed values, prototype/secret rejection and relative routes reduce import and privilege-coupling risk |
+
+### Residual And Rollback
+
+Fresh Electron/package install, real-user acceptance, an explicit offline
+preference-page browser case, avatar uploads, marketplace themes, per-character
+preferences, cloud synchronization and real independent-client conflict testing
+remain `blocked`. No hardware claim is made. Roll back this milestone to
+`a8df46f`; the long-running GDDZ Active and every residual item remain open.
+
 ## 2026-08-08 GDDZ Main Desktop Role Card Workbench
 
 Base commit and rollback point: `499a09f` (`docs: prioritize GDDZ desktop role

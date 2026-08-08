@@ -18,6 +18,17 @@ function asyncRoute(handler) {
   return (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
 }
 
+function strictPetPreferenceEnvelope(body, allowed) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    throw new XiaoNianError('PET_PREFERENCES_INVALID', '桌宠偏好请求必须是对象', 400);
+  }
+  const unsupported = Object.keys(body).filter((key) => !allowed.includes(key));
+  if (unsupported.length) {
+    throw new XiaoNianError('PET_PREFERENCES_FIELD_UNSUPPORTED', '桌宠偏好请求包含不支持的字段', 400, { fields: unsupported });
+  }
+  return body;
+}
+
 function isLoopbackHostHeader(value) {
   const host = String(value || '').trim();
   const match = /^(?:127\.0\.0\.1|localhost|\[::1\])(?::(\d{1,5}))?$/i.exec(host);
@@ -476,6 +487,31 @@ function createApp(runtime, { frontendDir = path.join(__dirname, '..', 'frontend
     const { settings, stopped } = await saveSettings(runtime, req.body || {});
     res.json({ ok: true, settings, stopped });
   }));
+  app.get('/api/pet/preferences', (_req, res) => res.json({ ok: true, preferences: runtime.petPreferences.get() }));
+  app.put('/api/pet/preferences', (req, res, next) => {
+    try {
+      const body = strictPetPreferenceEnvelope(req.body || {}, ['preferences', 'expectedRevision']);
+      res.json({
+        ok: true,
+        preferences: runtime.savePetPreferences(body.preferences || {}, { expectedRevision: body.expectedRevision }),
+      });
+    } catch (error) { next(error); }
+  });
+  app.post('/api/pet/preferences/migrate', (req, res, next) => {
+    try {
+      const body = strictPetPreferenceEnvelope(req.body || {}, ['version', 'legacy', 'expectedRevision']);
+      res.json(runtime.migratePetPreferences(body));
+    } catch (error) { next(error); }
+  });
+  app.post('/api/pet/preferences/reset', (req, res, next) => {
+    try {
+      const body = strictPetPreferenceEnvelope(req.body || {}, ['expectedRevision']);
+      res.json({
+        ok: true,
+        preferences: runtime.resetPetPreferences({ expectedRevision: body.expectedRevision }),
+      });
+    } catch (error) { next(error); }
+  });
   app.get('/api/persona', (_req, res) => res.json({ ok: true, persona: runtime.persona.get() }));
   app.put('/api/persona', (req, res, next) => {
     try { res.json({ ok: true, persona: runtime.persona.save(req.body || {}) }); } catch (error) { next(error); }

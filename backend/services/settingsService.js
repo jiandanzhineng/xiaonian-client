@@ -25,7 +25,6 @@ const DEFAULT_SETTINGS = Object.freeze({
   voiceName: '',
   sensorLoopEnabled: false,
   proactiveEnabled: false,
-  proactiveIntervalSeconds: 120,
 });
 
 function finiteNumber(value, field) {
@@ -48,7 +47,9 @@ function booleanValue(value, field) {
 class SettingsService {
   constructor(store) {
     this.store = store;
-    this.settings = this.normalize(store.read('settings', DEFAULT_SETTINGS), DEFAULT_SETTINGS);
+    const stored = store.read('settings', DEFAULT_SETTINGS);
+    this.settings = this.normalize(stored, DEFAULT_SETTINGS);
+    if (Object.hasOwn(stored, 'proactiveIntervalSeconds')) this.store.write('settings', this.settings);
   }
 
   normalize(input = {}, base = this.settings || DEFAULT_SETTINGS) {
@@ -78,7 +79,7 @@ class SettingsService {
       next.voiceMode = value;
     }
     if (input.voiceName !== undefined) next.voiceName = String(input.voiceName || '').trim().slice(0, 120);
-    if (input.proactiveIntervalSeconds !== undefined) next.proactiveIntervalSeconds = clamp(input.proactiveIntervalSeconds, 30, 3600, 'proactiveIntervalSeconds');
+    delete next.proactiveIntervalSeconds;
     return next;
   }
 

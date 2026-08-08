@@ -53,6 +53,10 @@ firmware or device registry.
   import/export, YCY/Yokonex feature-equivalence matrix, DG-Lab/Yokonex virtual
   device contracts and visible replay surfaces, latency instrumentation, and an
   information-architecture pass for the desktop UI.
+- The first desktop information-responsibility freeze is recorded in
+  `docs/plan/2026-08-08-desktop-information-responsibilities.md`; pet
+  presentation, persona, story/memory, capture consent and device authority
+  remain separate domains.
 - Restore provisioning only after the control panel exposes the independent
   provision interface.
 - Add signed macOS/Linux packages after their own clean install and permission

@@ -1,7 +1,8 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import ChatTab from './ChatTab.vue';
 import LinkTab from './LinkTab.vue';
+import PetPreferencesPanel from './PetPreferencesPanel.vue';
 import RoleCardStudio from './RoleCardStudio.vue';
 import SenseTab from './SenseTab.vue';
 import VoiceTab from './VoiceTab.vue';
@@ -16,9 +17,7 @@ const watchdog = runtime.watchdog;
 const petOpen = ref(Boolean(globalThis.window?.xiaonianDesktop));
 const activeTab = ref('chat');
 const roleStudioOpen = ref(false);
-const displayTuningOpen = ref(false);
-const panelDensity = ref(readStored('xiaonian-pet-density', 'compact') === 'roomy' ? 'roomy' : 'compact');
-const panelOpacity = ref(Number(readStored('xiaonian-pet-opacity', '94')) || 94);
+const preferencesOpen = ref(false);
 const showGuide = ref(readStored('xiaonian-pet-guide-dismissed', '') !== '1');
 const position = reactive({ x: null, y: null });
 const panelHorizontal = ref('end');
@@ -50,14 +49,20 @@ const petHeadline = computed(() => {
 });
 const petHint = computed(() => `${connection.value.label} · 安全${watchdog.value.label}`);
 const canEnableAutomation = computed(() => runtime.aiReady.value && runtime.helpers.deviceOnline(activeDevice.value));
+const petPreferences = computed(() => state.petPreferences);
 const screenRailLabel = computed(() => {
   if (state.screenWatchActive) return '停止观察';
   if (state.screenContext) return '已看屏幕';
   return '屏幕授权';
 });
 const petStyle = computed(() => ({
-  '--xn-panel-opacity': String(Math.min(100, Math.max(72, panelOpacity.value)) / 100),
-  ...(Number.isFinite(position.x) && Number.isFinite(position.y)
+  '--xn-panel-opacity-percent': `${petPreferences.value.opacity}%`,
+  '--xn-efficient-panel-opacity-percent': `${(70 + petPreferences.value.opacity * 0.3).toFixed(1)}%`,
+  ...(petPreferences.value.dock === 'left'
+    ? { left: 'max(18px, env(safe-area-inset-left))', right: 'auto', bottom: 'max(18px, env(safe-area-inset-bottom))', top: 'auto' }
+    : petPreferences.value.dock === 'right'
+      ? { right: 'max(18px, env(safe-area-inset-right))', left: 'auto', bottom: 'max(18px, env(safe-area-inset-bottom))', top: 'auto' }
+      : Number.isFinite(position.x) && Number.isFinite(position.y)
     ? { left: `${position.x}px`, top: `${position.y}px`, right: 'auto', bottom: 'auto' }
     : {}),
 }));
@@ -68,12 +73,6 @@ function readStored(key, fallback) {
 
 function writeStored(key, value) {
   try { localStorage.setItem(key, String(value)); } catch (_) {}
-}
-
-function saveDisplay() {
-  panelOpacity.value = Math.min(100, Math.max(72, Number(panelOpacity.value) || 94));
-  writeStored('xiaonian-pet-density', panelDensity.value);
-  writeStored('xiaonian-pet-opacity', panelOpacity.value);
 }
 
 function dismissGuide() {
@@ -98,29 +97,20 @@ function clampPosition(x, y, rect = dockRef.value?.getBoundingClientRect()) {
 
 function savePosition() {
   if (!Number.isFinite(position.x) || !Number.isFinite(position.y)) return;
-  writeStored('xiaonian-pet-position', JSON.stringify({ x: position.x, y: position.y }));
+  void runtime.savePetPreferences({ dock: 'free', position: { x: Math.round(position.x), y: Math.round(position.y) } });
 }
 
 function restorePosition() {
-  try {
-    const saved = JSON.parse(readStored('xiaonian-pet-position', 'null'));
-    if (!Number.isFinite(saved?.x) || !Number.isFinite(saved?.y)) return;
-    const next = clampPosition(saved.x, saved.y);
-    position.x = next.x;
-    position.y = next.y;
-  } catch (_) {}
+  const saved = petPreferences.value.position;
+  if (!Number.isFinite(saved?.x) || !Number.isFinite(saved?.y)) {
+    position.x = null;
+    position.y = null;
+    return;
+  }
+  const next = clampPosition(saved.x, saved.y);
+  position.x = next.x;
+  position.y = next.y;
   requestAnimationFrame(() => updatePanelAnchor());
-}
-
-function resetDisplay() {
-  panelDensity.value = 'compact';
-  panelOpacity.value = 94;
-  position.x = null;
-  position.y = null;
-  saveDisplay();
-  try { localStorage.removeItem('xiaonian-pet-position'); } catch (_) {}
-  panelHorizontal.value = 'end';
-  panelVertical.value = 'bottom';
 }
 
 function handlePointerDown(event) {
@@ -159,13 +149,23 @@ function finishPointer(event, canceled = false) {
 }
 
 function handleResize() {
-  if (Number.isFinite(position.x) && Number.isFinite(position.y)) {
+  if (petPreferences.value.dock === 'free' && Number.isFinite(position.x) && Number.isFinite(position.y)) {
     const next = clampPosition(position.x, position.y);
     position.x = next.x;
     position.y = next.y;
     savePosition();
   }
   updatePanelAnchor();
+}
+
+function toggleRoleStudio() {
+  roleStudioOpen.value = !roleStudioOpen.value;
+  if (roleStudioOpen.value) preferencesOpen.value = false;
+}
+
+function togglePreferences() {
+  preferencesOpen.value = !preferencesOpen.value;
+  if (preferencesOpen.value) roleStudioOpen.value = false;
 }
 
 function handleScreenRailClick() {
@@ -180,6 +180,8 @@ onMounted(() => {
   restorePosition();
   window.addEventListener('resize', handleResize);
 });
+watch(() => state.petPreferences.position, restorePosition, { deep: true });
+watch(() => state.petPreferences.dock, () => requestAnimationFrame(() => updatePanelAnchor()));
 onBeforeUnmount(() => window.removeEventListener('resize', handleResize));
 </script>
 
@@ -188,7 +190,12 @@ onBeforeUnmount(() => window.removeEventListener('resize', handleResize));
     class="xn-pet"
     :data-open="petOpen ? 'true' : 'false'"
     :data-tone="petTone"
-    :data-density="panelDensity"
+    :data-density="petPreferences.density"
+    :data-appearance="petPreferences.appearance"
+    :data-motion="petPreferences.motion"
+    :data-size="petPreferences.size"
+    :data-dock="petPreferences.dock"
+    :data-performance="petPreferences.performanceTier"
     :data-panel-horizontal="panelHorizontal"
     :data-panel-vertical="panelVertical"
     :style="petStyle"
@@ -233,30 +240,11 @@ onBeforeUnmount(() => window.removeEventListener('resize', handleResize));
             <strong>{{ petHeadline }}</strong>
           </div>
           <div class="xn-panel__head-actions">
-            <button type="button" class="xn-panel__close" :aria-pressed="roleStudioOpen" @click="roleStudioOpen = !roleStudioOpen">角色</button>
-            <button type="button" class="xn-panel__close" :aria-pressed="displayTuningOpen" @click="displayTuningOpen = !displayTuningOpen">显示</button>
+            <button type="button" class="xn-panel__close" :aria-pressed="roleStudioOpen" @click="toggleRoleStudio">角色</button>
+            <button type="button" class="xn-panel__close" :aria-pressed="preferencesOpen" @click="togglePreferences">个性</button>
             <button type="button" class="xn-panel__close" aria-label="收起小念" @click="petOpen = false">收起</button>
           </div>
         </header>
-
-        <div v-if="displayTuningOpen" class="xn-display-tuning" aria-label="小念面板显示设置">
-          <div class="xn-display-tuning__row">
-            <span>密度</span>
-            <div class="xn-display-tuning__segments" role="group" aria-label="小念面板信息密度">
-              <button type="button" :data-active="panelDensity === 'compact'" @click="panelDensity = 'compact'; saveDisplay()">紧凑</button>
-              <button type="button" :data-active="panelDensity === 'roomy'" @click="panelDensity = 'roomy'; saveDisplay()">舒展</button>
-            </div>
-          </div>
-          <label class="xn-display-tuning__row xn-display-tuning__opacity">
-            <span>透明</span>
-            <input v-model.number="panelOpacity" type="range" min="72" max="100" step="2" @input="saveDisplay" />
-            <output>{{ panelOpacity }}%</output>
-          </label>
-          <div class="xn-display-tuning__foot">
-            <span>仅调整控制终端小念</span>
-            <button type="button" title="恢复小念面板显示与位置" @click="resetDisplay">复位</button>
-          </div>
-        </div>
 
         <div v-if="showGuide" class="xn-guide">
           <button type="button" class="xn-guide__dismiss" aria-label="关闭首次提示" @click="dismissGuide">知道了</button>
@@ -295,7 +283,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', handleResize));
           </button>
         </div>
 
-        <div v-if="!roleStudioOpen" class="xn-tabs" role="tablist" aria-label="小念能力">
+        <div v-if="!roleStudioOpen && !preferencesOpen" class="xn-tabs" role="tablist" aria-label="小念能力">
           <button v-for="tab in [{ key: 'chat', label: '对话' }, { key: 'voice', label: '语音' }, { key: 'sense', label: '看屏幕' }, { key: 'link', label: '联动' }]" :key="tab.key" type="button" role="tab" :aria-selected="activeTab === tab.key" :data-active="activeTab === tab.key" @click="activeTab = tab.key">
             {{ tab.label }}
           </button>
@@ -303,6 +291,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', handleResize));
 
         <div class="xn-panel__content">
           <RoleCardStudio v-if="roleStudioOpen" @close="roleStudioOpen = false" />
+          <PetPreferencesPanel v-else-if="preferencesOpen" @close="preferencesOpen = false" />
           <ChatTab v-else-if="activeTab === 'chat'" />
           <VoiceTab v-else-if="activeTab === 'voice'" />
           <SenseTab v-else-if="activeTab === 'sense'" />

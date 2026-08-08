@@ -11,8 +11,8 @@ Updated: 2026-08-08.
 | P0 | Keep the user's long-form GDDZ vision traceable to concrete actions | The long-term plan now contains a traceability matrix for first-party source fusion, device virtualization, pet/role/story/AI/latency/model/UI/feedback/game/waveform/voice/screen/sensor goals; every later checkpoint must update the row it advances and leave unimplemented rows as `blocked` |
 | P0 | Keep public and first-party source discovery current before each new device family | 2026-08-08 refresh is `implemented`; remaining evidence is per-repository read notes before code-level adoption and user-authenticated access for private/404 sources |
 | P0 | Add GDDZ latency instrumentation before optimizing models | Backend HTTP route, output-scheduler and replay-player P50/P95/P99 baseline is `mock-tested` through `/api/diagnostics/latency`; UI input, intent, model first-token, tool, dispatch, readback, auto-stop, low-end benchmark, fresh install and hardware latency remain `blocked` |
-| P0 | Freeze first GDDZ information architecture for the playable client | UI responsibility table, `ui-ux-pro-max` invocation record, viewport/theme/state matrix plan |
-| P1 | Extend safe role cards and global pet personalization beyond the JSON workbench | `mock-tested`: backend-owned XiaoNian JSON plus SillyTavern V1/V2 JSON preview/apply/export, one-time second confirmation, sanitized editor replacement and a global-pet role subview passed malformed/oversized/replayed/private-data tests and the production browser matrix. Remaining evidence is PNG metadata, YAML, cloud sync/conflict recovery, multiple saved roles, Electron-native file dialogs, broader appearance/behavior settings, fresh install and real-user acceptance |
+| P0 | Continue the GDDZ information architecture from the frozen desktop responsibility contract | `mock-tested`: the responsibility document and pet-preference API/UI boundary keep presentation, persona, story/capture and device authority separate across the production browser matrix. Remaining work is the complete first-playable desktop journey, offline state, Electron/package matrix and real-user acceptance |
+| P1 | Extend safe role cards and global pet personalization beyond the current workbenches | `mock-tested`: JSON role-card preview/apply/export and independent revision-aware pet appearance, motion, size, density, docking, opacity, interaction frequency, behavior and performance settings passed adversarial tests and current production-browser matrices. Remaining evidence is avatar assets, PNG/YAML cards, cloud and multi-client conflict recovery, multiple roles, per-character preferences, Electron-native file dialogs, fresh install and real-user acceptance |
 | P1 | Select local STT/TTS candidates and model packaging rules | Measured model size, startup, memory, first-audio/partial-transcript latency and license review |
 | P1 | Publish the new remote and retire the old remote | New hosted release plus rollback bundle; no new remote was supplied |
 | P2 | Restore provisioning in a later release | Independent control-panel provision interface; intentionally outside this release |
@@ -49,8 +49,21 @@ Updated: 2026-08-08.
   source. The token itself must never be printed, stored, committed, screenshotted
   or included in test fixtures. Other repositories remain third-party or
   unconfirmed unless the user separately confirms authorship or authorization.
+- Current pet-personalization rollback point: `a8df46f`. The prior role-card
+  checkpoint is clean and `mock-tested`; the separate personalization round
+  must not reinterpret its browser evidence as proof for changed markup or CSS.
 
 ## Completed
+
+- Added the first independent global-pet preference authority and desktop
+  information-responsibility freeze. Evidence is `mock-tested`: strict
+  revision-aware persistence, durable legacy cadence/browser migration,
+  save/reset ordering, multi-window conflict recovery, settings/device-command
+  isolation, fixed AutoPilot cadence/guidance and visible appearance, motion,
+  size, density, docking, opacity, interaction, behavior and performance effects
+  passed the 333-test full suite and current production-browser matrix. Fresh
+  Electron/package, offline UI, assets, cloud sync and real-user acceptance
+  remain `blocked`.
 
 - Restored every source-reachable XiaoNian desktop surface identified in the
   legacy inventory: welcome/safety, six-part setup cockpit, provisioning

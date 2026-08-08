@@ -16,6 +16,13 @@ import {
 } from './state.mjs';
 import { dglabReplayCapabilities, parseDglabPulseImport } from './dglabReplay.mjs';
 import { roleCardImportPayload } from './roleCards.mjs';
+import {
+  BROWSER_PET_MIGRATION_VERSION,
+  DEFAULT_PET_PREFERENCES,
+  clearLegacyPetPreferences,
+  normalizePetPreferences,
+  readLegacyPetPreferences,
+} from './petPreferences.mjs';
 import { createWaveformDraftPayload, parseWaveformImport } from './waveformEditor.mjs';
 import { parseYcyRecordingImport, ycyReplayCapabilities } from './ycyReplay.mjs';
 
@@ -73,6 +80,8 @@ export function createXiaoNianRuntime({
     devicesFresh: false,
     status: null,
     settings: null,
+    petPreferences: { ...DEFAULT_PET_PREFERENCES },
+    petPreferencesLoaded: false,
     devices: [],
     history: [],
     proactiveMessages: [],
@@ -124,6 +133,8 @@ export function createXiaoNianRuntime({
     stopBusy: false,
     recoverBusy: false,
     settingsBusy: false,
+    petPreferencesBusy: false,
+    petPreferencesError: '',
     autopilotBusy: false,
     voiceBusy: false,
     waveformBusy: false,
@@ -181,8 +192,8 @@ export function createXiaoNianRuntime({
     const autopilot = state.autopilot || {};
     if (autopilot.paused) return '已由急停暂停';
     if (autopilot.running) return '正在生成回合';
-    if (autopilot.enabled && autopilot.sensorLoopEnabled) return `定时 ${autopilot.intervalSeconds || state.settings?.proactiveIntervalSeconds || 120} 秒 + 传感器`;
-    if (autopilot.enabled) return `每 ${autopilot.intervalSeconds || state.settings?.proactiveIntervalSeconds || 120} 秒`;
+    if (autopilot.enabled && autopilot.sensorLoopEnabled) return `定时 ${autopilot.intervalSeconds || state.petPreferences.interactionIntervalSeconds} 秒 + 传感器`;
+    if (autopilot.enabled) return `每 ${autopilot.intervalSeconds || state.petPreferences.interactionIntervalSeconds} 秒`;
     if (autopilot.sensorLoopEnabled) return '传感器闭环';
     return '未开启';
   });
@@ -510,6 +521,102 @@ export function createXiaoNianRuntime({
     } finally {
       state.settingsBusy = false;
     }
+  }
+
+  let petPreferenceMutationTail = null;
+  let petPreferenceMutationCount = 0;
+
+  async function loadPetPreferences({ migrateLegacy = true } = {}) {
+    state.petPreferencesBusy = true;
+    state.petPreferencesError = '';
+    try {
+      const payload = await api.petPreferences();
+      let preferences = normalizePetPreferences(payload.preferences);
+      if (migrateLegacy && preferences.browserMigrationVersion < BROWSER_PET_MIGRATION_VERSION) {
+        const migrated = await api.migratePetPreferences({
+          version: BROWSER_PET_MIGRATION_VERSION,
+          expectedRevision: preferences.revision,
+          legacy: readLegacyPetPreferences(storage),
+        });
+        preferences = normalizePetPreferences(migrated.preferences);
+        clearLegacyPetPreferences(storage);
+      }
+      state.petPreferences = preferences;
+      state.petPreferencesLoaded = true;
+      return preferences;
+    } catch (error) {
+      if (migrateLegacy && error?.code === 'PET_PREFERENCES_CONFLICT') {
+        return loadPetPreferences({ migrateLegacy: false });
+      }
+      state.petPreferencesLoaded = false;
+      state.petPreferencesError = humanError(error, '小念个性读取失败');
+      return null;
+    } finally {
+      state.petPreferencesBusy = petPreferenceMutationCount > 0;
+    }
+  }
+
+  async function performPetPreferenceSave(patch) {
+    petPreferenceMutationCount += 1;
+    state.petPreferencesBusy = true;
+    state.petPreferencesError = '';
+    try {
+      const payload = await api.savePetPreferences({
+        preferences: patch,
+        expectedRevision: state.petPreferences.revision,
+      });
+      state.petPreferences = normalizePetPreferences(payload.preferences);
+      return state.petPreferences;
+    } catch (error) {
+      const message = humanError(error, '小念个性保存失败');
+      if (error?.code === 'PET_PREFERENCES_CONFLICT') await loadPetPreferences({ migrateLegacy: false });
+      state.petPreferencesError = message;
+      notify(message, 'danger');
+      return null;
+    } finally {
+      petPreferenceMutationCount -= 1;
+      state.petPreferencesBusy = petPreferenceMutationCount > 0;
+    }
+  }
+
+  function enqueuePetPreferenceMutation(mutation) {
+    const operation = petPreferenceMutationTail
+      ? petPreferenceMutationTail.then(mutation)
+      : mutation();
+    const settled = operation.then(() => undefined, () => undefined);
+    petPreferenceMutationTail = settled;
+    void settled.finally(() => {
+      if (petPreferenceMutationTail === settled) petPreferenceMutationTail = null;
+    });
+    return operation;
+  }
+
+  function savePetPreferences(patch) {
+    return enqueuePetPreferenceMutation(() => performPetPreferenceSave(patch));
+  }
+
+  async function performPetPreferenceReset() {
+    petPreferenceMutationCount += 1;
+    state.petPreferencesBusy = true;
+    state.petPreferencesError = '';
+    try {
+      const payload = await api.resetPetPreferences({ expectedRevision: state.petPreferences.revision });
+      state.petPreferences = normalizePetPreferences(payload.preferences);
+      return state.petPreferences;
+    } catch (error) {
+      const message = humanError(error, '恢复默认失败');
+      if (error?.code === 'PET_PREFERENCES_CONFLICT') await loadPetPreferences({ migrateLegacy: false });
+      state.petPreferencesError = message;
+      notify(message, 'danger');
+      return null;
+    } finally {
+      petPreferenceMutationCount -= 1;
+      state.petPreferencesBusy = petPreferenceMutationCount > 0;
+    }
+  }
+
+  function resetPetPreferences() {
+    return enqueuePetPreferenceMutation(performPetPreferenceReset);
   }
 
   async function toggleSensorLoop() {
@@ -1546,7 +1653,7 @@ export function createXiaoNianRuntime({
     windowRef?.addEventListener?.('offline', onOffline);
     windowRef?.document?.addEventListener?.('visibilitychange', onVisibilityChange);
     windowRef?.speechSynthesis?.addEventListener?.('voiceschanged', updateBrowserVoices);
-    await Promise.all([refresh(), loadHistory(), loadWaveforms(), loadYcyMappings(), loadVoice(), loadDesktopInfo()]);
+    await Promise.all([refresh(), loadPetPreferences(), loadHistory(), loadWaveforms(), loadYcyMappings(), loadVoice(), loadDesktopInfo()]);
     pollTimer = setIntervalFn(() => refresh({ quiet: true }), POLL_MS);
   }
 
@@ -1646,6 +1753,9 @@ export function createXiaoNianRuntime({
     playWaveform,
     stopWaveform,
     saveSettings,
+    loadPetPreferences,
+    savePetPreferences,
+    resetPetPreferences,
     setReportDelay,
     installSillyTavernPlugin,
     initialize,

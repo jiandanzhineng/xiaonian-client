@@ -90,6 +90,10 @@ export class XiaoNianApi {
   health() { return this.request('/health'); }
   settings() { return this.request('/settings'); }
   saveSettings(patch) { return this.request('/settings', { method: 'PUT', body: patch }); }
+  petPreferences() { return this.request('/pet/preferences'); }
+  savePetPreferences(input) { return this.request('/pet/preferences', { method: 'PUT', body: input }); }
+  migratePetPreferences(input) { return this.request('/pet/preferences/migrate', { method: 'POST', body: input }); }
+  resetPetPreferences(input) { return this.request('/pet/preferences/reset', { method: 'POST', body: input }); }
   persona() { return this.request('/persona'); }
   previewRoleCard(input) { return this.request('/role-cards/preview', { method: 'POST', body: input }); }
   applyRoleCard(input) { return this.request('/role-cards/apply', { method: 'POST', body: input }); }
