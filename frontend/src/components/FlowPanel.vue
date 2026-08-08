@@ -87,7 +87,7 @@ function commandMeta(entry) {
       <div class="flow-panel__device-card"><span>设备类型</span><strong>{{ device?.type || device?.deviceType || '未识别' }}</strong><em>{{ capabilities.length ? `${capabilities.length} 项能力` : '暂无能力信息' }}</em></div>
       <div class="flow-panel__device-card"><span>链路</span><strong>{{ device?.transport || device?.connection?.transport || (runtime.helpers.deviceOnline(device) ? '主客户端' : '离线') }}</strong><em>{{ device?.connection?.summary || runtime.connection.value.label }}</em></div>
       <label class="flow-panel__picker"><span>控制目标</span><select :value="state.selectedDeviceId" :disabled="state.devices.length < 2" @change="chooseDevice"><option v-for="row in state.devices" :key="row.id" :value="row.id">{{ runtime.helpers.deviceName(row) }} · {{ row.online || row.connected ? '在线' : '离线' }}</option></select></label>
-      <div class="flow-panel__buttons"><button type="button" @click="emit('provision')"><PlugZap :size="14" />主客户端交接</button><button type="button" :disabled="!device" @click="emit('chat')"><MessageCircleMore :size="14" />回到小念</button></div>
+      <div class="flow-panel__buttons"><button type="button" @click="emit('navigate', 'devices')"><PlugZap :size="14" />打开控制中心</button><button type="button" :disabled="!device" @click="emit('chat')"><MessageCircleMore :size="14" />回到小念</button></div>
     </div>
 
     <div v-else-if="panel === 'bridge'" class="flow-panel__bridge">
@@ -130,7 +130,8 @@ function commandMeta(entry) {
       <div class="flow-panel__meter"><div><span>震动</span><strong>{{ output.strength }}</strong><em>/ {{ state.settings?.strengthMax ?? 255 }}</em></div><progress :value="output.strength" :max="Math.max(1, state.settings?.strengthMax || 255)"></progress></div>
       <div class="flow-panel__meter" data-tone="shock"><div><span>电击</span><strong>{{ output.shock ? output.voltage : 0 }}</strong><em>/ {{ state.settings?.voltageMax ?? 100 }} V</em></div><progress :value="output.shock ? output.voltage : 0" :max="Math.max(1, state.settings?.voltageMax || 100)"></progress></div>
       <div class="flow-panel__output-meta"><span><em>输出通道</em><strong>{{ capabilities.filter((item) => ['strength', 'shock'].includes(String(item).toLowerCase())).join(' / ') || '未识别' }}</strong></span><span><em>最长单次</em><strong>{{ state.settings?.maxDurationMs ?? '—' }} ms</strong></span><span><em>冷却</em><strong>{{ state.settings?.cooldownMs ?? '—' }} ms</strong></span></div>
-      <p>试运行统一放在“实时控制”的测试页；任何非零输出都先经过安全确认、设备快照和 watchdog。</p>
+      <p>短时测试统一放在控制中心；任何非零输出都先经过安全确认、设备快照和 watchdog。</p>
+      <div class="flow-panel__buttons"><button type="button" @click="emit('navigate', 'devices')">打开控制中心</button></div>
     </div>
 
     <div v-else-if="panel === 'sensor'" class="flow-panel__sensors">
@@ -146,7 +147,7 @@ function commandMeta(entry) {
       <label><span>电击上限 {{ safety.voltageMax }}/100 V</span><input v-model.number="safety.voltageMax" type="range" min="0" max="100" step="1" /></label>
       <div class="flow-panel__safety-numbers"><label><span>最长输出</span><span><input v-model.number="safety.maxDurationMs" type="number" min="100" max="30000" step="100" /> ms</span></label><label><span>冷却</span><span><input v-model.number="safety.cooldownMs" type="number" min="0" max="60000" step="100" /> ms</span></label></div>
       <p>全局优先级最高：小念、酒馆、本地玩法和试运行都会遵守这条上限。</p>
-      <button type="submit" :disabled="state.settingsBusy"><Check :size="14" />{{ state.settingsBusy ? '保存中' : '保存安全上限' }}</button>
+      <div class="flow-panel__buttons"><button type="submit" :disabled="state.settingsBusy"><Check :size="14" />{{ state.settingsBusy ? '保存中' : '保存安全上限' }}</button><button type="button" @click="emit('navigate', 'devices')">查看完整安全权限</button></div>
     </form>
 
     <div v-else class="flow-panel__commands">

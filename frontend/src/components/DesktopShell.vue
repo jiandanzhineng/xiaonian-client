@@ -10,11 +10,9 @@ import {
   Settings2,
   Sparkles,
   Sun,
-  Usb,
 } from '@lucide/vue';
 import CompanionView from '../views/CompanionView.vue';
 import DeviceAccessView from '../views/DeviceAccessView.vue';
-import ControlView from '../views/ControlView.vue';
 import PlaysView from '../views/PlaysView.vue';
 import SettingsView from '../views/SettingsView.vue';
 import StatusCockpit from './StatusCockpit.vue';
@@ -28,10 +26,10 @@ const activeView = ref('xiaonian');
 const activePanel = ref('');
 const theme = ref(globalThis.document?.documentElement?.dataset?.theme === 'dark' ? 'dark' : 'light');
 const mainContent = ref(null);
+const viewScrollPositions = new Map();
 const views = Object.freeze([
   { key: 'xiaonian', label: '小念', icon: MessageCircleMore },
-  { key: 'devices', label: '设备', icon: Usb },
-  { key: 'control', label: '控制', icon: RadioTower },
+  { key: 'devices', label: '控制中心', icon: RadioTower },
   { key: 'plays', label: '玩法', icon: Gamepad2 },
   { key: 'settings', label: '设置', icon: Settings2 },
 ]);
@@ -46,8 +44,11 @@ function togglePanel(panel) {
 }
 
 async function navigate(view) {
-  activeView.value = views.some((item) => item.key === view) ? view : 'xiaonian';
+  const nextView = views.some((item) => item.key === view) ? view : 'xiaonian';
+  if (mainContent.value) viewScrollPositions.set(activeView.value, mainContent.value.scrollTop);
+  activeView.value = nextView;
   await nextTick();
+  mainContent.value?.scrollTo?.({ top: viewScrollPositions.get(nextView) || 0, behavior: 'auto' });
   mainContent.value?.focus?.({ preventScroll: true });
 }
 
@@ -114,7 +115,6 @@ function unavailable(message) {
     <main ref="mainContent" class="native-shell__content" tabindex="-1">
       <CompanionView v-if="activeView === 'xiaonian'" @navigate="navigate" />
       <DeviceAccessView v-else-if="activeView === 'devices'" @navigate="navigate" />
-      <ControlView v-else-if="activeView === 'control'" @navigate="navigate" />
       <PlaysView v-else-if="activeView === 'plays'" />
       <SettingsView v-else />
     </main>

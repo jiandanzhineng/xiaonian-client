@@ -101,13 +101,15 @@ firmware or device registry.
   now owns the always-visible `全局高级判断与快捷控制` strip; Settings must not
   host a second copy of that cockpit, and the old read-only context strip is not
   a sufficient replacement for quick judgment and repair.
-- Device, Control and Settings are a single product-control problem, not three
-  isolated destinations. The next IA milestone must converge them into one
-  control center with sections for authorized devices, live output/sensors,
-  safety consent/limits, model readiness and diagnostics. Until that merge is
-  implemented, each page may only own its current bounded editor and must
-  project/repair shared prerequisites through the global control strip.
-- Before the next desktop UI implementation slice, run a product-coherence audit
+- Device, Control and device-related Settings are one product-control problem,
+  not three destinations. The first consolidation slice is now `mock-tested`:
+  one `控制中心` owns authorized-device selection, main-client handoff, live
+  output/sensors, safety consent/limits, brand channels, sampling, two-step
+  tests and audit; Settings owns only AI behavior, model state and optional
+  integrations. The global strip remains the always-visible projection and
+  quick-repair host rather than a second detailed editor. Full responsive,
+  packaged, real-main-client and hardware acceptance is still `blocked`.
+- Before each later desktop UI implementation slice, run a product-coherence audit
   instead of patching only the latest screenshot. Compare current GDDZ against
   the refactored `main` baseline and first-party source behavior, then map every
   user-reported defect class across conversation, devices, control, settings,

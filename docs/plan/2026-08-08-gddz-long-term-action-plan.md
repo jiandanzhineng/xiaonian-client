@@ -114,7 +114,7 @@ GDDZ 采用六层结构。
 | 本地优先 STT/TTS | sherpa-onnx、whisper.cpp、Piper/OHF Piper、云端补强 | 建立候选模型体积、许可证、CPU/RAM、首字延迟和离线可用性对比 | `blocked` |
 | 屏幕理解双模式 | 单帧主动提问、持续观察、文本优先、图像补强 | 区分权限、频率、停止按钮和审计记录；敏感窗口遮罩或拒绝 | `blocked` |
 | 传感器闭环玩法 | 设备状态、语音、游戏、屏幕、外部传感器多源融合 | 先做传感器事件标准化、跳变过滤、断连降级和并发玩法 fail-closed | `blocked` |
-| 国际级 UI/UX | 信息责任表、全局高级判断控制带、设备/控制/设置收口、少即是多、响应式、无学习成本、性能预算 | 每个 UI round 必须调用 `ui-ux-pro-max` 并跑浏览器/Electron 矩阵；当前全局判断带已从设置页提升到桌面外壳并加入模型修复，但设备/控制/设备设置尚未完成控制中枢合并。下一步是真实运行 SillyTavern、缩放、用户主题和完整 IA 视觉矩阵 | `mock-tested` 起步；完整 UI/UX 接受仍 `blocked` |
+| 国际级 UI/UX | 信息责任表、全局高级判断控制带、设备/控制/设置收口、少即是多、响应式、无学习成本、性能预算 | 每个 UI round 必须调用 `ui-ux-pro-max` 并跑浏览器/Electron 矩阵；当前全局判断带已从设置页提升到桌面外壳并加入模型修复，设备/控制/设备设置也已收口为一个控制中心，旧终端/HUD/设置安全样式已清除。下一步是统一波形工作区、完整宽度/缩放/状态矩阵、打包与真实用户验收 | `mock-tested` 起步；完整 UI/UX 接受仍 `blocked` |
 | 验证矩阵与真实验收 | 功能、兼容、性能、UX、安装、安全、真实用户验收 | 每个功能只按证据等级声明；真实硬件必须另行授权并满足同次四项回读 | `implemented`：矩阵存在；多数验收仍 `blocked` |
 
 ## 6. 里程碑
@@ -316,8 +316,8 @@ AI 模型响应慢不是宿命，但也不能把所有交互都寄托在云端�
 | P0 | YCY/Yokonex 官方协议与公开生态矩阵 | `YCY-YOKONEX/YCY-YOKONEX-OpenSource`、`YCY-YOKONEX/API-bridge` 和公开第三方生态已进入阅读队列；下一步逐仓读取协议/接口/SDK/事件适配，建立与 DG-Lab 同级的品牌能力矩阵，许可证未明或强 copyleft 源码不得复制 |
 | P0 | GDDZ 设备 capability contract v1 | YCY/Yokonex 虚拟合同、`outputScheduler` speed/mode mapper、生产 HTTP fixture、backend replay player、DG-Lab 虚拟合同、`dglab.intensity` mapper、`dglab.pulse` scheduler playback、DG-Lab backend replay player/API seam、in-memory/HTTP monitor-stream、failure fixture、桌面 DG-Lab pulse 回放与当前七标签 Tavern DG-Lab HUD 已 `mock-tested`；独立主客户端 driver 需求已 `implemented`；下一步补当前七标签空安装、真实 SillyTavern 和真实主客户端实现 |
 | P0 | 延迟埋点和基准 | `/api/diagnostics/latency` 已提供 backend HTTP、输出调度和回放播放器 P50/P95/P99 基线；下一步补 UI 输入、意图、模型首 token、工具生成、主客户端下发、回读、自动停止和低端设备 benchmark |
-| P0 | UI/UX 信息架构冻结 | 为主界面、设置、桌宠、设备、波形、语音、剧情建立信息责任表 |
-| P0 | 用户批评扩散审计 | 对设备页、实时控制、设置安全/模型、控件语义、波形重复、桌宠能力缺失和 `main` 功能缩水做 sibling audit；每个缺陷类都写错误假设、同类范围、证据和下一步 |
+| P0 | UI/UX 信息架构冻结 | 全局判断条、独立桌宠几何和设备/控制/设备设置合并已形成首批 `mock-tested` 责任合同；继续为波形、角色、桌宠设置、语音、剧情和反馈建立唯一权威工作区并补完整矩阵 |
+| P0 | 用户批评扩散审计 | 设备页、实时控制、设置安全/模型和控件语义已完成一轮 sibling audit 与控制中心收口；继续审计波形重复、桌宠深功能只在悬浮窗、玩法目录缩水和 `main` 能力丢失，每类记录错误假设、同类范围、证据和下一步 |
 | P1 | 角色卡导入导出 MVP | 原生 JSON 与 SillyTavern V1/V2 JSON 的清洗预览、一次性二次确认应用、安全导出和生产浏览器矩阵已 `mock-tested`；PNG 元数据、YAML、云同步、多角色、原生文件对话框与 fresh install 继续 `blocked` |
 | P2 | SillyTavern 兼容维护 | 当前七标签 HUD 空安装、真实宿主、缩放和用户主题在发布门禁或兼容代码变化时补证，不作为主要制作面 |
 | P1 | YCY/Yokonex 虚拟设备 | backend 虚拟设备、scheduler、HTTP fixture、audio-reactive confirmed dispatch、timed pause gate、visible pause UI/HUD、录制 replay player、前端 YCY 回放入口和当前七标签 SillyTavern HUD 回放入口已 `mock-tested`，仅上一版六标签空安装布局已 `fresh-install-tested`；下一步补当前七标签空安装、完整 UI、真实音频输入和真机证据 |

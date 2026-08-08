@@ -10,17 +10,15 @@ const mainEntry = read('frontend', 'src', 'main.js');
 const desktopShell = read('frontend', 'src', 'components', 'DesktopShell.vue');
 const petSurface = read('frontend', 'src', 'components', 'PetSurface.vue');
 const welcome = read('frontend', 'src', 'views', 'WelcomeView.vue');
-const studio = read('frontend', 'src', 'views', 'StudioView.vue');
 const companionView = read('frontend', 'src', 'views', 'CompanionView.vue');
 const deviceAccess = read('frontend', 'src', 'views', 'DeviceAccessView.vue');
 const settingsView = read('frontend', 'src', 'views', 'SettingsView.vue');
-const controlView = read('frontend', 'src', 'views', 'ControlView.vue');
 const plays = read('frontend', 'src', 'views', 'PlaysView.vue');
 const cockpit = read('frontend', 'src', 'components', 'StatusCockpit.vue');
 const provision = read('frontend', 'src', 'components', 'ProvisionHandoff.vue');
 const spiritChat = read('frontend', 'src', 'components', 'DeviceSpiritChat.vue');
 const flowPanel = read('frontend', 'src', 'components', 'FlowPanel.vue');
-const realtimeHud = read('frontend', 'src', 'components', 'RealtimeControlHud.vue');
+const controlCenter = read('frontend', 'src', 'components', 'DeviceControlCenter.vue');
 const playRunner = read('frontend', 'src', 'components', 'PlayRunner.vue');
 const pet = read('frontend', 'src', 'components', 'XiaoNianPet.vue');
 const chat = read('frontend', 'src', 'components', 'ChatTab.vue');
@@ -127,16 +125,18 @@ test('desktop shell owns native product views without embedding legacy or pet su
   assert.doesNotMatch(desktopShell, /WelcomeView|StudioView|XiaoNianPet/);
   assert.match(desktopShell, /<CompanionView v-if="activeView === 'xiaonian'"/);
   assert.match(desktopShell, /<DeviceAccessView v-else-if="activeView === 'devices'"/);
-  assert.match(desktopShell, /<ControlView v-else-if="activeView === 'control'" @navigate="navigate" \/>/);
   assert.match(desktopShell, /<PlaysView v-else-if="activeView === 'plays'" \/>/);
   assert.match(desktopShell, /<SettingsView v-else \/>/);
   assert.match(desktopShell, /\{ key: 'xiaonian', label: '小念'/);
-  assert.match(desktopShell, /\{ key: 'devices', label: '设备'/);
-  assert.match(desktopShell, /\{ key: 'control', label: '控制'/);
+  assert.match(desktopShell, /\{ key: 'devices', label: '控制中心'/);
   assert.match(desktopShell, /\{ key: 'plays', label: '玩法'/);
   assert.match(desktopShell, /\{ key: 'settings', label: '设置'/);
+  assert.doesNotMatch(desktopShell, /ControlView|key: 'control'|label: '控制'/);
   assert.match(desktopShell, /runtime\.emergencyStop/);
   assert.match(desktopShell, /showMainWindow|showPetWindow/);
+  assert.match(desktopShell, /const viewScrollPositions = new Map\(\)/);
+  assert.match(desktopShell, /viewScrollPositions\.set\(activeView\.value, mainContent\.value\.scrollTop\)/);
+  assert.match(desktopShell, /scrollTo\?\.\(\{ top: viewScrollPositions\.get\(nextView\) \|\| 0, behavior: 'auto' \}\)/);
 });
 
 test('desktop shell projects contextual device safety output and model repair state', () => {
@@ -195,15 +195,21 @@ test('legacy welcome remains migration inventory and is absent from the default 
   assert.doesNotMatch(desktopShell, /WelcomeView|welcomeOpen/);
 });
 
-test('secondary device status is native while the legacy cockpit is advanced-only', () => {
-  assert.match(deviceAccess, /data-testid="device-access-view"/);
-  assert.match(deviceAccess, /runtime\.persistSelectedDevice/);
+test('one native control center owns device, realtime and safety work', () => {
+  assert.match(deviceAccess, /data-testid="control-center-view"/);
+  assert.match(deviceAccess, /import DeviceControlCenter from '..\/components\/DeviceControlCenter\.vue'/);
+  assert.match(deviceAccess, /<DeviceControlCenter \/>/);
   assert.match(deviceAccess, /runtime\.refresh\(\)/);
-  assert.match(deviceAccess, /安全状态/);
   assert.match(deviceAccess, /emit\('navigate', 'xiaonian'\)/);
-  assert.match(deviceAccess, /历史授权/);
-  assert.match(deviceAccess, /runtime\.onlineDevices/);
-  assert.doesNotMatch(deviceAccess, /StatusCockpit|DeviceSpiritChat|FlowPanel|SETUP FLOW|酒馆|接入新设备|扫描设备|配网|固件|BLE|MQTT/);
+  assert.match(controlCenter, /data-testid="device-control-center"/);
+  assert.match(controlCenter, /runtime\.persistSelectedDevice/);
+  assert.match(controlCenter, /runtime\.onlineDevices/);
+  assert.match(controlCenter, /设备连接由主客户端管理/);
+  assert.match(controlCenter, /实时输入与输出/);
+  assert.match(controlCenter, /安全与输出边界/);
+  assert.match(controlCenter, /短时测试/);
+  assert.match(controlCenter, /最近控制记录/);
+  assert.doesNotMatch(deviceAccess + controlCenter, /StatusCockpit|DeviceSpiritChat|FlowPanel|SETUP FLOW|扫描设备|填写 Wi-Fi|固件管理中心|BLE|MQTT/);
   assert.match(desktopShell, /data-testid="global-advanced-judgment"/);
   assert.doesNotMatch(settingsView, /native-diagnostics|settings-advanced-judgment|StatusCockpit|FlowPanel|高级判断/);
   assert.match(cockpit, /data-testid="status-cockpit"/);
@@ -249,8 +255,6 @@ test('device spirit restores the large chat, consent gate, slash stops, tavern, 
 
 test('device spirit remains migration inventory and is absent from native default navigation', () => {
   assert.match(spiritChat, /@click="emit\('open-welcome'\)">查看完整引导<\/button>/);
-  assert.match(studio, /defineEmits\(\['navigate', 'bridge-focused', 'open-welcome'\]\)/);
-  assert.match(studio, /<DeviceSpiritChat[^>]*@open-welcome="emit\('open-welcome'\)"/);
   assert.doesNotMatch(desktopShell, /StudioView|DeviceSpiritChat|open-welcome/);
   assert.doesNotMatch(deviceAccess, /DeviceSpiritChat|设备精灵/);
 });
@@ -263,56 +267,47 @@ test('advanced diagnostics retains command audit without owning the default devi
   assert.doesNotMatch(settingsView, /FlowPanel|StatusCockpit/);
 });
 
-test('native realtime workspace keeps safety behavior without Tavern HUD composition', () => {
-  assert.match(controlView, /data-testid="control-view"/);
-  assert.match(controlView, /defineEmits\(\['navigate'\]\)/);
-  assert.match(controlView, /<RealtimeControlHud @navigate="emit\('navigate', \$event\)" \/>/);
-  assert.doesNotMatch(controlView, /STORY LINK|实时桥接监看|控制 HUD/);
-  assert.match(realtimeHud, /data-testid="realtime-control-workspace"/);
-  assert.match(realtimeHud, /defineEmits\(\['navigate'\]\)/);
-  assert.match(realtimeHud, /const repairTargets = Object\.freeze/);
-  assert.match(realtimeHud, /'设备控制未开启': 'settings'/);
-  assert.match(realtimeHud, /'主客户端未连接': 'devices'/);
-  assert.match(realtimeHud, /class="native-control__repair"/);
-  assert.match(realtimeHud, /emit\('navigate', repairTarget\(permissionStrength\)\)/);
-  assert.match(realtimeHud, /emit\('navigate', repairTarget\(permissionShock\)\)/);
-  assert.doesNotMatch(realtimeHud, /酒馆桥接|cp-realtime-control-hud|collapsed/);
-  for (const tab of [
-    "{ key: 'connection', label: '连接' }",
-    "{ key: 'safety', label: '安全' }",
-    "{ key: 'test', label: '测试' }",
-    "{ key: 'records', label: '记录' }",
-  ]) assert.ok(realtimeHud.includes(tab), `${tab} should remain in the workspace`);
-  assert.match(realtimeHud, /runtime\.setReportDelay\(value\)/);
-  assert.match(realtimeHud, /runtime\.startManualOutput\(\{ capability, value:[\s\S]*durationMs: 500 \}\)/);
-  assert.match(realtimeHud, /首次点击预备，四秒内再次点击才会输出 0\.5 秒/);
-  assert.match(realtimeHud, /runtime\.loadAudit\(40\)/);
-  assert.ok((realtimeHud.match(/runtime\.emergencyStop/g) || []).length >= 1);
+test('control center preserves safe realtime behavior without page tabs or Tavern HUD composition', () => {
+  assert.doesNotMatch(controlCenter, /酒馆桥接|cp-realtime-control-hud|collapsed|native-control__tabs|activeTab/);
+  assert.doesNotMatch(css, /\.cp-realtime-control-hud|\.control-view(?:__|\s|\{|,)|\.native-control__|\.device-access__/);
+  assert.match(controlCenter, /runtime\.setReportDelay\(value\)/);
+  assert.match(controlCenter, /if \(!await runtime\.setReportDelay\(value\)\) reportDelay\.value = previous/);
+  assert.match(controlCenter, /runtime\.startManualOutput\(\{[\s\S]*capability,[\s\S]*durationMs: 500/);
+  assert.match(controlCenter, /首次点击预备，四秒内再次点击输出 0\.5 秒/);
+  assert.match(controlCenter, /runtime\.loadAudit\(40\)/);
+  assert.match(controlCenter, /repairPermission\(permissionStrength\)/);
+  assert.match(controlCenter, /repairPermission\(permissionShock\)/);
+  assert.match(controlCenter, /safetySection\.value\?\.scrollIntoView/);
+  assert.ok((controlCenter.match(/runtime\.emergencyStop/g) || []).length >= 1);
   assert.match(desktopShell, /class="app-header__stop"[^>]*@click="runtime\.emergencyStop"/);
 });
 
-test('settings safety controls use semantic switches, review consent, and visible model repair', () => {
-  assert.match(settings, /xn-switch-row--parent/);
-  assert.match(settings, /设备控制总开关/);
-  assert.match(settings, /role="switch" type="checkbox"/);
-  assert.match(settings, /class="xn-consent-review"/);
-  assert.match(settings, /查看并确认/);
-  assert.match(settings, /重新查看条款/);
-  assert.match(settings, /revokeConsent/);
-  assert.match(settings, /fieldset class="xn-channel-fieldset" :disabled="!form\.enabled"/);
-  assert.match(settings, /v-model="form\.ycyEnabled" role="switch"/);
-  assert.match(settings, /v-model="form\.dglabEnabled" role="switch"/);
+test('control center owns semantic safety controls and Settings cannot duplicate them', () => {
+  assert.match(controlCenter, /class="control-center__master-switch"/);
+  assert.match(controlCenter, /设备控制总开关/);
+  assert.match(controlCenter, /role="switch" type="checkbox"/);
+  assert.match(controlCenter, /class="control-center__consent"/);
+  assert.match(controlCenter, /查看并确认/);
+  assert.match(controlCenter, /重新查看条款/);
+  assert.match(controlCenter, /revokeConsent/);
+  assert.match(controlCenter, /fieldset class="control-center__channels" :disabled="!form\.enabled"/);
+  assert.match(controlCenter, /v-model="form\.ycyEnabled" role="switch"/);
+  assert.match(controlCenter, /v-model="form\.dglabEnabled" role="switch"/);
+  assert.match(controlCenter, /strengthMax: Number\(form\.strengthMax\)/);
+  assert.match(controlCenter, /safetyConsentVersion: form\.consent/);
+  assert.doesNotMatch(settings, /设备控制总开关|安全确认|strengthMax|voltageMax|maxDurationMs|cooldownMs|ycyEnabled|dglabEnabled|safetyConsent/);
+  assert.match(settings, /AI 与主动回合/);
   assert.match(settings, /<strong>模型配置<\/strong>/);
   assert.match(settings, /state\.settings\?\.deepseekConfigured/);
-  assert.match(settings, /密钥只从启动环境读取，不在前端保存或回显。/);
+  assert.match(settings, /模型凭据只由小念后台安全读取/);
   assert.match(settings, /runtime\.refresh\(\)/);
-  assert.match(settings, /const previous = form\.consent/);
-  assert.doesNotMatch(settings, /v-model="form\.consent" type="checkbox"/);
   assert.doesNotMatch(settings, /type="password"|apiKey|token|deepseekApiKey|groqApiKey/);
-  assert.match(css, /\.xn-switch-row input\[role='switch'\]/);
-  assert.match(css, /\.xn-channel-fieldset/);
-  assert.match(css, /\.xn-consent-review/);
+  assert.match(css, /\.control-center input\[role='switch'\]/);
+  assert.match(css, /\.control-center__channels/);
+  assert.match(css, /\.control-center__consent/);
   assert.match(css, /\.xn-model-status/);
+  assert.doesNotMatch(css, /\.xn-switch-row--parent|\.xn-channel-fieldset|\.xn-consent-review|\.xn-input-unit|\.xn-limit-grid/);
+  assert.match(css, /\.settings-view \.xn-settings-form \{[^}]*max-height: none;[^}]*overflow: visible;/);
 });
 
 test('all three pressure plays remain available and use the safe program engine', () => {

@@ -409,94 +409,6 @@
 .setup-footer-tag { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 2px 0 0; color: var(--xn-muted); font-size: 8px; }
 .setup-footer-tag span { width: 5px; height: 5px; border-radius: 50%; background: var(--xn-green); box-shadow: 0 0 7px rgba(52, 199, 154, 0.5); }
 
-/* Source dark realtime HUD. */
-.control-view { position: relative; width: min(1160px, 100%); min-height: calc(100vh - 72px); margin: 0 auto; display: grid; align-items: end; padding: 30px clamp(10px, 3vw, 34px) 110px; overflow: hidden; color: #edf2ff; background: linear-gradient(145deg, #080c16 0%, #0e1424 48%, #101827 100%); }
-.control-view::before { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 90px, rgba(119, 143, 218, 0.045) 91px), repeating-linear-gradient(0deg, transparent 0 74px, rgba(119, 143, 218, 0.035) 75px); pointer-events: none; }
-.control-view__backdrop { position: absolute; z-index: 0; top: clamp(40px, 8vh, 100px); left: clamp(24px, 6vw, 90px); max-width: 490px; }
-.control-view__backdrop span { color: #7da8ff; font-size: 9px; font-weight: 800; letter-spacing: 0.2em; }
-.control-view__backdrop strong { display: block; margin-top: 9px; color: #f4f7ff; font-size: 28px; }
-.control-view__backdrop p { margin: 10px 0 0; color: rgba(202, 209, 232, 0.6); font-size: 11px; line-height: 1.7; }
-#cp-realtime-control-hud { position: relative; z-index: 2; width: min(520px, 100%); justify-self: end; color: #edf2ff; }
-.cp-realtime-control-hud__shell { overflow: hidden; border: 1px solid rgba(137, 158, 224, 0.17); border-radius: 8px; background: rgba(5, 10, 21, 0.9); box-shadow: 0 24px 72px rgba(0, 0, 0, 0.46), inset 0 1px rgba(255, 255, 255, 0.04); backdrop-filter: blur(24px) saturate(1.24); }
-.cp-realtime-control-hud__collapse { width: 100%; min-height: 38px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 12px; border: 0; color: #edf2ff; background: rgba(255, 255, 255, 0.025); }
-.cp-realtime-control-hud__collapse > span { min-width: 0; display: flex; align-items: center; gap: 7px; font-size: 10px; font-weight: 750; }
-.cp-realtime-control-hud__collapse > span:last-child { color: rgba(202, 209, 232, 0.65); font-weight: 500; }
-.cp-realtime-control-hud__collapse em { max-width: 180px; overflow: hidden; font-style: normal; text-overflow: ellipsis; white-space: nowrap; }
-.cp-realtime-control-hud__collapse i { width: 7px; height: 7px; border-radius: 50%; background: #ffb85c; }
-.cp-realtime-control-hud__collapse i[data-tone='good'] { background: #80f0aa; box-shadow: 0 0 0 3px rgba(128, 240, 170, 0.09); }
-.cp-realtime-control-hud__body { display: grid; gap: 7px; padding: 7px; border-top: 1px solid rgba(255, 255, 255, 0.055); }
-.cp-realtime-control-hud__hero { padding: 10px 11px; border: 1px solid rgba(118, 138, 206, 0.13); border-radius: 7px; background: rgba(255, 255, 255, 0.025); }
-.cp-realtime-control-hud__identity { display: flex; justify-content: space-between; gap: 12px; }
-.cp-realtime-control-hud__identity > div { min-width: 0; display: grid; gap: 4px; }
-.cp-realtime-control-hud__identity > div:last-child { justify-items: end; }
-.cp-realtime-control-hud__identity strong { overflow: hidden; color: #f7f9ff; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
-.cp-realtime-control-hud__identity > div:first-child > span { min-width: 0; display: flex; align-items: center; gap: 6px; overflow: hidden; color: rgba(202, 209, 232, 0.62); font-size: 8px; white-space: nowrap; }
-.cp-realtime-control-hud__identity span em { overflow: hidden; font-style: normal; text-overflow: ellipsis; }
-.cp-realtime-control-hud__identity span i { flex: 0 0 4px; width: 4px; height: 4px; border-radius: 50%; background: rgba(205, 213, 236, 0.4); }
-.cp-realtime-control-hud__identity b { padding: 4px 7px; border: 1px solid rgba(255, 125, 136, 0.2); border-radius: 999px; color: #ffb3bc; background: rgba(255, 125, 136, 0.08); font-size: 8px; }
-.cp-realtime-control-hud__identity b[data-tone='ok'] { color: #9ff4bf; border-color: rgba(128, 240, 170, 0.2); background: rgba(128, 240, 170, 0.08); }
-.cp-realtime-control-hud__identity small { color: rgba(202, 209, 232, 0.55); font-size: 8px; }
-.cp-realtime-control-hud__live-grid { display: grid; grid-template-columns: 1fr 1fr; margin-top: 9px; padding-block: 8px; border-block: 1px solid rgba(255, 255, 255, 0.06); }
-.cp-realtime-control-hud__live-grid > div { min-width: 0; display: grid; gap: 6px; padding-inline: 9px; }
-.cp-realtime-control-hud__live-grid > div:first-child { padding-left: 0; }
-.cp-realtime-control-hud__live-grid > div + div { border-left: 1px solid rgba(255, 255, 255, 0.06); }
-.cp-realtime-control-hud__live-grid h3 { margin: 0; color: rgba(181, 195, 244, 0.7); font-size: 8px; letter-spacing: 0.08em; }
-.cp-realtime-control-hud__live-grid p { margin: 0; color: rgba(202, 209, 232, 0.48); font-size: 8px; }
-.cp-realtime-control-hud__live-grid label { display: grid; grid-template-columns: 28px minmax(18px, 1fr) 45px; align-items: center; gap: 6px; font-size: 8px; }
-.cp-realtime-control-hud__live-grid label > span { color: rgba(225, 231, 248, 0.78); }
-.cp-realtime-control-hud__live-grid label > i { height: 8px; overflow: hidden; border-radius: 2px; background: rgba(255, 255, 255, 0.07); }
-.cp-realtime-control-hud__live-grid label > i b { width: 100%; height: 100%; display: block; border-radius: 2px; background: linear-gradient(90deg, #5ca3ff, #5be0bf); transform-origin: left; }
-.cp-realtime-control-hud__live-grid label > strong { text-align: right; }
-.cp-realtime-control-hud__telemetry { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding-top: 7px; }
-.cp-realtime-control-hud__telemetry span { min-width: 0; display: flex; justify-content: center; gap: 3px; padding: 0 5px; }
-.cp-realtime-control-hud__telemetry span + span { border-left: 1px solid rgba(255, 255, 255, 0.055); }
-.cp-realtime-control-hud__telemetry em, .cp-realtime-control-hud__telemetry strong { overflow: hidden; font-size: 7px; font-style: normal; text-overflow: ellipsis; white-space: nowrap; }
-.cp-realtime-control-hud__telemetry em { color: rgba(194, 204, 232, 0.58); }
-.cp-realtime-control-hud__advanced { border: 1px solid rgba(118, 138, 206, 0.13); border-radius: 7px; background: rgba(4, 9, 20, 0.26); }
-.cp-realtime-control-hud__advanced > summary { min-height: 33px; display: flex; align-items: center; gap: 8px; padding: 0 10px; cursor: pointer; list-style: none; }
-.cp-realtime-control-hud__advanced > summary span { font-size: 9px; font-weight: 750; }
-.cp-realtime-control-hud__advanced > summary small { color: rgba(181, 195, 244, 0.6); font-size: 8px; }
-.cp-realtime-control-hud__advanced > summary svg { margin-left: auto; }
-.cp-realtime-control-hud__adjuster { border-top: 1px solid rgba(255, 255, 255, 0.055); }
-.cp-realtime-control-hud__tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 3px; border-bottom: 1px solid rgba(255, 255, 255, 0.055); }
-.cp-realtime-control-hud__tabs button { min-height: 27px; border: 0; border-radius: 5px; color: rgba(194, 204, 232, 0.68); background: transparent; font-size: 8px; font-weight: 700; }
-.cp-realtime-control-hud__tabs button[data-active='true'] { color: #f4f7ff; background: rgba(130, 153, 226, 0.13); box-shadow: inset 0 0 0 1px rgba(159, 178, 240, 0.11); }
-.cp-realtime-control-hud__pane { min-height: 188px; max-height: min(260px, 34vh); display: grid; align-content: start; gap: 8px; overflow: auto; padding: 9px 10px; }
-.cp-realtime-control-hud__pane > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
-.cp-realtime-control-hud__pane header h3, .cp-realtime-control-hud__pane header p { margin: 0; }
-.cp-realtime-control-hud__pane header h3 { color: #f7f9ff; font-size: 10px; }
-.cp-realtime-control-hud__pane header p { margin-top: 2px; color: rgba(194, 204, 232, 0.62); font-size: 8px; }
-.cp-realtime-control-hud__pane header > span { padding: 4px 6px; border: 1px solid rgba(128, 240, 170, 0.14); border-radius: 999px; color: #9ff4bf; font-size: 8px; }
-.cp-realtime-control-hud__pane button { min-height: 28px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 0 8px; border: 1px solid rgba(122, 146, 224, 0.16); border-radius: 5px; color: #eff4ff; background: rgba(255, 255, 255, 0.05); font-size: 8px; }
-.cp-realtime-control-hud__device-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
-.cp-realtime-control-hud__device-line select { min-width: 0; min-height: 30px; padding: 0 8px; border: 1px solid rgba(112, 133, 204, 0.2); border-radius: 5px; color: #edf2ff; background: #080d18; font-size: 8px; }
-.cp-realtime-control-hud__rate { min-height: 34px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-block: 5px; border-block: 1px solid rgba(255, 255, 255, 0.05); }
-.cp-realtime-control-hud__rate > span { color: rgba(181, 195, 244, 0.66); font-size: 8px; }
-.cp-realtime-control-hud__rate > div { display: flex; gap: 3px; }
-.cp-realtime-control-hud__rate button[data-active='true'] { color: #f5f8ff; border-color: rgba(140, 187, 255, 0.36); background: rgba(78, 118, 225, 0.2); }
-.cp-realtime-control-hud__pane > p { margin: 0; color: rgba(185, 197, 229, 0.62); font-size: 8px; line-height: 1.5; }
-.cp-realtime-control-hud__slider { display: grid; grid-template-columns: minmax(0, 1fr) 1fr; align-items: center; gap: 9px; padding-bottom: 6px; border-bottom: 1px solid rgba(255, 255, 255, 0.05); color: rgba(215, 223, 246, 0.82); font-size: 8px; }
-.cp-realtime-control-hud__slider input { width: 100%; accent-color: #6cf0c2; }
-.cp-realtime-control-hud__inline-fields { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; }
-.cp-realtime-control-hud__inline-fields label { min-width: 0; display: grid; gap: 3px; color: rgba(181, 195, 244, 0.66); font-size: 7px; }
-.cp-realtime-control-hud__inline-fields input { min-width: 0; min-height: 28px; padding: 0 6px; border: 1px solid rgba(112, 133, 204, 0.2); border-radius: 5px; color: #edf2ff; background: #080d18; font-size: 8px; }
-.cp-realtime-control-hud__test { display: grid; }
-.cp-realtime-control-hud__test article { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.05); }
-.cp-realtime-control-hud__test article > div { min-width: 0; display: grid; gap: 2px; }
-.cp-realtime-control-hud__test strong { font-size: 9px; }
-.cp-realtime-control-hud__test span { overflow: hidden; color: rgba(181, 195, 244, 0.62); font-size: 7px; text-overflow: ellipsis; white-space: nowrap; }
-.cp-realtime-control-hud__stop { justify-self: end; color: #ffd7d7 !important; border-color: rgba(255, 133, 133, 0.24) !important; background: rgba(123, 34, 34, 0.22) !important; }
-.cp-realtime-control-hud__logs { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
-.cp-realtime-control-hud__logs li { display: grid; gap: 3px; padding: 7px 8px; border: 1px solid rgba(255, 255, 255, 0.05); border-radius: 5px; background: rgba(255, 255, 255, 0.025); }
-.cp-realtime-control-hud__logs li > span { display: flex; justify-content: space-between; gap: 8px; }
-.cp-realtime-control-hud__logs strong, .cp-realtime-control-hud__logs time, .cp-realtime-control-hud__logs p { overflow: hidden; font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
-.cp-realtime-control-hud__logs time, .cp-realtime-control-hud__logs p { color: rgba(181, 195, 244, 0.58); }
-.cp-realtime-control-hud__logs p { margin: 0; }
-.cp-realtime-control-hud__empty { margin: auto; color: rgba(202, 209, 232, 0.58); font-size: 8px; }
-.cp-realtime-control-hud__footer { display: flex; justify-content: space-between; gap: 6px; }
-.cp-realtime-control-hud__footer button { min-height: 31px; display: inline-flex; align-items: center; gap: 5px; padding: 0 9px; border: 1px solid rgba(122, 146, 224, 0.16); border-radius: 5px; color: #eff4ff; background: rgba(255, 255, 255, 0.05); font-size: 8px; }
-.cp-realtime-control-hud__footer button.danger { color: #ffd7d7; border-color: rgba(255, 133, 133, 0.24); background: rgba(123, 34, 34, 0.22); }
-
 /* Three legacy pressure entries. */
 .plays-view { width: min(1100px, 100%); margin: 0 auto; display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 14px; padding: 18px clamp(12px, 3vw, 32px) 110px; }
 .plays-view__catalog { display: grid; align-content: start; gap: 6px; }
@@ -568,8 +480,6 @@
   .welcome-cover__seal { margin: 0; }
   .plays-view { grid-template-columns: 1fr; }
   .plays-view__catalog { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .control-view__backdrop { position: relative; top: auto; left: auto; margin-bottom: 160px; }
-  #cp-realtime-control-hud { justify-self: center; }
 }
 
 @media (max-width: 620px) {
@@ -621,11 +531,6 @@
   .welcome-cover__legal-layer { padding: 54px 20px 24px; }
   .welcome-cover__legal-meta { gap: 10px; padding-right: 0; font-size: 7px; }
   .welcome-cover__legal-lines h2 { font-size: 23px; }
-  .control-view { min-height: calc(100vh - 104px); padding: 20px 8px 110px; }
-  .control-view__backdrop { margin: 0 10px 90px; }
-  .cp-realtime-control-hud__live-grid { grid-template-columns: 1fr; gap: 8px; }
-  .cp-realtime-control-hud__live-grid > div { padding: 0; }
-  .cp-realtime-control-hud__live-grid > div + div { padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.06); border-left: 0; }
   .plays-view { padding: 10px 10px 110px; }
   .plays-view__catalog { grid-template-columns: 1fr; }
   .plays-view__catalog button { min-height: 48px; grid-template-columns: 28px 1fr; }
@@ -648,10 +553,6 @@
   .flow-panel__bridge-action button, .flow-panel__code { justify-self: stretch; text-align: center; }
   .console-hero__steps span { font-size: 8px; }
   .tavern-entry-button small { display: none; }
-  .cp-realtime-control-hud__telemetry { grid-template-columns: 1fr 1fr; gap: 5px 0; }
-  .cp-realtime-control-hud__telemetry span:nth-child(3) { border-left: 0; }
-  .cp-realtime-control-hud__inline-fields { grid-template-columns: 1fr 1fr; }
-  .cp-realtime-control-hud__inline-fields button { grid-column: 1 / -1; }
 }
 
 @media (prefers-reduced-motion: reduce) {

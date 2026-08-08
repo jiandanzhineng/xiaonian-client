@@ -657,6 +657,19 @@ Updated: 2026-08-09.
   replace both default surfaces with native client journeys, keep the old
   terminal under advanced diagnostics, and leave the SillyTavern HUD inside the
   integration only.
+- Consolidated the desktop device-control journey. Evidence is `mock-tested`:
+  top-level `设备` and `控制` are now one `控制中心` containing authorized target,
+  main-client handoff, live input/output, model/watchdog projection, semantic
+  control and brand switches, versioned safety consent, limits, sampling,
+  two-step tests and audit. Settings now owns only AI/model/integration; the old
+  realtime HUD, duplicate Studio copy, separate control route and all retired
+  terminal/device/Settings safety styles were deleted. Per-view scroll state
+  prevents one page's position leaking into another, and failed sampling
+  changes roll back their display. Final frontend 107-test, production build,
+  diff check and Electron CDP checks passed; the native verifier captured the
+  control center at `1180x800` in both themes and reported
+  `controlCenterConsolidated:true`. Full matrix, packaged/fresh install,
+  independent main client, real user and hardware remain `blocked`.
 
 ## Residual
 
@@ -673,11 +686,12 @@ Updated: 2026-08-09.
   separately authorized physical-device readback are complete.
 - Non-user-authored reference repositories still carry license, copyright,
   provenance and compatibility risk until each one is explicitly reviewed.
-- The next primary GDDZ step is the user-confirmed true global desktop pet:
-  replace the in-client product representation with a separate transparent,
-  system-level always-on-top Electron window while retaining the main client as
-  its configuration/control surface. A real independent-main-client conformance
-  pass and local STT/TTS measured selection remain subsequent candidates. Current seven-tab
+- The next primary product-coherence slice is the unified native waveform
+  workspace: converge generic waveforms, DG-Lab pulse, YCY recordings and live
+  audio into one source/preview/mapping/safety/playback/history workflow while
+  retaining brand-specific adapters. The independent main-client conformance
+  pass, complete native desktop/pet visual matrix and local STT/TTS measured
+  selection remain parallel acceptance candidates. Current seven-tab
   empty-install and real SillyTavern acceptance stay
   in the P2 compatibility/release gate and must not displace those milestones.
   It must not import BLE/Web Bluetooth/Python runtime, copy GPL third-party code

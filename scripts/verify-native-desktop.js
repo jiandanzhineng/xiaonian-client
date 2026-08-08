@@ -199,61 +199,80 @@ async function main() {
     await mainPage.waitForFunction(() => document.querySelectorAll('[data-testid="flow-panel"]').length === 0);
     process.stderr.write('[native-desktop] global advanced judgment captured\n');
 
-    await mainPage.getByRole('button', { name: '设备', exact: true }).click();
-    await mainPage.locator('[data-testid="device-access-view"]').waitFor();
-    const deviceText = await mainPage.locator('[data-testid="device-access-view"]').innerText();
-    assert.doesNotMatch(deviceText, /SETUP FLOW|酒馆桥接|设备精灵/);
+    assert.equal(await mainPage.getByRole('button', { name: '控制', exact: true }).count(), 0);
+    await mainPage.getByRole('button', { name: '控制中心', exact: true }).click();
+    const controlCenterView = mainPage.locator('[data-testid="control-center-view"]');
+    const controlCenter = mainPage.locator('[data-testid="device-control-center"]');
+    await controlCenter.waitFor();
+    assert.equal(await mainPage.locator('.native-shell__content').evaluate((node) => node.scrollTop), 0);
+    const deviceText = await controlCenterView.innerText();
+    assert.doesNotMatch(deviceText, /SETUP FLOW|酒馆桥接|设备精灵|控制 HUD|实时桥接监看/);
     assert.equal(await mainPage.getByRole('button', { name: /接入新设备|扫描设备|开始配对|设备配网/ }).count(), 0);
-    assert.match(deviceText, /已授权设备/);
-    assert.match(deviceText, /由主客户端管理/);
+    assert.match(deviceText, /控制中心/);
+    assert.match(deviceText, /设备连接由主客户端管理/);
+    assert.match(deviceText, /感应输入/);
+    assert.match(deviceText, /设备输出/);
+    assert.match(deviceText, /安全与输出边界/);
+    assert.match(deviceText, /短时测试/);
     assert.match(deviceText, /返回对话/);
-    const deviceHistory = mainPage.locator('.device-access__history');
-    if (await deviceHistory.count()) {
-      assert.equal(await deviceHistory.getAttribute('open'), null);
-      await deviceHistory.locator('summary').click();
-      assert.notEqual(await deviceHistory.getAttribute('open'), null);
-    }
+    assert.equal(await mainPage.locator('[data-testid="control-view"]').count(), 0);
+    assert.equal(await mainPage.locator('[data-testid="realtime-control-workspace"]').count(), 0);
+    const deviceHistory = mainPage.locator('.control-center__history');
+    assert.equal(await deviceHistory.getAttribute('open'), null);
+    await deviceHistory.locator('summary').click();
+    assert.notEqual(await deviceHistory.getAttribute('open'), null);
+    const themeParity = await controlCenterView.evaluate((node) => ({
+      viewColor: getComputedStyle(node).color,
+      bodyColor: getComputedStyle(document.body).color,
+      viewBackground: getComputedStyle(node).backgroundColor,
+    }));
+    assert.equal(themeParity.viewColor, themeParity.bodyColor);
+    assert.notEqual(themeParity.viewBackground, 'rgb(8, 12, 22)');
     assert.deepEqual(await inspectTextFit(mainPage, [
       '.app-header__brand strong',
       '.app-header__nav button',
       '.app-header__actions button',
       '.native-page__header h1',
-      '.device-access__toolbar button',
-      '.device-access__ownership small',
-      '.device-access__ownership strong',
-      '.device-access__list button',
-      '.device-access__history summary',
-      '.device-access__history button',
-      '.device-access__identity h2',
-      '.device-access__facts strong',
-      '.device-access__next button',
+      '.control-center-view__toolbar button',
+      '.control-center__device-copy strong',
+      '.control-center__picker span',
+      '.control-center__status span',
+      '.control-center__meters label',
+      '.control-center__section-head h2',
+      '.control-center__master-switch strong',
+      '.control-center__channels strong',
+      '.control-center__limits > label > span:first-child',
+      '.control-center__facts strong',
+      '.control-center__rate button',
+      '.control-center__tests button',
+      '.control-center__history summary strong',
     ]), []);
-    if (await deviceHistory.count()) await deviceHistory.locator('summary').click();
-    await captureMain(mainPage, `main-device-${initialTheme}-${mainViewport.width}x${mainViewport.height}.png`);
-    process.stderr.write('[native-desktop] device page captured\n');
-
-    await mainPage.getByRole('button', { name: '控制', exact: true }).click();
-    await mainPage.locator('[data-testid="realtime-control-workspace"]').waitFor();
-    const controlText = await mainPage.locator('[data-testid="control-view"]').innerText();
-    assert.doesNotMatch(controlText, /酒馆桥接|控制 HUD|实时桥接监看/);
-    assert.match(controlText, /感应输入/);
     assert.equal(await mainPage.locator('.app-header__stop').isVisible(), true);
+    await deviceHistory.locator('summary').click();
+    await mainPage.locator('.native-shell__content').evaluate((node) => node.scrollTo({ top: 0, behavior: 'auto' }));
+    await captureMain(mainPage, `main-control-center-${initialTheme}-${mainViewport.width}x${mainViewport.height}.png`);
+    await mainPage.getByRole('button', { name: initialTheme === 'dark' ? '切换浅色主题' : '切换深色主题' }).click();
+    const alternateControlTheme = initialTheme === 'dark' ? 'light' : 'dark';
     assert.deepEqual(await inspectTextFit(mainPage, [
-      '.app-header__nav button',
-      '.native-control__bar label',
-      '.native-control__status span',
-      '.native-control__tabs button',
-      '.native-control__meters label',
-      '.native-control__pane-head h2',
-      '.native-control__facts strong',
+      '.control-center__device-copy strong',
+      '.control-center__status span',
+      '.control-center__section-head h2',
+      '.control-center__master-switch strong',
+      '.control-center__consent strong',
+      '.control-center__facts strong',
+      '.control-center__tests button',
     ]), []);
-    await captureMain(mainPage, `main-control-${initialTheme}-${mainViewport.width}x${mainViewport.height}.png`);
-    process.stderr.write('[native-desktop] control page captured\n');
+    await captureMain(mainPage, `main-control-center-${alternateControlTheme}-${mainViewport.width}x${mainViewport.height}.png`);
+    await mainPage.getByRole('button', { name: alternateControlTheme === 'dark' ? '切换浅色主题' : '切换深色主题' }).click();
+    process.stderr.write('[native-desktop] unified device control center captured in both themes\n');
 
     await mainPage.getByRole('button', { name: '设置', exact: true }).click();
     await mainPage.locator('[data-testid="settings-view"]').waitFor();
     const settingsText = await mainPage.locator('[data-testid="settings-view"]').innerText();
     assert.doesNotMatch(settingsText, /高级判断/);
+    assert.doesNotMatch(settingsText, /设备控制总开关|安全确认|设备通道权限|输出上限/);
+    assert.match(settingsText, /AI 与主动回合/);
+    assert.match(settingsText, /模型配置/);
     assert.equal(await mainPage.locator('[data-testid="settings-advanced-judgment"]').count(), 0);
     const settingsPanelBox = await mainPage.locator('.settings-view .xn-settings-panel').boundingBox();
     const globalJudgmentBox = await globalJudgment.boundingBox();
@@ -262,8 +281,8 @@ async function main() {
     assert.deepEqual(await inspectTextFit(mainPage, [
       '.xn-config-card__head strong',
       '.xn-switch-row b',
-      '.xn-consent-review b',
       '.xn-model-status b',
+      '.xn-settings-save',
     ]), []);
     await captureMain(mainPage, `main-settings-${initialTheme}-${mainViewport.width}x${mainViewport.height}.png`);
     process.stderr.write('[native-desktop] settings details captured below global judgment\n');
@@ -374,6 +393,7 @@ async function main() {
       petMoveResizeVerified: true,
       globalJudgmentPromoted: true,
       settingsJudgmentDeduplicated: true,
+      controlCenterConsolidated: true,
       petLayout: await getPetLayout(petPage),
       petVisibleAlongsideMain: true,
       mainFocusedFromPet: true,

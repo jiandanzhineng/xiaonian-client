@@ -1,5 +1,158 @@
 # Quality Decay Ledger
 
+## 2026-08-09 Unified Device Control Center
+
+Base commit and rollback point: `0ccbb09` (`fix: promote desktop global
+judgment strip`). The worktree was clean at entry, and no Electron, Vite or
+XiaoNian development process was running. No physical-device output is
+authorized or performed in this round.
+
+### Before Action
+
+- Entry and context evidence: `node /Users/apple/.agent/verify-entrypoints.js`
+  passed. Reread `/Users/apple/.agent/DEVELOPMENT.md`, repository `AGENTS.md`,
+  `docs/plan/product-roadmap.md`,
+  `docs/plan/2026-08-09-gddz-complete-requirements-charter.md`,
+  `docs/plan/managed-delivery-ledger.md`,
+  `docs/test/current-verification-matrix.md`,
+  `docs/plan/2026-08-09-desktop-capability-responsibility-audit.md`,
+  `evidence-led-delivery/SKILL.md`, `ui-ux-pro-max/SKILL.md`,
+  `references/quick-reference.md` and `references/pro-rules.md`.
+- UI skill evidence: ran `desktop operational control center contextual status
+  progressive disclosure`, `navigation settings progressive disclosure
+  read-only distinction error recovery` and `animation accessibility z-index
+  loading` with `--domain ux`; ran `component state form responsive
+  accessibility` with `--stack vue`; and ran `device control safety settings
+  dashboard` with `--design-system`. Selected rules: one primary hierarchy,
+  state beside action, progressive disclosure without nested navigation,
+  explicit loading/error recovery, semantic form controls, stable responsive
+  labels, keyboard focus transfer and the established light/dark product
+  tokens. Rejected the generated marketplace/directory pattern, dark-only OLED
+  palette and Fira Code dashboard styling because they conflict with XiaoNian's
+  existing quiet liquid-glass language and would reinforce the terminal-like
+  product defect.
+- Baseline visual evidence: current native screenshots show three disconnected
+  destinations. `main-device-light-1180x800.png` spends most of the viewport on
+  a duplicated offline hero and empty authorization box;
+  `main-control-light-1180x800.png` renders a dark terminal-like island inside a
+  light shell and repeats device selection, connection, safety and audit;
+  `main-settings-light-1180x800.png` repeats device control, channel permissions
+  and output limits again. The user must remember state while switching pages.
+- Latest-commit decay risk: `0ccbb09` correctly established one global judgment
+  strip, but kept a top-level `控制` destination and two persistent safety
+  editors. Without consolidation, the global strip becomes a third control
+  model instead of the shared projection it was intended to be.
+- Sibling inventory: `DesktopShell.vue` owns duplicated device/control routes;
+  `DeviceAccessView.vue` owns selection and authorization;
+  `RealtimeControlHud.vue` owns selection, telemetry, safety limits, tests and
+  records; `SettingsPanel.vue` owns the same safety settings;
+  `FlowPanel.vue` contains bounded global quick controls; and the unused
+  `StudioView.vue` still imports a second `StatusCockpit`/`FlowPanel` pair.
+  Companion, plays, waveform, pet and Tavern surfaces must continue to deep-link
+  or project shared state without receiving another editor.
+
+### Decision And Planned Falsification
+
+- Keep one top-level `控制中心` destination. It owns authorized-device
+  selection, live sensors/output, sampling, safety consent, global and brand
+  channel permissions, output boundaries, short tests, history and the
+  main-client handoff. Remove the separate top-level `控制` route.
+- Keep Settings as the application-level owner for AI behavior, model readiness
+  and optional integrations. Remove device control, consent, channel and output
+  limit fields from `SettingsPanel`; those fields must be absent, not hidden.
+- Preserve `FlowPanel` as the global projection/quick-repair surface. Its
+  device/output/safety actions deep-link to `控制中心`; it does not create a new
+  physical transport or change scheduler ownership.
+- Delete the obsolete `ControlView.vue`, `RealtimeControlHud.vue` and unused
+  `StudioView.vue` copies after their proven behavior has moved into the control
+  center. Static tests must fail if the removed top-level route or duplicate
+  safety editors return.
+- One-step horizon: eliminate route switching for the current device-control
+  job. Ten-step horizon: waveform, plays and AI actions can deep-link into the
+  same selected-device/safety context while preserving their drafts. Hundred-
+  step horizon: new brands add capability adapters and projections without
+  spawning another brand control page.
+- Counterfactual: a single long page could become an indiscriminate settings
+  dump. The chosen design therefore keeps live state first, groups persistent
+  authority in one clearly labelled safety section, puts tests behind explicit
+  two-step arming, and collapses secondary history/advanced data rather than
+  adding page-within-page tabs.
+- Planned falsification: layout contracts must reject a `control` top-level
+  route, reject safety authority in Settings, require the complete control
+  center and require repair links to stay in that center. Runtime/native checks
+  must exercise empty/offline state, control-center navigation, safety section,
+  keyboard focus, no theme island, text-fit, no horizontal overflow and the
+  absence of duplicate control navigation. Frontend tests, production build,
+  native Electron verification and hostile diff review are required before the
+  checkpoint. Full packaged, real-user and physical-device acceptance remain
+  `blocked`.
+
+### Result
+
+- `mock-tested`: the top-level `设备` and `控制` destinations are now one
+  `控制中心`. `DeviceControlCenter.vue` owns authorized-target selection,
+  main-client handoff/offline recovery, live sensor/output projection, model
+  and watchdog state, semantic control switches, versioned consent, generic
+  and brand channels, output bounds, sampling, two-step 0.5-second tests and
+  audit history. No physical output was authorized or sent.
+- `mock-tested`: Settings now owns only AI behavior, model state and optional
+  SillyTavern integration. Device control, consent, channels and limits were
+  removed from its component and all retired Settings safety CSS was deleted.
+  The desktop Settings form participates in page scrolling rather than
+  inheriting a nested fixed-height pet-card scroller; its save action is a
+  normal right-aligned command on desktop and full-width only on narrow views.
+- `mock-tested`: `ControlView.vue`, `RealtimeControlHud.vue` and the unused
+  duplicate `StudioView.vue` were deleted. All `.control-view`,
+  `.cp-realtime-control-hud`, `.native-control__`, `.device-access__` and old
+  Settings safety selectors were removed, with layout contracts that reject
+  their return.
+- `mock-tested`: shell navigation stores scroll positions per destination. A
+  first visit starts at the top and returning to a destination restores only
+  that destination's position, preventing the prior cross-page scroll leak.
+  `FlowPanel` device/output/safety repairs now deep-link to `控制中心` while
+  remaining a bounded global projection and quick-repair host.
+- Verification: final `npm run test:frontend` passed 107 tests, `npm run build`
+  passed, `npm run test:delivery` passed 15 tests, `git diff --check` passed, the retired-selector scan returned no
+  matches and `npm run verify:native-desktop` passed against Electron CDP
+  `127.0.0.1:9224` with explicit unreachable main-client state. The native run
+  reported `globalJudgmentPromoted:true`,
+  `settingsJudgmentDeduplicated:true`, `controlCenterConsolidated:true` and
+  `petMoveResizeVerified:true`; control-center screenshots exist in light and
+  dark at `1180x800`, and Settings/global-pet screenshots remain under
+  `output/playwright/native-desktop/`.
+
+### Hostile Review And Residual
+
+- The control center calls only existing XiaoNian runtime methods. It does not
+  add BLE, MQTT, firmware, discovery, pairing, credential fields, third-party
+  source or a second device transport. Main-client unavailability remains an
+  explicit handoff state.
+- Safety authority remains backend-owned. Unsaved form changes cannot authorize
+  short tests; consent must be reviewed and saved, tests still require current
+  permission, and the global emergency stop remains visible. Sampling display
+  now rolls back when the backend request fails instead of showing an
+  optimistic value.
+- The global strip and `FlowPanel` intentionally remain same-state projections
+  and quick repairs. `DeviceControlCenter` is the only detailed device/safety
+  editor; Settings cannot regain those fields without failing the contract.
+- `blocked`: this is a focused development-window acceptance at `1180x800`, not
+  the complete 320/375/768/1024/1440/1920, zoom, long-text, keyboard/touch,
+  loading/error/permission, packaged, fresh-install, real-user, real main-client
+  or physical-device matrix. The unified waveform workspace, main-client native
+  launch/deep-link, role/pet settings migration and remaining capability-depth
+  audit stay unfinished.
+
+Quality dimensions: functionality `improved` by converging one user task;
+safety `unchanged` because scheduler/watchdog authority was preserved;
+evidence integrity `improved` by native dual-theme and anti-return contracts;
+installation `unknown` because packaging/fresh install were not run;
+compatibility `unknown` outside the focused native window; UX `improved` in the
+reviewed empty/offline state; performance `unchanged` with no benchmark;
+maintainability `improved` by deleting duplicate components and dead CSS;
+observability `unchanged`; security `unchanged` because no credential or
+transport boundary changed. No unexplained degradation was found in the
+reviewed diff.
+
 ## 2026-08-09 Global Advanced Judgment And Control-Center Deduplication
 
 Base commit and rollback point: `0abad61` (`fix: stabilize offline desktop
