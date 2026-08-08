@@ -23,12 +23,14 @@ const voice = read('frontend', 'src', 'components', 'VoiceTab.vue');
 const link = read('frontend', 'src', 'components', 'LinkTab.vue');
 const settings = read('frontend', 'src', 'components', 'SettingsPanel.vue');
 const waveform = read('frontend', 'src', 'components', 'WaveformStudio.vue');
+const ycyReplay = read('frontend', 'src', 'components', 'YcyReplayStudio.vue');
 const runtime = read('frontend', 'src', 'runtime.mjs');
 const css = [
   read('frontend', 'src', 'styles.css'),
   read('frontend', 'src', 'styles', 'pet.css'),
   read('frontend', 'src', 'styles', 'tabs.css'),
   read('frontend', 'src', 'styles', 'waveform.css'),
+  read('frontend', 'src', 'styles', 'ycy-replay.css'),
   read('frontend', 'src', 'styles', 'settings.css'),
 ].join('\n');
 
@@ -253,10 +255,10 @@ test('waveform studio keeps the original stage and two-step trial layout', () =>
   assert.doesNotMatch(waveform, /\.pulse 未接入|importJson|wave-import/);
 });
 
-test('link tab keeps the original adapter, bridge, preview, and waveform hierarchy', () => {
+test('link tab keeps the original adapter, bridge, preview, waveform, and YCY hierarchy', () => {
   const template = link.slice(link.indexOf('<template>'));
   const overview = template.slice(template.indexOf('<template v-else>'));
-  const orderedLabels = ['多设备联动', 'adapterCoverageLine', '第三方桥', 'gameAdapterLine', '输出预演', '波形工作区'];
+  const orderedLabels = ['多设备联动', 'adapterCoverageLine', '第三方桥', 'gameAdapterLine', '输出预演', '波形工作区', 'YCY 录制回放'];
   let offset = -1;
   for (const label of orderedLabels) {
     const next = overview.indexOf(label, offset + 1);
@@ -265,6 +267,8 @@ test('link tab keeps the original adapter, bridge, preview, and waveform hierarc
   }
   assert.doesNotMatch(link, /xn-device-console|xn-reporting-row|状态刷新/);
   assert.match(link, /@click="view = 'bridge'">第三方桥<\/button>/);
+  assert.match(link, /<YcyReplayStudio v-else-if="view === 'ycyReplay'"/);
+  assert.match(link, /@click="view = 'ycyReplay'">打开<\/button>/);
 });
 
 test('third-party bridge subview preserves legacy fields while delegating every real-device action', () => {
@@ -278,6 +282,25 @@ test('third-party bridge subview preserves legacy fields while delegating every 
   assert.match(link, /class="xn-config-save" disabled title="等待主客户端">保存<\/button>/);
   assert.match(link, /等待主客户端：第三方设备桥的真机探活、保存与连接均由主客户端提供。/);
   assert.doesNotMatch(link, /device-adapters|probeThirdPartyBridge|saveThirdPartyBridge|apiPost|fetchJson/);
+});
+
+test('YCY replay subview exposes import, preview, confirm, and stop without owning transports', () => {
+  assert.match(ycyReplay, /aria-label="YCY 录制回放"/);
+  assert.match(ycyReplay, /<span>YCY REPLAY<\/span><strong>录制回放<\/strong>/);
+  assert.match(ycyReplay, /录制 JSON/);
+  assert.match(ycyReplay, /选择文件/);
+  assert.match(ycyReplay, /导入并预览/);
+  assert.match(ycyReplay, /预览已生成。再次点击确认按钮才会播放到设备。/);
+  assert.match(ycyReplay, /PREVIEW/);
+  assert.match(ycyReplay, /CONFIRM/);
+  assert.match(ycyReplay, /再次点击才会输出/);
+  assert.match(ycyReplay, /停止回放/);
+  assert.match(ycyReplay, /真实连接、BLE 与设备发现仍由主客户端负责/);
+  assert.match(runtime, /importYcyRecordingJson/);
+  assert.match(runtime, /playYcyReplay/);
+  assert.match(runtime, /stopYcyReplay/);
+  assert.match(css, /\.ycy-replay__confirm\[data-confirm='true'\]/);
+  assert.doesNotMatch(ycyReplay, /WebSocket|MQTT|Token|apiKey|clientId|targetId|localhost\.run|ngrok/);
 });
 
 test('the retired three-column console does not return', () => {

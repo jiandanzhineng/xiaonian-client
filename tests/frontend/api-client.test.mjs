@@ -75,6 +75,31 @@ describe('frontend API client', () => {
     assert.ok(calls.every((call) => call.options.method === 'POST'));
   });
 
+  test('GDDZ YCY replay UI calls only relative XiaoNian backend routes', async () => {
+    const calls = [];
+    const client = new XiaoNianApi({
+      fetchImpl: async (url, options = {}) => {
+        calls.push({ url, options });
+        return jsonResponse({ ok: true, recordings: [], playbackId: 'replay-1' });
+      },
+    });
+    await client.ycyMappings();
+    await client.importYcyRecording({ name: 'demo', events: [{ atMs: 0, speedRaw: 3 }, { atMs: 100, speedRaw: 0 }] });
+    await client.playYcyRecording({ recordingId: 'rec/one', deviceId: 'ycy one', previewConfirmed: true });
+    await client.stopYcyReplay('replay/one');
+
+    assert.deepEqual(calls.map((call) => call.url), [
+      '/api/gddz/ycy/mappings',
+      '/api/gddz/ycy/recording/import',
+      '/api/gddz/ycy/recording/play',
+      '/api/gddz/ycy/replay/replay%2Fone/stop',
+    ]);
+    assert.equal(calls[0].options.method, 'GET');
+    assert.ok(calls.slice(1).every((call) => call.options.method === 'POST'));
+    assert.deepEqual(JSON.parse(calls[2].options.body), { recordingId: 'rec/one', deviceId: 'ycy one', previewConfirmed: true });
+    assert.equal(calls.some((call) => /5278|3000|ws:|wss:|ble|mqtt/i.test(call.url)), false);
+  });
+
   test('desktop game controls and read-only activity stay on relative backend routes', async () => {
     const calls = [];
     const client = new XiaoNianApi({

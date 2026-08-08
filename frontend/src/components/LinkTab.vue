@@ -2,6 +2,7 @@
 import { computed, reactive, ref, watch } from 'vue';
 import SettingsPanel from './SettingsPanel.vue';
 import WaveformStudio from './WaveformStudio.vue';
+import YcyReplayStudio from './YcyReplayStudio.vue';
 import { useXiaoNianRuntime } from '../runtime.mjs';
 
 const runtime = useXiaoNianRuntime();
@@ -51,6 +52,7 @@ function outputCapabilities(device) {
 <template>
   <section class="xn-tab xn-tab--link" aria-label="小念设备联动">
     <WaveformStudio v-if="view === 'waveform'" @close="view = 'overview'" />
+    <YcyReplayStudio v-else-if="view === 'ycyReplay'" @close="view = 'overview'" />
     <SettingsPanel v-else-if="view === 'settings'" @close="view = 'overview'" />
     <div v-else-if="view === 'bridge'" class="xn-link-subview">
       <div class="xn-subview-head">
@@ -134,6 +136,11 @@ function outputCapabilities(device) {
       <div class="xn-link-card xn-link-card--wave">
         <div><strong>波形工作区</strong><span>曲线、推荐、导入与低强度试用</span></div>
         <button type="button" @click="view = 'waveform'">打开</button>
+      </div>
+
+      <div class="xn-link-card xn-link-card--ycy">
+        <div><strong>YCY 录制回放</strong><span>第一方录制导入、预览与确认播放</span></div>
+        <button type="button" @click="view = 'ycyReplay'">打开</button>
       </div>
     </template>
   </section>

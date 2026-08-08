@@ -43,7 +43,17 @@ export function chooseDevice(devices, selectedId = '', capability = '') {
 
 export function outputLimits(settings = {}, capability = 'strength') {
   const isShock = capability === 'shock';
+  const isYcySpeed = capability === 'ycy.speed';
+  const isYcyMode = capability === 'ycy.mode';
   const minDurationMs = Math.max(50, Math.round(asFiniteNumber(settings.minDurationMs, 200)));
+  if (isYcySpeed || isYcyMode) {
+    return {
+      minValue: 1,
+      maxValue: Math.max(0, Math.round(asFiniteNumber(isYcyMode ? settings.ycyModeMax : settings.ycySpeedRawMax, isYcyMode ? 7 : 20))),
+      minDurationMs,
+      maxDurationMs: Math.max(minDurationMs, Math.round(asFiniteNumber(settings.maxDurationMs, 5000))),
+    };
+  }
   return {
     minValue: 1,
     maxValue: Math.max(0, Math.round(asFiniteNumber(isShock ? settings.voltageMax : settings.strengthMax, isShock ? 20 : 50))),
@@ -73,8 +83,15 @@ export function deriveOutputPermission({ backendOnline, devicesFresh, status, se
   }
   if (channel === 'strength' && settings?.strengthEnabled !== true) reasons.push('震动通道已关闭');
   if (channel === 'shock' && settings?.shockEnabled !== true) reasons.push('电击通道已关闭');
-  if (!['strength', 'shock'].includes(channel)) reasons.push('输出通道无效');
-  const configuredMaximum = channel === 'shock' ? settings?.voltageMax : settings?.strengthMax;
+  if (['ycy.speed', 'ycy.mode'].includes(channel) && settings?.ycyEnabled !== true) reasons.push('YCY/Yokonex 通道已关闭');
+  if (!['strength', 'shock', 'ycy.speed', 'ycy.mode'].includes(channel)) reasons.push('输出通道无效');
+  const configuredMaximum = channel === 'shock'
+    ? settings?.voltageMax
+    : channel === 'ycy.speed'
+      ? settings?.ycySpeedRawMax
+      : channel === 'ycy.mode'
+        ? settings?.ycyModeMax
+        : settings?.strengthMax;
   if (!Number.isFinite(Number(configuredMaximum)) || Number(configuredMaximum) <= 0) reasons.push('输出上限尚未确认');
   if (!Number.isFinite(Number(settings?.minDurationMs)) || !Number.isFinite(Number(settings?.maxDurationMs))) reasons.push('输出时长上限尚未确认');
   if (busy) reasons.push('正在处理上一操作');

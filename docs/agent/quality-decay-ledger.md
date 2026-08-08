@@ -1,5 +1,188 @@
 # Quality Decay Ledger
 
+## 2026-08-08 GDDZ Long-Form Traceability Correction
+
+Base commit and rollback point: `e1ab3e2` (`feat: add ycy replay player`). This
+documentation correction is part of the inherited YCY replay UI checkpoint. The
+risk found during user review was not a code defect but an execution-memory
+defect: the long GDDZ vision could still be interpreted as broad intent instead
+of a row-by-row action matrix, and the user's first-party repositories could be
+accidentally mixed with third-party prior-art risk.
+
+### Before Action
+
+- One step: add a traceability matrix to the long-term plan that maps each major
+  user-stated goal to a GDDZ module, next concrete action and evidence level.
+- Ten steps: later checkpoints should update the row they advance, so
+  `st-iot-bridge`, `ycy-controller-public`, YCY/DG-Lab virtualization, UI/UX,
+  latency, story, voice, screen, sensor, feedback and model work cannot silently
+  disappear behind a generic roadmap.
+- Hundred steps: if this traceability is not persisted, future work can drift
+  into either feature fantasy without evidence or over-conservative third-party
+  blocking that ignores the user's rights-holder authorization. The
+  counterfactual is to keep the plan short and rely on active-goal memory, but
+  repository documentation is the safer long-lived source of truth.
+
+### Evidence
+
+- `implemented`: `docs/plan/2026-08-08-gddz-long-term-action-plan.md` now has a
+  user-long-form traceability matrix covering first-party source fusion, device
+  virtualization, global pet, role-card, AI NPC, latency, story, learning-loop,
+  model packaging, prompt optimization, abuse defense, feedback, config
+  import/export, game, waveform, STT/TTS, screen, sensor, UI/UX and verification
+  goals.
+- `implemented`: `docs/plan/managed-delivery-ledger.md` now keeps that
+  traceability matrix as a P0 unfinished governance item and records the
+  correction in completed evidence.
+- `implemented`: `docs/test/current-verification-matrix.md` now treats the
+  traceability matrix as part of the GDDZ long-term plan evidence.
+- `implemented`: `docs/research/2026-08-08-gddz-public-device-ecosystem-snapshot.md`
+  no longer implies the YCY feature matrix has not started; it states that the
+  first matrix/service/virtual/replay/UI slices exist while full parity remains
+  unclaimed.
+- `blocked`: this correction adds no new runtime, fresh-install or hardware
+  evidence. It improves roadmap traceability only.
+
+### Residual And Rollback
+
+Rollback by reverting the next checkpoint or returning to `e1ab3e2`. Remaining
+GDDZ execution still needs SillyTavern HUD exposure for YCY replay, fuller UI
+matrix/fresh-install evidence, production main-client work, DG-Lab pulse and
+monitor fixtures, and separately authorized hardware readback before any
+physical capability claim.
+
+## 2026-08-08 GDDZ YCY Replay Preview UI
+
+Base commit and rollback point: `e1ab3e2` (`feat: add ycy replay player`). The
+worktree was clean before this UI round. Latest checkpoint risk: first-party
+YCY/Yokonex recordings can be imported, compiled and replayed through the
+backend, but ordinary users still have no visible, guided import-preview-confirm
+path. If the UI continues to hide this behind backend routes, future callers may
+hand-roll playback buttons, skip preview confirmation, confuse first-party
+source fusion with third-party bridge setup, or imply real hardware support
+without the required readback evidence.
+
+### Before Action
+
+- One step: add a small YCY recording replay surface under the existing
+  `联动` tab. It should accept JSON, submit to the XiaoNian backend import
+  route, show a concise preview summary, require a second click before output,
+  play only the stored recording id through the backend replay route, and stop
+  the current replay.
+- Ten steps: this surface becomes the product seam for first-party
+  `ycy-controller-public` recording migration, SillyTavern HUD exposure, replay
+  history, latency tracing, settings guidance, fresh install verification and
+  hardware readback records.
+- Hundred steps: if replay import, waveform import, third-party bridge setup
+  and device transport setup collapse into one screen, the UI will inherit an
+  unsafe mental model. The counterfactual is a generic multi-brand replay
+  studio, but that would prematurely expose DG-Lab pulse playback before its
+  scheduler semantics and UI copy are separately accepted.
+
+### UI Skill Invocation
+
+- Skill: `ui-ux-pro-max` read from
+  `/Users/apple/.codex/skills/ui-ux-pro-max/SKILL.md`.
+- References: `references/pro-rules.md` and `references/quick-reference.md`
+  were read for accessibility, touch/interaction, performance, layout,
+  progressive disclosure, feedback and navigation checks.
+- Queries:
+  `desktop companion control safety replay preview vue glass --design-system -p "XiaoNian GDDZ" --variance 5 --motion 3 --density 7`;
+  `forms feedback progressive disclosure preview confirmation --domain ux`;
+  `composition state vue accessibility async buttons --stack vue`.
+- Selected rules: visible labels, explicit loading/success/error feedback,
+  progressive disclosure, no horizontal scroll, visible focus states, keyboard
+  reachable controls, text labels beside icons, reduced-motion compatibility
+  and ARIA state synced to Vue state.
+- Rejected rules: wholesale switch to generated `Modern Dark`, `Inter`, or
+  marketplace/search-first recommendations. This round preserves XiaoNian's
+  current liquid-glass product language and safety hierarchy.
+
+### Planned Falsification
+
+- Invalid JSON, unsupported fields, secret-shaped values, remote-tunnel text
+  and oversized recordings must be rejected by the backend and surfaced as
+  visible UI errors, not converted into optimistic previews.
+- Playback must be impossible until an imported recording exists, a compatible
+  YCY/Yokonex virtual device is selected, global control and `ycyEnabled` are
+  enabled, safety consent is current, watchdog state is safe and the user has
+  clicked once to preview.
+- The frontend must call only relative XiaoNian `/api/gddz/ycy/*` routes; it
+  must not learn BLE, WebSocket, MQTT, Python, target ids, client ids, tokens or
+  first-party license material.
+- Stopping playback must call the backend stop route by backend playback id and
+  clear local UI state without claiming physical-device readback.
+- The new subview must keep emergency stop and current control state outside
+  this subview's responsibility; it cannot hide or demote global safety.
+
+### Evidence
+
+- `implemented`: added frontend YCY replay helpers in
+  `frontend/src/ycyReplay.mjs`, relative `/api/gddz/ycy/*` client methods in
+  `frontend/src/api/client.mjs`, runtime state/actions for importing,
+  permission-checking, confirmed playback and stop, plus the
+  `YcyReplayStudio` subview under the existing `联动` tab.
+- `implemented`: added `frontend/src/styles/ycy-replay.css`, imported it from
+  `frontend/src/styles.css`, and ignored local `output/` Playwright artifacts
+  so focused screenshot evidence stays out of commits.
+- `mock-tested`: `npm run test:frontend` passed 59 frontend tests. New coverage
+  proves YCY replay API methods stay on relative XiaoNian backend routes,
+  malformed local JSON previews fail before submission, runtime playback sends
+  only `recordingId`, `deviceId` and `previewConfirmed: true`, disabled
+  `ycyEnabled` blocks playback before an API call, and layout contracts keep
+  import, preview, confirm, stop and transport-boundary copy visible.
+- `mock-tested`: `node --test backend/tests/routes.test.js` passed 21 backend
+  route tests, including the existing GDDZ YCY recording replay route,
+  preview-confirmation gate, scheduler path and settings-reduction cancellation
+  coverage.
+- `mock-tested`: `npm run build` passed after the CSS adjustment; production
+  artifacts were served through `node backend/index.js` on
+  `http://127.0.0.1:5291` for the visual pass.
+- `mock-tested`: Playwright Chromium opened the production-served app at
+  375x812 and 1024x768 in both light and dark themes, navigated
+  `小念 -> 联动 -> YCY 录制回放`, captured screenshots in
+  `output/playwright/gddz-ycy-replay-*.png`, and measured no horizontal
+  overflow plus positive, non-clipped critical title/button/select/metric
+  dimensions. The first visual run caught a title `scrollHeight > clientHeight`
+  issue; increasing the YCY replay title line-height fixed it and the rerun had
+  no bad entries.
+- `mock-tested`: `node --check frontend/src/runtime.mjs`,
+  `node --check frontend/src/ycyReplay.mjs` and `git diff --check` returned no
+  errors.
+- `mock-tested`: secret-shaped regex scan returned no matches. Boundary scan
+  found only expected documentation, tests, existing bridge/provisioning copy
+  and the YCY subview statement that BLE/device discovery remain in the main
+  client; no new token value, BLE runtime, WebSocket/MQTT runtime, Python
+  runtime, `clientId`, `targetId`, remote tunnel or third-party source copy was
+  added.
+- `blocked`: this is still a frontend and virtual/backend workflow. It is not a
+  fresh install, SillyTavern HUD exposure, complete 320/375/768/1024/1440/1920
+  visual matrix, zoom matrix, long-text matrix, Electron matrix or physical
+  YCY/Yokonex hardware readback.
+
+| Dimension | State | Evidence |
+| --- | --- | --- |
+| Functionality | improved | Users now have a visible YCY recording import, preview, confirm-play and stop path |
+| Safety | improved | Frontend permission explanations mirror backend `ycyEnabled`, device capability, watchdog and consent gates |
+| Evidence integrity | improved | API/runtime/layout/helper tests plus production-served focused browser measurements cover the new seam |
+| Installation | unchanged | No installer or package acceptance changed |
+| Compatibility | improved | UI consumes existing backend routes without adding transport/runtime code |
+| UX | improved | The subview uses visible labels, status copy, two-step confirmation and focused light/dark responsive evidence |
+| Performance | unchanged | No latency instrumentation or heavy runtime was added |
+| Maintainability | improved | Parsing/presentation helpers are isolated from the component and route client |
+| Observability | unchanged | Backend replay audit already existed; frontend adds no new telemetry |
+| Security | improved | Relative API routes and boundary tests prevent transport, token and action-envelope drift |
+
+### Residual And Rollback
+
+Rollback by reverting the next checkpoint or returning to `e1ab3e2`. The
+temporary backend used for browser inspection released port `5291` and left no
+matching process, but its Ctrl-C shutdown printed `XiaoNian backend shutdown
+completed with failures`; no active output was involved, and this shutdown
+report anomaly should be investigated in a later lifecycle-focused round. Full
+viewport/zoom/long-text/Electron visual acceptance, SillyTavern HUD exposure,
+fresh install and physical-device readback remain `blocked`.
+
 ## 2026-08-08 GDDZ YCY Replay Player
 
 Base commit and rollback point: `f51df31` (`feat: add cross-brand replay

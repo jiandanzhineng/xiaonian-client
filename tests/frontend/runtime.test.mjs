@@ -573,3 +573,122 @@ test('stopping screen watch during frame warm-up prevents the stale frame upload
   assert.equal(screen.intervals[0].cleared, true);
   runtime.dispose();
 });
+
+function ycyReplayHarness({ ycyEnabled = true } = {}) {
+  const imported = [];
+  const played = [];
+  const stopped = [];
+  const timers = [];
+  const device = { id: 'ycy-1', name: 'YCY 虚拟设备', online: true, capabilities: ['ycy.speed', 'ycy.mode'] };
+  const settings = {
+    enabled: true,
+    safetyConsentAccepted: true,
+    ycyEnabled,
+    ycySpeedRawMax: 20,
+    ycyModeMax: 7,
+    minDurationMs: 200,
+    maxDurationMs: 2000,
+  };
+  const api = {
+    async ycyMappings() {
+      return { ok: true, recordings: [] };
+    },
+    async importYcyRecording(input) {
+      imported.push(input);
+      return {
+        ok: true,
+        recording: { id: 'rec-1', name: input.name || '导入录制', events: input.events },
+        compiledReplay: {
+          requiresUserPreview: true,
+          previewOnly: true,
+          actionCount: 2,
+          durationMs: 900,
+          actions: [
+            { capability: 'ycy.speed', channel: 'A' },
+            { capability: 'ycy.mode', channel: 'A' },
+          ],
+        },
+      };
+    },
+    async playYcyRecording(input) {
+      played.push(input);
+      return { ok: true, playbackId: 'play-1', durationMs: 900 };
+    },
+    async stopYcyReplay(playbackId) {
+      stopped.push(playbackId);
+      return { ok: true };
+    },
+    async health() { return { ok: true, gatewayReachable: true }; },
+    async settings() { return { ok: true, settings }; },
+    async devices() { return { ok: true, devices: [device] }; },
+    async watchdog() { return { ok: true, watchdog: { state: 'idle', valid: false } }; },
+    async autopilot() { return { ok: true, enabled: false }; },
+    async gameState() { return { running: false, phase: 'idle' }; },
+    async gameContext() { return { ok: true, running: false }; },
+    async provisionStatus() { return { ok: true, available: false, owner: 'control-panel' }; },
+  };
+  const runtime = createXiaoNianRuntime({
+    api,
+    windowRef: {},
+    storage: null,
+    setTimeoutFn(callback, delay) {
+      const timer = { callback, delay, cleared: false };
+      timers.push(timer);
+      return timer;
+    },
+    clearTimeoutFn(timer) {
+      if (timer) timer.cleared = true;
+    },
+  });
+  Object.assign(runtime.state, {
+    backendOnline: true,
+    devicesFresh: true,
+    status: { gatewayReachable: true, watchdog: { state: 'idle', valid: false } },
+    settings,
+    devices: [device],
+    selectedDeviceId: device.id,
+  });
+  return { device, imported, played, runtime, stopped, timers };
+}
+
+test('runtime imports and confirms first-party YCY recordings through the replay seam', async () => {
+  const harness = ycyReplayHarness();
+
+  const imported = await harness.runtime.importYcyRecordingJson('{"name":"demo","events":[{"atMs":0,"channel":"A","speedRaw":4},{"atMs":450,"channel":"A","speedRaw":0}]}');
+  assert.equal(imported.recording.id, 'rec-1');
+  assert.equal(harness.imported.length, 1);
+  assert.deepEqual(harness.imported[0], { name: 'demo', events: [{ atMs: 0, channel: 'A', speedRaw: 4 }, { atMs: 450, channel: 'A', speedRaw: 0 }] });
+  assert.equal(harness.runtime.state.ycyReplayBusy, false);
+  assert.equal(harness.runtime.state.ycyReplayImport.recording.id, 'rec-1');
+
+  const permission = harness.runtime.ycyReplayPermission(harness.device);
+  assert.equal(permission.allowed, true);
+  assert.deepEqual(permission.capabilities, ['ycy.speed', 'ycy.mode']);
+
+  const played = await harness.runtime.playYcyReplay({ device: harness.device });
+  assert.equal(played.playbackId, 'play-1');
+  assert.deepEqual(harness.played, [{ recordingId: 'rec-1', deviceId: 'ycy-1', previewConfirmed: true }]);
+  assert.equal(harness.runtime.state.ycyReplayPlayback.playbackId, 'play-1');
+  assert.ok(harness.timers.some((timer) => timer.delay === 1250));
+
+  assert.equal(await harness.runtime.stopYcyReplay(), true);
+  assert.deepEqual(harness.stopped, ['play-1']);
+  assert.equal(harness.runtime.state.ycyReplayPlayback, null);
+  harness.runtime.dispose();
+});
+
+test('runtime refuses YCY replay before import or while the YCY channel is disabled', async () => {
+  const noImport = ycyReplayHarness();
+  assert.equal(await noImport.runtime.playYcyReplay({ device: noImport.device }), null);
+  assert.equal(noImport.played.length, 0);
+  assert.match(noImport.runtime.state.notice.message, /请先导入/);
+  noImport.runtime.dispose();
+
+  const disabled = ycyReplayHarness({ ycyEnabled: false });
+  await disabled.runtime.importYcyRecordingJson('{"events":[{"atMs":0,"channel":"A","speedRaw":4},{"atMs":450,"channel":"A","speedRaw":0}]}');
+  assert.equal(disabled.runtime.ycyReplayPermission(disabled.device).allowed, false);
+  assert.equal(await disabled.runtime.playYcyReplay({ device: disabled.device }), null);
+  assert.equal(disabled.played.length, 0);
+  assert.match(disabled.runtime.state.notice.message, /YCY\/Yokonex 通道已关闭/);
+  disabled.runtime.dispose();
+});

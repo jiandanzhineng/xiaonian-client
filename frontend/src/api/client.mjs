@@ -130,6 +130,12 @@ export class XiaoNianApi {
   recordWaveformFeedback(id, input) { return this.request(`/waveforms/${encodeURIComponent(id)}/feedback`, { method: 'POST', body: input }); }
   playWaveform(id, input) { return this.request(`/waveforms/${encodeURIComponent(id)}/play`, { method: 'POST', body: input }); }
   stopWaveform(playbackId) { return this.request(`/waveforms/playback/${encodeURIComponent(playbackId)}/stop`, { method: 'POST', body: {} }); }
+  ycyMappings() { return this.request('/gddz/ycy/mappings'); }
+  importYcyRecording(input) { return this.request('/gddz/ycy/recording/import', { method: 'POST', body: input }); }
+  playYcyRecording(input) { return this.request('/gddz/ycy/recording/play', { method: 'POST', body: input }); }
+  stopYcyReplay(playbackId, reason = 'manual-replay-stop') {
+    return this.request(`/gddz/ycy/replay/${encodeURIComponent(playbackId)}/stop`, { method: 'POST', body: { reason } });
+  }
   logs(limit) { return this.request(`/logs${limit === undefined ? '' : `?limit=${encodeURIComponent(limit)}`}`); }
   audit(limit) { return this.request(`/audit${limit === undefined ? '' : `?limit=${encodeURIComponent(limit)}`}`); }
   gameState() { return this.request('/game/state'); }

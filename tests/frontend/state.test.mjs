@@ -21,6 +21,7 @@ const settings = {
 };
 
 const device = { id: 'virtual-1', online: true, capabilities: ['strength', 'shock'] };
+const ycyDevice = { id: 'ycy-1', online: true, capabilities: ['ycy.speed', 'ycy.mode'] };
 const status = { gatewayReachable: true, watchdog: { state: 'idle', valid: false } };
 
 describe('frontend fail-closed state', () => {
@@ -86,6 +87,27 @@ describe('frontend fail-closed state', () => {
       () => createOutputPayload({ device, capability: 'strength', value: 1, durationMs: 1000, settings: zeroLimit }),
       /输出上限为 0/,
     );
+  });
+
+  test('YCY replay capabilities use the same visible fail-closed safety explanation', () => {
+    const ycySettings = { ...settings, ycyEnabled: true, ycySpeedRawMax: 20, ycyModeMax: 7 };
+    assert.equal(
+      deriveOutputPermission({ backendOnline: true, devicesFresh: true, status, settings: ycySettings, device: ycyDevice, capability: 'ycy.speed' }).allowed,
+      true,
+    );
+    const disabled = deriveOutputPermission({
+      backendOnline: true,
+      devicesFresh: true,
+      status,
+      settings: { ...ycySettings, ycyEnabled: false },
+      device: ycyDevice,
+      capability: 'ycy.mode',
+    });
+    assert.equal(disabled.allowed, false);
+    assert.ok(disabled.reasons.includes('YCY/Yokonex 通道已关闭'));
+    const unsupported = deriveOutputPermission({ backendOnline: true, devicesFresh: true, status, settings: ycySettings, device, capability: 'ycy.speed' });
+    assert.equal(unsupported.allowed, false);
+    assert.ok(unsupported.reasons.includes('设备不支持当前通道'));
   });
 
   test('long and markup-like chat text remains plain data without truncation', () => {

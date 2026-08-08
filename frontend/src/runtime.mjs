@@ -15,6 +15,7 @@ import {
   watchdogView,
 } from './state.mjs';
 import { createWaveformDraftPayload, parseWaveformImport } from './waveformEditor.mjs';
+import { parseYcyRecordingImport, ycyReplayCapabilities } from './ycyReplay.mjs';
 
 export const RUNTIME_KEY = Symbol('xiaonian-runtime');
 
@@ -74,6 +75,9 @@ export function createXiaoNianRuntime({
     history: [],
     proactiveMessages: [],
     waveforms: [],
+    ycyMappings: null,
+    ycyReplayImport: null,
+    ycyReplayPlayback: null,
     gameState: null,
     gameContext: null,
     auditEntries: [],
@@ -103,6 +107,8 @@ export function createXiaoNianRuntime({
     chatLoaded: false,
     waveformsLoaded: false,
     waveformsError: '',
+    ycyReplayError: '',
+    ycyReplayLoaded: false,
     chatPending: null,
     outputBusy: false,
     refreshBusy: false,
@@ -112,6 +118,7 @@ export function createXiaoNianRuntime({
     autopilotBusy: false,
     voiceBusy: false,
     waveformBusy: false,
+    ycyReplayBusy: false,
     gameBusy: false,
     gameError: '',
     auditBusy: false,
@@ -129,6 +136,7 @@ export function createXiaoNianRuntime({
 
   let pollTimer = null;
   let playbackTimer = null;
+  let ycyReplayTimer = null;
   let noticeTimer = null;
   let eventSource = null;
   let speechRequestId = 0;
@@ -1178,6 +1186,104 @@ export function createXiaoNianRuntime({
     }
   }
 
+  async function loadYcyMappings() {
+    state.ycyReplayLoaded = false;
+    state.ycyReplayError = '';
+    try {
+      const payload = await api.ycyMappings();
+      state.ycyMappings = payload || null;
+      return payload || null;
+    } catch (error) {
+      state.ycyReplayError = humanError(error, 'YCY 录制读取失败');
+      return null;
+    } finally {
+      state.ycyReplayLoaded = true;
+    }
+  }
+
+  async function importYcyRecordingJson(value) {
+    state.ycyReplayBusy = true;
+    state.ycyReplayError = '';
+    try {
+      const recording = parseYcyRecordingImport(value);
+      const imported = await api.importYcyRecording(recording);
+      state.ycyReplayImport = imported || null;
+      await loadYcyMappings();
+      notify('YCY 录制已导入，请先预览再播放', 'good');
+      return imported || null;
+    } catch (error) {
+      state.ycyReplayError = humanError(error, 'YCY 录制导入失败');
+      notify(state.ycyReplayError, 'danger');
+      return null;
+    } finally {
+      state.ycyReplayBusy = false;
+    }
+  }
+
+  function ycyReplayPermission(device = selectedDevice.value) {
+    const plan = state.ycyReplayImport?.compiledReplay || {};
+    const capabilities = ycyReplayCapabilities(plan);
+    const permissions = capabilities.map((capability) => outputPermission(capability, device));
+    const reasons = [...new Set(permissions.flatMap((permission) => permission.reasons || []))];
+    return { allowed: reasons.length === 0, reasons, capabilities };
+  }
+
+  async function playYcyReplay({ device = selectedDevice.value } = {}) {
+    if (state.ycyReplayBusy || state.outputBusy) return null;
+    const recordingId = state.ycyReplayImport?.recording?.id;
+    if (!recordingId) {
+      notify('请先导入 YCY 录制', 'danger');
+      return null;
+    }
+    const permission = ycyReplayPermission(device);
+    if (!permission.allowed) {
+      notify(permission.reasons[0] || 'YCY 回放当前不可用', 'danger');
+      return null;
+    }
+    state.ycyReplayBusy = true;
+    state.outputBusy = true;
+    try {
+      const result = await api.playYcyRecording({
+        recordingId,
+        deviceId: deviceId(device),
+        previewConfirmed: true,
+      });
+      state.ycyReplayPlayback = result;
+      clearTimeoutFn(ycyReplayTimer);
+      ycyReplayTimer = setTimeoutFn(() => {
+        state.ycyReplayPlayback = null;
+        refresh({ quiet: true });
+      }, Number(result.durationMs || 0) + 350);
+      notify('YCY 回放已开始，可随时停止或使用全局急停', 'good');
+      return result;
+    } catch (error) {
+      notify(humanError(error, 'YCY 回放未开始'), 'danger');
+      await refresh({ quiet: true });
+      return null;
+    } finally {
+      state.outputBusy = false;
+      state.ycyReplayBusy = false;
+    }
+  }
+
+  async function stopYcyReplay() {
+    if (!state.ycyReplayPlayback?.playbackId) return false;
+    state.ycyReplayBusy = true;
+    try {
+      await api.stopYcyReplay(state.ycyReplayPlayback.playbackId);
+      clearTimeoutFn(ycyReplayTimer);
+      state.ycyReplayPlayback = null;
+      notify('YCY 回放已停止', 'good');
+      return true;
+    } catch (error) {
+      notify(humanError(error, 'YCY 回放停止未确认'), 'danger');
+      return false;
+    } finally {
+      state.ycyReplayBusy = false;
+      await refresh({ quiet: true });
+    }
+  }
+
   async function setReportDelay(ms) {
     if (!deviceId(selectedDevice.value)) return false;
     try {
@@ -1242,7 +1348,7 @@ export function createXiaoNianRuntime({
     windowRef?.addEventListener?.('offline', onOffline);
     windowRef?.document?.addEventListener?.('visibilitychange', onVisibilityChange);
     windowRef?.speechSynthesis?.addEventListener?.('voiceschanged', updateBrowserVoices);
-    await Promise.all([refresh(), loadHistory(), loadWaveforms(), loadVoice(), loadDesktopInfo()]);
+    await Promise.all([refresh(), loadHistory(), loadWaveforms(), loadYcyMappings(), loadVoice(), loadDesktopInfo()]);
     pollTimer = setIntervalFn(() => refresh({ quiet: true }), POLL_MS);
   }
 
@@ -1251,6 +1357,7 @@ export function createXiaoNianRuntime({
     eventSource?.close();
     clearIntervalFn(pollTimer);
     clearTimeoutFn(playbackTimer);
+    clearTimeoutFn(ycyReplayTimer);
     clearTimeoutFn(noticeTimer);
     transcriptionController?.abort();
     transcriptionController = null;
@@ -1320,6 +1427,11 @@ export function createXiaoNianRuntime({
     createWaveformDraft,
     saveWaveformDraft,
     recordWaveformFeedback,
+    loadYcyMappings,
+    importYcyRecordingJson,
+    ycyReplayPermission,
+    playYcyReplay,
+    stopYcyReplay,
     outputPermission,
     startManualOutput,
     stopManualOutput,

@@ -6,8 +6,9 @@ Updated: 2026-08-08.
 
 | Priority | Item | Required evidence |
 | --- | --- | --- |
-| P0 | Extend the `ycy-controller-public` YCY/Yokonex feature-equivalence matrix into service mappings | First service mapper slice, cross-brand replay compiler and backend YCY replay player are `mock-tested` for personality, pattern, recording/replay, feedback, voice-climax, audio-reactive plans, plan-only YCY replay actions and confirmed virtual YCY playback; remaining evidence is UI preview, SillyTavern exposure and fresh/hardware proof |
+| P0 | Extend the `ycy-controller-public` YCY/Yokonex feature-equivalence matrix into service mappings | First service mapper slice, cross-brand replay compiler, backend YCY replay player and frontend YCY recording import-preview-confirm-stop surface are `mock-tested` for personality, pattern, recording/replay, feedback, voice-climax, audio-reactive plans, plan-only YCY replay actions, confirmed virtual YCY playback and the user-visible UI seam; remaining evidence is SillyTavern exposure, full UI matrix, fresh install and hardware proof |
 | P0 | Define GDDZ capability contract and virtual devices for YCY/Yokonex and DG-Lab | YCY contract, speed/mode scheduler mapper, YCY production HTTP fixture, DG-Lab virtual contract/fixture, DG-Lab intensity scheduler mapper, DG-Lab production HTTP fixture, cross-brand replay compiler and backend YCY replay player are `mock-tested`; YCY main-client driver contract is `implemented`; remaining evidence is service mappings, monitor-stream/failure fixtures, DG-Lab pulse playback and fresh/hardware proof |
+| P0 | Keep the user's long-form GDDZ vision traceable to concrete actions | The long-term plan now contains a traceability matrix for first-party source fusion, device virtualization, pet/role/story/AI/latency/model/UI/feedback/game/waveform/voice/screen/sensor goals; every later checkpoint must update the row it advances and leave unimplemented rows as `blocked` |
 | P0 | Keep public and first-party source discovery current before each new device family | 2026-08-08 refresh is `implemented`; remaining evidence is per-repository read notes before code-level adoption and user-authenticated access for private/404 sources |
 | P0 | Add GDDZ latency instrumentation before optimizing models | P50/P95/P99 trace across UI, backend, intent, model, tool, dispatch, readback and stop paths |
 | P0 | Freeze first GDDZ information architecture for the playable client | UI responsibility table, `ui-ux-pro-max` invocation record, viewport/theme/state matrix plan |
@@ -230,6 +231,21 @@ Updated: 2026-08-08.
   through watchdog and `outputScheduler`, auto-stop back to zero, cancel pending
   timers on emergency stop, compensate a YCY write that completes after replay
   cancellation and stop active output when YCY safety settings are reduced.
+- Added the first frontend YCY/Yokonex recording replay surface. Evidence is
+  `mock-tested`: the `联动` tab now exposes YCY recording JSON/file import,
+  backend preview, visible action/channel/duration summary, compatible-device
+  selection, two-step confirm playback and stop; frontend API calls remain
+  relative `/api/gddz/ycy/*`; disabled `ycyEnabled` and missing imports fail
+  before playback calls; the production-served UI passed focused Playwright
+  checks at 375 and 1024 widths in light and dark themes with no horizontal
+  overflow or critical label/button/select clipping.
+- Expanded the GDDZ long-term action plan with a user-long-form traceability
+  matrix. Evidence is `implemented`: first-party `st-iot-bridge` and
+  `ycy-controller-public` fusion, DG-Lab/YCY virtualization, pet, role-card,
+  AI NPC, latency, story, learning-loop, model packaging, prompt optimization,
+  feedback, config import/export, game, waveform, local STT/TTS, screen,
+  sensor, UI/UX and verification goals now map to concrete next actions and
+  evidence levels.
 
 ## Residual
 
@@ -246,8 +262,8 @@ Updated: 2026-08-08.
   separately authorized physical-device readback are complete.
 - Non-user-authored reference repositories still carry license, copyright,
   provenance and compatibility risk until each one is explicitly reviewed.
-- The next GDDZ device step is either a UI import-preview surface for the YCY
+- The next GDDZ device step is either SillyTavern HUD exposure for the YCY
   replay player, DG-Lab monitor-stream and failure-path fixtures, DG-Lab pulse
-  playback, or SillyTavern HUD exposure.
+  playback, or a fuller UI visual matrix/fresh-install pass.
   It must not import BLE/Web Bluetooth/Python runtime, copy GPL third-party code
   into this repository or enable the ycy-controller-public remote tunnel.
