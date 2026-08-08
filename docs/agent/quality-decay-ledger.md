@@ -1,5 +1,126 @@
 # Quality Decay Ledger
 
+## 2026-08-08 GDDZ Tavern YCY Fresh Install Layout
+
+Base commit and rollback point: `a844576` (`feat: expose YCY replay in Tavern
+HUD`). Latest checkpoint risk: the current six-tab SillyTavern HUD is
+`mock-tested`, but the fresh-install evidence in the verification matrix still
+belongs to the older five-tab HUD. If that stale evidence is left ambiguous, a
+future release could claim the YCY HUD was installed and packaged when only the
+source-level proxy tests had run.
+
+### Before Action
+
+- One step: install the current canonical plugin into an empty
+  SillyTavern-shaped `1.18.0` directory, verify config mutation, copied server
+  and UI file hashes, accepted CSS hash, YCY tab source, no duplicate plugin
+  mirror and cleanup of the temporary install root.
+- Ten steps: this becomes the installation baseline before a real running
+  SillyTavern browser matrix, release packaging, Windows fresh install and
+  future DG-Lab/YCY UI additions.
+- Hundred steps: if the project treats source tests as install proof, duplicate
+  delivery copies or stale packaged HUD assets can reappear. The counterfactual
+  is to wait for a full browser run before recording anything, but a smaller
+  install-layout proof is cheaper and catches copy/hash/config drift now.
+
+### UI And Install Review Invocation
+
+- Skill: `ui-ux-pro-max` read from
+  `/Users/apple/.codex/skills/ui-ux-pro-max/SKILL.md`.
+- References: `references/quick-reference.md` and `references/pro-rules.md`.
+- Query:
+  `SillyTavern companion HUD fresh install replay confirmation accessibility responsive --domain ux`.
+- Selected rules: confirmation messages, confirmation before risky output,
+  no horizontal scroll, mobile-first and breakpoint testing remain required for
+  the later browser matrix; this install round can only prove assets and config.
+- Rejected rules: claiming visual acceptance from file hashes. Hashes prove
+  current files were copied, not that the HUD renders correctly.
+- Playwright skill: `/Users/apple/.codex/skills/playwright/SKILL.md` was read
+  and `npx` is available (`10.9.8`), but real browser automation is intentionally
+  deferred to the next visual matrix milestone.
+
+### Planned Falsification
+
+- The installed server/UI hashes must equal the canonical source files.
+- The target config must set port `8001` and `enableServerPlugins: true`.
+- The installed UI must contain the `YCY` tab, preview-confirm controls and the
+  plugin-only route seam, while still excluding direct BLE/WebSocket/MQTT/token
+  runtime material.
+- The install must not create a second plugin source or leave a transaction
+  directory behind.
+- The temporary SillyTavern-shaped install root must be removed after evidence
+  capture.
+
+### Evidence
+
+- `fresh-install-tested`: before the run, `/tmp` had 27Gi available and no
+  matching `xiaonian-st-install-*`, `xiaonian-st-gddz-*` or `st-iot-*`
+  temporary roots were present.
+- `fresh-install-tested`: a new empty SillyTavern-shaped `1.18.0` directory at
+  `/var/folders/zv/vvwy1j0n1gbg9fmy32fv9bnw0000gn/T/xiaonian-st-gddz-R2CP7S`
+  was created with `config.yaml` initially set to port `7777` and
+  `enableServerPlugins: false`, then installed through
+  `scripts/install-sillytavern-plugin.js`.
+- `fresh-install-tested`: the installer wrote server files to
+  `plugins/st-iot-bridge`, UI files to
+  `public/scripts/extensions/third-party/st-iot-bridge`, changed config to port
+  `8001` with `enableServerPlugins: true`, and produced server/UI hashes equal
+  to the canonical `integrations/sillytavern` source hash sets.
+- `fresh-install-tested`: the installed `extension.js` contains the `YCY` tab,
+  `import-ycy-recording`, `play-ycy-replay` and the plugin-only
+  `/api/plugins/st-iot-bridge` seam. It did not match direct
+  `new WebSocket`, `navigator.bluetooth`, `clientId`, `targetId`, bearer,
+  apiKey, token, ngrok or localhost-run runtime patterns.
+- `fresh-install-tested`: the installed stylesheet CRLF-normalized SHA-256 is
+  `A0AE1E6309E009BB534CEBEE8445D9B9975D62B61F356AA38B8B20AB3C4907C7`, matching
+  the accepted current six-tab HUD CSS baseline.
+- `fresh-install-tested`: the install root had no duplicate
+  `integrations/sillytavern` mirror and no `.xiaonian-plugin-install-*`
+  transaction directory after commit.
+- `fresh-install-tested`: the temporary root was removed in `finally`, and the
+  post-run temp inventory found no matching `xiaonian-st-install-*`,
+  `xiaonian-st-gddz-*` or `st-iot-*` roots.
+- `mock-tested`: `npm run test:installer` passed seven installer tests after
+  the manual fresh-install layout proof, including canonical source copy, port
+  pinning, CSRF identity probe, idempotent redeploy, non-SillyTavern rejection,
+  linked-parent rejection and cleanup-failure preservation.
+- `mock-tested`: `git diff --check` returned no errors, and a stale-text search
+  found no remaining old gap wording for the current six-tab install layout.
+- `blocked`: this still is not a running SillyTavern browser session. Current
+  real HUD viewport/theme/zoom/long-text inspection remains unclaimed.
+
+### Hostile Review
+
+- The installation proof uses an empty SillyTavern-shaped directory, so it
+  proves installer copy/config/hash behavior for the current six-tab HUD, not
+  SillyTavern runtime compatibility under a real browser session.
+- The installed source was scanned after copy rather than trusting repository
+  source checks. That catches stale or duplicated install selections but cannot
+  prove z-index, clipping, keyboard focus or responsive behavior.
+- No real physical output was involved; all YCY replay behavior remains virtual
+  or source/install evidence.
+
+| Dimension | State | Evidence |
+| --- | --- | --- |
+| Functionality | improved | Current six-tab HUD installs into a fresh SillyTavern-shaped layout with YCY controls present |
+| Safety | unchanged | No output path changed and no physical output was run |
+| Evidence integrity | improved | Stale five-tab install evidence is now separated from current six-tab install-layout evidence |
+| Installation | improved | Empty SillyTavern-shaped install, config mutation, hashes and cleanup were freshly verified |
+| Compatibility | improved | Installer still accepts SillyTavern `1.18.0` and keeps canonical server/UI targets |
+| UX | unchanged | No browser visual acceptance was performed in this round |
+| Performance | unchanged | No runtime performance path changed |
+| Maintainability | improved | Hash checks prove installer source selection matches the canonical plugin source |
+| Observability | unchanged | No new telemetry or runtime logging was added |
+| Security | improved | Installed source scan found no direct transport or secret-shaped runtime patterns |
+
+### Residual And Rollback
+
+Rollback by reverting the next checkpoint or returning to `a844576`. The next
+evidence step for this surface is a real running SillyTavern/browser HUD matrix
+with the current six-tab UI at narrow and desktop widths, themes, zoom, long
+recording text, disabled backend and YCY playback states. Physical-device
+readback still requires separate explicit user authorization.
+
 ## 2026-08-08 GDDZ Tavern YCY Replay HUD
 
 Base commit and rollback point: `077526c` (`feat: add GDDZ YCY replay
