@@ -129,78 +129,121 @@ async function resizePetOrbTo(page, targetDiameter) {
   return updated.layout;
 }
 
-async function inspectPetFaceGeometry(page) {
-  return page.evaluate(() => {
-    const face = document.querySelector('.xn-pet__face');
-    if (!face) throw new Error('pet face is missing');
-    const faceStyle = getComputedStyle(face);
-    const faceWidth = Number.parseFloat(faceStyle.width);
-    const faceHeight = Number.parseFloat(faceStyle.height);
-    const finite = (value) => {
-      const parsed = Number.parseFloat(value);
-      return Number.isFinite(parsed) ? parsed : null;
-    };
-    const metric = (selector, pseudo = null) => {
-      const element = pseudo ? face : face.querySelector(selector);
-      if (!element) throw new Error(`pet face feature is missing: ${selector}`);
-      const style = getComputedStyle(element, pseudo);
-      const width = finite(style.width);
-      const height = finite(style.height);
-      const left = finite(style.left);
-      const right = finite(style.right);
-      const top = finite(style.top);
-      const bottom = finite(style.bottom);
-      if (![width, height].every(Number.isFinite)) throw new Error(`pet face feature has invalid size: ${selector}`);
-      const centerX = Number.isFinite(left)
-        ? left + width / 2
-        : faceWidth - right - width / 2;
-      const centerY = Number.isFinite(top)
-        ? top + height / 2
-        : faceHeight - bottom - height / 2;
-      return {
-        centerX: centerX / faceWidth,
-        centerY: centerY / faceHeight,
-        width: width / faceWidth,
-        height: height / faceHeight,
-        borderBottom: finite(style.borderBottomWidth) / faceHeight,
+async function inspectPetAvatarGeometry(page, selector = '.xn-pet__face') {
+  return page.evaluate((avatarSelector) => {
+    const avatar = document.querySelector(avatarSelector);
+    if (!(avatar instanceof SVGSVGElement)) throw new Error(`pet avatar is missing: ${avatarSelector}`);
+    const rendered = avatar.getBoundingClientRect();
+    const viewBox = avatar.viewBox.baseVal;
+    const features = {};
+    for (const feature of avatar.querySelectorAll('[data-feature]')) {
+      const box = feature.getBBox();
+      features[feature.dataset.feature] = {
+        centerX: (box.x + box.width / 2) / viewBox.width,
+        centerY: (box.y + box.height / 2) / viewBox.height,
+        width: box.width / viewBox.width,
+        height: box.height / viewBox.height,
       };
-    };
-    const features = {
-      decoration: metric('::after', '::after'),
-      leftEar: metric('.xn-pet__ear--left'),
-      rightEar: metric('.xn-pet__ear--right'),
-      hair: metric('.xn-pet__hair'),
-      leftBang: metric('.xn-pet__bang--left'),
-      rightBang: metric('.xn-pet__bang--right'),
-      leftEye: metric('.xn-pet__eye--left'),
-      rightEye: metric('.xn-pet__eye--right'),
-      leftCheek: metric('.xn-pet__cheek--left'),
-      rightCheek: metric('.xn-pet__cheek--right'),
-      mouth: metric('.xn-pet__mouth'),
-    };
+    }
     return {
-      faceWidth,
-      faceHeight,
-      eyeGap: features.rightEye.centerX - features.leftEye.centerX,
+      renderedWidth: rendered.width,
+      renderedHeight: rendered.height,
+      viewBox: { x: viewBox.x, y: viewBox.y, width: viewBox.width, height: viewBox.height },
+      eyeGap: features['right-eye'].centerX - features['left-eye'].centerX,
       features,
     };
-  });
+  }, selector);
 }
 
-function assertPetFaceProportions(reference, candidate, label, tolerance = 0.012) {
-  assert.ok(reference.faceWidth > 0 && candidate.faceWidth > 0, `${label}: face has no width`);
-  assert.ok(Math.abs(candidate.faceWidth - candidate.faceHeight) <= 0.5, `${label}: face is not square`);
+function assertPetAvatarComposition(reference, candidate, label, tolerance = 0.000001) {
+  assert.ok(reference.renderedWidth > 0 && candidate.renderedWidth > 0, `${label}: avatar has no width`);
+  assert.ok(Math.abs(candidate.renderedWidth - candidate.renderedHeight) <= 0.5, `${label}: avatar is not square`);
+  assert.deepEqual(candidate.viewBox, { x: 0, y: 0, width: 64, height: 64 }, `${label}: vector view box changed`);
   assert.ok(Math.abs(reference.eyeGap - candidate.eyeGap) <= tolerance, `${label}: normalized eye gap drifted`);
   for (const [feature, expected] of Object.entries(reference.features)) {
     const actual = candidate.features[feature];
     assert.ok(actual, `${label}: missing ${feature}`);
-    for (const key of ['centerX', 'centerY', 'width', 'height', 'borderBottom']) {
+    for (const key of ['centerX', 'centerY', 'width', 'height']) {
       assert.ok(Number.isFinite(actual[key]), `${label}: ${feature}.${key} is not finite`);
       assert.ok(
         Math.abs(expected[key] - actual[key]) <= tolerance,
         `${label}: ${feature}.${key} drifted from ${expected[key]} to ${actual[key]}`,
       );
     }
+  }
+}
+
+async function normalizedAvatarPixels(page, selector = '.xn-pet__face', size = 96) {
+  const png = await page.locator(selector).screenshot({ animations: 'disabled', omitBackground: true });
+  const pixels = await page.evaluate(async ({ base64, outputSize }) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${base64}`;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = outputSize;
+    canvas.height = outputSize;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    context.imageSmoothingEnabled = true;
+    context.imageSmoothingQuality = 'high';
+    context.clearRect(0, 0, outputSize, outputSize);
+    context.drawImage(image, 0, 0, outputSize, outputSize);
+    return Array.from(context.getImageData(0, 0, outputSize, outputSize).data);
+  }, { base64: png.toString('base64'), outputSize: size });
+  return { pixels, size };
+}
+
+function pixelRootMeanSquare(reference, candidate) {
+  assert.equal(candidate.length, reference.length, 'normalized avatar pixel buffers differ in size');
+  let sum = 0;
+  for (let index = 0; index < reference.length; index += 1) {
+    const difference = reference[index] - candidate[index];
+    sum += difference * difference;
+  }
+  return Math.sqrt(sum / reference.length);
+}
+
+function rasterCentroid(raster, bounds, predicate) {
+  const { pixels, size } = raster;
+  let count = 0;
+  let xTotal = 0;
+  let yTotal = 0;
+  for (let y = Math.floor(bounds.top * size); y < Math.ceil(bounds.bottom * size); y += 1) {
+    for (let x = Math.floor(bounds.left * size); x < Math.ceil(bounds.right * size); x += 1) {
+      const offset = (y * size + x) * 4;
+      const rgba = pixels.slice(offset, offset + 4);
+      if (!predicate(rgba)) continue;
+      count += 1;
+      xTotal += x + 0.5;
+      yTotal += y + 0.5;
+    }
+  }
+  assert.ok(count > 0, `avatar raster feature is empty in ${JSON.stringify(bounds)}`);
+  return { x: xTotal / count / size, y: yTotal / count / size, count };
+}
+
+function inspectAvatarRaster(raster) {
+  const isEye = ([red, green, blue, alpha]) => alpha > 128 && red < 100 && green < 120 && blue < 140;
+  const isCheek = ([red, green, blue, alpha]) => alpha > 96 && red > 180 && red - green > 35 && red - blue > 20;
+  const leftEye = rasterCentroid(raster, { left: 0.24, right: 0.48, top: 0.5, bottom: 0.66 }, isEye);
+  const rightEye = rasterCentroid(raster, { left: 0.52, right: 0.76, top: 0.5, bottom: 0.66 }, isEye);
+  const leftCheek = rasterCentroid(raster, { left: 0.12, right: 0.38, top: 0.61, bottom: 0.73 }, isCheek);
+  const rightCheek = rasterCentroid(raster, { left: 0.62, right: 0.88, top: 0.61, bottom: 0.73 }, isCheek);
+  return {
+    leftEye,
+    rightEye,
+    leftCheek,
+    rightCheek,
+    eyeGap: rightEye.x - leftEye.x,
+    cheekGap: rightCheek.x - leftCheek.x,
+  };
+}
+
+function assertPetAvatarRaster(reference, candidate, label) {
+  for (const key of ['eyeGap', 'cheekGap']) {
+    assert.ok(Math.abs(reference[key] - candidate[key]) <= 0.018, `${label}: raster ${key} drifted from ${reference[key]} to ${candidate[key]}`);
+  }
+  for (const key of ['leftEye', 'rightEye', 'leftCheek', 'rightCheek']) {
+    assert.ok(Math.abs(reference[key].y - candidate[key].y) <= 0.018, `${label}: raster ${key} vertical center drifted`);
   }
 }
 
@@ -386,16 +429,30 @@ async function main() {
     await captureMain(mainPage, `main-settings-${initialTheme}-${mainViewport.width}x${mainViewport.height}.png`);
     process.stderr.write('[native-desktop] settings details captured below global judgment\n');
 
-    await petPage.locator('.xn-pet__orb').waitFor();
+    await petPage.locator('.xn-pet__orb').waitFor({ state: 'attached' });
     await petPage.emulateMedia({ reducedMotion: 'reduce' });
     let compactLayout = await setPetMode(petPage, 'compact');
+    await petPage.locator('.xn-pet__orb').waitFor({ state: 'visible' });
     compactLayout = await resizePetOrbTo(petPage, 72);
     assert.equal(compactLayout.windowBounds.width, compactLayout.orbDiameter + compactLayout.hitPadding * 2);
     assert.equal(compactLayout.windowBounds.height, compactLayout.orbDiameter + compactLayout.hitPadding * 2);
     await petPage.waitForFunction(() => document.querySelectorAll('.xn-panel').length === 0);
     assert.equal(await petPage.locator('.xn-panel').count(), 0);
     await petPage.screenshot({ path: path.join(outputRoot, `pet-collapsed-${compactLayout.windowBounds.width}x${compactLayout.windowBounds.height}.png`), omitBackground: true });
-    const defaultFaceGeometry = await inspectPetFaceGeometry(petPage);
+    const defaultAvatarGeometry = await inspectPetAvatarGeometry(petPage);
+    const defaultAvatarRaster = await normalizedAvatarPixels(petPage);
+    const defaultAvatarRasterMetrics = inspectAvatarRaster(defaultAvatarRaster);
+    const originalAppearance = await petPage.locator('.xn-pet').getAttribute('data-appearance');
+    for (const appearance of ['blush', 'mint']) {
+      await petPage.locator('.xn-pet').evaluate((pet, value) => { pet.dataset.appearance = value; }, appearance);
+      assertPetAvatarComposition(defaultAvatarGeometry, await inspectPetAvatarGeometry(petPage), `${appearance} compact pet avatar`);
+      assertPetAvatarRaster(
+        defaultAvatarRasterMetrics,
+        inspectAvatarRaster(await normalizedAvatarPixels(petPage)),
+        `${appearance} compact pet avatar`,
+      );
+    }
+    await petPage.locator('.xn-pet').evaluate((pet, value) => { pet.dataset.appearance = value || 'classic'; }, originalAppearance);
 
     const edgeMove = await beginPetInteraction(petPage, { kind: 'move' });
     const edgeMoved = await updatePetInteraction(petPage, edgeMove.interactionId, -100000, -100000);
@@ -411,11 +468,16 @@ async function main() {
     await petPage.screenshot({ path: path.join(outputRoot, `pet-collapsed-edge-${edgeMoved.bounds.width}x${edgeMoved.bounds.height}.png`), omitBackground: true });
 
     const minimumOrbLayout = await resizePetOrbTo(petPage, 56);
-    const minimumFaceGeometry = await inspectPetFaceGeometry(petPage);
-    assertPetFaceProportions(defaultFaceGeometry, minimumFaceGeometry, 'minimum compact pet face');
+    const minimumAvatarGeometry = await inspectPetAvatarGeometry(petPage);
+    assertPetAvatarComposition(defaultAvatarGeometry, minimumAvatarGeometry, 'minimum compact pet avatar');
+    const minimumAvatarRaster = await normalizedAvatarPixels(petPage);
+    const minimumAvatarRasterMetrics = inspectAvatarRaster(minimumAvatarRaster);
+    assertPetAvatarRaster(defaultAvatarRasterMetrics, minimumAvatarRasterMetrics, 'minimum compact pet avatar');
+    const minimumAvatarRmse = pixelRootMeanSquare(defaultAvatarRaster.pixels, minimumAvatarRaster.pixels);
+    assert.ok(minimumAvatarRmse <= 48, `minimum compact pet avatar raster changed beyond antialias tolerance: ${minimumAvatarRmse}`);
     await petPage.screenshot({ path: path.join(outputRoot, `pet-collapsed-min-${minimumOrbLayout.windowBounds.width}x${minimumOrbLayout.windowBounds.height}.png`), omitBackground: true });
     await resizePetOrbTo(petPage, 72);
-    assertPetFaceProportions(defaultFaceGeometry, await inspectPetFaceGeometry(petPage), 'restored default compact pet face');
+    assertPetAvatarComposition(defaultAvatarGeometry, await inspectPetAvatarGeometry(petPage), 'restored default compact pet avatar');
 
     const orbResizeBox = await petPage.locator('.xn-pet__orb-resize').boundingBox();
     assert.ok(orbResizeBox, 'pet orb resize grip has no pointer box');
@@ -434,13 +496,23 @@ async function main() {
     assert.notEqual(afterOrbResize.orbDiameter, beforeOrbResize.orbDiameter, 'dragging the orb resize grip did not resize the visible orb');
     assert.equal(afterOrbResize.windowBounds.width, afterOrbResize.orbDiameter + afterOrbResize.hitPadding * 2);
     assert.equal(afterOrbResize.windowBounds.height, afterOrbResize.orbDiameter + afterOrbResize.hitPadding * 2);
-    const largerFaceGeometry = await inspectPetFaceGeometry(petPage);
-    assertPetFaceProportions(defaultFaceGeometry, largerFaceGeometry, 'larger compact pet face');
+    const largerAvatarGeometry = await inspectPetAvatarGeometry(petPage);
+    assertPetAvatarComposition(defaultAvatarGeometry, largerAvatarGeometry, 'larger compact pet avatar');
+    const largerAvatarRaster = await normalizedAvatarPixels(petPage);
+    const largerAvatarRasterMetrics = inspectAvatarRaster(largerAvatarRaster);
+    assertPetAvatarRaster(defaultAvatarRasterMetrics, largerAvatarRasterMetrics, 'larger compact pet avatar');
+    const largerAvatarRmse = pixelRootMeanSquare(defaultAvatarRaster.pixels, largerAvatarRaster.pixels);
+    assert.ok(largerAvatarRmse <= 48, `larger compact pet avatar raster changed beyond antialias tolerance: ${largerAvatarRmse}`);
     await petPage.screenshot({ path: path.join(outputRoot, `pet-collapsed-resized-${afterOrbResize.windowBounds.width}x${afterOrbResize.windowBounds.height}.png`), omitBackground: true });
 
     const maximumOrbLayout = await resizePetOrbTo(petPage, 128);
-    const maximumFaceGeometry = await inspectPetFaceGeometry(petPage);
-    assertPetFaceProportions(defaultFaceGeometry, maximumFaceGeometry, 'maximum compact pet face');
+    const maximumAvatarGeometry = await inspectPetAvatarGeometry(petPage);
+    assertPetAvatarComposition(defaultAvatarGeometry, maximumAvatarGeometry, 'maximum compact pet avatar');
+    const maximumAvatarRaster = await normalizedAvatarPixels(petPage);
+    const maximumAvatarRasterMetrics = inspectAvatarRaster(maximumAvatarRaster);
+    assertPetAvatarRaster(defaultAvatarRasterMetrics, maximumAvatarRasterMetrics, 'maximum compact pet avatar');
+    const maximumAvatarRmse = pixelRootMeanSquare(defaultAvatarRaster.pixels, maximumAvatarRaster.pixels);
+    assert.ok(maximumAvatarRmse <= 48, `maximum compact pet avatar raster changed beyond antialias tolerance: ${maximumAvatarRmse}`);
     await petPage.screenshot({ path: path.join(outputRoot, `pet-collapsed-max-${maximumOrbLayout.windowBounds.width}x${maximumOrbLayout.windowBounds.height}.png`), omitBackground: true });
 
     await petPage.locator('.xn-pet__orb').click();
@@ -456,7 +528,18 @@ async function main() {
     assert.ok(Math.abs(panelBox.y - expandedLayout.hitPadding) <= 1, `panel y is not the visible card boundary: ${panelBox.y}`);
     assert.ok(Math.abs(panelBox.width - expandedLayout.cardSize.width) <= 1, `panel width ${panelBox.width} != card width ${expandedLayout.cardSize.width}`);
     assert.ok(Math.abs(panelBox.height - expandedLayout.cardSize.height) <= 1, `panel height ${panelBox.height} != card height ${expandedLayout.cardSize.height}`);
-    assertPetFaceProportions(defaultFaceGeometry, await inspectPetFaceGeometry(petPage), 'expanded-card pet face');
+    assert.equal(await petPage.locator('.xn-pet__orb').isVisible(), false, 'compact orb remained visible in expanded mode');
+    assert.equal(await petPage.locator('.xn-pet__orb-resize').isVisible(), false, 'compact orb resize grip remained visible in expanded mode');
+    const expandedAvatarGeometry = await inspectPetAvatarGeometry(petPage, '.xn-panel__avatar');
+    assertPetAvatarComposition(defaultAvatarGeometry, expandedAvatarGeometry, 'expanded-card header avatar');
+    const headerBox = await petPage.locator('.xn-panel__head').boundingBox();
+    const headerAvatarBox = await petPage.locator('.xn-panel__avatar').boundingBox();
+    const headerActionsBox = await petPage.locator('.xn-panel__head-actions').boundingBox();
+    assert.ok(headerBox && headerAvatarBox && headerActionsBox, 'expanded-card header is incomplete');
+    assert.ok(headerBox.y - panelBox.y <= 34, `expanded header reserved an empty first row: ${headerBox.y - panelBox.y}px`);
+    assert.ok(headerAvatarBox.width <= 42, `expanded header avatar is oversized: ${headerAvatarBox.width}px`);
+    assert.ok(headerAvatarBox.width <= panelBox.width * 0.16, 'expanded header avatar dominates the card width');
+    assert.ok(headerActionsBox.x + headerActionsBox.width <= panelBox.x + panelBox.width - 10, 'expanded header actions overflow the card');
 
     const resizeBox = await petPage.locator('.pet-surface__resize[data-edge="se"]').boundingBox();
     assert.ok(resizeBox, 'pet card resize grip has no pointer box');
@@ -491,7 +574,19 @@ async function main() {
       '.xn-status-grid strong',
       '.xn-command-rail button',
     ]), []);
-    await petPage.screenshot({ path: path.join(outputRoot, `pet-expanded-${afterCardResize.windowBounds.width}x${afterCardResize.windowBounds.height}.png`), omitBackground: true });
+    const originalPetTheme = await petPage.evaluate(() => document.documentElement.dataset.theme || 'light');
+    await petPage.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+    await petPage.screenshot({ path: path.join(outputRoot, `pet-expanded-light-${afterCardResize.windowBounds.width}x${afterCardResize.windowBounds.height}.png`), omitBackground: true });
+    await petPage.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+    assert.deepEqual(await inspectTextFit(petPage, [
+      '.xn-panel__head strong',
+      '.xn-panel__head-actions button',
+      '.xn-status-grid em',
+      '.xn-status-grid strong',
+      '.xn-command-rail button',
+    ]), []);
+    await petPage.screenshot({ path: path.join(outputRoot, `pet-expanded-dark-${afterCardResize.windowBounds.width}x${afterCardResize.windowBounds.height}.png`), omitBackground: true });
+    await petPage.evaluate((theme) => { document.documentElement.dataset.theme = theme; }, originalPetTheme);
     process.stderr.write('[native-desktop] collapsed and expanded pet captured\n');
 
     assert.equal(await petPage.evaluate(() => document.visibilityState), 'visible');
@@ -508,13 +603,22 @@ async function main() {
       mainViewport,
       petViewport,
       petMoveResizeVerified: true,
-      petFaceProportionsVerified: true,
-      petFaceGeometry: {
-        minimumFaceSize: minimumFaceGeometry.faceWidth,
-        defaultFaceSize: defaultFaceGeometry.faceWidth,
-        largerFaceSize: largerFaceGeometry.faceWidth,
-        maximumFaceSize: maximumFaceGeometry.faceWidth,
-        normalizedEyeGap: defaultFaceGeometry.eyeGap,
+      petAvatarRasterVerified: true,
+      petAppearanceGeometryVerified: true,
+      petExpandedThemeMatrixVerified: true,
+      petAvatarGeometry: {
+        minimumAvatarSize: minimumAvatarGeometry.renderedWidth,
+        defaultAvatarSize: defaultAvatarGeometry.renderedWidth,
+        largerAvatarSize: largerAvatarGeometry.renderedWidth,
+        maximumAvatarSize: maximumAvatarGeometry.renderedWidth,
+        expandedHeaderAvatarSize: expandedAvatarGeometry.renderedWidth,
+        normalizedEyeGap: defaultAvatarGeometry.eyeGap,
+        normalizedRasterEyeGap: defaultAvatarRasterMetrics.eyeGap,
+        rasterRmse: {
+          minimum: minimumAvatarRmse,
+          larger: largerAvatarRmse,
+          maximum: maximumAvatarRmse,
+        },
       },
       globalJudgmentPromoted: true,
       settingsJudgmentDeduplicated: true,

@@ -68,8 +68,8 @@ this repository ledger owns the durable implementation queue.
   presentation-adapter contract for CSS/static, Live2D, VRM and future platform
   shapes; include viewport, asset lifecycle, expression/action/lip mapping,
   input hit regions, low-resource fallback and import/license validation. The
-  current CSS face proportion defect is fixed and `mock-tested`; non-CSS engines
-  remain research/implementation work rather than implied current capability.
+  immutable SVG placeholder is now `mock-tested`; Live2D, VRM and all imported
+  engines remain unfinished rather than implied current capability.
 - P1: promote every desktop-pet-only capability into a complete main-client
   configuration or workbench when it is more than a bounded shortcut. The pet
   may expose conversation, status, emergency stop and reversible shortcuts; it
@@ -89,16 +89,26 @@ this repository ledger owns the durable implementation queue.
 - P2: keep the 2026-08-09 public-source refresh alive as an auditable search
   process. Read candidate repositories before any code-level adoption, and keep
   third-party license boundaries separate from first-party `MrLing1202` sources.
+- P2: evaluate the advisory article's remaining open decisions without turning
+  its examples into commitments: state-machine adoption threshold, platform-
+  native presentation adapters, cross-surface personality invariants, periodic
+  authorization review, truthful hidden/privacy presence, model timeout UX and
+  one evidence-backed first-playable value moment. Named libraries and fixed
+  durations remain candidates until a falsifiable prototype wins.
 
 ### Current Evidence And Rejection
 
-- `mock-tested`: the native pet face now uses one `52x52` proportional design
-  coordinate system for the face decoration, ears, hair, bangs, eyes, cheeks
-  and mouth. The live Electron verifier resizes the orb to `56`, `72` and
-  `100` and `128px`, measures visible face sizes `42`, `52`, `80` and `108px`, preserves a
-  normalized eye gap of `0.211538...`, checks every normalized feature metric
-  again in the expanded card, reports `petFaceProportionsVerified:true`, and
-  captures all four presentations under `output/playwright/native-desktop/`.
+- `mock-tested`: the compact pet now renders one immutable `64x64` SVG artwork
+  viewport instead of independently positioned facial DOM. Live Electron
+  checks measure `42`, `52`, `80` and `108px` compact avatars, preserve SVG eye
+  gap `0.265625` and screenshot-derived eye gap `0.262269`, compare normalized
+  raster composition, and verify classic/blush/mint geometry. Expanded mode
+  removes the compact orb and bounds one identity avatar to `38px` in the real
+  header; current light/dark captures contain neither a giant duplicate head
+  nor an empty identity row. Browser-host role, preference and YCY matrices use
+  the same component without pretending to prove native window geometry. A
+  forged browser `host=native` request is downgraded unless the complete
+  Electron preload pet-window bridge is present.
 - `implemented`: the user-provided 178-line fusion article has been ingested as
   advisory input, not requirement authority. Durable accepted plan principles
   are identity/presentation separation, layered local-first memory,
@@ -109,7 +119,7 @@ this repository ledger owns the durable implementation queue.
   sensitive output and this repository cannot absorb BLE/MQTT ownership.
 
 - `mock-tested`: the current worktree creates separate main and always-on-top
-  pet BrowserWindows; 43 Electron tests, 107 frontend tests, `npm run build`,
+  pet BrowserWindows; 43 Electron tests, 109 frontend tests, `npm run build`,
   `npm run test:delivery` and live CDP verification prove the compact native
   window is the visible orb plus `8px` hit padding, the visible orb reaches the
   top/left work-area edge, direct orb scaling changes native bounds, expanded

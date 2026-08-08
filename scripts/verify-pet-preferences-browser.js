@@ -15,6 +15,13 @@ const frontendDir = path.join(__dirname, '..', 'frontend', 'dist');
 const widths = [320, 375, 768, 1024, 1440, 1920];
 const themes = ['light', 'dark'];
 
+function petSurfaceUrl() {
+  const url = new URL(baseUrl);
+  url.searchParams.set('surface', 'pet');
+  url.searchParams.set('host', 'web');
+  return url.toString();
+}
+
 function heightFor(width) {
   return width <= 375 ? 812 : 900;
 }
@@ -40,13 +47,13 @@ async function newPage(browser, width, theme, { legacy = false, reducedMotion = 
   page.on('console', (message) => {
     if (message.type() === 'error') errors.push(`console:${message.text()}`);
   });
-  await page.goto(baseUrl, { waitUntil });
+  await page.goto(petSurfaceUrl(), { waitUntil });
   return { context, errors, page };
 }
 
 async function openPreferences(page) {
   await page.getByRole('button', { name: '打开小念' }).click();
-  await page.getByRole('button', { name: '个性', exact: true }).click();
+  await page.getByRole('button', { name: '打开个性设置', exact: true }).click();
   await page.getByRole('region', { name: '小念个性设置' }).waitFor();
   await page.waitForFunction(() => getComputedStyle(document.querySelector('.xn-panel')).transform === 'none');
 }
@@ -76,17 +83,6 @@ async function inspectLayout(page, width) {
     else if (panelRect.left < -0.5 || panelRect.right > innerWidth + 0.5 || panelRect.top < -0.5 || panelRect.bottom > innerHeight + 0.5) {
       rows.push(`panel outside viewport ${JSON.stringify({ left: panelRect.left, right: panelRect.right, top: panelRect.top, bottom: panelRect.bottom })}`);
     }
-    if (phone) {
-      const stop = document.querySelector('.desktop-shell__mobile-stop');
-      const orb = document.querySelector('.xn-pet__orb');
-      const stopRect = stop?.getBoundingClientRect();
-      const orbRect = orb?.getBoundingClientRect();
-      if (!stopRect || stopRect.width < 43.5 || stopRect.height < 43.5) rows.push('global mobile stop is below 44px');
-      if (stopRect && orbRect && stopRect.left < orbRect.right && stopRect.right > orbRect.left && stopRect.top < orbRect.bottom && stopRect.bottom > orbRect.top) {
-        rows.push('pet orb overlaps the global mobile stop');
-      }
-    }
-
     const selectors = [
       '.xn-panel__head strong',
       '.xn-panel__head-actions button',

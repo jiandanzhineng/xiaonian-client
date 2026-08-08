@@ -12,8 +12,21 @@ function applyInitialTheme() {
   }
 }
 
-const surface = new URLSearchParams(window.location.search).get('surface') === 'pet' ? 'pet' : 'main';
+const search = new URLSearchParams(window.location.search);
+const surface = search.get('surface') === 'pet' ? 'pet' : 'main';
+const nativePetBridge = window.xiaonianDesktop;
+const nativePetBridgeReady = [
+  'getPetWindowLayout',
+  'setPetWindowLayoutMode',
+  'beginPetWindowInteraction',
+  'updatePetWindowInteraction',
+  'endPetWindowInteraction',
+].every((method) => typeof nativePetBridge?.[method] === 'function');
+const petHost = surface === 'pet' && search.get('host') === 'native' && nativePetBridgeReady ? 'native' : 'web';
 document.documentElement.dataset.surface = surface;
-if (surface === 'pet') document.title = '小念桌宠';
+if (surface === 'pet') {
+  document.documentElement.dataset.petHost = petHost;
+  document.title = '小念桌宠';
+}
 applyInitialTheme();
 createApp(App).mount('#app');

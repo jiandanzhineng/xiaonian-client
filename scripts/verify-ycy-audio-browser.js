@@ -15,6 +15,13 @@ const outputRoot = path.join(__dirname, '..', 'output', 'playwright', 'desktop-y
 const frontendDir = path.join(__dirname, '..', 'frontend', 'dist');
 const widths = [320, 375, 768, 1024, 1440, 1920];
 const themes = ['light', 'dark'];
+
+function petSurfaceUrl() {
+  const url = new URL(baseUrl);
+  url.searchParams.set('surface', 'pet');
+  url.searchParams.set('host', 'web');
+  return url.toString();
+}
 let baseUrl = '';
 
 function viewportHeight(width) {
@@ -50,7 +57,7 @@ async function newPage(browser, width, theme, { reducedMotion = 'no-preference',
   page.on('console', (message) => {
     if (message.type() === 'error') errors.push(`console:${message.text()}`);
   });
-  await page.goto(baseUrl, { waitUntil: 'networkidle' });
+  await page.goto(petSurfaceUrl(), { waitUntil: 'networkidle' });
   if (!denyMicrophone) {
     const analyserPatched = await page.evaluate(() => {
       if (!globalThis.AnalyserNode?.prototype) return false;
@@ -84,12 +91,6 @@ async function inspectLayout(page, width) {
     else if (panelRect.left < -0.5 || panelRect.right > innerWidth + 0.5 || panelRect.top < -0.5 || panelRect.bottom > innerHeight + 0.5) {
       rows.push(`panel outside viewport ${JSON.stringify({ left: panelRect.left, right: panelRect.right, top: panelRect.top, bottom: panelRect.bottom })}`);
     }
-    if (phone) {
-      const stop = document.querySelector('.desktop-shell__mobile-stop');
-      const rect = stop?.getBoundingClientRect();
-      if (!rect || rect.width < 43.5 || rect.height < 43.5) rows.push('global mobile stop is below 44px');
-    }
-
     const selectors = [
       '.ycy-replay__head strong',
       '.ycy-replay__head > em',
@@ -222,7 +223,7 @@ async function verifyWorkflow(browser, client) {
     assert.ok(emergencyActive.data.speeds.A > 0 && emergencyActive.data.speeds.C > 0, 'second follow never became nonzero before emergency stop');
     await Promise.all([
       page.waitForResponse((response) => response.url().endsWith('/api/output/stop-all') && response.request().method() === 'POST'),
-      page.locator('.desktop-shell__mobile-stop').click(),
+      page.locator('.xn-command-rail__stop').click(),
     ]);
     await page.getByRole('button', { name: '试听麦克风', exact: true }).waitFor();
     const requestCountAfterStop = sampleRequests.length;

@@ -45,7 +45,7 @@ describe('Electron lifecycle', () => {
       singleInstance: true,
       backendStarted: true,
       url: DEVELOPMENT_URL,
-      petUrl: `${DEVELOPMENT_URL}/?surface=pet`,
+      petUrl: `${DEVELOPMENT_URL}/?surface=pet&host=native`,
     });
     assert.equal(window.options.width, 1180);
     assert.equal(window.options.height, 800);
@@ -74,7 +74,7 @@ describe('Electron lifecycle', () => {
       dataDir: path.join(harness.app.getPath('userData'), 'data'),
     }]);
     assert.deepEqual(window.loadedUrls, [DEVELOPMENT_URL]);
-    assert.deepEqual(petWindow.loadedUrls, [`${DEVELOPMENT_URL}/?surface=pet`]);
+    assert.deepEqual(petWindow.loadedUrls, [`${DEVELOPMENT_URL}/?surface=pet&host=native`]);
     assert.equal(window.showCalls, 1);
     assert.equal(petWindow.showCalls, 1);
 
@@ -305,7 +305,7 @@ describe('Electron lifecycle', () => {
     const retried = await harness.ipcMain.handlers.get(CHANNELS.showPetWindow)();
     const recoveredPetWindow = harness.BrowserWindow.instances[2];
     assert.deepEqual(retried, { ok: true });
-    assert.deepEqual(recoveredPetWindow.loadedUrls, [`${DEVELOPMENT_URL}/?surface=pet`]);
+    assert.deepEqual(recoveredPetWindow.loadedUrls, [`${DEVELOPMENT_URL}/?surface=pet&host=native`]);
     assert.equal(recoveredPetWindow.isVisible(), true);
     assert.equal(recoveredPetWindow.focusCalls, 1);
     assert.equal(lifecycle.getMainWindow(), mainWindow);
@@ -338,7 +338,7 @@ describe('Electron lifecycle', () => {
       const result = await lifecycle.start();
       assert.equal(result.url, 'http://127.0.0.1:5280');
       assert.deepEqual(harness.BrowserWindow.instances[0].loadedUrls, ['http://127.0.0.1:5280']);
-      assert.deepEqual(harness.BrowserWindow.instances[1].loadedUrls, ['http://127.0.0.1:5280/?surface=pet']);
+      assert.deepEqual(harness.BrowserWindow.instances[1].loadedUrls, ['http://127.0.0.1:5280/?surface=pet&host=native']);
     });
 
     await t.test('backend error page', async () => {

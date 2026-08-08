@@ -597,6 +597,7 @@ function createDesktopLifecycle({
   function petTarget(target) {
     const url = new URL(target);
     url.searchParams.set('surface', 'pet');
+    url.searchParams.set('host', 'native');
     return url.toString();
   }
 

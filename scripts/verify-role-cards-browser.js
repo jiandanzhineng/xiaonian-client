@@ -16,6 +16,13 @@ const widths = [320, 375, 768, 1024, 1440, 1920];
 const themes = ['light', 'dark'];
 const privateMarker = 'private-role-card-marker-must-not-render';
 
+function petSurfaceUrl(host = 'web') {
+  const url = new URL(baseUrl);
+  url.searchParams.set('surface', 'pet');
+  url.searchParams.set('host', host);
+  return url.toString();
+}
+
 const card = JSON.stringify({
   spec: 'chara_card_v2',
   spec_version: '2.0',
@@ -51,11 +58,32 @@ async function openRoleStudio(browser, width, theme, { reducedMotion = 'no-prefe
   page.on('console', (message) => {
     if (message.type() === 'error') errors.push(`console:${message.text()}`);
   });
-  await page.goto(baseUrl, { waitUntil: 'networkidle' });
+  await page.goto(petSurfaceUrl(), { waitUntil: 'networkidle' });
   await page.getByRole('button', { name: '打开小念' }).click();
-  await page.getByRole('button', { name: '角色', exact: true }).click();
+  await page.getByRole('button', { name: '打开角色卡', exact: true }).click();
   await page.getByRole('region', { name: '角色卡工作台' }).waitFor();
   return { context, errors, page };
+}
+
+async function verifySpoofedNativeHostDowngrades(browser) {
+  const context = await browser.newContext({ viewport: { width: 375, height: 812 } });
+  try {
+    const page = await context.newPage();
+    await page.goto(petSurfaceUrl('native'), { waitUntil: 'networkidle' });
+    assert.deepEqual(await page.evaluate(() => ({
+      bridgePresent: typeof window.xiaonianDesktop?.getPetWindowLayout === 'function',
+      host: document.documentElement.dataset.petHost,
+      dragDisplay: getComputedStyle(document.querySelector('.pet-surface__drag')).display,
+      resizeDisplay: getComputedStyle(document.querySelector('.pet-surface__resize')).display,
+    })), {
+      bridgePresent: false,
+      host: 'web',
+      dragDisplay: 'none',
+      resizeDisplay: 'none',
+    });
+  } finally {
+    await context.close();
+  }
 }
 
 async function previewLongCard(page) {
@@ -199,6 +227,7 @@ async function main() {
       baseUrl = backend.url;
     }
     browser = await chromium.launch();
+    await verifySpoofedNativeHostDowngrades(browser);
     await verifyWorkflow(browser);
     for (const theme of themes) {
       for (const width of widths) {
@@ -236,7 +265,7 @@ async function main() {
     }
   }
   if (failure) throw failure;
-  process.stdout.write(`Role-card browser matrix passed: ${themes.length * widths.length} viewport/theme cases plus workflow and zoom.\n`);
+  process.stdout.write(`Role-card browser matrix passed: ${themes.length * widths.length} viewport/theme cases plus spoofed native-host downgrade, workflow and zoom.\n`);
 }
 
 main().catch((error) => {

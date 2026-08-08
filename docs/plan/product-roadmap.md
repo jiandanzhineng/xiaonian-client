@@ -82,10 +82,12 @@ firmware or device registry.
   window or invisible-edge handle is blocked even when raw bounds IPC works.
 - Character identity, persona, memory, permissions and story state are a stable
   domain core; CSS, Live2D, VRM and future platform characters are replaceable
-  presentation adapters. Resizing a presentation viewport must preserve
-  normalized feature/anchor geometry. The current CSS face is `mock-tested` at
-  `42/52/80/108px` plus expanded-card presentation; imported engines remain later
-  work.
+  presentation adapters. Resizing a presentation viewport must preserve both
+  normalized feature/anchor geometry and real rasterized composition. The
+  immutable `64x64` SVG placeholder is `mock-tested` at `42/52/80/108px` plus a
+  bounded `38px` expanded-header identity in both themes; the rejected
+  proportional-CSS and duplicate-head layouts are retired by contract.
+  Imported presentation engines and real-user acceptance remain later work.
 - Sensing and memory stay local-first with explicit retention, inspection,
   correction, export and deletion. Model and sensor results create expiring
   candidate intents; they do not become device actions before ownership,
@@ -97,6 +99,24 @@ firmware or device registry.
   preconnected state comes only from the independent main client and is not
   output permission. When a device is unavailable, XiaoNian degrades to
   dialogue, voice and visual companionship instead of failing as a product.
+- Interaction state machines are adopted from measured transition complexity,
+  not a named-library preference or raw state count. Multi-step control, pet,
+  permission and inference flows first define events, guards, cancellation and
+  recovery; a state-machine runtime is justified only when it removes observed
+  illegal transitions or races.
+- Shared identity, information responsibility and safety semantics remain
+  stable across platforms, while system menus, file pickers, window behavior,
+  gestures, shortcuts, spacing and copy adapt to each platform. Personality is
+  also cross-surface: expression, dialogue tone, proactive timing, refusal,
+  device rhythm and stop feedback must describe one character.
+- Long-lived permissions remain searchable, revocable, pausable and expiring.
+  Low-interruption periodic review is an experiment, not a fixed monthly rule.
+  Hidden-pet, muted and privacy modes show truthful remaining capability and
+  never imply background sensing that is not active.
+- Model waiting, timeout, cancellation, degraded response and repair are
+  distinct states that preserve task context. Before broad vision expansion,
+  the first playable release must prove one explicit repeatable value moment
+  through task, retention, misfire, safety, latency and low-resource evidence.
 - The first desktop information-responsibility freeze is recorded in
   `docs/plan/2026-08-08-desktop-information-responsibilities.md`; pet
   presentation, persona, story/memory, capture consent and device authority

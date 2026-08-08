@@ -1,5 +1,191 @@
 # Quality Decay Ledger
 
+## 2026-08-09 Pet Avatar False-Positive Repair
+
+Base commit and rollback point: `caeb1e4` (`fix: stabilize native pet face
+proportions`). The worktree was clean at entry. The existing Vite and Electron
+development processes belong to this exact GDDZ worktree and expose CDP on
+`127.0.0.1:9224`; an old build cannot explain the reported defect. No physical
+device output is authorized or performed in this round.
+
+### Before Action
+
+- User acceptance overrides the previous automated conclusion: eye spacing and
+  facial composition still look unstable when the orb is resized. Current live
+  captures also reproduce the sibling defect previously reported by the user:
+  expanded mode leaves a very large duplicate head in the upper-left while the
+  adjacent header area is empty. The `caeb1e4` result is therefore not visual
+  acceptance even though its geometry assertions passed.
+- Latest-commit decay risk: `caeb1e4` converted independently positioned CSS
+  features from pixels to `em` units and asserted normalized DOM boxes. That
+  proves only that the same layout formula is recomputed proportionally. It does
+  not prove a stable rasterized composition across pixel sizes, account for
+  subpixel rounding and antialiasing, or detect that the expanded card reuses
+  the persisted compact-orb diameter as a large decorative header. The test
+  encoded the implementation and then accepted it.
+- Current visual baseline: live Electron screenshots at `56`, `72`, `100` and
+  `128px` orb diameters show different apparent eye weight and spacing despite
+  matching normalized DOM metrics. `pet-expanded-336x451.png` shows the
+  persisted `128px` orb occupying most of the first card row. This is an
+  adjacent information-hierarchy defect, not a separate cosmetic request.
+- Sibling inventory: compact minimum/default/maximum orb, compact motion and
+  reduced-motion states, expanded top/bottom placement, persisted appearance
+  variants, header actions, visible resize controls, 336px minimum card width,
+  browser-hosted pet reuse and avatar presentation in future render adapters.
+  Device control, output authority and transport ownership are unchanged.
+- UI skill evidence: reread `ui-ux-pro-max/SKILL.md`, `quick-reference.md` and
+  `pro-rules.md`; searched `desktop floating companion avatar scalable icon
+  stable geometry expanded popover information hierarchy`, `avatar mascot icon
+  responsive scaling visual consistency`, and Vue `component scalable svg
+  accessibility responsive state`. Selected a single SVG coordinate system,
+  one consistent icon language, semantic buttons with synchronized ARIA,
+  explicit reduced-motion handling, and stable hierarchy that gives identity a
+  bounded header role. Rejected flat-design, claymorphism, hero and marketing
+  recommendations because they conflict with XiaoNian's established restrained
+  liquid-glass operational language.
+- Continued-round UI evidence: reread the same current skill and references,
+  then searched `desktop companion floating pet responsive header icon buttons
+  touch targets stable avatar geometry` with `--domain ux`. Selected explicit
+  44px phone hit targets, 8px separation, responsive overflow inspection,
+  icon-only ARIA labels and reduced-motion preservation. Rejected the search
+  result's generic mobile-first rewrite and haptics because this slice repairs
+  an Electron companion plus a browser verification host; it does not create a
+  mobile product shell or silently add device vibration.
+- Verification-harness root cause: role-card, preference and YCY browser checks
+  still opened the main client and searched for the pet or global mobile STOP,
+  although the production architecture now renders the pet in a separate
+  BrowserWindow. Reusing native absolute-window geometry in ordinary Chromium
+  also makes a correct pet renderer fill the browser viewport and yields a
+  false failure. The pet URL now carries an explicit `host=native|web`
+  boundary: Electron alone can invoke native move/resize geometry; browser
+  verification uses responsive web-host geometry and cannot claim native
+  window behavior.
+
+### Decision And Planned Falsification
+
+- Replace the CSS-assembled face with one code-native SVG avatar using a fixed
+  `64x64` view box. Orb resizing may scale that one artwork viewport but cannot
+  reposition eyes, cheeks, mouth, hair or ears through CSS layout. Appearance
+  changes use palette variables and must not alter geometry.
+- Compact mode retains the orb as the only avatar host. Expanded mode hides the
+  compact orb and its resize grip, then renders a bounded avatar inside the
+  actual card header; compact orb diameter must not reserve expanded-card
+  whitespace. Card movement and visible edge resizing remain independent.
+- Alternative rejected: keep tuning `left`/`right`/`em` values. It would retain
+  the same false-positive test model and continue making every facial feature a
+  separate responsive layout problem. A static PNG was also rejected because
+  it would make appearance variants and future expression/lip adapters harder
+  without improving accessibility or high-DPI rendering.
+- Counterfactual: SVG alone could still look visually poor or be scaled so large
+  that the card becomes another avatar showcase. Runtime checks must therefore
+  compare normalized pixels from real compact screenshots, bound the expanded
+  header avatar relative to the card, prove the compact orb is not visible in
+  expanded mode, and retain human screenshot inspection instead of accepting
+  only SVG attributes.
+- Planned falsification: frontend contracts reject the retired CSS feature
+  selectors and require one imported avatar component plus separate compact and
+  header instances. The native verifier checks minimum/default/larger/maximum
+  compact sizes, normalized raster similarity, fixed SVG view-box/eye
+  coordinates, compact-only orb visibility, bounded expanded avatar size,
+  header occupancy, text fit, keyboard controls and both placement directions.
+  Run focused frontend and Electron tests, production build, live Electron
+  verification, `git diff --check`, a hostile diff/workflow review, then update
+  all evidence ledgers and create a non-amended checkpoint. Packaged platforms,
+  multi-display/DPI and real-user acceptance remain `blocked`.
+- Host-boundary falsification: Electron lifecycle tests require
+  `surface=pet&host=native`; each browser verifier requires `host=web`, rejects
+  stale main-shell mobile-stop selectors and checks the pet card's own STOP and
+  44px phone actions. Native screenshots and browser screenshots remain
+  separate evidence classes so neither can satisfy the other's geometry claim.
+- First live browser falsification correctly failed because the later-loaded
+  native stylesheet overrode `pet.css` and reduced all three web-host header
+  actions from 44px back to 30px. The repair uses a host-specific phone rule
+  and a static contract for the final cascade; a generic low-specificity mobile
+  declaration alone is not accepted evidence.
+- Manual inspection of the first current browser matrix found a second visible
+  compact avatar below every expanded verification card. It was not the native
+  giant-head regression, but it created the same duplicate-identity hierarchy
+  in evidence captures. Web-host expanded mode now makes that trigger invisible
+  and non-interactive while retaining its geometry for explicit docking tests;
+  native expanded mode continues to remove the compact orb entirely.
+- Hostile review found that the first boundary revision trusted the
+  `host=native` query parameter by itself. A normal browser could not acquire
+  IPC, but it could still select native layout CSS and falsely resemble an
+  Electron surface. Native selection now also requires the complete frozen
+  preload pet-window bridge. The role-card Chromium gate deliberately spoofs
+  `host=native` without a bridge and requires automatic `web` downgrade plus
+  hidden native drag/resize handles.
+
+### Result
+
+- `mock-tested`: `XiaoNianAvatar.vue` replaces independently positioned face
+  elements with one immutable `64x64` SVG view box. Compact minimum, default,
+  larger and maximum probes render at `42/52/80/108px`; the live SVG eye gap is
+  `0.265625` and screenshot-derived eye gap is `0.262269`. Normalized raster
+  RMSE is `14.12`, `30.23` and `42.06` for minimum/larger/maximum against the
+  default reference, within the explicit antialias tolerance. Classic, blush
+  and mint palettes preserve vector geometry.
+- `mock-tested`: native expanded mode removes the compact orb and its grip,
+  uses one bounded `38px` header identity, fills the first row with identity and
+  actions, and preserves visible card-edge resizing. Current light/dark
+  screenshots are `pet-expanded-light-336x451.png` and
+  `pet-expanded-dark-336x451.png`; all four compact captures and edge capture
+  are in `output/playwright/native-desktop/`. Manual review found stable facial
+  composition and no giant duplicate head or empty identity row.
+- `mock-tested`: Electron pet URLs now request `host=native`, but the renderer
+  accepts native geometry only when all five preload move/resize methods exist.
+  Browser verification uses `host=web`; its native-spoof negative case proves a
+  plain Chromium page is downgraded to `web` with native drag/resize handles
+  hidden. Expanded web evidence also hides the obsolete trigger orb while
+  retaining its geometry for docking checks.
+- `mock-tested`: current production-browser matrices pass role cards, pet
+  preferences and YCY audio at `320/375/768/1024/1440/1920` in light/dark.
+  They include 44px phone actions, zoom, long text, loading/conflict,
+  permission denial, continuous resize, scroll reachability, a card-local YCY
+  emergency STOP and final virtual A/B/C zero readback. Browser evidence does
+  not claim native BrowserWindow movement or hardware behavior.
+- Verification: `npm run test:frontend` passed 109 tests, `npm run
+  test:electron` passed 43 tests, `npm run test:delivery` passed 15 tests,
+  `npm run build` passed, all three focused browser matrices passed and `npm
+  run verify:native-desktop` passed against the restarted current-worktree CDP
+  runtime at `127.0.0.1:9224`. `git diff --check` passed; the repository secret
+  pattern scan returned only the pre-existing documented
+  `Bearer browser-session-marker` test fixture, and the changed product-file
+  scan returned no match. No physical device command or output was authorized.
+
+### Hostile Review And Residual
+
+- The first role-card browser run rejected 30px phone header actions after a
+  later stylesheet overrode a valid lower-specificity 44px rule. The final rule
+  is host-specific and its cascade is covered statically and in the production
+  browser matrix. A later static test failed because it demanded a literal
+  `host=web` even in the verifier that intentionally spoofs `native`; the
+  contract was narrowed to require a default-web helper plus one explicit
+  negative spoof rather than weakening production behavior.
+- Raster evidence is screenshot-derived rather than an SVG-attribute-only
+  assertion, but its fixed thresholds do not replace human visual approval.
+  Font/display scaling, GPU differences and future expression animation can
+  still alter perceived composition. Imported presentation adapters require
+  their own viewport and raster contracts.
+- `blocked`: all-edge/eight-direction live resize visuals, real multi-display
+  and DPI changes, display disconnect/reconnect, packaged macOS/Windows/Linux,
+  fresh install, low-resource/GPU measurement, main-client orb/card size
+  controls, Live2D/VRM/imported renderers and real-user acceptance remain
+  unproved. No lower evidence is summarized as those capabilities.
+
+Quality dimensions: functionality `improved` by stable compact and expanded
+avatar behavior; safety `unchanged` because output authority and hardware paths
+did not change; evidence integrity `improved` by raster screenshots, explicit
+host provenance and a spoof negative control; installation `unknown` because no
+package or fresh install ran; compatibility `unknown` outside current macOS
+development Electron/Chromium; UX `improved` by removing duplicate identity,
+restoring usable phone actions and preserving clear card hierarchy; performance
+`unchanged` without a resource benchmark; maintainability `improved` by one
+avatar component and explicit host contracts; observability `improved` through
+structured geometry/raster metrics; security `improved` by requiring the
+preload bridge before native-host behavior. Remaining unknowns are persisted
+above and do not block this scoped development checkpoint.
+
 ## 2026-08-09 Native Pet Face Proportion Stability And Advisory Plan Intake
 
 Base commit and rollback point: `26f1d57` (`fix: consolidate desktop device

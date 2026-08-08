@@ -21,6 +21,7 @@ const flowPanel = read('frontend', 'src', 'components', 'FlowPanel.vue');
 const controlCenter = read('frontend', 'src', 'components', 'DeviceControlCenter.vue');
 const playRunner = read('frontend', 'src', 'components', 'PlayRunner.vue');
 const pet = read('frontend', 'src', 'components', 'XiaoNianPet.vue');
+const avatar = read('frontend', 'src', 'components', 'XiaoNianAvatar.vue');
 const chat = read('frontend', 'src', 'components', 'ChatTab.vue');
 const sense = read('frontend', 'src', 'components', 'SenseTab.vue');
 const voice = read('frontend', 'src', 'components', 'VoiceTab.vue');
@@ -60,7 +61,9 @@ test('desktop and global pet use separate renderer surfaces', () => {
   assert.match(petSurface, /<XiaoNianPet \/>/);
   assert.match(pet, /const petOpen = ref\(false\)/);
   assert.match(pet, /class="xn-pet__orb"/);
-  assert.match(pet, /class="xn-pet__face"/);
+  assert.match(pet, /import XiaoNianAvatar from '.\/XiaoNianAvatar\.vue'/);
+  assert.equal(pet.match(/<XiaoNianAvatar/g)?.length, 2);
+  assert.match(pet, /<XiaoNianAvatar class="xn-pet__face" \/>/);
   assert.match(pet, /class="xn-status-grid"/);
   assert.match(pet, /class="xn-command-rail"/);
   assert.match(pet, /STOP/);
@@ -73,9 +76,35 @@ test('desktop and global pet use separate renderer surfaces', () => {
   assert.match(pet, /\{ key: 'link', label: '联动' \}/);
 });
 
+test('pet verification host is explicit and cannot invoke native window geometry in a browser', () => {
+  const main = read('frontend', 'src', 'main.js');
+  const lifecycle = read('electron', 'lifecycle.js');
+  const nativeDesktopCss = read('frontend', 'src', 'styles', 'native-desktop.css');
+  const browserVerifiers = [
+    read('scripts', 'verify-role-cards-browser.js'),
+    read('scripts', 'verify-pet-preferences-browser.js'),
+    read('scripts', 'verify-ycy-audio-browser.js'),
+  ];
+
+  assert.match(main, /nativePetBridgeReady = \[/);
+  assert.match(main, /\.every\(\(method\) => typeof nativePetBridge\?\.\[method\] === 'function'\)/);
+  assert.match(main, /search\.get\('host'\) === 'native' && nativePetBridgeReady \? 'native' : 'web'/);
+  assert.match(main, /dataset\.petHost = petHost/);
+  assert.match(lifecycle, /url\.searchParams\.set\('host', 'native'\)/);
+  assert.match(pet, /dataset\?\.petHost === 'native'/);
+  assert.match(nativeDesktopCss, /data-pet-host='web'[\s\S]*\.pet-surface__resize\s*\{ display: none; \}/);
+  assert.match(nativeDesktopCss, /data-pet-host='web'\]\s+\.xn-pet\[data-open='true'\]\s+\.xn-pet__orb\s*\{[^}]*visibility:\s*hidden[^}]*pointer-events:\s*none/is);
+  assert.match(browserVerifiers[0], /function petSurfaceUrl\(host = 'web'\)[\s\S]*url\.searchParams\.set\('host', host\)/);
+  for (const verifier of browserVerifiers.slice(1)) assert.match(verifier, /url\.searchParams\.set\('host', 'web'\)/);
+  for (const verifier of browserVerifiers) assert.doesNotMatch(verifier, /desktop-shell__mobile-stop/);
+  assert.match(browserVerifiers[0], /verifySpoofedNativeHostDowngrades/);
+  assert.match(browserVerifiers[0], /bridgePresent:\s*false,[\s\S]*host:\s*'web',[\s\S]*dragDisplay:\s*'none',[\s\S]*resizeDisplay:\s*'none'/);
+});
+
 test('role cards use a dedicated pet subview without becoming a fifth primary tab', () => {
   assert.match(pet, /<RoleCardStudio v-if="roleStudioOpen" @close="roleStudioOpen = false" \/>/);
-  assert.match(pet, />角色<\/button>/);
+  assert.match(pet, /aria-label="打开角色卡"/);
+  assert.match(pet, /<UserRound :size="15" \/>/);
   assert.match(pet, /\{ key: 'chat', label: '对话' \}, \{ key: 'voice', label: '语音' \}, \{ key: 'sense', label: '看屏幕' \}, \{ key: 'link', label: '联动' \}/);
   assert.doesNotMatch(pet, /\{ key: 'role'/);
   assert.match(roleCardStudio, /aria-label="角色卡工作台"/);
@@ -91,7 +120,8 @@ test('role cards use a dedicated pet subview without becoming a fifth primary ta
 test('pet personalization is a separate persisted subview without safety-setting authority', () => {
   assert.match(pet, /import PetPreferencesPanel from '.\/PetPreferencesPanel\.vue'/);
   assert.match(pet, /<PetPreferencesPanel v-else-if="preferencesOpen" @close="preferencesOpen = false" \/>/);
-  assert.match(pet, />个性<\/button>/);
+  assert.match(pet, /aria-label="打开个性设置"/);
+  assert.match(pet, /<Palette :size="15" \/>/);
   assert.match(pet, /:data-appearance="petPreferences\.appearance"/);
   assert.match(pet, /:data-motion="petPreferences\.motion"/);
   assert.match(pet, /:data-size="petPreferences\.size"/);
@@ -337,17 +367,25 @@ test('pet dimensions and controls stay aligned with the original component', () 
   assert.doesNotMatch(css, /\.xn-pet__quick-stop|\.xn-safety-rail/);
 });
 
-test('pet face keeps one proportional design coordinate system at every orb size', () => {
+test('pet avatar uses one immutable vector coordinate system and a bounded expanded header identity', () => {
   const petCss = read('frontend', 'src', 'styles', 'pet.css');
   const nativeDesktopCss = read('frontend', 'src', 'styles', 'native-desktop.css');
-  assert.match(petCss, /--xn-face-size:\s*52px/);
-  assert.match(petCss, /--xn-face-unit:\s*calc\(var\(--xn-face-size\) \/ 52\)/);
-  assert.match(petCss, /\.xn-pet__face\s*\{[^}]*width:\s*var\(--xn-face-size\)[^}]*height:\s*var\(--xn-face-size\)[^}]*font-size:\s*var\(--xn-face-unit\)/is);
-  assert.match(petCss, /\.xn-pet__eye--left\s*\{\s*left:\s*17em/);
-  assert.match(petCss, /\.xn-pet__eye--right\s*\{\s*right:\s*17em/);
-  assert.match(petCss, /\.xn-pet__mouth\s*\{[^}]*left:\s*24em[^}]*border-bottom:\s*2em/is);
-  assert.match(nativeDesktopCss, /\.xn-pet__face\s*\{[^}]*--xn-face-size:\s*max\(42px,\s*calc\(var\(--xn-orb-diameter, 72px\) - 20px\)\)/is);
-  assert.doesNotMatch(nativeDesktopCss, /\.xn-pet__face\s*\{[^}]*width:\s*max\(/is);
+  assert.match(avatar, /viewBox="0 0 64 64"/);
+  assert.match(avatar, /preserveAspectRatio="xMidYMid meet"/);
+  assert.match(avatar, /data-feature="left-eye"[\s\S]*cx="23\.5" cy="36"/);
+  assert.match(avatar, /data-feature="right-eye"[\s\S]*cx="40\.5" cy="36"/);
+  for (const feature of ['left-ear', 'right-ear', 'hair', 'left-cheek', 'right-cheek', 'mouth']) {
+    assert.match(avatar, new RegExp(`data-feature="${feature}"`));
+  }
+  assert.match(petCss, /--xn-avatar-size:\s*52px/);
+  assert.match(petCss, /\.xn-pet__face\s*\{[^}]*width:\s*var\(--xn-avatar-size\)[^}]*height:\s*var\(--xn-avatar-size\)/is);
+  assert.doesNotMatch(petCss, /xn-pet__(?:ear|hair|bang|eye|cheek|mouth)|--xn-face-unit/);
+  assert.match(nativeDesktopCss, /\.xn-pet__face\s*\{[^}]*--xn-avatar-size:\s*max\(42px,\s*calc\(var\(--xn-orb-diameter, 72px\) - 20px\)\)/is);
+  assert.match(nativeDesktopCss, /data-pet-mode='expanded'\]\s+\.xn-pet__orb,[\s\S]*data-pet-mode='expanded'\]\s+\.xn-pet__orb-resize\s*\{\s*display:\s*none/);
+  assert.match(pet, /<XiaoNianAvatar class="xn-panel__avatar" \/>/);
+  assert.match(petCss, /\.xn-panel__avatar\s*\{[^}]*width:\s*38px[^}]*height:\s*38px[^}]*flex:\s*0 0 38px/is);
+  assert.match(petCss, /@media \(max-width:\s*620px\)[\s\S]*\.xn-panel__icon-action\s*\{[^}]*width:\s*44px[^}]*min-width:\s*44px[^}]*min-height:\s*44px/is);
+  assert.match(nativeDesktopCss, /data-pet-host='web'\]\s+\.xn-panel__icon-action\s*\{[^}]*width:\s*44px[^}]*min-width:\s*44px[^}]*min-height:\s*44px/is);
 });
 
 test('native pet surface exposes one keyboard resize grip while retaining all pointer edges', () => {

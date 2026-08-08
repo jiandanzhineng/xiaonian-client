@@ -1,5 +1,5 @@
 <script setup>
-import { MonitorUp } from '@lucide/vue';
+import { ChevronUp, MonitorUp, Palette, UserRound } from '@lucide/vue';
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import ChatTab from './ChatTab.vue';
 import LinkTab from './LinkTab.vue';
@@ -7,6 +7,7 @@ import PetPreferencesPanel from './PetPreferencesPanel.vue';
 import RoleCardStudio from './RoleCardStudio.vue';
 import SenseTab from './SenseTab.vue';
 import VoiceTab from './VoiceTab.vue';
+import XiaoNianAvatar from './XiaoNianAvatar.vue';
 import { createNativePetWindowController, keyboardDelta } from '../nativePetWindowInteractions.mjs';
 import { useXiaoNianRuntime } from '../runtime.mjs';
 
@@ -20,7 +21,8 @@ const petOpen = ref(false);
 const activeTab = ref('chat');
 const roleStudioOpen = ref(false);
 const preferencesOpen = ref(false);
-const isNativePetSurface = globalThis.document?.documentElement?.dataset?.surface === 'pet';
+const isNativePetSurface = globalThis.document?.documentElement?.dataset?.surface === 'pet'
+  && globalThis.document?.documentElement?.dataset?.petHost === 'native';
 const nativeLayout = reactive({
   mode: 'compact',
   orbDiameter: 72,
@@ -320,18 +322,7 @@ onBeforeUnmount(() => {
       @keydown="handleOrbKeydown"
     >
       <span class="xn-pet__halo" aria-hidden="true"></span>
-      <span class="xn-pet__face" aria-hidden="true">
-        <span class="xn-pet__ear xn-pet__ear--left"></span>
-        <span class="xn-pet__ear xn-pet__ear--right"></span>
-        <span class="xn-pet__hair"></span>
-        <span class="xn-pet__bang xn-pet__bang--left"></span>
-        <span class="xn-pet__bang xn-pet__bang--right"></span>
-        <span class="xn-pet__eye xn-pet__eye--left"></span>
-        <span class="xn-pet__eye xn-pet__eye--right"></span>
-        <span class="xn-pet__cheek xn-pet__cheek--left"></span>
-        <span class="xn-pet__cheek xn-pet__cheek--right"></span>
-        <span class="xn-pet__mouth"></span>
-      </span>
+      <XiaoNianAvatar class="xn-pet__face" />
       <span class="xn-pet__mini">
         <strong>{{ petHeadline }}</strong>
         <em>{{ petHint }}</em>
@@ -353,15 +344,18 @@ onBeforeUnmount(() => {
     <Transition name="xn-panel">
       <section v-if="petOpen" class="xn-panel" aria-label="小念全局入口">
         <header class="xn-panel__head">
-          <div>
-            <span>XIAONIAN</span>
-            <strong>{{ petHeadline }}</strong>
+          <div class="xn-panel__identity">
+            <XiaoNianAvatar class="xn-panel__avatar" />
+            <div class="xn-panel__identity-copy">
+              <span>XIAONIAN</span>
+              <strong>{{ petHeadline }}</strong>
+            </div>
           </div>
           <div class="xn-panel__head-actions">
             <button v-if="isNativePetSurface" type="button" class="xn-panel__icon-action" title="打开小念客户端" aria-label="打开小念客户端" @click="showMainWindow"><MonitorUp :size="15" /></button>
-            <button type="button" class="xn-panel__close" :aria-pressed="roleStudioOpen" @click="toggleRoleStudio">角色</button>
-            <button type="button" class="xn-panel__close" :aria-pressed="preferencesOpen" @click="togglePreferences">个性</button>
-            <button type="button" class="xn-panel__close" aria-label="收起小念" @click="petOpen = false">收起</button>
+            <button type="button" class="xn-panel__icon-action" title="角色卡" aria-label="打开角色卡" :aria-pressed="roleStudioOpen" @click="toggleRoleStudio"><UserRound :size="15" /></button>
+            <button type="button" class="xn-panel__icon-action" title="个性设置" aria-label="打开个性设置" :aria-pressed="preferencesOpen" @click="togglePreferences"><Palette :size="15" /></button>
+            <button type="button" class="xn-panel__icon-action" title="收起小念" aria-label="收起小念" @click="petOpen = false"><ChevronUp :size="16" /></button>
           </div>
         </header>
 
