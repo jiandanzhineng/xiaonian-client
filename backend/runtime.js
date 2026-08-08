@@ -14,6 +14,7 @@ const { WaveformService } = require('./services/waveformService');
 const { GameService } = require('./services/gameService');
 const { DeviceContextService } = require('./services/deviceContextService');
 const { PersonaService } = require('./services/personaService');
+const { RoleCardService } = require('./services/roleCardService');
 const { ReplayCompiler } = require('./services/replayCompiler');
 const { ReplayPlayer } = require('./services/replayPlayer');
 const { YcyFeatureMapper } = require('./services/ycyFeatureMapper');
@@ -35,6 +36,14 @@ function createRuntime(options = {}) {
   }));
   const deviceContext = options.deviceContext || new DeviceContextService({ controlPanelClient, now: options.now });
   const persona = options.persona || new PersonaService(store);
+  const roleCards = options.roleCards || new RoleCardService({
+    personaService: persona,
+    now: options.now,
+    idFactory: options.roleCardIdFactory,
+    maxBytes: options.roleCardMaxBytes,
+    previewTtlMs: options.roleCardPreviewTtlMs,
+    maxPreviews: options.roleCardMaxPreviews,
+  });
   let outputScheduler;
   const watchdog = options.watchdog || new WatchdogClient({
     controlPanelClient,
@@ -131,6 +140,7 @@ function createRuntime(options = {}) {
     controlPanelClient,
     deviceContext,
     persona,
+    roleCards,
     watchdog,
     outputScheduler,
     xiaonian,

@@ -12,7 +12,7 @@ Updated: 2026-08-08.
 | P0 | Keep public and first-party source discovery current before each new device family | 2026-08-08 refresh is `implemented`; remaining evidence is per-repository read notes before code-level adoption and user-authenticated access for private/404 sources |
 | P0 | Add GDDZ latency instrumentation before optimizing models | Backend HTTP route, output-scheduler and replay-player P50/P95/P99 baseline is `mock-tested` through `/api/diagnostics/latency`; UI input, intent, model first-token, tool, dispatch, readback, auto-stop, low-end benchmark, fresh install and hardware latency remain `blocked` |
 | P0 | Freeze first GDDZ information architecture for the playable client | UI responsibility table, `ui-ux-pro-max` invocation record, viewport/theme/state matrix plan |
-| P1 | Implement safe role-card import/export and global pet personalization | Current slice: backend-owned XiaoNian JSON plus SillyTavern V1/V2 JSON preview/apply/export, explicit second confirmation and a global-pet role subview; require malformed/oversized/replayed/private-data tests and the full production-browser matrix. PNG metadata, YAML, cloud sync and broader visual personalization remain follow-up evidence |
+| P1 | Extend safe role cards and global pet personalization beyond the JSON workbench | `mock-tested`: backend-owned XiaoNian JSON plus SillyTavern V1/V2 JSON preview/apply/export, one-time second confirmation, sanitized editor replacement and a global-pet role subview passed malformed/oversized/replayed/private-data tests and the production browser matrix. Remaining evidence is PNG metadata, YAML, cloud sync/conflict recovery, multiple saved roles, Electron-native file dialogs, broader appearance/behavior settings, fresh install and real-user acceptance |
 | P1 | Select local STT/TTS candidates and model packaging rules | Measured model size, startup, memory, first-audio/partial-transcript latency and license review |
 | P1 | Publish the new remote and retire the old remote | New hosted release plus rollback bundle; no new remote was supplied |
 | P2 | Restore provisioning in a later release | Independent control-panel provision interface; intentionally outside this release |
@@ -370,6 +370,23 @@ Updated: 2026-08-08.
   real running SillyTavern, browser zoom/user-theme matrix, real main-client
   execution and hardware readback remain `blocked`.
 
+- Added the first main-desktop role-card workbench. Evidence is `mock-tested`:
+  the backend detects and normalizes XiaoNian JSON plus SillyTavern V1/V2 JSON,
+  preserves mandatory safety rules, rejects malformed/oversized/prototype-key
+  input, bounds and consumes preview ids, requires explicit second
+  confirmation, and exports only normalized identity fields. The global pet
+  opens role management from its header without adding a fifth primary tab or
+  hiding status/STOP. The production-browser harness completed import, preview,
+  apply and both downloads at the full width/theme matrix plus zoom, keyboard,
+  reduced-motion, long-text and phone-target checks; it now builds and serves
+  the current worktree from an owned ephemeral backend instead of trusting a
+  pre-existing `5280` process. The confirmation mutation failed as intended,
+  scroll-reachability checks proved apply/export actions are not obscured by
+  global floating controls, and the final 315-test repository suite,
+  credential scan and diff check passed. PNG/YAML/cloud/multi-role,
+  native file-dialog, fresh-install and
+  real-user evidence remain `blocked`.
+
 ## Residual
 
 - No new hosted Git remote or release destination was supplied. The original
@@ -385,9 +402,10 @@ Updated: 2026-08-08.
   separately authorized physical-device readback are complete.
 - Non-user-authored reference repositories still carry license, copyright,
   provenance and compatibility risk until each one is explicitly reviewed.
-- The next primary GDDZ step is a main-desktop role-card/personalization slice,
-  a real independent-main-client conformance pass, or fuller desktop UI visual
-  evidence. Current seven-tab empty-install and real SillyTavern acceptance stay
+- The next primary GDDZ step is broader global-pet personalization, a real
+  independent-main-client conformance pass, local STT/TTS measured selection or
+  first information-architecture responsibility freeze. Current seven-tab
+  empty-install and real SillyTavern acceptance stay
   in the P2 compatibility/release gate and must not displace those milestones.
   It must not import BLE/Web Bluetooth/Python runtime, copy GPL third-party code
   into this repository or enable the ycy-controller-public remote tunnel.

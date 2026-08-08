@@ -15,6 +15,7 @@ import {
   watchdogView,
 } from './state.mjs';
 import { dglabReplayCapabilities, parseDglabPulseImport } from './dglabReplay.mjs';
+import { roleCardImportPayload } from './roleCards.mjs';
 import { createWaveformDraftPayload, parseWaveformImport } from './waveformEditor.mjs';
 import { parseYcyRecordingImport, ycyReplayCapabilities } from './ycyReplay.mjs';
 
@@ -81,6 +82,9 @@ export function createXiaoNianRuntime({
     ycyReplayPlayback: null,
     dglabReplayImport: null,
     dglabReplayPlayback: null,
+    roleCardCurrent: null,
+    roleCardPreview: null,
+    roleCardArmed: false,
     gameState: null,
     gameContext: null,
     auditEntries: [],
@@ -112,6 +116,7 @@ export function createXiaoNianRuntime({
     waveformsError: '',
     ycyReplayError: '',
     dglabReplayError: '',
+    roleCardError: '',
     ycyReplayLoaded: false,
     chatPending: null,
     outputBusy: false,
@@ -124,6 +129,7 @@ export function createXiaoNianRuntime({
     waveformBusy: false,
     ycyReplayBusy: false,
     dglabReplayBusy: false,
+    roleCardBusy: false,
     gameBusy: false,
     gameError: '',
     auditBusy: false,
@@ -1373,6 +1379,109 @@ export function createXiaoNianRuntime({
     }
   }
 
+  function invalidateRoleCardPreview() {
+    state.roleCardPreview = null;
+    state.roleCardArmed = false;
+    state.roleCardError = '';
+  }
+
+  async function loadRoleCardCurrent() {
+    if (state.roleCardBusy) return state.roleCardCurrent;
+    state.roleCardBusy = true;
+    state.roleCardError = '';
+    try {
+      const payload = await api.persona();
+      state.roleCardCurrent = payload?.persona || null;
+      return state.roleCardCurrent;
+    } catch (error) {
+      state.roleCardError = humanError(error, '当前角色读取失败');
+      return null;
+    } finally {
+      state.roleCardBusy = false;
+    }
+  }
+
+  async function previewRoleCardJson(value) {
+    if (state.roleCardBusy) return null;
+    invalidateRoleCardPreview();
+    state.roleCardBusy = true;
+    try {
+      const payload = await api.previewRoleCard(roleCardImportPayload(value));
+      state.roleCardPreview = payload || null;
+      return state.roleCardPreview;
+    } catch (error) {
+      state.roleCardError = humanError(error, '角色卡预览失败');
+      notify(state.roleCardError, 'danger');
+      return null;
+    } finally {
+      state.roleCardBusy = false;
+    }
+  }
+
+  async function armOrApplyRoleCard() {
+    if (state.roleCardBusy) return null;
+    const previewId = state.roleCardPreview?.previewId;
+    if (!previewId) {
+      notify('请先预览角色卡', 'danger');
+      return null;
+    }
+    if (!state.roleCardArmed) {
+      state.roleCardArmed = true;
+      return { armed: true };
+    }
+    state.roleCardBusy = true;
+    state.roleCardError = '';
+    try {
+      const result = await api.applyRoleCard({ previewId, confirmed: true });
+      state.roleCardCurrent = result?.persona || state.roleCardPreview.profile || null;
+      state.roleCardPreview = null;
+      state.roleCardArmed = false;
+      notify('当前角色已替换', 'good');
+      return result || null;
+    } catch (error) {
+      state.roleCardArmed = false;
+      state.roleCardError = humanError(error, '角色替换失败，请重新预览');
+      notify(state.roleCardError, 'danger');
+      return null;
+    } finally {
+      state.roleCardBusy = false;
+    }
+  }
+
+  async function exportRoleCard(format) {
+    if (state.roleCardBusy) return null;
+    state.roleCardBusy = true;
+    state.roleCardError = '';
+    try {
+      const payload = await api.exportRoleCard(format);
+      const BlobImpl = windowRef?.Blob || globalThis.Blob;
+      const UrlImpl = windowRef?.URL || globalThis.URL;
+      if (typeof BlobImpl !== 'function' || typeof UrlImpl?.createObjectURL !== 'function' || typeof documentRef?.createElement !== 'function') {
+        throw new Error('当前环境不支持文件下载');
+      }
+      const blob = new BlobImpl([`${JSON.stringify(payload.card, null, 2)}\n`], { type: payload.mimeType || 'application/json' });
+      const objectUrl = UrlImpl.createObjectURL(blob);
+      try {
+        const link = documentRef.createElement('a');
+        link.href = objectUrl;
+        link.download = String(payload.filename || 'xiaonian-role-card.json');
+        documentRef.body?.append?.(link);
+        link.click();
+        link.remove?.();
+      } finally {
+        setTimeoutFn(() => UrlImpl.revokeObjectURL(objectUrl), 0);
+      }
+      notify('角色卡已导出', 'good');
+      return payload;
+    } catch (error) {
+      state.roleCardError = humanError(error, '角色卡导出失败');
+      notify(state.roleCardError, 'danger');
+      return null;
+    } finally {
+      state.roleCardBusy = false;
+    }
+  }
+
   async function setReportDelay(ms) {
     if (!deviceId(selectedDevice.value)) return false;
     try {
@@ -1526,6 +1635,11 @@ export function createXiaoNianRuntime({
     dglabReplayPermission,
     playDglabPulseReplay,
     stopDglabReplay,
+    invalidateRoleCardPreview,
+    loadRoleCardCurrent,
+    previewRoleCardJson,
+    armOrApplyRoleCard,
+    exportRoleCard,
     outputPermission,
     startManualOutput,
     stopManualOutput,

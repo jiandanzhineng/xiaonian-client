@@ -480,6 +480,19 @@ function createApp(runtime, { frontendDir = path.join(__dirname, '..', 'frontend
   app.put('/api/persona', (req, res, next) => {
     try { res.json({ ok: true, persona: runtime.persona.save(req.body || {}) }); } catch (error) { next(error); }
   });
+  app.post('/api/role-cards/preview', (req, res, next) => {
+    try {
+      const body = req.body || {};
+      const input = Object.hasOwn(body, 'content') ? body.content : Object.hasOwn(body, 'card') ? body.card : body;
+      res.json(runtime.roleCards.preview(input));
+    } catch (error) { next(error); }
+  });
+  app.post('/api/role-cards/apply', (req, res, next) => {
+    try { res.json(runtime.roleCards.apply(req.body || {})); } catch (error) { next(error); }
+  });
+  app.get('/api/role-cards/export', (req, res, next) => {
+    try { res.json(runtime.roleCards.export(String(req.query.format || 'xiaonian'))); } catch (error) { next(error); }
+  });
   app.get('/api/devices', asyncRoute(async (_req, res) => res.json({ ok: true, devices: (await runtime.controlPanelClient.listDevices()).map(summarizeDevice) })));
   app.post('/api/devices/:deviceId/report-delay', asyncRoute(async (req, res) => res.json({ ok: true, result: await runtime.controlPanelClient.setReportDelay(req.params.deviceId, req.body?.ms) })));
   app.post('/api/output/start', asyncRoute(async (req, res) => res.json(await runtime.outputScheduler.start(outputInput(req.body, 'manual')))));

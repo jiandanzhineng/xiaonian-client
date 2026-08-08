@@ -13,6 +13,7 @@
     "test": "npm run test:backend && npm run test:frontend && npm run test:plugin && npm run test:installer && npm run test:electron && npm run test:delivery",
     "test:backend": "node --test \"backend/tests/*.test.js\"",
     "test:frontend": "node --test \"tests/frontend/*.test.mjs\"",
+    "verify:role-cards:browser": "npm run build && node scripts/verify-role-cards-browser.js",
     "test:plugin": "node --test \"integrations/sillytavern/tests/*.test.js\"",
     "test:installer": "node --test \"tests/installer/*.test.js\"",
     "test:delivery": "node --test \"tests/delivery/*.test.js\"",

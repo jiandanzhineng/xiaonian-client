@@ -90,6 +90,10 @@ export class XiaoNianApi {
   health() { return this.request('/health'); }
   settings() { return this.request('/settings'); }
   saveSettings(patch) { return this.request('/settings', { method: 'PUT', body: patch }); }
+  persona() { return this.request('/persona'); }
+  previewRoleCard(input) { return this.request('/role-cards/preview', { method: 'POST', body: input }); }
+  applyRoleCard(input) { return this.request('/role-cards/apply', { method: 'POST', body: input }); }
+  exportRoleCard(format) { return this.request(`/role-cards/export?format=${encodeURIComponent(format)}`); }
   devices() { return this.request('/devices'); }
   setReportDelay(deviceId, ms) { return this.request(`/devices/${encodeURIComponent(deviceId)}/report-delay`, { method: 'POST', body: { ms } }); }
   startOutput(input) { return this.request('/output/start', { method: 'POST', body: input }); }

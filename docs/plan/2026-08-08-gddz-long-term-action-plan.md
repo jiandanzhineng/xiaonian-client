@@ -61,8 +61,8 @@ GDDZ 采用六层结构。
 | 用户本人/本人授权的 `ycy-controller-public` 全功能融合 | YCY/Yokonex 功能等价矩阵、服务映射、录制回放、音频跟随、定时暂停、虚拟设备合同、主客户端 driver 合同 | 逐功能补齐：人格、pattern、录制、反馈、语音寸止、音频跟随、定时暂停、desktop 回放和当前七标签 Tavern HUD 回放已起步；语音寸止触发态已从 plan-only 接到 native/Tavern 统一 `runtime.emergencyStop`；音频跟随已从 plan-only 推进到 native/Tavern 预览确认后按设备和通道走 `outputScheduler`；定时暂停已做成 scheduler gate，到期只解除阻断不自动恢复输出，且已在桌面 YCY 回放与 Tavern HUD 中显示“定时暂停中”并禁用回放；下一步补真实音频/麦克风输入、当前七标签空安装、真实运行 SillyTavern、真实主客户端实现和授权真机回读 | `mock-tested`：服务映射、voice-climax runtime stop、confirmed audio-reactive scheduler dispatch、timed pause gate、visible pause UI/HUD、backend replay、frontend replay 与当前七标签 Tavern HUD browser harness；`fresh-install-tested` 仅覆盖上一版六标签布局；真实音频输入与硬件 `blocked` |
 | 只把本人创作/本人授权源当第一方 | 来源分级、secret 边界、许可边界 | `MrLing1202/st-iot-bridge` 与 `MrLing1202/ycy-controller-public` 可读、可迁移、可审计；token/令牌只作本机授权，不入库 | `implemented` |
 | DG-Lab 与 YCY/Yokonex 全部虚拟化 | 通用 capability contract、in-memory fixture、HTTP main-client fixture、输出调度器、回放播放器、桌面/HUD 可见入口 | 已有 YCY speed/mode、DG-Lab intensity、DG-Lab pulse scheduler playback、DG-Lab backend replay player/API seam、in-memory/HTTP monitor-stream、failure fixture、桌面 DG-Lab pulse 入口与当前七标签 Tavern DG-Lab 预览确认播放停止入口；下一步补当前七标签空安装、真实 SillyTavern、真实独立主客户端实现与跨品牌 stop/readback 统一验收 | `mock-tested` 起步；当前七标签 fresh install、真实主客户端与硬件 `blocked` |
-| 全局小念桌宠高度个性化 | 桌宠外观、停靠、透明度、互动频率、行为模式、回复朗读、看屏幕授权 | 当前先把角色身份做成桌宠内一跳可达的独立工作台；后续扩展外观、交互频率和行为模式 schema，保持设备权限分离 | `implemented`：停靠/透明度；角色工作台与其它个性化仍在推进 |
-| 角色卡导入导出 | `.xiaonian-card.json`、SillyTavern V1/V2 JSON、PNG 元数据、后续 YAML | 当前实现 JSON 格式识别、预览、二次确认应用、原生/V2 安全导出；不直接覆盖、不导出密钥/设备 token/路径，PNG/YAML 后置 | `blocked`：本轮开始实施 |
+| 全局小念桌宠高度个性化 | 桌宠外观、停靠、透明度、互动频率、行为模式、回复朗读、看屏幕授权 | 角色身份已做成桌宠内一跳可达的独立工作台且不增加第五标签；下一步扩展外观、交互频率和行为模式 schema，保持设备权限分离 | `mock-tested`：停靠/透明度与角色工作台；其它个性化仍 `blocked` |
+| 角色卡导入导出 | `.xiaonian-card.json`、SillyTavern V1/V2 JSON、PNG 元数据、后续 YAML | JSON 格式识别、清洗预览、二次确认应用、原生/V2 安全导出及由当前工作树自启隔离服务的全宽度/主题/缩放浏览器矩阵已完成；下一步补 PNG/YAML、云同步冲突、多个角色与原生文件对话框 | `mock-tested`：JSON MVP；扩展格式、fresh install 与真实用户验收仍 `blocked` |
 | AI NPC 拟真人控制实体设备 | 意图识别、结构化动作计划、安全调度、设备状态反馈、角色叙事分层 | 先做本地意图与规则计划基准；LLM 不得直接下发非零设备动作，急停零模型依赖 | `blocked` |
 | 超低延迟链路 | `/api/diagnostics/latency`、P50/P95/P99 tracing、模型路由、SSE/流式反馈 | backend HTTP 路由、输出调度和回放播放器的诊断基线已落地；下一步补 UI 输入、意图、模型首 token、工具、主客户端下发、回读和自动停止链路，不直接套用行业宣传数字 | `mock-tested`：backend 基线；其它链路仍 `blocked` |
 | 剧情系统云端+本地双模式 | 本地剧情包、隐藏卡片、触发/禁用条件、云端同步、预加载 | 先定义剧情包 schema、触发器、权限边界和恶意剧情包降权/拒绝策略 | `blocked` |
@@ -263,7 +263,7 @@ AI 模型响应慢不是宿命，但也不能把所有交互都寄托在云端�
 | P0 | GDDZ 设备 capability contract v1 | YCY/Yokonex 虚拟合同、`outputScheduler` speed/mode mapper、生产 HTTP fixture、backend replay player、DG-Lab 虚拟合同、`dglab.intensity` mapper、`dglab.pulse` scheduler playback、DG-Lab backend replay player/API seam、in-memory/HTTP monitor-stream、failure fixture、桌面 DG-Lab pulse 回放与当前七标签 Tavern DG-Lab HUD 已 `mock-tested`；独立主客户端 driver 需求已 `implemented`；下一步补当前七标签空安装、真实 SillyTavern 和真实主客户端实现 |
 | P0 | 延迟埋点和基准 | `/api/diagnostics/latency` 已提供 backend HTTP、输出调度和回放播放器 P50/P95/P99 基线；下一步补 UI 输入、意图、模型首 token、工具生成、主客户端下发、回读、自动停止和低端设备 benchmark |
 | P0 | UI/UX 信息架构冻结 | 为主界面、设置、桌宠、设备、波形、语音、剧情建立信息责任表 |
-| P1 | 角色卡导入导出 MVP | 当前实现原生 JSON 与 SillyTavern V1/V2 JSON 的预览、二次确认应用和安全导出；PNG 元数据、YAML、云同步继续 `blocked` |
+| P1 | 角色卡导入导出 MVP | 原生 JSON 与 SillyTavern V1/V2 JSON 的清洗预览、一次性二次确认应用、安全导出和生产浏览器矩阵已 `mock-tested`；PNG 元数据、YAML、云同步、多角色、原生文件对话框与 fresh install 继续 `blocked` |
 | P2 | SillyTavern 兼容维护 | 当前七标签 HUD 空安装、真实宿主、缩放和用户主题在发布门禁或兼容代码变化时补证，不作为主要制作面 |
 | P1 | YCY/Yokonex 虚拟设备 | backend 虚拟设备、scheduler、HTTP fixture、audio-reactive confirmed dispatch、timed pause gate、visible pause UI/HUD、录制 replay player、前端 YCY 回放入口和当前七标签 SillyTavern HUD 回放入口已 `mock-tested`，仅上一版六标签空安装布局已 `fresh-install-tested`；下一步补当前七标签空安装、完整 UI、真实音频输入和真机证据 |
 | P1 | DG-Lab 虚拟设备 | 虚拟合同、强度 mapper、pulse scheduler playback、backend replay player/API seam、HTTP fixture、monitor-stream、failure fixture、桌面 pulse 回放入口与当前七标签 Tavern DG-Lab HUD 已 `mock-tested`；下一步补当前七标签空安装、真实 SillyTavern、完整 UI 矩阵和真主客户端证据 |

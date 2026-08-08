@@ -1,0 +1,328 @@
+.role-card-studio {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: #17313b;
+}
+
+.role-card-studio__head {
+  min-height: 34px;
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.role-card-studio__head > div,
+.role-card-current > div,
+.role-card-export > div:first-child,
+.role-card-preview__title > div {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.role-card-studio__head span,
+.role-card-current span,
+.role-card-export > div:first-child span,
+.role-card-preview__title span {
+  color: #087b75;
+  font-size: 9px;
+  font-weight: 850;
+  white-space: nowrap;
+}
+
+.role-card-studio__head strong,
+.role-card-current strong,
+.role-card-export strong,
+.role-card-preview__title strong {
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.role-card-studio__head > em {
+  min-width: 72px;
+  padding: 5px 8px;
+  border-radius: 999px;
+  color: #607782;
+  background: rgba(255, 255, 255, 0.44);
+  font-size: 9px;
+  font-style: normal;
+  font-weight: 800;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.role-card-studio__head > em[data-ready='true'] {
+  color: #087b75;
+  background: rgba(52, 199, 154, 0.14);
+}
+
+.role-card-icon {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid rgba(120, 140, 160, 0.14);
+  border-radius: 8px;
+  color: #1f4d7a;
+  background: rgba(255, 255, 255, 0.46);
+}
+
+.role-card-current {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  padding: 8px 2px;
+  border-block: 1px solid rgba(120, 140, 160, 0.12);
+}
+
+.role-card-current > svg {
+  margin: 2px 0 0 3px;
+  color: #2d8cff;
+}
+
+.role-card-current p,
+.role-card-import > p,
+.role-card-message,
+.role-card-status {
+  margin: 0;
+  color: #607782;
+  font-size: 10px;
+  line-height: 1.42;
+}
+
+.role-card-current p {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.role-card-current .role-card-full-name,
+.role-card-preview .role-card-full-name {
+  display: block;
+  overflow: visible;
+  color: inherit;
+  font-size: 10px;
+  font-weight: 750;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  -webkit-line-clamp: unset;
+}
+
+.role-card-import {
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.role-card-import > label {
+  color: #087b75;
+  font-size: 10px;
+  font-weight: 850;
+}
+
+.role-card-import > label span,
+.role-card-import__actions button,
+.role-card-export__actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.role-card-import textarea {
+  width: 100%;
+  min-height: clamp(104px, 20svh, 156px);
+  resize: vertical;
+  padding: 9px;
+  border: 1px solid rgba(120, 140, 160, 0.17);
+  border-radius: 8px;
+  color: inherit;
+  background: rgba(255, 255, 255, 0.5);
+  font-family: "SF Mono", "Cascadia Code", "HarmonyOS Sans SC", monospace;
+  font-size: 10px;
+  line-height: 1.45;
+}
+
+.role-card-import__actions,
+.role-card-export__actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.role-card-import__actions button,
+.role-card-export__actions button {
+  min-width: 0;
+  min-height: 34px;
+  padding: 0 8px;
+  border: 1px solid rgba(120, 140, 160, 0.14);
+  border-radius: 8px;
+  color: #1f4d7a;
+  background: rgba(255, 255, 255, 0.46);
+  font-size: 10px;
+}
+
+.role-card-primary,
+.role-card-apply {
+  color: #fff !important;
+  background: #17313b !important;
+}
+
+.role-card-preview {
+  min-width: 0;
+  display: grid;
+  gap: 7px;
+  padding-block: 9px;
+  border-block: 1px solid rgba(52, 199, 154, 0.2);
+}
+
+.role-card-preview__title {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.role-card-preview__title > svg {
+  color: #087b75;
+}
+
+.role-card-preview dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px 8px;
+  margin: 0;
+}
+
+.role-card-preview dl > div {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  gap: 5px;
+}
+
+.role-card-preview dl > div:nth-child(-n + 3) {
+  grid-column: 1 / -1;
+}
+
+.role-card-preview dt {
+  color: #607782;
+  font-size: 9px;
+  white-space: nowrap;
+}
+
+.role-card-preview dd {
+  overflow: visible;
+  margin: 0;
+  font-size: 9px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.role-card-apply {
+  min-height: 48px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border: 1px solid rgba(52, 199, 154, 0.3);
+  border-radius: 8px;
+}
+
+.role-card-apply[data-armed='true'] {
+  border-color: rgba(230, 161, 58, 0.5);
+  background: #8b5518 !important;
+}
+
+.role-card-apply span {
+  font-size: 8px;
+  font-weight: 850;
+}
+
+.role-card-apply strong {
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.role-card-export {
+  min-width: 0;
+  display: grid;
+  gap: 7px;
+  padding-top: 2px;
+}
+
+.role-card-message[data-tone='warn'],
+.role-card-status[data-tone='warn'] {
+  color: #9a5a00;
+}
+
+.role-card-status[data-tone='ok'] {
+  color: #087b75;
+}
+
+:root[data-theme='dark'] .role-card-studio {
+  color: #f4fffd;
+}
+
+:root[data-theme='dark'] .role-card-studio__head span,
+:root[data-theme='dark'] .role-card-current span,
+:root[data-theme='dark'] .role-card-export > div:first-child span,
+:root[data-theme='dark'] .role-card-preview__title span,
+:root[data-theme='dark'] .role-card-import > label,
+:root[data-theme='dark'] .role-card-preview__title > svg,
+:root[data-theme='dark'] .role-card-status[data-tone='ok'] {
+  color: #8de7d2;
+}
+
+:root[data-theme='dark'] .role-card-current p,
+:root[data-theme='dark'] .role-card-import > p,
+:root[data-theme='dark'] .role-card-message,
+:root[data-theme='dark'] .role-card-status,
+:root[data-theme='dark'] .role-card-preview dt {
+  color: #a9c2c4;
+}
+
+:root[data-theme='dark'] .role-card-current .role-card-full-name,
+:root[data-theme='dark'] .role-card-preview .role-card-full-name {
+  color: #f4fffd;
+}
+
+:root[data-theme='dark'] .role-card-import textarea,
+:root[data-theme='dark'] .role-card-icon,
+:root[data-theme='dark'] .role-card-import__actions button,
+:root[data-theme='dark'] .role-card-export__actions button,
+:root[data-theme='dark'] .role-card-studio__head > em {
+  color: #d8efef;
+  border-color: rgba(178, 223, 221, 0.18);
+  background: rgba(17, 34, 39, 0.66);
+}
+
+@media (max-width: 480px) {
+  .role-card-icon,
+  .role-card-import__actions button,
+  .role-card-export__actions button {
+    min-height: 44px;
+  }
+
+  .role-card-icon {
+    width: 44px;
+  }
+
+  .role-card-studio__head {
+    grid-template-columns: 44px minmax(0, 1fr) auto;
+  }
+}

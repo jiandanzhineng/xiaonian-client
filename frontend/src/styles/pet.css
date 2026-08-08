@@ -361,7 +361,7 @@
   .xn-pet__mini { display: none; }
   .xn-panel {
     position: fixed;
-    right: -2px !important;
+    right: 10px !important;
     bottom: 64px !important;
     left: auto !important;
     top: auto !important;
@@ -370,6 +370,9 @@
     max-height: calc(100dvh - 96px);
   }
   .xn-toast { position: fixed; right: 10px; bottom: calc(86px + env(safe-area-inset-bottom)); }
+  .xn-panel__close,
+  .xn-command-rail button,
+  .xn-tabs button { min-height: 44px; }
 }
 
 @keyframes xnDrift { from { transform: translateX(-5%) rotate(0deg); } to { transform: translateX(5%) rotate(16deg); } }

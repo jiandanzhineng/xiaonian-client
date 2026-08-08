@@ -25,6 +25,9 @@ const settings = read('frontend', 'src', 'components', 'SettingsPanel.vue');
 const waveform = read('frontend', 'src', 'components', 'WaveformStudio.vue');
 const ycyReplay = read('frontend', 'src', 'components', 'YcyReplayStudio.vue');
 const dglabReplay = read('frontend', 'src', 'components', 'DglabPulseReplayStudio.vue');
+const roleCardStudio = read('frontend', 'src', 'components', 'RoleCardStudio.vue');
+const roleCardBrowser = read('scripts', 'verify-role-cards-browser.js');
+const packageJson = JSON.parse(read('package.json'));
 const runtime = read('frontend', 'src', 'runtime.mjs');
 const css = [
   read('frontend', 'src', 'styles.css'),
@@ -33,6 +36,7 @@ const css = [
   read('frontend', 'src', 'styles', 'waveform.css'),
   read('frontend', 'src', 'styles', 'ycy-replay.css'),
   read('frontend', 'src', 'styles', 'dglab-replay.css'),
+  read('frontend', 'src', 'styles', 'role-cards.css'),
   read('frontend', 'src', 'styles', 'settings.css'),
 ].join('\n');
 
@@ -54,6 +58,30 @@ test('desktop UI keeps the original XiaoNian pet structure', () => {
   assert.match(pet, /\{ key: 'voice', label: '语音' \}/);
   assert.match(pet, /\{ key: 'sense', label: '看屏幕' \}/);
   assert.match(pet, /\{ key: 'link', label: '联动' \}/);
+});
+
+test('role cards use a dedicated pet subview without becoming a fifth primary tab', () => {
+  assert.match(pet, /<RoleCardStudio v-if="roleStudioOpen" @close="roleStudioOpen = false" \/>/);
+  assert.match(pet, />角色<\/button>/);
+  assert.match(pet, /\{ key: 'chat', label: '对话' \}, \{ key: 'voice', label: '语音' \}, \{ key: 'sense', label: '看屏幕' \}, \{ key: 'link', label: '联动' \}/);
+  assert.doesNotMatch(pet, /\{ key: 'role'/);
+  assert.match(roleCardStudio, /aria-label="角色卡工作台"/);
+  assert.match(roleCardStudio, /角色 JSON/);
+  assert.match(roleCardStudio, /选择文件/);
+  assert.match(roleCardStudio, /预览角色/);
+  assert.match(roleCardStudio, /再次点击确认替换/);
+  assert.match(roleCardStudio, /小念 JSON/);
+  assert.match(roleCardStudio, /SillyTavern V2/);
+  assert.doesNotMatch(roleCardStudio, /apiKey|token|deviceId|endpoint|baseUrl|system_prompt/);
+});
+
+test('role-card browser verification builds and owns an isolated current-worktree backend', () => {
+  assert.equal(packageJson.scripts['verify:role-cards:browser'], 'npm run build && node scripts/verify-role-cards-browser.js');
+  assert.match(roleCardBrowser, /startBackend\(\{ runtime, frontendDir, port: 0 \}\)/);
+  assert.match(roleCardBrowser, /backend\.close\('role-card-browser-complete'\)/);
+  assert.match(roleCardBrowser, /scrollIntoViewIfNeeded\(\)/);
+  assert.match(roleCardBrowser, /document\.elementFromPoint/);
+  assert.doesNotMatch(roleCardBrowser, /127\.0\.0\.1:5280/);
 });
 
 test('desktop shell restores the reachable legacy views without replacing the pet', () => {

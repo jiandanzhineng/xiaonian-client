@@ -2,8 +2,9 @@
 
 ## 2026-08-08 GDDZ Main Desktop Role Card Workbench
 
-Base commit and rollback point: `cca2f25` (`test: add DG-Lab Tavern replay
-HUD`). The worktree was clean before this round.
+Base commit and rollback point: `499a09f` (`docs: prioritize GDDZ desktop role
+cards`). That checkpoint contains the reviewed scope correction and the
+worktree was clean before behavioral implementation began.
 
 ### Latest Commit Risk Review
 
@@ -83,6 +84,114 @@ HUD`). The worktree was clean before this round.
   dark themes, then check zoom, keyboard focus, long text, clipping, overflow
   and phone touch targets. PNG metadata, YAML, cloud sync and physical-device
   behavior remain `blocked`.
+
+### Result And Evidence
+
+- Red-first role-card tests initially failed because the service, routes,
+  frontend state module and workbench did not exist. The completed backend now
+  owns format detection, normalization, preview expiry, one-time apply and both
+  export shapes; the frontend sends only relative XiaoNian API requests.
+- `mock-tested`: XiaoNian v1 JSON round-trips without losing normalized persona
+  fields. SillyTavern V1 and V2 map only name, description, personality and
+  first message, plus bounded XiaoNian intensity/rules. Mandatory XiaoNian
+  safety rules are merged back into every imported and exported profile.
+- `mock-tested`: malformed JSON/root shapes, unsupported formats and versions,
+  256 KiB overflow, deep/large structures, `__proto__`, `constructor`,
+  `prototype`, unknown native fields, missing confirmation, expired/replayed
+  ids and preview-cache overflow fail before persona persistence. Applying a
+  card leaves settings byte-identical and sends no control-client command.
+- Preview responses and exports contain only normalized identity fields. After
+  preview, the desktop editor replaces the original card with a locally
+  allow-listed XiaoNian JSON view, so ignored prompt/provider/private extension
+  fields do not remain visible. Native and V2 export objects contain no
+  settings, history, endpoint, path, provider status, credential or device id
+  keys.
+- `mock-tested`: the global pet exposes a header-level `角色` subview while the
+  four original capability tabs remain unchanged and status plus STOP remain
+  visible. JSON/file edits invalidate stale previews; first apply click only
+  arms the preview and the second sends `confirmed: true`; both export buttons
+  produce local JSON downloads.
+- `mock-tested`: `npm run test:backend` passed 166 tests and
+  `npm run test:frontend` passed 73 tests before the final visual polish;
+  focused role-card/layout tests and the production Vite build passed again
+  after that polish.
+- `mock-tested`: `npm run verify:role-cards:browser` exercised the production
+  bundle through Chromium at `320/375/768/1024/1440/1920` in light and dark,
+  plus reduced motion, keyboard order, long content, 125% zoom, second-confirm
+  apply and both downloads. It now builds first, owns an ephemeral-port backend
+  from the current worktree and closes that backend after the run, preventing a
+  stale `5280` process from creating false visual evidence. It measured inner
+  control fit, horizontal writing, viewport containment and 44px phone targets.
+  It also scrolls apply/export actions fully into the panel viewport and proves
+  their center points are not obscured by the global stop/avatar surfaces.
+  Fourteen screenshots are under `output/playwright/desktop-role-cards/`.
+
+### Hostile Review
+
+- The first browser pass found a real 2px phone overflow and long-name clipping;
+  the second found three normalized narrative fields still using one-line
+  ellipsis. Those defects were fixed in product CSS and the complete matrix was
+  rerun rather than suppressing its checks.
+- The initial post-preview UI retained the user's raw source text. Although the
+  backend neither stored nor echoed it, manual screenshot review treated that
+  as a privacy-quality defect. The editor now replaces it with an allow-listed
+  normalized card and browser evidence asserts the private marker is absent
+  from both editor value and rendered text.
+- Scroll-and-center-point inspection found that the duplicate global preview
+  toast temporarily covered the first export action even though the panel also
+  showed the same success state inline. The redundant global success toast was
+  removed; errors remain global and inline, while preview success remains next
+  to the role-card action it describes.
+- The role-card service stores only normalized profiles in a bounded in-memory
+  preview map. It never receives settings/control-client dependencies and its
+  apply path invokes only `PersonaService.save`; device output, control
+  ownership and safety settings remain separate.
+- The Playwright CLI defaulted to a missing system Chrome. Verification reused
+  the repository's already installed Playwright Chromium without downloading a
+  browser or weakening the matrix.
+- The first browser harness depended on a caller-managed URL and defaulted to
+  `5280`, which could silently exercise a stale service. The final harness
+  builds the current frontend, starts the current backend on an ephemeral port,
+  uses only an empty in-memory control-panel client and verifies clean shutdown.
+- `mock-tested`: an isolated mutation removed the backend confirmation gate;
+  the role-card suite then failed with exit code 1, proving the critical test is
+  not a false-positive pass. The mutation copy was removed after the run.
+- `mock-tested`: final `npm test` passed 315 tests: backend 166, frontend 74,
+  SillyTavern 30, installer 7, Electron 23 and delivery 15. The delivery
+  credential scan initially rejected a secret-shaped test fixture; after the
+  fixture was changed to non-credential wording, the complete suite passed.
+- `mock-tested`: the final product-source hostile scan found no role-card path
+  to provider credentials, remote endpoints or device-control dispatch;
+  `package-lock.json` remained unchanged and `git diff --check` returned clean.
+  No physical device output was authorized or needed for this acceptance.
+
+### Quality Dimensions And Residuals
+
+- Functionality: `improved`; two import families, safe preview/apply and two
+  exports now exist on the main desktop surface.
+- Safety: `improved`; role identity cannot carry device/settings authority and
+  application requires a bounded one-time confirmation handle.
+- Evidence integrity: `improved`; red-first unit/route/runtime tests and a
+  repeatable production-browser matrix cover the real workflow.
+- Installation: `unchanged`; the production bundle is built, but current
+  Windows/macOS/Linux fresh-install evidence is not part of this slice.
+- Compatibility: `improved`; XiaoNian JSON and SillyTavern V1/V2 JSON are
+  covered with synthetic adversarial cards. Real-world PNG metadata and a broad
+  external card corpus remain `blocked`.
+- UX: `improved`; role management is one step from the pet, keeps safety status
+  visible and passed the required responsive/theme/zoom matrix.
+- Performance: `unchanged`; input, tree, cache and TTL are bounded, but no
+  low-end memory/startup benchmark was run.
+- Maintainability: `improved`; backend format ownership and one normalized
+  persona contract prevent parser drift across desktop and later clients.
+- Observability: `unchanged`; user errors are structured, but aggregate
+  role-import diagnostics are not yet instrumented.
+- Security: `improved`; prototype keys, hostile complexity, sensitive field
+  persistence/export and replayed confirmation ids are covered adversarially.
+- Still `blocked`: SillyTavern PNG metadata, YAML, cloud sync/conflict recovery,
+  multiple saved roles, broader pet appearance/behavior personalization,
+  Electron-native file-dialog acceptance, fresh install and real-user
+  acceptance. These return to GDDZ Unfinished rather than disappearing.
 
 ## 2026-08-08 GDDZ DG-Lab SillyTavern HUD Replay UI
 

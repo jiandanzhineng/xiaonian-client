@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import ChatTab from './ChatTab.vue';
 import LinkTab from './LinkTab.vue';
+import RoleCardStudio from './RoleCardStudio.vue';
 import SenseTab from './SenseTab.vue';
 import VoiceTab from './VoiceTab.vue';
 import { useXiaoNianRuntime } from '../runtime.mjs';
@@ -14,6 +15,7 @@ const watchdog = runtime.watchdog;
 
 const petOpen = ref(Boolean(globalThis.window?.xiaonianDesktop));
 const activeTab = ref('chat');
+const roleStudioOpen = ref(false);
 const displayTuningOpen = ref(false);
 const panelDensity = ref(readStored('xiaonian-pet-density', 'compact') === 'roomy' ? 'roomy' : 'compact');
 const panelOpacity = ref(Number(readStored('xiaonian-pet-opacity', '94')) || 94);
@@ -231,6 +233,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', handleResize));
             <strong>{{ petHeadline }}</strong>
           </div>
           <div class="xn-panel__head-actions">
+            <button type="button" class="xn-panel__close" :aria-pressed="roleStudioOpen" @click="roleStudioOpen = !roleStudioOpen">角色</button>
             <button type="button" class="xn-panel__close" :aria-pressed="displayTuningOpen" @click="displayTuningOpen = !displayTuningOpen">显示</button>
             <button type="button" class="xn-panel__close" aria-label="收起小念" @click="petOpen = false">收起</button>
           </div>
@@ -292,14 +295,15 @@ onBeforeUnmount(() => window.removeEventListener('resize', handleResize));
           </button>
         </div>
 
-        <div class="xn-tabs" role="tablist" aria-label="小念能力">
+        <div v-if="!roleStudioOpen" class="xn-tabs" role="tablist" aria-label="小念能力">
           <button v-for="tab in [{ key: 'chat', label: '对话' }, { key: 'voice', label: '语音' }, { key: 'sense', label: '看屏幕' }, { key: 'link', label: '联动' }]" :key="tab.key" type="button" role="tab" :aria-selected="activeTab === tab.key" :data-active="activeTab === tab.key" @click="activeTab = tab.key">
             {{ tab.label }}
           </button>
         </div>
 
         <div class="xn-panel__content">
-          <ChatTab v-if="activeTab === 'chat'" />
+          <RoleCardStudio v-if="roleStudioOpen" @close="roleStudioOpen = false" />
+          <ChatTab v-else-if="activeTab === 'chat'" />
           <VoiceTab v-else-if="activeTab === 'voice'" />
           <SenseTab v-else-if="activeTab === 'sense'" />
           <LinkTab v-else />
