@@ -574,7 +574,7 @@ test('stopping screen watch during frame warm-up prevents the stale frame upload
   runtime.dispose();
 });
 
-function ycyReplayHarness({ ycyEnabled = true } = {}) {
+function ycyReplayHarness({ ycyEnabled = true, ycyPause = { paused: false, remainingMs: 0, pauseUntil: null, reason: '' } } = {}) {
   const imported = [];
   const played = [];
   const stopped = [];
@@ -618,7 +618,7 @@ function ycyReplayHarness({ ycyEnabled = true } = {}) {
       stopped.push(playbackId);
       return { ok: true };
     },
-    async health() { return { ok: true, gatewayReachable: true }; },
+    async health() { return { ok: true, gatewayReachable: true, ycyPause }; },
     async settings() { return { ok: true, settings }; },
     async devices() { return { ok: true, devices: [device] }; },
     async watchdog() { return { ok: true, watchdog: { state: 'idle', valid: false } }; },
@@ -691,4 +691,27 @@ test('runtime refuses YCY replay before import or while the YCY channel is disab
   assert.equal(disabled.played.length, 0);
   assert.match(disabled.runtime.state.notice.message, /YCY\/Yokonex 通道已关闭/);
   disabled.runtime.dispose();
+});
+
+test('runtime keeps timed YCY pause visible and refuses replay without leaking internals', async () => {
+  const paused = ycyReplayHarness({
+    ycyPause: {
+      paused: true,
+      remainingMs: 22_000,
+      pauseUntil: '2026-08-08T12:00:22.000Z',
+      reason: 'runtime-test',
+      targetDeviceId: 'secret-target-should-not-render',
+    },
+  });
+  await paused.runtime.refresh();
+  await paused.runtime.importYcyRecordingJson('{"events":[{"atMs":0,"channel":"A","speedRaw":4},{"atMs":450,"channel":"A","speedRaw":0}]}');
+
+  const permission = paused.runtime.ycyReplayPermission(paused.device);
+  assert.equal(permission.allowed, false);
+  assert.deepEqual(permission.reasons, ['YCY/Yokonex 定时暂停中']);
+  assert.equal(await paused.runtime.playYcyReplay({ device: paused.device }), null);
+  assert.equal(paused.played.length, 0);
+  assert.match(paused.runtime.state.notice.message, /定时暂停/);
+  assert.doesNotMatch(JSON.stringify(permission), /secret-target|targetDeviceId|runtime-test/);
+  paused.runtime.dispose();
 });

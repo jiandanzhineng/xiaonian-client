@@ -29,6 +29,13 @@ const replayArmed = ref(false);
 const replayStatus = ref('');
 const replayTone = ref('idle');
 
+function formatPauseRemaining(remainingMs) {
+  const boundedMs = Math.max(0, Math.min(60_000, Math.round(Number(remainingMs) || 0)));
+  if (boundedMs <= 0) return '状态确认中';
+  if (boundedMs < 60_000) return `${Math.max(1, Math.ceil(boundedMs / 1000))} 秒`;
+  return '1 分钟';
+}
+
 const ycyDevices = computed(() => state.devices.filter((device) => (
   runtime.helpers.deviceOnline(device)
   && (runtime.helpers.supportsCapability(device, 'ycy.speed') || runtime.helpers.supportsCapability(device, 'ycy.mode'))
@@ -37,18 +44,28 @@ const selectedDevice = computed(() => ycyDevices.value.find((device) => runtime.
 const imported = computed(() => state.ycyReplayImport || null);
 const planSummary = computed(() => summarizeYcyReplayPlan(imported.value?.compiledReplay || {}));
 const permission = computed(() => runtime.ycyReplayPermission(selectedDevice.value));
+const ycyPause = computed(() => {
+  const pause = state.status?.ycyPause || {};
+  return {
+    paused: pause.paused === true,
+    remainingLabel: formatPauseRemaining(pause.remainingMs),
+  };
+});
 const blocker = computed(() => {
   if (!imported.value?.recording?.id) return '请先导入录制';
   if (!selectedDeviceId.value) return '请选择 YCY 设备';
+  if (ycyPause.value.paused) return 'YCY/Yokonex 定时暂停中';
   return permission.value.reasons[0] || '';
 });
 const canPlay = computed(() => !blocker.value && !state.ycyReplayBusy && !state.outputBusy);
 const badgeText = computed(() => {
+  if (ycyPause.value.paused) return '暂停中';
   if (state.ycyReplayPlayback) return '播放中';
   if (replayArmed.value) return '待确认';
   if (imported.value?.recording) return '已预览';
   return '先导入';
 });
+const badgeTone = computed(() => (ycyPause.value.paused ? 'warn' : replayTone.value));
 const importedTitle = computed(() => imported.value?.recording?.name || localPreview.value?.name || '等待 YCY 录制');
 const importedSubtitle = computed(() => {
   if (imported.value?.recording) return '第一方录制已通过后端检查';
@@ -142,8 +159,13 @@ updateLocalPreview();
     <header class="ycy-replay__head">
       <button type="button" class="ycy-icon-button" title="返回联动" aria-label="返回联动" @click="emit('close')"><ArrowLeft :size="16" /></button>
       <div><span>YCY REPLAY</span><strong>录制回放</strong></div>
-      <em :data-tone="replayTone">{{ badgeText }}</em>
+      <em :data-tone="badgeTone">{{ badgeText }}</em>
     </header>
+
+    <section v-if="ycyPause.paused" class="ycy-replay__pause" role="status" aria-live="polite">
+      <strong>定时暂停中</strong>
+      <span><em>{{ ycyPause.remainingLabel }}</em> 后解除；不会自动恢复输出，请重新确认播放。</span>
+    </section>
 
     <section class="ycy-replay__import" aria-label="导入 YCY 录制">
       <label>

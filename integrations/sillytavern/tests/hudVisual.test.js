@@ -112,11 +112,12 @@ function statusPayload(scenario = 'online') {
       safetyConsentAccepted: true,
       safetyConsentRequiredVersion: 'visual-harness',
       ycyEnabled: false,
+      ycyPause: { paused: false, remainingMs: 0, pauseUntil: null, reason: '' },
       watchdog: { state: 'blocked', valid: false },
       lastError: 'visual harness backend offline state with a long but recoverable message',
     };
   }
-  return {
+  const payload = {
     gatewayReachable: true,
     configuredEnabled: true,
     safetyConsentAccepted: true,
@@ -133,7 +134,18 @@ function statusPayload(scenario = 'online') {
     cooldownMs: 3000,
     aiAutonomy: 'passive',
     watchdog: { state: 'idle', valid: true },
+    ycyPause: { paused: false, remainingMs: 0, pauseUntil: null, reason: '' },
   };
+  if (scenario === 'paused') {
+    payload.ycyPause = {
+      paused: true,
+      remainingMs: 42_000,
+      pauseUntil: '2026-08-08T12:00:42.000Z',
+      reason: 'visual-harness-pause',
+      targetDeviceId: 'secret-ycy-target-should-not-render',
+    };
+  }
+  return payload;
 }
 
 function devicesPayload(scenario = 'online') {
@@ -417,6 +429,8 @@ async function layoutIssues(page, { touch = false } = {}) {
       ['YCY play button', '#st-iot-hud-panel-ycy [data-action="play-ycy-replay"]'],
       ['YCY stop button', '#st-iot-hud-panel-ycy [data-action="stop-ycy-replay"]'],
       ['YCY preview state', '#st-iot-hud-panel-ycy .st-iot-hud-ycy-preview em'],
+      ['YCY pause label', '#st-iot-hud-panel-ycy .st-iot-hud-ycy-pause strong'],
+      ['YCY pause timer', '#st-iot-hud-panel-ycy .st-iot-hud-ycy-pause em'],
       ['runtime status', '#st-iot-bridge-hud .st-iot-hud-link-state strong'],
     ];
     for (const [label, selector] of strictSelectors) {
@@ -515,6 +529,37 @@ describe('SillyTavern YCY HUD browser matrix', () => {
         } finally {
           await context.close();
         }
+      }
+    } finally {
+      await browser?.close();
+      await new Promise((resolve) => server.server.close(resolve));
+    }
+  });
+
+  test('renders sanitized YCY timed pause status and keeps replay disabled', { timeout: 60000 }, async () => {
+    fs.mkdirSync(screenshotRoot, { recursive: true });
+    const server = await createHudServer();
+    let browser = null;
+    try {
+      browser = await chromium.launch();
+      const { context, page } = await openHud(browser, server.url, { width: 320, height: 812, scenario: 'paused', colorScheme: 'dark' });
+      try {
+        await page.locator('#st-iot-hud-panel-ycy [data-setting="ycy-recording-text"]').evaluate((element, value) => {
+          element.value = value;
+          element.dispatchEvent(new Event('input', { bubbles: true }));
+        }, JSON.stringify(longRecording(), null, 2));
+        await page.locator('#st-iot-hud-panel-ycy [data-action="import-ycy-recording"]').dispatchEvent('click');
+        await waitForPanelText(page, '定时暂停中', 'pause status');
+        const playButton = page.locator('#st-iot-hud-panel-ycy [data-action="play-ycy-replay"]');
+        assert.equal(await playButton.isDisabled(), true, 'play button should stay disabled during timed YCY pause');
+        const panelText = await page.locator('#st-iot-hud-panel-ycy').innerText();
+        assert.match(panelText, /42 秒/);
+        assert.match(panelText, /不会自动恢复/);
+        assert.doesNotMatch(panelText, /secret-ycy-target|targetDeviceId|visual-harness-pause|pauseUntil/);
+        await page.screenshot({ path: path.join(screenshotRoot, 'paused-320.png'), fullPage: true });
+        assert.deepEqual(await layoutIssues(page, { touch: true }), [], 'paused layout issues at 320px');
+      } finally {
+        await context.close();
       }
     } finally {
       await browser?.close();

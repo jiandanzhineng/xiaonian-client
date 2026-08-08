@@ -532,7 +532,7 @@ describe('SillyTavern thin proxy', () => {
     const style = fs.readFileSync(path.join(__dirname, '..', 'ui', 'style.css'), 'utf8').replace(/\r?\n/g, '\r\n');
     assert.equal(
       crypto.createHash('sha256').update(style).digest('hex').toUpperCase(),
-      'C083A509DAA54E8CB9F0790314984D3EBCAD3803C8D8C9E6D89BC28CCD92A14F',
+      '7C6630F6DC597D1B5DD6C6CA1667628DF763BF979FD5A11242E14F97B7FEE3AF',
     );
   });
 
@@ -554,6 +554,7 @@ describe('SillyTavern thin proxy', () => {
       '#st-iot-bridge-hud', '.st-iot-hud-runtime', '.st-iot-hud-storyline',
       '.st-iot-hud-grid', '.st-iot-hud-permission', '.st-iot-hud-tools-tabs',
       '.st-iot-hud-tools-panel', '.st-iot-hud-actions', '.st-iot-hud-ycy-editor',
+      '.st-iot-hud-ycy-pause',
     ]) assert.match(style, new RegExp(selector.replace('.', '\\.')));
 
     assert.match(style, /bottom:\s*88px/);

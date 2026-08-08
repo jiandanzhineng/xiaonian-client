@@ -108,6 +108,26 @@ describe('frontend fail-closed state', () => {
     const unsupported = deriveOutputPermission({ backendOnline: true, devicesFresh: true, status, settings: ycySettings, device, capability: 'ycy.speed' });
     assert.equal(unsupported.allowed, false);
     assert.ok(unsupported.reasons.includes('设备不支持当前通道'));
+    const paused = deriveOutputPermission({
+      backendOnline: true,
+      devicesFresh: true,
+      status: {
+        ...status,
+        ycyPause: {
+          paused: true,
+          remainingMs: 12_500,
+          pauseUntil: '2026-08-08T12:00:12.500Z',
+          reason: 'visual-test',
+          targetDeviceId: 'secret-target-should-not-render',
+        },
+      },
+      settings: ycySettings,
+      device: ycyDevice,
+      capability: 'ycy.speed',
+    });
+    assert.equal(paused.allowed, false);
+    assert.ok(paused.reasons.includes('YCY/Yokonex 定时暂停中'));
+    assert.doesNotMatch(JSON.stringify(paused), /secret-target|targetDeviceId|visual-test/);
   });
 
   test('long and markup-like chat text remains plain data without truncation', () => {

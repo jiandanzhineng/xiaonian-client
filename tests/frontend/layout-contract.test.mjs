@@ -295,10 +295,15 @@ test('YCY replay subview exposes import, preview, confirm, and stop without owni
   assert.match(ycyReplay, /CONFIRM/);
   assert.match(ycyReplay, /再次点击才会输出/);
   assert.match(ycyReplay, /停止回放/);
+  assert.match(ycyReplay, /ycyPause/);
+  assert.match(ycyReplay, /class="ycy-replay__pause"/);
+  assert.match(ycyReplay, /role="status" aria-live="polite"/);
+  assert.match(ycyReplay, /定时暂停中/);
   assert.match(ycyReplay, /真实连接、BLE 与设备发现仍由主客户端负责/);
   assert.match(runtime, /importYcyRecordingJson/);
   assert.match(runtime, /playYcyReplay/);
   assert.match(runtime, /stopYcyReplay/);
+  assert.match(css, /\.ycy-replay__pause/);
   assert.match(css, /\.ycy-replay__confirm\[data-confirm='true'\]/);
   assert.doesNotMatch(ycyReplay, /WebSocket|MQTT|Token|apiKey|clientId|targetId|localhost\.run|ngrok/);
 });

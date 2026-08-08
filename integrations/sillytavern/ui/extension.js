@@ -454,6 +454,21 @@ function selectedYcyDevice() {
     return preferredIds.map((id) => devices.find((device) => deviceId(device) === id)).find(Boolean) || devices[0];
 }
 
+function formatYcyPauseRemaining(remainingMs) {
+    const boundedMs = Math.max(0, Math.min(60000, Math.round(Number(remainingMs) || 0)));
+    if (boundedMs <= 0) return '状态确认中';
+    if (boundedMs < 60000) return `${Math.max(1, Math.ceil(boundedMs / 1000))} 秒`;
+    return '1 分钟';
+}
+
+function ycyPauseView() {
+    const pause = state.status?.ycyPause || {};
+    return {
+        paused: pause.paused === true,
+        remainingLabel: formatYcyPauseRemaining(pause.remainingMs),
+    };
+}
+
 function ycyReplayBlocker(target = selectedYcyDevice()) {
     const status = state.status || {};
     if (!state.ycyImport?.recording?.id) return '请先导入 YCY 录制';
@@ -461,6 +476,7 @@ function ycyReplayBlocker(target = selectedYcyDevice()) {
     if (status.gatewayReachable === false) return '主客户端离线';
     if (status.configuredEnabled !== true || status.safetyConsentAccepted !== true) return '设备总控未确认';
     if (status.ycyEnabled !== true) return 'YCY/Yokonex 通道已关闭';
+    if (ycyPauseView().paused) return 'YCY/Yokonex 定时暂停中';
     if (status.watchdog?.state === 'blocked') return '安全保护已锁定';
     const missing = ycyReplayCapabilities(state.ycyImport?.compiledReplay || {}).find((capability) => !supports(target, capability));
     if (missing) return `设备不支持${missing === 'ycy.mode' ? '模式' : '速度'}回放`;
@@ -665,6 +681,7 @@ function renderYcyReplay() {
     const plan = state.ycyImport?.compiledReplay || {};
     const summary = recording ? ycyPlanSummary(plan) : localSummary;
     const blocker = ycyReplayBlocker(target);
+    const pause = ycyPauseView();
     const recent = Array.isArray(state.ycyMappings?.recordings) ? state.ycyMappings.recordings.slice(-3).reverse() : [];
     const busy = state.commandBusy || state.stopBusy;
     const channelEnabled = state.status?.ycyEnabled === true;
@@ -675,8 +692,14 @@ function renderYcyReplay() {
             ? `${localSummary.eventCount} 事件 · ${localSummary.durationLabel}`
             : '粘贴 JSON 后先导入预览';
     const recentButtons = recent.map((item) => `<button type="button" class="st-iot-hud-ycy-recent interactable" data-action="load-ycy-recording" data-recording-id="${escapeHtml(item.id)}"><strong>${escapeHtml(item.name || item.id)}</strong><span>${escapeHtml(`${recordingEvents(item).length || 0} 事件`)}</span></button>`).join('');
+    const pauseBanner = pause.paused
+        ? `<div class="st-iot-hud-ycy-pause" role="status" aria-live="polite"><strong>定时暂停中</strong><span><em>${escapeHtml(pause.remainingLabel)}</em> 后解除；不会自动恢复输出，请重新确认播放。</span></div>`
+        : '';
+    const badgeTone = pause.paused ? 'warn' : (state.ycyPlayback ? 'ok' : state.ycyImport ? 'warn' : 'muted');
+    const badgeText = pause.paused ? '暂停中' : (state.ycyPlayback ? '播放中' : state.ycyArmed ? '待确认' : state.ycyImport ? '已预览' : '先导入');
     return `<section id="st-iot-hud-panel-ycy" class="st-iot-hud-tools-panel" data-tools-panel="ycy" role="tabpanel" aria-labelledby="st-iot-hud-tab-ycy" ${state.activePanel === 'ycy' ? '' : 'hidden'}>
-        <div class="st-iot-hud-ycy-head"><div><strong>YCY 录制回放</strong><span>第一方录制先预览，再确认输出</span></div><span class="st-iot-hud-badge" data-tone="${state.ycyPlayback ? 'ok' : state.ycyImport ? 'warn' : 'muted'}">${state.ycyPlayback ? '播放中' : state.ycyArmed ? '待确认' : state.ycyImport ? '已预览' : '先导入'}</span></div>
+        <div class="st-iot-hud-ycy-head"><div><strong>YCY 录制回放</strong><span>第一方录制先预览，再确认输出</span></div><span class="st-iot-hud-badge" data-tone="${badgeTone}">${badgeText}</span></div>
+        ${pauseBanner}
         <label class="st-iot-hud-ycy-editor"><span>录制 JSON</span><textarea class="interactable" data-setting="ycy-recording-text" spellcheck="false">${escapeHtml(state.ycyRecordingText)}</textarea></label>
         <div class="st-iot-hud-ycy-preview"><div><strong title="${escapeHtml(title)}">${escapeHtml(title)}</strong><span title="${escapeHtml(detail)}">${escapeHtml(detail)}</span></div><em>${recording ? '后端预览有效' : '本地草稿'}</em></div>
         <div class="st-iot-hud-form-row"><label class="st-iot-hud-device-picker st-iot-hud-ycy-device"><i class="fa-solid fa-plug" aria-hidden="true"></i><select class="interactable" data-action="select-ycy-device" aria-label="YCY 播放设备"><option value="">${devices.length ? '选择 YCY 设备' : '没有在线 YCY 设备'}</option>${options}</select></label><button type="button" class="st-iot-hud-btn interactable ${state.commandBusy ? 'is-loading' : ''}" data-action="import-ycy-recording" ${busy ? 'disabled' : ''}>${state.commandBusy ? '导入中' : '导入预览'}</button></div>

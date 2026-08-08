@@ -84,6 +84,7 @@ export function deriveOutputPermission({ backendOnline, devicesFresh, status, se
   if (channel === 'strength' && settings?.strengthEnabled !== true) reasons.push('震动通道已关闭');
   if (channel === 'shock' && settings?.shockEnabled !== true) reasons.push('电击通道已关闭');
   if (['ycy.speed', 'ycy.mode'].includes(channel) && settings?.ycyEnabled !== true) reasons.push('YCY/Yokonex 通道已关闭');
+  if (['ycy.speed', 'ycy.mode'].includes(channel) && status?.ycyPause?.paused === true) reasons.push('YCY/Yokonex 定时暂停中');
   if (!['strength', 'shock', 'ycy.speed', 'ycy.mode'].includes(channel)) reasons.push('输出通道无效');
   const configuredMaximum = channel === 'shock'
     ? settings?.voltageMax

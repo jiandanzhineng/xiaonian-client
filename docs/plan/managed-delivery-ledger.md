@@ -6,7 +6,7 @@ Updated: 2026-08-08.
 
 | Priority | Item | Required evidence |
 | --- | --- | --- |
-| P0 | Extend the `ycy-controller-public` YCY/Yokonex feature-equivalence matrix into service mappings | First service mapper slice, voice-climax runtime stop, confirmed audio-reactive scheduler dispatch, timed pause gate, cross-brand replay compiler, backend YCY replay player, frontend YCY recording import-preview-confirm-stop surface and SillyTavern HUD YCY replay tab are `mock-tested` for personality, pattern, recording/replay, feedback, triggered voice-climax emergency stop, preview-gated audio following, timed pause without auto-restart, plan-only YCY replay actions, confirmed virtual YCY playback and the user-visible UI seams; the current six-tab plugin empty install layout is `fresh-install-tested`; the Tavern YCY browser harness matrix is `mock-tested`; remaining evidence is live microphone/system-audio capture, real running SillyTavern runtime, full zoom/user-theme matrix and hardware proof |
+| P0 | Extend the `ycy-controller-public` YCY/Yokonex feature-equivalence matrix into service mappings | First service mapper slice, voice-climax runtime stop, confirmed audio-reactive scheduler dispatch, timed pause gate, visible pause status, cross-brand replay compiler, backend YCY replay player, frontend YCY recording import-preview-confirm-stop surface and SillyTavern HUD YCY replay tab are `mock-tested` for personality, pattern, recording/replay, feedback, triggered voice-climax emergency stop, preview-gated audio following, timed pause without auto-restart, pause-state rendering, plan-only YCY replay actions, confirmed virtual YCY playback and the user-visible UI seams; the current six-tab plugin empty install layout is `fresh-install-tested`; the Tavern YCY browser harness matrix is `mock-tested`; remaining evidence is live microphone/system-audio capture, real running SillyTavern runtime, full zoom/user-theme matrix and hardware proof |
 | P0 | Define GDDZ capability contract and virtual devices for YCY/Yokonex and DG-Lab | YCY contract, speed/mode scheduler mapper, YCY production HTTP fixture, DG-Lab virtual contract/fixture, DG-Lab intensity scheduler mapper, DG-Lab production HTTP fixture, monitor-stream/failure fixtures, DG-Lab pulse scheduler playback, DG-Lab backend replay player/API seam, cross-brand replay compiler and backend YCY replay player are `mock-tested`; YCY main-client driver contract is `implemented`; remaining evidence is DG-Lab visible UI/HUD surface, real independent-main-client implementation, fresh install and hardware proof |
 | P0 | Keep the user's long-form GDDZ vision traceable to concrete actions | The long-term plan now contains a traceability matrix for first-party source fusion, device virtualization, pet/role/story/AI/latency/model/UI/feedback/game/waveform/voice/screen/sensor goals; every later checkpoint must update the row it advances and leave unimplemented rows as `blocked` |
 | P0 | Keep public and first-party source discovery current before each new device family | 2026-08-08 refresh is `implemented`; remaining evidence is per-repository read notes before code-level adoption and user-authenticated access for private/404 sources |
@@ -327,7 +327,22 @@ Updated: 2026-08-08.
   `mock-tested`: `/api/health` and `/api/tavern/status` return sanitized
   `ycyPause` state with pause flag, remaining time, expiry and reason during a
   pause, then return `paused: false` after expiry without leaking the target
-  device id. Visible UI/HUD rendering remains unclaimed.
+  device id.
+- Added visible YCY pause state in the desktop replay surface and SillyTavern
+  HUD. Evidence is `mock-tested`: `frontend/src/state.mjs` rejects
+  `ycy.speed`/`ycy.mode` replay permission while `ycyPause.paused` is true;
+  `YcyReplayStudio` renders an inline `定时暂停中` status and changes the badge
+  to `暂停中`; the Tavern HUD renders the same pause status from `/status`,
+  disables replay while paused, keeps the six-tab layout, and does not render
+  hostile `targetDeviceId`, raw pause `reason` or `pauseUntil` fields. Focused
+  frontend tests, `npm run test:frontend`, the Tavern HUD browser harness,
+  `npm run test:plugin` and `npm run build` passed. A production-bundle desktop
+  Playwright harness checked the paused YCY surface at `375x812` dark and
+  `1024x768` light; it first caught a `31px` phone-width YCY device select
+  touch target, which was raised to 44px minimum and then passed without
+  overflow, clipping, vertical writing or hostile pause-field leakage. Fresh
+  install, real running SillyTavern, browser zoom/user-theme matrix and
+  hardware remain unclaimed.
 
 ## Residual
 

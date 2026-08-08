@@ -1,5 +1,157 @@
 # Quality Decay Ledger
 
+## 2026-08-08 GDDZ YCY Pause UI/HUD Visibility
+
+Base commit and rollback point: `e7f107e` (`test: expose YCY pause status`).
+Latest checkpoint risk: shared native/Tavern status now exposes sanitized
+`ycyPause`, but neither the desktop YCY replay surface nor the SillyTavern HUD
+renders that state. A user can therefore see YCY enabled, import a recording,
+and still receive a blocked playback command without understanding that the
+first-party timed-pause gate is intentionally active.
+
+### Before Action
+
+- One step: render the shared `ycyPause` state in both user-facing YCY replay
+  surfaces and make replay permission fail closed while the pause is active.
+- Ten steps: audio-reactive, replay, AI/game triggers and Tavern controls should
+  share the same visible pause reason, so future UI does not retry or bypass the
+  scheduler-owned gate.
+- Hundred steps: hidden safety state would teach users and future maintainers
+  to treat failed outputs as flaky transport behavior. The counterfactual is a
+  separate pause route or modal, but that adds duplicate contracts and extra
+  interruption. The selected design is a small inline safety status within the
+  existing YCY panel hierarchy.
+
+### UI Skill Invocation
+
+- Skill: `ui-ux-pro-max`, read
+  `/Users/apple/.codex/skills/ui-ux-pro-max/SKILL.md` and
+  `references/pro-rules.md`; for this desktop/web round the native/mobile
+  checklist was treated as secondary and `references/quick-reference.md`
+  sections 1-8 were used for web-relevant checks.
+- Search evidence:
+  `python3 /Users/apple/.codex/skills/ui-ux-pro-max/scripts/search.py "safety status badge pause state visible system status responsive dashboard" --domain ux -n 8`
+  and
+  `python3 /Users/apple/.codex/skills/ui-ux-pro-max/scripts/search.py "vue state rendering accessibility responsive component" --stack vue -n 8`.
+- Selected rules: visible system status, focus states, semantic state text,
+  horizontal-scroll avoidance, mobile-first responsive checks, non-color-only
+  feedback, Vue state-bound rendering and semantic elements.
+- Rejected rules: no new design system, no navigation restructure, no icon-only
+  status, no decorative animation, no extra modal, no density toggle, no
+  direct transport or token display.
+
+### Planned Falsification
+
+- Frontend permission derivation must reject `ycy.speed`/`ycy.mode` while
+  `status.ycyPause.paused` is true, preserve bounded remaining time, and not
+  expose target device ids or raw pause internals as UI strings.
+- The desktop YCY replay component must contain a visible pause status region
+  with `role="status"`/`aria-live`, keep the existing import-preview-confirm-stop
+  flow, and continue using only relative XiaoNian API seams.
+- The SillyTavern HUD visual harness must render a YCY pause banner when
+  `/status` returns `ycyPause.paused: true`, disable replay, avoid leaking a
+  hostile `targetDeviceId`, and keep 320px touch/overflow/focus checks clean.
+- Focused tests: `node --test tests/frontend/state.test.mjs`,
+  `node --test tests/frontend/layout-contract.test.mjs`,
+  `node --test tests/frontend/runtime.test.mjs`,
+  `node --test integrations/sillytavern/tests/hudVisual.test.js`, then
+  `npm run test:frontend`, `npm run test:plugin`, `npm run build`,
+  `git diff --check` and added-line boundary scan.
+- This round must not claim real running SillyTavern, browser zoom/user-theme
+  matrix, fresh install or physical-device readback.
+
+### Evidence
+
+- `mock-tested`: red-first `node --test tests/frontend/state.test.mjs`
+  failed because `deriveOutputPermission()` still allowed `ycy.speed` while
+  `status.ycyPause.paused` was true.
+- `mock-tested`: red-first
+  `node --test tests/frontend/layout-contract.test.mjs` failed because
+  `YcyReplayStudio.vue` had no `ycyPause` rendering or pause status region.
+- `mock-tested`: red-first `node --test tests/frontend/runtime.test.mjs`
+  failed because imported YCY replay could still be played during an active
+  timed pause.
+- `mock-tested`: red-first
+  `node --test integrations/sillytavern/tests/hudVisual.test.js` failed because
+  the YCY HUD panel never reached `定时暂停中` and left replay visually
+  available.
+- `implemented`: `frontend/src/state.mjs` now treats active `ycyPause` as a
+  YCY/Yokonex output-permission blocker for `ycy.speed` and `ycy.mode`.
+- `implemented`: `frontend/src/components/YcyReplayStudio.vue` renders a
+  compact `定时暂停中` status with `role="status"` and `aria-live="polite"`,
+  changes the badge to `暂停中`, and keeps confirm playback disabled through the
+  shared blocker.
+- `implemented`: `integrations/sillytavern/ui/extension.js` and
+  `integrations/sillytavern/ui/style.css` render the same sanitized pause state
+  in the six-tab YCY HUD and disable replay while paused.
+- `mock-tested`: `node --test tests/frontend/state.test.mjs` passed 9 tests.
+- `mock-tested`: `node --test tests/frontend/layout-contract.test.mjs` passed
+  19 tests.
+- `mock-tested`: `node --test tests/frontend/runtime.test.mjs` passed 14 tests.
+- `mock-tested`: `node --test integrations/sillytavern/tests/hudVisual.test.js`
+  passed 3 browser-harness tests.
+- `mock-tested`: `npm run test:frontend` passed 60 tests.
+- `mock-tested`: `npm run test:plugin` passed 28 tests.
+- `implemented`: `npm run build` produced the production frontend bundle.
+- `mock-tested`: a production-bundle Playwright harness rendered the desktop
+  YCY pause surface at `375x812` dark and `1024x768` light, verified the pause
+  text, disabled confirm button, no hostile pause-field leakage, no clipping,
+  no vertical writing and no horizontal overflow. The first run caught a
+  `31px` mobile YCY device select touch target; CSS was fixed to `44px` minimum
+  at phone width and the harness passed on rerun. Screenshots are under
+  `output/playwright/desktop-ycy-pause/`.
+- `mock-tested`: the SillyTavern HUD browser harness rendered the paused
+  `320px` dark-theme YCY panel, verified replay disabled, no sensitive
+  pause-field leakage and no touch/overflow issues. Screenshot:
+  `output/playwright/tavern-ycy-hud/paused-320.png`.
+- `mock-tested`: final `git diff --check` returned clean.
+- `mock-tested`: the changed product UI/runtime scan found no added direct
+  `fetch`, remote URL, BLE/Web Bluetooth, WebSocket, MQTT, token, secret,
+  client id, target id, Authorization, Cookie or CSRF runtime path. The broader
+  added-line scan only matched documentation prohibitions and test canaries
+  that assert hostile `targetDeviceId`/secret-shaped strings are not rendered.
+- `blocked`: real running SillyTavern runtime, browser zoom/user-theme matrix,
+  current-round fresh install, Electron full matrix and physical-device
+  readback were not run in this slice.
+
+### Hostile Review
+
+- The UI derives user text only from `paused` and bounded `remainingMs`; it does
+  not render `targetDeviceId`, raw `reason`, `pauseUntil`, audit data, command
+  payloads, tokens or transport fields.
+- Permission blocking lives in the shared frontend state helper, so desktop
+  replay follows the same pause state even if another YCY capability is added
+  to the replay plan.
+- Tavern and desktop preserve existing import-preview-confirm-stop hierarchy.
+  The pause state is an inline status, not a modal or new navigation layer, so
+  emergency stop, device status and safety controls remain visible.
+- The temporary desktop visual harness found an adjacent mobile touch target
+  regression in the YCY device select; fixing it in the same component reduces
+  beginner friction without changing transport behavior.
+- No BLE, Web Bluetooth, WebSocket, MQTT, remote tunnel, API key, token,
+  password, physical-device output or first-party license secret path was added
+  to product code.
+
+| Dimension | State | Evidence |
+| --- | --- | --- |
+| Functionality | improved | Desktop and Tavern YCY replay surfaces now show active timed pause and block replay |
+| Safety | improved | Users can see the scheduler-owned pause gate instead of retrying hidden output failures |
+| Evidence integrity | improved | Red-first failures and visual harness caught both missing state and touch-target issue |
+| Installation | unchanged | No installer behavior changed; fresh install was not rerun |
+| Compatibility | improved | Desktop and Tavern consume the shared `ycyPause` contract |
+| UX | improved | Pause state is visible, semantic and non-modal; phone-width controls meet 44px in the checked desktop YCY surface |
+| Performance | unchanged | Added computed/string formatting only; no polling or animation frequency changed |
+| Maintainability | improved | Permission blocking is centralized; HUD and desktop render small derived views |
+| Observability | improved | User-facing surfaces now reflect backend pause observability |
+| Security | unchanged | Tests verify hostile target ids and raw pause fields are not rendered |
+
+### Residual And Rollback
+
+Rollback by reverting the next checkpoint or returning to `e7f107e`. Full
+Electron viewport matrix, real running SillyTavern, browser zoom/user-theme
+matrix, current fresh install, live audio input and physical-device readback
+remain unclaimed and stay in the unfinished ledger.
+
 ## 2026-08-08 GDDZ YCY Pause Status Visibility
 
 Base commit and rollback point: `2c89413` (`test: add YCY timed pause gate`).
