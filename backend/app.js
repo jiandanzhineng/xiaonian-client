@@ -227,6 +227,20 @@ async function saveSettings(runtime, patch) {
   return { settings, stopped };
 }
 
+async function handleYcyVoiceClimax(runtime, input = {}) {
+  const mapped = runtime.ycyFeatures.mapVoiceClimax(input || {});
+  if (mapped.event?.safetyPlan?.type !== 'stop-all') {
+    return { ...mapped, runtimeDispatch: { type: 'observe-only', reason: mapped.event?.safetyPlan?.reason || 'below-threshold' } };
+  }
+  const reason = mapped.event.safetyPlan.reason || 'ycy-voice-climax';
+  const result = await runtime.emergencyStop(reason);
+  return {
+    ...mapped,
+    event: { ...mapped.event, dispatch: 'runtime.emergencyStop' },
+    runtimeDispatch: { type: 'emergency-stop', reason, result },
+  };
+}
+
 function installLatencyTracing(app, runtime) {
   const latency = runtime.latencyDiagnostics;
   if (!latency || typeof latency.mark !== 'function') return;
@@ -337,6 +351,9 @@ function createTavernRouter(runtime) {
   router.post('/gddz/dglab/replay/:playbackId/stop', asyncRoute(async (req, res) => {
     res.json(await runtime.replayPlayer.stop(req.params.playbackId, req.body?.reason || 'sillytavern-hud-dglab-replay-stop'));
   }));
+  router.post('/gddz/ycy/voice-climax', asyncRoute(async (req, res) => {
+    res.json(await handleYcyVoiceClimax(runtime, req.body || {}));
+  }));
   router.all('/provision/*', provisionUnavailable);
   router.all('/provision', provisionUnavailable);
   return router;
@@ -438,9 +455,7 @@ function createApp(runtime, { frontendDir = path.join(__dirname, '..', 'frontend
   app.post('/api/gddz/ycy/feedback', (req, res, next) => {
     try { res.json(runtime.ycyFeatures.recordFeedback(req.body || {})); } catch (error) { next(error); }
   });
-  app.post('/api/gddz/ycy/voice-climax', (req, res, next) => {
-    try { res.json(runtime.ycyFeatures.mapVoiceClimax(req.body || {})); } catch (error) { next(error); }
-  });
+  app.post('/api/gddz/ycy/voice-climax', asyncRoute(async (req, res) => res.json(await handleYcyVoiceClimax(runtime, req.body || {}))));
   app.post('/api/gddz/ycy/audio-reactive', (req, res, next) => {
     try { res.json(runtime.ycyFeatures.mapAudioReactive(req.body || {})); } catch (error) { next(error); }
   });

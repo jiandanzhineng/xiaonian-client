@@ -11,9 +11,9 @@ token/令牌许可；token 只作为本机授权或访问凭据，不得写入�
 本文件是第一版功能等价输入，也是把用户本人第一方旧仓能力融合进
 `xiaonian-client` 的实施蓝图，不是“所有功能完成”声明。当前证据等级为：
 静态审计和迁移矩阵是 `implemented`；YCY/Yokonex capability contract、
-in-memory 虚拟设备 fixture、`outputScheduler` 的 `ycy.speed/ycy.mode` 安全映射
-和敌意输入测试是 `mock-tested`；未运行 `ycy-controller-public`，未接入真实独立
-主客户端 driver，未做 fresh install，未测试真实硬件。
+in-memory 虚拟设备 fixture、`outputScheduler` 的 `ycy.speed/ycy.mode` 安全映射、
+语音寸止触发态 `runtime.emergencyStop` 和敌意输入测试是 `mock-tested`；未运行
+`ycy-controller-public`，未接入真实独立主客户端 driver，未做 fresh install，未测试真实硬件。
 
 ## 1. 审计方法
 
@@ -112,12 +112,19 @@ battery 写入、未知 pattern、非法语音维度、越界音频强度、声�
 `outputScheduler` 默认拒绝 YCY 输出、显式开启后经 watchdog 写入 `ycy.speed/ycy.mode`、
 按 channel 做 cooldown 和自动停止归零。
 
+后续 GDDZ route 层已把触发态声音寸止从 `plan-only` 安全计划推进到运行时动作：
+`/api/gddz/ycy/voice-climax` 与 `/api/tavern/gddz/ycy/voice-climax` 共用同一 helper，
+先由 `YcyFeatureMapper` 校验并拒绝密钥/远程隧道/未知字段，再只通过
+`runtime.emergencyStop('ycy-voice-climax')` 执行降风险停止。低于阈值的声音样本仍为
+observe-only，不会写设备；测试覆盖 native 与 Tavern 两条路径、自动化暂停、stop-all
+调用和虚拟 YCY A/B 通道最终归零。
+
 ## 7. 下一步
 
 1. 为 YCY duration 过长、重复命令、并发启动、自动恢复、watchdog 失效和无设备读回
    增加 adversarial tests；在这些测试前仍不得声明真实设备可控。
-2. 将 `ycy-controller-public` 的人格、pattern、录制回放和反馈映射到小念角色卡、
-   波形与玩法系统，但所有非零输出仍走统一安全调度器。
+2. 继续把 `ycy-controller-public` 的人格、pattern、录制回放、反馈、音频跟随和更多玩法
+   映射到小念角色卡、波形与玩法系统；除语音寸止这类降风险 emergency stop 外，所有非零输出仍走统一安全调度器。
 3. 基于 `docs/plan/2026-08-08-ycy-yokonex-main-client-driver-contract.md`
    增加生产 HTTP fixture 测试，证明真实主客户端只要按合同暴露接口，小念即可通过
    当前 scheduler mapper 联调。

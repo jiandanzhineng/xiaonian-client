@@ -426,16 +426,23 @@ describe('backend routes', () => {
     const voice = await request(backend, '/api/gddz/ycy/voice-climax', {
       method: 'POST',
       body: JSON.stringify({
-        score: 91,
+        score: 51,
         threshold: 80,
         holdMs: 300,
         sustainMs: 400,
-        dimensions: { volume: 91 },
+        dimensions: { volume: 51 },
       }),
     });
     assert.equal(voice.response.status, 200);
-    assert.equal(voice.body.event.action, 'trigger');
+    assert.equal(voice.body.event.action, 'update');
     assert.equal(voice.body.event.dispatch, 'plan-only-no-device-write');
+
+    const voiceSecret = await request(backend, '/api/gddz/ycy/voice-climax', {
+      method: 'POST',
+      body: JSON.stringify({ score: 99, apiKey: `sk-proj-${'abcdefghijklmnopqrstuvwxyz'}` }),
+    });
+    assert.equal(voiceSecret.response.status, 400);
+    assert.equal(voiceSecret.body.error.code, 'YCY_SECRET_FIELD_REJECTED');
 
     const audio = await request(backend, '/api/gddz/ycy/audio-reactive', {
       method: 'POST',
@@ -456,6 +463,59 @@ describe('backend routes', () => {
     });
     assert.equal(secret.response.status, 400);
     assert.equal(secret.body.error.code, 'YCY_SECRET_FIELD_REJECTED');
+  });
+
+  test('GDDZ YCY voice climax trigger executes runtime emergency stop', async () => {
+    const backend = await launch({ devices: [ycyDevice()] });
+    backend.runtime.settings.save({ ycyEnabled: true });
+    await backend.runtime.outputScheduler.start({
+      deviceId: 'ycy-1',
+      capability: 'ycy.speed',
+      channel: 'A',
+      speedRaw: 12,
+      durationMs: 1000,
+      source: 'test-ycy-voice-climax',
+    });
+    assert.equal((await backend.runtime.controlPanelClient.getDevice('ycy-1')).data.speeds.A, 12);
+
+    const voice = await request(backend, '/api/gddz/ycy/voice-climax', {
+      method: 'POST',
+      body: JSON.stringify({
+        score: 91,
+        threshold: 80,
+        holdMs: 300,
+        sustainMs: 400,
+        dimensions: { volume: 91 },
+      }),
+    });
+    assert.equal(voice.response.status, 200);
+    assert.equal(voice.body.event.action, 'trigger');
+    assert.equal(voice.body.event.dispatch, 'runtime.emergencyStop');
+    assert.equal(voice.body.runtimeDispatch.type, 'emergency-stop');
+    assert.equal(voice.body.runtimeDispatch.reason, 'ycy-voice-climax');
+    assert.equal(voice.body.runtimeDispatch.result.automationPaused, true);
+
+    const state = (await backend.runtime.controlPanelClient.getDevice('ycy-1')).data;
+    assert.equal(state.speeds.A, 0);
+    assert.equal(state.modes.A, 0);
+    assert.equal(backend.runtime.controlPanelClient.commands.some((command) => command.kind === 'stop-all'), true);
+
+    await backend.runtime.outputScheduler.start({
+      deviceId: 'ycy-1',
+      capability: 'ycy.speed',
+      channel: 'B',
+      speedRaw: 10,
+      durationMs: 1000,
+      source: 'test-ycy-voice-climax-tavern',
+    });
+    assert.equal((await backend.runtime.controlPanelClient.getDevice('ycy-1')).data.speeds.B, 10);
+    const tavernVoice = await request(backend, '/api/tavern/gddz/ycy/voice-climax', {
+      method: 'POST',
+      body: JSON.stringify({ score: 95, threshold: 80, holdMs: 0, sustainMs: 0, dimensions: { urgency: 95 } }),
+    });
+    assert.equal(tavernVoice.response.status, 200);
+    assert.equal(tavernVoice.body.event.dispatch, 'runtime.emergencyStop');
+    assert.equal((await backend.runtime.controlPanelClient.getDevice('ycy-1')).data.speeds.B, 0);
   });
 
   test('GDDZ YCY recording replay route requires preview confirmation and uses the scheduler', async () => {

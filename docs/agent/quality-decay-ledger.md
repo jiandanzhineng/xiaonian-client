@@ -1,5 +1,105 @@
 # Quality Decay Ledger
 
+## 2026-08-08 GDDZ YCY Voice-Climax Runtime Stop
+
+Base commit and rollback point: `ef614ef` (`test: add latency diagnostics
+baseline`). Latest checkpoint risk: first-party `ycy-controller-public` voice
+climax behavior is mapped as a stop-all safety plan, but the current local
+route can still return a plan without proving the runtime stop path is invoked.
+That leaves an important user-authored detail only half-integrated.
+
+### Before Action
+
+- One step: make triggered `/api/gddz/ycy/voice-climax` requests execute the
+  existing `runtime.emergencyStop('ycy-voice-climax')` path after the mapper
+  validates the event, while below-threshold voice samples remain observe-only.
+- Ten steps: this establishes the pattern for first-party sensor events:
+  validate and normalize in `YcyFeatureMapper`, then dispatch only through
+  shared runtime safety owners, never directly to BLE, Web Bluetooth, MQTT,
+  arbitrary device ids or raw capability writes.
+- Hundred steps: if future audio-reactive/gameplay features skip this split,
+  sensor data could gradually become a hidden control plane. The counterfactual
+  is to keep every sensor mapping plan-only forever, but that fails the user's
+  request to fully fuse first-party behavior. The safe compromise is runtime
+  stop execution only for the safety-decreasing trigger.
+
+### Planned Falsification
+
+- A below-threshold voice-climax route call must not send any device command or
+  stop-all request.
+- A triggered voice-climax route call while YCY output is active must cancel via
+  `runtime.emergencyStop`, pause automation, invoke stop-all and leave YCY
+  speed/mode readback at zero in the virtual device.
+- Secret fields, token-shaped values, remote tunnels and malformed voice
+  dimensions must still fail before runtime dispatch.
+- This round must not add BLE/Web Bluetooth/MQTT/runtime driver code and must
+  not claim physical-device evidence.
+
+### Evidence
+
+- `mock-tested`: the red-first run of
+  `node --test backend/tests/routes.test.js` failed on the new voice-climax
+  trigger assertion because the route still returned
+  `plan-only-no-device-write` instead of `runtime.emergencyStop`.
+- `implemented`: `backend/app.js` now routes triggered YCY voice-climax events
+  through a shared `handleYcyVoiceClimax` helper for both native
+  `/api/gddz/ycy/voice-climax` and Tavern `/api/tavern/gddz/ycy/voice-climax`.
+  The helper executes only `runtime.emergencyStop(reason)` after mapper
+  validation returns a stop-all safety plan.
+- `mock-tested`: `backend/tests/routes.test.js` now covers below-threshold
+  voice-climax observe-only behavior, secret-field rejection before dispatch,
+  native triggered emergency stop, Tavern triggered emergency stop, automation
+  pause, stop-all invocation and virtual YCY A/B channel readback returning to
+  zero.
+- `mock-tested`: `node --test backend/tests/routes.test.js` passed 27 tests.
+- `mock-tested`: syntax checks for `backend/app.js` and
+  `backend/tests/routes.test.js` returned no syntax errors.
+- `mock-tested`: `npm run test:backend` passed 153 backend tests.
+- `mock-tested`: final `git diff --check` returned clean.
+- `mock-tested`: the added-line boundary scan over changed backend/docs files
+  produced only intentional test canaries and documentation prohibitions for
+  token/secret/transport terminology; a product-source-only scan over changed
+  backend runtime files had no matches for BLE/WebSocket/MQTT, remote-tunnel,
+  credential or secret-boundary patterns.
+- `blocked`: no physical-device voice trigger, live microphone stream, fresh
+  install, independent main-client driver or hardware readback is claimed.
+
+### Hostile Review
+
+- The mapper still owns validation and secret rejection before any runtime
+  dispatch. Unknown secret fields such as `apiKey` fail with
+  `YCY_SECRET_FIELD_REJECTED`, so hostile payloads cannot trigger stop-all as a
+  side effect of invalid input.
+- The route dispatch is safety-decreasing only: it calls the existing runtime
+  emergency stop path and does not call `outputScheduler.start`,
+  `invokeCapability`, BLE, Web Bluetooth, MQTT, remote tunnels or arbitrary
+  device-specific writes.
+- Below-threshold events stay plan-only/observe-only, preserving the existing
+  sensor mapping contract and preventing noisy audio samples from becoming a
+  hidden control plane.
+- Native and Tavern routes share one helper, reducing duplicate-copy drift
+  between the XiaoNian client and SillyTavern plugin seam.
+
+| Dimension | State | Evidence |
+| --- | --- | --- |
+| Functionality | improved | First-party YCY voice-climax trigger now executes runtime stop instead of only returning a plan |
+| Safety | improved | Triggered behavior is routed through `runtime.emergencyStop`; below-threshold and invalid inputs do not dispatch |
+| Evidence integrity | improved | Red-first route failure proves the previous gap; route tests cover native and Tavern siblings |
+| Installation | unchanged | No installer behavior changed |
+| Compatibility | improved | Tavern and native API paths share the same helper |
+| UX | unchanged | No visible UI changed |
+| Performance | unchanged | No latency behavior changed |
+| Maintainability | improved | Runtime dispatch logic is centralized in `backend/app.js` |
+| Observability | unchanged | Existing audit/stop-all records are reused |
+| Security | unchanged | No credential, transport runtime or remote tunnel was added |
+
+### Residual And Rollback
+
+Rollback by reverting the next checkpoint or returning to `ef614ef`.
+Audio-reactive output remains plan-only, live microphone trigger evidence is
+not claimed, and physical-device stop/readback still requires separate user
+authorization plus the four-evidence hardware protocol.
+
 ## 2026-08-08 GDDZ Latency Diagnostics Baseline
 
 Base commit and rollback point: `35591c0` (`test: add DG-Lab replay player

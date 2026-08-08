@@ -6,7 +6,7 @@ Updated: 2026-08-08.
 
 | Priority | Item | Required evidence |
 | --- | --- | --- |
-| P0 | Extend the `ycy-controller-public` YCY/Yokonex feature-equivalence matrix into service mappings | First service mapper slice, cross-brand replay compiler, backend YCY replay player, frontend YCY recording import-preview-confirm-stop surface and SillyTavern HUD YCY replay tab are `mock-tested` for personality, pattern, recording/replay, feedback, voice-climax, audio-reactive plans, plan-only YCY replay actions, confirmed virtual YCY playback and the user-visible UI seams; the current six-tab plugin empty install layout is `fresh-install-tested`; the Tavern YCY browser harness matrix is `mock-tested`; remaining evidence is real running SillyTavern runtime, full zoom/user-theme matrix and hardware proof |
+| P0 | Extend the `ycy-controller-public` YCY/Yokonex feature-equivalence matrix into service mappings | First service mapper slice, voice-climax runtime stop, cross-brand replay compiler, backend YCY replay player, frontend YCY recording import-preview-confirm-stop surface and SillyTavern HUD YCY replay tab are `mock-tested` for personality, pattern, recording/replay, feedback, triggered voice-climax emergency stop, audio-reactive plans, plan-only YCY replay actions, confirmed virtual YCY playback and the user-visible UI seams; the current six-tab plugin empty install layout is `fresh-install-tested`; the Tavern YCY browser harness matrix is `mock-tested`; remaining evidence is real running SillyTavern runtime, full zoom/user-theme matrix and hardware proof |
 | P0 | Define GDDZ capability contract and virtual devices for YCY/Yokonex and DG-Lab | YCY contract, speed/mode scheduler mapper, YCY production HTTP fixture, DG-Lab virtual contract/fixture, DG-Lab intensity scheduler mapper, DG-Lab production HTTP fixture, monitor-stream/failure fixtures, DG-Lab pulse scheduler playback, DG-Lab backend replay player/API seam, cross-brand replay compiler and backend YCY replay player are `mock-tested`; YCY main-client driver contract is `implemented`; remaining evidence is DG-Lab visible UI/HUD surface, real independent-main-client implementation, fresh install and hardware proof |
 | P0 | Keep the user's long-form GDDZ vision traceable to concrete actions | The long-term plan now contains a traceability matrix for first-party source fusion, device virtualization, pet/role/story/AI/latency/model/UI/feedback/game/waveform/voice/screen/sensor goals; every later checkpoint must update the row it advances and leave unimplemented rows as `blocked` |
 | P0 | Keep public and first-party source discovery current before each new device family | 2026-08-08 refresh is `implemented`; remaining evidence is per-repository read notes before code-level adoption and user-authenticated access for private/404 sources |
@@ -299,6 +299,14 @@ Updated: 2026-08-08.
   request bodies, headers, prompts, pulse frames, token-shaped text and raw
   session/device/playback identifiers. Focused service and route tests pass;
   `npm run test:backend` now passes 152 backend tests.
+- Connected first-party YCY voice-climax triggers to the runtime stop path.
+  Evidence is `mock-tested`: native `/api/gddz/ycy/voice-climax` and Tavern
+  `/api/tavern/gddz/ycy/voice-climax` share one helper that executes
+  `runtime.emergencyStop('ycy-voice-climax')` only after mapper validation
+  returns a stop-all safety plan. Route tests cover below-threshold observe-only
+  samples, secret-field rejection before dispatch, automation pause, stop-all
+  invocation and virtual YCY A/B readback returning to zero. `npm run
+  test:backend` now passes 153 backend tests.
 
 ## Residual
 
