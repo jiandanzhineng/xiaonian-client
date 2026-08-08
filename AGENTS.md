@@ -7,6 +7,7 @@ This file applies to the entire repository.
 Before product, safety, UI, integration or release work, read:
 
 - `docs/plan/product-roadmap.md`
+- `docs/plan/2026-08-09-gddz-complete-requirements-charter.md`
 - `docs/test/current-verification-matrix.md`
 - `docs/plan/2026-08-04-xiaonian-client-repository-migration.md`
 - `integrations/sillytavern/README.md`
@@ -76,6 +77,23 @@ priority. Do not hide available commands at responsive breakpoints. Validate
 light/dark themes, empty/error/long-text states and widths 320, 375, 768, 1024,
 1440 and 1920. Check horizontal overflow, clipping, overlap, focus order and
 touch targets. Build success alone is not UI evidence.
+
+Organize complete user tasks, not source modules or pages. Each capability has
+one authoritative editor; other surfaces may project the same state, perform a
+safe reversible shortcut or deep-link to that editor. Required device, control,
+safety and model state must appear beside the action that consumes it so users
+do not switch pages merely to remember prerequisites.
+
+Use controls by semantics: switches for persistent binary state, buttons for
+commands, radio/segments for modes, checkboxes for independent selections and
+non-interactive presentation for status. Safety consent is a versioned review,
+confirm, expiry and revoke flow; it must not share the visual treatment of a
+global control switch or device-brand channel.
+
+The global pet uses separate compact-orb and expanded-card native geometry.
+Persist orb anchor, orb diameter and card size independently; keep the orb
+reachable across the complete work area and align resize targets with visible
+orb/card boundaries rather than transparent BrowserWindow edges.
 
 ## Delivery
 

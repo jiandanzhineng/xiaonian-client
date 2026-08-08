@@ -1,6 +1,6 @@
 # XiaoNian Product Roadmap
 
-Updated: 2026-08-08.
+Updated: 2026-08-09.
 
 ## Product Boundary
 
@@ -43,7 +43,9 @@ firmware or device registry.
 
 - GDDZ branch is the long-running action branch for the post-migration product
   vision. It starts from `main@140f87c` and tracks the detailed plan in
-  `docs/plan/2026-08-08-gddz-long-term-action-plan.md`.
+  `docs/plan/2026-08-08-gddz-long-term-action-plan.md`. The consolidated user
+  requirements, source boundaries, contextual UX rules and future Active-goal
+  source are in `docs/plan/2026-08-09-gddz-complete-requirements-charter.md`.
 - GDDZ must keep this repository as the companion/backend/plugin product. YCY,
   Yokonex and DG-Lab physical transports remain in the independent control
   panel; this repository may add capability contracts, virtual devices,
@@ -67,9 +69,11 @@ firmware or device registry.
   applications, not a panel rendered inside the main client. The main client
   configures and controls that window. Minimizing or closing only the main
   window must not hide or destroy the pet; explicit application quit owns both
-  windows and still follows the backend safe-shutdown gate. The current
-  in-client `XiaoNianPet` surface is migration scaffolding and configuration UI,
-  not acceptance evidence for the global desktop pet.
+  windows and still follows the backend safe-shutdown gate. Collapsed orb and
+  expanded card use distinct native bounds; persist orb anchor, orb diameter and
+  card size separately. The orb must reach the full work area, and visible orb/
+  card boundaries must own direct resize interactions. A fixed large transparent
+  window or invisible-edge handle is blocked even when raw bounds IPC works.
 - The first desktop information-responsibility freeze is recorded in
   `docs/plan/2026-08-08-desktop-information-responsibilities.md`; pet
   presentation, persona, story/memory, capture consent and device authority
@@ -85,6 +89,15 @@ firmware or device registry.
   compatibility entry, and the disabled third-party WebSocket/HTTP form is a
   main-client handoff rather than a browser transport. Move those protocol
   details behind advanced disclosure when the real main-client contract exists.
+- Desktop state must be contextual rather than page-isolated. Device, ownership,
+  output, safety and model readiness are projected beside the action that needs
+  them, with an exact repair path and return to the original task. Device,
+  Control and Settings retain one editing owner each but cannot force page
+  switching merely to inspect prerequisites.
+- Persistent binary controls use switches, commands use buttons, modes use
+  segmented/radio controls and read-only state does not look clickable. Safety
+  consent is a versioned review/confirm/expiry/revoke flow, not a checkbox styled
+  like global control or a brand channel.
 - Restore provisioning only after the control panel exposes the independent
   provision interface.
 - Add signed macOS/Linux packages after their own clean install and permission

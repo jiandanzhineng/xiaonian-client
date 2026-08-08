@@ -1,6 +1,16 @@
 'use strict';
 
 const path = require('path');
+const {
+  PET_WINDOW_LIMITS,
+  applyPetWindowInteraction,
+  clampPetWindowBounds,
+  createPetWindowBoundsStore,
+  defaultPetWindowBounds,
+  normalizeBounds,
+  validateInteractionInput,
+  workAreaForBounds,
+} = require('./petWindowBounds');
 
 const CHANNELS = Object.freeze({
   getVersion: 'xiaonian:get-version',
@@ -8,6 +18,9 @@ const CHANNELS = Object.freeze({
   openSillyTavern: 'xiaonian:open-sillytavern',
   showMainWindow: 'xiaonian:show-main-window',
   showPetWindow: 'xiaonian:show-pet-window',
+  petWindowBeginInteraction: 'xiaonian:pet-window-begin-interaction',
+  petWindowUpdateInteraction: 'xiaonian:pet-window-update-interaction',
+  petWindowEndInteraction: 'xiaonian:pet-window-end-interaction',
   requestQuit: 'xiaonian:request-quit',
 });
 
@@ -186,12 +199,29 @@ function boundedOutcome(operation, timeoutMs) {
   ]).finally(() => clearTimeout(timer));
 }
 
-function registerIpcHandlers({ app, BrowserWindow, dialog, ipcMain, shell, installPlugin, packagedSourceDir, getMainWindow, focusMainWindow, focusPetWindow }) {
+function registerIpcHandlers({
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  shell,
+  installPlugin,
+  packagedSourceDir,
+  getMainWindow,
+  focusMainWindow,
+  focusPetWindow,
+  beginPetWindowInteraction,
+  updatePetWindowInteraction,
+  endPetWindowInteraction,
+}) {
   for (const channel of Object.values(CHANNELS)) ipcMain.removeHandler?.(channel);
 
   ipcMain.handle(CHANNELS.getVersion, () => String(app.getVersion()));
   ipcMain.handle(CHANNELS.showMainWindow, () => ({ ok: focusMainWindow() }));
   ipcMain.handle(CHANNELS.showPetWindow, async () => ({ ok: await focusPetWindow() }));
+  ipcMain.handle(CHANNELS.petWindowBeginInteraction, beginPetWindowInteraction);
+  ipcMain.handle(CHANNELS.petWindowUpdateInteraction, updatePetWindowInteraction);
+  ipcMain.handle(CHANNELS.petWindowEndInteraction, endPetWindowInteraction);
   ipcMain.handle(CHANNELS.requestQuit, () => {
     app.quit();
     return { ok: true };
@@ -258,11 +288,17 @@ function createDesktopLifecycle({
   startupFailureExitMs = STARTUP_FAILURE_EXIT_MS,
   setTimeoutFn = setTimeout,
   clearTimeoutFn = clearTimeout,
+  petWindowBoundsStore,
+  petWindowStateSetTimeoutFn = setTimeout,
+  petWindowStateClearTimeoutFn = clearTimeout,
 } = {}) {
   if (!app || !BrowserWindow || !desktopCapturer || !dialog || !ipcMain || !screen || !session || !shell || !startBackend || !installPlugin || !packagedSourceDir || !preloadPath) {
     throw new TypeError('Electron lifecycle dependencies are incomplete');
   }
 
+  const boundsStore = petWindowBoundsStore || createPetWindowBoundsStore({
+    filePath: path.join(app.getPath('userData'), 'window-state.json'),
+  });
   const state = {
     backend: null,
     backendStartPromise: null,
@@ -278,6 +314,9 @@ function createDesktopLifecycle({
     allowQuit: false,
     quitRequested: false,
     startupFailureTimer: null,
+    petWindowInteraction: null,
+    petWindowInteractionSerial: 0,
+    petWindowStateTimer: null,
   };
 
   function cancelStartupFailureExit() {
@@ -345,18 +384,107 @@ function createDesktopLifecycle({
     return window;
   }
 
+  function persistPetWindowBounds(window = state.petWindow) {
+    if (!window || window.isDestroyed?.()) return false;
+    const current = normalizeBounds(window.getBounds?.());
+    const workArea = current ? workAreaForBounds(screen, current) : null;
+    const safe = current && workArea ? clampPetWindowBounds(current, workArea) : null;
+    if (!safe) return false;
+    try {
+      boundsStore.write(safe);
+      return true;
+    } catch (error) {
+      logFailure(logger, 'electron.pet_window_bounds_write_failed', {
+        error: errorDetails(error, 'PET_WINDOW_BOUNDS_WRITE_FAILED'),
+      });
+      return false;
+    }
+  }
+
+  function schedulePetWindowBoundsPersistence(window) {
+    if (state.petWindowStateTimer !== null) petWindowStateClearTimeoutFn(state.petWindowStateTimer);
+    state.petWindowStateTimer = petWindowStateSetTimeoutFn(() => {
+      state.petWindowStateTimer = null;
+      persistPetWindowBounds(window);
+    }, 180);
+  }
+
   function petWindowBounds() {
-    const workArea = screen.getPrimaryDisplay?.()?.workArea || {};
-    const width = 420;
-    const height = 620;
-    const margin = 24;
-    const x = Number.isFinite(workArea.x) && Number.isFinite(workArea.width)
-      ? Math.round(workArea.x + workArea.width - width - margin)
-      : undefined;
-    const y = Number.isFinite(workArea.y) && Number.isFinite(workArea.height)
-      ? Math.round(workArea.y + workArea.height - height - margin)
-      : undefined;
-    return { width, height, x, y };
+    const saved = normalizeBounds(boundsStore.read?.());
+    if (saved) {
+      const savedArea = workAreaForBounds(screen, saved);
+      const restored = savedArea ? clampPetWindowBounds(saved, savedArea) : null;
+      if (restored) return restored;
+    }
+    return defaultPetWindowBounds(screen.getPrimaryDisplay?.()?.workArea);
+  }
+
+  function petInteractionError(code, message) {
+    return { ok: false, error: { code, message } };
+  }
+
+  function petWindowForSender(event) {
+    const window = state.petWindow;
+    if (!window || window.isDestroyed?.() || event?.sender !== window.webContents) return null;
+    return window;
+  }
+
+  function beginPetWindowInteraction(event, input) {
+    const window = petWindowForSender(event);
+    if (!window) return petInteractionError('PET_WINDOW_CALLER_REJECTED', 'Only the pet window can control its bounds');
+    const interaction = validateInteractionInput(input);
+    const bounds = normalizeBounds(window.getBounds?.());
+    if (!interaction || !bounds) return petInteractionError('PET_WINDOW_INTERACTION_INVALID', 'Invalid pet window interaction');
+    const interactionId = `pet-${++state.petWindowInteractionSerial}-${Date.now().toString(36)}`;
+    state.petWindowInteraction = {
+      interactionId,
+      window,
+      baseBounds: bounds,
+      interaction,
+      lastSequence: 0,
+    };
+    return { ok: true, interactionId, bounds: { ...bounds } };
+  }
+
+  function updatePetWindowInteraction(event, input) {
+    const window = petWindowForSender(event);
+    const active = state.petWindowInteraction;
+    if (!window) return petInteractionError('PET_WINDOW_CALLER_REJECTED', 'Only the pet window can control its bounds');
+    if (!active || active.window !== window || input?.interactionId !== active.interactionId) {
+      return petInteractionError('PET_WINDOW_INTERACTION_STALE', 'Pet window interaction is no longer active');
+    }
+    if (!Number.isSafeInteger(input?.sequence) || input.sequence <= active.lastSequence) {
+      return petInteractionError('PET_WINDOW_SEQUENCE_INVALID', 'Pet window interaction sequence must increase');
+    }
+    const dx = Number.isFinite(input?.dx) ? Math.round(input.dx) : null;
+    const dy = Number.isFinite(input?.dy) ? Math.round(input.dy) : null;
+    const displayProbe = active.interaction.kind === 'move' && dx !== null && dy !== null
+      ? { ...active.baseBounds, x: active.baseBounds.x + dx, y: active.baseBounds.y + dy }
+      : active.baseBounds;
+    const workArea = workAreaForBounds(screen, displayProbe);
+    const next = applyPetWindowInteraction(active.baseBounds, active.interaction, { dx, dy }, workArea);
+    if (!next) return petInteractionError('PET_WINDOW_DELTA_INVALID', 'Pet window movement is outside the accepted range');
+    active.lastSequence = input.sequence;
+    window.setBounds?.(next, false);
+    return { ok: true, bounds: { ...next }, sequence: active.lastSequence };
+  }
+
+  function endPetWindowInteraction(event, input) {
+    const window = petWindowForSender(event);
+    const active = state.petWindowInteraction;
+    if (!window) return petInteractionError('PET_WINDOW_CALLER_REJECTED', 'Only the pet window can control its bounds');
+    if (!active || active.window !== window || input?.interactionId !== active.interactionId) {
+      return petInteractionError('PET_WINDOW_INTERACTION_STALE', 'Pet window interaction is no longer active');
+    }
+    state.petWindowInteraction = null;
+    if (input?.cancel === true) {
+      const workArea = workAreaForBounds(screen, active.baseBounds);
+      const restored = workArea ? clampPetWindowBounds(active.baseBounds, workArea) : null;
+      if (restored) window.setBounds?.(restored, false);
+    } else {
+      persistPetWindowBounds(window);
+    }
+    return { ok: true, bounds: normalizeBounds(window.getBounds?.()) };
   }
 
   function createPetWindow() {
@@ -372,7 +500,12 @@ function createDesktopLifecycle({
       autoHideMenuBar: true,
       alwaysOnTop: true,
       skipTaskbar: true,
-      resizable: false,
+      resizable: true,
+      movable: true,
+      minWidth: PET_WINDOW_LIMITS.minWidth,
+      minHeight: PET_WINDOW_LIMITS.minHeight,
+      maxWidth: PET_WINDOW_LIMITS.maxWidth,
+      maxHeight: PET_WINDOW_LIMITS.maxHeight,
       fullscreenable: false,
       webPreferences: {
         preload: preloadPath,
@@ -390,8 +523,15 @@ function createDesktopLifecycle({
     window.setAlwaysOnTop?.(true, platform === 'darwin' ? 'screen-saver' : 'pop-up-menu');
     window.setVisibleOnAllWorkspaces?.(true, { visibleOnFullScreen: true });
     if (platform === 'darwin') window.setWindowButtonVisibility?.(false);
+    window.on('move', () => schedulePetWindowBoundsPersistence(window));
+    window.on('resize', () => schedulePetWindowBoundsPersistence(window));
     window.once('ready-to-show', () => window.show());
     window.once('closed', () => {
+      if (state.petWindowInteraction?.window === window) state.petWindowInteraction = null;
+      if (state.petWindowStateTimer !== null) {
+        petWindowStateClearTimeoutFn(state.petWindowStateTimer);
+        state.petWindowStateTimer = null;
+      }
       if (state.petWindow === window) state.petWindow = null;
     });
     return window;
@@ -560,6 +700,9 @@ function createDesktopLifecycle({
       getMainWindow: () => state.mainWindow,
       focusMainWindow,
       focusPetWindow,
+      beginPetWindowInteraction,
+      updatePetWindowInteraction,
+      endPetWindowInteraction,
     });
 
     const window = createMainWindow();

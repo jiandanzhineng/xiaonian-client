@@ -1,6 +1,68 @@
 # Managed Delivery Ledger
 
-Updated: 2026-08-08.
+## Active Product-Depth Expansion: Context, Semantics, And Pet Geometry
+
+The complete user requirement source is now
+`docs/plan/2026-08-09-gddz-complete-requirements-charter.md`. User review on
+2026-08-09 invalidates any claim that the current desktop information
+architecture or initial pet-bounds interaction is visually accepted. The
+existing Codex long-running goal object is not rewritten in this document;
+this repository ledger owns the durable implementation queue.
+
+### Unfinished
+
+- P0: replace the settings panel's identical checkbox/button treatment for
+  global device control, brand/channel permissions and safety consent. Consent
+  becomes a versioned review/confirm/expiry/revoke flow while existing immediate
+  stop behavior remains mandatory.
+- P0: create one authoritative global safety/control projection in the desktop
+  shell and contextual gates beside every output-producing action. Device,
+  Control and Settings remain editor/detail destinations, not state islands.
+- P1: make model configuration a first-class deep-linkable Settings workspace;
+  conversation, story, voice and play surfaces must repair missing model state
+  and return without losing context.
+- P1: replace fixed `420x620` pet geometry with compact-orb and expanded-card
+  native bounds. Persist orb anchor, orb diameter and card size separately;
+  preserve the anchor during transitions and keep the orb fully reachable on
+  every work-area edge, including negative-coordinate displays.
+- P1: expose direct orb scaling and visible card-edge/corner resizing with
+  keyboard alternatives. Hit regions must coincide with visible surfaces, not
+  transparent dead space.
+- P1: complete a task/state/control/entry/context/recovery inventory across all
+  views, overlays, pet tabs and SillyTavern surfaces. Search for duplicate
+  editors, isolated state, generic Settings jumps, nested navigation, empty
+  full pages and mismatched controls without waiting for more user examples.
+- P1: unify generic waveforms, DG-Lab Pulse and YCY replay under one waveform
+  workspace after the shell/settings/context round; pet and HUD retain status,
+  stop and exact-workspace handoff only.
+
+### Current Evidence And Rejection
+
+- `mock-tested`: the current worktree creates separate main and always-on-top
+  pet BrowserWindows; 40 Electron tests, 103 frontend tests, `npm run build`,
+  `npm run test:delivery`, `git diff --check`, a focused added-line credential
+  scan and live CDP verification prove initial OS movement and southeast
+  resizing at `1180x800`. A temporary mutation negative control removed the
+  pet-renderer sender guard and made the lifecycle test fail, so the IPC
+  authorization test is active evidence.
+- `blocked`: a collapsed `420x620` transparent window strands the visible orb
+  in the lower display, and window-edge handles do not correspond to the visible
+  card. Lower-level bounds evidence is retained, but product interaction is not
+  accepted.
+- `blocked`: settings, device and control screenshots demonstrate state islands,
+  excessive page switching, repeated control treatments, missing contextual
+  repair and unclear model configuration. They are diagnostic evidence, not UI
+  acceptance.
+
+### Next Safe Slice
+
+Model the pet as a native two-state geometry contract before adding more pet
+features. Add failing anchor/bounds tests, implement compact/expanded transitions
+in the main process, connect visible orb/card resize controls, and verify every
+work-area edge plus restart restoration. Then implement contextual safety and
+semantic settings controls as one coherent shell round, not isolated patches.
+
+Updated: 2026-08-09.
 
 ## Unfinished
 
@@ -12,7 +74,7 @@ Updated: 2026-08-08.
 | P0 | Keep public and first-party source discovery current before each new device family | 2026-08-08 refresh is `implemented`; remaining evidence is per-repository read notes before code-level adoption and user-authenticated access for private/404 sources |
 | P0 | Add GDDZ latency instrumentation before optimizing models | Backend HTTP route, output-scheduler and replay-player P50/P95/P99 baseline is `mock-tested` through `/api/diagnostics/latency`; UI input, intent, model first-token, tool, dispatch, readback, auto-stop, low-end benchmark, fresh install and hardware latency remain `blocked` |
 | P0 | Correct the GDDZ desktop information architecture against the refactored `main` baseline | `implemented`: `2026-08-09-desktop-capability-responsibility-audit.md` now inventories main/pet/Tavern ownership and missing depth. Conversation-first cold start, secondary authorized-device context, integrated realtime control, advanced-only diagnostics and separate pet are `mock-tested`; user acceptance remains `blocked` until editors move to the main client, the five-destination `小念/工作区/控制/设备/设置` model is implemented and full visual/interaction evidence exists |
-| P0 | Replace the in-client pet panel with a true global desktop pet window | Separate renderer/lifecycle is `mock-tested`, but the native orb cannot move its OS window and the fixed `420x620`, `resizable: false` window cannot be resized by its boundary. Next slice must add bounded native move/resize IPC, persistence, keyboard alternatives, multi-display/DPI clamping and lifecycle tests before further visual polish |
+| P0 | Replace the in-client pet panel with a true global desktop pet window | Separate renderer/lifecycle plus lower-level bounded native move/resize IPC, persistence, keyboard alternatives and negative-coordinate clamping are `mock-tested`. Product acceptance remains `blocked` because the collapsed pet is still a fixed `420x620` transparent window, visible hit regions do not match the orb/card boundaries and direct orb scaling is absent. Next slice must replace this with compact-orb/expanded-card geometry, separate anchor/diameter/card persistence and live edge/restart evidence |
 | P0 | Consolidate waveform authoring and replay into one native workspace | Current `WaveformStudio`, `DglabPulseReplayStudio` and `YcyReplayStudio` duplicate the same import-preview-map-arm-play-stop chain inside the pet while the desktop has no full entry. Required architecture is one `工作区 / 波形` with source adapters for XiaoNian JSON, `.pulse`, YCY recording and live audio; normalized timeline; brand mapping; single safety/playback owner; feedback/history. Pet and Tavern keep bounded shortcuts only |
 | P1 | Extend safe role cards and global pet personalization beyond the current workbenches | `mock-tested`: JSON role-card preview/apply/export and independent revision-aware pet appearance, motion, size, density, docking, opacity, interaction frequency, behavior and performance settings passed adversarial tests and current production-browser matrices. Remaining evidence is avatar assets, PNG/YAML cards, cloud and multi-client conflict recovery, multiple roles, per-character preferences, Electron-native file dialogs, fresh install and real-user acceptance |
 | P1 | Select local STT/TTS candidates and model packaging rules | Measured model size, startup, memory, first-audio/partial-transcript latency and license review |

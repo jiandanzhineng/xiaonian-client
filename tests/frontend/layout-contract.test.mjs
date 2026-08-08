@@ -285,6 +285,19 @@ test('pet dimensions and controls stay aligned with the original component', () 
   assert.doesNotMatch(css, /\.xn-pet__quick-stop|\.xn-safety-rail/);
 });
 
+test('native pet surface exposes one keyboard resize grip while retaining all pointer edges', () => {
+  const petSurface = fs.readFileSync(path.join(root, 'frontend/src/components/PetSurface.vue'), 'utf8');
+  const nativeInteractions = fs.readFileSync(path.join(root, 'frontend/src/nativePetWindowInteractions.mjs'), 'utf8');
+  for (const edge of ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw']) {
+    assert.match(petSurface, new RegExp(`edge: '${edge}'`));
+  }
+  assert.match(petSurface, /handle\.edge === 'se' \? 0 : -1/);
+  assert.match(petSurface, /aria-label="拖动小念窗口；方向键微调位置"/);
+  assert.match(pet, /nativeWindowController\.begin\(event, \{ kind: 'move' \}\)/);
+  assert.match(nativeInteractions, /Math\.hypot\(dx, dy\) > 5/);
+  assert.match(nativeInteractions, /interactionId:[\s\S]*sequence,[\s\S]*dx,[\s\S]*dy/);
+});
+
 test('connection and watchdog state reuse the original pet and STOP controls', () => {
   assert.match(pet, /const petHint = computed\(\(\) => `\$\{connection\.value\.label\} · 安全\$\{watchdog\.value\.label\}`\)/);
   assert.doesNotMatch(pet, /petTone = computed\(\(\) => connection\.value\.tone\)/);

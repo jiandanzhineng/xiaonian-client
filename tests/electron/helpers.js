@@ -50,9 +50,16 @@ function createBrowserWindowMock() {
       this.alwaysOnTopCalls = [];
       this.visibleOnAllWorkspacesCalls = [];
       this.windowButtonVisibilityCalls = [];
+      this.setBoundsCalls = [];
       this.minimized = false;
       this.visible = false;
       this.destroyed = false;
+      this.bounds = {
+        x: Number.isFinite(options.x) ? options.x : 0,
+        y: Number.isFinite(options.y) ? options.y : 0,
+        width: options.width,
+        height: options.height,
+      };
       instances.push(this);
     }
 
@@ -84,6 +91,13 @@ function createBrowserWindowMock() {
     setVisibleOnAllWorkspaces(...args) { this.visibleOnAllWorkspacesCalls.push(args); }
 
     setWindowButtonVisibility(...args) { this.windowButtonVisibilityCalls.push(args); }
+
+    getBounds() { return { ...this.bounds }; }
+
+    setBounds(bounds, animate) {
+      this.bounds = { ...bounds };
+      this.setBoundsCalls.push([{ ...bounds }, animate]);
+    }
 
     destroy() {
       if (this.destroyed) return;
@@ -126,7 +140,15 @@ function createHarness(overrides = {}) {
   const session = overrides.session || createSessionMock();
   const ipcMain = overrides.ipcMain || createIpcMainMock();
   const backend = overrides.backend || { url: 'http://127.0.0.1:5280', close: async () => ({ ok: true }) };
-  const calls = { backendOptions: [], desktopSources: [], externalUrls: [], installs: [], dialog: [] };
+  const calls = {
+    backendOptions: [],
+    desktopSources: [],
+    externalUrls: [],
+    installs: [],
+    dialog: [],
+    petBoundsReads: 0,
+    petBoundsWrites: [],
+  };
   const desktopCapturer = overrides.desktopCapturer || {
     async getSources(options) {
       calls.desktopSources.push(options);
@@ -146,6 +168,12 @@ function createHarness(overrides = {}) {
       screen: overrides.screen || {
         getPrimaryDisplay() {
           return { workArea: { x: 0, y: 0, width: 1440, height: 900 } };
+        },
+        getDisplayMatching() {
+          return this.getPrimaryDisplay();
+        },
+        getDisplayNearestPoint() {
+          return this.getPrimaryDisplay();
         },
       },
       desktopCapturer,
@@ -180,6 +208,18 @@ function createHarness(overrides = {}) {
       startupFailureExitMs: overrides.startupFailureExitMs,
       setTimeoutFn: overrides.setTimeoutFn,
       clearTimeoutFn: overrides.clearTimeoutFn,
+      petWindowBoundsStore: overrides.petWindowBoundsStore || {
+        read() {
+          calls.petBoundsReads += 1;
+          return overrides.storedPetBounds ? { ...overrides.storedPetBounds } : null;
+        },
+        write(bounds) {
+          calls.petBoundsWrites.push({ ...bounds });
+          return { ...bounds };
+        },
+      },
+      petWindowStateSetTimeoutFn: overrides.petWindowStateSetTimeoutFn,
+      petWindowStateClearTimeoutFn: overrides.petWindowStateClearTimeoutFn,
     },
   };
 }

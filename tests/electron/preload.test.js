@@ -37,12 +37,15 @@ test('preload exposes only the fixed desktop contract and never accepts an insta
 
   assert.equal(exposedName, 'xiaonianDesktop');
   assert.deepEqual(Object.keys(exposedApi).sort(), [
+    'beginPetWindowInteraction',
     'chooseAndInstallSillyTavernPlugin',
+    'endPetWindowInteraction',
     'getVersion',
     'openSillyTavern',
     'requestQuit',
     'showMainWindow',
     'showPetWindow',
+    'updatePetWindowInteraction',
   ]);
   assert.equal(Object.isFrozen(exposedApi), true);
 
@@ -51,6 +54,9 @@ test('preload exposes only the fixed desktop contract and never accepts an insta
   await exposedApi.openSillyTavern('https://example.com/untrusted');
   await exposedApi.showMainWindow('ignored');
   await exposedApi.showPetWindow('ignored');
+  await exposedApi.beginPetWindowInteraction({ kind: 'move' });
+  await exposedApi.updatePetWindowInteraction({ interactionId: 'pet-1', sequence: 1, dx: 4, dy: 8 });
+  await exposedApi.endPetWindowInteraction({ interactionId: 'pet-1', cancel: false });
   await exposedApi.requestQuit('ignored');
   assert.deepEqual(invokes, [
     [CHANNELS.getVersion],
@@ -58,6 +64,9 @@ test('preload exposes only the fixed desktop contract and never accepts an insta
     [CHANNELS.openSillyTavern],
     [CHANNELS.showMainWindow],
     [CHANNELS.showPetWindow],
+    [CHANNELS.petWindowBeginInteraction, { kind: 'move' }],
+    [CHANNELS.petWindowUpdateInteraction, { interactionId: 'pet-1', sequence: 1, dx: 4, dy: 8 }],
+    [CHANNELS.petWindowEndInteraction, { interactionId: 'pet-1', cancel: false }],
     [CHANNELS.requestQuit],
   ]);
 });

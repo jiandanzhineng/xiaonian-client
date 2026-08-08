@@ -7,6 +7,7 @@ import PetPreferencesPanel from './PetPreferencesPanel.vue';
 import RoleCardStudio from './RoleCardStudio.vue';
 import SenseTab from './SenseTab.vue';
 import VoiceTab from './VoiceTab.vue';
+import { createNativePetWindowController, keyboardDelta } from '../nativePetWindowInteractions.mjs';
 import { useXiaoNianRuntime } from '../runtime.mjs';
 
 const runtime = useXiaoNianRuntime();
@@ -20,6 +21,7 @@ const activeTab = ref('chat');
 const roleStudioOpen = ref(false);
 const preferencesOpen = ref(false);
 const isNativePetSurface = globalThis.document?.documentElement?.dataset?.surface === 'pet';
+const nativeWindowController = createNativePetWindowController({ bridge: globalThis.window?.xiaonianDesktop });
 const position = reactive({ x: null, y: null });
 const panelHorizontal = ref('end');
 const panelVertical = ref('bottom');
@@ -102,7 +104,10 @@ function restorePosition() {
 }
 
 function handlePointerDown(event) {
-  if (isNativePetSurface) return;
+  if (isNativePetSurface) {
+    nativeWindowController.begin(event, { kind: 'move' });
+    return;
+  }
   if (event.button !== 0) return;
   const rect = dockRef.value?.getBoundingClientRect();
   if (!rect) return;
@@ -118,6 +123,10 @@ function handlePointerDown(event) {
 }
 
 function handlePointerMove(event) {
+  if (isNativePetSurface) {
+    nativeWindowController.move(event);
+    return;
+  }
   if (!drag || drag.pointerId !== event.pointerId) return;
   const dx = event.clientX - drag.startX;
   const dy = event.clientY - drag.startY;
@@ -130,7 +139,10 @@ function handlePointerMove(event) {
 }
 
 function finishPointer(event, canceled = false) {
-  if (isNativePetSurface) return;
+  if (isNativePetSurface) {
+    nativeWindowController.end(event, canceled);
+    return;
+  }
   if (!drag || drag.pointerId !== event.pointerId) return;
   const moved = drag.moved;
   drag = null;
@@ -139,7 +151,22 @@ function finishPointer(event, canceled = false) {
 }
 
 function handleOrbClick() {
-  if (isNativePetSurface) petOpen.value = !petOpen.value;
+  if (!isNativePetSurface) return;
+  if (nativeWindowController.consumeCompletedMove()) return;
+  petOpen.value = !petOpen.value;
+}
+
+function handleOrbKeydown(event) {
+  const delta = keyboardDelta(event);
+  if (isNativePetSurface && delta) {
+    event.preventDefault();
+    void nativeWindowController.nudge({ kind: 'move' }, delta);
+    return;
+  }
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault();
+    petOpen.value = !petOpen.value;
+  }
 }
 
 async function showMainWindow() {
@@ -210,8 +237,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', handleResize));
       @pointerup="finishPointer"
       @pointercancel="(event) => finishPointer(event, true)"
       @click="handleOrbClick"
-      @keydown.enter.prevent="petOpen = !petOpen"
-      @keydown.space.prevent="petOpen = !petOpen"
+      @keydown="handleOrbKeydown"
     >
       <span class="xn-pet__halo" aria-hidden="true"></span>
       <span class="xn-pet__face" aria-hidden="true">

@@ -60,7 +60,12 @@ describe('Electron lifecycle', () => {
     assert.equal(petWindow.options.frame, false);
     assert.equal(petWindow.options.skipTaskbar, true);
     assert.equal(petWindow.options.alwaysOnTop, true);
-    assert.equal(petWindow.options.resizable, false);
+    assert.equal(petWindow.options.resizable, true);
+    assert.equal(petWindow.options.movable, true);
+    assert.equal(petWindow.options.minWidth, 320);
+    assert.equal(petWindow.options.minHeight, 360);
+    assert.equal(petWindow.options.maxWidth, 760);
+    assert.equal(petWindow.options.maxHeight, 900);
     assert.deepEqual(petWindow.alwaysOnTopCalls, [[true, 'pop-up-menu']]);
     assert.deepEqual(petWindow.visibleOnAllWorkspacesCalls, [[true, { visibleOnFullScreen: true }]]);
     assert.deepEqual(harness.calls.backendOptions, [{
@@ -112,6 +117,101 @@ describe('Electron lifecycle', () => {
     await immediate();
     assert.equal(closeCalls, 1);
     assert.equal(harness.app.quitCalls, 1);
+  });
+
+  test('allows only the pet renderer to move and resize within display bounds with monotonic gestures', async () => {
+    const harness = createHarness();
+    const lifecycle = createDesktopLifecycle(harness.dependencies);
+    await lifecycle.start();
+    const mainWindow = lifecycle.getMainWindow();
+    const petWindow = lifecycle.getPetWindow();
+    const begin = harness.ipcMain.handlers.get(CHANNELS.petWindowBeginInteraction);
+    const update = harness.ipcMain.handlers.get(CHANNELS.petWindowUpdateInteraction);
+    const end = harness.ipcMain.handlers.get(CHANNELS.petWindowEndInteraction);
+    const petEvent = { sender: petWindow.webContents };
+
+    const rejected = begin({ sender: mainWindow.webContents }, { kind: 'move' });
+    assert.equal(rejected.ok, false);
+    assert.equal(rejected.error.code, 'PET_WINDOW_CALLER_REJECTED');
+
+    const movement = begin(petEvent, { kind: 'move' });
+    assert.equal(movement.ok, true);
+    assert.deepEqual(movement.bounds, { x: 996, y: 256, width: 420, height: 620 });
+    const moved = update(petEvent, {
+      interactionId: movement.interactionId,
+      sequence: 1,
+      dx: -5000,
+      dy: 5000,
+    });
+    assert.deepEqual(moved.bounds, { x: 0, y: 280, width: 420, height: 620 });
+    assert.deepEqual(petWindow.getBounds(), moved.bounds);
+
+    const duplicate = update(petEvent, {
+      interactionId: movement.interactionId,
+      sequence: 1,
+      dx: 1,
+      dy: 1,
+    });
+    assert.equal(duplicate.error.code, 'PET_WINDOW_SEQUENCE_INVALID');
+    const malformed = update(petEvent, {
+      interactionId: movement.interactionId,
+      sequence: 2,
+      dx: Infinity,
+      dy: 0,
+    });
+    assert.equal(malformed.error.code, 'PET_WINDOW_DELTA_INVALID');
+    assert.deepEqual(end(petEvent, { interactionId: movement.interactionId, cancel: false }).bounds, moved.bounds);
+    assert.deepEqual(harness.calls.petBoundsWrites.at(-1), moved.bounds);
+
+    const resize = begin(petEvent, { kind: 'resize', edge: 'nw' });
+    const resized = update(petEvent, {
+      interactionId: resize.interactionId,
+      sequence: 1,
+      dx: 5000,
+      dy: 5000,
+    });
+    assert.deepEqual(resized.bounds, { x: 100, y: 540, width: 320, height: 360 });
+    const cancelled = end(petEvent, { interactionId: resize.interactionId, cancel: true });
+    assert.deepEqual(cancelled.bounds, moved.bounds);
+    assert.deepEqual(petWindow.getBounds(), moved.bounds);
+
+    assert.equal(begin(petEvent, { kind: 'resize', edge: 'center' }).error.code, 'PET_WINDOW_INTERACTION_INVALID');
+    assert.equal(update(petEvent, { interactionId: 'stale', sequence: 3, dx: 0, dy: 0 }).error.code, 'PET_WINDOW_INTERACTION_STALE');
+  });
+
+  test('restores clamped pet bounds on a negative-coordinate display and clears a destroyed gesture', async () => {
+    const leftDisplay = { workArea: { x: -1280, y: 0, width: 1280, height: 800 } };
+    const primaryDisplay = { workArea: { x: 0, y: 0, width: 1440, height: 900 } };
+    const screen = {
+      getPrimaryDisplay: () => primaryDisplay,
+      getDisplayMatching(bounds) {
+        return bounds.x < 0 ? leftDisplay : primaryDisplay;
+      },
+      getDisplayNearestPoint(point) {
+        return point.x < 0 ? leftDisplay : primaryDisplay;
+      },
+    };
+    const harness = createHarness({
+      screen,
+      storedPetBounds: { x: -2000, y: -500, width: 900, height: 1000 },
+    });
+    const lifecycle = createDesktopLifecycle(harness.dependencies);
+    await lifecycle.start();
+    const petWindow = lifecycle.getPetWindow();
+    assert.deepEqual(petWindow.getBounds(), { x: -1280, y: 0, width: 760, height: 800 });
+
+    const begin = harness.ipcMain.handlers.get(CHANNELS.petWindowBeginInteraction);
+    const update = harness.ipcMain.handlers.get(CHANNELS.petWindowUpdateInteraction);
+    const petEvent = { sender: petWindow.webContents };
+    const interaction = begin(petEvent, { kind: 'move' });
+    petWindow.destroy();
+    const stale = update(petEvent, {
+      interactionId: interaction.interactionId,
+      sequence: 1,
+      dx: 20,
+      dy: 20,
+    });
+    assert.equal(stale.error.code, 'PET_WINDOW_CALLER_REJECTED');
   });
 
   test('keeps a healthy main renderer available when only the pet renderer fails and retries the pet independently', async () => {

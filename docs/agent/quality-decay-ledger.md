@@ -1,5 +1,117 @@
 # Quality Decay Ledger
 
+## 2026-08-09 Native Pet Window Move And Resize
+
+Base commit and rollback point: `c7e3b7f` (`docs: define deep desktop
+capability ownership`). The architecture-only checkpoint is clean and
+recoverable. No physical-device output is authorized in this round.
+
+### Before Action
+
+- UI skill evidence: reread `ui-ux-pro-max/SKILL.md`, its desktop/web quick
+  reference and professional pre-delivery rules, then ran the design-system
+  search for `desktop companion waveform workspace safety control minimal
+  liquid glass`, the UX search for `single authoritative workspace progressive
+  disclosure realtime safety keyboard resize`, and the Vue stack search for
+  responsive workspace accessibility/performance/forms on 2026-08-09. Selected
+  one authoritative workspace, visible state, progressive disclosure, stable
+  dimensions, keyboard alternatives, drag threshold, focus visibility and
+  parallel light/dark verification. Rejected density modes, font shrinking,
+  truncation, nested scrolling and hover-only gestures as ways to hide broken
+  hierarchy or fit.
+- The 2026-08-09 user review and live transparent screenshots falsified the
+  original geometry assumption. Although OS bounds changed, the collapsed pet
+  retained a large `420x620` transparent window and placed its visible orb at
+  the bottom. Clamping that window to the work area therefore prevents the orb
+  from reaching the upper display. Resize targets likewise track the invisible
+  BrowserWindow perimeter rather than the visible expanded-card border. The
+  current implementation remains an intermediate lower-level mechanism, not
+  accepted pet UX.
+- This follow-up UI round reread `ui-ux-pro-max` and searched `desktop floating
+  companion compact orb popover resize drag visible boundaries keyboard
+  accessibility`; selected visible focus, complete keyboard access, semantic
+  controls and stable direct-manipulation boundaries. The Vue-specific query
+  returned zero results, so no stack recommendation is claimed; general desktop
+  UX and project rules govern the redesign.
+- Root cause: `XiaoNianPet.handlePointerDown()` returns immediately on the
+  native pet surface, so the old DOM-coordinate drag path never moves the
+  operating-system window. The BrowserWindow is fixed at `420x620` with
+  `resizable: false`; the small CSS app-region strip is neither the orb gesture
+  users expect nor an accessible resize mechanism.
+- Hidden risk: exposing raw BrowserWindow bounds through preload would let the
+  main renderer or compromised content move arbitrary windows, submit NaN or
+  extreme values, replay stale gestures, race updates and strand the pet on a
+  disconnected display. Reusing backend pet `position` would also conflate DOM
+  coordinates with OS display coordinates and corrupt cross-surface settings.
+- Siblings: native border dragging, orb dragging, custom edge handles, keyboard
+  movement, startup restoration, pet recreation and display topology changes
+  all share the same bounds contract. They must not implement separate clamp or
+  persistence rules.
+- Baseline evidence: `35/35` Electron tests and current Electron screenshots
+  prove only separate-window lifecycle and fixed rendering. They do not prove
+  OS movement, boundary resizing or persistence.
+
+### Decision And Planned Falsification
+
+- Add a main-process-only bounds module with strict finite integer bounds,
+  `320x360` minimum, bounded maximum, display work-area selection, edge-aware
+  resize math and an atomic user-data store separate from pet appearance
+  preferences.
+- Add a gesture-scoped IPC contract. Only the current pet webContents may begin,
+  update or end an interaction. Updates require the current opaque interaction
+  id, a strictly increasing safe-integer sequence and bounded deltas; stale,
+  malformed and main-window calls fail without moving the window.
+- Add visible eight-edge resize targets plus an accessible move handle. The orb
+  itself starts native movement with a five-pixel drag threshold while a click
+  still opens it. Arrow keys move or resize; Shift accelerates the step.
+- One step: implement and unit-test the contract. Ten steps: verify live
+  Electron move/resize, restart, expand/collapse, themes, min/max and text fit.
+  Hundred steps: preserve the same bounds adapter across Windows, macOS, Linux
+  and future display-density changes. Counterfactual: native OS resize borders
+  may be more familiar on a platform; keep `resizable: true` as a supplement,
+  but custom handles remain the cross-platform and keyboard contract.
+- Falsification cases: NaN/Infinity/string/huge deltas; unknown edge; main
+  sender; stale id; duplicate/out-of-order sequence; cancel; min/max; negative
+  monitor coordinates; move across displays; stored malformed/oversized JSON;
+  symlink state file; window destruction mid-gesture; recreate and restore.
+
+### Result
+
+- `mock-tested` at the lower-level contract only: 40 Electron tests and 103
+  frontend tests pass in the current worktree. `npm run build`,
+  `npm run test:delivery`, `git diff --check` and a focused added-line
+  credential scan also pass. Current Electron at `1180x800` proved separate
+  renderers, OS move, southeast resize and exact-bounds restore. Atomic
+  `window-state.json` was written with mode `0600`.
+- Mutation negative control: an isolated temporary copy removed the
+  `event.sender === petWindow.webContents` authorization guard from
+  `electron/lifecycle.js`; `node --test tests/electron/lifecycle.test.js`
+  failed in `allows only the pet renderer to move and resize within display
+  bounds with monotonic gestures`, proving the sender-boundary regression test
+  is live rather than ceremonial.
+- `blocked` for product acceptance: collapsed/full geometry is wrong, full-screen
+  orb reachability is false, visible-boundary resizing is false and direct orb
+  size adjustment is absent. Replace it with the two-state geometry in
+  `docs/plan/2026-08-09-gddz-complete-requirements-charter.md` before acceptance.
+
+### Hostile Review Before Checkpoint
+
+- Latest dirty-diff review finds no new physical-device output path; all changes
+  are Electron bounds, preload IPC, pet-renderer gestures, contract tests and
+  planning evidence.
+- The remaining high finding is product geometry, not the raw IPC contract:
+  collapsed mode still carries invisible `420x620` window area, and resize
+  handles map to the hidden BrowserWindow perimeter. This checkpoint is a
+  recovery point for lower-level bounds mechanics only.
+- Quality dimensions: functionality improved at lower-level bounds only; safety
+  improved through sender-scoped IPC and mutation proof; evidence integrity
+  improved through focused tests and negative control; installation unchanged;
+  compatibility unchanged and still unproved for packaged platforms; UX remains
+  blocked for product acceptance; performance unknown beyond ordinary local
+  execution; maintainability improved by centralizing bounds math; observability
+  unchanged; security improved at the IPC sender boundary but still requires
+  later release red-team gates.
+
 ## 2026-08-09 Capability Depth And Duplicate Responsibility Audit
 
 Base commit and rollback point: `49f2f6a` (`fix: make xiaonian conversation
