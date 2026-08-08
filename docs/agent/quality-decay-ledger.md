@@ -1,5 +1,103 @@
 # Quality Decay Ledger
 
+## 2026-08-09 Capability Depth And Duplicate Responsibility Audit
+
+Base commit and rollback point: `49f2f6a` (`fix: make xiaonian conversation
+the desktop default`). The worktree was clean and the global managed-development
+entrypoints passed before this round. No physical-device output is authorized.
+
+### Before Action
+
+- Latest-commit decay: the conversation-first correction removed the most
+  surprising cold start, but retained a five-page shell that cannot reach
+  several already implemented capabilities. The prior ledger named waveform
+  overlap as a residual without first creating an executable responsibility
+  matrix, so subsequent code could still have added another shallow entry.
+- Root cause: product responsibilities were documented at page level rather
+  than end-to-end task level. Generic waveform authoring, DG-Lab pulse replay
+  and YCY recording/audio therefore each own import, preview, target selection,
+  confirmation, playback and stop. Role-card and pet-preference workbenches are
+  similarly trapped inside the global pet while the main Settings page cannot
+  reach them.
+- Sibling findings: main and pet duplicate voice and screen actions without a
+  full permission/history surface; two frontend components duplicate a fixed
+  three-play catalog while the backend has eight game flow types; story and
+  feedback appear in copy/roadmap but have no product object; the device page
+  explains external ownership but cannot yet launch the independent client.
+- False-positive risk: source-contract tests assert that the three hard-coded
+  pressure plays remain present, which can stay green while five backend game
+  families remain unreachable. Component tests can also pass three independent
+  replay flows without proving a user can discover or safely switch between
+  them in the native desktop.
+
+### UI Skill And Decision Evidence
+
+- Reread `ui-ux-pro-max/SKILL.md`, `references/quick-reference.md` and
+  `references/pro-rules.md`. Invoked design-system search with `desktop AI
+  companion creative control workspace capability architecture deep tools
+  restrained glass`, variance 5, motion 3 and density 6; invoked UX searches
+  for duplicate responsibilities/progressive disclosure and desktop
+  drag/resize/z-index; invoked Vue guidance for responsive forms, charts,
+  timelines, keyboard and accessibility.
+- Selected: one authoritative workspace per capability, progressive
+  disclosure, explicit current state, stable navigation, semantic controls,
+  keyboard alternatives to drag, a defined z-index scale and one task chain
+  across imports and brands.
+- Rejected: the generated purple/pink landing-page palette, personalized hero,
+  ambient decorative motion and dark-mode-first recommendation because they
+  conflict with the existing restrained light/dark product language, desktop
+  tool context, performance goals and the rule against decoration replacing
+  information architecture.
+
+### Decision, Horizons And Planned Falsification
+
+- Chosen architecture: five first-level destinations remain, but `工作区`
+  becomes the one-level host for waveform, gameplay, story and screen work.
+  Editors live in the main client; the pet keeps only immediate, reversible
+  shortcuts and explicit links to full workspaces. SillyTavern stays an
+  independent compatibility HUD.
+- One step: persist the complete capability matrix, then implement bounded
+  native pet window move/resize before changing feature navigation. Rollback is
+  this base commit plus the architecture-only checkpoint that follows.
+- Ten steps: consolidate waveform source adapters, timeline, device mapping,
+  safety arming, playback ownership, feedback and history; move role and pet
+  settings into main Settings; drive all eight game entries from shared data;
+  establish full screen/voice/story/feedback paths.
+- Hundred steps: every later brand, format, platform and plugin adds an adapter
+  to a stable task contract, not another mini-product. Pre-mortem: a universal
+  workspace could become a bloated lowest-common-denominator editor. The
+  countermeasure is to unify stages and ownership while keeping genuinely
+  unique brand controls inside the mapping stage.
+- Falsification: inventory every frontend entry against backend routes; prove
+  each capability has exactly one primary workspace; reject full editors in the
+  pet; mutate native bounds beyond every display edge; exercise stale and
+  concurrent move/resize IPC; prove all waveform sources enter one normalized
+  preview and cannot concurrently own playback; prove the relevant tests fail
+  if a duplicate entry or stale confirmation is reintroduced.
+
+### Current Result
+
+- `implemented`: `docs/plan/2026-08-09-desktop-capability-responsibility-audit.md`
+  records the main/pet/compatibility ownership, missing depth, evidence and
+  unified waveform stages. It explicitly treats `main` as a capability baseline
+  rather than a final layout template.
+- `blocked`: no product behavior has changed in this architecture checkpoint.
+  Native pet OS-window movement/resizing and the unified native waveform
+  workspace are the next two implementation slices.
+
+| Dimension | State | Evidence |
+| --- | --- | --- |
+| Functionality | unchanged, clarified | Missing and duplicate workflows are now explicit; no runtime change yet |
+| Safety | improved | Unified playback ownership and stale-arming invalidation are acceptance requirements |
+| Evidence integrity | improved | Green component tests can no longer stand in for native discoverability or end-to-end depth |
+| Installation | unchanged | No package or installer change |
+| Compatibility | improved | Main, pet, independent control client and Tavern responsibilities are explicit |
+| UX | improved, blocked | Target IA and task chains are defined; implementation and user acceptance remain blocked |
+| Performance | unchanged | No runtime behavior changed |
+| Maintainability | improved | New formats and brands must use adapters rather than duplicate products |
+| Observability | improved | Playback owner, source, target, progress and recovery are required visible states |
+| Security | unchanged | No IPC or data path changed in this checkpoint |
+
 ## 2026-08-08 Conversation-First Device Boundary Correction
 
 Base commit and rollback point: `45fad44` (`checkpoint: restore native
