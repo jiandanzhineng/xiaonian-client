@@ -50,6 +50,11 @@ GDDZ 的长期目标不是堆功能，而是交付一个普通用户能下载即
 模型和同步状态必须投影在实际使用位置。用户不得为了核对前置条件手动往返；
 缺失条件在动作附近解释并打开精确修复流程，完成后返回原任务且不丢上下文。
 
+用户指出一个问题时，下一步不是只修该截图。先抽象错误假设，再搜索同类页面、
+悬浮层、设置、pet、Tavern、空/错/离线/权限态和窄屏/缩放/长文本场景。每轮
+必须记录已检查、已修、延期、blocked 和下一实验，防止 GDDZ 继续用用户举例来
+替代代理自己的产品思考。
+
 控件必须匹配语义：持久二元状态使用 switch，命令使用 button，互斥模式使用
 segmented/radio，只读状态不能看似可点击；安全条款使用版本化查看、确认、
 过期和撤销流程，不与总开关或品牌通道复用普通勾选样式。
@@ -299,6 +304,7 @@ AI 模型响应慢不是宿命，但也不能把所有交互都寄托在云端�
 | P0 | GDDZ 设备 capability contract v1 | YCY/Yokonex 虚拟合同、`outputScheduler` speed/mode mapper、生产 HTTP fixture、backend replay player、DG-Lab 虚拟合同、`dglab.intensity` mapper、`dglab.pulse` scheduler playback、DG-Lab backend replay player/API seam、in-memory/HTTP monitor-stream、failure fixture、桌面 DG-Lab pulse 回放与当前七标签 Tavern DG-Lab HUD 已 `mock-tested`；独立主客户端 driver 需求已 `implemented`；下一步补当前七标签空安装、真实 SillyTavern 和真实主客户端实现 |
 | P0 | 延迟埋点和基准 | `/api/diagnostics/latency` 已提供 backend HTTP、输出调度和回放播放器 P50/P95/P99 基线；下一步补 UI 输入、意图、模型首 token、工具生成、主客户端下发、回读、自动停止和低端设备 benchmark |
 | P0 | UI/UX 信息架构冻结 | 为主界面、设置、桌宠、设备、波形、语音、剧情建立信息责任表 |
+| P0 | 用户批评扩散审计 | 对设备页、实时控制、设置安全/模型、控件语义、波形重复、桌宠能力缺失和 `main` 功能缩水做 sibling audit；每个缺陷类都写错误假设、同类范围、证据和下一步 |
 | P1 | 角色卡导入导出 MVP | 原生 JSON 与 SillyTavern V1/V2 JSON 的清洗预览、一次性二次确认应用、安全导出和生产浏览器矩阵已 `mock-tested`；PNG 元数据、YAML、云同步、多角色、原生文件对话框与 fresh install 继续 `blocked` |
 | P2 | SillyTavern 兼容维护 | 当前七标签 HUD 空安装、真实宿主、缩放和用户主题在发布门禁或兼容代码变化时补证，不作为主要制作面 |
 | P1 | YCY/Yokonex 虚拟设备 | backend 虚拟设备、scheduler、HTTP fixture、audio-reactive confirmed dispatch、timed pause gate、visible pause UI/HUD、录制 replay player、前端 YCY 回放入口和当前七标签 SillyTavern HUD 回放入口已 `mock-tested`，仅上一版六标签空安装布局已 `fresh-install-tested`；下一步补当前七标签空安装、完整 UI、真实音频输入和真机证据 |

@@ -39,8 +39,11 @@
 `YingXIAmour/DG-Lab-Punishment`、`Ljzd-PRO/nonebot-plugin-dg-lab-play`、
 `YuuLuo/DG-Lab-Mod`、`WastingMisaka/DG-Lab-Warden`、`RC-CHN/astrbot_dg_lab_plugin`、
 `CaPowo/DGBOT`、`XiaoLan9999/maimai-dghub-link`、`QNV5/Dglab-Websocket-api` 和
-`nxibjzC/DglabWebControl`。这些条目只表示公开检索命中；源码阅读、许可证兼容性、
-维护质量、安全边界和是否采纳仍是后续逐仓工作。
+`nxibjzC/DglabWebControl`。本轮补充 web 检索还命中
+`OpenEStimCtrl/OpenEStimCtrl` 与 `OpenEStimCtrl/OpenEStimCtrl-Android`，覆盖 DG-Lab、
+YokoNex、Buttplug 与 Android 等跨端控制方向；其 AGPL-3.0 许可意味着只能进入强许可
+隔离参考或行为/测试思路队列，不能把源码直接融合进本仓。这些条目只表示公开检索命中；
+源码阅读、许可证兼容性、维护质量、安全边界和是否采纳仍是后续逐仓工作。
 
 限制：未登录 GitHub API 有速率限制；GitHub 搜索排序和可见性会变化；私有仓库、被删除仓库、组织内仓库和搜索未命中仓库不能被称为已覆盖。`securitylab/claude-tengu-analysis`、`KCDC2038/guijizhixia-KCDC` 和 `MrLing1202/st-iot-bridge` 在未登录 GitHub API 下返回 404；前两个按“可能私有或不可见的第三方/协作者来源”记录，`MrLing1202/st-iot-bridge` 根据用户说明和本项目上下文按第一方/用户本人创作资产处理，不能因为 API 404 被误判为不存在或第三方。后续核验确认 `ycy-controller-public` 公开可读，`main` 的 HEAD 为 `d9aadfafcd7cd6aab17be8c25f0d80aa113ae16f`，另有 `test/audio-reactive-controller` 分支。GitHub API 未返回 SPDX 许可证；README 声明严格专有许可，但用户在本任务中声明自己是作者并授权 GDDZ 读取、迁移和整合该仓库。用户同时说明本地存在 token/令牌许可；该许可只能作为本机授权证明或访问凭据使用，严禁写入源码、文档、日志、测试快照、截图、提交信息或发布产物。后续限制转为工程和安全边界：不得泄露密钥，不得未经审计引入二进制/字节码，不得绕过小念安全调度器，不得把本应属于独立主客户端的 BLE/MQTT/固件运行时代码塞回本仓。
 
@@ -109,6 +112,8 @@
 | https://github.com/OpenDGLab/OpenDGLab-Core | DG-Lab BLE 协议开放计划核心 | AGPL-3.0 | 主客户端协议事实候选；本仓不引入 BLE core |
 | https://github.com/OpenDGLab/OpenDGLab-Connect | OpenDGLab 现代网页客户端 | AGPL-3.0 | 配对/连接 UX 候选；源码级采用需拒绝或隔离 |
 | https://github.com/OpenDGLab/OpenDGLab-OpenProtocol | OpenDGLab 开放协议 | AGPL-3.0 | 协议事实参考，许可证需单独审查 |
+| https://github.com/OpenEStimCtrl/OpenEStimCtrl | OpenEStimCtrl 开源控制器，公开说明支持 DG-Lab 与 YokoNex，并含网页/桌面/多设备控制方向 | AGPL-3.0 | 只作为协议、信息架构、跨品牌抽象和测试思路参考；强许可源码不得直接进入本仓 |
+| https://github.com/OpenEStimCtrl/OpenEStimCtrl-Android | OpenEStimCtrl Android 端候选，公开信息显示覆盖手机侧控制体验 | AGPL-3.0 | 移动/Android 权限生命周期和交互参考；源码级采用需隔离或拒绝 |
 | https://github.com/bilbillm/DGLab-Craft | Minecraft Forge mod，将游戏事件转成 DG-Lab 反馈 | GPL-3.0 | 游戏事件矩阵参考；不复制 GPL 源码 |
 | https://github.com/CaiJi-ikun/DG_LAB | Minecraft Fabric DG-LAB mod | GPL-3.0 | Minecraft 事件映射候选，需隔离 GPL 源码 |
 | https://github.com/hitachiMaco/DGLabForHollowKnight-OTC | Hollow Knight 与郊狼 3.0 OTC 控制器联动 | MIT | 单机游戏事件 profile 候选 |

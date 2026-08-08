@@ -1,5 +1,129 @@
 # Quality Decay Ledger
 
+## 2026-08-09 Active Continuity, User-Critique Expansion, And Universal Rules Refresh
+
+Base commit and rollback point: `50d6a04` (`fix: project semantic safety state
+in desktop UI`). The worktree was clean at the start of this documentation and
+planning round. The existing active goal is still active and already targets
+`xiaonian-client/GDDZ`; this round must not mark it complete, blocked or
+silently replace it. No physical-device output is authorized.
+
+### Before Action
+
+- Entry and context evidence: `node /Users/apple/.agent/verify-entrypoints.js`
+  passed. Reread `/Users/apple/.agent/DEVELOPMENT.md`, repository `AGENTS.md`,
+  `docs/plan/product-roadmap.md`,
+  `docs/plan/2026-08-09-gddz-complete-requirements-charter.md`,
+  `docs/plan/2026-08-08-gddz-long-term-action-plan.md`,
+  `docs/plan/managed-delivery-ledger.md`,
+  `docs/test/current-verification-matrix.md`, the desktop universal rule
+  document, `/Users/apple/.codex/AGENTS.md` and `/Users/apple/AGENTS.md`.
+- Active-goal evidence: the current goal object remains `active` and already
+  records the implementation repository, `GDDZ` branch, first-party
+  `MrLing1202/st-iot-bridge` and `MrLing1202/ycy-controller-public` boundaries,
+  third-party license review, global desktop pet, semantic UI controls,
+  unified waveform workspace, low-latency hypotheses, safety gates and
+  evidence language. The available goal tool cannot edit objective text in
+  place, so future replacement must be user-authorized or follow user clearing
+  the old goal.
+- UI skill evidence: reread `ui-ux-pro-max/SKILL.md`,
+  `references/quick-reference.md` and `references/pro-rules.md`; ran the
+  design-system query `desktop AI companion client conversational workspace
+  floating pet device safety waveform` and the UX search `desktop floating
+  companion orb resize drag z-index safety status contextual controls`.
+  Selected rules: visible system status, no z-index-only workaround, semantic
+  controls, direct visible resize/drag targets, no hover-only critical
+  gestures, progressive disclosure, state preservation and current-runtime
+  visual truth. Rejected rules: landing-page hero structure, decorative card
+  piles, density/font shrinking as a layout fix, treating old terminal/HUD
+  screens as the desktop product and treating user criticism as mere taste.
+- Public-source refresh evidence: current web search for GitHub/Yokonex/DG-Lab
+  candidates surfaced `OpenEStimCtrl/OpenEStimCtrl` and
+  `OpenEStimCtrl/OpenEStimCtrl-Android` as additional DG-Lab/YokoNex ecosystem
+  candidates. Their AGPL-3.0 license signals strong license isolation, not
+  copy permission. This supplements the dated search snapshot; it still cannot
+  prove the changing public GitHub corpus has no omissions.
+- Latest-commit decay risk: the previous implementation improved semantic
+  safety and settings controls, but the user's current critique shows the
+  durable requirements must be even harder to misread. The main failure mode is
+  a future agent mechanically fixing one screenshot or one switch while leaving
+  the same false assumptions elsewhere: page-as-capability boundary, state
+  islands, old-terminal migration by appearance, generic rounded controls,
+  missing primary XiaoNian conversation, hidden model configuration, duplicated
+  waveform/replay workspaces and in-client pet mental models.
+
+### Decision And Planned Falsification
+
+- Strengthen the project charter, managed ledger and verification matrix with
+  an explicit "user critique expansion" rule: every example must be abstracted
+  into a defect class, searched across sibling surfaces, and recorded with
+  checked, fixed, blocked and next-experiment status.
+- Strengthen the public-source snapshot with the new OpenEStimCtrl candidates
+  while preserving first-party vs third-party boundaries.
+- Refresh the desktop universal rule document and global agent instructions so
+  the same behavior applies to other projects, not just XiaoNian.
+- Falsification checks: the diff must not contain secrets or token values, must
+  not claim hardware evidence, must not claim exhaustive GitHub coverage, must
+  not copy or authorize third-party AGPL/GPL source, must not mark the active
+  goal complete/blocked, and must not weaken the current native-desktop
+  verifier blockage.
+
+### Result
+
+- `implemented`: the complete requirements charter now explicitly converts the
+  user's critique into reusable defect classes and requires each future
+  UI/product slice to start from a capability responsibility table, `main` and
+  first-party feature-depth comparison, sibling-surface audit, blocker/repair
+  mapping and evidence level.
+- `implemented`: the managed ledger and roadmap now make product-coherence
+  sibling audit the next P0 gate before additional UI implementation. The
+  ledger records that pet-only deep functions must move into complete
+  main-client configuration/workbenches when they exceed bounded shortcuts.
+- `implemented`: the verification matrix now keeps full frontend/native visual
+  acceptance `blocked` for this exact worktree until the current pet verifier,
+  full information architecture, `main` depth comparison, sibling audit and
+  full matrix evidence are completed.
+- `implemented`: the public-source snapshot now adds OpenEStimCtrl candidates
+  as AGPL-3.0 isolated references while preserving `MrLing1202/st-iot-bridge`
+  and `MrLing1202/ycy-controller-public` as first-party/user-authorized assets.
+- `implemented`: `/Users/apple/Desktop/通用项目长期优化与高质量交付总则.md`,
+  `/Users/apple/.codex/AGENTS.md` and `/Users/apple/AGENTS.md` now state that
+  long-form visions, corrections, ownership clarifications and active-objective
+  requests must be persisted as concrete project facts; an uneditable running
+  active goal must not be mislabeled complete or blocked just to rewrite it.
+- Verification: `git diff --check` passed, `npm run test:delivery` passed 15
+  tests, and direct credential-shape scans over the edited desktop/global files
+  returned no matches. A broad repository scan reported only pre-existing
+  documentation-policy terms such as `user-author` and `flask-socketio`; no
+  literal token, key or private credential value was added.
+
+### Hostile Review Before Checkpoint
+
+- The diff changes planning, research, verification and global rule documents
+  only. It adds no physical-device transport, no output path, no copied
+  third-party code and no UI code that could bypass the still-blocked native
+  visual acceptance.
+- The active goal remains active. This round records future replacement rules
+  but does not claim the active objective is complete, blocked, or newly
+  created.
+- OpenEStimCtrl is recorded as current public prior art with strong-license
+  isolation; the wording does not grant permission to copy AGPL source into
+  this repository.
+- Residual risk: this round makes the requirements harder to forget but does
+  not implement the next UI correction. The next safe slice remains a current
+  runtime product-coherence audit followed by the smallest implementable
+  repair, likely around native conversation-first desktop responsibility and
+  unified waveform/state projections after the pet compact-mode verifier is no
+  longer blocking visual evidence.
+- Quality dimensions: functionality unchanged for runtime code and improved
+  for planning traceability; safety unchanged at runtime and improved in
+  source-boundary and evidence gates; evidence integrity improved through
+  active-state clarity and updated verification matrix; installation unchanged;
+  compatibility unchanged; UX improved in requirements but still `blocked` for
+  implementation; performance unchanged; maintainability improved through
+  generic rule consolidation; observability improved in ledgers; security
+  unchanged at runtime and improved in first/third-party source handling.
+
 ## 2026-08-09 Semantic Safety Projection And Settings Controls
 
 Base commit and rollback point: `bc84c06` (`docs: harden gddz long-term

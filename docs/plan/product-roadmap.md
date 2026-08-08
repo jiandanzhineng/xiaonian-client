@@ -94,6 +94,12 @@ firmware or device registry.
   them, with an exact repair path and return to the original task. Device,
   Control and Settings retain one editing owner each but cannot force page
   switching merely to inspect prerequisites.
+- Before the next desktop UI implementation slice, run a product-coherence audit
+  instead of patching only the latest screenshot. Compare current GDDZ against
+  the refactored `main` baseline and first-party source behavior, then map every
+  user-reported defect class across conversation, devices, control, settings,
+  waveform/Pulse/YCY replay, pet, Tavern compatibility and empty/error/offline/
+  permission states. Only then choose the smallest implementation slice.
 - The native desktop cold start is the XiaoNian conversation workspace. A
   missing conversation panel, a device-access first page, an old backend
   terminal composition or a plugin-shaped realtime HUD in the main client is a

@@ -11,6 +11,22 @@ this repository ledger owns the durable implementation queue.
 
 ### Unfinished
 
+- P0: run a product-coherence sibling audit before the next UI implementation
+  slice. For every user example from this review, record the false assumption,
+  sibling surfaces checked, defects found, immediate fix, deferred/blocked
+  reason and falsification test. Required first audit set: desktop cold-start,
+  conversation workspace, device page, control page, settings, waveform/Pulse/
+  YCY replay surfaces, pet compact/expanded surfaces, Tavern HUD compatibility
+  and empty/error/offline/permission-denied states.
+- P0: compare `main` against current GDDZ for feature depth before changing
+  product UI again. Any behavior present in the refactored `main`, first-party
+  `st-iot-bridge` or first-party `ycy-controller-public` must be classified as
+  preserved, improved, moved to the correct boundary, user-retired or blocked;
+  it must not disappear because the new surface is visually simpler.
+- P0: restore the mature desktop core journey around XiaoNian conversation and
+  nearby contextual projections. The client must not open on a device access
+  center, backend terminal, setup checklist, plugin HUD, log stream or settings
+  miscellany unless that view is the user's explicit current task.
 - P0: continue semantic-control expansion beyond the first Settings/Control
   slice. Current Settings no longer renders safety consent as a checkbox and
   now gates brand/channel switches behind the parent control; remaining sibling
@@ -35,6 +51,11 @@ this repository ledger owns the durable implementation queue.
   resize, keyboard movement and pointer-edge contract are `mock-tested`;
   full eight-direction live visual matrix and main-client size controls remain
   unfinished.
+- P1: promote every desktop-pet-only capability into a complete main-client
+  configuration or workbench when it is more than a bounded shortcut. The pet
+  may expose conversation, status, emergency stop and reversible shortcuts; it
+  must not become the only place where users can configure roles, waveform,
+  story, voice, screen understanding, device authority or pet geometry.
 - P1: complete a task/state/control/entry/context/recovery inventory across all
   views, overlays, pet tabs and SillyTavern surfaces. Search for duplicate
   editors, isolated state, generic Settings jumps, nested navigation, empty
@@ -88,13 +109,21 @@ this repository ledger owns the durable implementation queue.
   at the point of action, safety consent is versioned review rather than a
   checkbox, waveform/Pulse/YCY replay converge into one workspace, and user
   examples trigger sibling-defect expansion.
+- `implemented`: the current 2026-08-09 critique expansion is now a first-class
+  planning gate. Future UI rounds must not proceed from isolated screenshots or
+  component polish; they must start from a `main`/first-party feature-depth
+  comparison, capability responsibility table and sibling-defect inventory that
+  covers desktop shell, conversation, devices, control, settings, waveform,
+  pet, Tavern and non-happy states.
 
 ### Next Safe Slice
 
 After the first contextual safety/settings checkpoint, inventory every remaining
-state island and duplicated shallow editor, then move to the unified waveform
-workspace. Do not polish Pulse, generic waveforms and YCY replay separately
-unless the work directly contributes to that single workspace model.
+state island and duplicated shallow editor, compare current GDDZ against the
+refactored `main` baseline and first-party source behavior, then move to the
+unified waveform workspace. Do not polish Pulse, generic waveforms and YCY
+replay separately unless the work directly contributes to that single workspace
+model.
 
 Updated: 2026-08-09.
 
