@@ -493,7 +493,7 @@ describe('SillyTavern thin proxy', () => {
     assert.equal(harness.bodyChildren.length, 2);
     assert.equal(elements.get(harness.runtime.TOUR_STEPS[0].selector).classList.contains('st-iot-tour-highlight'), true);
     assert.match(harness.runtime.tourState.tooltip.innerHTML, /设备状态面板/);
-    assert.match(harness.runtime.tourState.tooltip.innerHTML, /1 \/ 9/);
+    assert.match(harness.runtime.tourState.tooltip.innerHTML, /1 \/ 10/);
 
     harness.runtime.showTourStep(1);
     assert.equal(harness.runtime.state.collapsed, false);
@@ -524,15 +524,15 @@ describe('SillyTavern thin proxy', () => {
     assert.equal(harness.runtime.tourState.stepIndex, 1);
     assert.equal(harness.runtime.state.collapsed, false);
     assert.equal(actionPanel.classList.contains('st-iot-tour-highlight'), true);
-    assert.match(harness.runtime.tourState.tooltip.innerHTML, /2 \/ 9/);
+    assert.match(harness.runtime.tourState.tooltip.innerHTML, /2 \/ 10/);
     harness.runtime.endTour();
   });
 
-  test('keeps the original HUD stylesheet content apart from checkout line endings', () => {
+  test('keeps the accepted HUD stylesheet baseline apart from checkout line endings', () => {
     const style = fs.readFileSync(path.join(__dirname, '..', 'ui', 'style.css'), 'utf8').replace(/\r?\n/g, '\r\n');
     assert.equal(
       crypto.createHash('sha256').update(style).digest('hex').toUpperCase(),
-      'EE4F99F2FC721A78989D2F097D4168EF0D8E235D780074636A53746D53667FDC',
+      'A0AE1E6309E009BB534CEBEE8445D9B9975D62B61F356AA38B8B20AB3C4907C7',
     );
   });
 
@@ -544,16 +544,16 @@ describe('SillyTavern thin proxy', () => {
     for (const contract of [
       '酒馆设备状态', '剧情承接', '感应输入', '真机输出状态',
       '震动', '电击', '总控', '管理与调整',
-      '安全', '控制', '试运行', '显示', '记录', '全部停止',
+      '安全', '控制', '试运行', 'YCY', '显示', '记录', '全部停止',
     ]) assert.match(source, new RegExp(contract));
 
-    for (const panel of ['safety', 'control', 'channels', 'display', 'logs']) {
+    for (const panel of ['safety', 'control', 'channels', 'ycy', 'display', 'logs']) {
       assert.match(source, new RegExp(`\\['${panel}',`));
     }
     for (const selector of [
       '#st-iot-bridge-hud', '.st-iot-hud-runtime', '.st-iot-hud-storyline',
       '.st-iot-hud-grid', '.st-iot-hud-permission', '.st-iot-hud-tools-tabs',
-      '.st-iot-hud-tools-panel', '.st-iot-hud-actions',
+      '.st-iot-hud-tools-panel', '.st-iot-hud-actions', '.st-iot-hud-ycy-editor',
     ]) assert.match(style, new RegExp(selector.replace('.', '\\.')));
 
     assert.match(style, /bottom:\s*88px/);
@@ -570,6 +570,85 @@ describe('SillyTavern thin proxy', () => {
     assert.doesNotMatch(source, /\bxn-/);
     assert.doesNotMatch(style, /\.xn-/);
     assert.doesNotMatch(source, /claimControl|releaseControl|shared-control|controller-hub|控制权状态|声明当前控制|接管|释放控制/);
+  });
+
+  test('HUD exposes YCY replay through the plugin proxy with preview confirmation', async () => {
+    const requests = [];
+    const status = {
+      gatewayReachable: true,
+      configuredEnabled: true,
+      safetyConsentAccepted: true,
+      ycyEnabled: true,
+      watchdog: { state: 'idle', valid: false },
+      strengthMax: 50,
+      voltageMax: 20,
+      maxDurationMs: 5000,
+      cooldownMs: 3000,
+    };
+    const ycyDevice = {
+      id: 'ycy-hud-1',
+      name: 'YCY HUD 设备',
+      connected: true,
+      capabilities: ['ycy.speed', 'ycy.mode'],
+      data: { speeds: { A: 0, B: 0, C: 0 }, speedPercents: { A: 0, B: 0, C: 0 }, modes: { A: 0, B: 0, C: 0 } },
+    };
+    const harness = hudRenderHarness({
+      fetchImpl: async (url, options = {}) => {
+        requests.push({ url, options });
+        const body = options.body ? JSON.parse(options.body) : null;
+        if (url.endsWith('/status')) return { ok: true, status: 200, text: async () => JSON.stringify(status) };
+        if (url.endsWith('/devices')) return { ok: true, status: 200, text: async () => JSON.stringify({ ok: true, devices: [ycyDevice] }) };
+        if (url.endsWith('/logs?limit=8')) return { ok: true, status: 200, text: async () => JSON.stringify({ ok: true, entries: [] }) };
+        if (url.endsWith('/game/context')) return { ok: true, status: 200, text: async () => JSON.stringify({ ok: true, summary: '等待剧情动作' }) };
+        if (url.endsWith('/gddz/ycy/mappings')) return { ok: true, status: 200, text: async () => JSON.stringify({ ok: true, recordings: [] }) };
+        if (url.endsWith('/gddz/ycy/recording/import')) {
+          assert.equal(body.events.length, 4);
+          return { ok: true, status: 200, text: async () => JSON.stringify({
+            ok: true,
+            recording: { id: 'rec-hud-1', name: body.name, events: body.events },
+            compiledReplay: {
+              requiresUserPreview: true,
+              previewOnly: true,
+              actionCount: 2,
+              durationMs: 900,
+              actions: [{ capability: 'ycy.speed', channel: 'A' }, { capability: 'ycy.mode', channel: 'A' }],
+            },
+          }) };
+        }
+        if (url.endsWith('/gddz/ycy/recording/play')) {
+          assert.deepEqual(body, { recordingId: 'rec-hud-1', deviceId: 'ycy-hud-1', previewConfirmed: true });
+          return { ok: true, status: 200, text: async () => JSON.stringify({ ok: true, playbackId: 'play-hud-1', durationMs: 900, dispatch: 'outputScheduler-confirmed-preview' }) };
+        }
+        if (url.endsWith('/gddz/ycy/replay/play-hud-1/stop')) {
+          assert.equal(body.reason, 'sillytavern-hud-replay-stop');
+          return { ok: true, status: 200, text: async () => JSON.stringify({ ok: true, stopped: true }) };
+        }
+        throw new Error(`unexpected request ${url}`);
+      },
+    });
+    Object.assign(harness.runtime.state, {
+      status,
+      devices: [ycyDevice],
+      settingsOpen: true,
+      activePanel: 'ycy',
+    });
+    harness.runtime.render();
+    assert.match(harness.html(), /YCY 录制回放/);
+    assert.match(harness.html(), /data-action="import-ycy-recording"/);
+    assert.match(harness.html(), /data-action="play-ycy-replay"/);
+    assert.doesNotMatch(harness.html(), /clientId|targetId|WebSocket|MQTT|Token|apiKey|ngrok|localhost\.run/);
+
+    const click = (action) => harness.runtime.handleClick({ target: { closest: () => ({ dataset: { action } }) } });
+    await click('import-ycy-recording');
+    assert.equal(harness.runtime.state.ycyImport.recording.id, 'rec-hud-1');
+    await click('play-ycy-replay');
+    assert.equal(harness.runtime.state.ycyArmed, true);
+    assert.equal(requests.some((request) => request.url.endsWith('/gddz/ycy/recording/play')), false);
+    await click('play-ycy-replay');
+    assert.equal(harness.runtime.state.ycyPlayback.playbackId, 'play-hud-1');
+    await click('stop-ycy-replay');
+    assert.equal(harness.runtime.state.ycyPlayback, null);
+    assert.ok(requests.every((request) => request.url.startsWith('/api/plugins/st-iot-bridge/')));
   });
 
   test('HUD device data remains escaped and routes only through the plugin proxy', () => {

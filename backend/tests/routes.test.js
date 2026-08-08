@@ -478,6 +478,59 @@ describe('backend routes', () => {
     assert.equal(rejected.body.error.code, 'REPLAY_PLAYER_FIELD_UNSUPPORTED');
   });
 
+  test('Tavern HUD can import, confirm and stop first-party YCY replay through the thin proxy seam', async () => {
+    const backend = await launch({ devices: [ycyDevice('tavern-ycy-1')] });
+    const status = await request(backend, '/api/tavern/status');
+    assert.equal(status.response.status, 200);
+    assert.equal(Object.hasOwn(status.body, 'ycyEnabled'), true);
+
+    const enabled = await request(backend, '/api/tavern/settings', {
+      method: 'POST',
+      body: JSON.stringify({ ycyEnabled: true }),
+    });
+    assert.equal(enabled.response.status, 200);
+    assert.equal(enabled.body.settings.ycyEnabled, true);
+
+    const imported = await request(backend, '/api/tavern/gddz/ycy/recording/import', {
+      method: 'POST',
+      headers: { 'X-ST-Source': 'sillytavern-hud' },
+      body: JSON.stringify({
+        name: '酒馆 YCY 回放',
+        events: [
+          { atMs: 0, channel: 'A', speedRaw: 10, durationMs: 200 },
+          { atMs: 260, channel: 'A', speedRaw: 0 },
+        ],
+      }),
+    });
+    assert.equal(imported.response.status, 200);
+    assert.equal(imported.body.compiledReplay.requiresUserPreview, true);
+
+    const noPreview = await request(backend, '/api/tavern/gddz/ycy/recording/play', {
+      method: 'POST',
+      headers: { 'X-ST-Source': 'sillytavern-hud' },
+      body: JSON.stringify({ recordingId: imported.body.recording.id, deviceId: 'tavern-ycy-1' }),
+    });
+    assert.equal(noPreview.response.status, 403);
+    assert.equal(noPreview.body.error.code, 'REPLAY_PREVIEW_REQUIRED');
+
+    const played = await request(backend, '/api/tavern/gddz/ycy/recording/play', {
+      method: 'POST',
+      headers: { 'X-ST-Source': 'sillytavern-hud' },
+      body: JSON.stringify({ recordingId: imported.body.recording.id, deviceId: 'tavern-ycy-1', previewConfirmed: true }),
+    });
+    assert.equal(played.response.status, 200);
+    assert.equal(played.body.dispatch, 'outputScheduler-confirmed-preview');
+    assert.equal((await request(backend, '/api/tavern/devices')).body.devices[0].data.speeds.A, 10);
+
+    const stopped = await request(backend, `/api/tavern/gddz/ycy/replay/${encodeURIComponent(played.body.playbackId)}/stop`, {
+      method: 'POST',
+      headers: { 'X-ST-Source': 'sillytavern-hud' },
+      body: JSON.stringify({ reason: 'test-stop' }),
+    });
+    assert.equal(stopped.response.status, 200);
+    assert.equal((await request(backend, '/api/tavern/devices')).body.devices[0].data.speeds.A, 0);
+  });
+
   test('reducing YCY safety settings cancels pending replay actions and stops active output', async () => {
     const backend = await launch({ devices: [ycyDevice('settings-ycy-1')] });
     backend.runtime.settings.save({ ycyEnabled: true });

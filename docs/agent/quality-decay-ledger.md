@@ -1,5 +1,157 @@
 # Quality Decay Ledger
 
+## 2026-08-08 GDDZ Tavern YCY Replay HUD
+
+Base commit and rollback point: `077526c` (`feat: add GDDZ YCY replay
+frontend`). Latest checkpoint risk: first-party YCY/Yokonex recording replay is
+visible in the desktop `联动` tab, but SillyTavern users still see only the
+legacy strength/shock HUD. If the Tavern HUD stays blind to the first-party YCY
+replay seam, users may keep treating `st-iot-bridge` as the old bridge-only
+architecture or hand-roll unsafe replay calls from prompts/tools.
+
+### Before Action
+
+- One step: expose a small `YCY` HUD tools panel that reads/imports first-party
+  recordings through the plugin proxy, shows preview summary, requires a second
+  click before playback, and stops only by backend playback id.
+- Ten steps: this panel becomes the Tavern-side bridge between first-party
+  `st-iot-bridge` UX history and `ycy-controller-public` feature migration,
+  before later role-card/story/game/latency work reaches the Tavern surface.
+- Hundred steps: if Tavern gets its own device/runtime logic, the product will
+  recreate the old duplicate architecture. The counterfactual is no Tavern YCY
+  UI until full hardware support exists, but that hides already mock-tested
+  virtual replay and slows first-party feature-equivalence validation.
+
+### UI Skill Invocation
+
+- Skill: `ui-ux-pro-max` read from
+  `/Users/apple/.codex/skills/ui-ux-pro-max/SKILL.md`.
+- References: `references/quick-reference.md` and `references/pro-rules.md`.
+- Queries:
+  `SillyTavern companion HUD replay confirmation safety progressive disclosure --domain ux`;
+  `animation accessibility z-index loading --domain ux`;
+  `composition state accessibility async buttons forms --stack vue`.
+- Selected rules: visible success/error feedback, confirmation before dangerous
+  replay, disabled loading buttons to prevent duplicate submission, semantic
+  `button/select/textarea`, dynamic ARIA state, no arbitrary new z-index layer,
+  and reduced-motion-compatible existing HUD rhythm.
+- Rejected rules: a new visual design system or a second full replay studio in
+  the Tavern HUD. This round preserves the compact existing HUD hierarchy and
+  keeps advanced editing in the desktop client.
+
+### Planned Falsification
+
+- The Tavern HUD must route only through `/api/plugins/st-iot-bridge/*`, never
+  to XiaoNian backend, control panel, BLE, WebSocket, MQTT or remote tunnel URLs.
+- The backend must expose Tavern YCY replay routes through the existing
+  `/api/tavern/*` thin-proxy seam without opening generic GDDZ routes to Tavern.
+- Playback must require an imported recording id, compatible online YCY device,
+  `ycyEnabled`, global safety consent and `previewConfirmed: true`.
+- Stop must send the server playback id to the server stop route; if no playback
+  is active, the HUD must not invent a stop success.
+- Text rendered from devices, recordings and backend errors must be escaped and
+  cannot expose token/clientId/targetId material.
+
+### Evidence
+
+- `implemented`: `backend/app.js` now exposes narrow Tavern thin-proxy routes
+  for `/api/tavern/gddz/ycy/mappings`,
+  `/api/tavern/gddz/ycy/recording/import`,
+  `/api/tavern/gddz/ycy/recording/play` and
+  `/api/tavern/gddz/ycy/replay/:playbackId/stop`; Tavern status includes
+  `ycyEnabled`, `ycySpeedRawMax` and `ycyModeMax` for HUD gating.
+- `implemented`: `integrations/sillytavern/ui/extension.js` adds the compact
+  `YCY` tools tab, sample first-party recording JSON, import-preview-confirm
+  flow, YCY device selection, YCY channel pause/enable, backend playback stop,
+  recent recording loading, onboarding step and YCY speed/mode metrics.
+- `implemented`: `integrations/sillytavern/ui/style.css` adds scoped HUD styles
+  for the YCY editor, preview, device selector and recent-import list; the
+  stylesheet hash guard was renamed to the accepted HUD baseline and updated to
+  CRLF-normalized SHA-256
+  `A0AE1E6309E009BB534CEBEE8445D9B9975D62B61F356AA38B8B20AB3C4907C7`.
+- `mock-tested`: `node --test integrations/sillytavern/tests/proxy.test.js`
+  passed 25 tests. New coverage proves the HUD imports first-party YCY recording
+  JSON through `/api/plugins/st-iot-bridge/*`, requires a first click to arm and
+  a second click to play, sends only `{ recordingId, deviceId,
+  previewConfirmed: true }`, stops by backend playback id, keeps text escaped
+  and does not render token/clientId/targetId/WebSocket/MQTT/remote tunnel
+  material.
+- `mock-tested`: `npm run test:plugin` passed 25 proxy/HUD tests, including
+  fixed loopback upstream, stripped browser auth/CSRF forwarding headers,
+  encoded-path rejection, SSE timeout safety, plugin-exit stop behavior,
+  current onboarding count, HUD hierarchy and the new YCY replay test.
+- `mock-tested`: `node --test backend/tests/routes.test.js` passed 22 tests.
+  New coverage proves Tavern can import a YCY recording, rejects playback
+  without preview confirmation, enables the explicit `ycyEnabled` gate, plays a
+  confirmed virtual YCY recording through the Tavern route and stops it by
+  playback id back to zero.
+- `mock-tested`: `npm run test:backend` passed 136 backend tests, including
+  adjacent watchdog, scheduler, YCY/DG-Lab virtual contracts, HTTP main-client
+  fixtures, replay player, settings-reduction cancellation and lifecycle
+  coverage.
+- `mock-tested`: `npm run test:frontend` passed 59 frontend tests and
+  `npm run build` passed. This round did not change desktop frontend source,
+  but rerunning those checks prevents the shared backend/status additions from
+  silently breaking the existing desktop YCY replay seam.
+- `mock-tested`: `node --check backend/app.js`,
+  `node --check integrations/sillytavern/ui/extension.js`,
+  `node --check integrations/sillytavern/tests/proxy.test.js`,
+  `node --check backend/tests/routes.test.js` and `git diff --check` returned
+  no errors.
+- `mock-tested`: an intentionally broad secret scan first flagged expected
+  negative controls in tests (`ApiKey: 'must-not-persist'` and
+  `Bearer browser-session-marker`). A follow-up non-test changed-file scan
+  returned clean across four paths; no first-party token/license material was
+  persisted.
+- `mock-tested`: an intentionally broad boundary scan first flagged existing
+  fail-closed MQTT/provisioning strings and CSS class names. A follow-up
+  added-line scan over changed executable/source seams returned clean: no new
+  direct BLE, WebSocket, MQTT, remote tunnel, `clientId`, `targetId`, token or
+  external device runtime was introduced.
+- `blocked`: current six-tab SillyTavern HUD has not been installed into a fresh
+  SillyTavern tree in this round and has not been inspected in a real browser
+  viewport matrix. Physical YCY/Yokonex hardware output was not authorized and
+  remains unclaimed.
+
+### Hostile Review
+
+- The Tavern HUD still calls the plugin path only; it does not learn XiaoNian
+  backend origin, control-panel origin, BLE, WebSocket, MQTT, Python runtime,
+  remote tunnel, target id, client id or token details.
+- The backend routes are narrow YCY replay routes under `/api/tavern/gddz/ycy/*`
+  rather than a generic GDDZ execution surface.
+- Playback is still server-owned: the HUD imports recording JSON for backend
+  preview, then playback references a stored `recordingId`; client-supplied
+  arbitrary `actions` remain rejected by existing route/backend tests.
+- Stop semantics are playback-id based. If the HUD has no active playback id,
+  it throws a local error instead of inventing stop success.
+- The remaining weak point is visual evidence, not transport safety: tests cover
+  DOM strings and interaction state, but not a current real SillyTavern browser
+  session with long recordings, narrow widths, zoom and themes.
+
+| Dimension | State | Evidence |
+| --- | --- | --- |
+| Functionality | improved | SillyTavern users now have an explicit first-party YCY recording import, preview, confirm-play and stop path |
+| Safety | improved | YCY replay keeps preview confirmation, `ycyEnabled`, compatible-device checks, watchdog/backend scheduler routing and playback-id stop semantics |
+| Evidence integrity | improved | Backend route, plugin interaction, frontend regression, build, syntax, diff, secret and boundary checks all ran freshly |
+| Installation | unchanged | Current six-tab HUD was not fresh-installed in this round |
+| Compatibility | improved | The plugin remains a loopback-only thin proxy and reuses the existing Tavern seam |
+| UX | improved | Adds a compact YCY tab with visible status, disabled busy states, preview copy and no separate full replay studio |
+| Performance | unchanged | No latency instrumentation or heavy runtime was added |
+| Maintainability | improved | YCY HUD logic consumes backend-owned recordings/playbacks instead of copying device runtime logic |
+| Observability | improved | Tavern status now exposes YCY gating fields and the HUD surfaces preview/playback states |
+| Security | improved | Header stripping, fixed upstream, text escaping and non-test secret scan remain clean |
+
+### Residual And Rollback
+
+Rollback by reverting the next checkpoint or returning to `077526c`. Remaining
+GDDZ work for this slice is current six-tab SillyTavern fresh install, real
+browser HUD viewport/theme/zoom/long-text matrix, full UI acceptance, production
+main-client implementation and separately authorized physical-device readback.
+The next device-facing implementation should not import BLE/Web
+Bluetooth/Python runtime, copy third-party code, enable remote tunnel behavior or
+store local token/license material in repository state.
+
 ## 2026-08-08 GDDZ Long-Form Traceability Correction
 
 Base commit and rollback point: `e1ab3e2` (`feat: add ycy replay player`). This

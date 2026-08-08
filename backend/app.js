@@ -142,6 +142,7 @@ async function statusPayload(runtime) {
     configuredEnabled: settings.enabled,
     strengthEnabled: settings.strengthEnabled,
     shockEnabled: settings.shockEnabled,
+    ycyEnabled: settings.ycyEnabled,
     aiAutonomy: settings.aiAutonomy,
     safetyConsentAccepted: settings.safetyConsentAccepted,
     safetyConsentRequiredVersion: SAFETY_CONSENT_VERSION,
@@ -155,6 +156,8 @@ async function statusPayload(runtime) {
     onlineDevices: onlineDevices.slice(0, 12),
     strengthMax: settings.strengthMax,
     voltageMax: settings.voltageMax,
+    ycySpeedRawMax: settings.ycySpeedRawMax,
+    ycyModeMax: settings.ycyModeMax,
     maxValue: settings.strengthMax,
     maxDurationMs: settings.maxDurationMs,
     cooldownMs: settings.cooldownMs,
@@ -271,6 +274,22 @@ function createTavernRouter(runtime) {
   router.post('/game/adjust', (req, res, next) => { try { res.json(runtime.games.adjust(req.body?.config, 'sillytavern-ai')); } catch (error) { next(error); } });
   router.post('/game/trigger', asyncRoute(async (req, res) => res.json(await runtime.games.trigger(req.body?.event, req.body?.data, 'sillytavern-ai'))));
   router.post('/game/stop', asyncRoute(async (_req, res) => res.json(await runtime.games.stop('tavern-game-stop'))));
+  router.get('/gddz/ycy/mappings', (_req, res) => res.json(runtime.ycyFeatures.listMappings()));
+  router.post('/gddz/ycy/recording/import', (req, res, next) => {
+    try { res.json(runtime.ycyFeatures.importRecording(req.body || {})); } catch (error) { next(error); }
+  });
+  router.post('/gddz/ycy/recording/play', asyncRoute(async (req, res) => {
+    const body = req.body || {};
+    let recording = body.recording;
+    if (body.recordingId) {
+      recording = runtime.ycyFeatures.getRecording(body.recordingId);
+      if (!recording) throw new XiaoNianError('YCY_RECORDING_NOT_FOUND', '未找到 YCY 录制回放', 404);
+    }
+    res.json(await runtime.replayPlayer.playYcyRecording({ ...body, ...(recording ? { recording } : {}) }));
+  }));
+  router.post('/gddz/ycy/replay/:playbackId/stop', asyncRoute(async (req, res) => {
+    res.json(await runtime.replayPlayer.stop(req.params.playbackId, req.body?.reason || 'sillytavern-hud-replay-stop'));
+  }));
   router.all('/provision/*', provisionUnavailable);
   router.all('/provision', provisionUnavailable);
   return router;

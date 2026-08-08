@@ -15,9 +15,20 @@ const TOOLS_TABS = [
     ['safety', '安全'],
     ['control', '控制'],
     ['channels', '试运行'],
+    ['ycy', 'YCY'],
     ['display', '显示'],
     ['logs', '记录'],
 ];
+const YCY_SAMPLE_RECORDING = `{
+  "name": "YCY 酒馆安全预览",
+  "channels": ["A"],
+  "events": [
+    { "atMs": 0, "channel": "A", "speedRaw": 6, "durationMs": 400 },
+    { "atMs": 450, "channel": "A", "speedRaw": 0 },
+    { "atMs": 650, "channel": "A", "mode": 2, "durationMs": 350 },
+    { "atMs": 1100, "channel": "A", "mode": 0 }
+  ]
+}`;
 
 const state = {
     status: {},
@@ -40,6 +51,12 @@ const state = {
     monitorUpdatedAt: null,
     gameContext: {},
     fallbackOpen: true,
+    ycyMappings: {},
+    ycyRecordingText: YCY_SAMPLE_RECORDING,
+    ycyImport: null,
+    ycyPlayback: null,
+    ycyArmed: false,
+    ycySelectedId: '',
     interactionActive: false,
     selectInteracting: false,
     interactionStartedAt: 0,
@@ -55,6 +72,7 @@ const TOUR_STEPS = Object.freeze([
     { selector: `#${HUD_ID} [data-tools-tab="safety"]`, title: '安全限制', content: '先确认强度、电压、单次时长与冷却上限，再开始设备输出。', expandHud: true, panel: 'safety' },
     { selector: `#${HUD_ID} [data-tools-tab="control"]`, title: '控制模式', content: '这里切换 AI 主动或被动，并调整当前设备的状态上报频率。', expandHud: true, panel: 'control' },
     { selector: `#${HUD_ID} [data-tools-tab="channels"]`, title: '低强度试运行', content: '正式联动前可在这里做短时测试，并随时停止单个通道或全部设备。', expandHud: true, panel: 'channels' },
+    { selector: `#${HUD_ID} [data-tools-tab="ycy"]`, title: 'YCY 录制回放', content: '这里接入第一方 YCY/Yokonex 录制，先导入预览，再二次确认播放。真实连接仍由小念与主客户端负责。', expandHud: true, panel: 'ycy' },
     { selector: `#${HUD_ID} [data-tools-tab="display"]`, title: '显示设置', content: '调整面板停靠位置和透明度，偏好只影响当前酒馆 HUD。', expandHud: true, panel: 'display' },
     { selector: `#${HUD_ID} [data-tools-tab="logs"]`, title: '操作记录', content: '最近动作和诊断导出位于这里，便于核对失败与停止结果。', expandHud: true, panel: 'logs' },
     { selector: `#${HUD_ID} .st-iot-hud-collapse`, title: '引导完成', content: '需要复习时，再点右上角的新手引导按钮。' },
@@ -372,6 +390,83 @@ function deviceCapabilities(device) {
     return [...new Set([...(device?.capabilities || []), ...(device?.bridgeCapabilities || [])])];
 }
 
+function recordingEvents(recording = {}) {
+    return Array.isArray(recording.events) ? recording.events : Array.isArray(recording.steps) ? recording.steps : [];
+}
+
+function parseYcyRecordingText() {
+    const parsed = JSON.parse(state.ycyRecordingText || '{}');
+    const recording = Array.isArray(parsed)
+        ? { events: parsed }
+        : (parsed?.recording && typeof parsed.recording === 'object' && !Array.isArray(parsed.recording) ? parsed.recording : parsed);
+    if (!recording || typeof recording !== 'object' || Array.isArray(recording)) throw new Error('YCY 录制必须是 JSON 对象或事件数组');
+    if (recordingEvents(recording).length < 2) throw new Error('YCY 录制至少需要 2 个事件');
+    return recording;
+}
+
+function formatYcyDuration(durationMs) {
+    const ms = Math.max(0, Math.round(Number(durationMs) || 0));
+    if (ms >= 60000) return `${Math.round(ms / 6000) / 10} 分`;
+    return `${Math.round(ms / 100) / 10} 秒`;
+}
+
+function ycyRecordingSummary(recording = {}) {
+    const events = recordingEvents(recording);
+    const channels = [...new Set([
+        ...(Array.isArray(recording.channels) ? recording.channels : []),
+        ...events.map((event) => event?.channel),
+    ].map((value) => String(value || '').trim()).filter(Boolean))];
+    const durationMs = Number(recording.durationMs) || Math.max(500, ...events.map((event) => Number(event?.atMs) || 0));
+    return {
+        name: String(recording.name || '未命名 YCY 录制').trim(),
+        eventCount: events.length,
+        channels,
+        durationLabel: formatYcyDuration(durationMs),
+    };
+}
+
+function ycyReplayCapabilities(plan = {}) {
+    const actions = Array.isArray(plan.actions) ? plan.actions : [];
+    const capabilities = [...new Set(actions.map((action) => String(action?.capability || '').trim()).filter(Boolean))]
+        .filter((capability) => ['ycy.speed', 'ycy.mode'].includes(capability));
+    return capabilities.length ? capabilities : ['ycy.speed'];
+}
+
+function ycyPlanSummary(plan = {}) {
+    const actions = Array.isArray(plan.actions) ? plan.actions : [];
+    const channels = [...new Set(actions.map((action) => String(action?.channel || '').trim()).filter(Boolean))];
+    return {
+        actionCount: Math.max(actions.length, Math.round(Number(plan.actionCount) || 0)),
+        channels,
+        capabilityLabels: ycyReplayCapabilities(plan).map((capability) => capability === 'ycy.mode' ? '模式' : '速度'),
+        durationLabel: formatYcyDuration(plan.durationMs),
+    };
+}
+
+function ycyDevices() {
+    return state.devices.filter((device) => online(device) && (supports(device, 'ycy.speed') || supports(device, 'ycy.mode')));
+}
+
+function selectedYcyDevice() {
+    const devices = ycyDevices();
+    if (!devices.length) return null;
+    const preferredIds = [state.ycySelectedId, state.selectedId, state.status.defaultDeviceId].filter(Boolean);
+    return preferredIds.map((id) => devices.find((device) => deviceId(device) === id)).find(Boolean) || devices[0];
+}
+
+function ycyReplayBlocker(target = selectedYcyDevice()) {
+    const status = state.status || {};
+    if (!state.ycyImport?.recording?.id) return '请先导入 YCY 录制';
+    if (!target) return '没有在线 YCY/Yokonex 设备';
+    if (status.gatewayReachable === false) return '主客户端离线';
+    if (status.configuredEnabled !== true || status.safetyConsentAccepted !== true) return '设备总控未确认';
+    if (status.ycyEnabled !== true) return 'YCY/Yokonex 通道已关闭';
+    if (status.watchdog?.state === 'blocked') return '安全保护已锁定';
+    const missing = ycyReplayCapabilities(state.ycyImport?.compiledReplay || {}).find((capability) => !supports(target, capability));
+    if (missing) return `设备不支持${missing === 'ycy.mode' ? '模式' : '速度'}回放`;
+    return '';
+}
+
 function watchdogView(status) {
     const watchdog = status.watchdog || {};
     if (watchdog.state === 'active' && watchdog.valid !== false) return { tone: 'ok', label: '保护中', detail: '主客户端安全倒计时有效' };
@@ -413,6 +508,18 @@ function settingRow(label, note, key, min, max, value, suffix = '', step = 1, ac
 
 function outputMetrics(target) {
     const data = outputState(target);
+    if (supports(target, 'ycy.speed') || supports(target, 'ycy.mode')) {
+        const speeds = data.speedPercents && typeof data.speedPercents === 'object' ? data.speedPercents : {};
+        const rawSpeeds = data.speeds && typeof data.speeds === 'object' ? data.speeds : {};
+        const modes = data.modes && typeof data.modes === 'object' ? data.modes : {};
+        const speedPercent = Math.max(0, ...Object.values(speeds).map((value) => Number(value) || 0));
+        const speedRaw = Math.max(0, ...Object.values(rawSpeeds).map((value) => Number(value) || 0));
+        const mode = Math.max(0, ...Object.values(modes).map((value) => Number(value) || 0));
+        return [
+            { key: 'ycy-speed', label: '速度', value: speedRaw > 0 ? `${Math.round(speedRaw)}/40` : '0/40', percent: Math.max(speedPercent, metricPercent(speedRaw, 40)), tone: speedRaw > 0 || speedPercent > 0 ? 'accent' : 'muted' },
+            { key: 'ycy-mode', label: '模式', value: mode > 0 ? `模式 ${Math.round(mode)}` : '0', percent: metricPercent(mode, 7), tone: mode > 0 ? 'ok' : 'muted' },
+        ];
+    }
     const strength = Math.max(0, numericOrNull(data.strength ?? data.power ?? data.value) ?? 0);
     const voltage = Math.max(0, numericOrNull(data.voltage ?? data.shockVoltage) ?? 0);
     const shockActive = numericOrNull(data.shock) === 1 || voltage > 0;
@@ -539,6 +646,38 @@ function renderTest(target) {
     </div></section>`;
 }
 
+function renderYcyReplay() {
+    const devices = ycyDevices();
+    const target = selectedYcyDevice();
+    const selectedId = deviceId(target);
+    const options = devices.map((device) => `<option value="${escapeHtml(deviceId(device))}" ${deviceId(device) === selectedId ? 'selected' : ''}>${escapeHtml(deviceLabel(device))}</option>`).join('');
+    let localSummary = null;
+    try { localSummary = ycyRecordingSummary(parseYcyRecordingText()); } catch (_) {}
+    const recording = state.ycyImport?.recording || null;
+    const plan = state.ycyImport?.compiledReplay || {};
+    const summary = recording ? ycyPlanSummary(plan) : localSummary;
+    const blocker = ycyReplayBlocker(target);
+    const recent = Array.isArray(state.ycyMappings?.recordings) ? state.ycyMappings.recordings.slice(-3).reverse() : [];
+    const busy = state.commandBusy || state.stopBusy;
+    const channelEnabled = state.status?.ycyEnabled === true;
+    const title = recording?.name || localSummary?.name || '等待 YCY 录制';
+    const detail = recording
+        ? `${summary.actionCount || 0} 动作 · ${(summary.channels || []).join('/') || '通道待定'} · ${summary.durationLabel}`
+        : localSummary
+            ? `${localSummary.eventCount} 事件 · ${localSummary.durationLabel}`
+            : '粘贴 JSON 后先导入预览';
+    const recentButtons = recent.map((item) => `<button type="button" class="st-iot-hud-ycy-recent interactable" data-action="load-ycy-recording" data-recording-id="${escapeHtml(item.id)}"><strong>${escapeHtml(item.name || item.id)}</strong><span>${escapeHtml(`${recordingEvents(item).length || 0} 事件`)}</span></button>`).join('');
+    return `<section id="st-iot-hud-panel-ycy" class="st-iot-hud-tools-panel" data-tools-panel="ycy" role="tabpanel" aria-labelledby="st-iot-hud-tab-ycy" ${state.activePanel === 'ycy' ? '' : 'hidden'}>
+        <div class="st-iot-hud-ycy-head"><div><strong>YCY 录制回放</strong><span>第一方录制先预览，再确认输出</span></div><span class="st-iot-hud-badge" data-tone="${state.ycyPlayback ? 'ok' : state.ycyImport ? 'warn' : 'muted'}">${state.ycyPlayback ? '播放中' : state.ycyArmed ? '待确认' : state.ycyImport ? '已预览' : '先导入'}</span></div>
+        <label class="st-iot-hud-ycy-editor"><span>录制 JSON</span><textarea class="interactable" data-setting="ycy-recording-text" spellcheck="false">${escapeHtml(state.ycyRecordingText)}</textarea></label>
+        <div class="st-iot-hud-ycy-preview"><div><strong title="${escapeHtml(title)}">${escapeHtml(title)}</strong><span title="${escapeHtml(detail)}">${escapeHtml(detail)}</span></div><em>${recording ? '后端预览有效' : '本地草稿'}</em></div>
+        <div class="st-iot-hud-form-row"><label class="st-iot-hud-device-picker st-iot-hud-ycy-device"><i class="fa-solid fa-plug" aria-hidden="true"></i><select class="interactable" data-action="select-ycy-device" aria-label="YCY 播放设备"><option value="">${devices.length ? '选择 YCY 设备' : '没有在线 YCY 设备'}</option>${options}</select></label><button type="button" class="st-iot-hud-btn interactable ${state.commandBusy ? 'is-loading' : ''}" data-action="import-ycy-recording" ${busy ? 'disabled' : ''}>${state.commandBusy ? '导入中' : '导入预览'}</button></div>
+        <div class="st-iot-hud-subactions"><button type="button" class="st-iot-hud-btn interactable" data-action="toggle-ycy-permission" aria-pressed="${channelEnabled}" ${busy ? 'disabled' : ''}>${channelEnabled ? '暂停 YCY' : '启用 YCY'}</button><button type="button" class="st-iot-hud-btn ${state.ycyArmed ? 'warning' : ''} interactable" data-action="play-ycy-replay" aria-pressed="${state.ycyArmed}" title="${escapeHtml(blocker || (state.ycyArmed ? '再次点击会播放到所选 YCY 设备' : '先锁定本次预览'))}" ${blocker || state.ycyPlayback || busy ? 'disabled' : ''}>${state.ycyArmed ? '确认播放' : '预览确认'}</button>${state.ycyPlayback ? `<button type="button" class="st-iot-hud-btn danger interactable" data-action="stop-ycy-replay" ${state.stopBusy ? 'disabled' : ''}>${state.stopBusy ? '停止中' : '停止回放'}</button>` : ''}</div>
+        <div class="st-iot-hud-inline-note" data-tone="${blocker ? 'warn' : state.ycyPlayback ? 'ok' : 'muted'}">${escapeHtml(state.ycyPlayback ? 'YCY 回放正在播放，可随时停止或使用全部停止。' : blocker || '真实连接、BLE 与设备发现仍由小念主客户端负责。')}</div>
+        ${recentButtons ? `<div class="st-iot-hud-ycy-recent-list"><span>最近导入</span>${recentButtons}</div>` : ''}
+    </section>`;
+}
+
 function renderDisplay() {
     const saved = preferences();
     const dock = saved.dock === 'left' ? 'left' : 'right';
@@ -562,9 +701,20 @@ function renderPermissions(status) {
     return `${button('toggle-strength-permission', strength ? 'fa-wave-square' : 'fa-pause', '震动', strength, strength ? '可用' : '暂停')}${button('toggle-shock-permission', shock ? 'fa-bolt' : 'fa-pause', '电击', shock, shock ? '可用' : '暂停')}${button('toggle-all-permission', all ? 'fa-link' : 'fa-link-slash', '总控', all, all ? '全开' : any ? '部分' : '暂停', allTitle)}`;
 }
 
+function toolsTabIcon(key) {
+    return {
+        safety: 'fa-shield-halved',
+        control: 'fa-sliders',
+        channels: 'fa-vial',
+        ycy: 'fa-film',
+        display: 'fa-display',
+        logs: 'fa-clock-rotate-left',
+    }[key] || 'fa-circle-dot';
+}
+
 function renderTools(status, target) {
-    const tabs = TOOLS_TABS.map(([key, label]) => `<button id="st-iot-hud-tab-${key}" type="button" class="st-iot-hud-tools-tab interactable" data-action="select-tools-panel" data-tools-tab="${key}" role="tab" aria-controls="st-iot-hud-panel-${key}" aria-selected="${state.activePanel === key}" tabindex="${state.activePanel === key ? '0' : '-1'}"><i class="fa-solid ${key === 'safety' ? 'fa-shield-halved' : key === 'control' ? 'fa-sliders' : key === 'channels' ? 'fa-vial' : key === 'display' ? 'fa-display' : 'fa-clock-rotate-left'}" aria-hidden="true"></i><span>${label}</span></button>`).join('');
-    return `<section class="st-iot-hud-tools"><button type="button" class="st-iot-hud-tools-toggle interactable" data-action="toggle-tools" aria-expanded="${state.settingsOpen}"><span><i class="fa-solid fa-sliders" aria-hidden="true"></i><span>管理与调整</span></span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button><div class="st-iot-hud-tools-body" ${state.settingsOpen ? '' : 'hidden'}><div class="st-iot-hud-tools-tabs" role="tablist" aria-label="酒馆设备管理">${tabs}</div>${renderSafety(status)}${renderControl(status, target)}${renderTest(target)}${renderDisplay()}${renderLogs()}</div></section>`;
+    const tabs = TOOLS_TABS.map(([key, label]) => `<button id="st-iot-hud-tab-${key}" type="button" class="st-iot-hud-tools-tab interactable" data-action="select-tools-panel" data-tools-tab="${key}" role="tab" aria-controls="st-iot-hud-panel-${key}" aria-selected="${state.activePanel === key}" tabindex="${state.activePanel === key ? '0' : '-1'}"><i class="fa-solid ${toolsTabIcon(key)}" aria-hidden="true"></i><span>${label}</span></button>`).join('');
+    return `<section class="st-iot-hud-tools"><button type="button" class="st-iot-hud-tools-toggle interactable" data-action="toggle-tools" aria-expanded="${state.settingsOpen}"><span><i class="fa-solid fa-sliders" aria-hidden="true"></i><span>管理与调整</span></span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button><div class="st-iot-hud-tools-body" ${state.settingsOpen ? '' : 'hidden'}><div class="st-iot-hud-tools-tabs" role="tablist" aria-label="酒馆设备管理">${tabs}</div>${renderSafety(status)}${renderControl(status, target)}${renderTest(target)}${renderYcyReplay()}${renderDisplay()}${renderLogs()}</div></section>`;
 }
 
 function render() {
@@ -622,7 +772,7 @@ function beginInteraction(event) {
     if (!control) return;
     state.interactionActive = true;
     state.interactionStartedAt = Date.now();
-    if (control.dataset?.action === 'select-device') state.selectInteracting = true;
+    if (['select-device', 'select-ycy-device'].includes(control.dataset?.action)) state.selectInteracting = true;
 }
 
 function endInteraction(event) {
@@ -635,7 +785,7 @@ function endInteraction(event) {
 }
 
 function handleHudFocusOut(event) {
-    if (event.target?.dataset?.action !== 'select-device') return;
+    if (!['select-device', 'select-ycy-device'].includes(event.target?.dataset?.action)) return;
     state.selectInteracting = false;
     endInteraction(event);
 }
@@ -657,7 +807,7 @@ function handleHudKeyDown(event) {
         return;
     }
     const control = interactiveControl(event);
-    if (control?.dataset?.action === 'select-device' && ['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(event.key)) {
+    if (['select-device', 'select-ycy-device'].includes(control?.dataset?.action) && ['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(event.key)) {
         state.selectInteracting = true;
         state.interactionActive = true;
         state.interactionStartedAt = Date.now();
@@ -734,12 +884,54 @@ async function exportDiagnostics() {
     URL.revokeObjectURL(url);
 }
 
+async function loadYcyMappings() {
+    const mappings = await request('/gddz/ycy/mappings');
+    state.ycyMappings = mappings || {};
+    return state.ycyMappings;
+}
+
+async function importYcyRecording() {
+    const recording = parseYcyRecordingText();
+    const imported = await post('/gddz/ycy/recording/import', recording, 'sillytavern-hud');
+    state.ycyImport = imported || null;
+    state.ycyArmed = false;
+    await loadYcyMappings().catch(() => {});
+    return imported;
+}
+
+async function playYcyReplay() {
+    const target = selectedYcyDevice();
+    const blocker = ycyReplayBlocker(target);
+    if (blocker) throw new Error(blocker);
+    if (!state.ycyArmed) {
+        state.ycyArmed = true;
+        setNotice('已锁定本次 YCY 预览；再次点击才会播放到设备。', 'warn');
+        return null;
+    }
+    const result = await post('/gddz/ycy/recording/play', {
+        recordingId: state.ycyImport.recording.id,
+        deviceId: deviceId(target),
+        previewConfirmed: true,
+    }, 'sillytavern-hud');
+    state.ycyPlayback = result || null;
+    state.ycyArmed = false;
+    return result;
+}
+
+async function stopYcyReplay() {
+    const playbackId = state.ycyPlayback?.playbackId;
+    if (!playbackId) throw new Error('当前没有正在播放的 YCY 回放');
+    await post(`/gddz/ycy/replay/${encodeURIComponent(playbackId)}/stop`, { reason: 'sillytavern-hud-replay-stop' }, 'sillytavern-hud');
+    state.ycyPlayback = null;
+    state.ycyArmed = false;
+}
+
 async function handleClick(event) {
     const button = event.target.closest('[data-action]');
     if (!button) return;
     const action = button.dataset.action;
-    const commandAction = ['report-delay', 'save-safety', 'test-strength', 'test-shock', 'toggle-strength-permission', 'toggle-shock-permission', 'toggle-all-permission', 'toggle-ai-autonomy'].includes(action);
-    const stopAction = ['stop-strength', 'stop-shock', 'stop-all'].includes(action);
+    const commandAction = ['report-delay', 'save-safety', 'test-strength', 'test-shock', 'toggle-strength-permission', 'toggle-shock-permission', 'toggle-all-permission', 'toggle-ai-autonomy', 'toggle-ycy-permission', 'import-ycy-recording', 'play-ycy-replay'].includes(action);
+    const stopAction = ['stop-strength', 'stop-shock', 'stop-all', 'stop-ycy-replay'].includes(action);
     if ((commandAction && (state.commandBusy || state.stopBusy)) || (stopAction && state.stopBusy)) return;
     let ownsCommandBusy = false;
     let ownsStopBusy = false;
@@ -773,6 +965,52 @@ async function handleClick(event) {
         } else if (action === 'export-diagnostics') {
             await exportDiagnostics();
             setNotice('诊断报告已导出。', 'ok');
+        } else if (action === 'load-ycy-recording') {
+            const recording = (Array.isArray(state.ycyMappings?.recordings) ? state.ycyMappings.recordings : []).find((item) => item.id === button.dataset.recordingId);
+            if (!recording) throw new Error('未找到最近导入的 YCY 录制');
+            state.ycyRecordingText = JSON.stringify({
+                id: recording.id,
+                name: recording.name,
+                channels: recording.channels,
+                durationMs: recording.durationMs,
+                events: recording.events,
+            }, null, 2);
+            state.ycyImport = null;
+            state.ycyArmed = false;
+            setNotice('已载入最近录制，请重新导入预览。', 'ok');
+        } else if (action === 'import-ycy-recording') {
+            ownsCommandBusy = true;
+            state.commandBusy = true;
+            render();
+            const imported = await importYcyRecording();
+            setNotice(imported?.recording?.id ? 'YCY 录制已导入，请二次确认后播放。' : 'YCY 录制已导入。', 'ok');
+        } else if (action === 'toggle-ycy-permission') {
+            ownsCommandBusy = true;
+            state.commandBusy = true;
+            const nextYcyEnabled = state.status.ycyEnabled !== true;
+            render();
+            await saveSettings({ ycyEnabled: nextYcyEnabled });
+            if (!nextYcyEnabled) state.ycyPlayback = null;
+            state.ycyArmed = false;
+            await refresh();
+        } else if (action === 'play-ycy-replay') {
+            if (!state.ycyArmed) {
+                await playYcyReplay();
+            } else {
+                ownsCommandBusy = true;
+                state.commandBusy = true;
+                render();
+                await playYcyReplay();
+                await refresh();
+                setNotice('YCY 回放已开始，可随时停止或使用全部停止。', 'ok');
+            }
+        } else if (action === 'stop-ycy-replay') {
+            ownsStopBusy = true;
+            state.stopBusy = true;
+            render();
+            await stopYcyReplay();
+            await refresh();
+            setNotice('YCY 回放已停止。', 'ok');
         } else if (action === 'toggle-strength-permission' || action === 'toggle-shock-permission') {
             const key = action === 'toggle-shock-permission' ? 'shockEnabled' : 'strengthEnabled';
             ownsCommandBusy = true;
@@ -877,6 +1115,12 @@ async function handleChange(event) {
         render();
         return;
     }
+    if (element.dataset.action === 'select-ycy-device') {
+        state.ycySelectedId = element.value;
+        state.ycyArmed = false;
+        render();
+        return;
+    }
     const key = element.dataset.setting;
     if (!key) return;
     if (element.type === 'range') return;
@@ -908,7 +1152,14 @@ async function handleChange(event) {
 
 function handleInput(event) {
     const key = event.target.dataset.setting;
-    if (!key || event.target.type !== 'range' || state.commandBusy || state.stopBusy) return;
+    if (!key || state.commandBusy || state.stopBusy) return;
+    if (key === 'ycy-recording-text') {
+        state.ycyRecordingText = event.target.value;
+        state.ycyImport = null;
+        state.ycyArmed = false;
+        return;
+    }
+    if (event.target.type !== 'range') return;
     if (key === 'hud-opacity') {
         const opacity = Math.max(72, Math.min(100, Number(event.target.value) || 94));
         persistPreferences({ opacity });
@@ -977,16 +1228,18 @@ async function refresh() {
     state.loading = true;
     render();
     try {
-        const [status, devices, logs, gameContext] = await Promise.all([
+        const [status, devices, logs, gameContext, ycyMappings] = await Promise.all([
             request('/status'),
             request('/devices'),
             request('/logs?limit=8').catch(() => ({ entries: [] })),
             request('/game/context').catch(() => ({})),
+            request('/gddz/ycy/mappings').catch(() => ({ recordings: [] })),
         ]);
         state.status = status;
         state.devices = devices.devices || [];
         state.logs = logs.entries || [];
         state.gameContext = gameContext || {};
+        state.ycyMappings = ycyMappings || {};
         connectMonitor();
     } catch (error) {
         state.status = { ...state.status, gatewayReachable: false, lastError: error.message };
