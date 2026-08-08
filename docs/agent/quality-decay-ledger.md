@@ -1,5 +1,131 @@
 # Quality Decay Ledger
 
+## 2026-08-09 Live Pet Avatar Motion Stability Repair
+
+Base commit and rollback point: `0da66cf` (`fix: replace unstable pet avatar
+geometry`). The `GDDZ` worktree was clean at entry. The current-worktree Vite
+and Electron runtime was already running with CDP at `127.0.0.1:9224`; no
+physical-device output is authorized or performed in this round.
+
+### Before Action
+
+- The user reported that eye spacing still changes. The previous checkpoint's
+  fixed SVG coordinates and screenshots were insufficient because the native
+  verifier set `prefers-reduced-motion: reduce` and its locator screenshots
+  disabled animations. It therefore proved only static and resized geometry,
+  while the actual compact pet still rotated from `-1deg` to `1deg` and blinked.
+- A fresh 80-frame live Electron sample reproduced the defect. Normalized
+  horizontal eye gap ranged from `0.261068` to `0.265625`; relative eye vertical
+  offset ranged from `-0.004557` to `0.004556`. The SVG data remained fixed, but
+  whole-avatar rotation changed the screen-space relationship users actually
+  perceive. This is the false assumption: design coordinates were treated as
+  equivalent to animated rendered geometry.
+- Latest-commit decay risk: `0da66cf` asserted `getBBox()` values and normalized
+  rasters only with animations disabled. Those tests can stay green while any
+  later transform rotates, skews or non-uniformly scales the complete avatar.
+  Compact minimum/default/maximum sizes, appearance palettes, expanded header
+  identity, reduced motion and future presentation adapters share this defect
+  class.
+- UI skill evidence: reread `ui-ux-pro-max/SKILL.md`, `quick-reference.md` and
+  `pro-rules.md`; searched `desktop pet avatar icon stable geometry blink motion
+  visual identity`, `desktop companion pet avatar compact control surface` and
+  `icon animation transform stability reduced motion`. Selected purposeful
+  motion, stable layout, reduced-motion support, SVG consistency and real
+  deployed inspection. Rejected adding decorative motion, a new style system or
+  static bitmap replacement because this round repairs identity stability inside
+  the accepted XiaoNian language.
+- Advisory-plan boundary remains unchanged after rereading the supplied article:
+  it is a candidate-space input, not accepted architecture. The current durable
+  plan already records identity/presentation separation, layered local-first
+  memory, provider-neutral inference, auditable proactivity, device-unavailable
+  fallback, explicit non-capability contracts and independent-main-client
+  ownership. Named engines, state libraries, databases, models and fixed timing
+  examples remain experiments rather than promises.
+
+### Decision And Planned Falsification
+
+- Keep the fixed `64x64` SVG and palette-only appearance variants. The compact
+  identity may translate vertically as one rigid image, but must not rotate,
+  skew or scale during ambient motion. Eye blinking may change eyelid height but
+  may not move either eye center or alter the horizontal eye gap.
+- Add a static contract rejecting rotation and scaling in `xnFloat`. More
+  importantly, make the native verifier enable production motion, continuously
+  sample beyond complete float and blink periods, and measure every
+  `[data-feature]` center relative to the rendered avatar. Reject center drift,
+  eye-gap drift and left/right vertical misalignment, then restore reduced
+  motion before the existing resize and screenshot matrix. Directly seeking a
+  paused CSS animation was rejected after a mutation probe showed Chromium could
+  report changed progress while retaining the same rendered transform.
+- Alternative rejected: loosen the existing raster tolerance or merely slow the
+  rotation. Either keeps a known screen-space defect and again asks subjective
+  review to find what automation was designed to miss. Removing all motion was
+  also rejected because a small rigid vertical float preserves presence without
+  recomposing the face.
+- Counterfactual: a translation-only SVG can still look poor at small raster
+  sizes, and future expression adapters may intentionally move features. Static
+  size rasters and human screenshot review remain required; intentional
+  expressions must declare a separate bounded composition contract instead of
+  silently weakening the ambient-identity invariant.
+- Planned evidence: focused layout contracts, live Electron animation matrix,
+  current screenshots, build, `git diff --check`, changed-file secret scan and
+  hostile diff review. Packaged platforms, GPU/display-scale variation,
+  imported renderers and real-user acceptance remain `blocked`.
+
+### Result
+
+- `mock-tested`: `xnFloat` now performs only rigid vertical translation. It no
+  longer rotates, skews or scales the avatar, while the existing blink and
+  reduced-motion behavior remain available.
+- `mock-tested`: the current Electron verifier enabled production motion and
+  sampled 80 live frames across `6320ms`, covering complete float and blink
+  periods. Normalized horizontal eye-gap drift and left/right eye vertical
+  offset were both exactly `0`; the largest other feature-center drift was
+  approximately `1.2e-7`, attributable to browser floating-point layout.
+- Evidence-harness repair: the first deterministic seek implementation was not
+  accepted. A hostile probe showed Chromium could report updated CSS animation
+  progress while retaining the same rendered transform. The final gate samples
+  elapsed live time. An injected accelerated version of the retired rotation
+  produced eye-gap drift `0.004429` and eye-line range `0.008639`, so the current
+  metric rejected the negative control and the temporary style was removed.
+- Focused verification passed: 109 frontend tests, 43 Electron tests, 15
+  delivery tests, production Vite build and the current live Electron CDP
+  verifier. The verifier reports `petAvatarLiveMotionVerified:true` alongside
+  the existing static raster, appearance, resize and expanded-card evidence.
+  `node scripts/verify-delivery.js` also passed repository layout, device layer,
+  package boundary, credentials and quality workflow checks. No physical-device
+  command or output occurred.
+
+### Hostile Review And Residual
+
+- Static vector coordinates, disabled-animation screenshots and animation
+  progress values are explicitly insufficient for motion acceptance. The live
+  gate now measures screen-space relationships, and its mutation control proves
+  it rejects the reported rotation class.
+- Hostile review found that an early static regex crossed into the blink
+  keyframes without rejecting axis-specific scales, and that a sampling failure
+  could leave reduced-motion emulation unrestored. The final static check reads
+  only the `xnFloat` declaration and rejects axis variants; the live check uses
+  `finally`, temporarily selects repeatable `system` motion, derives coverage
+  from reported CSS durations and restores the user's prior motion attribute.
+- This repair intentionally permits eye-height change during a synchronized
+  blink but forbids eye-center movement. Future intentional expression, gaze or
+  lip animation needs a declared expression-specific bound and visual matrix;
+  it cannot silently weaken the ambient identity invariant.
+- `blocked`: packaged platform renderers, GPU/display-scale variation,
+  multi-display movement, low-resource measurement, imported Live2D/VRM/assets
+  and real-user visual acceptance remain unproved.
+
+Quality dimensions: functionality `improved` by stable live avatar composition;
+safety `unchanged` because device authority and output paths were untouched;
+evidence integrity `improved` by replacing a false-positive static/seek model
+with elapsed live sampling and a rejecting mutation; installation `unknown`;
+compatibility `unknown` outside current macOS development Electron; UX
+`improved`; performance `unchanged` without a resource benchmark;
+maintainability `improved` by an explicit ambient-motion invariant;
+observability `improved` through per-feature drift metrics; security
+`unchanged`. Remaining unknowns stay in Unfinished and do not block this scoped
+checkpoint.
+
 ## 2026-08-09 Pet Avatar False-Positive Repair
 
 Base commit and rollback point: `caeb1e4` (`fix: stabilize native pet face

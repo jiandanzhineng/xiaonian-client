@@ -173,6 +173,109 @@ function assertPetAvatarComposition(reference, candidate, label, tolerance = 0.0
   }
 }
 
+async function inspectLivePetAvatarMotion(page, selector = '.xn-pet__face', sampleCount = 80, intervalMs = 80) {
+  const pet = page.locator('.xn-pet');
+  const originalMotion = await pet.getAttribute('data-motion');
+  await pet.evaluate((element) => { element.dataset.motion = 'system'; });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  try {
+    return await page.evaluate(async ({ avatarSelector, samplesRequired, sampleIntervalMs }) => {
+      const avatar = document.querySelector(avatarSelector);
+      if (!(avatar instanceof SVGSVGElement)) throw new Error(`pet avatar is missing: ${avatarSelector}`);
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const animations = avatar.getAnimations({ subtree: true });
+      const animationNames = animations.map((animation) => animation.animationName).filter(Boolean);
+      if (!animationNames.includes('xnFloat') || !animationNames.includes('xnBlink')) {
+        throw new Error(`pet motion animations are incomplete: ${animationNames.join(',')}`);
+      }
+      const animationDurationsMs = {};
+      for (const animation of animations) {
+        const duration = Number(animation.effect?.getTiming()?.duration);
+        if (!animation.animationName || !Number.isFinite(duration) || duration <= 0) continue;
+        animationDurationsMs[animation.animationName] = Math.max(
+          animationDurationsMs[animation.animationName] || 0,
+          duration,
+        );
+      }
+      const maximumAnimationDurationMs = Math.max(...Object.values(animationDurationsMs));
+      if (!Number.isFinite(maximumAnimationDurationMs)) throw new Error('pet animation durations are invalid');
+      const actualSampleCount = Math.max(
+        samplesRequired,
+        Math.ceil(maximumAnimationDurationMs / sampleIntervalMs) + 2,
+      );
+
+      const samples = [];
+      const snapshot = () => {
+        const avatarBox = avatar.getBoundingClientRect();
+        const features = {};
+        for (const feature of avatar.querySelectorAll('[data-feature]')) {
+          const box = feature.getBoundingClientRect();
+          features[feature.dataset.feature] = {
+            centerX: (box.x + box.width / 2 - avatarBox.x) / avatarBox.width,
+            centerY: (box.y + box.height / 2 - avatarBox.y) / avatarBox.height,
+          };
+        }
+        return {
+          features,
+          eyeGapX: features['right-eye'].centerX - features['left-eye'].centerX,
+          eyeOffsetY: features['right-eye'].centerY - features['left-eye'].centerY,
+        };
+      };
+
+      for (let index = 0; index < actualSampleCount; index += 1) {
+        samples.push(snapshot());
+        if (index < actualSampleCount - 1) {
+          await new Promise((resolve) => setTimeout(resolve, sampleIntervalMs));
+        }
+      }
+
+      const range = (values) => ({
+        min: Math.min(...values),
+        max: Math.max(...values),
+        delta: Math.max(...values) - Math.min(...values),
+      });
+      const featureCenterDrift = {};
+      for (const featureName of Object.keys(samples[0].features)) {
+        featureCenterDrift[featureName] = {
+          x: range(samples.map((sample) => sample.features[featureName].centerX)),
+          y: range(samples.map((sample) => sample.features[featureName].centerY)),
+        };
+      }
+      return {
+        animationNames: [...new Set(animationNames)].sort(),
+        animationDurationsMs,
+        maximumAnimationDurationMs,
+        motionProfile: 'system',
+        sampledDurationMs: (samples.length - 1) * sampleIntervalMs,
+        sampleCount: samples.length,
+        featureCenterDrift,
+        eyeGapX: range(samples.map((sample) => sample.eyeGapX)),
+        eyeOffsetY: range(samples.map((sample) => sample.eyeOffsetY)),
+      };
+    }, { avatarSelector: selector, samplesRequired: sampleCount, sampleIntervalMs: intervalMs });
+  } finally {
+    await pet.evaluate((element, motion) => { element.dataset.motion = motion || 'system'; }, originalMotion);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+  }
+}
+
+function assertLivePetAvatarMotionStable(result, tolerance = 0.0001) {
+  assert.ok(result.sampleCount >= 80, `pet motion sampled only ${result.sampleCount} frames`);
+  assert.ok(result.sampledDurationMs >= 6_300, `pet motion sampled only ${result.sampledDurationMs}ms`);
+  assert.equal(result.motionProfile, 'system');
+  assert.ok(result.sampledDurationMs >= result.maximumAnimationDurationMs,
+    `pet motion did not cover its longest ${result.maximumAnimationDurationMs}ms period`);
+  assert.ok(result.animationNames.includes('xnFloat'), 'pet float animation was not sampled');
+  assert.ok(result.animationNames.includes('xnBlink'), 'pet blink animation was not sampled');
+  assert.ok(result.eyeGapX.delta <= tolerance, `live eye gap drifted by ${result.eyeGapX.delta}`);
+  assert.ok(Math.max(Math.abs(result.eyeOffsetY.min), Math.abs(result.eyeOffsetY.max)) <= tolerance,
+    `live eyes left their shared horizontal line: ${JSON.stringify(result.eyeOffsetY)}`);
+  for (const [feature, drift] of Object.entries(result.featureCenterDrift)) {
+    assert.ok(drift.x.delta <= tolerance, `${feature} live centerX drifted by ${drift.x.delta}`);
+    assert.ok(drift.y.delta <= tolerance, `${feature} live centerY drifted by ${drift.y.delta}`);
+  }
+}
+
 async function normalizedAvatarPixels(page, selector = '.xn-pet__face', size = 96) {
   const png = await page.locator(selector).screenshot({ animations: 'disabled', omitBackground: true });
   const pixels = await page.evaluate(async ({ base64, outputSize }) => {
@@ -442,6 +545,8 @@ async function main() {
     const defaultAvatarGeometry = await inspectPetAvatarGeometry(petPage);
     const defaultAvatarRaster = await normalizedAvatarPixels(petPage);
     const defaultAvatarRasterMetrics = inspectAvatarRaster(defaultAvatarRaster);
+    const liveAvatarMotion = await inspectLivePetAvatarMotion(petPage);
+    assertLivePetAvatarMotionStable(liveAvatarMotion);
     const originalAppearance = await petPage.locator('.xn-pet').getAttribute('data-appearance');
     for (const appearance of ['blush', 'mint']) {
       await petPage.locator('.xn-pet').evaluate((pet, value) => { pet.dataset.appearance = value; }, appearance);
@@ -604,6 +709,7 @@ async function main() {
       petViewport,
       petMoveResizeVerified: true,
       petAvatarRasterVerified: true,
+      petAvatarLiveMotionVerified: true,
       petAppearanceGeometryVerified: true,
       petExpandedThemeMatrixVerified: true,
       petAvatarGeometry: {
@@ -614,6 +720,7 @@ async function main() {
         expandedHeaderAvatarSize: expandedAvatarGeometry.renderedWidth,
         normalizedEyeGap: defaultAvatarGeometry.eyeGap,
         normalizedRasterEyeGap: defaultAvatarRasterMetrics.eyeGap,
+        liveMotion: liveAvatarMotion,
         rasterRmse: {
           minimum: minimumAvatarRmse,
           larger: largerAvatarRmse,

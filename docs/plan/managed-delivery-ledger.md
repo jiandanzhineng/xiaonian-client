@@ -68,8 +68,9 @@ this repository ledger owns the durable implementation queue.
   presentation-adapter contract for CSS/static, Live2D, VRM and future platform
   shapes; include viewport, asset lifecycle, expression/action/lip mapping,
   input hit regions, low-resource fallback and import/license validation. The
-  immutable SVG placeholder is now `mock-tested`; Live2D, VRM and all imported
-  engines remain unfinished rather than implied current capability.
+  immutable SVG placeholder and translation-only ambient-motion invariant are
+  now `mock-tested`; intentional gaze/expression/lip bounds, Live2D, VRM and all
+  imported engines remain unfinished rather than implied current capability.
 - P1: promote every desktop-pet-only capability into a complete main-client
   configuration or workbench when it is more than a bounded shortcut. The pet
   may expose conversation, status, emergency stop and reversible shortcuts; it
@@ -92,9 +93,11 @@ this repository ledger owns the durable implementation queue.
 - P2: evaluate the advisory article's remaining open decisions without turning
   its examples into commitments: state-machine adoption threshold, platform-
   native presentation adapters, cross-surface personality invariants, periodic
-  authorization review, truthful hidden/privacy presence, model timeout UX and
-  one evidence-backed first-playable value moment. Named libraries and fixed
-  durations remain candidates until a falsifiable prototype wins.
+  authorization review, truthful hidden/privacy presence, multi-device memory
+  partition/synchronization, proactive trust-calibration, capability-metadata
+  routing, model timeout UX and one evidence-backed first-playable value moment.
+  Named libraries, model sizes and fixed durations remain candidates until a
+  falsifiable prototype wins.
 
 ### Current Evidence And Rejection
 
@@ -102,7 +105,10 @@ this repository ledger owns the durable implementation queue.
   viewport instead of independently positioned facial DOM. Live Electron
   checks measure `42`, `52`, `80` and `108px` compact avatars, preserve SVG eye
   gap `0.265625` and screenshot-derived eye gap `0.262269`, compare normalized
-  raster composition, and verify classic/blush/mint geometry. Expanded mode
+  raster composition, and verify classic/blush/mint geometry. A second live
+  gate samples 80 production-motion frames across `6320ms`; eye-gap drift and
+  left/right eye vertical offset are both `0`, and an injected rotation mutant
+  is rejected. Expanded mode
   removes the compact orb and bounds one identity avatar to `38px` in the real
   header; current light/dark captures contain neither a giant duplicate head
   nor an empty identity row. Browser-host role, preference and YCY matrices use

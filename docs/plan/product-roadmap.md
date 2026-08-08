@@ -83,10 +83,13 @@ firmware or device registry.
 - Character identity, persona, memory, permissions and story state are a stable
   domain core; CSS, Live2D, VRM and future platform characters are replaceable
   presentation adapters. Resizing a presentation viewport must preserve both
-  normalized feature/anchor geometry and real rasterized composition. The
+  normalized feature/anchor geometry, live screen-space relationships and real
+  rasterized composition. Ambient identity motion may translate the complete
+  image but cannot rotate, skew or non-uniformly scale its facial layout. The
   immutable `64x64` SVG placeholder is `mock-tested` at `42/52/80/108px` plus a
   bounded `38px` expanded-header identity in both themes; the rejected
-  proportional-CSS and duplicate-head layouts are retired by contract.
+  proportional-CSS, rotating-face and duplicate-head layouts are retired by
+  static contract plus a `6320ms`/80-frame live-motion gate and mutation control.
   Imported presentation engines and real-user acceptance remain later work.
 - Sensing and memory stay local-first with explicit retention, inspection,
   correction, export and deletion. Model and sensor results create expiring
