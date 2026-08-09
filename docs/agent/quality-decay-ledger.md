@@ -1,5 +1,182 @@
 # Quality Decay Ledger
 
+## 2026-08-09 Multi-Instance Scene And Device-Generation Contract
+
+Base commit and rollback point: `f6de1cb` (`checkpoint: preserve blocked
+waveform workspace exploration`). The worktree was clean except for untracked
+`tmp/` research material at entry. No physical-device output, BLE write,
+pairing, provisioning, firmware operation or hardware acceptance is authorized.
+This round is limited to durable requirements, source audit records and an
+output-free v2 scene contract.
+
+### Before Action
+
+- Latest-commit audit: `f6de1cb` correctly preserved the rejected waveform
+  exploration as `blocked`, but the existing v1 helper still encodes
+  `role + profileId` binding. That model cannot express multiple concrete
+  hosts of the same brand/profile, independent A/B waveforms on each host,
+  YCY generation differences, CUNZHI01 electrical/vibration/kegel-pressure/
+  tiptoe-pressure/game-mode semantics, total countdown timing or per-clip loop
+  ownership. Continuing visual polish on top of that model would recreate the same product error with nicer
+  styling.
+- Root false assumption: a brand or profile is not a device instance, and a
+  waveform source is not a workspace. The product object must be
+  `scene -> logical slot -> device-instance binding -> typed capability endpoint
+  -> channel track`, with profile generation only deciding which controls are
+  visible and which adapter can compile safely.
+- User review translated into objective sibling checks: the workbench must feel
+  as natural as mature music/timeline tools in priority, not in skin; ordinary
+  users see device groups, target objects, strength/rhythm/duration/loop and
+  total countdown before Hz/ms/us; adding/removing YCY, DG-Lab and CUNZHI01
+  instances is a first-class task; one-step repairs beat nested submenus; and
+  unsupported generation controls must be absent or blocked rather than shown
+  as decorative sliders.
+- Source refresh: `git ls-remote` confirmed current public HEADs
+  `YCY-YOKONEX/YCY-YOKONEX-OpenSource@521b9a238ac6807972b1e7685e704d526894e630`,
+  `YCY-YOKONEX/API-bridge@245388033c4009041459e782e3ee5d692c7e3c85`,
+  `dungeonlab-open/dglab-bluetooth-protocol@0155a23cfc123d1243b96482ea475d147573ce8f`
+  and `jiandanzhineng/hardware@0c8b575ece6c7b7b03845bdce50de315abccb796`.
+  Existing local official/first-party markdown proved YCY toy/cup neutral A/B/C
+  motor facts, EMS v2 auxiliary motor/step/IMU capabilities and CUNZHI01
+  `pressure`/`pressure1`/`game_mode` semantics. Local PDF text extraction tools
+  were unavailable, so unconverted PDF-only details remain `blocked` or
+  candidate evidence.
+
+### UI Skill And Decision Evidence
+
+- Reread `evidence-led-delivery/SKILL.md`, `ui-ux-pro-max/SKILL.md`,
+  `references/quick-reference.md`, `references/pro-rules.md`, repository
+  `AGENTS.md`, the roadmap, complete requirements charter, migration plan,
+  SillyTavern README, verification matrix and managed ledger. Ran UX/chart
+  searches for `desktop companion multi device timeline waveform natural control
+  beginner`, `progressive disclosure complex controls waveform editor`, `time
+  series timeline chart interactive multi track` and `navigation hierarchy
+  desktop app control settings`. This continuation reread the same skills and
+  project rules, then ran `desktop companion device waveform natural music
+  workspace progressive disclosure` as a design-system query, UX searches for
+  workflow hierarchy/proximity and audio-workstation timeline mental models,
+  product/color/typography searches for professional desktop tool direction,
+  and a Vue stack search for state/performance reminders.
+- Selected rules: one authoritative workspace; status and blockers near the
+  action; progressive disclosure for engineering parameters; visible labels,
+  units and recovery; time-series/timeline visualization with pause/zoom/table
+  fallback; keyboard/touch reachable controls; no color-only state; predictable
+  hierarchy and no nested control destinations. Rejected rules or directions:
+  marketing composition, cosmetic music-app mimicry, new brand pages, hidden
+  sampling toggles, profile fan-out, density/font shrinking to hide layout
+  failure, and copying third-party code before license review.
+- One-step horizon: add a schema/test/document checkpoint that makes the correct
+  scene model impossible to forget. Ten-step horizon: workspace UI, revisioned
+  preview, undo/history, virtual synchronized runner, readback/drift/reconnect,
+  physical binding and Tavern convergence all consume the same contract.
+  Hundred-step horizon: later brands, generations, sensors and platforms add
+  profiles/endpoints/instances without multiplying pages or rewriting safety
+  policy.
+- Counterfactual: introducing v2 too early could create parallel schemas and
+  migration burden. Mitigation is to keep v2 output-free, contract-level and
+  explicitly unbound to the scheduler while recording v1 migration as blocked.
+
+### Planned Falsification
+
+- A scene fixture must contain one DG-Lab host, one arbitrary YCY device and one
+  CUNZHI01 simultaneously, with total countdown, per-clip duration, per-clip
+  loop count/time and a final-zero barrier.
+- Multiple instances of the same brand/profile must be accepted only through
+  distinct logical slots; old one-brand/one-profile fan-out and compile-time
+  physical identifiers must be rejected.
+- DG-Lab and YCY EMS hosts must expose independent A/B channel tracks per
+  concrete instance; YCY EMS v2 auxiliary motor/step/IMU facts must not be
+  collapsed into A/B waveforms; CUNZHI01 electrical, vibration, kegel pressure,
+  tiptoe pressure and game-mode status semantics must remain distinct.
+- YCY cup v1 must stay neutral A/B/C motor control until official or first-party
+  product mapping proves labels such as rotation, suction or vibration.
+- YCY enema generation capability differences must be represented: v1 cannot
+  receive flow, water-temperature or air-speed controls; later/GCQ-like
+  controls stay candidate/blocked until official or physical evidence exists.
+
+### Quality Dimensions Before Change
+
+| Quality dimension | Assessment | Evidence |
+| --- | --- | --- |
+| Functionality | degraded | Current v1 role/profile binding cannot express the user-requested scene model |
+| Safety | unchanged | Existing work remains output-free; no hardware action is authorized |
+| Evidence integrity | improved | Prior blocked checkpoint names the false model instead of accepting it |
+| Installation | unchanged | No package behavior is planned |
+| Compatibility | unknown | v1-to-v2 migration is not implemented |
+| UX | degraded | Current mental model remains too technical and not instance-aware |
+| Performance | unknown | Multi-instance normalization cost is unmeasured but expected small |
+| Maintainability | degraded | Profile fan-out would create duplicate UI responsibilities if left in place |
+| Observability | unchanged | v1 diagnostics exist; per-instance endpoint evidence does not |
+| Security | unchanged | The new contract must keep rejecting physical identifiers and secrets |
+
+### During Action And Evidence
+
+- `implemented`: added `backend/services/sceneProjectV2Schema.js` as an output-
+  free v2 scene contract. It rejects physical identifiers, token-shaped fields,
+  remote endpoints and executable text before normalization. It catalogs
+  DG-Lab, YCY/Yokonex and CUNZHI01 profiles as typed capability endpoints
+  instead of brand pages or file sources.
+- `implemented`: added `backend/tests/sceneProjectV2Schema.test.js` with
+  adversarial fixtures for one DG-Lab host plus one YCY device plus one
+  CUNZHI01, duplicate same-profile instance rejection, independent A/B tracks,
+  CUNZHI01 typed output/sensor separation, unsupported YCY generation controls
+  and hostile field rejection.
+- `implemented`: refined the device-family facts after local official/first-
+  party review. YCY EMS v2 auxiliary feedback motor, step count and IMU are
+  typed capabilities; YCY cup v1 remains neutral A/B/C motor control until
+  official or first-party mapping proves rotation/suction/vibration labels;
+  CUNZHI01 separates `electrical.envelope`, `vibration.power`,
+  `pressure.kegel`, `tiptoe.pressure` and firmware `game-mode` status.
+- `implemented`: updated the complete requirements charter, product roadmap,
+  managed ledger, public-source snapshot, cross-brand audit and verification
+  matrix so future Active goals and UI rounds inherit the corrected model.
+- `mock-tested`: `node --test backend/tests/sceneProjectV2Schema.test.js`
+  passed 5 tests on 2026-08-10.
+- `mock-tested`: `npm run test:backend` passed 298 tests on 2026-08-10,
+  including the new v2 schema suite.
+- `implemented`: `npm run build` completed successfully on 2026-08-10.
+- `implemented`: `git diff --check` reported no whitespace errors on
+  2026-08-10.
+
+### Hostile Review And Remaining Risks
+
+- Hostile review: the v2 schema deliberately remains `previewOnly: true`,
+  `executionReady: false` and `scene-contract-only-no-device-write`; it cannot
+  be mistaken for a physical runner unless a future change removes those guards.
+  The tests also reject the old profile-only fan-out and duplicate same-profile
+  local instance keys, which were the main hidden failure modes in the rejected
+  UI.
+- Residual P0: the visible workspace still does not consume v2, so current UI
+  can remain confusing even though the contract is correct. Next UI work must
+  rebuild the workbench around concrete device slots, channel tracks, clip loop
+  controls, total countdown and beginner-first labels before more visual polish.
+- Residual P0: v1-to-v2 migration, undo/history, stale-preview revisioning,
+  synchronized virtual runner, ownership leases, drift/readback/disconnect
+  policy, packaged activation and independent main-client binding are all
+  `blocked`.
+- Residual safety: no physical device was authorized or touched. No BLE, MQTT,
+  WebSocket transport, pairing, provisioning, firmware operation or hardware
+  readback exists for this v2 scene contract.
+- Residual research: YCY cup generation labels beyond neutral A/B/C motor facts,
+  YCY enema v2/GCQ-like controls, CUNZHI01 carrier-frequency semantics and
+  several PDF-only details remain `blocked` until official, first-party or
+  hardware evidence is available.
+
+### Quality Dimensions After Change
+
+| Quality dimension | Assessment | Evidence |
+| --- | --- | --- |
+| Functionality | improved | v2 output-free scene model now covers multi-instance, multi-brand, typed endpoint and loop/countdown requirements |
+| Safety | unchanged | No physical output path was added; execution remains blocked by contract |
+| Evidence integrity | improved | Claims are split into `implemented`, `mock-tested` and `blocked`; backend tests and diff check are fresh |
+| Installation | unchanged | No installer or package behavior changed |
+| Compatibility | unknown | v1-to-v2 migration and Tavern convergence remain blocked |
+| UX | improved | Requirements now force beginner-first timeline semantics, but visible UI acceptance remains blocked |
+| Performance | unknown | Normalization is bounded; no low-resource or runner performance test was run |
+| Maintainability | improved | Device-family facts and future UI ownership now share one scene contract |
+| Observability | improved | Diagnostics can name blocked candidate profiles and typed endpoints, but runtime readback is absent |
+| Security | improved | Schema rejects secret-shaped fields, physical identifiers, remote endpoints and executable text |
+
 ## 2026-08-09 Waveform Workbench Beginner-First Visual Repair
 
 Base commit and rollback point: `df4a468` (`feat: establish safe cross-brand

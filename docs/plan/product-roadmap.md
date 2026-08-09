@@ -1,6 +1,6 @@
 # XiaoNian Product Roadmap
 
-Updated: 2026-08-09.
+Updated: 2026-08-10.
 
 ## Product Boundary
 
@@ -202,6 +202,22 @@ firmware or device registry.
   CUNZHI01 non-waveform actuators and later devices join the same scene through
   typed tracks, monotonic scheduling, latency compensation, readback/drift
   correction, ownership, disconnect policy, stop-all and final-zero barriers.
+- The next waveform architecture baseline is `xiaonian.scene-project.v2`, not
+  another polish pass on the rejected `场景与目标` panel. It models
+  `scene -> logical slot -> device-instance binding -> typed capability endpoint
+  -> channel track`, supports zero-to-many concrete instances per brand/profile,
+  and keeps each host's A/B or typed actuator channels independent. Ordinary UI
+  must make adding/removing DG-Lab, YCY EMS/cup/enema generations and CUNZHI01
+  instances feel like arranging tracks on one natural timeline: target, rhythm,
+  strength/speed, duration, loop and total countdown first; Hz/ms/us, pulse
+  width, sampling, drift and protocol fields only in explained advanced
+  disclosure. YCY EMS v2 auxiliary motor/step/IMU capabilities, YCY cup
+  A/B/C motor capabilities and CUNZHI01 kegel-pressure/tiptoe-pressure/game-
+  mode status must stay typed instead of being collapsed into one electrical
+  host. YCY enema v1 must not expose flow, water-temperature or air-speed
+  controls; YCY cup rotation/suction/vibration labels and candidate later
+  generations remain blocked until official, first-party or hardware evidence
+  confirms them.
 - Development evidence must belong to the visible runtime. Each launcher now
   owns a per-launch UUID-marked Vite response, treats Electron single-instance
   conflict as an explicit nonzero failure and retries SIGINT/SIGTERM through

@@ -11,21 +11,31 @@ this repository ledger owns the durable implementation queue.
 
 ### Unfinished
 
-- P0: deepen the unified waveform workspace beyond the now `mock-tested`
-  canonical project and plan-only target compilers. The schema, explicit
-  engineering units, DG-Lab V3/V4, YCY EMS V1/V2, CUNZHI01 fail-closed electrical
-  profile and typed YCY cup/enema/CUNZHI01 action roles are in place. User
-  review rejects the current source-shaped `波形库`/`Pulse 文件` split and the
-  default eleven-field `场景与目标` compiler panel. First replace it with one
-  waveform workbench: one combined material/file intake, a visual multi-track
-  timeline, direct device tracks, beginner rhythm/strength/duration/loop
-  controls, optional advanced engineering disclosure and live visual feedback.
-  Then build a deterministic output-free virtual scene runner with one monotonic clock,
+- P0: rebuild the unified waveform workspace around `xiaonian.scene-project.v2`
+  instead of polishing the rejected `场景与目标` panel. The new output-free
+  contract now proves the required chain `scene -> logical slot ->
+  device-instance binding -> typed capability endpoint -> channel track`, with
+  one DG-Lab host, one arbitrary YCY device and one CUNZHI01 sharing a countdown
+  clock; multiple concrete instances per brand/profile; independent A/B tracks
+  per DG-Lab or YCY EMS host; CUNZHI01 electrical/vibration/pressure separation;
+  CUNZHI01 separate kegel pressure, tiptoe pressure and firmware game-mode
+  status endpoints; YCY EMS v2 auxiliary feedback motor, step count and IMU
+  capability facts; neutral YCY cup A/B/C motor capabilities until official
+  product mapping confirms rotation/suction/vibration labels; and blocked
+  generation-specific controls. Next implementation must make one combined
+  material/file intake, a visual multi-track timeline, add/remove controls for
+  DG-Lab, YCY EMS/cup/enema generations and CUNZHI01 instances, per-slot/per-
+  channel waveform assignment, per-clip duration and loop count/loop time,
+  total countdown, beginner rhythm/strength/speed controls, threshold
+  "capture current value" affordances for sensor-driven tracks, optional
+  explained engineering disclosure with ranges, and live visual feedback.
+  Then build a
+  deterministic output-free virtual scene runner with one monotonic clock,
   ownership lease, latency compensation, late-action fencing, target readback,
   drift correction, disconnect cancellation, unified stop and final-zero
-  acknowledgement. Then add visual multi-track editing, undo/version/history,
-  project migration and stale-preview revision checks before any guarded
-  physical binding is considered.
+  acknowledgement. Then add undo/version/history, project migration and
+  stale-preview revision checks before any guarded physical binding is
+  considered.
 
 - P0: finish real independent-main-client and hardware acceptance for safe
   shutdown. `xiaonian.stop-all.v1` plus the bounded historical first-party
@@ -55,7 +65,12 @@ this repository ledger owns the durable implementation queue.
   parallel to DG-Lab/郊狼: official protocol/interface docs, official or
   near-official bridge/API repositories, SDKs, third-party game/voice/live/
   automation adapters, waveform formats, telemetry/readback, error semantics,
-  safety recovery, license boundaries and adoption/rejection reasons.
+  safety recovery, license boundaries and adoption/rejection reasons. Current
+  evidence must distinguish YCY EMS A/B electrical hosts plus their auxiliary
+  feedback/sensor capabilities, toy/cup neutral A/B/C motor endpoints before
+  product-label mapping, enema pump/sensor endpoints and candidate later-
+  generation controls; unsupported v1 controls must remain absent rather than
+  disabled clutter.
 - P0: restore the mature desktop core journey around XiaoNian conversation and
   nearby contextual projections. The client must not open on a device access
   center, backend terminal, setup checklist, plugin HUD, log stream or settings
@@ -139,6 +154,23 @@ this repository ledger owns the durable implementation queue.
 
 ### Current Evidence And Rejection
 
+- `mock-tested`: `xiaonian.scene-project.v2` now exists as an output-free schema
+  and adversarial test fixture. It accepts one DG-Lab host, one arbitrary YCY
+  device and one CUNZHI01 in one scene; accepts multiple concrete DG-Lab and
+  YCY EMS instances through distinct logical slots; preserves independent A/B
+  tracks per host; records clip start, duration, loop count/time and total
+  countdown; keeps CUNZHI01 electrical envelope, vibration output, kegel
+  pressure, tiptoe pressure and firmware game-mode status separate; keeps YCY
+  EMS v2 auxiliary motor/step/IMU facts typed; keeps YCY cup v1 at neutral A/B/C
+  motor capability until official product labels are mapped; rejects YCY enema
+  v1 air/water-temperature controls; marks later/GCQ-like controls as blocked
+  candidate evidence; fixes sampling as automatic active-low-latency/idle-
+  backoff policy; and rejects old profile-only fan-out, physical identifiers,
+  remote endpoints and executable text.
+- `blocked`: v2 is not wired to the visible workspace, v1 compiler, virtual
+  synchronized runner, packaged activation, independent main-client binding or
+  physical hardware. The accepted visible workflow still needs a real
+  multi-instance track editor and full UI matrix.
 - `mock-tested`: one canonical waveform project now feeds logical DG-Lab,
   YCY EMS and CUNZHI01 electrical profiles plus typed YCY cup, YCY enema and
   CUNZHI01 M-channel roles. The workspace exposes frequency, period, pulse

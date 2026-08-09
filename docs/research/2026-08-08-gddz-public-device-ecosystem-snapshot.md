@@ -183,3 +183,18 @@ YCY/Yokonex 与 DG-Lab 都要按品牌族持续补全协议、状态、波形、
 公开参考仓库的主要价值是协议事实、设备能力矩阵、错误场景、UI 信息架构、游戏事件流和测试夹具。`st-iot-bridge` 和 `ycy-controller-public` 属于第一方用户授权来源，可以进入整合流程；其它未被用户明确声明为本人作者或已授权的仓库仍按第三方来源处理，哪怕同账号或同生态也不自动继承授权。任何源码级借鉴都必须先记录许可证、复制范围、兼容性、是否需要保留声明以及是否污染主仓许可证边界。
 
 下一步必须持续扩展 `ycy-controller-public` 功能等价矩阵。可见性和作者授权已经确认，首轮功能矩阵、服务映射、虚拟合同、backend replay player 和前端回放入口已经进入 GDDZ；但在 SillyTavern HUD、fresh install、生产主客户端、secret/dependency/binary 审计和任何另行授权的硬件回读完成前，不能声称“具备 ycy-controller-public 的所有功能”。
+
+2026-08-09 后续跨品牌细化见
+`docs/research/2026-08-09-cross-brand-device-waveform-audit.md`。该审计把最新
+用户纠偏落实为多实例、多代际、多端点波形/场景模型：`scene -> logical slot ->
+device-instance binding -> typed capability endpoint -> channel track`。后续实现必须
+以该文件和 `xiaonian.scene-project.v2` 契约为准，不能继续沿用一品牌一 profile 一轨道
+的旧假设。
+
+同日补充核对本地官方/第一方资料：YCY 玩具/飞机杯协议通过设备信息查询返回产品 ID、
+版本和 A/B/C 三路马达的模式数量，实时速率范围为 `0..20`；协议本身没有把 A/B/C
+命名为旋转、吮吸或震动，产品语义需等待官方产品映射或用户第一方资料。YCY EMS v2
+除 A/B 电刺激外还暴露反馈马达、计步和角度/六轴原始值。CUNZHI01 第一方 APP 与设备
+定义证明 `pressure` 是寸止/提肛压力，`pressure1` 是脚后跟/踮脚判定，`game_mode=2`
+对应踮脚提肛玩法。这些事实已经进入 `xiaonian.scene-project.v2` 输出无关契约；仍不
+授权任何 BLE 写入、物理输出或第三方源码复制。
