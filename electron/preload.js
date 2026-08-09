@@ -28,6 +28,7 @@ contextBridge.exposeInMainWorld('xiaonianDesktop', Object.freeze({
   chooseAndInstallSillyTavernPlugin: () => ipcRenderer.invoke('xiaonian:install-sillytavern-plugin'),
   openSillyTavern: () => ipcRenderer.invoke('xiaonian:open-sillytavern'),
   showMainWindow: () => ipcRenderer.invoke('xiaonian:show-main-window'),
+  markMainRendererReady: () => ipcRenderer.invoke('xiaonian:main-renderer-ready'),
   navigateMainWindow: (targetId) => ipcRenderer.invoke('xiaonian:navigate-main-window', String(targetId || '')),
   showPetWindow: () => ipcRenderer.invoke('xiaonian:show-pet-window'),
   getPetWindowLayout: () => invokePetLayout('xiaonian:pet-window-get-layout'),

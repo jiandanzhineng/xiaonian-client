@@ -3,11 +3,14 @@
 const { EventEmitter } = require('events');
 
 class MockApp extends EventEmitter {
-  constructor({ lock = true } = {}) {
+  constructor({ lock = true, isPackaged = false, protocolRegistrationResult = true, protocolRegistrationError = null } = {}) {
     super();
     this.lock = lock;
     this.quitCalls = 0;
-    this.isPackaged = false;
+    this.isPackaged = isPackaged;
+    this.protocolRegistrationResult = protocolRegistrationResult;
+    this.protocolRegistrationError = protocolRegistrationError;
+    this.protocolRegistrationCalls = [];
   }
 
   requestSingleInstanceLock() { return this.lock; }
@@ -20,6 +23,12 @@ class MockApp extends EventEmitter {
   }
 
   getVersion() { return '0.1.0-test'; }
+
+  setAsDefaultProtocolClient(...args) {
+    this.protocolRegistrationCalls.push(args);
+    if (this.protocolRegistrationError) throw this.protocolRegistrationError;
+    return this.protocolRegistrationResult;
+  }
 
   quit() { this.quitCalls += 1; }
 }
@@ -224,6 +233,7 @@ function createHarness(overrides = {}) {
       },
       petWindowStateSetTimeoutFn: overrides.petWindowStateSetTimeoutFn,
       petWindowStateClearTimeoutFn: overrides.petWindowStateClearTimeoutFn,
+      argv: overrides.argv,
     },
   };
 }

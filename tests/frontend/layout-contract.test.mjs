@@ -57,6 +57,7 @@ test('desktop and global pet use separate renderer surfaces', () => {
   assert.match(app, /import PetSurface from '.\/components\/PetSurface\.vue'/);
   assert.match(app, /<PetSurface v-if="surface === 'pet'" \/>/);
   assert.match(app, /<DesktopShell v-else \/>/);
+  assert.match(app, /surface === 'main'[^\n]*markMainRendererReady/);
   assert.match(mainEntry, /document\.documentElement\.dataset\.surface = surface/);
   assert.doesNotMatch(desktopShell, /XiaoNianPet/);
   assert.match(petSurface, /import XiaoNianPet from '.\/XiaoNianPet\.vue'/);

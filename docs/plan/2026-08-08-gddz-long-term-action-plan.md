@@ -360,6 +360,7 @@ AI 模型响应慢不是宿命，但也不能把所有交互都寄托在云端�
 | P0 | UI/UX 信息架构冻结 | 全局判断条、独立桌宠几何和设备/控制/设备设置合并已形成首批 `mock-tested` 责任合同；继续为波形、角色、桌宠设置、语音、剧情和反馈建立唯一权威工作区并补完整矩阵 |
 | P0 | 用户批评扩散审计 | 设备页、实时控制、设置安全/模型和控件语义已完成一轮 sibling audit 与控制中心收口；继续审计波形重复、桌宠深功能只在悬浮窗、玩法目录缩水和 `main` 能力丢失，每类记录错误假设、同类范围、证据和下一步 |
 | P1 | 角色卡导入导出 MVP | 原生 JSON 与 SillyTavern V1/V2 JSON 的清洗预览、一次性二次确认应用、安全导出和生产浏览器矩阵已 `mock-tested`；PNG 元数据、YAML、云同步、多角色、原生文件对话框与 fresh install 继续 `blocked` |
+| P1 | 安装客户端安全唤起与兼容恢复 | 三个固定波形来源 URL、冷/热/macOS 生命周期、渲染器就绪队列、当前开发态 Electron 跳转和反例门禁已 `mock-tested`；下一步证明签名 macOS/Windows/Linux 安装包注册与系统分发、fresh install/升级/多安装冲突、客户端不可用恢复和返回原任务，之后才能删除酒馆重复编辑器 |
 | P2 | SillyTavern 兼容维护 | 当前七标签 HUD 空安装、真实宿主、缩放和用户主题在发布门禁或兼容代码变化时补证，不作为主要制作面 |
 | P1 | YCY/Yokonex 虚拟设备 | backend 虚拟设备、scheduler、HTTP fixture、audio-reactive confirmed dispatch、timed pause gate、visible pause UI/HUD、录制 replay player、前端 YCY 回放入口和当前七标签 SillyTavern HUD 回放入口已 `mock-tested`，仅上一版六标签空安装布局已 `fresh-install-tested`；下一步补当前七标签空安装、完整 UI、真实音频输入和真机证据 |
 | P1 | DG-Lab 虚拟设备 | 虚拟合同、强度 mapper、pulse scheduler playback、backend replay player/API seam、HTTP fixture、monitor-stream、failure fixture、桌面 pulse 回放入口与当前七标签 Tavern DG-Lab HUD 已 `mock-tested`；下一步补当前七标签空安装、真实 SillyTavern、完整 UI 矩阵和真主客户端证据 |

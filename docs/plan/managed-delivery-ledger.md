@@ -89,6 +89,13 @@ this repository ledger owns the durable implementation queue.
   normalized timeline/undo/history/recovery contracts and removal of complete
   YCY/DG-Lab editors from the Tavern HUD after a safe installed-client activation
   seam exists.
+- P1: finish the installed-client activation/recovery seam. The strict three-
+  source URL grammar, startup/second-instance/open-url lifecycle, bounded ready
+  queue and current macOS development-runtime dispatch are `mock-tested`.
+  Remaining evidence is signed packaged registration and dispatch on macOS,
+  Windows and Linux; fresh install, upgrade and competing/stale-install cases;
+  website/Tavern unavailable-client recovery; return-to-task behavior; and only
+  then removal of duplicate Tavern YCY/DG-Lab editors.
 - P1: when the user next clears or authorizes replacing the active goal, rebuild
   it from the complete requirements charter plus this ledger and the verification
   matrix. Do not rebuild from memory, and do not mark the existing active
@@ -156,6 +163,13 @@ this repository ledger owns the durable implementation queue.
   Screenshot review also removed raw sensor precision, fixed mobile STOP overlap,
   repeated embedded titles and expanded-card dead space. Tavern duplicate
   editors and normalized timeline/history remain unfinished.
+- `mock-tested`: the native shell now has one external activation grammar with
+  exactly three non-privileged waveform destinations. Focused coverage passed
+  73 tests; live current-worktree Electron second-instance launches reached all
+  three sources, while device-id, command and duplicate-destination URLs left
+  the source and visible zero outputs unchanged. Source-widening and renderer-
+  readiness mutations failed their tests. Packaged registration, OS dispatch,
+  fresh install and unavailable-client recovery remain `blocked`.
 - `blocked`: full product acceptance still lacks real multi-display/DPI and
   display-disconnect coverage, packaged Electron restart/fresh-install
   evidence, low-resource measurement, main-client native size controls and
@@ -242,7 +256,8 @@ Updated: 2026-08-09.
 | P0 | Add GDDZ latency instrumentation before optimizing models | Backend HTTP route, output-scheduler and replay-player P50/P95/P99 baseline is `mock-tested` through `/api/diagnostics/latency`; UI input, intent, model first-token, tool, dispatch, readback, auto-stop, low-end benchmark, fresh install and hardware latency remain `blocked` |
 | P0 | Correct the GDDZ desktop information architecture against the refactored `main` baseline | `implemented`: `2026-08-09-desktop-capability-responsibility-audit.md` now inventories main/pet/Tavern ownership and missing depth. Conversation-first cold start, secondary authorized-device context, integrated realtime control, advanced-only diagnostics and separate pet are `mock-tested`; user acceptance remains `blocked` until editors move to the main client, the five-destination `小念/工作区/控制/设备/设置` model is implemented and full visual/interaction evidence exists |
 | P0 | Replace the in-client pet panel with a true global desktop pet window | Separate renderer/lifecycle plus compact-orb/expanded-card native geometry, sender-scoped layout IPC, v2 anchor/diameter/card persistence, direct orb resize, visible southeast card resize, keyboard movement, negative-coordinate contract tests and current Electron CDP edge screenshots are `mock-tested`. Remaining acceptance is full eight-edge live verification, multi-display/DPI/disconnect/restart matrix, main-client native size controls, packaged platforms, fresh install, low-resource measurement and real-user acceptance |
-| P0 | Consolidate waveform authoring and replay into one native workspace | Current `WaveformStudio`, `DglabPulseReplayStudio` and `YcyReplayStudio` duplicate the same import-preview-map-arm-play-stop chain inside the pet while the desktop has no full entry. Required architecture is one `工作区 / 波形` with source adapters for XiaoNian JSON, `.pulse`, YCY recording and live audio; normalized timeline; brand mapping; single safety/playback owner; feedback/history. Pet and Tavern keep bounded shortcuts only |
+| P0 | Consolidate waveform authoring and replay into one native workspace | `mock-tested`: one desktop `工作区 / 波形` owns XiaoNian library/generation, YCY recording/live audio and DG-Lab Pulse adapters with one playback owner; the pet keeps status, STOP and exact handoff. Still required: normalized timeline, undo/version, stale-preview invalidation, progress/readback, feedback/history and recovery. Tavern editors remain until packaged activation and unavailable-client recovery are proven |
+| P1 | Prove installed-client activation and compatibility fallback | `mock-tested`: exact three-source URL grammar, cold/warm/macOS lifecycle, main-renderer-ready queue, sender guards, live current-worktree second-instance dispatch and two mutation controls. Still `blocked`: signed packaged macOS/Windows/Linux registration and OS dispatch, clean install/upgrade/competing install, unavailable-client recovery and safe Tavern editor convergence |
 | P1 | Extend safe role cards and global pet personalization beyond the current workbenches | `mock-tested`: JSON role-card preview/apply/export and independent revision-aware pet appearance, motion, size, density, docking, opacity, interaction frequency, behavior and performance settings passed adversarial tests and current production-browser matrices. Remaining evidence is avatar assets, PNG/YAML cards, cloud and multi-client conflict recovery, multiple roles, per-character preferences, Electron-native file dialogs, fresh install and real-user acceptance |
 | P1 | Select local STT/TTS candidates and model packaging rules | Measured model size, startup, memory, first-audio/partial-transcript latency and license review |
 | P1 | Publish the new remote and retire the old remote | New hosted release plus rollback bundle; no new remote was supplied |

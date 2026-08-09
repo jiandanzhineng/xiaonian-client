@@ -24,6 +24,7 @@ function runDesktopApp() {
     packagedSourceDir,
     preloadPath: path.join(__dirname, 'preload.js'),
     isDevelopment: process.env.XIAONIAN_ELECTRON_DEV === '1' || !app.isPackaged,
+    argv: process.argv,
   });
   return lifecycle.start();
 }

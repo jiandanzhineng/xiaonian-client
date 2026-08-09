@@ -8,7 +8,10 @@ const runtime = createXiaoNianRuntime();
 provide(RUNTIME_KEY, runtime);
 const surface = new URLSearchParams(globalThis.location?.search || '').get('surface') === 'pet' ? 'pet' : 'main';
 
-onMounted(() => runtime.initialize());
+onMounted(() => {
+  void runtime.initialize();
+  if (surface === 'main') void globalThis.window?.xiaonianDesktop?.markMainRendererReady?.();
+});
 onBeforeUnmount(() => runtime.dispose());
 </script>
 

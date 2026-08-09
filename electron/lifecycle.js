@@ -13,6 +13,14 @@ const {
   validateInteractionInput,
   workAreaForLayout,
 } = require('./petWindowBounds');
+const {
+  MAIN_NAVIGATION_TARGETS,
+  PROTOCOL_SCHEME,
+  activationTargetFromArgv,
+  createActivationQueue,
+  normalizeMainNavigationTarget,
+  parseProtocolActivationUrl,
+} = require('./protocolActivation');
 
 const CHANNELS = Object.freeze({
   getVersion: 'xiaonian:get-version',
@@ -21,6 +29,7 @@ const CHANNELS = Object.freeze({
   showMainWindow: 'xiaonian:show-main-window',
   navigateMainWindow: 'xiaonian:navigate-main-window',
   mainNavigation: 'xiaonian:main-navigation',
+  mainRendererReady: 'xiaonian:main-renderer-ready',
   showPetWindow: 'xiaonian:show-pet-window',
   petWindowGetLayout: 'xiaonian:pet-window-get-layout',
   petWindowSetLayoutMode: 'xiaonian:pet-window-set-layout-mode',
@@ -35,12 +44,6 @@ const SILLY_TAVERN_URL = 'http://127.0.0.1:8001';
 const BACKEND_HOST = '127.0.0.1';
 const BACKEND_PORT = 5280;
 const STARTUP_FAILURE_EXIT_MS = 5000;
-const MAIN_NAVIGATION_TARGETS = Object.freeze({
-  'workspace.waveform.library': Object.freeze({ view: 'workspace', section: 'waveform', source: 'library' }),
-  'workspace.waveform.ycy': Object.freeze({ view: 'workspace', section: 'waveform', source: 'ycy' }),
-  'workspace.waveform.dglab': Object.freeze({ view: 'workspace', section: 'waveform', source: 'dglab' }),
-});
-
 function toPlainValue(value, seen = new WeakSet()) {
   if (value === null || ['string', 'number', 'boolean'].includes(typeof value)) return value;
   if (value === undefined) return undefined;
@@ -222,6 +225,8 @@ function registerIpcHandlers({
   getPetWindow,
   focusMainWindow,
   focusPetWindow,
+  markMainRendererReady,
+  navigateMainWindow,
   getPetWindowLayout,
   setPetWindowLayoutMode,
   beginPetWindowInteraction,
@@ -232,6 +237,7 @@ function registerIpcHandlers({
 
   ipcMain.handle(CHANNELS.getVersion, () => String(app.getVersion()));
   ipcMain.handle(CHANNELS.showMainWindow, () => ({ ok: focusMainWindow() }));
+  ipcMain.handle(CHANNELS.mainRendererReady, markMainRendererReady);
   ipcMain.handle(CHANNELS.navigateMainWindow, (event, targetId) => {
     const petWindow = getPetWindow?.();
     if (!petWindow || petWindow.isDestroyed?.() || event?.sender !== petWindow.webContents) {
@@ -239,12 +245,7 @@ function registerIpcHandlers({
     }
     const target = MAIN_NAVIGATION_TARGETS[String(targetId || '')];
     if (!target) return { ok: false, error: { code: 'MAIN_NAVIGATION_TARGET_REJECTED', message: 'Navigation target is not allowed' } };
-    const mainWindow = getMainWindow?.();
-    if (!mainWindow || mainWindow.isDestroyed?.() || !focusMainWindow()) {
-      return { ok: false, error: { code: 'MAIN_WINDOW_UNAVAILABLE', message: 'Main window is unavailable' } };
-    }
-    mainWindow.webContents.send?.(CHANNELS.mainNavigation, target);
-    return { ok: true, target };
+    return navigateMainWindow(target);
   });
   ipcMain.handle(CHANNELS.showPetWindow, async () => ({ ok: await focusPetWindow() }));
   ipcMain.handle(CHANNELS.petWindowGetLayout, getPetWindowLayout);
@@ -321,6 +322,7 @@ function createDesktopLifecycle({
   petWindowBoundsStore,
   petWindowStateSetTimeoutFn = setTimeout,
   petWindowStateClearTimeoutFn = clearTimeout,
+  argv = process.argv,
 } = {}) {
   if (!app || !BrowserWindow || !desktopCapturer || !dialog || !ipcMain || !screen || !session || !shell || !startBackend || !installPlugin || !packagedSourceDir || !preloadPath) {
     throw new TypeError('Electron lifecycle dependencies are incomplete');
@@ -329,10 +331,12 @@ function createDesktopLifecycle({
   const boundsStore = petWindowBoundsStore || createPetWindowBoundsStore({
     filePath: path.join(app.getPath('userData'), 'window-state.json'),
   });
+  const activationQueue = createActivationQueue();
   const state = {
     backend: null,
     backendStartPromise: null,
     mainWindow: null,
+    mainRendererReady: false,
     petWindow: null,
     petWindowLoadPromise: null,
     trustedOrigin: '',
@@ -348,6 +352,7 @@ function createDesktopLifecycle({
     petWindowInteractionSerial: 0,
     petWindowStateTimer: null,
     petWindowLayout: null,
+    protocolRegistered: false,
   };
 
   function cancelStartupFailureExit() {
@@ -373,6 +378,52 @@ function createDesktopLifecycle({
     if (window.isMinimized?.()) window.restore();
     window.show?.();
     window.focus?.();
+    return true;
+  }
+
+  function mainNavigationError(code, message) {
+    return { ok: false, error: { code, message } };
+  }
+
+  function flushMainNavigationQueue() {
+    const window = state.mainWindow;
+    if (!state.mainRendererReady || !window || window.isDestroyed?.()) return 0;
+    const pending = activationQueue.drain();
+    if (!pending.length) return 0;
+    if (!focusMainWindow()) {
+      for (const target of pending) activationQueue.enqueue(target);
+      return 0;
+    }
+    for (const target of pending) window.webContents.send?.(CHANNELS.mainNavigation, target);
+    return pending.length;
+  }
+
+  function navigateMainWindow(value, { queueIfUnavailable = false } = {}) {
+    const target = normalizeMainNavigationTarget(value);
+    if (!target) return mainNavigationError('MAIN_NAVIGATION_TARGET_REJECTED', 'Navigation target is not allowed');
+    const window = state.mainWindow;
+    if (!window || window.isDestroyed?.() || !state.mainRendererReady) {
+      if (!queueIfUnavailable) return mainNavigationError('MAIN_WINDOW_UNAVAILABLE', 'Main window is unavailable');
+      const queued = activationQueue.enqueue(target);
+      return { ok: queued.accepted, queued: queued.accepted, dropped: queued.dropped, target };
+    }
+    if (!focusMainWindow()) return mainNavigationError('MAIN_WINDOW_UNAVAILABLE', 'Main window is unavailable');
+    window.webContents.send?.(CHANNELS.mainNavigation, target);
+    return { ok: true, target };
+  }
+
+  function markMainRendererReady(event) {
+    const window = state.mainWindow;
+    if (!window || window.isDestroyed?.() || event?.sender !== window.webContents) {
+      return mainNavigationError('MAIN_RENDERER_CALLER_REJECTED', 'Only the main window can declare navigation readiness');
+    }
+    state.mainRendererReady = true;
+    return { ok: true, delivered: flushMainNavigationQueue() };
+  }
+
+  function acceptActivationTarget(target) {
+    if (!normalizeMainNavigationTarget(target)) return false;
+    navigateMainWindow(target, { queueIfUnavailable: true });
     return true;
   }
 
@@ -402,7 +453,11 @@ function createDesktopLifecycle({
       },
     });
     state.mainWindow = window;
+    state.mainRendererReady = false;
     configureWebContentsSecurity(window.webContents, () => state.trustedOrigin);
+    window.webContents.on?.('did-start-loading', () => {
+      if (state.mainWindow === window) state.mainRendererReady = false;
+    });
     window.once('ready-to-show', () => window.show());
     window.on('close', (event) => {
       if (state.allowQuit || state.quitRequested) return;
@@ -410,7 +465,10 @@ function createDesktopLifecycle({
       window.hide();
     });
     window.once('closed', () => {
-      if (state.mainWindow === window) state.mainWindow = null;
+      if (state.mainWindow === window) {
+        state.mainWindow = null;
+        state.mainRendererReady = false;
+      }
     });
     return window;
   }
@@ -624,7 +682,10 @@ function createDesktopLifecycle({
   }
 
   async function loadWindow(window, target, { trackMain = false } = {}) {
-    if (trackMain) state.currentTarget = target;
+    if (trackMain) {
+      state.currentTarget = target;
+      state.mainRendererReady = false;
+    }
     state.trustedOrigin = originOf(target);
     await window.loadURL(target);
     window.show?.();
@@ -755,8 +816,41 @@ function createDesktopLifecycle({
     await ensurePetWindow();
   }
 
+  function onSecondInstance(_event, commandLine) {
+    acceptActivationTarget(activationTargetFromArgv(commandLine));
+    void onActivate();
+  }
+
+  function onOpenUrl(event, url) {
+    event?.preventDefault?.();
+    acceptActivationTarget(parseProtocolActivationUrl(url));
+    void onActivate();
+  }
+
+  function registerPackagedProtocol() {
+    if (!app.isPackaged || typeof app.setAsDefaultProtocolClient !== 'function') return false;
+    try {
+      state.protocolRegistered = app.setAsDefaultProtocolClient(PROTOCOL_SCHEME) === true;
+      if (!state.protocolRegistered) {
+        logFailure(logger, 'electron.protocol_registration_failed', {
+          error: {
+            code: 'PROTOCOL_REGISTRATION_REJECTED',
+            message: 'The operating system rejected protocol registration',
+          },
+        });
+      }
+    } catch (error) {
+      logFailure(logger, 'electron.protocol_registration_failed', {
+        error: errorDetails(error, 'PROTOCOL_REGISTRATION_FAILED'),
+      });
+      state.protocolRegistered = false;
+    }
+    return state.protocolRegistered;
+  }
+
   async function startLockedInstance() {
-    app.on('second-instance', () => { void onActivate(); });
+    app.on('second-instance', onSecondInstance);
+    app.on('open-url', onOpenUrl);
     app.on('before-quit', onBeforeQuit);
     app.on('window-all-closed', () => {
       if (platform !== 'darwin') app.quit();
@@ -764,6 +858,7 @@ function createDesktopLifecycle({
     app.on('activate', () => { void onActivate(); });
 
     await app.whenReady();
+    registerPackagedProtocol();
     if (state.quitRequested) return { singleInstance: true, backendStarted: false, startupAborted: true };
     configureSessionSecurity(session.defaultSession, {
       desktopCapturer,
@@ -781,6 +876,8 @@ function createDesktopLifecycle({
       getPetWindow: () => state.petWindow,
       focusMainWindow,
       focusPetWindow,
+      markMainRendererReady,
+      navigateMainWindow,
       getPetWindowLayout,
       setPetWindowLayoutMode,
       beginPetWindowInteraction,
@@ -866,6 +963,7 @@ function createDesktopLifecycle({
       state.startPromise = Promise.resolve({ singleInstance: false, backendStarted: false });
       return state.startPromise;
     }
+    acceptActivationTarget(activationTargetFromArgv(argv));
     state.startPromise = startLockedInstance();
     return state.startPromise;
   }
@@ -878,6 +976,8 @@ function createDesktopLifecycle({
     getBackend: () => state.backend,
     getMainWindow: () => state.mainWindow,
     getPetWindow: () => state.petWindow,
+    getPendingActivationCount: () => activationQueue.size(),
+    isProtocolRegistered: () => state.protocolRegistered,
   };
 }
 

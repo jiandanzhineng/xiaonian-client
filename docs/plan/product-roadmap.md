@@ -186,9 +186,14 @@ firmware or device registry.
   stop and an allowlisted exact Electron handoff. The remaining architecture
   work is a normalized timeline/undo/history/recovery contract instead of three
   components under one shell. SillyTavern still contains complete YCY/DG-Lab
-  replay panels and remains `blocked` for convergence until a packaged-client
-  activation and unavailable-client recovery contract is proven; do not replace
-  that gap with a development Vite URL or an unreviewed custom protocol.
+  replay panels. A strict `xiaonian://open/workspace?source=library|ycy|dglab`
+  grammar, cold/warm/macOS lifecycle queue and live current-worktree Electron
+  dispatch are now `mock-tested`; the URL cannot carry devices, commands,
+  settings, permissions or credentials. Convergence remains `blocked` until
+  signed packaged macOS/Windows/Linux registration and OS dispatch, fresh
+  install/upgrade, competing-install behavior and unavailable-client recovery
+  are proven. A development Vite URL or registration return value is not that
+  evidence.
 - Restore provisioning only after the control panel exposes the independent
   provision interface.
 - Add signed macOS/Linux packages after their own clean install and permission

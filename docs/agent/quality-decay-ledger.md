@@ -1,5 +1,141 @@
 # Quality Decay Ledger
 
+## 2026-08-09 Installed Client Activation Contract
+
+Base commit and rollback point: `26491c4` (`fix: retire unstable pet face
+placeholder`). The `GDDZ` worktree was clean at entry, and the restarted Vite
+and Electron processes were serving this commit at `5174/9224`. No physical-
+device output is authorized or performed.
+
+### Before Action
+
+- Latest-commit audit: the placeholder reset changed only character
+  presentation, pet CSS, visual verification and planning evidence. It did not
+  alter Electron activation, navigation authority, device commands or package
+  registration. Its remaining final-art block is independent and stays in
+  Unfinished. The current Electron lifecycle has a pet-renderer-only IPC allowlist
+  for three waveform destinations, but `second-instance` only focuses the main
+  window, `open-url` is absent, startup arguments are ignored and `package.json`
+  declares no `xiaonian` protocol.
+- Root risk and false assumption: a development Vite URL or an internal pet IPC
+  is not an installed-client activation contract. Passing an external URL or its
+  query object directly to the renderer would let untrusted callers smuggle
+  device identifiers, commands, permissions, credentials or arbitrary views.
+  Sending before Vue mounts can also lose an otherwise valid activation while
+  tests still pass by inspecting only focus calls.
+- Sibling paths are cold startup, Windows/Linux `second-instance`, macOS
+  `open-url`, hidden/minimized/destroyed/recreated main windows, renderer reload,
+  backend or renderer startup failure, repeated/malformed/oversized URLs,
+  packaged protocol registration, SillyTavern fallback, and later website,
+  browser-extension and command-palette launchers. Pet IPC remains an internal
+  caller with its existing sender guard.
+- UI skill evidence: reread `ui-ux-pro-max/SKILL.md`, the navigation and recovery
+  sections of `references/quick-reference.md`, repository `AGENTS.md`, roadmap,
+  requirements charter, capability-responsibility audit and verification
+  matrix. The UX search `desktop deep link workspace navigation preserve context
+  recovery visible status` selected deep-linkable state and explicit recovery;
+  irrelevant form and stacking results were rejected. The current slice changes
+  no visual styling: it preserves the existing unified workspace and its source
+  context rather than adding a launcher page, modal or duplicate editor.
+- Local installed dependency references confirm Electron 39 exposes
+  `setAsDefaultProtocolClient`, while Electron Builder 26 accepts `protocols`
+  declarations and requires a macOS `open-url` handler. Registration is never
+  attempted by this development build; packaged registration and installed OS
+  dispatch remain distinct evidence gates.
+
+### Decision And Planned Falsification
+
+- Accept only `xiaonian://open/workspace?source=library|ycy|dglab`. Require the
+  exact scheme, host, path and one query field; reject credentials, ports,
+  fragments, duplicate/extra fields, malformed encoding, excessive length and
+  multiple protocol arguments. Convert accepted input immediately into the same
+  fixed plain navigation objects used by the pet. Never forward or log the raw
+  external URL.
+- Register startup, `second-instance` and `open-url` before app readiness. A
+  main-renderer-ready IPC, guarded to the actual main `webContents`, drains at
+  most eight sanitized pending targets after the desktop listener exists. Queue
+  overflow drops the oldest navigation only; it cannot expand authority because
+  all entries are fixed target objects. Valid activation focuses/restores the
+  main window but never changes settings, permissions, device selection or
+  output.
+- Add Electron Builder protocol metadata and packaged runtime registration.
+  Keep development registration disabled to avoid silently taking ownership of
+  the developer machine's URL scheme. Keep the current SillyTavern YCY/DG-Lab
+  editors until a packaged fresh-install matrix proves installed activation,
+  unavailable-client recovery and return-to-task behavior.
+- One-step horizon: parser, lifecycle queue, renderer-ready handshake and unit
+  contracts. Ten-step horizon: website/Tavern links, install detection,
+  unavailable-client recovery, signed packages and removal of duplicate Tavern
+  editors only after fallback proof. Hundred-step horizon: one versioned
+  capability-navigation grammar can serve desktop/mobile/platform shells without
+  becoming a command, secret or permission transport.
+- Counterfactual and pre-mortem: the custom protocol may be hijacked by another
+  installation, OS argument shapes can differ, registration can report success
+  without a working installer, renderer reload can lose readiness, or a flood
+  can starve current intent. Keep registration status separate from activation
+  proof, parse every event independently, use a bounded queue and readiness
+  generation, preserve fallback editors and require real installed package
+  evidence before convergence.
+- Planned adversarial evidence: parser tables for authority/path/query/encoding/
+  secret/command abuse; cold, warm, macOS, minimized, pre-ready, reload and queue-
+  overflow lifecycle tests; sender-guard and preload tests; package-contract
+  checks; a live second-instance activation into each source; mutation controls
+  for source allowlisting and readiness; full tests/build, secret scan, hostile
+  diff review and verification-matrix update before a non-amended checkpoint.
+
+### Result And Hostile Review
+
+- `mock-tested`: `electron/protocolActivation.js` accepts only the three exact
+  public URLs `xiaonian://open/workspace?source=library|ycy|dglab` and converts
+  them to frozen `{ view: 'workspace', section: 'waveform', source }` targets.
+  Malformed case, whitespace, encoding, authority, credentials, ports,
+  fragments, duplicate or extra query values, oversized values, commands,
+  device identifiers and multiple protocol arguments are rejected without
+  forwarding or logging the raw URL.
+- `mock-tested`: startup argv, Windows/Linux `second-instance` and macOS
+  `open-url` feed the same parser. A main-renderer-ready handshake guarded to
+  the current main `webContents` prevents pre-mount loss, resets on reload and
+  drains a newest-eight bounded queue. Valid activation restores and focuses
+  the existing main window; pet IPC retains its independent sender guard.
+  Development builds never register the machine-wide scheme. Packaged builds
+  declare Electron Builder protocol metadata and report sanitized registration
+  failure without treating registration as dispatch proof.
+- `mock-tested`: after restarting the current-worktree Electron process, live
+  second-instance launches entered `library`, `ycy` and `dglab` in the one
+  native waveform workspace. URLs carrying `deviceId`, a control command or two
+  simultaneous destinations left the current `dglab` source and visible zero
+  outputs unchanged. `output/playwright/native-desktop/main-protocol-dglab-live.png`
+  records the final accepted source. This is current development-runtime
+  evidence, not installed OS protocol evidence.
+- `mock-tested`: focused activation/lifecycle/preload/main/layout coverage
+  passed 73 tests; the full `npm test` gate, production frontend build,
+  `git diff --check` and current Electron native verifier passed. The native
+  verifier also reconfirmed all 73 orb diameters, idle-pixel stability, both
+  expanded themes and pet-to-workspace handoff after the process restart. An
+  isolated source-set widening mutation and an isolated renderer-ready-guard
+  removal each made their tests fail, so the two principal false-positive
+  paths are covered.
+- Hostile review found no route from an activation URL to credentials,
+  permission, device selection or command execution. Remaining risks are OS-
+  specific argv shapes, scheme hijacking, stale/competing installs, signing,
+  registration-vs-dispatch mismatch, unavailable-client recovery and return-
+  to-task behavior. SillyTavern therefore retains its YCY/DG-Lab editors.
+  Packaged macOS/Windows/Linux registration, fresh-install dispatch and website/
+  Tavern fallback remain `blocked` and cannot be summarized as ready.
+
+Quality dimensions: functionality `improved` by adding one bounded installed-
+client navigation contract; safety `improved` by making the external grammar
+incapable of carrying commands or authority; evidence integrity `improved`
+through live second-instance and mutation evidence; installation `unknown`;
+compatibility `improved` in lifecycle mocks and current macOS development
+runtime but `unknown` for packaged OS dispatch; UX `improved` by preserving one
+workspace and source context; performance `unchanged`; maintainability
+`improved` through one parser and one target map; observability `improved`
+through sanitized registration failure while scheme ownership remains
+unobservable in development; security `improved` through exact parsing, sender
+guards and bounded queueing. Roll back this round to `26491c4`; every residual
+returns to Unfinished.
+
 ## 2026-08-09 Native Pet Placeholder Architecture Reset
 
 Base commit and rollback point: `1aff1d5` (`fix: lock native pet visual

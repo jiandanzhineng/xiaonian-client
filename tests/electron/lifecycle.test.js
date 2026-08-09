@@ -86,6 +86,136 @@ describe('Electron lifecycle', () => {
     assert.equal(petWindow.focusCalls, 0);
   });
 
+  test('queues one cold-start activation until the guarded main renderer is ready', async () => {
+    const app = new MockApp({ isPackaged: true });
+    const harness = createHarness({
+      app,
+      argv: ['XiaoNian.exe', 'xiaonian://open/workspace?source=ycy'],
+      isDevelopment: false,
+    });
+    const lifecycle = createDesktopLifecycle(harness.dependencies);
+
+    await lifecycle.start();
+    const mainWindow = lifecycle.getMainWindow();
+    const petWindow = lifecycle.getPetWindow();
+    const rendererReady = harness.ipcMain.handlers.get(CHANNELS.mainRendererReady);
+
+    assert.deepEqual(app.protocolRegistrationCalls, [['xiaonian']]);
+    assert.equal(lifecycle.isProtocolRegistered(), true);
+    assert.equal(lifecycle.getPendingActivationCount(), 1);
+    assert.deepEqual(mainWindow.webContents.sent, []);
+    assert.equal(rendererReady({ sender: petWindow.webContents }).error.code, 'MAIN_RENDERER_CALLER_REJECTED');
+    assert.equal(lifecycle.getPendingActivationCount(), 1);
+    assert.deepEqual(rendererReady({ sender: mainWindow.webContents }), { ok: true, delivered: 1 });
+    assert.deepEqual(mainWindow.webContents.sent, [[
+      CHANNELS.mainNavigation,
+      { view: 'workspace', section: 'waveform', source: 'ycy' },
+    ]]);
+    assert.equal(lifecycle.getPendingActivationCount(), 0);
+  });
+
+  test('keeps packaged registration failure observable without logging activation input', async () => {
+    const logs = [];
+    const app = new MockApp({ isPackaged: true, protocolRegistrationResult: false });
+    const harness = createHarness({
+      app,
+      argv: ['XiaoNian.exe', 'xiaonian://open/workspace?source=dglab'],
+      isDevelopment: false,
+      logger: { error(entry) { logs.push(JSON.parse(entry)); } },
+    });
+    const lifecycle = createDesktopLifecycle(harness.dependencies);
+
+    await lifecycle.start();
+    assert.equal(lifecycle.isProtocolRegistered(), false);
+    assert.equal(logs[0].event, 'electron.protocol_registration_failed');
+    assert.equal(logs[0].error.code, 'PROTOCOL_REGISTRATION_REJECTED');
+    assert.doesNotMatch(JSON.stringify(logs), /xiaonian:\/\/|source=dglab/);
+    assert.equal(lifecycle.getPendingActivationCount(), 1);
+  });
+
+  test('routes one warm second-instance URL and rejects ambiguous or privileged arguments', async () => {
+    const harness = createHarness({ argv: ['XiaoNian.exe'] });
+    const lifecycle = createDesktopLifecycle(harness.dependencies);
+    await lifecycle.start();
+    const mainWindow = lifecycle.getMainWindow();
+    const rendererReady = harness.ipcMain.handlers.get(CHANNELS.mainRendererReady);
+    rendererReady({ sender: mainWindow.webContents });
+    mainWindow.webContents.sent.length = 0;
+    mainWindow.minimized = true;
+
+    harness.app.emit('second-instance', {}, [
+      'XiaoNian.exe',
+      'xiaonian://open/workspace?source=dglab',
+    ], 'C:\\');
+    await immediate();
+    assert.deepEqual(mainWindow.webContents.sent, [[
+      CHANNELS.mainNavigation,
+      { view: 'workspace', section: 'waveform', source: 'dglab' },
+    ]]);
+    assert.equal(mainWindow.restoreCalls, 1);
+
+    mainWindow.webContents.sent.length = 0;
+    harness.app.emit('second-instance', {}, [
+      'XiaoNian.exe',
+      'xiaonian://open/workspace?source=ycy&deviceId=device-1',
+    ], 'C:\\');
+    harness.app.emit('second-instance', {}, [
+      'XiaoNian.exe',
+      'xiaonian://open/workspace?source=ycy',
+      'xiaonian://open/workspace?source=dglab',
+    ], 'C:\\');
+    await immediate();
+    assert.deepEqual(mainWindow.webContents.sent, []);
+    assert.equal(lifecycle.getPendingActivationCount(), 0);
+  });
+
+  test('handles macOS open-url before renderer readiness and requeues across renderer reload', async () => {
+    const harness = createHarness({ platform: 'darwin', argv: ['/Applications/XiaoNian.app/Contents/MacOS/XiaoNian'] });
+    const lifecycle = createDesktopLifecycle(harness.dependencies);
+    await lifecycle.start();
+    const mainWindow = lifecycle.getMainWindow();
+    const rendererReady = harness.ipcMain.handlers.get(CHANNELS.mainRendererReady);
+    const firstEvent = quitEvent();
+
+    harness.app.emit('open-url', firstEvent, 'xiaonian://open/workspace?source=library');
+    assert.equal(firstEvent.prevented, true);
+    assert.equal(lifecycle.getPendingActivationCount(), 1);
+    assert.deepEqual(mainWindow.webContents.sent, []);
+    assert.deepEqual(rendererReady({ sender: mainWindow.webContents }), { ok: true, delivered: 1 });
+
+    mainWindow.webContents.sent.length = 0;
+    mainWindow.webContents.emit('did-start-loading');
+    harness.app.emit('open-url', quitEvent(), 'xiaonian://open/workspace?source=ycy');
+    assert.equal(lifecycle.getPendingActivationCount(), 1);
+    assert.deepEqual(mainWindow.webContents.sent, []);
+    assert.deepEqual(rendererReady({ sender: mainWindow.webContents }), { ok: true, delivered: 1 });
+    assert.deepEqual(mainWindow.webContents.sent, [[
+      CHANNELS.mainNavigation,
+      { view: 'workspace', section: 'waveform', source: 'ycy' },
+    ]]);
+    assert.deepEqual(harness.app.protocolRegistrationCalls, []);
+  });
+
+  test('bounds pre-renderer activation bursts to the newest eight sanitized targets', async () => {
+    const harness = createHarness({ argv: ['XiaoNian.exe'] });
+    const lifecycle = createDesktopLifecycle(harness.dependencies);
+    await lifecycle.start();
+    const mainWindow = lifecycle.getMainWindow();
+    const sources = ['library', 'ycy', 'dglab', 'library', 'ycy', 'dglab', 'library', 'ycy', 'dglab'];
+
+    for (const source of sources) {
+      harness.app.emit('open-url', quitEvent(), `xiaonian://open/workspace?source=${source}`);
+    }
+    assert.equal(lifecycle.getPendingActivationCount(), 8);
+    assert.deepEqual(
+      harness.ipcMain.handlers.get(CHANNELS.mainRendererReady)({ sender: mainWindow.webContents }),
+      { ok: true, delivered: 8 },
+    );
+    assert.equal(mainWindow.webContents.sent.length, 8);
+    assert.equal(mainWindow.webContents.sent[0][1].source, 'ycy');
+    assert.equal(mainWindow.webContents.sent.at(-1)[1].source, 'dglab');
+  });
+
   test('hides only the main window on close and keeps the pet alive until explicit quit', async () => {
     let closeCalls = 0;
     const backend = { url: 'http://127.0.0.1:5280', close: async () => { closeCalls += 1; return { ok: true }; } };
@@ -210,6 +340,9 @@ describe('Electron lifecycle', () => {
     const mainWindow = lifecycle.getMainWindow();
     const petWindow = lifecycle.getPetWindow();
     const navigate = harness.ipcMain.handlers.get(CHANNELS.navigateMainWindow);
+    const rendererReady = harness.ipcMain.handlers.get(CHANNELS.mainRendererReady);
+
+    assert.deepEqual(rendererReady({ sender: mainWindow.webContents }), { ok: true, delivered: 0 });
 
     const forged = navigate({ sender: mainWindow.webContents }, 'workspace.waveform.ycy');
     assert.equal(forged.ok, false);

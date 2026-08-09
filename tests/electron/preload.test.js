@@ -44,6 +44,7 @@ test('preload exposes only the fixed desktop contract and never accepts an insta
     'endPetWindowInteraction',
     'getPetWindowLayout',
     'getVersion',
+    'markMainRendererReady',
     'navigateMainWindow',
     'openSillyTavern',
     'requestQuit',
@@ -58,6 +59,7 @@ test('preload exposes only the fixed desktop contract and never accepts an insta
   await exposedApi.chooseAndInstallSillyTavernPlugin('C:\\renderer-path-must-be-ignored');
   await exposedApi.openSillyTavern('https://example.com/untrusted');
   await exposedApi.showMainWindow('ignored');
+  await exposedApi.markMainRendererReady('ignored');
   await exposedApi.navigateMainWindow('workspace.waveform.ycy');
   await exposedApi.showPetWindow('ignored');
   await exposedApi.getPetWindowLayout('ignored');
@@ -71,6 +73,7 @@ test('preload exposes only the fixed desktop contract and never accepts an insta
     [CHANNELS.installSillyTavernPlugin],
     [CHANNELS.openSillyTavern],
     [CHANNELS.showMainWindow],
+    [CHANNELS.mainRendererReady],
     [CHANNELS.navigateMainWindow, 'workspace.waveform.ycy'],
     [CHANNELS.showPetWindow],
     [CHANNELS.petWindowGetLayout],

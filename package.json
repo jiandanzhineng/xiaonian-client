@@ -49,6 +49,14 @@
   "build": {
     "appId": "com.xiaonian.client",
     "productName": "XiaoNian",
+    "protocols": [
+      {
+        "name": "XiaoNian workspace",
+        "schemes": [
+          "xiaonian"
+        ]
+      }
+    ],
     "asar": true,
     "electronDist": "node_modules/electron/dist",
     "directories": {
