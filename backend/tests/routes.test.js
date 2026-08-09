@@ -6,6 +6,7 @@ const { afterEach, describe, test } = require('node:test');
 const { startBackend } = require('../index');
 const { createGddzVirtualDglabDevice } = require('../services/deviceCapabilityContracts');
 const { InMemoryControlPanelClient } = require('../services/inMemoryControlPanelClient');
+const { SCENE_PROJECT_V2_VERSION } = require('../services/sceneProjectV2Schema');
 const { MAX_IMAGE_BYTES } = require('../services/voiceService');
 const { createTestRuntime, ycyDevice } = require('./helpers');
 
@@ -45,6 +46,74 @@ function requestWithHost(backend, path, host) {
     outgoing.on('error', reject);
     outgoing.end();
   });
+}
+
+function routeSceneV2(overrides = {}) {
+  return {
+    version: SCENE_PROJECT_V2_VERSION,
+    name: '路由虚拟预演',
+    totalDurationMs: 1200,
+    deviceSlots: [
+      { id: 'dg-1', label: 'DG-Lab V4 #1', profileId: 'dglab.coyote.v4', role: 'electrical-host', instanceIndex: 1 },
+      { id: 'ycy-ems-1', label: 'YCY EMS V2 #1', profileId: 'ycy.ems.v2', role: 'electrical-host', instanceIndex: 1 },
+      { id: 'cunzhi-1', label: 'CUNZHI01 #1', profileId: 'cunzhi01.v1', role: 'hybrid', instanceIndex: 1 },
+    ],
+    tracks: [
+      {
+        id: 'dg-a',
+        name: 'DG-Lab A',
+        kind: 'electrical',
+        slotId: 'dg-1',
+        endpointId: 'electrical.pulse',
+        channel: 'A',
+        clips: [{
+          id: 'dg-a-clip',
+          startMs: 0,
+          durationMs: 600,
+          loopCount: 2,
+          points: [
+            { atMs: 0, valuePercent: 35, frequencyHz: 25, pulseWidthUs: 50 },
+            { atMs: 500, valuePercent: 20, frequencyHz: 30, pulseWidthUs: 60 },
+          ],
+        }],
+      },
+      {
+        id: 'ycy-b',
+        name: 'YCY B',
+        kind: 'electrical',
+        slotId: 'ycy-ems-1',
+        endpointId: 'electrical.pulse',
+        channel: 'B',
+        clips: [{
+          id: 'ycy-b-clip',
+          startMs: 0,
+          durationMs: 800,
+          loopCount: 1,
+          points: [
+            { atMs: 0, valuePercent: 42, frequencyHz: 20, pulseWidthUs: 40 },
+            { atMs: 700, valuePercent: 0, frequencyHz: 20, pulseWidthUs: 40 },
+          ],
+        }],
+      },
+      {
+        id: 'cunzhi-m',
+        name: 'CUNZHI01 M',
+        kind: 'actuator',
+        slotId: 'cunzhi-1',
+        endpointId: 'vibration.power',
+        channel: 'M',
+        clips: [{
+          id: 'cunzhi-m-clip',
+          startMs: 100,
+          durationMs: 700,
+          loopCount: 1,
+          events: [{ atMs: 0, durationMs: 300, valuePercent: 50 }],
+        }],
+      },
+    ],
+    policies: { disconnect: 'stop-scene' },
+    ...overrides,
+  };
 }
 
 describe('backend routes', () => {
@@ -523,6 +592,103 @@ describe('backend routes', () => {
     assert.equal(identifier.response.status, 400);
     assert.equal(identifier.body.error.code, 'WAVEFORM_PROJECT_SECRET_FIELD_REJECTED');
     assert.equal(backend.runtime.controlPanelClient.commands.length, 0);
+  });
+
+  test('scene v2 preview routes advance and stop one virtual multi-device clock without control-panel dispatch', async () => {
+    const backend = await launch();
+    const commandsBefore = backend.runtime.controlPanelClient.commands.length;
+    const scene = routeSceneV2();
+
+    const started = await request(backend, '/api/scene-projects/v2/preview/start', {
+      method: 'POST',
+      body: JSON.stringify({ scene, expectedSceneId: undefined, revision: 'route-test' }),
+    });
+    assert.equal(started.response.status, 200);
+    assert.equal(started.body.run.previewOnly, true);
+    assert.equal(started.body.run.executionReady, false);
+    assert.equal(started.body.run.dispatch, 'scene-v2-virtual-runner-no-device-write');
+    assert.equal(started.body.run.outputTargets.length, 3);
+
+    const advanced = await request(backend, `/api/scene-projects/v2/preview/${encodeURIComponent(started.body.run.runId)}/advance`, {
+      method: 'POST',
+      body: JSON.stringify({ logicalAtMs: 100, leaseId: started.body.run.leaseId }),
+    });
+    assert.equal(advanced.response.status, 200);
+    assert.equal(advanced.body.run.logicalNowMs, 100);
+    assert.equal(advanced.body.run.outputTargets.some((target) => target.slotId === 'dg-1' && target.active === true), true);
+
+    const status = await request(backend, `/api/scene-projects/v2/preview/${encodeURIComponent(started.body.run.runId)}`);
+    assert.equal(status.response.status, 200);
+    assert.equal(status.body.run.status, 'running');
+
+    const stopped = await request(backend, `/api/scene-projects/v2/preview/${encodeURIComponent(started.body.run.runId)}/stop`, {
+      method: 'POST',
+      body: JSON.stringify({ reason: 'route-user-stop', leaseId: started.body.run.leaseId }),
+    });
+    assert.equal(stopped.response.status, 200);
+    assert.equal(stopped.body.run.status, 'stopped');
+    assert.equal(stopped.body.run.finalZeroAcknowledged, true);
+    assert.equal(stopped.body.run.outputTargets.every((target) => target.zero === true && target.active === false), true);
+
+    const second = await request(backend, '/api/scene-projects/v2/preview/start', {
+      method: 'POST',
+      body: JSON.stringify({ scene, revision: 'disconnect-route-test' }),
+    });
+    const disconnected = await request(backend, `/api/scene-projects/v2/preview/${encodeURIComponent(second.body.run.runId)}/disconnect`, {
+      method: 'POST',
+      body: JSON.stringify({ slotId: 'ycy-ems-1', reason: 'route-link-loss', leaseId: second.body.run.leaseId }),
+    });
+    assert.equal(disconnected.response.status, 200);
+    assert.equal(disconnected.body.run.status, 'stopped');
+    assert.deepEqual(disconnected.body.run.disconnectedSlots, ['ycy-ems-1']);
+    assert.equal(disconnected.body.run.finalZeroAcknowledged, true);
+    assert.equal(backend.runtime.controlPanelClient.commands.length, commandsBefore);
+  });
+
+  test('scene v2 preview routes reject command fields, identifiers, remote endpoints and stale leases', async () => {
+    const backend = await launch();
+    const scene = routeSceneV2();
+    const commandsBefore = backend.runtime.controlPanelClient.commands.length;
+
+    const unsupported = await request(backend, '/api/scene-projects/v2/preview/start', {
+      method: 'POST',
+      body: JSON.stringify({ scene, execute: true }),
+    });
+    assert.equal(unsupported.response.status, 400);
+    assert.equal(unsupported.body.error.code, 'SCENE_V2_PREVIEW_START_FIELD_UNSUPPORTED');
+
+    const identifier = await request(backend, '/api/scene-projects/v2/preview/start', {
+      method: 'POST',
+      body: JSON.stringify({ scene: { ...scene, deviceId: 'physical-device' } }),
+    });
+    assert.equal(identifier.response.status, 400);
+    assert.equal(identifier.body.error.code, 'SCENE_V2_SECRET_FIELD_REJECTED');
+
+    const remote = await request(backend, '/api/scene-projects/v2/preview/start', {
+      method: 'POST',
+      body: JSON.stringify({ scene: { ...scene, name: 'https://attacker.example/scene' } }),
+    });
+    assert.equal(remote.response.status, 400);
+    assert.equal(remote.body.error.code, 'SCENE_V2_ENDPOINT_REJECTED');
+
+    const started = await request(backend, '/api/scene-projects/v2/preview/start', {
+      method: 'POST',
+      body: JSON.stringify({ scene, revision: 'stale-route-test' }),
+    });
+    const badAdvanceField = await request(backend, `/api/scene-projects/v2/preview/${encodeURIComponent(started.body.run.runId)}/advance`, {
+      method: 'POST',
+      body: JSON.stringify({ logicalAtMs: 0, leaseId: started.body.run.leaseId, deviceId: 'physical' }),
+    });
+    assert.equal(badAdvanceField.response.status, 400);
+    assert.equal(badAdvanceField.body.error.code, 'SCENE_V2_PREVIEW_ADVANCE_FIELD_UNSUPPORTED');
+
+    const staleLease = await request(backend, `/api/scene-projects/v2/preview/${encodeURIComponent(started.body.run.runId)}/stop`, {
+      method: 'POST',
+      body: JSON.stringify({ reason: 'wrong-lease', leaseId: 'stale-lease' }),
+    });
+    assert.equal(staleLease.response.status, 409);
+    assert.equal(staleLease.body.error.code, 'SCENE_V2_RUNNER_LEASE_MISMATCH');
+    assert.equal(backend.runtime.controlPanelClient.commands.length, commandsBefore);
   });
 
   test('GDDZ YCY routes map first-party features without sending device output', async () => {

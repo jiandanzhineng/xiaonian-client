@@ -11,9 +11,11 @@ import {
   LoaderCircle,
   Minus,
   PackageOpen,
+  Play,
   Plus,
   ShieldCheck,
   SlidersHorizontal,
+  Square,
   TriangleAlert,
   Waves,
 } from '@lucide/vue';
@@ -22,6 +24,7 @@ import {
   buildWorkspaceBindings,
   buildWorkspaceSceneProjectV2,
   buildWorkspaceWaveformProject,
+  scenePreviewTargetDisplay,
   sceneEngineeringSummary,
   summarizeWorkspaceSceneProjectV2,
 } from '../waveformProjectDraft.mjs';
@@ -136,6 +139,14 @@ const sceneDraft = computed(() => {
     return { scene: null, summary: null, error: error?.message || '同步预演草稿还不能生成' };
   }
 });
+const previewRun = computed(() => state.sceneProjectPreview);
+const previewProgress = computed(() => {
+  const run = previewRun.value;
+  const total = Math.max(1, Number(run?.totalDurationMs) || 1);
+  return Math.min(1, Math.max(0, (Number(run?.logicalNowMs) || 0) / total));
+});
+const previewRemainingMs = computed(() => Math.max(0, (Number(previewRun.value?.totalDurationMs) || 0) - (Number(previewRun.value?.logicalNowMs) || 0)));
+const previewTargets = computed(() => (Array.isArray(previewRun.value?.outputTargets) ? previewRun.value.outputTargets : []).slice(0, 12));
 const summary = computed(() => {
   const value = sceneEngineeringSummary(draftState.value.project || { timing: engineering });
   if (!electricalSource.value || value.frequencyHz) return value;
@@ -366,6 +377,15 @@ function totalCountdownLabel() {
   return engineering.totalDurationMs ? formatDuration(engineering.totalDurationMs) : '跟随时间线';
 }
 
+function previewStatusLabel(run) {
+  if (!run) return '未开始';
+  if (run.status === 'running') return '预演中';
+  if (run.finalZeroAcknowledged) return '已归零';
+  if (run.status === 'stopped') return '已停止';
+  if (run.status === 'completed') return '已完成';
+  return run.status || '未知';
+}
+
 function toggleElectricalChannel(channel) {
   const enabled = engineering.channels[channel] === true;
   const enabledCount = ['A', 'B'].filter((item) => engineering.channels[item] === true).length;
@@ -552,6 +572,19 @@ async function compilePreview() {
   if (!result) localError.value = state.waveformProjectError || '兼容性检查未完成';
 }
 
+async function startVirtualPreview() {
+  localError.value = '';
+  if (!sceneDraft.value.scene) {
+    localError.value = sceneDraft.value.error || '请先生成可预演的场景草稿';
+    return;
+  }
+  await runtime.startSceneProjectPreview(sceneDraft.value.scene);
+}
+
+async function stopVirtualPreview() {
+  await runtime.stopSceneProjectPreview();
+}
+
 watch(
   [() => props.source, engineering, targets, linked, fleet],
   () => {
@@ -630,6 +663,7 @@ defineExpose({ mappingLabel });
             <template v-else>
               <span v-for="block in row.blocks" :key="block.key" :style="{ left: block.left, width: block.width }"><em>{{ block.label }}</em></span>
             </template>
+            <i v-if="previewRun" class="scene-project__playhead" :style="{ left: `${previewProgress * 100}%` }" aria-hidden="true"></i>
           </div>
         </article>
       </div>
@@ -654,6 +688,32 @@ defineExpose({ mappingLabel });
         <span v-if="sceneDraft.summary.slotRows.length > 8"><strong>更多设备槽</strong><small>共 {{ sceneDraft.summary.slotRows.length }} 个，后续接入可视编队滚动表</small></span>
       </div>
       <p v-else><TriangleAlert :size="15" />{{ sceneDraft.error || '等待可预演的设备与轨道' }}</p>
+      <section class="scene-project__preview" :data-status="previewRun?.status || 'idle'" aria-labelledby="scenePreviewTitle">
+        <header>
+          <div><strong id="scenePreviewTitle">虚拟预演</strong><span>只跑 v2 虚拟时钟与虚拟目标状态，不写入实体设备。</span></div>
+          <button v-if="previewRun?.status === 'running'" type="button" class="native-button native-button--danger" :disabled="state.sceneProjectPreviewBusy" @click="stopVirtualPreview">
+            <Square :size="14" />停止预演
+          </button>
+          <button v-else type="button" class="native-button native-button--primary" :disabled="state.sceneProjectPreviewBusy || !sceneDraft.scene" @click="startVirtualPreview">
+            <LoaderCircle v-if="state.sceneProjectPreviewBusy" :size="14" class="spinning" /><Play v-else :size="14" />{{ state.sceneProjectPreviewBusy ? '准备中' : '开始虚拟预演' }}
+          </button>
+        </header>
+        <div class="scene-project__preview-meter" role="img" :aria-label="`虚拟预演进度 ${Math.round(previewProgress * 100)}%`">
+          <span :style="{ width: `${previewProgress * 100}%` }"></span>
+        </div>
+        <div class="scene-project__preview-grid">
+          <span><em>状态</em><strong>{{ previewStatusLabel(previewRun) }}</strong></span>
+          <span><em>当前时间</em><strong>{{ formatDuration(previewRun?.logicalNowMs || 0) }}</strong></span>
+          <span><em>剩余时间</em><strong>{{ formatDuration(previewRemainingMs) }}</strong></span>
+          <span><em>最终归零</em><strong>{{ previewRun?.finalZeroAcknowledged ? '已确认' : '待预演' }}</strong></span>
+        </div>
+        <div v-if="previewTargets.length" class="scene-project__preview-targets" aria-label="虚拟输出目标状态">
+          <span v-for="target in previewTargets" :key="target.targetKey" :data-zero="target.zero === true">
+            <strong>{{ scenePreviewTargetDisplay(sceneDraft.scene, target).label }}</strong><small>{{ scenePreviewTargetDisplay(sceneDraft.scene, target).value }}</small>
+          </span>
+        </div>
+        <p v-if="state.sceneProjectPreviewError"><TriangleAlert :size="14" />{{ state.sceneProjectPreviewError }}</p>
+      </section>
     </section>
 
     <section class="scene-project__devices" aria-labelledby="deviceTracksTitle">

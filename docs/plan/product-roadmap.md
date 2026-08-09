@@ -220,11 +220,17 @@ firmware or device registry.
   confirms them. The first output-free v2 virtual runner is now `mock-tested`
   for monotonic preview progression, virtual lease fencing, stop-scene
   disconnect handling and final virtual-zero acknowledgement. The visible
-  Workspace now generates a v2 sync draft and summary from material, fleet,
-  typed tracks, loop timing and countdown, but it still does not run that
-  virtual preview or provide the accepted per-device/per-channel editing
-  surface. This evidence is not physical dispatch, real readback, mature
-  Workspace acceptance or hardware evidence.
+  Workspace now generates a v2 sync draft from material, fleet, typed tracks,
+  loop timing and countdown, then starts/stops an output-free virtual preview
+  with visible playhead, remaining time, virtual target states and final-zero
+  acknowledgement. It still does not provide the accepted per-device/per-channel
+  editing surface. The next accepted UI must be a concrete device-instance
+  track matrix, not broader profile counters: every DG-Lab/YCY EMS host exposes
+  independent A/B cells, every YCY cup exposes proven motor A/B/C cells, every
+  YCY enema exposes only proven pump/pressure/battery semantics for its
+  generation, and CUNZHI01 keeps electrical envelope, vibration, kegel pressure,
+  tiptoe pressure and game-mode state separate. This evidence is not physical
+  dispatch, real readback, mature Workspace acceptance or hardware evidence.
 - Development evidence must belong to the visible runtime. Each launcher now
   owns a per-launch UUID-marked Vite response, treats Electron single-instance
   conflict as an explicit nonzero failure and retries SIGINT/SIGTERM through

@@ -62,6 +62,7 @@ const activityTone = computed(() => activity.value.kind === 'idle' ? 'idle' : ac
 
 async function stopCurrent() {
   if (activity.value.kind === 'audio') return runtime.stopYcyAudioFollow();
+  if (activity.value.kind === 'scene-preview') return runtime.stopSceneProjectPreview();
   if (activity.value.kind === 'waveform') return runtime.stopWaveform();
   if (activity.value.kind === 'ycy') return runtime.stopYcyReplay();
   if (activity.value.kind === 'dglab') return runtime.stopDglabReplay();

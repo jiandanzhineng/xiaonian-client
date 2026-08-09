@@ -101,6 +101,37 @@ describe('frontend API client', () => {
     assert.doesNotMatch(calls[2].options.body, /execute|deviceId|targetId|bluetoothAddress|token|secret/i);
   });
 
+  test('scene v2 virtual preview uses relative output-free routes and lease-scoped bodies', async () => {
+    const calls = [];
+    const client = new XiaoNianApi({
+      fetchImpl: async (url, options = {}) => {
+        calls.push({ url, options });
+        return jsonResponse({ ok: true, run: { runId: 'run/one', leaseId: 'lease-one' } });
+      },
+    });
+    const scene = { version: 'xiaonian.scene-project.v2', id: 'scene-one', deviceSlots: [], tracks: [] };
+
+    await client.startSceneV2Preview(scene, { expectedSceneId: 'scene-one', revision: 'rev-one' });
+    await client.sceneV2PreviewStatus('run/one');
+    await client.advanceSceneV2Preview('run/one', 250, { leaseId: 'lease-one' });
+    await client.stopSceneV2Preview('run/one', 'manual-stop', { leaseId: 'lease-one' });
+    await client.disconnectSceneV2PreviewSlot('run/one', 'slot-one', 'preview-disconnect', { leaseId: 'lease-one' });
+
+    assert.deepEqual(calls.map((call) => call.url), [
+      '/api/scene-projects/v2/preview/start',
+      '/api/scene-projects/v2/preview/run%2Fone',
+      '/api/scene-projects/v2/preview/run%2Fone/advance',
+      '/api/scene-projects/v2/preview/run%2Fone/stop',
+      '/api/scene-projects/v2/preview/run%2Fone/disconnect',
+    ]);
+    assert.deepEqual(JSON.parse(calls[0].options.body), { scene, expectedSceneId: 'scene-one', revision: 'rev-one' });
+    assert.deepEqual(JSON.parse(calls[2].options.body), { logicalAtMs: 250, leaseId: 'lease-one' });
+    assert.deepEqual(JSON.parse(calls[3].options.body), { reason: 'manual-stop', leaseId: 'lease-one' });
+    assert.deepEqual(JSON.parse(calls[4].options.body), { slotId: 'slot-one', reason: 'preview-disconnect', leaseId: 'lease-one' });
+    assert.equal(calls.some((call) => /5278|3000|ws:|wss:|ble|mqtt/i.test(call.url)), false);
+    assert.doesNotMatch(calls.map((call) => call.options.body || '').join('\n'), /execute|deviceId|targetId|bluetoothAddress|token|secret/i);
+  });
+
   test('GDDZ YCY replay UI calls only relative XiaoNian backend routes', async () => {
     const calls = [];
     const client = new XiaoNianApi({

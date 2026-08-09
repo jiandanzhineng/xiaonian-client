@@ -513,6 +513,20 @@ export function summarizeWorkspaceSceneProjectV2(scene = {}) {
   };
 }
 
+export function scenePreviewTargetDisplay(scene = {}, target = {}) {
+  const slot = (scene.deviceSlots || []).find((item) => item.id === target.slotId);
+  const value = (() => {
+    if (target.zero === true) return '归零';
+    if (target.valuePercent !== null && target.valuePercent !== undefined) return `${Math.round(Number(target.valuePercent) || 0)}%`;
+    if (target.modeIndex !== null && target.modeIndex !== undefined) return `模式 ${target.modeIndex}`;
+    return target.state || '活动';
+  })();
+  return {
+    label: `${slot?.label || target.slotId || '设备槽'} · ${sceneTrackLabel(target)}`,
+    value,
+  };
+}
+
 export function buildWorkspaceWaveformProject({ source = 'library', state = {}, engineering = {}, linked = {} } = {}) {
   let base;
   if (source === 'dglab') base = sourcePulseTrack(state, engineering);

@@ -92,6 +92,7 @@ export function createXiaoNianRuntime({
     waveforms: [],
     waveformProjectProfiles: [],
     waveformProjectPlan: null,
+    sceneProjectPreview: null,
     ycyMappings: null,
     ycyReplayImport: null,
     ycyReplayPlayback: null,
@@ -131,6 +132,7 @@ export function createXiaoNianRuntime({
     waveformsLoaded: false,
     waveformsError: '',
     waveformProjectError: '',
+    sceneProjectPreviewError: '',
     ycyReplayError: '',
     ycyAudioError: '',
     dglabReplayError: '',
@@ -148,6 +150,7 @@ export function createXiaoNianRuntime({
     voiceBusy: false,
     waveformBusy: false,
     waveformProjectBusy: false,
+    sceneProjectPreviewBusy: false,
     waveformProjectProfilesLoaded: false,
     ycyReplayBusy: false,
     ycyAudioPreviewing: false,
@@ -175,6 +178,9 @@ export function createXiaoNianRuntime({
 
   let pollTimer = null;
   let playbackTimer = null;
+  let sceneProjectPreviewTimer = null;
+  let sceneProjectPreviewStartedAt = 0;
+  let sceneProjectPreviewAdvancePending = false;
   let ycyReplayTimer = null;
   let dglabReplayTimer = null;
   let noticeTimer = null;
@@ -205,6 +211,12 @@ export function createXiaoNianRuntime({
   const waveformActivity = computed(() => {
     if (state.ycyAudioFollowing) return { kind: 'audio', label: 'YCY 麦克风跟随中', detail: state.ycyAudioStatus || '设备正在跟随麦克风输入', outputActive: true };
     if (state.ycyAudioPreviewing || state.ycyAudioStarting) return { kind: 'audio', label: 'YCY 麦克风预览中', detail: state.ycyAudioStatus || '仅本地电平预览', outputActive: false };
+    if (state.sceneProjectPreview?.status === 'running') {
+      const run = state.sceneProjectPreview;
+      const currentSeconds = Math.round((Number(run.logicalNowMs) || 0) / 100) / 10;
+      const totalSeconds = Math.round((Number(run.totalDurationMs) || 0) / 100) / 10;
+      return { kind: 'scene-preview', label: '场景虚拟预演中', detail: `${currentSeconds}s / ${totalSeconds}s · output-free`, outputActive: false };
+    }
     if (state.playback) return { kind: 'waveform', label: '波形正在播放', detail: '波形库或生成内容占用当前会话', outputActive: true };
     if (state.ycyReplayPlayback) return { kind: 'ycy', label: 'YCY 录制正在回放', detail: 'YCY 事件时间线占用当前会话', outputActive: true };
     if (state.dglabReplayPlayback) return { kind: 'dglab', label: '导入波形正在回放', detail: '导入素材时间线占用当前会话', outputActive: true };
@@ -509,13 +521,16 @@ export function createXiaoNianRuntime({
   async function emergencyStop() {
     if (state.stopBusy) return;
     cancelYcyAudioCaptureLocal('已由全局暂停停止麦克风跟随');
+    void stopSceneProjectPreview('global-stop-preview-clear', { quiet: true });
     state.stopBusy = true;
     try {
       await api.stopAll();
       clearTimeoutFn(playbackTimer);
+      clearSceneProjectPreviewTimer();
       clearTimeoutFn(ycyReplayTimer);
       clearTimeoutFn(dglabReplayTimer);
       state.playback = null;
+      state.sceneProjectPreview = null;
       state.ycyReplayPlayback = null;
       state.dglabReplayPlayback = null;
       notify('已全停并暂停自动控制', 'good');
@@ -1521,9 +1536,132 @@ export function createXiaoNianRuntime({
     }
   }
 
+  function clearSceneProjectPreviewTimer() {
+    clearIntervalFn(sceneProjectPreviewTimer);
+    sceneProjectPreviewTimer = null;
+    sceneProjectPreviewAdvancePending = false;
+  }
+
+  function applySceneProjectPreviewRun(run) {
+    state.sceneProjectPreview = run || null;
+    if (!run || run.status !== 'running') clearSceneProjectPreviewTimer();
+    return state.sceneProjectPreview;
+  }
+
+  function scheduleSceneProjectPreviewAdvance(run) {
+    clearSceneProjectPreviewTimer();
+    if (!run || run.status !== 'running') return;
+    sceneProjectPreviewStartedAt = now() - Math.max(0, Number(run.logicalNowMs) || 0);
+    sceneProjectPreviewTimer = setIntervalFn(() => {
+      const current = state.sceneProjectPreview;
+      if (!current || current.status !== 'running') {
+        clearSceneProjectPreviewTimer();
+        return;
+      }
+      if (sceneProjectPreviewAdvancePending) return;
+      sceneProjectPreviewAdvancePending = true;
+      const logicalAtMs = Math.min(Number(current.totalDurationMs) || 0, Math.max(0, now() - sceneProjectPreviewStartedAt));
+      void advanceSceneProjectPreview(logicalAtMs, { quiet: true }).finally(() => {
+        sceneProjectPreviewAdvancePending = false;
+      });
+    }, 250);
+  }
+
+  async function startSceneProjectPreview(scene) {
+    if (typeof api.startSceneV2Preview !== 'function' || state.sceneProjectPreviewBusy) return null;
+    const ownershipBlocker = waveformOwnershipBlocker('scene-preview', { allowSame: true });
+    if (ownershipBlocker) {
+      state.sceneProjectPreviewError = ownershipBlocker;
+      notify(ownershipBlocker, 'danger');
+      return null;
+    }
+    if (state.sceneProjectPreview?.status === 'running') {
+      await stopSceneProjectPreview('replace-scene-preview', { quiet: true });
+    }
+    state.sceneProjectPreviewBusy = true;
+    state.sceneProjectPreviewError = '';
+    try {
+      const payload = await api.startSceneV2Preview(scene, {
+        expectedSceneId: scene?.id,
+        revision: scene?.id || scene?.name || 'visible-workspace-draft',
+      });
+      const run = applySceneProjectPreviewRun(payload.run || null);
+      scheduleSceneProjectPreviewAdvance(run);
+      notify('虚拟预演已开始，不会启动设备', 'good');
+      return run;
+    } catch (error) {
+      state.sceneProjectPreviewError = humanError(error, '场景预演启动失败');
+      notify(state.sceneProjectPreviewError, 'danger');
+      return null;
+    } finally {
+      state.sceneProjectPreviewBusy = false;
+    }
+  }
+
+  async function advanceSceneProjectPreview(logicalAtMs, { quiet = false } = {}) {
+    const run = state.sceneProjectPreview;
+    if (!run?.runId || typeof api.advanceSceneV2Preview !== 'function') return null;
+    try {
+      const payload = await api.advanceSceneV2Preview(run.runId, logicalAtMs, { leaseId: run.leaseId });
+      const nextRun = applySceneProjectPreviewRun(payload.run || null);
+      if (!quiet && nextRun?.status !== 'running' && nextRun?.finalZeroAcknowledged === true) {
+        notify('虚拟预演已完成并归零', 'good');
+      }
+      return nextRun;
+    } catch (error) {
+      state.sceneProjectPreviewError = humanError(error, '场景预演推进失败');
+      clearSceneProjectPreviewTimer();
+      if (!quiet) notify(state.sceneProjectPreviewError, 'danger');
+      return null;
+    }
+  }
+
+  async function stopSceneProjectPreview(reason = 'manual-scene-preview-stop', { quiet = false } = {}) {
+    const run = state.sceneProjectPreview;
+    clearSceneProjectPreviewTimer();
+    if (!run?.runId) {
+      state.sceneProjectPreview = null;
+      state.sceneProjectPreviewError = '';
+      return true;
+    }
+    if (typeof api.stopSceneV2Preview !== 'function') return false;
+    state.sceneProjectPreviewBusy = true;
+    try {
+      const payload = await api.stopSceneV2Preview(run.runId, reason, { leaseId: run.leaseId });
+      applySceneProjectPreviewRun(payload.run || null);
+      if (!quiet) notify('虚拟预演已停止并归零', 'good');
+      return true;
+    } catch (error) {
+      state.sceneProjectPreviewError = humanError(error, '场景预演停止失败');
+      if (!quiet) notify(state.sceneProjectPreviewError, 'danger');
+      return false;
+    } finally {
+      state.sceneProjectPreviewBusy = false;
+    }
+  }
+
+  async function disconnectSceneProjectPreviewSlot(slotId, reason = 'preview-slot-disconnect') {
+    const run = state.sceneProjectPreview;
+    if (!run?.runId || typeof api.disconnectSceneV2PreviewSlot !== 'function') return null;
+    state.sceneProjectPreviewBusy = true;
+    try {
+      const payload = await api.disconnectSceneV2PreviewSlot(run.runId, slotId, reason, { leaseId: run.leaseId });
+      return applySceneProjectPreviewRun(payload.run || null);
+    } catch (error) {
+      state.sceneProjectPreviewError = humanError(error, '虚拟设备槽断开预演失败');
+      notify(state.sceneProjectPreviewError, 'danger');
+      return null;
+    } finally {
+      state.sceneProjectPreviewBusy = false;
+    }
+  }
+
   function clearWaveformProjectPreview() {
     state.waveformProjectPlan = null;
     state.waveformProjectError = '';
+    state.sceneProjectPreviewError = '';
+    if (state.sceneProjectPreview?.status === 'running') void stopSceneProjectPreview('scene-draft-changed', { quiet: true });
+    else state.sceneProjectPreview = null;
   }
 
   async function importWaveformJson(value) {
@@ -2107,6 +2245,7 @@ export function createXiaoNianRuntime({
     eventSource?.close();
     clearIntervalFn(pollTimer);
     clearTimeoutFn(playbackTimer);
+    clearSceneProjectPreviewTimer();
     clearTimeoutFn(ycyReplayTimer);
     clearTimeoutFn(dglabReplayTimer);
     clearTimeoutFn(noticeTimer);
@@ -2175,6 +2314,10 @@ export function createXiaoNianRuntime({
     loadWaveformProjectProfiles,
     normalizeWaveformProject,
     compileWaveformProject,
+    startSceneProjectPreview,
+    advanceSceneProjectPreview,
+    stopSceneProjectPreview,
+    disconnectSceneProjectPreviewSlot,
     clearWaveformProjectPreview,
     loadAudit,
     provisionStatus,

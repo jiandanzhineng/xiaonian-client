@@ -119,16 +119,31 @@ operation is authorized.
   track instead of duplicating an E target.
 - `implemented`: updated the browser verifier to inspect the new sync strip and
   candidate-generation summary.
-- `mock-tested`: `node --test tests/frontend/waveformProjectDraft.test.mjs
-  tests/frontend/layout-contract.test.mjs backend/tests/sceneProjectV2Schema.test.js`
-  passed 53 tests on 2026-08-10.
-- `mock-tested`: `npm run build`, `npm run verify:waveform-workspace:browser`,
-  `npm run test:frontend`, `node --test backend/tests/sceneProjectV2Schema.test.js`
+- `implemented`: wired the output-free v2 virtual runner into the real
+  Workspace surface through strict backend preview routes, frontend API
+  methods, runtime lease/timer ownership, a visible progress meter, playhead,
+  stop action, remaining-time readout, final-virtual-zero status and virtual
+  target summaries. This preview is deliberately not a scheduler, transport,
+  BLE, MQTT, WebSocket, pairing, provisioning or firmware path.
+- `implemented`: the workspace verifier now serves the current worktree build
+  through an owned temporary backend by default, so visual evidence does not
+  accidentally reuse a stale Vite or old local service.
+- `mock-tested`: `node --test backend/tests/sceneProjectV2Schema.test.js
+  backend/tests/sceneProjectV2Runner.test.js backend/tests/routes.test.js`
+  passed 52 tests on 2026-08-10, including output-free preview routes,
+  route-level stale lease rejection and no control-panel dispatch.
+- `mock-tested`: `node --test tests/frontend/api-client.test.mjs
+  tests/frontend/runtime.test.mjs tests/frontend/waveformProjectDraft.test.mjs
+  tests/frontend/layout-contract.test.mjs` passed 83 tests on 2026-08-10,
+  including relative preview APIs, runtime timer ownership, sibling replay
+  blocking and stale-preview cleanup.
+- `mock-tested`: `npm run build`, `npm run verify:waveform-workspace:browser`
   and `git diff --check` passed on 2026-08-10 after this visible Workspace
-  draft round. The browser verifier covered 320/375/768/1024/1440/1920,
+  preview round. The browser verifier covered 320/375/768/1024/1440/1920,
   light/dark, continuous resize from 320 to 1920, 125% zoom, keyboard order,
-  library/DG-Lab/YCY source switching, JSON file intake, CUNZHI01 fail-closed
-  with explicit lossy preview, and blocked candidate generation visibility.
+  library/DG-Lab/YCY source switching, JSON file intake, virtual preview start/
+  stop/final-zero display, CUNZHI01 fail-closed with explicit lossy preview,
+  and blocked candidate generation visibility.
 
 ### Hostile Review And Remaining Risks
 
@@ -138,15 +153,16 @@ operation is authorized.
   generations remain optional/diagnostic slots; they do not create output
   tracks.
 - Final hostile diff review: changed frontend/backend production files contain
-  no new `fetch`/`/api` route, `OutputScheduler`, control-panel dispatch, BLE,
-  MQTT, WebSocket, pairing, provisioning, firmware, token or secret surface.
-  The visible compile button still calls the existing plan-only compatibility
-  route, and the v2 sync draft stays a local non-executable object plus backend
-  schema validation.
-- Residual P0: the visible Workspace still does not start or advance the
-  output-free v2 virtual runner; it only generates a valid scene draft and
-  summary. Live preview/progress, virtual readback/drift/reconnect recovery,
-  stale revision checks and return-to-task repair remain next.
+  no `OutputScheduler`, control-panel dispatch, BLE, MQTT, WebSocket, pairing,
+  provisioning, firmware, credential, token or physical-device identity
+  surface. The only new routes are the output-free
+  `/api/scene-projects/v2/preview/*` routes, and route tests reject command
+  fields, physical identifiers, remote endpoints and stale leases. A newly
+  added-line-only hostile scan over changed production files returned no
+  matches for those risk terms.
+- Residual P0: the visible Workspace now starts, advances and stops the
+  output-free v2 virtual runner, but it still lacks virtual readback/drift/
+  reconnect recovery, stale revision checks and return-to-task repair.
 - Residual P0: per-device/per-channel waveform assignment is structurally real
   in v2 but not yet a user-editable matrix. Current A/B controls still apply
   one material to selected electrical lanes across selected hosts; a future
@@ -158,6 +174,16 @@ operation is authorized.
   one YCY cup/enema/EMS instance and one CUNZHI01 can each expose only their
   proven capabilities, share one clock and keep unsupported generation features
   out of the ordinary flow.
+- Residual P0 from latest user review: the next UI slice must replace global
+  A/B toggles and type-level linked controls with a concrete device-instance
+  track matrix. Rows are specific devices such as `DG-Lab #1`, `YCY EMS #2`,
+  `YCY cup #1`, `YCY enema #1` and `CUNZHI01 #1`; cells are proven channels or
+  endpoints such as A, B, motor A/B/C, pump, vibration, kegel pressure and
+  tiptoe pressure; each editable cell owns material selection, clip duration,
+  loop count/loop time, start offset, total-countdown participation and the
+  exact blocked reason. The interaction may borrow natural timeline ordering
+  from music software, but must not copy a music-app skin or hide depth in
+  second-level menus.
 - Residual P0: official DG-Lab pages list Coyote V2/V3 plus other device
   families; current v1 compiler still carries a V3/V4 profile split. That
   mismatch is recorded as a migration/official-matrix gap, not hidden by the
@@ -167,15 +193,15 @@ operation is authorized.
 
 | Quality dimension | Assessment | Evidence |
 | --- | --- | --- |
-| Functionality | improved | Visible workspace can generate a backend-schema-valid v2 scene draft with concrete slots and slot-bound tracks |
+| Functionality | improved | Visible workspace can generate a backend-schema-valid v2 scene draft and run an output-free virtual preview with concrete slots and slot-bound tracks |
 | Safety | unchanged | No physical output or scheduler path was added; CUNZHI01 lossy envelope remains explicit |
 | Evidence integrity | improved | Tests caught and fixed duplicate CUNZHI01 E-target collapse; claims remain preview-only |
 | Installation | unchanged | No installer behavior changed |
 | Compatibility | improved | Backend v2 schema now accepts the current visible DG-Lab V4 draft profile |
-| UX | improved | Timeline-adjacent sync summary projects device slots and track ownership near the action |
+| UX | improved | Timeline-adjacent sync summary, playhead and virtual preview project device slots and track ownership near the action; accepted per-device editing remains blocked |
 | Performance | improved | Focused browser matrix and build passed without adding runtime transports; low-resource and soak evidence still pending |
 | Maintainability | improved | v1 visible inputs now have a v2 draft seam for future runner/progress work |
-| Observability | unchanged | No runtime telemetry added; UI summary is local draft state only |
+| Observability | improved | Local preview state exposes virtual time, remaining time, target state and final-zero acknowledgement; no production telemetry added |
 | Security | unchanged | No new secret or transport surface added |
 
 ## 2026-08-10 Output-Free Scene V2 Virtual Runner

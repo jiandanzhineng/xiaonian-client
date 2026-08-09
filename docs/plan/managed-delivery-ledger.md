@@ -41,6 +41,12 @@ this repository ledger owns the durable implementation queue.
   migration and stale-preview revision checks before any guarded physical
   binding is considered. The UI analogy to music software means this natural
   ordering and track manipulation flow only; it must not copy a music-app skin.
+  Latest user review adds a stricter acceptance rule: profile counters and
+  global A/B toggles are temporary scaffolding. The next accepted editor must
+  show a device-instance track matrix where each concrete host/channel or
+  actuator owns its own material, start, duration, loop, countdown participation
+  and blocked reason, while unsupported YCY cup/enema generation features stay
+  absent or explicitly `blocked` instead of appearing as disabled clutter.
 
 - P0: finish real independent-main-client and hardware acceptance for safe
   shutdown. `xiaonian.stop-all.v1` plus the bounded historical first-party
@@ -175,11 +181,14 @@ this repository ledger owns the durable implementation queue.
   text; advances DG-Lab/YCY/CUNZHI01 virtual targets on one monotonic clock;
   fences late actions after stop or disconnect; and acknowledges final virtual
   zero for every output target without scheduler or transport dispatch.
-- `blocked`: v2 is not wired to the visible workspace, v1 compiler migration,
-  undo/history, packaged activation, independent main-client binding or
-  physical hardware. The accepted visible workflow still needs a real
-  multi-instance track editor, live preview/progress, virtual readback/drift/
-  reconnect recovery and full UI matrix.
+- `mock-tested`: v2 is wired to the visible Workspace as an output-free virtual
+  preview with a visible progress meter, playhead, stop action, remaining time,
+  virtual target states and final virtual-zero acknowledgement.
+- `blocked`: v1 compiler migration, undo/history, packaged activation,
+  independent main-client binding and physical hardware remain unproved. The
+  accepted visible workflow still needs a real multi-instance track editor,
+  per-device/per-channel material assignment, virtual readback/drift/reconnect
+  recovery and full UI matrix.
 - `mock-tested`: one canonical waveform project now feeds logical DG-Lab,
   YCY EMS and CUNZHI01 electrical profiles plus typed YCY cup, YCY enema and
   CUNZHI01 M-channel roles. The workspace exposes frequency, period, pulse

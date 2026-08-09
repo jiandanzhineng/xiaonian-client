@@ -943,3 +943,177 @@ test('runtime stores plan-only waveform compilation and clears stale results on 
   ]);
   runtime.dispose();
 });
+
+function scenePreviewHarness() {
+  const calls = [];
+  const intervals = [];
+  let clock = 0;
+  const scene = {
+    id: 'scene-visible-draft',
+    name: '前端虚拟预演',
+    totalDurationMs: 1000,
+  };
+  function runPatch(patch = {}) {
+    return {
+      ok: true,
+      runId: 'scene-run-1',
+      sceneId: scene.id,
+      sceneVersion: 'xiaonian.scene-project.v2',
+      leaseId: 'lease-1',
+      leaseActive: true,
+      status: 'running',
+      logicalNowMs: 0,
+      totalDurationMs: 1000,
+      finalZeroAcknowledged: false,
+      dispatch: 'scene-v2-virtual-runner-no-device-write',
+      previewOnly: true,
+      executionReady: false,
+      outputTargets: [{
+        targetKey: 'dg-a',
+        slotId: 'dg-1',
+        endpointId: 'electrical.pulse',
+        channel: 'A',
+        active: false,
+        zero: true,
+        valuePercent: 0,
+      }],
+      ...patch,
+    };
+  }
+  const api = {
+    async startSceneV2Preview(input, options) {
+      calls.push(['start', input, options]);
+      return { ok: true, run: runPatch() };
+    },
+    async advanceSceneV2Preview(runId, logicalAtMs, options) {
+      calls.push(['advance', runId, logicalAtMs, options]);
+      const completed = logicalAtMs >= 1000;
+      return {
+        ok: true,
+        run: runPatch({
+          status: completed ? 'completed' : 'running',
+          leaseActive: !completed,
+          logicalNowMs: logicalAtMs,
+          finalZeroAcknowledged: completed,
+          outputTargets: [{
+            targetKey: 'dg-a',
+            slotId: 'dg-1',
+            endpointId: 'electrical.pulse',
+            channel: 'A',
+            active: !completed,
+            zero: completed,
+            valuePercent: completed ? 0 : 35,
+          }],
+        }),
+      };
+    },
+    async stopSceneV2Preview(runId, reason, options) {
+      calls.push(['stop', runId, reason, options]);
+      return {
+        ok: true,
+        run: runPatch({
+          status: 'stopped',
+          leaseActive: false,
+          reason,
+          logicalNowMs: 500,
+          finalZeroAcknowledged: true,
+          outputTargets: [{
+            targetKey: 'dg-a',
+            slotId: 'dg-1',
+            endpointId: 'electrical.pulse',
+            channel: 'A',
+            active: false,
+            zero: true,
+            valuePercent: 0,
+          }],
+        }),
+      };
+    },
+  };
+  const runtime = createXiaoNianRuntime({
+    api,
+    windowRef: {},
+    storage: null,
+    now: () => clock,
+    setIntervalFn(callback, delay) {
+      const timer = { callback, delay, cleared: false };
+      intervals.push(timer);
+      return timer;
+    },
+    clearIntervalFn(timer) {
+      if (timer) timer.cleared = true;
+    },
+  });
+  return {
+    calls,
+    intervals,
+    runtime,
+    scene,
+    advanceClock(ms) { clock += ms; },
+  };
+}
+
+test('scene project preview starts, advances, stops and clears its virtual timer', async () => {
+  const harness = scenePreviewHarness();
+  const started = await harness.runtime.startSceneProjectPreview(harness.scene);
+
+  assert.equal(started.status, 'running');
+  assert.equal(harness.runtime.state.sceneProjectPreview.runId, 'scene-run-1');
+  assert.equal(harness.runtime.waveformActivity.value.kind, 'scene-preview');
+  assert.deepEqual(harness.calls[0], ['start', harness.scene, { expectedSceneId: harness.scene.id, revision: harness.scene.id }]);
+  assert.equal(harness.intervals.length, 1);
+  assert.equal(harness.intervals[0].delay, 250);
+
+  harness.advanceClock(500);
+  harness.intervals[0].callback();
+  await flush();
+  assert.deepEqual(harness.calls[1], ['advance', 'scene-run-1', 500, { leaseId: 'lease-1' }]);
+  assert.equal(harness.runtime.state.sceneProjectPreview.logicalNowMs, 500);
+  assert.equal(harness.runtime.state.sceneProjectPreview.outputTargets[0].valuePercent, 35);
+
+  assert.equal(await harness.runtime.stopSceneProjectPreview('manual-runtime-test'), true);
+  assert.equal(harness.intervals[0].cleared, true);
+  assert.deepEqual(harness.calls.at(-1), ['stop', 'scene-run-1', 'manual-runtime-test', { leaseId: 'lease-1' }]);
+  assert.equal(harness.runtime.state.sceneProjectPreview.status, 'stopped');
+  assert.equal(harness.runtime.state.sceneProjectPreview.finalZeroAcknowledged, true);
+  assert.equal(harness.runtime.state.sceneProjectPreview.outputTargets.every((target) => target.zero === true), true);
+  harness.runtime.dispose();
+});
+
+test('scene project preview owns the workspace and blocks sibling replay until stopped', async () => {
+  const ycy = ycyReplayHarness();
+  await ycy.runtime.importYcyRecordingJson('{"events":[{"atMs":0,"channel":"A","speedRaw":4},{"atMs":450,"channel":"A","speedRaw":0}]}');
+  ycy.runtime.state.sceneProjectPreview = {
+    status: 'running',
+    runId: 'scene-run-1',
+    logicalNowMs: 100,
+    totalDurationMs: 1000,
+    outputTargets: [],
+  };
+
+  assert.equal(ycy.runtime.waveformActivity.value.kind, 'scene-preview');
+  assert.match(ycy.runtime.waveformOwnershipBlocker('ycy'), /场景虚拟预演中/);
+  assert.equal(await ycy.runtime.playYcyReplay({ device: ycy.device }), null);
+  assert.equal(ycy.played.length, 0);
+  assert.match(ycy.runtime.state.notice.message, /请先停止当前会话/);
+
+  ycy.runtime.state.sceneProjectPreview = null;
+  assert.equal(ycy.runtime.waveformOwnershipBlocker('ycy'), '');
+  ycy.runtime.dispose();
+});
+
+test('clearing a waveform project preview stops a stale running scene preview', async () => {
+  const harness = scenePreviewHarness();
+  await harness.runtime.startSceneProjectPreview(harness.scene);
+
+  harness.runtime.state.sceneProjectPreviewError = '旧错误';
+  harness.runtime.clearWaveformProjectPreview();
+  await flush();
+
+  assert.equal(harness.runtime.state.sceneProjectPreviewError, '');
+  assert.deepEqual(harness.calls.at(-1), ['stop', 'scene-run-1', 'scene-draft-changed', { leaseId: 'lease-1' }]);
+  assert.equal(harness.runtime.state.sceneProjectPreview.status, 'stopped');
+  assert.equal(harness.runtime.state.sceneProjectPreview.finalZeroAcknowledged, true);
+  assert.equal(harness.intervals[0].cleared, true);
+  harness.runtime.dispose();
+});

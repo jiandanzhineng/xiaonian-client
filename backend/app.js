@@ -253,6 +253,17 @@ function strictWaveformProjectEnvelope(body, allowed, code) {
   return body;
 }
 
+function strictScenePreviewEnvelope(body, allowed, code) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    throw new XiaoNianError(code, '场景预演请求必须是对象', 400);
+  }
+  const unsupported = Object.keys(body).filter((key) => !allowed.includes(key));
+  if (unsupported.length) {
+    throw new XiaoNianError(code, '场景预演请求包含不支持字段', 400, { fields: unsupported });
+  }
+  return body;
+}
+
 function tavernOutputSource(req) {
   return req.headers['x-st-source'] === 'sillytavern-hud'
     ? 'sillytavern-hud'
@@ -686,6 +697,40 @@ function createApp(runtime, { frontendDir = path.join(__dirname, '..', 'frontend
     try {
       const body = strictWaveformProjectEnvelope(req.body, ['project', 'bindings'], 'WAVEFORM_PROJECT_COMPILE_FIELD_UNSUPPORTED');
       res.json({ ok: true, plan: runtime.waveformProjects.compile(body.project, { bindings: body.bindings }) });
+    } catch (error) { next(error); }
+  });
+  app.post('/api/scene-projects/v2/preview/start', (req, res, next) => {
+    try {
+      const body = strictScenePreviewEnvelope(req.body, ['scene', 'expectedSceneId', 'revision'], 'SCENE_V2_PREVIEW_START_FIELD_UNSUPPORTED');
+      if (!body.scene || typeof body.scene !== 'object' || Array.isArray(body.scene)) {
+        throw new XiaoNianError('SCENE_V2_PREVIEW_SCENE_REQUIRED', '需要场景草稿对象', 400);
+      }
+      res.json({ ok: true, run: runtime.sceneProjects.start(body.scene, {
+        expectedSceneId: body.expectedSceneId,
+        revision: body.revision,
+      }) });
+    } catch (error) { next(error); }
+  });
+  app.get('/api/scene-projects/v2/preview/:runId', (req, res, next) => {
+    try { res.json({ ok: true, run: runtime.sceneProjects.status(req.params.runId) }); } catch (error) { next(error); }
+  });
+  app.post('/api/scene-projects/v2/preview/:runId/advance', (req, res, next) => {
+    try {
+      const body = strictScenePreviewEnvelope(req.body, ['logicalAtMs', 'leaseId'], 'SCENE_V2_PREVIEW_ADVANCE_FIELD_UNSUPPORTED');
+      res.json({ ok: true, ...runtime.sceneProjects.advanceTo(req.params.runId, body.logicalAtMs, { leaseId: body.leaseId }) });
+    } catch (error) { next(error); }
+  });
+  app.post('/api/scene-projects/v2/preview/:runId/stop', (req, res, next) => {
+    try {
+      const body = strictScenePreviewEnvelope(req.body || {}, ['reason', 'leaseId'], 'SCENE_V2_PREVIEW_STOP_FIELD_UNSUPPORTED');
+      res.json({ ok: true, ...runtime.sceneProjects.stop(req.params.runId, body.reason || 'manual-scene-preview-stop', { leaseId: body.leaseId }) });
+    } catch (error) { next(error); }
+  });
+  app.post('/api/scene-projects/v2/preview/:runId/disconnect', (req, res, next) => {
+    try {
+      const body = strictScenePreviewEnvelope(req.body, ['slotId', 'reason', 'leaseId'], 'SCENE_V2_PREVIEW_DISCONNECT_FIELD_UNSUPPORTED');
+      if (!body.slotId) throw new XiaoNianError('SCENE_V2_PREVIEW_SLOT_REQUIRED', '需要断开的场景设备槽', 400);
+      res.json({ ok: true, ...runtime.sceneProjects.disconnectSlot(req.params.runId, body.slotId, body.reason || 'preview-slot-disconnect', { leaseId: body.leaseId }) });
     } catch (error) { next(error); }
   });
   app.post('/api/waveforms/import', (req, res, next) => { try { res.json(runtime.waveforms.import(req.body || {})); } catch (error) { next(error); } });

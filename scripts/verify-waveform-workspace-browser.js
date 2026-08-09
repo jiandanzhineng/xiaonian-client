@@ -4,11 +4,23 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
+const { startBackend } = require('../backend');
+const { createTestRuntime } = require('../backend/tests/helpers');
 
-const baseUrl = process.env.XIAONIAN_FRONTEND_URL || 'http://127.0.0.1:5174';
+let baseUrl = process.env.XIAONIAN_FRONTEND_URL || '';
 const outputRoot = path.join(__dirname, '..', 'output', 'playwright', 'waveform-workspace');
 const widths = [320, 375, 768, 1024, 1440, 1920];
 const sources = ['library', 'dglab', 'ycy'];
+
+async function launchCurrentWorktreeBackend() {
+  if (baseUrl) return null;
+  const frontendDir = path.join(__dirname, '..', 'frontend', 'dist');
+  assert.equal(fs.existsSync(path.join(frontendDir, 'index.html')), true, 'current frontend build is missing');
+  const { runtime } = createTestRuntime();
+  const backend = await startBackend({ runtime, frontendDir, port: 0 });
+  baseUrl = backend.url;
+  return backend;
+}
 
 async function inspectWorkspace(page) {
   return page.evaluate(() => {
@@ -84,6 +96,14 @@ async function inspectWorkspace(page) {
       '.scene-project__sync-slots strong',
       '.scene-project__sync-slots small',
       '.scene-project__sync > p',
+      '.scene-project__preview > header strong',
+      '.scene-project__preview > header span',
+      '.scene-project__preview > header button',
+      '.scene-project__preview-grid em',
+      '.scene-project__preview-grid strong',
+      '.scene-project__preview-targets strong',
+      '.scene-project__preview-targets small',
+      '.scene-project__preview > p',
       '.scene-project__device strong',
       '.scene-project__device small',
       '.scene-project__device > em',
@@ -166,6 +186,7 @@ async function setSettledViewport(page, width, height) {
 async function main() {
   fs.rmSync(outputRoot, { recursive: true, force: true });
   fs.mkdirSync(outputRoot, { recursive: true });
+  const backend = await launchCurrentWorktreeBackend();
   const browser = await chromium.launch({ headless: true });
   const page = await browser.newPage({ viewport: { width: 1024, height: 900 } });
   const errors = [];
@@ -208,6 +229,15 @@ async function main() {
             const syncText = await page.locator('.scene-project__sync').innerText();
             assert.match(syncText, /同步预演草稿[\s\S]*设备槽[\s\S]*输出轨道/);
             assert.match(syncText, /DG-Lab V4 #1[\s\S]*电刺激 A \/ 电刺激 B/);
+            await page.getByRole('button', { name: '开始虚拟预演' }).click();
+            await page.locator('.scene-project__preview[data-status="running"]').waitFor();
+            const previewText = await page.locator('.scene-project__preview').innerText();
+            assert.match(previewText, /虚拟预演[\s\S]*预演中[\s\S]*最终归零/);
+            assert.match(previewText, /DG-Lab V4 #1[\s\S]*电刺激 A/);
+            assert.match(previewText, /YCY EMS V2 #1[\s\S]*电刺激 B/);
+            await page.getByRole('button', { name: '停止预演' }).click();
+            await page.locator('.scene-project__preview[data-status="stopped"]').waitFor();
+            assert.match(await page.locator('.scene-project__preview').innerText(), /已归零[\s\S]*已确认/);
           }
           await page.locator('.native-shell__content').evaluate((element) => { element.scrollTop = 0; });
           assert.deepEqual(await inspectWorkspace(page), [], `${width}px ${theme} ${source}`);
@@ -305,6 +335,7 @@ async function main() {
     }, null, 2)}\n`);
   } finally {
     await browser.close();
+    await backend?.close?.('waveform-workspace-browser-complete');
   }
 }
 

@@ -144,6 +144,35 @@ export class XiaoNianApi {
   waveformProjectProfiles() { return this.request('/waveform-projects/target-profiles'); }
   normalizeWaveformProject(project) { return this.request('/waveform-projects/normalize', { method: 'POST', body: { project } }); }
   compileWaveformProject(project, bindings) { return this.request('/waveform-projects/compile', { method: 'POST', body: { project, bindings } }); }
+  startSceneV2Preview(scene, { expectedSceneId, revision } = {}) {
+    return this.request('/scene-projects/v2/preview/start', {
+      method: 'POST',
+      body: {
+        scene,
+        ...(expectedSceneId ? { expectedSceneId } : {}),
+        ...(revision ? { revision } : {}),
+      },
+    });
+  }
+  sceneV2PreviewStatus(runId) { return this.request(`/scene-projects/v2/preview/${encodeURIComponent(runId)}`); }
+  advanceSceneV2Preview(runId, logicalAtMs, { leaseId } = {}) {
+    return this.request(`/scene-projects/v2/preview/${encodeURIComponent(runId)}/advance`, {
+      method: 'POST',
+      body: { logicalAtMs, ...(leaseId ? { leaseId } : {}) },
+    });
+  }
+  stopSceneV2Preview(runId, reason = 'manual-scene-preview-stop', { leaseId } = {}) {
+    return this.request(`/scene-projects/v2/preview/${encodeURIComponent(runId)}/stop`, {
+      method: 'POST',
+      body: { reason, ...(leaseId ? { leaseId } : {}) },
+    });
+  }
+  disconnectSceneV2PreviewSlot(runId, slotId, reason = 'preview-slot-disconnect', { leaseId } = {}) {
+    return this.request(`/scene-projects/v2/preview/${encodeURIComponent(runId)}/disconnect`, {
+      method: 'POST',
+      body: { slotId, reason, ...(leaseId ? { leaseId } : {}) },
+    });
+  }
   importWaveforms(input) { return this.request('/waveforms/import', { method: 'POST', body: input }); }
   importPulse(input) { return this.request('/waveforms/import-pulse', { method: 'POST', body: input }); }
   draftWaveform(input) { return this.request('/waveforms/draft', { method: 'POST', body: input }); }
