@@ -66,9 +66,24 @@ async function inspectWorkspace(page) {
       '.scene-project__timeline > header strong',
       '.scene-project__timeline > header span',
       '.scene-project__devices > header strong',
+      '.scene-project__fleet-card strong',
+      '.scene-project__fleet-card small',
+      '.scene-project__fleet-card > header > span',
+      '.scene-project__generation-row strong',
+      '.scene-project__generation-row small',
+      '.scene-project__generation-row > em',
+      '.scene-project__fleet-controls label > span',
       '.scene-project__lane > header strong',
       '.scene-project__lane > header small',
       '.scene-project__ruler i',
+      '.scene-project__blocked-lane em',
+      '.scene-project__sync > header strong',
+      '.scene-project__sync > header span',
+      '.scene-project__sync-grid em',
+      '.scene-project__sync-grid strong',
+      '.scene-project__sync-slots strong',
+      '.scene-project__sync-slots small',
+      '.scene-project__sync > p',
       '.scene-project__device strong',
       '.scene-project__device small',
       '.scene-project__device > em',
@@ -78,6 +93,8 @@ async function inspectWorkspace(page) {
       '.scene-project__advanced summary small',
       '.scene-project__fields > label > span:first-child',
       '.scene-project__fields select',
+      '.scene-project__profile-summary strong',
+      '.scene-project__profile-summary small',
       '.scene-project__number input',
       '.scene-project__number em',
       '.scene-project__lossy strong',
@@ -169,8 +186,8 @@ async function main() {
         for (const source of sources) {
           const labels = {
             library: /波形库/,
-            dglab: /导入文件/,
-            ycy: /音频 \/ 录制/,
+            dglab: /Pulse\/JSON/,
+            ycy: /音频录制/,
           };
           await page.locator('.waveform-workspace__sources').getByRole('button', { name: labels[source] }).click();
           const editorSelector = source === 'library' ? '.wave-studio' : source === 'ycy' ? '.ycy-replay:not(.dglab-replay)' : '.dglab-replay';
@@ -180,14 +197,17 @@ async function main() {
             assert.match(await page.locator('.dglab-replay__preview').innerText(), /还没有选择文件[\s\S]*等待素材/);
           }
           if (source === 'library') {
-            const compileButton = page.getByRole('button', { name: '检查设备兼容性' });
+            const compileButton = page.getByRole('button', { name: '检查类型兼容性' });
             assert.equal(await compileButton.isEnabled(), true, `${width}px ${theme} library compile should be available`);
             await compileButton.click();
             await page.locator('.scene-project__result').waitFor();
             const resultText = await page.locator('.scene-project__result').innerText();
-            assert.match(resultText, /DG-Lab 电击主机/);
-            assert.match(resultText, /YCY 电击主机/);
+            assert.match(resultText, /DG-Lab V[34] 电击主机/);
+            assert.match(resultText, /YCY EMS V[12] 电击主机/);
             assert.match(resultText, /末端归零/);
+            const syncText = await page.locator('.scene-project__sync').innerText();
+            assert.match(syncText, /同步预演草稿[\s\S]*设备槽[\s\S]*输出轨道/);
+            assert.match(syncText, /DG-Lab V4 #1[\s\S]*电刺激 A \/ 电刺激 B/);
           }
           await page.locator('.native-shell__content').evaluate((element) => { element.scrollTop = 0; });
           assert.deepEqual(await inspectWorkspace(page), [], `${width}px ${theme} ${source}`);
@@ -244,23 +264,28 @@ async function main() {
     assert.match(await page.locator('.dglab-replay__preview').innerText(), /shared-waveform\.json|共享波形/);
     await page.getByRole('button', { name: '加入时间线' }).click();
     await page.waitForFunction(() => document.querySelectorAll('.scene-project__lane').length >= 2);
-    assert.match(await page.locator('.scene-project__timeline').innerText(), /DG-Lab 电击主机[\s\S]*YCY 电击主机/);
+    assert.match(await page.locator('.scene-project__timeline').innerText(), /DG-Lab V[34] #1[\s\S]*YCY EMS V[12] #1/);
     assert.deepEqual(await inspectWorkspace(page), [], 'JSON file intake joins the shared timeline');
 
     await setSettledViewport(page, 1024, 960);
     await page.goto(`${baseUrl}/?view=workspace&source=library`, { waitUntil: 'domcontentloaded' });
     await page.locator('[data-testid="scene-project-panel"]').waitFor();
-    const cunzhiTarget = page.locator('.scene-project__device').filter({ hasText: 'CUNZHI01 电击通道' });
-    await cunzhiTarget.locator('input[role="switch"]').check();
-    await page.getByRole('button', { name: '检查设备兼容性' }).click();
+    await page.getByLabel(/增加CUNZHI01 一代 数量/).click();
+    await page.getByRole('button', { name: '检查类型兼容性' }).click();
     await page.locator('.scene-project__result[data-tone="blocked"]').waitFor();
     assert.match(await page.locator('.scene-project__result').innerText(), /暂不可用[\s\S]*载波频率与脉宽语义尚未证实/);
     await page.locator('.scene-project__advanced').evaluate((element) => { element.open = true; });
     await page.locator('.scene-project__lossy input').check();
-    await page.getByRole('button', { name: '检查设备兼容性' }).click();
+    await page.getByRole('button', { name: '检查类型兼容性' }).click();
     await page.locator('.scene-project__result[data-tone="degraded"]').waitFor();
     assert.match(await page.locator('.scene-project__result').innerText(), /部分兼容[\s\S]*仅保留强弱轮廓/);
     assert.deepEqual(await inspectWorkspace(page), [], 'CUNZHI01 fail-closed mutation control');
+
+    await page.getByLabel(/增加YCY 飞机杯 二代候选 数量/).click();
+    await page.locator('.scene-project__blocked-lane').waitFor();
+    assert.match(await page.locator('.scene-project__timeline').innerText(), /二代候选[\s\S]*只进入计划候选/);
+    assert.match(await page.locator('.scene-project__sync').innerText(), /候选代际[\s\S]*1/);
+    assert.deepEqual(await inspectWorkspace(page), [], 'candidate generation stays visible and blocked');
     assert.deepEqual(errors, []);
 
     process.stdout.write(`${JSON.stringify({
@@ -275,6 +300,7 @@ async function main() {
       planOnlyCompilation: true,
       jsonFileIntake: true,
       cunzhiFailClosedMutationControl: true,
+      candidateGenerationBlocked: true,
       screenshots: fs.readdirSync(outputRoot).sort(),
     }, null, 2)}\n`);
   } finally {

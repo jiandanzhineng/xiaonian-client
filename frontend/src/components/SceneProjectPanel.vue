@@ -9,6 +9,9 @@ import {
   GitMerge,
   Layers3,
   LoaderCircle,
+  Minus,
+  PackageOpen,
+  Plus,
   ShieldCheck,
   SlidersHorizontal,
   TriangleAlert,
@@ -17,8 +20,10 @@ import {
 import { useXiaoNianRuntime } from '../runtime.mjs';
 import {
   buildWorkspaceBindings,
+  buildWorkspaceSceneProjectV2,
   buildWorkspaceWaveformProject,
   sceneEngineeringSummary,
+  summarizeWorkspaceSceneProjectV2,
 } from '../waveformProjectDraft.mjs';
 
 const props = defineProps({
@@ -37,11 +42,14 @@ const engineering = reactive({
   strengthPercent: 100,
   speedPercent: 100,
   channel: 'A',
+  channels: { A: true, B: true },
   frequencyHz: 25,
   pulseWidthUs: 50,
   phaseDegrees: 0,
   sampleIntervalMs: 100,
   loopCount: 1,
+  loopDurationMs: 8000,
+  totalDurationMs: 0,
   tempoBpm: 120,
   beatsPerBar: 4,
   beatUnit: 4,
@@ -49,18 +57,21 @@ const engineering = reactive({
   staleReadbackMs: 500,
 });
 
+const fleet = reactive({
+  dglab: { 'dglab.coyote.v4': 1, 'dglab.coyote.v3': 0 },
+  ycyEms: { 'ycy.ems.v2': 1, 'ycy.ems.v1': 0 },
+  cunzhi: { 'cunzhi01.first-party': 0 },
+  cup: { 'ycy.cup.v1': 0, 'ycy.cup.v2.candidate': 0, 'ycy.cup.v3.candidate': 0 },
+  enema: { 'ycy.enema.v1': 0, 'ycy.enema.v2.candidate': 0 },
+});
+
 const targets = reactive({
-  dglabEnabled: true,
-  dglabProfile: 'dglab.coyote.v4',
-  ycyEnabled: true,
-  ycyProfile: 'ycy.ems.v2',
-  cunzhiElectricalEnabled: false,
   allowCunzhiEnvelope: false,
 });
 
 const linked = reactive({
-  cup: { enabled: false, A: 40, B: 20, C: 0, durationMs: 1000 },
-  enema: { enabled: false, pump: 'peristaltic', state: 'forward', durationMs: 1000 },
+  cup: { A: 40, B: 20, C: 0, durationMs: 1000 },
+  enema: { pump: 'peristaltic', state: 'forward', durationMs: 1000 },
   cunzhiMotion: { enabled: false, valuePercent: 30, durationMs: 1000 },
 });
 
@@ -68,14 +79,19 @@ const electricalSource = computed(() => props.source !== 'ycy');
 const electricalProfiles = computed(() => {
   if (!electricalSource.value) return [];
   return [
-    targets.dglabEnabled ? targets.dglabProfile : '',
-    targets.ycyEnabled ? targets.ycyProfile : '',
-    targets.cunzhiElectricalEnabled ? 'cunzhi01.first-party' : '',
-  ].filter(Boolean);
+    ...selectedProfiles('dglab'),
+    ...selectedProfiles('ycyEms'),
+    ...selectedProfiles('cunzhi'),
+  ].filter((profileId) => !candidateProfiles.has(profileId));
 });
+const linkedForProject = computed(() => ({
+  cup: { ...linked.cup, enabled: profileCount('cup', 'ycy.cup.v1') > 0 },
+  enema: { ...linked.enema, enabled: profileCount('enema', 'ycy.enema.v1') > 0 },
+  cunzhiMotion: { ...linked.cunzhiMotion, enabled: familyCount('cunzhi') > 0 && linked.cunzhiMotion.enabled },
+}));
 const draftState = computed(() => {
   try {
-    const project = buildWorkspaceWaveformProject({ source: props.source, state, engineering, linked });
+    const project = buildWorkspaceWaveformProject({ source: props.source, state, engineering, linked: linkedForProject.value });
     const bindings = buildWorkspaceBindings({
       project,
       electricalTargets: electricalProfiles.value,
@@ -84,6 +100,40 @@ const draftState = computed(() => {
     return { project, bindings, error: '' };
   } catch (error) {
     return { project: null, bindings: [], error: error?.message || '当前素材还不能加入时间线' };
+  }
+});
+const sceneSlots = computed(() => {
+  const rows = [];
+  for (const card of fleetCards) {
+    for (const profile of card.profiles) {
+      const count = profile.profileId === 'ycy.cup.v1' && props.source === 'ycy' && state.ycyReplayImport
+        ? Math.max(1, profileCount(card.key, profile.profileId))
+        : profileCount(card.key, profile.profileId);
+      for (let index = 1; index <= count; index += 1) {
+        rows.push({
+          id: `${card.key}-${profile.profileId.replaceAll('.', '-')}-${index}`,
+          label: `${profile.label} #${index}`,
+          profileId: profile.profileId === 'cunzhi01.first-party' ? 'cunzhi01.v1' : profile.profileId,
+          role: profile.slotRole === 'electrical-host' ? 'electrical-host' : profile.slotRole,
+          instanceIndex: index,
+          blocked: profile.blocked === true,
+        });
+      }
+    }
+  }
+  return rows;
+});
+const sceneDraft = computed(() => {
+  try {
+    if (!draftState.value.project) return { scene: null, summary: null, error: draftState.value.error };
+    const scene = buildWorkspaceSceneProjectV2({
+      project: draftState.value.project,
+      slots: sceneSlots.value,
+      allowCunzhiEnvelope: targets.allowCunzhiEnvelope,
+    });
+    return { scene, summary: summarizeWorkspaceSceneProjectV2(scene), error: '' };
+  } catch (error) {
+    return { scene: null, summary: null, error: error?.message || '同步预演草稿还不能生成' };
   }
 });
 const summary = computed(() => {
@@ -98,25 +148,25 @@ const summary = computed(() => {
   };
 });
 const plan = computed(() => state.waveformProjectPlan);
-const enabledActionTrackCount = computed(() => [
-  (props.source === 'ycy' && Boolean(state.ycyReplayImport)) || linked.cup.enabled,
-  linked.enema.enabled,
-  linked.cunzhiMotion.enabled,
-].filter(Boolean).length);
 const mappingLabel = computed(() => {
   if (plan.value) return `${plan.value.targets?.length || 0} 条设备轨道 · ${statusLabel(plan.value.status)}`;
-  if (draftState.value.bindings.length) return `${draftState.value.bindings.length} 条设备轨道`;
+  if (sceneDraft.value.summary) return `${sceneDraft.value.summary.trackCount} 条同步轨道 · ${sceneDraft.value.summary.slotCount} 个设备槽`;
+  if (timelineRows.value.length) return `${timelineRows.value.length} 条时间线轨道 · ${activeSlotCount.value} 个设备槽`;
   return '等待素材';
 });
 
 const profileLabels = Object.freeze({
-  'dglab.coyote.v3': 'DG-Lab 电击主机',
-  'dglab.coyote.v4': 'DG-Lab 电击主机',
-  'ycy.ems.v1': 'YCY 电击主机',
-  'ycy.ems.v2': 'YCY 电击主机',
+  'dglab.coyote.v3': 'DG-Lab V3 电击主机',
+  'dglab.coyote.v4': 'DG-Lab V4 电击主机',
+  'ycy.ems.v1': 'YCY EMS V1 电击主机',
+  'ycy.ems.v2': 'YCY EMS V2 电击主机',
   'cunzhi01.first-party': 'CUNZHI01 主机',
+  'cunzhi01.v1': 'CUNZHI01 主机',
   'ycy.cup.v1': 'YCY 飞机杯',
+  'ycy.cup.v2.candidate': 'YCY 飞机杯二代候选',
+  'ycy.cup.v3.candidate': 'YCY 飞机杯三代候选',
   'ycy.enema.v1': 'YCY 灌肠机',
+  'ycy.enema.v2.candidate': 'YCY 灌肠机二代候选',
 });
 const roleLabels = Object.freeze({
   'electrical.primary': '电刺激',
@@ -184,6 +234,23 @@ function speedLabel(value) {
 }
 
 const durationPresets = Object.freeze([500, 1000, 2000, 4000]);
+const channelOptions = Object.freeze([
+  { key: 'A', label: 'A 轨' },
+  { key: 'B', label: 'B 轨' },
+]);
+const loopCountOptions = Object.freeze([
+  { value: 1, label: '一次' },
+  { value: 2, label: '2 次' },
+  { value: 4, label: '4 次' },
+  { value: 8, label: '8 次' },
+]);
+const loopDurationPresets = Object.freeze([2000, 8000, 16000, 30000]);
+const countdownPresets = Object.freeze([
+  { value: 0, label: '自动' },
+  { value: 30_000, label: '30 秒' },
+  { value: 60_000, label: '1 分' },
+  { value: 180_000, label: '3 分' },
+]);
 const cupPresets = Object.freeze([
   { key: 'gentle', label: '轻柔', values: [28, 18, 10] },
   { key: 'balanced', label: '均衡', values: [48, 36, 24] },
@@ -194,6 +261,183 @@ const motionPresets = Object.freeze([
   { label: '适中', value: 50 },
   { label: '明显', value: 75 },
 ]);
+const candidateProfiles = new Set([
+  'ycy.cup.v2.candidate',
+  'ycy.cup.v3.candidate',
+  'ycy.enema.v2.candidate',
+]);
+const fleetLimits = Object.freeze({
+  dglab: { min: 0, max: 4, perProfileMax: 4 },
+  ycyEms: { min: 0, max: 4, perProfileMax: 4 },
+  cunzhi: { min: 0, max: 2, perProfileMax: 2 },
+  cup: { min: 0, max: 3, perProfileMax: 3 },
+  enema: { min: 0, max: 3, perProfileMax: 3 },
+});
+const fleetCards = Object.freeze([
+  {
+    key: 'dglab',
+    label: 'DG-Lab 电击主机',
+    detail: '每台主机都有 A/B 两条电刺激轨道',
+    profiles: [
+      { profileId: 'dglab.coyote.v4', label: 'DG-Lab V4', badge: '已确认', role: 'electrical.primary', slotRole: 'electrical-host', detail: 'A/B 双轨' },
+      { profileId: 'dglab.coyote.v3', label: 'DG-Lab V3', badge: '已确认', role: 'electrical.primary', slotRole: 'electrical-host', detail: 'A/B 双轨' },
+    ],
+  },
+  {
+    key: 'ycyEms',
+    label: 'YCY 电击主机',
+    detail: 'EMS V1/V2 均按 A/B 轨道编排',
+    profiles: [
+      { profileId: 'ycy.ems.v2', label: 'YCY EMS V2', badge: '已确认', role: 'electrical.primary', slotRole: 'electrical-host', detail: 'A/B + 反馈/步数/IMU' },
+      { profileId: 'ycy.ems.v1', label: 'YCY EMS V1', badge: '已确认', role: 'electrical.primary', slotRole: 'electrical-host', detail: 'A/B 双轨' },
+    ],
+  },
+  {
+    key: 'cunzhi',
+    label: 'CUNZHI01',
+    detail: '电输出、震动与压力感应分轨显示',
+    profiles: [
+      { profileId: 'cunzhi01.first-party', label: '一代', badge: '第一方', role: 'electrical.primary', slotRole: 'hybrid', detail: 'E/M/压力分离' },
+    ],
+  },
+  {
+    key: 'cup',
+    label: 'YCY 飞机杯',
+    detail: '当前官方证据按 A/B/C 电机中性命名',
+    profiles: [
+      { profileId: 'ycy.cup.v1', label: '一代', badge: '官方', role: 'cup.primary', slotRole: 'cup', detail: 'A/B/C 中性电机' },
+      { profileId: 'ycy.cup.v2.candidate', label: '二代候选', badge: '待证据', role: 'cup.primary', slotRole: 'cup', detail: '旋转/吮吸/震动待官方映射', blocked: true },
+      { profileId: 'ycy.cup.v3.candidate', label: '三代候选', badge: '待证据', role: 'cup.primary', slotRole: 'cup', detail: '功能标签待官方映射', blocked: true },
+    ],
+  },
+  {
+    key: 'enema',
+    label: 'YCY 灌肠机',
+    detail: '一代只有泵体方向与时长，后续功能待证据',
+    profiles: [
+      { profileId: 'ycy.enema.v1', label: '一代', badge: '官方', role: 'enema.primary', slotRole: 'enema', detail: '泵体/压力/电量' },
+      { profileId: 'ycy.enema.v2.candidate', label: '二代候选', badge: '待证据', role: 'enema.primary', slotRole: 'enema', detail: '流速/水温/充气待证据', blocked: true },
+    ],
+  },
+]);
+
+function fleetCard(key) {
+  return fleetCards.find((card) => card.key === key);
+}
+
+function profileMeta(profileId) {
+  return fleetCards.flatMap((card) => card.profiles.map((profile) => ({ ...profile, groupKey: card.key })))
+    .find((profile) => profile.profileId === profileId) || null;
+}
+
+function profileCount(key, profileId) {
+  return Math.max(0, Number(fleet[key]?.[profileId]) || 0);
+}
+
+function familyCount(key) {
+  return Object.values(fleet[key] || {}).reduce((sum, value) => sum + Math.max(0, Number(value) || 0), 0);
+}
+
+function selectedProfiles(key) {
+  return Object.entries(fleet[key] || {})
+    .filter(([, count]) => Number(count) > 0)
+    .map(([profileId]) => profileId);
+}
+
+function clampProfileCount(key, profileId, value = fleet[key]?.[profileId]) {
+  const limits = fleetLimits[key] || { min: 0, max: 1, perProfileMax: 1 };
+  const currentWithoutProfile = Object.entries(fleet[key] || {})
+    .filter(([id]) => id !== profileId)
+    .reduce((sum, [, count]) => sum + Math.max(0, Number(count) || 0), 0);
+  const maxByFamily = Math.max(limits.min, limits.max - currentWithoutProfile);
+  const max = Math.min(limits.perProfileMax, maxByFamily);
+  fleet[key][profileId] = Math.min(max, Math.max(limits.min, Math.round(Number(value) || 0)));
+}
+
+function changeProfileCount(key, profileId, delta) {
+  clampProfileCount(key, profileId, profileCount(key, profileId) + delta);
+}
+
+function countText(count) {
+  return `${Number(count) || 0} 台`;
+}
+
+function totalCountdownLabel() {
+  return engineering.totalDurationMs ? formatDuration(engineering.totalDurationMs) : '跟随时间线';
+}
+
+function toggleElectricalChannel(channel) {
+  const enabled = engineering.channels[channel] === true;
+  const enabledCount = ['A', 'B'].filter((item) => engineering.channels[item] === true).length;
+  if (enabled && enabledCount === 1) return;
+  engineering.channels[channel] = !enabled;
+}
+
+function profileShortLabel(profileId) {
+  if (profileId === 'dglab.coyote.v4') return 'V4';
+  if (profileId === 'dglab.coyote.v3') return 'V3';
+  if (profileId === 'ycy.ems.v2') return 'EMS V2';
+  if (profileId === 'ycy.ems.v1') return 'EMS V1';
+  if (profileId === 'ycy.cup.v1') return '杯 V1';
+  if (profileId === 'ycy.cup.v2.candidate') return '杯 V2';
+  if (profileId === 'ycy.cup.v3.candidate') return '杯 V3';
+  if (profileId === 'ycy.enema.v1') return '灌肠 V1';
+  if (profileId === 'ycy.enema.v2.candidate') return '灌肠 V2';
+  return '一代';
+}
+
+function indexedSlots(key, role, profileId, count, labelFactory, fields = {}) {
+  return Array.from({ length: Math.max(0, Number(count) || 0) }, (_, index) => ({
+    key: `${key}-${index + 1}`,
+    role,
+    profileId,
+    instance: index + 1,
+    label: labelFactory(index + 1),
+    ...fields,
+  }));
+}
+
+const displaySlots = computed(() => {
+  const cupCount = props.source === 'ycy' && state.ycyReplayImport
+    ? Math.max(1, profileCount('cup', 'ycy.cup.v1'))
+    : profileCount('cup', 'ycy.cup.v1');
+  const slotRows = [];
+  for (const card of fleetCards) {
+    for (const profile of card.profiles) {
+      const count = profile.profileId === 'ycy.cup.v1' ? cupCount : profileCount(card.key, profile.profileId);
+      const role = profile.role;
+      const profileId = profile.profileId === 'cunzhi01.first-party' ? 'cunzhi01.first-party' : profile.profileId;
+      const labelFactory = (index) => `${profile.label} #${index}`;
+      const common = {
+        blocked: profile.blocked === true,
+        blockedReason: profile.blocked ? `${profile.detail}，只进入计划候选，不会生成执行轨道。` : '',
+        groupKey: card.key,
+        slotRole: profile.slotRole,
+      };
+      if (card.key === 'cunzhi') {
+        slotRows.push(...indexedSlots('cunzhi-e', role, profileId, count, (index) => `CUNZHI01 E #${index}`, {
+          ...common,
+          channelOverride: 'E',
+          singleElectricalLane: true,
+        }));
+        slotRows.push(...indexedSlots('cunzhi-m', 'cunzhi.motion', profileId, count > 0 && linked.cunzhiMotion.enabled ? count : 0, (index) => `CUNZHI01 M #${index}`, {
+          ...common,
+          slotRole: 'hybrid',
+        }));
+        continue;
+      }
+      if (card.key === 'dglab' || card.key === 'ycyEms') {
+        slotRows.push(...indexedSlots(card.key, role, profileId, count, (index) => `${profile.label} #${index}`, common));
+        continue;
+      }
+      slotRows.push(...indexedSlots(card.key, role, profileId, count, labelFactory, common));
+    }
+  }
+  return [
+    ...slotRows,
+  ];
+});
+const activeSlotCount = computed(() => displaySlots.value.length);
 
 function applyCupPreset(preset) {
   [linked.cup.A, linked.cup.B, linked.cup.C] = preset.values;
@@ -264,13 +508,27 @@ const timelineRows = computed(() => {
   const project = draftState.value.project;
   if (!project) return [];
   const rows = [];
-  for (const binding of draftState.value.bindings) {
-    const tracks = project.tracks.filter((track) => track.role === binding.role);
-    for (const track of tracks) {
+  for (const slot of displaySlots.value) {
+    if (slot.blocked) {
       rows.push({
-        key: `${binding.profileId}:${track.id}`,
-        label: profileLabels[binding.profileId] || track.name,
-        detail: `${roleLabels[binding.role] || binding.role}${track.channel ? ` · ${track.channel}` : ''}`,
+        key: `${slot.key}:blocked`,
+        label: slot.label,
+        detail: `${roleLabels[slot.role] || slot.role} · 待证据`,
+        kind: 'blocked',
+        points: '',
+        blocks: [],
+        blockedReason: slot.blockedReason || '该代际只进入计划候选，等待官方或第一方证据。',
+      });
+      continue;
+    }
+    const sourceTracks = project.tracks.filter((track) => track.role === slot.role);
+    const tracks = slot.singleElectricalLane ? sourceTracks.slice(0, 1) : sourceTracks;
+    for (const track of tracks) {
+      const displayChannel = slot.channelOverride || track.channel;
+      rows.push({
+        key: `${slot.key}:${track.id}:${displayChannel || 'unit'}`,
+        label: slot.label,
+        detail: `${roleLabels[slot.role] || slot.role}${displayChannel ? ` · ${displayChannel}` : ''}`,
         kind: track.kind,
         points: track.kind === 'electrical' ? electricalPoints(track, project.durationMs) : '',
         blocks: track.kind === 'actuator' ? actuatorBlocks(track, project.durationMs) : [],
@@ -295,7 +553,7 @@ async function compilePreview() {
 }
 
 watch(
-  [() => props.source, engineering, targets, linked],
+  [() => props.source, engineering, targets, linked, fleet],
   () => {
     localError.value = '';
     runtime.clearWaveformProjectPreview();
@@ -329,12 +587,30 @@ defineExpose({ mappingLabel });
         <input v-model.number="engineering.speedPercent" type="range" min="25" max="200" step="5" />
       </label>
       <fieldset v-if="electricalSource">
-        <legend>循环</legend>
+        <legend>通道轨道</legend>
         <div class="scene-project__segments">
-          <button v-for="count in [1, 2, 4, 8]" :key="count" type="button" :data-active="engineering.loopCount === count" @click="engineering.loopCount = count">{{ count === 1 ? '一次' : `${count} 次` }}</button>
+          <button v-for="channel in channelOptions" :key="channel.key" type="button" :data-active="engineering.channels[channel.key]" :aria-pressed="engineering.channels[channel.key]" @click="toggleElectricalChannel(channel.key)">{{ channel.label }}</button>
         </div>
       </fieldset>
-      <div class="scene-project__duration"><span>总时长</span><strong>{{ formatDuration(summary.durationMs) }}</strong><small>{{ timelineRows.length }} 条设备轨道</small></div>
+      <fieldset v-if="electricalSource">
+        <legend>循环次数</legend>
+        <div class="scene-project__segments">
+          <button v-for="count in loopCountOptions" :key="count.value" type="button" :data-active="engineering.loopCount === count.value" @click="engineering.loopCount = count.value">{{ count.label }}</button>
+        </div>
+      </fieldset>
+      <fieldset v-if="electricalSource">
+        <legend>每圈时长</legend>
+        <div class="scene-project__segments">
+          <button v-for="duration in loopDurationPresets" :key="duration" type="button" :data-active="engineering.loopDurationMs === duration" @click="engineering.loopDurationMs = duration">{{ formatDuration(duration) }}</button>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>总倒计时</legend>
+        <div class="scene-project__segments">
+          <button v-for="preset in countdownPresets" :key="preset.value" type="button" :data-active="engineering.totalDurationMs === preset.value" @click="engineering.totalDurationMs = preset.value">{{ preset.label }}</button>
+        </div>
+      </fieldset>
+      <div class="scene-project__duration"><span>总时长</span><strong>{{ formatDuration(summary.durationMs) }}</strong><small>{{ timelineRows.length }} 条时间线轨道</small></div>
     </section>
 
     <section class="scene-project__timeline" aria-labelledby="timelineTitle">
@@ -350,6 +626,7 @@ defineExpose({ mappingLabel });
               <line v-for="y in [15, 42, 69]" :key="y" x1="0" :y1="y" x2="1000" :y2="y" />
               <polyline :points="row.points" />
             </svg>
+            <span v-else-if="row.kind === 'blocked'" class="scene-project__blocked-lane"><em>{{ row.blockedReason }}</em></span>
             <template v-else>
               <span v-for="block in row.blocks" :key="block.key" :style="{ left: block.left, width: block.width }"><em>{{ block.label }}</em></span>
             </template>
@@ -362,34 +639,71 @@ defineExpose({ mappingLabel });
       </div>
     </section>
 
-    <section class="scene-project__devices" aria-labelledby="deviceTracksTitle">
-      <header><GitMerge :size="17" /><div><strong id="deviceTracksTitle">加入设备</strong><span>同一波形可以同时适配多个电击主机，其它设备作为独立动作轨联动</span></div></header>
-      <div v-if="electricalSource" class="scene-project__device-grid">
-        <label class="scene-project__device"><input v-model="targets.dglabEnabled" type="checkbox" role="switch" /><span><strong>DG-Lab 电击主机</strong><small>使用同一条波形</small></span></label>
-        <label class="scene-project__device"><input v-model="targets.ycyEnabled" type="checkbox" role="switch" /><span><strong>YCY 电击主机</strong><small>使用同一条波形</small></span></label>
-        <label class="scene-project__device" data-restricted="true"><input v-model="targets.cunzhiElectricalEnabled" type="checkbox" role="switch" /><span><strong>CUNZHI01 电击通道</strong><small>协议待确认，默认不可用</small></span><em>受限</em></label>
+    <section class="scene-project__sync" :data-ready="Boolean(sceneDraft.summary)" aria-labelledby="sceneSyncTitle">
+      <header><GitMerge :size="17" /><div><strong id="sceneSyncTitle">同步预演草稿</strong><span>基于 xiaonian.scene-project.v2，只表达设备槽、轨道、循环和倒计时；不含实体设备标识。</span></div></header>
+      <div v-if="sceneDraft.summary" class="scene-project__sync-grid">
+        <span><em>设备槽</em><strong>{{ sceneDraft.summary.slotCount }}</strong></span>
+        <span><em>输出轨道</em><strong>{{ sceneDraft.summary.outputCount }}</strong></span>
+        <span><em>总倒计时</em><strong>{{ formatDuration(sceneDraft.summary.countdownMs) }}</strong></span>
+        <span><em>候选代际</em><strong>{{ sceneDraft.summary.candidateSlotCount }}</strong></span>
       </div>
-      <div v-else class="scene-project__recording-target"><Waves :size="18" /><span><strong>YCY 飞机杯</strong><small>当前录制已经成为可视动作轨</small></span></div>
+      <div v-if="sceneDraft.summary" class="scene-project__sync-slots" aria-label="同步设备槽摘要">
+        <span v-for="slot in sceneDraft.summary.slotRows.slice(0, 8)" :key="slot.id" :data-blocked="slot.optional">
+          <strong>{{ slot.label }}</strong><small>{{ slot.detail }}</small>
+        </span>
+        <span v-if="sceneDraft.summary.slotRows.length > 8"><strong>更多设备槽</strong><small>共 {{ sceneDraft.summary.slotRows.length }} 个，后续接入可视编队滚动表</small></span>
+      </div>
+      <p v-else><TriangleAlert :size="15" />{{ sceneDraft.error || '等待可预演的设备与轨道' }}</p>
+    </section>
+
+    <section class="scene-project__devices" aria-labelledby="deviceTracksTitle">
+      <header><PackageOpen :size="17" /><div><strong id="deviceTracksTitle">设备编队</strong><span>一台 DG-Lab、一台或多台 YCY 设备和 CUNZHI01 可共享同一总倒计时；真实连接仍由主客户端授权。</span></div></header>
+      <div class="scene-project__fleet" aria-label="设备数量与代际">
+        <article v-for="item in fleetCards" :key="item.key" class="scene-project__fleet-card" :data-active="familyCount(item.key) > 0">
+          <header>
+            <div><strong>{{ item.label }}</strong><small>{{ item.detail }}</small></div>
+            <span>{{ countText(familyCount(item.key)) }}</span>
+          </header>
+          <div class="scene-project__generation-list">
+            <section v-for="profile in item.profiles" :key="profile.profileId" class="scene-project__generation-row" :data-blocked="profile.blocked === true" :data-active="profileCount(item.key, profile.profileId) > 0">
+              <div>
+                <strong>{{ profile.label }}</strong>
+                <small>{{ profile.detail }}</small>
+              </div>
+              <em>{{ profile.badge }}</em>
+              <div class="scene-project__fleet-controls">
+                <button type="button" :disabled="profileCount(item.key, profile.profileId) <= fleetLimits[item.key].min" :aria-label="`减少${item.label} ${profile.label} 数量`" @click="changeProfileCount(item.key, profile.profileId, -1)"><Minus :size="14" /></button>
+                <label>
+                  <span>数量</span>
+                  <input v-model.number="fleet[item.key][profile.profileId]" type="number" :min="fleetLimits[item.key].min" :max="fleetLimits[item.key].perProfileMax" step="1" @change="clampProfileCount(item.key, profile.profileId)" />
+                </label>
+                <button type="button" :disabled="familyCount(item.key) >= fleetLimits[item.key].max || profileCount(item.key, profile.profileId) >= fleetLimits[item.key].perProfileMax" :aria-label="`增加${item.label} ${profile.label} 数量`" @click="changeProfileCount(item.key, profile.profileId, 1)"><Plus :size="14" /></button>
+              </div>
+            </section>
+          </div>
+        </article>
+      </div>
+      <div v-if="source === 'ycy'" class="scene-project__recording-target"><Waves :size="18" /><span><strong>YCY 飞机杯录制</strong><small>当前录制会自动占用一个飞机杯设备槽</small></span></div>
 
       <div class="scene-project__device-grid scene-project__device-grid--linked">
-        <article v-if="source !== 'ycy'" class="scene-project__device-editor" :data-enabled="linked.cup.enabled">
-          <header><label><input v-model="linked.cup.enabled" type="checkbox" role="switch" /><span><strong>YCY 飞机杯</strong><small>作为独立动作轨加入</small></span></label></header>
-          <div v-if="linked.cup.enabled" class="scene-project__device-body">
+        <article v-if="source !== 'ycy' && profileCount('cup', 'ycy.cup.v1') > 0" class="scene-project__device-editor" data-enabled="true">
+          <header><div><strong>YCY 飞机杯动作</strong><small>{{ countText(profileCount('cup', 'ycy.cup.v1')) }} · A/B/C 电机轨</small></div></header>
+          <div class="scene-project__device-body">
             <fieldset><legend>动作感觉</legend><div class="scene-project__segments"><button v-for="preset in cupPresets" :key="preset.key" type="button" :data-active="cupPresetActive(preset)" @click="applyCupPreset(preset)">{{ preset.label }}</button></div></fieldset>
             <fieldset><legend>持续多久</legend><div class="scene-project__segments"><button v-for="duration in durationPresets" :key="duration" type="button" :data-active="linked.cup.durationMs === duration" @click="linked.cup.durationMs = duration">{{ formatDuration(duration) }}</button></div></fieldset>
             <details class="scene-project__device-tuning"><summary><span>精细调节</span><ChevronDown :size="14" /></summary><div class="scene-project__linked-fields"><label v-for="channel in ['A', 'B', 'C']" :key="channel"><span>{{ channel }} 电机</span><span class="scene-project__number"><input v-model.number="linked.cup[channel]" type="number" min="0" max="100" step="1" /><em>%</em></span></label></div></details>
           </div>
         </article>
-        <article class="scene-project__device-editor" :data-enabled="linked.enema.enabled">
-          <header><label><input v-model="linked.enema.enabled" type="checkbox" role="switch" /><span><strong>YCY 灌肠机</strong><small>注入与排出动作</small></span></label></header>
-          <div v-if="linked.enema.enabled" class="scene-project__device-body">
+        <article v-if="profileCount('enema', 'ycy.enema.v1') > 0" class="scene-project__device-editor" data-enabled="true">
+          <header><div><strong>YCY 灌肠机动作</strong><small>{{ countText(profileCount('enema', 'ycy.enema.v1')) }} · 一代不显示流速/水温/充气</small></div></header>
+          <div class="scene-project__device-body">
             <fieldset><legend>动作</legend><div class="scene-project__segments"><button type="button" :data-active="enemaActionActive('infuse')" @click="setEnemaAction('infuse')">注入</button><button type="button" :data-active="enemaActionActive('drain')" @click="setEnemaAction('drain')">排出</button></div></fieldset>
             <fieldset><legend>持续多久</legend><div class="scene-project__segments"><button v-for="duration in durationPresets" :key="duration" type="button" :data-active="linked.enema.durationMs === duration" @click="linked.enema.durationMs = duration">{{ formatDuration(duration) }}</button></div></fieldset>
             <details class="scene-project__device-tuning"><summary><span>专业泵体设置</span><ChevronDown :size="14" /></summary><div class="scene-project__linked-fields"><label><span>泵体</span><select v-model="linked.enema.pump"><option value="peristaltic">蠕动泵</option><option value="extraction">抽水泵</option></select></label><label><span>方向</span><select v-model="linked.enema.state"><option value="forward">正向</option><option v-if="linked.enema.pump === 'peristaltic'" value="reverse">反向</option><option value="stop">停止</option></select></label></div></details>
           </div>
         </article>
-        <article class="scene-project__device-editor" :data-enabled="linked.cunzhiMotion.enabled">
-          <header><label><input v-model="linked.cunzhiMotion.enabled" type="checkbox" role="switch" /><span><strong>CUNZHI01 运动通道</strong><small>作为独立动作轨加入</small></span></label></header>
+        <article v-if="familyCount('cunzhi') > 0" class="scene-project__device-editor" :data-enabled="linked.cunzhiMotion.enabled">
+          <header><label><input v-model="linked.cunzhiMotion.enabled" type="checkbox" role="switch" /><span><strong>CUNZHI01 震动轨</strong><small>电输出、压力和踮脚感应保持分离</small></span></label></header>
           <div v-if="linked.cunzhiMotion.enabled" class="scene-project__device-body">
             <fieldset><legend>动作感觉</legend><div class="scene-project__segments"><button v-for="preset in motionPresets" :key="preset.value" type="button" :data-active="linked.cunzhiMotion.valuePercent === preset.value" @click="linked.cunzhiMotion.valuePercent = preset.value">{{ preset.label }}</button></div></fieldset>
             <fieldset><legend>持续多久</legend><div class="scene-project__segments"><button v-for="duration in durationPresets" :key="duration" type="button" :data-active="linked.cunzhiMotion.durationMs === duration" @click="linked.cunzhiMotion.durationMs = duration">{{ formatDuration(duration) }}</button></div></fieldset>
@@ -405,32 +719,35 @@ defineExpose({ mappingLabel });
         <span><em>脉冲频率</em><strong>{{ summary.frequencyHz || '—' }} Hz</strong></span>
         <span><em>脉冲周期</em><strong>{{ summary.periodMs ? summary.periodMs.toFixed(2) : '—' }} ms</strong></span>
         <span><em>脉冲宽度</em><strong>{{ summary.pulseWidthUs || '—' }} us</strong></span>
+        <span><em>每圈时长</em><strong>{{ summary.clipDurationMs ? formatDuration(summary.clipDurationMs) : '—' }}</strong></span>
         <span><em>每拍时长</em><strong>{{ formatDuration(summary.beatDurationMs) }}</strong></span>
-        <span><em>每小节时长</em><strong>{{ formatDuration(summary.barDurationMs) }}</strong></span>
+        <span><em>倒计时</em><strong>{{ totalCountdownLabel() }}</strong></span>
       </div>
       <div class="scene-project__advanced-layout">
         <section>
           <header><SlidersHorizontal :size="15" /><strong>波形与时钟</strong></header>
           <div class="scene-project__fields">
-            <label v-if="electricalSource"><span>输出通道</span><select v-model="engineering.channel"><option value="A">A</option><option value="B">B</option></select></label>
             <label v-if="electricalSource"><span>脉冲频率</span><span class="scene-project__number"><input v-model.number="engineering.frequencyHz" type="number" min="1" max="240" step="1" /><em>Hz</em></span></label>
             <label v-if="electricalSource"><span>脉冲宽度</span><span class="scene-project__number"><input v-model.number="engineering.pulseWidthUs" type="number" min="0" max="100" step="1" /><em>us</em></span></label>
             <label v-if="electricalSource"><span>相位偏移</span><span class="scene-project__number"><input v-model.number="engineering.phaseDegrees" type="number" min="0" max="360" step="1" /><em>deg</em></span></label>
             <label v-if="electricalSource"><span>采样间隔</span><span class="scene-project__number"><input v-model.number="engineering.sampleIntervalMs" type="number" min="1" max="60000" step="1" /><em>ms</em></span></label>
+            <label v-if="electricalSource"><span>每圈时长</span><span class="scene-project__number"><input v-model.number="engineering.loopDurationMs" type="number" min="50" max="3600000" step="50" /><em>ms</em></span></label>
+            <label><span>总倒计时</span><span class="scene-project__number"><input v-model.number="engineering.totalDurationMs" type="number" min="0" max="3600000" step="1000" /><em>ms</em></span></label>
             <label><span>节拍速度</span><span class="scene-project__number"><input v-model.number="engineering.tempoBpm" type="number" min="20" max="400" step="1" /><em>BPM</em></span></label>
             <label><span>每小节拍数</span><span class="scene-project__number"><input v-model.number="engineering.beatsPerBar" type="number" min="1" max="16" step="1" /><em>拍</em></span></label>
             <label><span>拍号单位</span><select v-model.number="engineering.beatUnit"><option :value="2">二分音符</option><option :value="4">四分音符</option><option :value="8">八分音符</option><option :value="16">十六分音符</option></select></label>
             <label><span>漂移上限</span><span class="scene-project__number"><input v-model.number="engineering.maxDriftMs" type="number" min="10" max="2000" step="10" /><em>ms</em></span></label>
             <label><span>回读失效</span><span class="scene-project__number"><input v-model.number="engineering.staleReadbackMs" type="number" min="50" max="10000" step="50" /><em>ms</em></span></label>
           </div>
+          <p class="scene-project__sampling-policy">运行时采样由系统自动处理：活跃时优先最低安全延迟，闲置时自动回退省电；这里不再提供无意义的手动采样模式开关。</p>
         </section>
         <section v-if="electricalSource">
-          <header><GitMerge :size="15" /><strong>协议版本</strong></header>
-          <div class="scene-project__profile-fields">
-            <label><span>DG-Lab</span><select v-model="targets.dglabProfile" :disabled="!targets.dglabEnabled"><option value="dglab.coyote.v4">V4</option><option value="dglab.coyote.v3">V3</option></select></label>
-            <label><span>YCY</span><select v-model="targets.ycyProfile" :disabled="!targets.ycyEnabled"><option value="ycy.ems.v2">EMS V2</option><option value="ycy.ems.v1">EMS V1</option></select></label>
+          <header><GitMerge :size="15" /><strong>代际证据</strong></header>
+          <div class="scene-project__profile-summary">
+            <span v-for="profileId in electricalProfiles" :key="profileId"><strong>{{ profileShortLabel(profileId) }}</strong><small>{{ profileLabels[profileId] || profileId }}</small></span>
+            <span v-if="!electricalProfiles.length"><strong>无电刺激主机</strong><small>在设备编队中增加 DG-Lab、YCY EMS 或 CUNZHI01</small></span>
           </div>
-          <label v-if="targets.cunzhiElectricalEnabled" class="scene-project__lossy"><input v-model="targets.allowCunzhiEnvelope" type="checkbox" /><span><strong>仅预览 CUNZHI01 强弱轮廓</strong><small>频率、脉宽与相位会丢失，仍不可执行</small></span></label>
+          <label v-if="familyCount('cunzhi') > 0" class="scene-project__lossy"><input v-model="targets.allowCunzhiEnvelope" type="checkbox" /><span><strong>仅预览 CUNZHI01 强弱轮廓</strong><small>频率、脉宽与相位会丢失，仍不可执行</small></span></label>
         </section>
       </div>
     </details>
@@ -439,18 +756,18 @@ defineExpose({ mappingLabel });
       <span :data-tone="localError || draftState.error || state.waveformProjectError ? 'blocked' : 'idle'" aria-live="polite">
         <TriangleAlert v-if="localError || draftState.error || state.waveformProjectError" :size="15" />
         <Clock3 v-else :size="15" />
-        {{ localError || draftState.error || state.waveformProjectError || '检查会指出每条设备轨道能否完整还原，不会启动设备。' }}
+        {{ localError || draftState.error || state.waveformProjectError || '同步预演已生成设备槽和轨道草稿；类型检查仍用于提示旧编译器兼容差异。' }}
       </span>
       <button type="button" class="native-button native-button--primary" :disabled="state.waveformProjectBusy || !draftState.project" @click="compilePreview">
         <LoaderCircle v-if="state.waveformProjectBusy" :size="15" class="spinning" /><ShieldCheck v-else :size="15" />
-        {{ state.waveformProjectBusy ? '检查中' : '检查设备兼容性' }}
+        {{ state.waveformProjectBusy ? '检查中' : '检查类型兼容性' }}
       </button>
     </footer>
 
     <section v-if="plan" class="scene-project__result" :data-tone="plan.status" aria-live="polite">
       <header>
         <component :is="statusIcon(plan.status)" :size="18" />
-        <div><strong>{{ statusLabel(plan.status) }} · {{ plan.targets?.length || 0 }} 条设备轨道</strong><span>{{ formatDuration(plan.clock?.durationMs) }} · 仅生成预览 · 不含实体设备标识</span></div>
+        <div><strong>{{ statusLabel(plan.status) }} · {{ plan.targets?.length || 0 }} 类目标</strong><span>{{ formatDuration(plan.clock?.durationMs) }} · 仅生成类型预览 · 不含实体设备标识</span></div>
         <span><ShieldCheck :size="14" />末端归零</span>
       </header>
       <div class="scene-project__result-targets">

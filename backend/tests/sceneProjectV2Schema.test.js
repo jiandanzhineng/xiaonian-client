@@ -152,6 +152,25 @@ describe('scene project v2 schema', () => {
     );
   });
 
+  test('keeps the visible DG-Lab V4 draft profile aligned with the v2 scene contract', () => {
+    const scene = normalizeSceneProjectV2({
+      version: SCENE_PROJECT_V2_VERSION,
+      name: '当前可见 DG-Lab V4 草稿',
+      totalDurationMs: 10_000,
+      deviceSlots: [
+        { id: 'dg-v4-1', label: 'DG-Lab V4 #1', profileId: 'dglab.coyote.v4', role: 'electrical-host', instanceIndex: 1 },
+      ],
+      tracks: [
+        electricalTrack({ id: 'dg-v4-a', slotId: 'dg-v4-1', channel: 'A' }),
+        electricalTrack({ id: 'dg-v4-b', slotId: 'dg-v4-1', channel: 'B' }),
+      ],
+    });
+
+    assert.deepEqual(scene.outputTargets.map((target) => target.channel), ['A', 'B']);
+    assert.equal(scene.deviceInstanceBindings[0].profileId, 'dglab.coyote.v4');
+    assert.equal(scene.executionReady, false);
+  });
+
   test('keeps generation-specific YCY capabilities honest instead of showing unsupported controls', () => {
     assert.equal(Object.hasOwn(DEVICE_PROFILE_CATALOG['ycy.enema.v1'].outputs, 'pump.air'), false);
     assert.equal(Object.hasOwn(DEVICE_PROFILE_CATALOG['ycy.enema.v1'].sensors, 'water.temperature'), false);

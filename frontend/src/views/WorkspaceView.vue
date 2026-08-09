@@ -21,9 +21,9 @@ const scenePanel = ref(null);
 const sourcePanel = ref(null);
 
 const sources = Object.freeze([
-  { key: 'library', label: '波形库', detail: '选择、生成和反馈', icon: AudioLines, component: WaveformStudio },
-  { key: 'dglab', label: '导入文件', detail: 'Pulse 或 JSON', icon: FileInput, component: DglabPulseReplayStudio },
-  { key: 'ycy', label: '音频 / 录制', detail: '实时声音和动作记录', icon: Mic, component: YcyReplayStudio },
+  { key: 'library', label: '波形库', shortLabel: '波形库', detail: '选择、生成和反馈', icon: AudioLines, component: WaveformStudio },
+  { key: 'dglab', label: 'Pulse/JSON', shortLabel: '导入文件', detail: 'Pulse 或 JSON 文件', icon: FileInput, component: DglabPulseReplayStudio },
+  { key: 'ycy', label: '音频录制', shortLabel: '音频录制', detail: '实时声音和动作记录', icon: Mic, component: YcyReplayStudio },
 ]);
 const currentSource = computed(() => sources.find((item) => item.key === props.source) || sources[0]);
 const activity = runtime.waveformActivity;
@@ -93,8 +93,8 @@ async function showSourcePanel(sourceKey = props.source) {
     </header>
 
     <section class="waveform-workspace__intake" aria-labelledby="waveformIntakeTitle">
-      <header><FileInput :size="17" /><div><strong id="waveformIntakeTitle">素材与文件</strong><span>{{ currentSource.detail }}</span></div></header>
-      <nav class="waveform-workspace__sources" aria-label="选择素材来源">
+      <header><FileInput :size="17" /><div><strong id="waveformIntakeTitle">素材池</strong><span>{{ currentSource.detail }} · 素材只服务当前时间线</span></div></header>
+      <nav class="waveform-workspace__sources" aria-label="向时间线加入素材">
         <button v-for="item in sources" :key="item.key" type="button" :data-active="source === item.key" :aria-pressed="source === item.key" @click="showSourcePanel(item.key)">
           <component :is="item.icon" :size="15" />
           <strong>{{ item.label }}</strong>
@@ -106,7 +106,7 @@ async function showSourcePanel(sourceKey = props.source) {
       <main class="waveform-workspace__editor" :data-source="source">
         <SceneProjectPanel ref="scenePanel" :source="source" @request-materials="showSourcePanel" />
         <details ref="sourcePanel" class="waveform-workspace__source-panel" open>
-          <summary><span><component :is="currentSource.icon" :size="16" /><strong>{{ currentSource.label }}</strong><small>素材来源与兼容工具</small></span><em>展开 / 收起</em></summary>
+          <summary><span><component :is="currentSource.icon" :size="16" /><strong>{{ currentSource.shortLabel }}</strong><small>素材入口与兼容工具</small></span><em>展开 / 收起</em></summary>
           <div>
             <KeepAlive>
               <component :is="currentSource.component" embedded intake-only />

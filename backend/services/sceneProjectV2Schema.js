@@ -92,6 +92,22 @@ const DEVICE_PROFILE_CATALOG = Object.freeze({
     }),
     sensors: Object.freeze({}),
   }),
+  'dglab.coyote.v4': Object.freeze({
+    id: 'dglab.coyote.v4',
+    brand: 'DG-Lab',
+    family: 'electrical-host',
+    generation: 'V4',
+    evidence: 'current-xiaonian-compiler-profile',
+    acceptance: 'output-free-contract-fact',
+    outputs: Object.freeze({
+      'electrical.pulse': endpoint('electrical.pulse', 'output', ['electrical'], {
+        channels: ['A', 'B'],
+        beginnerControls: ['target', 'strength', 'rhythm', 'clip-duration', 'loop', 'total-countdown'],
+        engineering: ['frequencyInput10To240', 'waveformStrength0To100', 'packetWindow100ms', 'readbackSequence'],
+      }),
+    }),
+    sensors: Object.freeze({}),
+  }),
   'ycy.ems.v1': Object.freeze({
     id: 'ycy.ems.v1',
     brand: 'YCY/Yokonex',

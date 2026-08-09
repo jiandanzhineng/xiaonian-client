@@ -1,5 +1,183 @@
 # Quality Decay Ledger
 
+## 2026-08-10 Workspace Natural Arrangement And Device Fleet UI
+
+Base commit and rollback point: `1cac7d1` (`feat: add scene v2 virtual
+runner`). The inherited worktree already contained uncommitted Workspace,
+fleet UI, draft-model, runtime, test and ledger changes from the current
+long-running design round; untracked `tmp/` research cache is not part of this
+round and must not be committed. No physical
+device, BLE, MQTT, WebSocket, pairing, provisioning, firmware or real output
+operation is authorized.
+
+### Before Action
+
+- Latest-commit audit: the previous commit correctly added an output-free
+  `xiaonian.scene-project.v2` virtual runner, but the visible Workspace still
+  reads as a source-shaped composition: `波形库 / 导入文件 / 音频录制` remain peer
+  selectors, device addition is mostly type toggles, and the UI does not yet
+  let a user naturally express "one DG-Lab plus one or more YCY devices plus
+  CUNZHI01 on one scene clock" before seeing engineering parameters.
+- Root false assumption to remove: professional depth is not achieved by
+  exposing every protocol field. The beginner workflow must first answer what
+  material is used, which concrete device instances join, which channel/track
+  owns it, how long it runs, how it loops, why it is blocked and how it stops.
+- User correction absorbed this round: the intended analogy to music software
+  is task rhythm and natural arrangement, not a music-app visual skin. The
+  UI must feel like arranging tracks, clips and devices; it must not become
+  another control center, gallery, protocol terminal or pile of generated
+  cards.
+- UI skill evidence: reread `evidence-led-delivery/SKILL.md`,
+  `ui-ux-pro-max/SKILL.md`, `references/quick-reference.md`,
+  `references/pro-rules.md`, repository `AGENTS.md`, product roadmap,
+  requirements charter, verification matrix, migration plan and SillyTavern
+  README. Ran `ui-ux-pro-max` searches for `desktop companion waveform timeline
+  multi device intuitive tool`, `timeline editor progressive disclosure status
+  repair controls`, `navigation hierarchy progressive disclosure responsive
+  status visible`, `tool productivity dashboard workspace hierarchy`,
+  `progressive disclosure form labels helper text error recovery`,
+  `navigation hierarchy visible status current location repair`,
+  `real time dashboard chart timeline data controls` and
+  `vue component accessibility responsive forms`.
+- Selected rules: productivity tools need clear hierarchy plus functional
+  colors; semantic `button/nav/main/label` controls; visible labels; visible
+  status and submit feedback; progressive disclosure for engineering detail;
+  no horizontal scroll; one-line stability for labels/status; focus states; and
+  touch targets at small widths.
+- Rejected rules: the design-system search suggested cinematic dark/pink
+  neon and app-store landing patterns. Those are rejected for this round
+  because they decorate rather than fix the product task hierarchy, and they
+  risk increasing the "AI scaffold" feeling the user rejected.
+- One-step horizon: make the Workspace visibly timeline-first, demote source
+  buttons into one material pool, add a device-fleet strip with instance counts
+  and generation choices, and show independent A/B electrical tracks before
+  the compatibility check. Ten-step horizon: bind this visible fleet to the v2
+  virtual runner, add undo/history/stale-preview revisions, then retire source-
+  shaped replay islands. Hundred-step horizon: later device generations,
+  sensors, mobile/native surfaces and official protocol changes can add
+  profiles without recreating brand pages or exposing unsupported controls.
+- Counterfactual: adding fleet controls before real binding could overpromise.
+  Mitigation: keep this round output-free, label the compatibility check as
+  type-level, keep multi-instance execution/readback as `blocked`, and preserve
+  v2 runner as the next evidence-bearing seam.
+
+### Planned Falsification
+
+- Layout contracts must reject the old source-shaped priority and require a
+  material-pool wording plus a timeline-first ordering.
+- Frontend draft tests must prove simultaneous A/B electrical tracks can be
+  generated without device identifiers and can still compile through the
+  plan-only path.
+- UI contracts must require DG-Lab, YCY EMS, CUNZHI01, YCY cup and YCY enema
+  as a device fleet with instance counts or generation disclosure, rather than
+  three independent brand toggles.
+- A visible Workspace draft must compile to a valid `xiaonian.scene-project.v2`
+  object accepted by the backend schema, with concrete device slots and
+  per-slot/per-channel tracks. Candidate generations must stay visible but
+  output-free, and CUNZHI01 must not receive frequency-sensitive output unless
+  the explicit lossy envelope preview is enabled.
+- The Workspace verifier must still pass width/theme/zoom/text-fit checks
+  after labels change; any visual evidence remains `mock-tested`, not product
+  acceptance or hardware readiness.
+
+### Quality Dimensions Before Change
+
+| Quality dimension | Assessment | Evidence |
+| --- | --- | --- |
+| Functionality | degraded | Visible UI cannot express multi-instance device fleets even though v2 schema/runner can |
+| Safety | unchanged | No output path is touched; all planned work is preview/configuration only |
+| Evidence integrity | improved | The source-shaped UI and v1 type-level compiler limitation are explicitly named |
+| Installation | unchanged | No installer behavior planned |
+| Compatibility | unknown | Browser verifier and scripts need selector/text updates |
+| UX | degraded | User review rejects source tabs, naked engineering controls and missing device quantity/generation controls |
+| Performance | unchanged | No heavy runtime planned; CSS/layout complexity may increase slightly |
+| Maintainability | improved | A single fleet/timeline mental model should reduce future brand-page duplication |
+| Observability | unchanged | No new backend telemetry planned |
+| Security | unchanged | No secrets, endpoints or transport code planned |
+
+### During Action And Evidence
+
+- `implemented`: added a frontend `buildWorkspaceSceneProjectV2` draft
+  builder plus summary helper. The visible Workspace now turns the selected
+  material, device fleet, per-generation counts, A/B electrical lanes, YCY cup
+  A/B/C actuator tracks, YCY enema pump tracks and CUNZHI01 vibration/envelope
+  choices into a `xiaonian.scene-project.v2` object with logical device slots,
+  slot-bound tracks, loop timing, total countdown, automatic sampling policy
+  and no physical identifiers.
+- `implemented`: added a restrained `同步预演草稿` strip near the timeline. It
+  shows device-slot count, output-track count, total countdown, candidate
+  generation count and per-slot track summaries before the device-fleet editor,
+  preserving the natural "arrange tracks/devices" priority without imitating a
+  music app skin.
+- `implemented`: aligned the v2 backend profile catalog with the current
+  visible/v1 compiler's DG-Lab V4 draft profile so the UI cannot generate a
+  scene profile that the backend schema rejects. This is output-free contract
+  alignment only, not official/hardware proof.
+- `implemented`: discovered and fixed an adjacent unsafe mapping during tests:
+  two A/B electrical tracks cannot both be collapsed into CUNZHI01's single
+  envelope output. The lossy CUNZHI01 preview now takes one synthetic envelope
+  track instead of duplicating an E target.
+- `implemented`: updated the browser verifier to inspect the new sync strip and
+  candidate-generation summary.
+- `mock-tested`: `node --test tests/frontend/waveformProjectDraft.test.mjs
+  tests/frontend/layout-contract.test.mjs backend/tests/sceneProjectV2Schema.test.js`
+  passed 53 tests on 2026-08-10.
+- `mock-tested`: `npm run build`, `npm run verify:waveform-workspace:browser`,
+  `npm run test:frontend`, `node --test backend/tests/sceneProjectV2Schema.test.js`
+  and `git diff --check` passed on 2026-08-10 after this visible Workspace
+  draft round. The browser verifier covered 320/375/768/1024/1440/1920,
+  light/dark, continuous resize from 320 to 1920, 125% zoom, keyboard order,
+  library/DG-Lab/YCY source switching, JSON file intake, CUNZHI01 fail-closed
+  with explicit lossy preview, and blocked candidate generation visibility.
+
+### Hostile Review And Remaining Risks
+
+- Hostile review so far: no BLE/MQTT/WebSocket/pairing/provisioning/firmware or
+  scheduler path was added. The new v2 draft contains logical slot ids only and
+  tests reject credential/physical identifier shapes. Candidate YCY cup/enema
+  generations remain optional/diagnostic slots; they do not create output
+  tracks.
+- Final hostile diff review: changed frontend/backend production files contain
+  no new `fetch`/`/api` route, `OutputScheduler`, control-panel dispatch, BLE,
+  MQTT, WebSocket, pairing, provisioning, firmware, token or secret surface.
+  The visible compile button still calls the existing plan-only compatibility
+  route, and the v2 sync draft stays a local non-executable object plus backend
+  schema validation.
+- Residual P0: the visible Workspace still does not start or advance the
+  output-free v2 virtual runner; it only generates a valid scene draft and
+  summary. Live preview/progress, virtual readback/drift/reconnect recovery,
+  stale revision checks and return-to-task repair remain next.
+- Residual P0: per-device/per-channel waveform assignment is structurally real
+  in v2 but not yet a user-editable matrix. Current A/B controls still apply
+  one material to selected electrical lanes across selected hosts; a future
+  editor must let each concrete host/channel pick different clips/waveforms,
+  loop time, clip duration and countdown behavior near that track.
+- Residual P0: the UI still lacks the mature "arrangement surface" the user is
+  asking for. Device generation/count controls are now visible, but they are
+  profile counters rather than a natural track arranger where one DG-Lab host,
+  one YCY cup/enema/EMS instance and one CUNZHI01 can each expose only their
+  proven capabilities, share one clock and keep unsupported generation features
+  out of the ordinary flow.
+- Residual P0: official DG-Lab pages list Coyote V2/V3 plus other device
+  families; current v1 compiler still carries a V3/V4 profile split. That
+  mismatch is recorded as a migration/official-matrix gap, not hidden by the
+  UI.
+
+### Quality Dimensions After Focused Change
+
+| Quality dimension | Assessment | Evidence |
+| --- | --- | --- |
+| Functionality | improved | Visible workspace can generate a backend-schema-valid v2 scene draft with concrete slots and slot-bound tracks |
+| Safety | unchanged | No physical output or scheduler path was added; CUNZHI01 lossy envelope remains explicit |
+| Evidence integrity | improved | Tests caught and fixed duplicate CUNZHI01 E-target collapse; claims remain preview-only |
+| Installation | unchanged | No installer behavior changed |
+| Compatibility | improved | Backend v2 schema now accepts the current visible DG-Lab V4 draft profile |
+| UX | improved | Timeline-adjacent sync summary projects device slots and track ownership near the action |
+| Performance | improved | Focused browser matrix and build passed without adding runtime transports; low-resource and soak evidence still pending |
+| Maintainability | improved | v1 visible inputs now have a v2 draft seam for future runner/progress work |
+| Observability | unchanged | No runtime telemetry added; UI summary is local draft state only |
+| Security | unchanged | No new secret or transport surface added |
+
 ## 2026-08-10 Output-Free Scene V2 Virtual Runner
 
 Base commit and rollback point: `ffc97b4` (`feat: define multi-device scene v2

@@ -22,20 +22,25 @@ this repository ledger owns the durable implementation queue.
   status endpoints; YCY EMS v2 auxiliary feedback motor, step count and IMU
   capability facts; neutral YCY cup A/B/C motor capabilities until official
   product mapping confirms rotation/suction/vibration labels; and blocked
-  generation-specific controls. Next implementation must make one combined
-  material/file intake, a visual multi-track timeline, add/remove controls for
-  DG-Lab, YCY EMS/cup/enema generations and CUNZHI01 instances, per-slot/per-
-  channel waveform assignment, per-clip duration and loop count/loop time,
-  total countdown, beginner rhythm/strength/speed controls, threshold
-  "capture current value" affordances for sensor-driven tracks, optional
-  explained engineering disclosure with ranges, and live visual feedback.
+  generation-specific controls. The visible Workspace now generates an
+  output-free v2 sync draft from the selected material, device fleet and typed
+  tracks, but this is still a preview seam rather than the accepted editor.
+  Next implementation must make one combined material/file intake, a directly
+  editable visual multi-track timeline, add/remove controls for DG-Lab, YCY
+  EMS/cup/enema generations and CUNZHI01 instances, per-slot/per-channel
+  waveform assignment, per-track clip duration and loop count/loop time, total
+  countdown, beginner rhythm/strength/speed controls, threshold "capture current
+  value" affordances for sensor-driven tracks, optional explained engineering
+  disclosure with ranges, and live visual feedback.
   The first deterministic output-free virtual scene runner is now
   `mock-tested` for one monotonic clock, virtual lease, late-action fencing,
   stop-scene disconnect cancellation, unified stop and final-zero
   acknowledgement. Next connect that runner to the visible Workspace as a
-  preview/progress engine, then add virtual readback/drift/reconnect recovery,
-  undo/version/history, project migration and stale-preview revision checks
-  before any guarded physical binding is considered.
+  preview/progress engine instead of adding another summary panel, then add
+  virtual readback/drift/reconnect recovery, undo/version/history, project
+  migration and stale-preview revision checks before any guarded physical
+  binding is considered. The UI analogy to music software means this natural
+  ordering and track manipulation flow only; it must not copy a music-app skin.
 
 - P0: finish real independent-main-client and hardware acceptance for safe
   shutdown. `xiaonian.stop-all.v1` plus the bounded historical first-party

@@ -143,7 +143,7 @@ async function openWaveformWorkspace(source) {
       <div class="xn-workspace-handoff" aria-label="打开波形工作台">
         <button type="button" :disabled="!desktopWorkspaceAvailable" title="在小念客户端打开波形库" @click="openWaveformWorkspace('library')">波形库</button>
         <button type="button" :disabled="!desktopWorkspaceAvailable" title="在小念客户端导入波形文件" @click="openWaveformWorkspace('dglab')">导入文件</button>
-        <button type="button" :disabled="!desktopWorkspaceAvailable" title="在小念客户端打开音频与录制素材" @click="openWaveformWorkspace('ycy')">音频 / 录制</button>
+        <button type="button" :disabled="!desktopWorkspaceAvailable" title="在小念客户端打开音频录制素材" @click="openWaveformWorkspace('ycy')">音频录制</button>
       </div>
     </template>
   </section>

@@ -15,8 +15,50 @@ function integer(value, fallback, min, max) {
   return Math.min(max, Math.max(min, Math.round(finite(value, fallback))));
 }
 
+function optionalInteger(value, fallback, min, max) {
+  if (value === undefined || value === null || value === '') return fallback;
+  return integer(value, fallback, min, max);
+}
+
 function percent(value) {
   return Math.min(100, Math.max(0, finite(value, 0)));
+}
+
+function clone(value) {
+  return JSON.parse(JSON.stringify(value));
+}
+
+function selectedElectricalChannels(engineering = {}) {
+  if (engineering.channels && typeof engineering.channels === 'object' && !Array.isArray(engineering.channels)) {
+    const channels = ['A', 'B'].filter((channel) => engineering.channels[channel] === true);
+    if (channels.length === 0) throw new TypeError('至少保留一个 A/B 电刺激轨道');
+    return channels;
+  }
+  const channel = String(engineering.channel || 'A').toUpperCase();
+  return /^[A-H]$/.test(channel) ? [channel] : ['A'];
+}
+
+function electricalTracksForChannels(baseTrack, engineering = {}) {
+  const channels = selectedElectricalChannels(engineering);
+  const usesExplicitChannelMap = engineering.channels && typeof engineering.channels === 'object' && !Array.isArray(engineering.channels);
+  return channels.map((channel) => {
+    const track = clone(baseTrack);
+    track.channel = channel;
+    if (usesExplicitChannelMap || channels.length > 1) {
+      track.id = `${baseTrack.id}-${channel.toLowerCase()}`;
+      track.name = `${baseTrack.name} ${channel}`;
+      if (track.clips?.[0]) track.clips[0].id = `${track.clips[0].id}-${channel.toLowerCase()}`;
+    }
+    return track;
+  });
+}
+
+function safeIdPart(value) {
+  return String(value || 'slot')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48) || 'slot';
 }
 
 function friendlyStrength(value) {
@@ -35,6 +77,19 @@ function scaleTime(value, engineering = {}, minimum = 1) {
   return Math.max(minimum, Math.round((finite(value, minimum) * 100) / friendlySpeed(engineering.speedPercent)));
 }
 
+function friendlyClipDuration(value, fallback) {
+  return optionalInteger(value, fallback, 50, 3_600_000);
+}
+
+function friendlyTotalDuration(value, fallback = 0) {
+  return optionalInteger(value, fallback, 0, 3_600_000);
+}
+
+function spreadAtMs(index, count, durationMs) {
+  if (count <= 1) return 0;
+  return Math.min(durationMs - 1, Math.floor((index * durationMs) / count));
+}
+
 function selectedWaveform(state = {}) {
   const rows = Array.isArray(state.waveforms) ? state.waveforms : [];
   return rows.find((waveform) => waveform?.id === state.selectedWaveformId) || rows[0] || null;
@@ -46,29 +101,29 @@ function sourceLibraryTrack(state, engineering) {
   if (!waveform || samples.length === 0) throw new TypeError('波形库中还没有可用素材');
   const intervalMs = scaleTime(integer(engineering.sampleIntervalMs, 100, 1, 60_000), engineering);
   const loopCount = integer(engineering.loopCount, 1, 1, 256);
-  const clipDurationMs = samples.length * intervalMs;
+  const clipDurationMs = friendlyClipDuration(engineering.loopDurationMs, samples.length * intervalMs);
   return {
     durationMs: clipDurationMs * loopCount,
-    tracks: [{
+    tracks: electricalTracksForChannels({
       id: 'electrical-library',
       name: String(waveform.name || '波形库轨道'),
       kind: 'electrical',
       role: 'electrical.primary',
-      channel: String(engineering.channel || 'A').toUpperCase(),
+      channel: 'A',
       clips: [{
         id: 'library-clip',
         startMs: 0,
         durationMs: clipDurationMs,
         loopCount,
         frames: samples.map((sample, index) => ({
-          atMs: index * intervalMs,
+          atMs: spreadAtMs(index, samples.length, clipDurationMs),
           amplitudePercent: scaleAmplitude(sample, engineering),
           frequencyHz: finite(engineering.frequencyHz, 25),
           pulseWidthUs: finite(engineering.pulseWidthUs, 50),
           phaseDegrees: finite(engineering.phaseDegrees, 0),
         })),
       }],
-    }],
+    }, engineering),
   };
 }
 
@@ -104,11 +159,11 @@ function sourcePulseTrack(state, engineering) {
   if (rows.length === 0) throw new TypeError('请先导入一份波形文件');
   const fallbackInterval = integer(engineering.sampleIntervalMs, 100, 1, 60_000);
   const requestedDuration = scaleTime(finite(pulse.durationMs, rows.length * fallbackInterval), engineering);
-  const durationMs = Math.max(rows.length, requestedDuration);
+  const durationMs = friendlyClipDuration(engineering.loopDurationMs, Math.max(rows.length, requestedDuration));
   const loopCount = integer(engineering.loopCount, 1, 1, 256);
   let previousAtMs = -1;
   const frames = rows.map((row, index) => {
-    const atMs = Math.max(previousAtMs + 1, Math.floor((index * durationMs) / rows.length));
+    const atMs = Math.max(previousAtMs + 1, spreadAtMs(index, rows.length, durationMs));
     previousAtMs = atMs;
     return {
       atMs,
@@ -120,14 +175,14 @@ function sourcePulseTrack(state, engineering) {
   });
   return {
     durationMs: durationMs * loopCount,
-    tracks: [{
+    tracks: electricalTracksForChannels({
       id: 'electrical-pulse',
       name: String(pulse.name || '导入波形轨道'),
       kind: 'electrical',
       role: 'electrical.primary',
-      channel: String(pulse.channel || engineering.channel || 'A').toUpperCase(),
+      channel: String(pulse.channel || 'A').toUpperCase(),
       clips: [{ id: 'pulse-clip', startMs: 0, durationMs, loopCount, frames }],
-    }],
+    }, engineering.channels ? engineering : { ...engineering, channel: pulse.channel || engineering.channel || 'A' }),
   };
 }
 
@@ -247,6 +302,217 @@ function optionalTracks(config = {}, engineering = {}) {
   return { tracks, durationMs };
 }
 
+function normalizeSceneSlot(slot, index) {
+  const profileId = slot?.profileId === 'cunzhi01.first-party' ? 'cunzhi01.v1' : String(slot?.profileId || '');
+  const role = String(slot?.role || 'device');
+  const instanceIndex = integer(slot?.instanceIndex, index + 1, 1, 999);
+  const id = String(slot?.id || `${safeIdPart(profileId)}-${instanceIndex}`);
+  return {
+    id: safeIdPart(id),
+    label: String(slot?.label || `${profileId} #${instanceIndex}`).slice(0, 80),
+    profileId,
+    role,
+    instanceIndex,
+    optional: slot?.blocked === true,
+    blocked: slot?.blocked === true,
+  };
+}
+
+function clipFramesToPoints(clip = {}) {
+  return (Array.isArray(clip.frames) ? clip.frames : []).map((frame) => ({
+    atMs: integer(frame.atMs, 0, 0, 3_600_000),
+    valuePercent: percent(frame.amplitudePercent),
+    frequencyHz: finite(frame.frequencyHz, 25),
+    pulseWidthUs: finite(frame.pulseWidthUs, 50),
+  }));
+}
+
+function electricalSceneTrack(sourceTrack, slot, endpointId, channel, suffix = '') {
+  const clips = (sourceTrack.clips || []).map((clip, index) => ({
+    id: `${safeIdPart(sourceTrack.id)}-${safeIdPart(channel)}-${index + 1}${suffix}`,
+    label: `${sourceTrack.name || '波形'} ${channel}`,
+    startMs: integer(clip.startMs, 0, 0, 3_600_000),
+    durationMs: integer(clip.durationMs, 1000, 1, 3_600_000),
+    loopCount: integer(clip.loopCount, 1, 1, 512),
+    points: clipFramesToPoints(clip),
+  })).filter((clip) => clip.points.length > 0);
+  if (!clips.length) return null;
+  return {
+    id: `${slot.id}-${safeIdPart(endpointId)}-${safeIdPart(channel)}${suffix}`,
+    name: `${slot.label} ${channel} 波形`,
+    kind: 'electrical',
+    slotId: slot.id,
+    endpointId,
+    channel,
+    clips,
+  };
+}
+
+function actuatorEventsToClip(track, label) {
+  const events = (Array.isArray(track.events) ? track.events : []).map((event) => ({
+    atMs: integer(event.atMs, 0, 0, 3_600_000),
+    ...(event.durationMs === undefined ? {} : { durationMs: integer(event.durationMs, 1, 1, 3_600_000) }),
+    ...(event.valuePercent === undefined ? {} : { valuePercent: percent(event.valuePercent) }),
+    ...(event.state === undefined ? {} : { state: String(event.state || 'stop') }),
+    ...(event.modeIndex === undefined ? {} : { modeIndex: integer(event.modeIndex, 0, 0, 255) }),
+  })).sort((left, right) => left.atMs - right.atMs);
+  if (!events.length) return null;
+  const durationMs = Math.max(1, ...events.map((event) => (
+    integer(event.atMs, 0, 0, 3_600_000) + integer(event.durationMs, 1, 1, 3_600_000)
+  )));
+  return {
+    id: `${safeIdPart(track.id)}-clip`,
+    label,
+    startMs: 0,
+    durationMs,
+    loopCount: 1,
+    events,
+  };
+}
+
+function actuatorSceneTrack(sourceTrack, slot, endpointId, channel = null, label = sourceTrack.name) {
+  const clip = actuatorEventsToClip(sourceTrack, label);
+  if (!clip) return null;
+  return {
+    id: `${slot.id}-${safeIdPart(endpointId)}${channel ? `-${safeIdPart(channel)}` : ''}-${safeIdPart(sourceTrack.id)}`,
+    name: `${slot.label} ${label || '动作'}`,
+    kind: 'actuator',
+    slotId: slot.id,
+    endpointId,
+    ...(channel ? { channel } : {}),
+    clips: [clip],
+  };
+}
+
+function actuatorEndpoint(track) {
+  if (track.role === 'cup.primary') {
+    return track.actuator === 'vibration.mode' ? 'cup.motor.mode' : 'cup.motor.speed';
+  }
+  if (track.role === 'enema.primary') return track.actuator === 'pump.extraction' ? 'pump.extraction' : 'pump.peristaltic';
+  if (track.role === 'cunzhi.motion') return 'vibration.power';
+  return '';
+}
+
+export function buildWorkspaceSceneProjectV2({
+  project,
+  slots = [],
+  allowCunzhiEnvelope = false,
+} = {}) {
+  if (!project || !Array.isArray(project.tracks)) throw new TypeError('请先建立时间线素材');
+  const deviceSlots = slots.map(normalizeSceneSlot);
+  if (deviceSlots.length === 0) throw new TypeError('至少添加一个设备槽');
+
+  const tracks = [];
+  const electricalTracks = project.tracks.filter((track) => track.kind === 'electrical' && track.role === 'electrical.primary');
+  const actuatorTracks = project.tracks.filter((track) => track.kind === 'actuator');
+
+  for (const slot of deviceSlots) {
+    if (slot.blocked) continue;
+    if (['dglab.coyote.v3', 'dglab.coyote.v4', 'ycy.ems.v1', 'ycy.ems.v2'].includes(slot.profileId)) {
+      for (const sourceTrack of electricalTracks) {
+        const track = electricalSceneTrack(sourceTrack, slot, 'electrical.pulse', sourceTrack.channel || 'A');
+        if (track) tracks.push(track);
+      }
+      continue;
+    }
+    if (slot.profileId === 'cunzhi01.v1') {
+      if (allowCunzhiEnvelope) {
+        for (const sourceTrack of electricalTracks.slice(0, 1)) {
+          const track = electricalSceneTrack(sourceTrack, slot, 'electrical.envelope', 'E', '-envelope');
+          if (track) tracks.push(track);
+        }
+      }
+      for (const sourceTrack of actuatorTracks.filter((track) => track.role === 'cunzhi.motion')) {
+        const track = actuatorSceneTrack(sourceTrack, slot, 'vibration.power', 'M', '震动');
+        if (track) tracks.push(track);
+      }
+      continue;
+    }
+    if (slot.profileId === 'ycy.cup.v1') {
+      for (const sourceTrack of actuatorTracks.filter((track) => track.role === 'cup.primary')) {
+        const endpointId = actuatorEndpoint(sourceTrack);
+        const track = endpointId ? actuatorSceneTrack(sourceTrack, slot, endpointId, sourceTrack.channel || null, sourceTrack.name) : null;
+        if (track) tracks.push(track);
+      }
+      continue;
+    }
+    if (slot.profileId === 'ycy.enema.v1') {
+      for (const sourceTrack of actuatorTracks.filter((track) => track.role === 'enema.primary')) {
+        const endpointId = actuatorEndpoint(sourceTrack);
+        const track = endpointId ? actuatorSceneTrack(sourceTrack, slot, endpointId, null, sourceTrack.name) : null;
+        if (track) tracks.push(track);
+      }
+    }
+  }
+
+  if (tracks.length === 0) throw new TypeError('当前设备编队还没有可预演轨道');
+
+  return {
+    version: 'xiaonian.scene-project.v2',
+    name: `${project.name || '工作区'}同步场景草稿`,
+    totalDurationMs: integer(project.durationMs, 1000, 50, 3_600_000),
+    timing: {
+      tempoBpm: finite(project.timing?.tempoBpm, 120),
+      beatsPerBar: integer(project.timing?.beatsPerBar, 4, 1, 16),
+      beatUnit: integer(project.timing?.beatUnit, 4, 2, 16),
+    },
+    countdown: {
+      enabled: true,
+      label: '总倒计时',
+      totalMs: integer(project.durationMs, 1000, 50, 3_600_000),
+    },
+    deviceSlots: deviceSlots.map(({ blocked, ...slot }) => slot),
+    tracks,
+    policies: {
+      disconnect: 'stop-scene',
+      sampling: {
+        mode: 'automatic',
+        activeLatency: 'lowest-safe-latency',
+        idlePower: 'power-saving-backoff',
+      },
+    },
+  };
+}
+
+function sceneTrackLabel(track) {
+  const channel = track.channel ? ` ${track.channel}` : '';
+  if (track.endpointId === 'electrical.pulse') return `电刺激${channel}`;
+  if (track.endpointId === 'electrical.envelope') return '强弱轮廓 E';
+  if (track.endpointId === 'cup.motor.speed') return `电机${channel}速度`;
+  if (track.endpointId === 'cup.motor.mode') return `电机${channel}模式`;
+  if (track.endpointId === 'pump.peristaltic') return '蠕动泵';
+  if (track.endpointId === 'pump.extraction') return '抽水泵';
+  if (track.endpointId === 'vibration.power') return '震动 M';
+  return track.channel ? `通道 ${track.channel}` : '动作';
+}
+
+export function summarizeWorkspaceSceneProjectV2(scene = {}) {
+  const trackMap = new Map();
+  for (const track of scene.tracks || []) {
+    const rows = trackMap.get(track.slotId) || [];
+    rows.push(sceneTrackLabel(track));
+    trackMap.set(track.slotId, rows);
+  }
+  const slotRows = (scene.deviceSlots || []).map((slot) => {
+    const labels = [...new Set(trackMap.get(slot.id) || [])];
+    return {
+      id: slot.id,
+      label: slot.label,
+      profileId: slot.profileId,
+      optional: slot.optional === true,
+      detail: labels.length ? labels.join(' / ') : '待证据或待映射',
+    };
+  });
+  return {
+    slotCount: slotRows.length,
+    trackCount: Array.isArray(scene.tracks) ? scene.tracks.length : 0,
+    outputCount: new Set((scene.tracks || []).map((track) => `${track.slotId}:${track.endpointId}:${track.channel || 'unit'}`)).size,
+    countdownMs: finite(scene.totalDurationMs, 0),
+    candidateSlotCount: slotRows.filter((slot) => slot.optional).length,
+    slotRows,
+  };
+}
+
 export function buildWorkspaceWaveformProject({ source = 'library', state = {}, engineering = {}, linked = {} } = {}) {
   let base;
   if (source === 'dglab') base = sourcePulseTrack(state, engineering);
@@ -262,6 +528,7 @@ export function buildWorkspaceWaveformProject({ source = 'library', state = {}, 
     if (ids.has(track.id)) throw new TypeError(`场景轨道标识重复：${track.id}`);
     ids.add(track.id);
   }
+  const totalDurationMs = friendlyTotalDuration(engineering.totalDurationMs, 0);
   return {
     version: 'xiaonian.waveform-project.v1',
     name: `${source === 'dglab' ? '导入文件' : source === 'ycy' ? '录制素材' : '波形库'}联动工程`,
@@ -270,7 +537,7 @@ export function buildWorkspaceWaveformProject({ source = 'library', state = {}, 
       beatsPerBar: integer(engineering.beatsPerBar, 4, 1, 16),
       beatUnit: integer(engineering.beatUnit, 4, 2, 16),
     },
-    durationMs: Math.max(50, base.durationMs, extras.durationMs),
+    durationMs: Math.max(50, base.durationMs, extras.durationMs, totalDurationMs),
     tracks,
     policies: {
       maxDriftMs: integer(engineering.maxDriftMs, 100, 10, 2000),
@@ -302,11 +569,14 @@ export function buildWorkspaceBindings({ project, electricalTargets = [], allowC
 export function sceneEngineeringSummary(project = {}) {
   const timing = project.timing || {};
   const electrical = (project.tracks || []).find((track) => track.kind === 'electrical');
-  const frame = electrical?.clips?.[0]?.frames?.[0] || {};
+  const clip = electrical?.clips?.[0] || {};
+  const frame = clip?.frames?.[0] || {};
   const frequencyHz = finite(frame.frequencyHz, 0);
   return {
     trackCount: Array.isArray(project.tracks) ? project.tracks.length : 0,
     durationMs: finite(project.durationMs, 0),
+    clipDurationMs: finite(clip.durationMs, 0),
+    loopCount: finite(clip.loopCount, 0),
     frequencyHz,
     periodMs: frequencyHz > 0 ? 1000 / frequencyHz : 0,
     pulseWidthUs: finite(frame.pulseWidthUs, 0),

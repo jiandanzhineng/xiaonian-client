@@ -219,8 +219,12 @@ firmware or device registry.
   generations remain blocked until official, first-party or hardware evidence
   confirms them. The first output-free v2 virtual runner is now `mock-tested`
   for monotonic preview progression, virtual lease fencing, stop-scene
-  disconnect handling and final virtual-zero acknowledgement; it is not physical
-  dispatch, real readback, visible Workspace acceptance or hardware evidence.
+  disconnect handling and final virtual-zero acknowledgement. The visible
+  Workspace now generates a v2 sync draft and summary from material, fleet,
+  typed tracks, loop timing and countdown, but it still does not run that
+  virtual preview or provide the accepted per-device/per-channel editing
+  surface. This evidence is not physical dispatch, real readback, mature
+  Workspace acceptance or hardware evidence.
 - Development evidence must belong to the visible runtime. Each launcher now
   owns a per-launch UUID-marked Vite response, treats Electron single-instance
   conflict as an explicit nonzero failure and retries SIGINT/SIGTERM through

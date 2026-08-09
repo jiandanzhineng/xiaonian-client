@@ -207,7 +207,7 @@ export function createXiaoNianRuntime({
     if (state.ycyAudioPreviewing || state.ycyAudioStarting) return { kind: 'audio', label: 'YCY 麦克风预览中', detail: state.ycyAudioStatus || '仅本地电平预览', outputActive: false };
     if (state.playback) return { kind: 'waveform', label: '波形正在播放', detail: '波形库或生成内容占用当前会话', outputActive: true };
     if (state.ycyReplayPlayback) return { kind: 'ycy', label: 'YCY 录制正在回放', detail: 'YCY 事件时间线占用当前会话', outputActive: true };
-    if (state.dglabReplayPlayback) return { kind: 'dglab', label: 'Pulse 文件正在回放', detail: 'Pulse 文件时间线占用当前会话', outputActive: true };
+    if (state.dglabReplayPlayback) return { kind: 'dglab', label: '导入波形正在回放', detail: '导入素材时间线占用当前会话', outputActive: true };
     return { kind: 'idle', label: '等待预览', detail: '当前没有波形或音频会话', outputActive: false };
   });
   const messages = computed(() => {

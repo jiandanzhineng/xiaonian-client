@@ -1,10 +1,16 @@
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import {
   buildWorkspaceBindings,
+  buildWorkspaceSceneProjectV2,
   buildWorkspaceWaveformProject,
   sceneEngineeringSummary,
+  summarizeWorkspaceSceneProjectV2,
 } from '../../frontend/src/waveformProjectDraft.mjs';
+
+const require = createRequire(import.meta.url);
+const { normalizeSceneProjectV2 } = require('../../backend/services/sceneProjectV2Schema');
 
 const engineering = {
   channel: 'A', frequencyHz: 25, pulseWidthUs: 50, phaseDegrees: 0,
@@ -72,6 +78,50 @@ test('electrical source loops extend total duration without duplicating source f
   assert.equal(project.durationMs, 960);
 });
 
+test('beginner loop duration and total countdown alter the real timeline without cutting clips', () => {
+  const stretched = buildWorkspaceWaveformProject({
+    source: 'library',
+    state: { waveforms: [{ id: 'wave-1', samples: [0, 50, 100, 0] }] },
+    engineering: { ...engineering, loopDurationMs: 8000, loopCount: 2, totalDurationMs: 30_000 },
+  });
+
+  const clip = stretched.tracks[0].clips[0];
+  assert.equal(clip.durationMs, 8000);
+  assert.equal(clip.loopCount, 2);
+  assert.deepEqual(clip.frames.map((frame) => frame.atMs), [0, 2000, 4000, 6000]);
+  assert.equal(stretched.durationMs, 30_000);
+
+  const pulse = buildWorkspaceWaveformProject({
+    source: 'dglab',
+    state: { dglabReplayImport: { pulse: { durationMs: 300, frames: [[20, 10], [40, 80], [30, 0]] } } },
+    engineering: { ...engineering, loopDurationMs: 5000, totalDurationMs: 1000 },
+  });
+  assert.equal(pulse.tracks[0].clips[0].durationMs, 5000);
+  assert.equal(pulse.durationMs, 5000);
+});
+
+test('explicit A/B electrical lanes compile as independent tracks without physical identity', () => {
+  const project = buildWorkspaceWaveformProject({
+    source: 'library',
+    state: { waveforms: [{ id: 'wave-1', name: '双通道素材', samples: [0, 40, 0] }] },
+    engineering: { ...engineering, channels: { A: true, B: true }, loopCount: 2 },
+  });
+
+  assert.deepEqual(project.tracks.map((track) => track.channel), ['A', 'B']);
+  assert.deepEqual(project.tracks.map((track) => track.id), ['electrical-library-a', 'electrical-library-b']);
+  assert.equal(project.tracks[0].clips[0].loopCount, 2);
+  assert.equal(project.tracks[1].clips[0].frames[1].amplitudePercent, 40);
+  assert.doesNotMatch(JSON.stringify(project), /deviceId|targetId|clientId|bluetoothAddress|bleAddress/i);
+  assert.throws(
+    () => buildWorkspaceWaveformProject({
+      source: 'library',
+      state: { waveforms: [{ id: 'wave-1', samples: [0, 10] }] },
+      engineering: { ...engineering, channels: { A: false, B: false } },
+    }),
+    /至少保留一个 A\/B 电刺激轨道/,
+  );
+});
+
 test('first-party YCY recordings become cup tracks rather than electrical channels', () => {
   const project = buildWorkspaceWaveformProject({
     source: 'ycy',
@@ -130,6 +180,65 @@ test('bindings support three electrical profiles and typed actuator profiles wit
   assert.deepEqual(bindings.slice(-3).map((binding) => binding.role), ['cup.primary', 'enema.primary', 'cunzhi.motion']);
 });
 
+test('visible workspace draft becomes a valid scene v2 instance-and-channel project', () => {
+  const project = buildWorkspaceWaveformProject({
+    source: 'library',
+    state: { waveforms: [{ id: 'wave-1', name: '共享波形', samples: [0, 50, 0] }] },
+    engineering: { ...engineering, channels: { A: true, B: true }, loopDurationMs: 8000, loopCount: 2, totalDurationMs: 30_000 },
+    linked: {
+      cup: { enabled: true, A: 40, B: 20, C: 0, durationMs: 1000 },
+      enema: { enabled: true, pump: 'peristaltic', state: 'forward', durationMs: 1200 },
+      cunzhiMotion: { enabled: true, valuePercent: 30, durationMs: 700 },
+    },
+  });
+  const scene = buildWorkspaceSceneProjectV2({
+    project,
+    allowCunzhiEnvelope: true,
+    slots: [
+      { id: 'dg-v4-1', label: 'DG-Lab V4 #1', profileId: 'dglab.coyote.v4', role: 'electrical-host', instanceIndex: 1 },
+      { id: 'ycy-ems-1', label: 'YCY EMS V2 #1', profileId: 'ycy.ems.v2', role: 'electrical-host', instanceIndex: 1 },
+      { id: 'cup-1', label: 'YCY 飞机杯 #1', profileId: 'ycy.cup.v1', role: 'cup', instanceIndex: 1 },
+      { id: 'enema-1', label: 'YCY 灌肠机 #1', profileId: 'ycy.enema.v1', role: 'enema', instanceIndex: 1 },
+      { id: 'cunzhi-1', label: 'CUNZHI01 #1', profileId: 'cunzhi01.first-party', role: 'hybrid', instanceIndex: 1 },
+      { id: 'cup-candidate-2', label: 'YCY 飞机杯二代候选 #1', profileId: 'ycy.cup.v2.candidate', role: 'cup', instanceIndex: 1, blocked: true },
+    ],
+  });
+  const normalized = normalizeSceneProjectV2(scene);
+  const summary = summarizeWorkspaceSceneProjectV2(scene);
+
+  assert.equal(scene.version, 'xiaonian.scene-project.v2');
+  assert.equal(scene.totalDurationMs, 30_000);
+  assert.equal(normalized.previewOnly, true);
+  assert.equal(normalized.executionReady, false);
+  assert.equal(normalized.dispatch, 'scene-contract-only-no-device-write');
+  assert.equal(normalized.deviceInstanceBindings.length, 6);
+  assert.equal(normalized.deviceInstanceBindings.find((binding) => binding.slotId === 'cunzhi-1').profileId, 'cunzhi01.v1');
+  assert.deepEqual(normalized.outputTargets.filter((target) => target.slotId === 'dg-v4-1').map((target) => target.channel), ['A', 'B']);
+  assert.deepEqual(normalized.outputTargets.filter((target) => target.slotId === 'ycy-ems-1').map((target) => target.channel), ['A', 'B']);
+  assert.equal(normalized.outputTargets.some((target) => target.slotId === 'cup-candidate-2'), false);
+  assert.equal(normalized.diagnostics.some((item) => item.profileId === 'ycy.cup.v2.candidate'), true);
+  assert.equal(summary.slotCount, 6);
+  assert.equal(summary.candidateSlotCount, 1);
+  assert.match(summary.slotRows.find((row) => row.id === 'dg-v4-1').detail, /电刺激 A \/ 电刺激 B/);
+  assert.match(summary.slotRows.find((row) => row.id === 'cup-candidate-2').detail, /待证据/);
+  assert.doesNotMatch(JSON.stringify(scene), /deviceId|targetId|clientId|bluetoothAddress|bleAddress|apiKey|token/i);
+});
+
+test('scene v2 draft refuses to pretend CUNZHI01 can receive frequency-sensitive output without lossy preview', () => {
+  const project = buildWorkspaceWaveformProject({
+    source: 'library',
+    state: { waveforms: [{ id: 'wave-1', samples: [0, 20, 0] }] },
+    engineering: { ...engineering, channels: { A: true, B: false } },
+    linked: { cunzhiMotion: { enabled: true, valuePercent: 30, durationMs: 700 } },
+  });
+  const slots = [{ id: 'cunzhi-1', label: 'CUNZHI01 #1', profileId: 'cunzhi01.first-party', role: 'hybrid', instanceIndex: 1 }];
+  const scene = buildWorkspaceSceneProjectV2({ project, slots, allowCunzhiEnvelope: false });
+  const normalized = normalizeSceneProjectV2(scene);
+
+  assert.equal(normalized.outputTargets.some((target) => target.endpointId === 'electrical.envelope'), false);
+  assert.equal(normalized.outputTargets.some((target) => target.endpointId === 'vibration.power'), true);
+});
+
 test('summary keeps frequency, period, pulse width, beat and bar concepts separate', () => {
   const project = buildWorkspaceWaveformProject({
     source: 'library',
@@ -139,6 +248,8 @@ test('summary keeps frequency, period, pulse width, beat and bar concepts separa
   assert.deepEqual(sceneEngineeringSummary(project), {
     trackCount: 1,
     durationMs: 200,
+    clipDurationMs: 200,
+    loopCount: 1,
     frequencyHz: 40,
     periodMs: 25,
     pulseWidthUs: 75,
@@ -151,6 +262,8 @@ test('engineering timing remains available before an input source exists', () =>
   assert.deepEqual(sceneEngineeringSummary({ timing: { tempoBpm: 120, beatsPerBar: 4, beatUnit: 4 } }), {
     trackCount: 0,
     durationMs: 0,
+    clipDurationMs: 0,
+    loopCount: 0,
     frequencyHz: 0,
     periodMs: 0,
     pulseWidthUs: 0,

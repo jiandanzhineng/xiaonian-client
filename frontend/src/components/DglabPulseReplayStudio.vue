@@ -34,7 +34,7 @@ const imported = computed(() => state.dglabReplayImport || null);
 const planSummary = computed(() => summarizeDglabReplayPlan(imported.value?.compiledReplay || {}));
 const permission = computed(() => runtime.dglabReplayPermission(selectedDevice.value));
 const blocker = computed(() => {
-  if (!imported.value?.pulse) return '请先预览 Pulse 文件';
+  if (!imported.value?.pulse) return '请先加入波形文件';
   if (!selectedDeviceId.value) return '请选择 DG-Lab 设备';
   const ownershipBlocker = runtime.waveformOwnershipBlocker('dglab');
   if (ownershipBlocker) return ownershipBlocker;
@@ -134,13 +134,13 @@ async function runReplayStep() {
   }
   replayArmed.value = false;
   const result = await runtime.playDglabPulseReplay({ device: selectedDevice.value });
-  replayStatus.value = result ? 'Pulse 文件正在播放，可随时停止或使用全局急停。' : 'Pulse 文件未开始。';
+  replayStatus.value = result ? '导入波形正在播放，可随时停止或使用全局急停。' : '导入波形未开始。';
   replayTone.value = result ? 'ok' : 'warn';
 }
 
 async function stopReplay() {
   if (await runtime.stopDglabReplay()) {
-    replayStatus.value = 'Pulse 文件已停止。';
+    replayStatus.value = '导入波形已停止。';
     replayTone.value = 'ok';
   }
 }
