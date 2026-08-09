@@ -217,7 +217,10 @@ firmware or device registry.
   host. YCY enema v1 must not expose flow, water-temperature or air-speed
   controls; YCY cup rotation/suction/vibration labels and candidate later
   generations remain blocked until official, first-party or hardware evidence
-  confirms them.
+  confirms them. The first output-free v2 virtual runner is now `mock-tested`
+  for monotonic preview progression, virtual lease fencing, stop-scene
+  disconnect handling and final virtual-zero acknowledgement; it is not physical
+  dispatch, real readback, visible Workspace acceptance or hardware evidence.
 - Development evidence must belong to the visible runtime. Each launcher now
   owns a per-launch UUID-marked Vite response, treats Electron single-instance
   conflict as an explicit nonzero failure and retries SIGINT/SIGTERM through

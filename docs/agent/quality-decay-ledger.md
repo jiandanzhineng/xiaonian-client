@@ -1,5 +1,168 @@
 # Quality Decay Ledger
 
+## 2026-08-10 Output-Free Scene V2 Virtual Runner
+
+Base commit and rollback point: `ffc97b4` (`feat: define multi-device scene v2
+contract`). The round inherited a dirty worktree from the previous slice:
+`docs/agent/quality-decay-ledger.md` was already modified,
+`backend/services/sceneProjectV2Runner.js` and
+`backend/tests/sceneProjectV2Runner.test.js` were untracked, and `tmp/`
+contained untracked cloned references/PDFs/binaries that must not be committed.
+No physical-device output, BLE write, MQTT/WebSocket transport, pairing,
+provisioning, firmware operation or hardware acceptance is authorized.
+
+### Before Action
+
+- Latest-commit audit: `ffc97b4` correctly defines the v2 scene object and
+  device-generation boundaries, but it is only a schema. Without a virtual
+  runner, future UI could still show a multi-track scene that no execution
+  model can falsify for lease ownership, late-action fencing, disconnect
+  cancellation, per-target zeroing and final-zero acknowledgement.
+- Root false assumption to prevent: a normalized scene is not a runner and a
+  progress bar is not evidence. The next proof must consume the normalized
+  contract and produce deterministic virtual state transitions without
+  dispatching physical output or calling `OutputScheduler`.
+- Existing implementation context: `ReplayPlayer` deliberately enters the real
+  `outputScheduler` after preview confirmation, while this round must remain
+  below that risk line. `waveformProjectCompiler` already models plan-only
+  actions and final-zero barriers; the v2 runner should borrow the evidence
+  language while keeping scene slots/endpoints as the authority.
+- One-step horizon: add a service and adversarial tests that can start a
+  normalized v2 scene, advance a monotonic virtual clock, stop or disconnect it
+  and prove every output target returns to virtual zero. Ten-step horizon:
+  visible workspace progress, undo/history, stale preview revisioning,
+  independent-main-client binding and physical hardware all consume this runner
+  or an isomorphic contract. Hundred-step horizon: later brands and platforms
+  add endpoints without rewriting the stop/final-zero semantics.
+- Counterfactual: a virtual runner can give false confidence if it silently
+  invents device behavior. Mitigation: preserve `executionReady: false`, expose
+  evidence as `mock-tested`, reject physical identifiers via the schema, and
+  record hardware binding as blocked until same-run physical readback exists.
+
+### Planned Falsification
+
+- A scene containing DG-Lab A/B, YCY EMS A/B and CUNZHI01 output targets must
+  advance on one monotonic clock and update only the concrete target endpoint/
+  channel that owns each track.
+- Explicit stop, natural duration completion and a `stop-scene` disconnect must
+  each produce a final-zero acknowledgement for every output target.
+- Late actions after stop/disconnect/lease revocation must be fenced and must
+  not restart virtual output.
+- Sensor endpoints such as CUNZHI01 kegel pressure and tiptoe pressure must not
+  become scheduled output actions.
+- The runner must reject stale run IDs, scene revisions, duplicate starts or
+  unsupported executable dispatch shapes instead of silently continuing.
+
+### Quality Dimensions Before Change
+
+| Quality dimension | Assessment | Evidence |
+| --- | --- | --- |
+| Functionality | improved | v2 schema exists but cannot yet prove runtime state transitions |
+| Safety | unchanged | No output path is authorized; runner must remain virtual |
+| Evidence integrity | improved | The missing runner proof is explicitly recorded |
+| Installation | unchanged | No package behavior planned |
+| Compatibility | unknown | v1/v2 migration and real bindings remain blocked |
+| UX | unchanged | No visible UI changes planned |
+| Performance | unknown | Virtual scheduling cost is unmeasured |
+| Maintainability | improved | Runner can centralize stop/final-zero semantics for later UI |
+| Observability | unchanged | No run log exists yet |
+| Security | unchanged | Schema rejects unsafe input; runner must not introduce secrets or endpoints |
+
+### UI Skill And Source Evidence
+
+- Reread `evidence-led-delivery/SKILL.md`, `ui-ux-pro-max/SKILL.md`,
+  `references/quick-reference.md`, `references/pro-rules.md`, repository
+  `AGENTS.md`, product roadmap, complete requirements charter, verification
+  matrix, migration plan and SillyTavern README before editing. Ran
+  `ui-ux-pro-max` searches for `desktop companion waveform scene multi device
+  timeline progressive disclosure natural control`, `desktop productivity
+  creative tool timeline editor professional`, `workflow hierarchy proximity
+  complex controls waveform editor`, `progressive disclosure error recovery
+  visible status complex controls`, `timeline chart interactive multi track
+  waveform` and Vue real-time list/state guidance.
+- Selected rules: one authoritative workspace; status and blockers near the
+  action; visible labels, units and recovery paths; no nested control
+  destinations; progressive disclosure for Hz/ms/us/pulse-width/sampling;
+  time-series/timeline visualization with pause/zoom/table fallback; no
+  color-only state; stable keyed lists for future dynamic tracks. Rejected
+  directions: cosmetic music-app imitation, marketing funnels, dark-only/OLED
+  bias, pink/purple default palettes, hiding engineering complexity behind a
+  bare collapsed panel, and adding new brand/control pages.
+- Refreshed source facts without claiming exhaustiveness: `git ls-remote`
+  confirmed `YCY-YOKONEX/YCY-YOKONEX-OpenSource@521b9a238ac6807972b1e7685e704d526894e630`,
+  `YCY-YOKONEX/API-bridge@245388033c4009041459e782e3ee5d692c7e3c85`,
+  `dungeonlab-open/dglab-bluetooth-protocol@0155a23cfc123d1243b96482ea475d147573ce8f`,
+  `jiandanzhineng/hardware@0c8b575ece6c7b7b03845bdce50de315abccb796` and
+  `MrLing1202/ycy-controller-public@d9aadfafcd7cd6aab17be8c25f0d80aa113ae16f`.
+  Existing `tmp/research-20260809/` clones remain untracked reference caches
+  and must not be committed.
+
+### During Action And Evidence
+
+- `implemented`: added `backend/services/sceneProjectV2Runner.js`, an
+  output-free virtual scene runner that normalizes `xiaonian.scene-project.v2`,
+  starts a single virtual scene lease, advances a monotonic logical clock,
+  applies only output-target tracks, records per-target virtual state, fences
+  late actions after stop/disconnect, handles `stop-scene` disconnects and
+  creates final-zero acknowledgements without importing or calling
+  `OutputScheduler`.
+- `implemented`: added `backend/tests/sceneProjectV2Runner.test.js` with
+  adversarial coverage for one DG-Lab host, one YCY EMS host and one CUNZHI01
+  target on one clock; CUNZHI01 actuator timing offset through clip placement;
+  natural completion; explicit stop; stale lease rejection; stop-scene
+  disconnect; sensor-track rejection; stale scene id rejection; actuator events
+  outside clips; target overlaps; and unordered but non-overlapping clips on the
+  same target channel.
+- `implemented`: sorted clip-window intervals by target and start/end time
+  before overlap validation so the runner does not misread UI-authored track
+  order as chronology.
+- `mock-tested`: `node --test backend/tests/sceneProjectV2Runner.test.js`
+  passed 5 tests on 2026-08-10.
+- `mock-tested`: `node --test backend/tests/sceneProjectV2Schema.test.js
+  backend/tests/sceneProjectV2Runner.test.js` passed 10 tests on 2026-08-10.
+- `mock-tested`: `npm run test:backend` passed 303 backend tests on
+  2026-08-10.
+- `implemented`: `npm run build` completed successfully on 2026-08-10.
+- `implemented`: `git diff --check` reported no whitespace errors on
+  2026-08-10.
+- `implemented`: focused code secret/transport scan over
+  `sceneProjectV2Runner.js` and `sceneProjectV2Runner.test.js` returned no
+  matches for credential, physical identifier or transport keywords. A broader
+  docs-inclusive scan only matched existing policy and evidence text, so it was
+  not treated as a secret finding.
+
+### Hostile Review And Remaining Risks
+
+- Hostile review: the runner returns `dispatch:
+  scene-v2-virtual-runner-no-device-write`, `previewOnly: true` and
+  `executionReady: false`. It consumes the schema's secret/physical-identifier
+  guards and never accepts direct transport addresses or client-supplied
+  device ids. No physical output, BLE, MQTT, WebSocket, provisioning or firmware
+  path was added.
+- Residual P0: visible Workspace still does not consume the runner. The user-
+  accepted UI must next show a natural multi-device timeline with add/remove
+  instances, per-host A/B assignment, per-clip loop/time, total countdown and
+  task-local blockers before this can be called usable product behavior.
+- Residual P0: the runner has virtual state only, not real readback, drift
+  correction, reconnect, independent-main-client target binding, packaged
+  activation, v1 migration, undo/history, low-resource, real-user or hardware
+  evidence.
+
+### Quality Dimensions After Change
+
+| Quality dimension | Assessment | Evidence |
+| --- | --- | --- |
+| Functionality | improved | Virtual v2 scene state transitions, stop/disconnect fencing and final-zero acknowledgement are now covered by focused tests |
+| Safety | unchanged | No physical output path was added; runner is preview-only and scheduler-free |
+| Evidence integrity | improved | Claims are split into `implemented`, `mock-tested` and `blocked`; focused tests are fresh |
+| Installation | unchanged | No package or installer behavior changed |
+| Compatibility | unknown | v1 migration, packaged activation and real main-client bindings remain blocked |
+| UX | improved | The backend model now supports the requested natural timeline semantics, but visible UI acceptance remains blocked |
+| Performance | unknown | Bounded virtual scheduling exists; low-resource/soak measurements were not run |
+| Maintainability | improved | Stop/final-zero semantics are centralized for the future Workspace runner |
+| Observability | improved | Public run snapshots and event logs expose target state, fences and zero acknowledgements |
+| Security | unchanged | Schema guards remain active; no new secret, endpoint or transport surface was added |
+
 ## 2026-08-09 Multi-Instance Scene And Device-Generation Contract
 
 Base commit and rollback point: `f6de1cb` (`checkpoint: preserve blocked
