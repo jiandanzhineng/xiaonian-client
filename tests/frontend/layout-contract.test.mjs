@@ -540,7 +540,7 @@ test('pet link tab keeps adapter handoff and projects one waveform workspace wit
   assert.match(link, /@click="runtime\.emergencyStop">STOP<\/button>/);
 });
 
-test('one native waveform workspace owns all source adapters, context and playback stop', () => {
+test('one native waveform workspace owns material intake without duplicating the global status rail', () => {
   assert.match(workspaceView, /data-testid="waveform-workspace"/);
   assert.match(workspaceView, /\{ key: 'library',[\s\S]*component: WaveformStudio \}/);
   assert.match(workspaceView, /\{ key: 'ycy',[\s\S]*component: YcyReplayStudio \}/);
@@ -555,15 +555,15 @@ test('one native waveform workspace owns all source adapters, context and playba
   assert.match(workspaceView, /<component :is="currentSource\.component" embedded intake-only \/>/);
   assert.match(workspaceView, /<SceneProjectPanel ref="scenePanel" :source="source" @request-materials="showSourcePanel" \/>/);
   assert.match(workspaceView, /sourcePanel\.value\.scrollIntoView/);
-  assert.ok(workspaceView.indexOf('<SceneProjectPanel') < workspaceView.indexOf('<KeepAlive>'));
+  assert.ok(workspaceView.indexOf('<details ref="sourcePanel"') < workspaceView.indexOf('<SceneProjectPanel'));
+  assert.ok(workspaceView.indexOf('<KeepAlive>') < workspaceView.indexOf('<SceneProjectPanel'));
+  assert.doesNotMatch(workspaceView, /<aside class="waveform-workspace__rail"|contextRows = computed|emit\('navigate', row\.repair, row\.section\)/);
   assert.doesNotMatch(workspaceView, /waveform-workspace__flow|targetFlowLabel|targetFlowActive/);
   assert.match(workspaceView, /runtime\.waveformActivity/);
   assert.match(workspaceView, /runtime\.stopYcyAudioFollow/);
   assert.match(workspaceView, /runtime\.stopWaveform/);
   assert.match(workspaceView, /runtime\.stopYcyReplay/);
   assert.match(workspaceView, /runtime\.stopDglabReplay/);
-  for (const label of ['设备', '控制', '安全', '模型']) assert.match(workspaceView, new RegExp(`label: '${label}'`));
-  assert.match(workspaceView, /emit\('navigate', row\.repair, row\.section\)/);
   assert.match(waveform, /runtime\.waveformOwnershipBlocker\('waveform'\)/);
   assert.match(ycyReplay, /runtime\.waveformOwnershipBlocker\('ycy'\)/);
   assert.match(ycyReplay, /runtime\.waveformOwnershipBlocker\('audio'/);
@@ -574,10 +574,10 @@ test('one native waveform workspace owns all source adapters, context and playba
   assert.match(dglabReplay, /FILE INTAKE/);
   assert.doesNotMatch(dglabReplay, /<strong>pulse 回放<\/strong>/);
   assert.match(css, /\.waveform-workspace__body/);
-  assert.match(css, /\.waveform-workspace__rail/);
+  assert.doesNotMatch(css, /\.waveform-workspace__rail|\.waveform-workspace__context|\.waveform-workspace__contract/);
 });
 
-test('waveform arrangement is device-board-first and keeps engineering detail secondary', () => {
+test('waveform arrangement follows one task path instead of disconnected control islands', () => {
   for (const label of ['脉冲频率', '脉冲周期', '脉冲宽度', '每圈时长', '每拍时长', '倒计时']) {
     assert.match(sceneProject, new RegExp(label));
   }
@@ -592,11 +592,17 @@ test('waveform arrangement is device-board-first and keeps engineering detail se
   assert.match(sceneProject, /buildWorkspaceSceneProjectV2/);
   assert.match(sceneProject, /summarizeWorkspaceSceneProjectV2/);
   assert.match(sceneProject, /sceneSlots = computed/);
-  for (const label of ['时间线', '当前操作', '当前素材', '启用轨道', '打开素材池', '预演', '开始虚拟预演', '设备轨道', '设备联动', '同步预演草稿', '设备槽', '输出轨道', '候选代际', '设备编队', '通道轨道', 'A 轨', 'B 轨', '手感时间盘', '强弱手感', '节奏速度', '循环次数', '每圈时长', '总倒计时', '设备翻译', '设备翻译与校准', '检查类型兼容性', '不会启动设备']) {
+  for (const label of ['时间线', '正在编辑', '素材', '轨道', '换素材', '开始预演', '设备轨道', '设备联动', '预演状态', '设备实例', '输出轨道', '待证据', '通道轨道', 'A 轨', 'B 轨', '节奏与倒计时', '强弱手感', '节奏速度', '循环次数', '每圈时长', '总倒计时', '设备翻译', '设备翻译与校准', '检查类型兼容性', '不会启动设备']) {
     assert.match(sceneProject, new RegExp(label));
   }
-  assert.ok(sceneProject.indexOf('class="scene-project__board"') < sceneProject.indexOf('class="scene-project__quick scene-project__control-deck"'));
-  assert.doesNotMatch(sceneProject, /联动编队/);
+  assert.ok(sceneProject.indexOf('class="scene-project__transport"') < sceneProject.indexOf('class="scene-project__quick scene-project__control-deck"'));
+  assert.ok(sceneProject.indexOf('class="scene-project__quick scene-project__control-deck"') < sceneProject.indexOf('class="scene-project__board"'));
+  assert.ok(sceneProject.indexOf('class="scene-project__board"') < sceneProject.indexOf('class="scene-project__timeline"'));
+  assert.ok(sceneProject.indexOf('class="scene-project__timeline"') < sceneProject.indexOf('class="scene-project__sync"'));
+  assert.ok(sceneProject.indexOf('class="scene-project__arrangements"') > sceneProject.indexOf('class="scene-project__board"'));
+  assert.ok(sceneProject.indexOf('class="scene-project__fleet"') > sceneProject.indexOf('class="scene-project__arrangements"'));
+  assert.ok(sceneProject.indexOf('class="scene-project__board-shell"') > sceneProject.indexOf('class="scene-project__fleet"'));
+  assert.doesNotMatch(sceneProject, /联动编队|设备编队|同步预演草稿|手感时间盘|当前操作|开始虚拟预演|设备槽/);
   assert.doesNotMatch(sceneProject, /专业设置/);
   assert.match(sceneProject, /channelOptions = Object\.freeze/);
   assert.match(sceneProject, /strengthPresets = Object\.freeze/);
@@ -606,7 +612,6 @@ test('waveform arrangement is device-board-first and keeps engineering detail se
   assert.match(sceneProject, /countdownPresets = Object\.freeze/);
   assert.match(sceneProject, /loopDurationMs: 8000/);
   assert.match(sceneProject, /totalDurationMs: 0/);
-  assert.match(sceneProject, /一台 DG-Lab、一台或多台 YCY 设备和 CUNZHI01 可共享同一总倒计时/);
   for (const label of ['三设备联动', '灌肠 \\+ 双主机', '杯体 \\+ 电击', '轻触', '轻柔', '舒适', '起伏', '明显', '推进', '强烈', '峰值', '慢推', '舒缓', '呼吸', '平稳', '跟拍', '紧凑', '追赶', '快速', '冲刺', '15 秒', '45 秒', '2 分', '5 分', '10 分', '动作感觉', '持续多久', '注入', '排出', '泵体校准', 'DG-Lab V4', 'DG-Lab V3', 'YCY EMS V2', 'YCY EMS V1', '二代候选', '三代候选', '待证据', '一代不显示流速/水温/充气']) {
     assert.match(sceneProject, new RegExp(label));
   }
@@ -615,9 +620,9 @@ test('waveform arrangement is device-board-first and keeps engineering detail se
   }
   assert.match(sceneProject, /arrangementPresets = Object\.freeze/);
   assert.match(sceneProject, /sourceFallbackLabels = Object\.freeze/);
-  assert.match(sceneProject, /class="scene-project__command-bar"/);
-  assert.match(sceneProject, /class="scene-project__command-state"/);
-  assert.match(sceneProject, /class="scene-project__command-actions"/);
+  assert.match(sceneProject, /class="scene-project__transport"/);
+  assert.match(sceneProject, /class="scene-project__transport-pills"/);
+  assert.match(sceneProject, /class="scene-project__transport-actions"/);
   assert.match(sceneProject, /emit\('request-materials', source\)/);
   assert.doesNotMatch(sceneProject, /class="scene-project__hero"|class="scene-project__material-dock"/);
   assert.match(sceneProject, /toggleVirtualPreview/);
@@ -644,6 +649,7 @@ test('waveform arrangement is device-board-first and keeps engineering detail se
   assert.match(sceneProject, /class="scene-project__fleet"/);
   assert.match(sceneProject, /class="scene-project__fleet-card"/);
   assert.match(sceneProject, /class="scene-project__generation-row"/);
+  assert.doesNotMatch(sceneProject, /class="scene-project__devices"/);
   assert.match(sceneProject, /class="scene-project__blocked-lane"/);
   assert.match(sceneProject, /fleetLimits = Object\.freeze/);
   assert.match(sceneProject, /changeProfileCount\(item\.key, profile\.profileId, 1\)/);
@@ -655,7 +661,7 @@ test('waveform arrangement is device-board-first and keeps engineering detail se
   assert.match(sceneProject, /activeLatency.*lowest-safe-latency|最低安全延迟/);
   assert.match(sceneProject, /xiaonian\.scene-project\.v2/);
   assert.match(sceneProject, /不含实体设备标识/);
-  assert.match(sceneProject, /同步预演已生成设备槽和轨道草稿/);
+  assert.match(sceneProject, /预演状态已生成设备实例与轨道/);
   assert.match(sceneProject, /<details class="scene-project__advanced">/);
   assert.doesNotMatch(sceneProject, /<details class="scene-project__advanced" open/);
   assert.doesNotMatch(sceneProject, /v-model="fleet\[[^\]]+\]\.profile"|class="scene-project__profile-select"/);
@@ -669,10 +675,11 @@ test('waveform arrangement is device-board-first and keeps engineering detail se
   const sceneProjectTemplate = sceneProject.slice(sceneProject.indexOf('<template>'));
   assert.doesNotMatch(sceneProjectTemplate, /deviceId|targetId|bluetoothAddress|bleAddress|endpoint|token|secret/i);
   assert.match(css, /\.scene-project__metrics/);
-  assert.match(css, /\.scene-project__command-bar/);
-  assert.match(css, /\.scene-project__command-state/);
-  assert.match(css, /\.scene-project__command-actions/);
-  assert.match(css, /\.scene-project__command-secondary:focus-visible/);
+  assert.match(css, /\.scene-project__transport/);
+  assert.match(css, /\.scene-project__transport-pills/);
+  assert.match(css, /\.scene-project__transport-actions/);
+  assert.match(css, /\.scene-project__transport-secondary:focus-visible/);
+  assert.doesNotMatch(css, /\.scene-project__command-|\.scene-project__devices/);
   assert.doesNotMatch(css, /\.scene-project__hero|\.scene-project__material-dock/);
   assert.match(css, /\.scene-project__board/);
   assert.match(css, /\.scene-project__device-card/);
@@ -693,9 +700,8 @@ test('waveform arrangement is device-board-first and keeps engineering detail se
   assert.match(css, /\.scene-project__fleet/);
   assert.match(css, /\.scene-project__sampling-policy/);
   assert.match(css, /\.scene-project__result-targets/);
-  assert.match(css, /max-width:\s*1100px[\s\S]*\.waveform-workspace__context\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
-  assert.match(css, /max-width:\s*1100px[\s\S]*\.waveform-workspace__context button\s*\{[^}]*min-width:\s*44px[\s\S]*min-height:\s*44px/);
-  assert.match(css, /max-width:\s*1100px[\s\S]*\.scene-project__command-bar\s*\{[^}]*grid-template-columns:\s*1fr/);
+  assert.match(css, /max-width:\s*1100px[\s\S]*\.scene-project__transport\s*\{[^}]*grid-template-columns:\s*1fr/);
+  assert.match(css, /max-width:\s*480px[\s\S]*\.scene-project__transport-actions\s*\{[^}]*grid-template-columns:\s*1fr 1fr/);
 });
 
 test('third-party bridge subview preserves legacy fields while delegating every real-device action', () => {

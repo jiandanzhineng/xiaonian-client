@@ -1,5 +1,76 @@
 # Quality Decay Ledger
 
+## 2026-08-10 Inherited Waveform Workbench Draft Checkpoint
+
+Base commit and rollback point: `de49b2c` (`checkpoint: correct waveform
+workspace readability`). The working tree inherited an uncommitted waveform UI
+draft after the user rejected the direction as less intuitive. This checkpoint
+exists only to preserve the current state before a new information-architecture
+repair round; it is not accepted visual evidence and not a release claim.
+Untracked `tmp/` remains excluded.
+
+### Before New Action
+
+- Current user-visible problem: the waveform/device workspace still feels like
+  an engineered form stack. Although it uses device cards and track chips, it
+  presents the flow in the wrong mental order, keeps raw engineering language
+  too visible, duplicates preview/compatibility result areas and makes device
+  generation/count controls feel detached from the track surface.
+- False assumption to remove: adding cards, chips or a functional hero is
+  enough to create intuitive control. Correct model: the primary surface must
+  follow the user job in one pass: material, concrete devices, per-device/per-
+  channel tracks, timing/loop/countdown, visible blockers/repair and output-free
+  preview.
+- Current-round evidence loaded before this checkpoint:
+  `evidence-led-delivery/SKILL.md`, `/Users/apple/.agent/DEVELOPMENT.md`,
+  `ui-ux-pro-max/SKILL.md`, `quick-reference.md`, `pro-rules.md`, project
+  `AGENTS.md`, product roadmap, complete requirements charter, verification
+  matrix, migration plan, Tavern README, managed ledger and Aceternity guide.
+- `ui-ux-pro-max` evidence: design-system query
+  `desktop device waveform workbench direct manipulation one page operational
+  console`; UX queries `direct manipulation waveform tracks timeline device
+  channel controls no raw forms` and `desktop dashboard one page operational
+  workspace visual hierarchy sticky command bar`. Selected rules include
+  visible labels, no hidden horizontal scroll, semantic controls, active state,
+  bulk/direct editing instead of repeated row actions, sticky command awareness,
+  consistent type hierarchy and responsive text-fit measurement. Rejected the
+  generated marketing/single-column pattern and any raw numeric primary
+  workflow.
+- Aceternity evidence refreshed in this round: live registry list shows 276
+  items across offsets `0`, `100` and `200`; viewed representative
+  `timeline`, `bento-grid`, `stateful-button`, `file-upload`, `focus-cards`,
+  `draggable-card` and `background-lines`. Adopted transferable ideas only:
+  task-bearing timeline/progress, bento hierarchy, stateful action feedback,
+  visible file/material intake affordance, selected-card focus, explicit drag/
+  resize affordances and restrained background line/noise ambience. Rejected
+  React/Tailwind/Motion imports, hover-only discovery, marketing hero blocks
+  and decorative movement that does not clarify the task.
+
+### Current Evidence
+
+- `blocked`: `node --test tests/frontend/layout-contract.test.mjs
+  tests/frontend/waveformProjectDraft.test.mjs` currently passes 47 of 48 tests
+  and fails `waveform arrangement follows one task path instead of disconnected
+  control islands` because the static assertion still expects the older
+  preview-button state expression. This must be repaired together with the
+  next UI structure.
+- `implemented`: inherited code has already removed the duplicated Workspace
+  global status rail, renamed several `设备槽` user strings to `设备实例`, moved
+  material intake before the scene project panel and moved device generation/
+  linked controls into `设备联动`. Those changes are insufficient by themselves
+  because the visible result still does not satisfy the user's intuitive
+  one-page control requirement.
+
+### Next Repair Hypothesis
+
+Move the surface from "header -> timing deck -> device controls -> timeline ->
+preview -> advanced/result" to a more natural operational flow: current-scene
+focus, material intake, concrete device stage with inline add/remove, selected
+track editor, visual timeline/preview and one compact compatibility/translation
+feedback strip. Keep complete capability reachable at the point of action, but
+replace default raw engineering forms with labeled translations, presets,
+ranges and contextual evidence.
+
 ## 2026-08-10 Waveform Intuition Regression Correction
 
 Base commit and rollback point: `8a60f29` (`feat: redesign waveform device

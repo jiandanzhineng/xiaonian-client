@@ -1,6 +1,6 @@
 <script setup>
 import { computed, nextTick, ref } from 'vue';
-import { AudioLines, FileInput, FileJson, Mic, Square } from '@lucide/vue';
+import { AudioLines, FileInput, Mic, Square } from '@lucide/vue';
 import DglabPulseReplayStudio from '../components/DglabPulseReplayStudio.vue';
 import SceneProjectPanel from '../components/SceneProjectPanel.vue';
 import WaveformStudio from '../components/WaveformStudio.vue';
@@ -27,39 +27,6 @@ const sources = Object.freeze([
 ]);
 const currentSource = computed(() => sources.find((item) => item.key === props.source) || sources[0]);
 const activity = runtime.waveformActivity;
-const device = runtime.selectedDevice;
-const contextRows = computed(() => [
-  {
-    label: '设备',
-    value: device.value ? runtime.helpers.deviceName(device.value) : '未选择设备',
-    tone: runtime.helpers.deviceOnline(device.value) ? 'ok' : 'warn',
-    repair: 'settings',
-    section: 'devices',
-  },
-  {
-    label: '控制',
-    value: state.settings?.enabled ? '控制已开启' : '控制未开启',
-    tone: state.settings?.enabled ? 'ok' : 'warn',
-    repair: 'settings',
-    section: 'devices',
-  },
-  {
-    label: '安全',
-    value: state.settings?.safetyConsentAccepted ? '边界已确认' : '等待安全确认',
-    tone: state.settings?.safetyConsentAccepted ? 'ok' : 'warn',
-    repair: 'settings',
-    section: 'devices',
-  },
-  {
-    label: '模型',
-    value: runtime.aiReady.value ? '模型已配置' : '模型待配置',
-    tone: runtime.aiReady.value ? 'ok' : 'warn',
-    repair: 'settings',
-    section: 'ai',
-  },
-]);
-const activityTone = computed(() => activity.value.kind === 'idle' ? 'idle' : activity.value.outputActive ? 'warn' : 'ok');
-
 async function stopCurrent() {
   if (activity.value.kind === 'audio') return runtime.stopYcyAudioFollow();
   if (activity.value.kind === 'scene-preview') return runtime.stopSceneProjectPreview();
@@ -104,30 +71,8 @@ async function showSourcePanel(sourceKey = props.source) {
     </section>
 
     <div class="waveform-workspace__body">
-      <aside class="waveform-workspace__rail" aria-label="播放上下文">
-        <section class="waveform-workspace__activity" :data-tone="activityTone" aria-live="polite">
-          <span>当前会话</span>
-          <strong>{{ activity.label }}</strong>
-          <em>{{ activity.detail }}</em>
-          <button v-if="activity.kind !== 'idle'" type="button" :disabled="state.stopBusy || state.ycyAudioStopping" @click="stopCurrent"><Square :size="14" /><span>停止当前会话</span></button>
-        </section>
-
-        <dl class="waveform-workspace__context">
-          <div v-for="row in contextRows" :key="row.label" :data-tone="row.tone">
-            <dt>{{ row.label }}</dt><dd>{{ row.value }}</dd>
-            <button v-if="row.tone !== 'ok'" type="button" @click="emit('navigate', row.repair, row.section)">修复</button>
-          </div>
-        </dl>
-
-        <section class="waveform-workspace__contract">
-          <FileJson :size="16" />
-          <div><strong>统一工程格式</strong><span>输入格式先归一，再按 DG-Lab、YCY 或 CUNZHI01 目标能力编译。</span></div>
-        </section>
-      </aside>
-
       <main class="waveform-workspace__editor" :data-source="source">
-        <SceneProjectPanel ref="scenePanel" :source="source" @request-materials="showSourcePanel" />
-        <details ref="sourcePanel" class="waveform-workspace__source-panel" open>
+        <details ref="sourcePanel" class="waveform-workspace__source-panel">
           <summary><span><component :is="currentSource.icon" :size="16" /><strong>{{ currentSource.shortLabel }}</strong><small>素材入口与兼容工具</small></span><em>展开 / 收起</em></summary>
           <div>
             <KeepAlive>
@@ -135,6 +80,7 @@ async function showSourcePanel(sourceKey = props.source) {
             </KeepAlive>
           </div>
         </details>
+        <SceneProjectPanel ref="scenePanel" :source="source" @request-materials="showSourcePanel" />
       </main>
     </div>
   </section>

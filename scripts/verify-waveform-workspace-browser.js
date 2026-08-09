@@ -44,10 +44,6 @@ async function inspectWorkspace(page) {
       '.waveform-workspace__intake > header span',
       '.waveform-workspace__source-panel > summary strong',
       '.waveform-workspace__source-panel > summary small',
-      '.waveform-workspace__activity strong',
-      '.waveform-workspace__context dt',
-      '.waveform-workspace__context dd',
-      '.waveform-workspace__context button',
       '.wave-head strong',
       '.wave-stage__head strong',
       '.wave-metrics strong',
@@ -68,12 +64,12 @@ async function inspectWorkspace(page) {
       '.scene-project__head h2',
       '.scene-project__head small',
       '.scene-project__mode',
-      '.scene-project__command-kicker',
-      '.scene-project__command-bar h3',
-      '.scene-project__command-bar p',
-      '.scene-project__command-state dt',
-      '.scene-project__command-state dd',
-      '.scene-project__command-actions button',
+      '.scene-project__transport-kicker',
+      '.scene-project__transport h3',
+      '.scene-project__transport p',
+      '.scene-project__transport-pills em',
+      '.scene-project__transport-pills strong',
+      '.scene-project__transport-actions button',
       '.scene-project__quick strong',
       '.scene-project__quick em',
       '.scene-project__segments button',
@@ -83,7 +79,6 @@ async function inspectWorkspace(page) {
       '.scene-project__metrics strong',
       '.scene-project__timeline > header strong',
       '.scene-project__timeline > header span',
-      '.scene-project__devices > header strong',
       '.scene-project__fleet-card strong',
       '.scene-project__fleet-card small',
       '.scene-project__fleet-card > header > span',
@@ -316,17 +311,17 @@ async function main() {
             assert.match(resultText, /YCY EMS V[12] 电击主机/);
             assert.match(resultText, /末端归零/);
             const syncText = await page.locator('.scene-project__sync').innerText();
-            assert.match(syncText, /同步预演草稿[\s\S]*设备槽[\s\S]*输出轨道/);
+            assert.match(syncText, /预演状态[\s\S]*设备实例[\s\S]*输出轨道/);
             assert.match(syncText, /DG-Lab V4 #1[\s\S]*电刺激 A \/ 电刺激 B/);
-            const commandText = await page.locator('.scene-project__command-bar').innerText();
-            assert.match(commandText, /当前操作[\s\S]*DG-Lab V4 #1 · A 通道/);
-            assert.match(commandText, /素材[\s\S]*游戏短拍[\s\S]*设备[\s\S]*2 槽[\s\S]*启用轨道[\s\S]*4[\s\S]*倒计时/);
-            assert.match(commandText, /预演[\s\S]*打开素材池/);
+            const commandText = await page.locator('.scene-project__transport').innerText();
+            assert.match(commandText, /正在编辑[\s\S]*DG-Lab V4 #1 · A 通道/);
+            assert.match(commandText, /素材[\s\S]*游戏短拍[\s\S]*设备[\s\S]*2 槽[\s\S]*轨道[\s\S]*4 启用[\s\S]*倒计时/);
+            assert.match(commandText, /开始预演[\s\S]*换素材/);
             const boardText = await page.locator('.scene-project__board').innerText();
             assert.match(boardText, /设备联动[\s\S]*DG-Lab V4 #1[\s\S]*A 通道[\s\S]*B 通道/);
-            assert.doesNotMatch(boardText, /联动编队/);
+            assert.doesNotMatch(boardText, /联动编队|设备编队/);
             const deckText = await page.locator('.scene-project__control-deck').innerText();
-            assert.match(deckText, /手感时间盘[\s\S]*强弱手感[\s\S]*轻触[\s\S]*峰值/);
+            assert.match(deckText, /节奏与倒计时[\s\S]*强弱手感[\s\S]*轻触[\s\S]*峰值/);
             assert.match(deckText, /节奏速度[\s\S]*慢推[\s\S]*冲刺/);
             assert.match(deckText, /循环次数[\s\S]*12 次[\s\S]*32 次/);
             assert.match(deckText, /总倒计时[\s\S]*15 秒[\s\S]*10 分/);
@@ -340,7 +335,7 @@ async function main() {
             await ycyBEditor.locator('select').nth(2).selectOption('4');
             assert.match(await ycyBEditor.innerText(), /每圈[\s\S]*2 秒[\s\S]*循环[\s\S]*4 次[\s\S]*当前轨道共 8 秒/);
             assert.match(await ycyBChip.innerText(), /2 秒 × 4[\s\S]*共 8 秒/);
-            const startButton = page.getByRole('button', { name: '开始虚拟预演' });
+            const startButton = page.getByRole('button', { name: '开始预演' });
             await assertCenterClickable(page, startButton, 'virtual preview start');
             await startButton.click();
             await page.locator('.scene-project__preview[data-status="running"]').waitFor();
@@ -429,7 +424,7 @@ async function main() {
     await page.getByLabel(/增加YCY 飞机杯 二代候选 数量/).click();
     await page.locator('.scene-project__blocked-lane').waitFor();
     assert.match(await page.locator('.scene-project__timeline').innerText(), /二代候选[\s\S]*只进入计划候选/);
-    assert.match(await page.locator('.scene-project__sync').innerText(), /候选代际[\s\S]*1/);
+    assert.match(await page.locator('.scene-project__sync').innerText(), /待证据[\s\S]*1/);
     assert.deepEqual(await inspectWorkspace(page), [], 'candidate generation stays visible and blocked');
     assert.deepEqual(errors, []);
 

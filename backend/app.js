@@ -729,7 +729,7 @@ function createApp(runtime, { frontendDir = path.join(__dirname, '..', 'frontend
   app.post('/api/scene-projects/v2/preview/:runId/disconnect', (req, res, next) => {
     try {
       const body = strictScenePreviewEnvelope(req.body, ['slotId', 'reason', 'leaseId'], 'SCENE_V2_PREVIEW_DISCONNECT_FIELD_UNSUPPORTED');
-      if (!body.slotId) throw new XiaoNianError('SCENE_V2_PREVIEW_SLOT_REQUIRED', '需要断开的场景设备槽', 400);
+      if (!body.slotId) throw new XiaoNianError('SCENE_V2_PREVIEW_SLOT_REQUIRED', '需要断开的场景设备实例', 400);
       res.json({ ok: true, ...runtime.sceneProjects.disconnectSlot(req.params.runId, body.slotId, body.reason || 'preview-slot-disconnect', { leaseId: body.leaseId }) });
     } catch (error) { next(error); }
   });

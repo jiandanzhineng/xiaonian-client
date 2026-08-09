@@ -1648,7 +1648,7 @@ export function createXiaoNianRuntime({
       const payload = await api.disconnectSceneV2PreviewSlot(run.runId, slotId, reason, { leaseId: run.leaseId });
       return applySceneProjectPreviewRun(payload.run || null);
     } catch (error) {
-      state.sceneProjectPreviewError = humanError(error, '虚拟设备槽断开预演失败');
+      state.sceneProjectPreviewError = humanError(error, '虚拟设备实例断开预演失败');
       notify(state.sceneProjectPreviewError, 'danger');
       return null;
     } finally {

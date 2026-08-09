@@ -500,7 +500,7 @@ export function buildWorkspaceSceneProjectV2({
 } = {}) {
   if (!project || !Array.isArray(project.tracks)) throw new TypeError('请先建立时间线素材');
   const deviceSlots = slots.map(normalizeSceneSlot);
-  if (deviceSlots.length === 0) throw new TypeError('至少添加一个设备槽');
+  if (deviceSlots.length === 0) throw new TypeError('至少添加一个设备实例');
 
   const tracks = [];
   const electricalTracks = project.tracks.filter((track) => track.kind === 'electrical' && track.role === 'electrical.primary');
@@ -584,7 +584,7 @@ export function buildWorkspaceSceneProjectV2({
     }
   }
 
-  if (tracks.length === 0) throw new TypeError('当前设备编队还没有可预演轨道');
+  if (tracks.length === 0) throw new TypeError('当前设备联动还没有可预演轨道');
   const sceneDurationMs = Math.max(
     integer(project.durationMs, 1000, 50, 3_600_000),
     ...tracks.flatMap((track) => (track.clips || []).map((clip) => (
@@ -667,7 +667,7 @@ export function scenePreviewTargetDisplay(scene = {}, target = {}) {
     return target.state || '活动';
   })();
   return {
-    label: `${slot?.label || target.slotId || '设备槽'} · ${sceneTrackLabel(target)}`,
+    label: `${slot?.label || target.slotId || '设备实例'} · ${sceneTrackLabel(target)}`,
     value,
   };
 }

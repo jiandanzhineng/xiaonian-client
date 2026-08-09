@@ -140,7 +140,7 @@ const sceneDraft = computed(() => {
     });
     return { scene, summary: summarizeWorkspaceSceneProjectV2(scene), error: '' };
   } catch (error) {
-    return { scene: null, summary: null, error: error?.message || '同步预演草稿还不能生成' };
+    return { scene: null, summary: null, error: error?.message || '当前组合还不能预演' };
   }
 });
 const previewRun = computed(() => state.sceneProjectPreview);
@@ -165,8 +165,8 @@ const summary = computed(() => {
 const plan = computed(() => state.waveformProjectPlan);
 const mappingLabel = computed(() => {
   if (plan.value) return `${plan.value.targets?.length || 0} 条设备轨道 · ${statusLabel(plan.value.status)}`;
-  if (sceneDraft.value.summary) return `${sceneDraft.value.summary.trackCount} 条同步轨道 · ${sceneDraft.value.summary.slotCount} 个设备槽`;
-  if (timelineRows.value.length) return `${timelineRows.value.length} 条时间线轨道 · ${activeSlotCount.value} 个设备槽`;
+  if (sceneDraft.value.summary) return `${sceneDraft.value.summary.trackCount} 条同步轨道 · ${sceneDraft.value.summary.slotCount} 个设备实例`;
+  if (timelineRows.value.length) return `${timelineRows.value.length} 条时间线轨道 · ${activeSlotCount.value} 个设备实例`;
   return '等待素材';
 });
 
@@ -954,7 +954,7 @@ async function compilePreview() {
 async function startVirtualPreview() {
   localError.value = '';
   if (!sceneDraft.value.scene) {
-    localError.value = sceneDraft.value.error || '请先生成可预演的场景草稿';
+    localError.value = sceneDraft.value.error || '请先生成可预演的设备联动';
     return;
   }
   await runtime.startSceneProjectPreview(sceneDraft.value.scene);
@@ -997,85 +997,35 @@ defineExpose({ mappingLabel });
       <span class="scene-project__mode"><ShieldCheck :size="14" />不会启动设备</span>
     </header>
 
-    <section class="scene-project__command-bar" aria-labelledby="sceneProjectCommandTitle">
-      <div class="scene-project__command-main">
-        <span class="scene-project__command-kicker">当前操作</span>
+    <section class="scene-project__transport" aria-labelledby="sceneProjectCommandTitle">
+      <div class="scene-project__transport-main">
+        <span class="scene-project__transport-kicker">正在编辑</span>
         <div>
           <h3 id="sceneProjectCommandTitle">{{ selectedTrackHeadline }}</h3>
           <p>{{ selectedTrackMeta }}</p>
         </div>
       </div>
-      <dl class="scene-project__command-state" aria-label="当前素材、设备与预演状态">
-        <div><dt>素材</dt><dd>{{ currentMaterialLabel }}</dd></div>
-        <div><dt>设备</dt><dd>{{ activeSlotCount }} 槽</dd></div>
-        <div><dt>启用轨道</dt><dd>{{ activeEditableTrackCount }}</dd></div>
-        <div><dt>倒计时</dt><dd>{{ totalCountdownLabel() }}</dd></div>
-        <div v-if="blockedTrackCount > 0" data-tone="warn"><dt>阻断</dt><dd>{{ blockedTrackCount }}</dd></div>
-      </dl>
-      <div class="scene-project__command-actions">
+      <div class="scene-project__transport-pills" aria-label="当前素材、设备与预演状态">
+        <span><em>素材</em><strong>{{ currentMaterialLabel }}</strong></span>
+        <span><em>设备</em><strong>{{ activeSlotCount }} 槽</strong></span>
+        <span><em>轨道</em><strong>{{ activeEditableTrackCount }} 启用</strong></span>
+        <span><em>倒计时</em><strong>{{ totalCountdownLabel() }}</strong></span>
+        <span v-if="blockedTrackCount > 0" data-tone="warn"><em>阻断</em><strong>{{ blockedTrackCount }} 处</strong></span>
+      </div>
+      <div class="scene-project__transport-actions">
         <button type="button" class="native-button native-button--primary scene-project__state-button" :data-state="state.sceneProjectPreviewBusy ? 'busy' : (previewRun?.status === 'running' ? 'running' : (sceneDraft.scene ? 'ready' : 'disabled'))" :aria-busy="state.sceneProjectPreviewBusy ? 'true' : 'false'" :disabled="previewActionDisabled" @click="toggleVirtualPreview">
           <LoaderCircle v-if="state.sceneProjectPreviewBusy" :size="14" class="spinning" />
           <Square v-else-if="previewRun?.status === 'running'" :size="14" />
           <Play v-else :size="14" />
-          {{ previewRun?.status === 'running' ? '停止预演' : (state.sceneProjectPreviewBusy ? '准备中' : '预演') }}
+          {{ previewRun?.status === 'running' ? '停止预演' : (state.sceneProjectPreviewBusy ? '准备中' : '开始预演') }}
         </button>
-        <button type="button" class="scene-project__command-secondary" @click="emit('request-materials', source)">打开素材池</button>
+        <button type="button" class="scene-project__transport-secondary" @click="emit('request-materials', source)">换素材</button>
       </div>
     </section>
 
-    <section class="scene-project__board" aria-labelledby="trackBoardTitle">
-      <header><GitMerge :size="17" /><div><strong id="trackBoardTitle">设备联动</strong><span>先看每台设备，再点选某个真实通道编辑素材、每圈、循环、起点和倒计时。</span></div></header>
-      <div v-if="trackMatrixRows.length" class="scene-project__board-shell">
-        <div class="scene-project__device-board" role="list" aria-label="设备联动">
-          <article v-for="row in trackMatrixRows" :key="row.key" class="scene-project__device-card" :data-focus="rowHasSelectedTrack(row)" role="listitem">
-            <header>
-              <div><strong>{{ row.label }}</strong><small>{{ profileLabels[row.profileId] || row.profileId }}</small></div>
-              <span>{{ row.cells.length }} 条轨道</span>
-            </header>
-            <div class="scene-project__track-chips">
-              <button v-for="cell in row.cells" :key="cell.key" type="button" class="scene-project__track-chip" :data-tone="trackCellTone(cell)" :data-selected="selectedTrack?.cell?.key === cell.key" :aria-pressed="selectedTrack?.cell?.key === cell.key" @click="selectTrackCell(cell)">
-                <span class="scene-project__track-chip-head"><strong>{{ cell.label }}</strong><em>{{ trackCellKindLabel(cell) }}</em></span>
-                <span>{{ trackCellSummaryLine(cell) }}</span>
-                <small><em>{{ trackCellStateLabel(cell) }}</em><b>{{ trackCellTimingLine(cell) }}</b></small>
-              </button>
-            </div>
-          </article>
-        </div>
-
-        <aside v-if="selectedTrack" class="scene-project__track-editor" :data-tone="trackCellTone(selectedTrack.cell)" aria-live="polite">
-          <header>
-            <span>{{ selectedTrack.row.label }}</span>
-            <strong>{{ selectedTrack.cell.label }}</strong>
-            <small>{{ trackCellSummaryLine(selectedTrack.cell) }}</small>
-          </header>
-          <p v-if="selectedTrack.cell.blocked" class="scene-project__track-blocker"><TriangleAlert :size="15" />{{ selectedTrack.cell.detail || '该能力等待官方、第一方或硬件证据。' }}</p>
-          <p v-else-if="!selectedTrack.cell.editable" class="scene-project__track-readonly"><Activity :size="15" />{{ selectedTrack.cell.detail || '这是输入或状态轨道，后续用于触发、学习和闭环判断。' }}</p>
-          <template v-else>
-            <label class="scene-project__editor-switch">
-              <span><strong>{{ trackCellStateLabel(selectedTrack.cell) }}</strong><small>{{ trackCellStartLine(selectedTrack.cell) }} · {{ trackCellTimingLine(selectedTrack.cell) }}</small></span>
-              <input type="checkbox" role="switch" :checked="trackCellValue(selectedTrack.cell, 'enabled')" :aria-label="`${selectedTrack.row.label} ${selectedTrack.cell.label} 启用状态`" @change="updateTrackCell(selectedTrack.cell, 'enabled', $event.target.checked)" />
-            </label>
-            <div class="scene-project__track-editor-grid">
-              <label><span>素材</span><select :value="trackCellValue(selectedTrack.cell, 'materialId')" @change="updateTrackCell(selectedTrack.cell, 'materialId', $event.target.value)"><option v-for="material in selectedTrack.cell.materialOptions" :key="material.value" :value="material.value">{{ material.label }}</option></select></label>
-              <label><span>每圈</span><select :value="trackCellValue(selectedTrack.cell, 'durationMs')" @change="updateTrackCell(selectedTrack.cell, 'durationMs', $event.target.value)"><option v-for="duration in trackLoopDurationPresets" :key="duration" :value="duration">{{ formatDuration(duration) }}</option></select></label>
-              <label><span>循环</span><select :value="trackCellValue(selectedTrack.cell, 'loopCount')" @change="updateTrackCell(selectedTrack.cell, 'loopCount', $event.target.value)"><option v-for="count in loopCountOptions" :key="count.value" :value="count.value">{{ count.label }}</option></select></label>
-              <label><span>起点</span><select :value="trackCellValue(selectedTrack.cell, 'startMs')" @change="updateTrackCell(selectedTrack.cell, 'startMs', $event.target.value)"><option v-for="offset in startOffsetPresets" :key="offset" :value="offset">{{ formatDuration(offset) }}</option></select></label>
-            </div>
-            <label class="scene-project__editor-countdown">
-              <span><strong>倒计时</strong><small>决定这个轨道是否拉长整场同步预演</small></span>
-              <input type="checkbox" role="switch" :checked="trackCellValue(selectedTrack.cell, 'countdownIncluded')" :aria-label="`${selectedTrack.row.label} ${selectedTrack.cell.label} 是否计入总倒计时`" @change="updateTrackCell(selectedTrack.cell, 'countdownIncluded', $event.target.checked)" />
-              <em>{{ trackCellValue(selectedTrack.cell, 'countdownIncluded') ? '计入' : '独立' }}</em>
-            </label>
-            <small class="scene-project__track-total">当前轨道共 {{ formatDuration(trackCellTotalMs(selectedTrack.cell)) }}</small>
-          </template>
-        </aside>
-      </div>
-      <div v-else class="scene-project__board-empty"><PackageOpen :size="18" /><span>加入素材和设备后，这里会按具体设备实例展开设备联动。</span></div>
-    </section>
-
-    <section class="scene-project__quick scene-project__control-deck" aria-label="手感、时间与设备翻译">
+    <section class="scene-project__quick scene-project__control-deck" aria-label="节奏、循环与倒计时">
       <header class="scene-project__deck-head">
-        <div><strong>手感时间盘</strong><span>调感觉、节奏、循环和倒计时，下方设备轨道会立刻跟着变。</span></div>
+        <div><strong>节奏与倒计时</strong><span>先定整体手感、循环和时长；每条设备轨道仍可单独覆盖。</span></div>
         <em>{{ timelineRows.length }} 条轨道 · {{ formatDuration(summary.durationMs) }}</em>
       </header>
       <div class="scene-project__feeling-rails">
@@ -1127,78 +1077,8 @@ defineExpose({ mappingLabel });
       </aside>
     </section>
 
-    <section class="scene-project__timeline" aria-labelledby="timelineTitle">
-      <header><Layers3 :size="17" /><div><strong id="timelineTitle">设备轨道</strong><span>{{ mappingLabel }}</span></div><button v-if="!timelineRows.length" type="button" @click="emit('request-materials', source)">打开素材区</button></header>
-      <div v-if="timelineRows.length" class="scene-project__ruler" aria-hidden="true">
-        <span></span><i v-for="mark in timelineMarks" :key="mark.position" :style="{ '--timeline-position': mark.position }">{{ mark.label }}</i>
-      </div>
-      <div v-if="timelineRows.length" class="scene-project__lanes">
-        <article v-for="row in timelineRows" :key="row.key" class="scene-project__lane" :data-kind="row.kind">
-          <header><component :is="row.kind === 'electrical' ? Waves : Activity" :size="15" /><span><strong>{{ row.label }}</strong><small>{{ row.detail }}</small></span></header>
-          <div class="scene-project__lane-canvas">
-            <svg v-if="row.kind === 'electrical'" viewBox="0 0 1000 80" preserveAspectRatio="none" role="img" :aria-label="`${row.label}强弱曲线`">
-              <line v-for="y in [15, 42, 69]" :key="y" x1="0" :y1="y" x2="1000" :y2="y" />
-              <polyline :points="row.points" />
-            </svg>
-            <span v-else-if="row.kind === 'blocked'" class="scene-project__blocked-lane"><em>{{ row.blockedReason }}</em></span>
-            <template v-else>
-              <span v-for="block in row.blocks" :key="block.key" :style="{ left: block.left, width: block.width }"><em>{{ block.label }}</em></span>
-            </template>
-            <i v-if="previewRun" class="scene-project__playhead" :style="{ left: `${previewProgress * 100}%` }" aria-hidden="true"></i>
-          </div>
-        </article>
-      </div>
-      <div v-else class="scene-project__empty">
-        <Waves :size="22" />
-        <div><strong>先加入一份素材</strong><span>{{ draftState.error || '从下方打开波形库、导入文件或加入录制。' }}</span></div>
-      </div>
-    </section>
-
-    <section class="scene-project__sync" :data-ready="Boolean(sceneDraft.summary)" aria-labelledby="sceneSyncTitle">
-      <header><GitMerge :size="17" /><div><strong id="sceneSyncTitle">同步预演草稿</strong><span>基于 xiaonian.scene-project.v2，只表达设备槽、轨道、循环和倒计时；不含实体设备标识。</span></div></header>
-      <div v-if="sceneDraft.summary" class="scene-project__sync-grid">
-        <span><em>设备槽</em><strong>{{ sceneDraft.summary.slotCount }}</strong></span>
-        <span><em>输出轨道</em><strong>{{ sceneDraft.summary.outputCount }}</strong></span>
-        <span><em>总倒计时</em><strong>{{ formatDuration(sceneDraft.summary.countdownMs) }}</strong></span>
-        <span><em>候选代际</em><strong>{{ sceneDraft.summary.candidateSlotCount }}</strong></span>
-      </div>
-      <div v-if="sceneDraft.summary" class="scene-project__sync-slots" aria-label="同步设备槽摘要">
-        <span v-for="slot in sceneDraft.summary.slotRows.slice(0, 8)" :key="slot.id" :data-blocked="slot.optional">
-          <strong>{{ slot.label }}</strong><small>{{ slot.detail }}</small>
-        </span>
-        <span v-if="sceneDraft.summary.slotRows.length > 8"><strong>更多设备槽</strong><small>共 {{ sceneDraft.summary.slotRows.length }} 个，后续接入可视编队滚动表</small></span>
-      </div>
-      <p v-else><TriangleAlert :size="15" />{{ sceneDraft.error || '等待可预演的设备与轨道' }}</p>
-      <section class="scene-project__preview" :data-status="previewRun?.status || 'idle'" aria-labelledby="scenePreviewTitle">
-        <header>
-          <div><strong id="scenePreviewTitle">虚拟预演</strong><span>只跑 v2 虚拟时钟与虚拟目标状态，不写入实体设备。</span></div>
-          <button v-if="previewRun?.status === 'running'" type="button" class="native-button native-button--danger scene-project__state-button" data-state="running" :aria-busy="state.sceneProjectPreviewBusy ? 'true' : 'false'" :disabled="state.sceneProjectPreviewBusy" @click="stopVirtualPreview">
-            <Square :size="14" />停止虚拟预演
-          </button>
-          <button v-else type="button" class="native-button native-button--primary scene-project__state-button" :data-state="state.sceneProjectPreviewBusy ? 'busy' : (sceneDraft.scene ? 'ready' : 'disabled')" :aria-busy="state.sceneProjectPreviewBusy ? 'true' : 'false'" :disabled="state.sceneProjectPreviewBusy || !sceneDraft.scene" @click="startVirtualPreview">
-            <LoaderCircle v-if="state.sceneProjectPreviewBusy" :size="14" class="spinning" /><Play v-else :size="14" />{{ state.sceneProjectPreviewBusy ? '准备中' : '开始虚拟预演' }}
-          </button>
-        </header>
-        <div class="scene-project__preview-meter" role="img" :aria-label="`虚拟预演进度 ${Math.round(previewProgress * 100)}%`">
-          <span :style="{ width: `${previewProgress * 100}%` }"></span>
-        </div>
-        <div class="scene-project__preview-grid">
-          <span><em>状态</em><strong>{{ previewStatusLabel(previewRun) }}</strong></span>
-          <span><em>当前时间</em><strong>{{ formatDuration(previewRun?.logicalNowMs || 0) }}</strong></span>
-          <span><em>剩余时间</em><strong>{{ formatDuration(previewRemainingMs) }}</strong></span>
-          <span><em>最终归零</em><strong>{{ previewRun?.finalZeroAcknowledged ? '已确认' : '待预演' }}</strong></span>
-        </div>
-        <div v-if="previewTargets.length" class="scene-project__preview-targets" aria-label="虚拟输出目标状态">
-          <span v-for="target in previewTargets" :key="target.targetKey" :data-zero="target.zero === true">
-            <strong>{{ scenePreviewTargetDisplay(sceneDraft.scene, target).label }}</strong><small>{{ scenePreviewTargetDisplay(sceneDraft.scene, target).value }}</small>
-          </span>
-        </div>
-        <p v-if="state.sceneProjectPreviewError"><TriangleAlert :size="14" />{{ state.sceneProjectPreviewError }}</p>
-      </section>
-    </section>
-
-    <section class="scene-project__devices" aria-labelledby="deviceTracksTitle">
-      <header><PackageOpen :size="17" /><div><strong id="deviceTracksTitle">设备编队</strong><span>一台 DG-Lab、一台或多台 YCY 设备和 CUNZHI01 可共享同一总倒计时；真实连接仍由主客户端授权。</span></div></header>
+    <section class="scene-project__board" aria-labelledby="trackBoardTitle">
+      <header><GitMerge :size="17" /><div><strong id="trackBoardTitle">设备联动</strong><span>设备实例、代际、通道和动作在同一处调整；真实连接仍由主客户端授权。</span></div></header>
       <div class="scene-project__arrangements" aria-label="常用设备组合">
         <button v-for="preset in arrangementPresets" :key="preset.key" type="button" @click="applyArrangementPreset(preset)">
           <strong>{{ preset.label }}</strong><small>{{ preset.detail }}</small>
@@ -1229,7 +1109,7 @@ defineExpose({ mappingLabel });
           </div>
         </article>
       </div>
-      <div v-if="source === 'ycy'" class="scene-project__recording-target"><Waves :size="18" /><span><strong>YCY 飞机杯录制</strong><small>当前录制会自动占用一个飞机杯设备槽</small></span></div>
+      <div v-if="source === 'ycy'" class="scene-project__recording-target"><Waves :size="18" /><span><strong>YCY 飞机杯录制</strong><small>当前录制会自动占用一个飞机杯设备实例</small></span></div>
 
       <div class="scene-project__device-grid scene-project__device-grid--linked">
         <article v-if="source !== 'ycy' && profileCount('cup', 'ycy.cup.v1') > 0" class="scene-project__device-editor" data-enabled="true">
@@ -1257,6 +1137,119 @@ defineExpose({ mappingLabel });
           </div>
         </article>
       </div>
+      <div v-if="trackMatrixRows.length" class="scene-project__board-shell">
+        <div class="scene-project__device-board" role="list" aria-label="设备联动">
+          <article v-for="row in trackMatrixRows" :key="row.key" class="scene-project__device-card" :data-focus="rowHasSelectedTrack(row)" role="listitem">
+            <header>
+              <div><strong>{{ row.label }}</strong><small>{{ profileLabels[row.profileId] || row.profileId }}</small></div>
+              <span>{{ row.cells.length }} 条轨道</span>
+            </header>
+            <div class="scene-project__track-chips">
+              <button v-for="cell in row.cells" :key="cell.key" type="button" class="scene-project__track-chip" :data-tone="trackCellTone(cell)" :data-selected="selectedTrack?.cell?.key === cell.key" :aria-pressed="selectedTrack?.cell?.key === cell.key" @click="selectTrackCell(cell)">
+                <span class="scene-project__track-chip-head"><strong>{{ cell.label }}</strong><em>{{ trackCellKindLabel(cell) }}</em></span>
+                <span>{{ trackCellSummaryLine(cell) }}</span>
+                <small><em>{{ trackCellStateLabel(cell) }}</em><b>{{ trackCellTimingLine(cell) }}</b></small>
+              </button>
+            </div>
+          </article>
+        </div>
+
+        <aside v-if="selectedTrack" class="scene-project__track-editor" :data-tone="trackCellTone(selectedTrack.cell)" aria-live="polite">
+          <header>
+            <span>{{ selectedTrack.row.label }}</span>
+            <strong>{{ selectedTrack.cell.label }}</strong>
+            <small>{{ trackCellSummaryLine(selectedTrack.cell) }}</small>
+          </header>
+          <p v-if="selectedTrack.cell.blocked" class="scene-project__track-blocker"><TriangleAlert :size="15" />{{ selectedTrack.cell.detail || '该能力等待官方、第一方或硬件证据。' }}</p>
+          <p v-else-if="!selectedTrack.cell.editable" class="scene-project__track-readonly"><Activity :size="15" />{{ selectedTrack.cell.detail || '这是输入或状态轨道，后续用于触发、学习和闭环判断。' }}</p>
+          <template v-else>
+            <label class="scene-project__editor-switch">
+              <span><strong>{{ trackCellStateLabel(selectedTrack.cell) }}</strong><small>{{ trackCellStartLine(selectedTrack.cell) }} · {{ trackCellTimingLine(selectedTrack.cell) }}</small></span>
+              <input type="checkbox" role="switch" :checked="trackCellValue(selectedTrack.cell, 'enabled')" :aria-label="`${selectedTrack.row.label} ${selectedTrack.cell.label} 启用状态`" @change="updateTrackCell(selectedTrack.cell, 'enabled', $event.target.checked)" />
+            </label>
+            <div class="scene-project__track-editor-grid">
+              <label><span>素材</span><select :value="trackCellValue(selectedTrack.cell, 'materialId')" @change="updateTrackCell(selectedTrack.cell, 'materialId', $event.target.value)"><option v-for="material in selectedTrack.cell.materialOptions" :key="material.value" :value="material.value">{{ material.label }}</option></select></label>
+              <label><span>每圈</span><select :value="trackCellValue(selectedTrack.cell, 'durationMs')" @change="updateTrackCell(selectedTrack.cell, 'durationMs', $event.target.value)"><option v-for="duration in trackLoopDurationPresets" :key="duration" :value="duration">{{ formatDuration(duration) }}</option></select></label>
+              <label><span>循环</span><select :value="trackCellValue(selectedTrack.cell, 'loopCount')" @change="updateTrackCell(selectedTrack.cell, 'loopCount', $event.target.value)"><option v-for="count in loopCountOptions" :key="count.value" :value="count.value">{{ count.label }}</option></select></label>
+              <label><span>起点</span><select :value="trackCellValue(selectedTrack.cell, 'startMs')" @change="updateTrackCell(selectedTrack.cell, 'startMs', $event.target.value)"><option v-for="offset in startOffsetPresets" :key="offset" :value="offset">{{ formatDuration(offset) }}</option></select></label>
+            </div>
+            <label class="scene-project__editor-countdown">
+              <span><strong>倒计时</strong><small>决定这个轨道是否拉长整场同步预演</small></span>
+              <input type="checkbox" role="switch" :checked="trackCellValue(selectedTrack.cell, 'countdownIncluded')" :aria-label="`${selectedTrack.row.label} ${selectedTrack.cell.label} 是否计入总倒计时`" @change="updateTrackCell(selectedTrack.cell, 'countdownIncluded', $event.target.checked)" />
+              <em>{{ trackCellValue(selectedTrack.cell, 'countdownIncluded') ? '计入' : '独立' }}</em>
+            </label>
+            <small class="scene-project__track-total">当前轨道共 {{ formatDuration(trackCellTotalMs(selectedTrack.cell)) }}</small>
+          </template>
+        </aside>
+      </div>
+      <div v-else class="scene-project__board-empty"><PackageOpen :size="18" /><span>加入素材和设备后，这里会按具体设备实例展开设备联动。</span></div>
+    </section>
+
+    <section class="scene-project__timeline" aria-labelledby="timelineTitle">
+      <header><Layers3 :size="17" /><div><strong id="timelineTitle">设备轨道</strong><span>{{ mappingLabel }}</span></div><button v-if="!timelineRows.length" type="button" @click="emit('request-materials', source)">打开素材区</button></header>
+      <div v-if="timelineRows.length" class="scene-project__ruler" aria-hidden="true">
+        <span></span><i v-for="mark in timelineMarks" :key="mark.position" :style="{ '--timeline-position': mark.position }">{{ mark.label }}</i>
+      </div>
+      <div v-if="timelineRows.length" class="scene-project__lanes">
+        <article v-for="row in timelineRows" :key="row.key" class="scene-project__lane" :data-kind="row.kind">
+          <header><component :is="row.kind === 'electrical' ? Waves : Activity" :size="15" /><span><strong>{{ row.label }}</strong><small>{{ row.detail }}</small></span></header>
+          <div class="scene-project__lane-canvas">
+            <svg v-if="row.kind === 'electrical'" viewBox="0 0 1000 80" preserveAspectRatio="none" role="img" :aria-label="`${row.label}强弱曲线`">
+              <line v-for="y in [15, 42, 69]" :key="y" x1="0" :y1="y" x2="1000" :y2="y" />
+              <polyline :points="row.points" />
+            </svg>
+            <span v-else-if="row.kind === 'blocked'" class="scene-project__blocked-lane"><em>{{ row.blockedReason }}</em></span>
+            <template v-else>
+              <span v-for="block in row.blocks" :key="block.key" :style="{ left: block.left, width: block.width }"><em>{{ block.label }}</em></span>
+            </template>
+            <i v-if="previewRun" class="scene-project__playhead" :style="{ left: `${previewProgress * 100}%` }" aria-hidden="true"></i>
+          </div>
+        </article>
+      </div>
+      <div v-else class="scene-project__empty">
+        <Waves :size="22" />
+        <div><strong>先加入一份素材</strong><span>{{ draftState.error || '从下方打开波形库、导入文件或加入录制。' }}</span></div>
+      </div>
+    </section>
+
+    <section class="scene-project__sync" :data-ready="Boolean(sceneDraft.summary)" aria-labelledby="sceneSyncTitle">
+      <header><GitMerge :size="17" /><div><strong id="sceneSyncTitle">预演状态</strong><span>只检查设备实例、轨道、循环、倒计时和末端归零；不含实体设备标识。</span></div></header>
+      <div v-if="sceneDraft.summary" class="scene-project__sync-grid">
+        <span><em>设备实例</em><strong>{{ sceneDraft.summary.slotCount }}</strong></span>
+        <span><em>输出轨道</em><strong>{{ sceneDraft.summary.outputCount }}</strong></span>
+        <span><em>总倒计时</em><strong>{{ formatDuration(sceneDraft.summary.countdownMs) }}</strong></span>
+        <span><em>待证据</em><strong>{{ sceneDraft.summary.candidateSlotCount }}</strong></span>
+      </div>
+      <div v-if="sceneDraft.summary" class="scene-project__sync-slots" aria-label="同步设备实例摘要">
+        <span v-for="slot in sceneDraft.summary.slotRows.slice(0, 8)" :key="slot.id" :data-blocked="slot.optional">
+          <strong>{{ slot.label }}</strong><small>{{ slot.detail }}</small>
+        </span>
+        <span v-if="sceneDraft.summary.slotRows.length > 8"><strong>更多设备实例</strong><small>共 {{ sceneDraft.summary.slotRows.length }} 个，后续接入可视列表</small></span>
+      </div>
+      <p v-else><TriangleAlert :size="15" />{{ sceneDraft.error || '等待可预演的设备与轨道' }}</p>
+      <section class="scene-project__preview" :data-status="previewRun?.status || 'idle'" aria-labelledby="scenePreviewTitle">
+        <header>
+          <div><strong id="scenePreviewTitle">虚拟预演</strong><span>只跑 v2 虚拟时钟与虚拟目标状态，不写入实体设备。</span></div>
+          <button v-if="previewRun?.status === 'running'" type="button" class="native-button native-button--danger scene-project__state-button" data-state="running" :aria-busy="state.sceneProjectPreviewBusy ? 'true' : 'false'" :disabled="state.sceneProjectPreviewBusy" @click="stopVirtualPreview">
+            <Square :size="14" />停止虚拟预演
+          </button>
+        </header>
+        <div class="scene-project__preview-meter" role="img" :aria-label="`虚拟预演进度 ${Math.round(previewProgress * 100)}%`">
+          <span :style="{ width: `${previewProgress * 100}%` }"></span>
+        </div>
+        <div class="scene-project__preview-grid">
+          <span><em>状态</em><strong>{{ previewStatusLabel(previewRun) }}</strong></span>
+          <span><em>当前时间</em><strong>{{ formatDuration(previewRun?.logicalNowMs || 0) }}</strong></span>
+          <span><em>剩余时间</em><strong>{{ formatDuration(previewRemainingMs) }}</strong></span>
+          <span><em>最终归零</em><strong>{{ previewRun?.finalZeroAcknowledged ? '已确认' : '待预演' }}</strong></span>
+        </div>
+        <div v-if="previewTargets.length" class="scene-project__preview-targets" aria-label="虚拟输出目标状态">
+          <span v-for="target in previewTargets" :key="target.targetKey" :data-zero="target.zero === true">
+            <strong>{{ scenePreviewTargetDisplay(sceneDraft.scene, target).label }}</strong><small>{{ scenePreviewTargetDisplay(sceneDraft.scene, target).value }}</small>
+          </span>
+        </div>
+        <p v-if="state.sceneProjectPreviewError"><TriangleAlert :size="14" />{{ state.sceneProjectPreviewError }}</p>
+      </section>
     </section>
 
     <details class="scene-project__advanced">
@@ -1291,7 +1284,7 @@ defineExpose({ mappingLabel });
           <header><GitMerge :size="15" /><strong>代际证据</strong></header>
           <div class="scene-project__profile-summary">
             <span v-for="profileId in electricalProfiles" :key="profileId"><strong>{{ profileShortLabel(profileId) }}</strong><small>{{ profileLabels[profileId] || profileId }}</small></span>
-            <span v-if="!electricalProfiles.length"><strong>无电刺激主机</strong><small>在设备编队中增加 DG-Lab、YCY EMS 或 CUNZHI01</small></span>
+            <span v-if="!electricalProfiles.length"><strong>无电刺激主机</strong><small>在设备联动中增加 DG-Lab、YCY EMS 或 CUNZHI01</small></span>
           </div>
           <label v-if="familyCount('cunzhi') > 0" class="scene-project__lossy"><input v-model="targets.allowCunzhiEnvelope" type="checkbox" /><span><strong>仅预览 CUNZHI01 强弱轮廓</strong><small>频率、脉宽与相位会丢失，仍不可执行</small></span></label>
         </section>
@@ -1302,7 +1295,7 @@ defineExpose({ mappingLabel });
       <span :data-tone="localError || draftState.error || state.waveformProjectError ? 'blocked' : 'idle'" aria-live="polite">
         <TriangleAlert v-if="localError || draftState.error || state.waveformProjectError" :size="15" />
         <Clock3 v-else :size="15" />
-        {{ localError || draftState.error || state.waveformProjectError || '同步预演已生成设备槽和轨道草稿；类型检查仍用于提示旧编译器兼容差异。' }}
+        {{ localError || draftState.error || state.waveformProjectError || '预演状态已生成设备实例与轨道；类型检查只提示兼容差异，不会启动实体设备。' }}
       </span>
       <button type="button" class="native-button native-button--primary" :disabled="state.waveformProjectBusy || !draftState.project" @click="compilePreview">
         <LoaderCircle v-if="state.waveformProjectBusy" :size="15" class="spinning" /><ShieldCheck v-else :size="15" />
