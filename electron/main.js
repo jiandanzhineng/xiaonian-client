@@ -33,7 +33,20 @@ function isElectronMainProcess(processLike = process) {
   return processLike?.type === 'browser' && Boolean(processLike?.versions?.electron);
 }
 
+function registerProcessSignalHandlers(appLike = app, processLike = process) {
+  const handlers = new Map();
+  for (const signal of ['SIGINT', 'SIGTERM']) {
+    const handler = () => appLike.quit();
+    handlers.set(signal, handler);
+    processLike.on(signal, handler);
+  }
+  return () => {
+    for (const [signal, handler] of handlers) processLike.removeListener(signal, handler);
+  };
+}
+
 if (require.main === module || isElectronMainProcess()) {
+  registerProcessSignalHandlers();
   void runDesktopApp().catch((error) => {
     console.error(JSON.stringify({
       level: 'error',
@@ -47,4 +60,4 @@ if (require.main === module || isElectronMainProcess()) {
   });
 }
 
-module.exports = { isElectronMainProcess, runDesktopApp };
+module.exports = { isElectronMainProcess, registerProcessSignalHandlers, runDesktopApp };

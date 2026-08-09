@@ -11,6 +11,15 @@ this repository ledger owns the durable implementation queue.
 
 ### Unfinished
 
+- P0: close the independent main-client safe-shutdown compatibility gap. The
+  first-party control panel currently running at `127.0.0.1:3000` exposes valid
+  hello/devices documents but no `/api/device-watchdog/stop-all`; XiaoNian
+  correctly rejects its HTML 404 and refuses to claim a safe exit. Add a
+  versioned stop-all capability with explicit acknowledgement and all-zero
+  readback, or an equally strong negotiated replacement, then rerun restart,
+  repeated-signal, interrupted-close and final-zero acceptance. Never treat
+  disconnected rows, visible zero fields, malformed replies or force-kill as
+  stop confirmation.
 - P0: run a product-coherence sibling audit before the next UI implementation
   slice. For every user example from this review, record the false assumption,
   sibling surfaces checked, defects found, immediate fix, deferred/blocked
@@ -142,6 +151,17 @@ this repository ledger owns the durable implementation queue.
   model and preconnection as main-client state. Named libraries/models and
   latency claims remain research candidates; implicit context cannot authorize
   sensitive output and this repository cannot absorb BLE/MQTT ownership.
+
+- `mock-tested`: development runtime provenance is now falsifiable. Each
+  launcher requires its exact UUID v4 response marker, a development secondary
+  Electron exits with dedicated code `75`, packaged handoff stays unchanged and
+  repeated process signals route through retryable safe quit. A live stale-
+  primary reproduction failed loudly rather than reusing old windows; three
+  isolated mutations failed their tests. The current native renderer has zero
+  eye elements, zero animations and one idle pixel hash across 16 frames, and
+  OS-level compact/expanded captures match the current first-party placeholder.
+  Signed installed restart, same-user hostile process isolation, multi-worktree
+  port allocation and the port-3000 stop-all gap remain unfinished.
 
 - `mock-tested`: the current worktree creates separate main and always-on-top
   pet BrowserWindows; 44 Electron tests, 113 frontend tests, `npm run build`,

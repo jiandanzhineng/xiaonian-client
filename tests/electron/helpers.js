@@ -7,6 +7,7 @@ class MockApp extends EventEmitter {
     super();
     this.lock = lock;
     this.quitCalls = 0;
+    this.exitCalls = [];
     this.isPackaged = isPackaged;
     this.protocolRegistrationResult = protocolRegistrationResult;
     this.protocolRegistrationError = protocolRegistrationError;
@@ -31,6 +32,8 @@ class MockApp extends EventEmitter {
   }
 
   quit() { this.quitCalls += 1; }
+
+  exit(code) { this.exitCalls.push(code); }
 }
 
 class MockWebContents extends EventEmitter {

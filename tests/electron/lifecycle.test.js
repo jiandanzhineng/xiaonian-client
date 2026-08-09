@@ -7,6 +7,7 @@ const {
   BACKEND_HOST,
   BACKEND_PORT,
   CHANNELS,
+  DEVELOPMENT_INSTANCE_CONFLICT_EXIT_CODE,
   DEVELOPMENT_URL,
   STARTUP_FAILURE_EXIT_MS,
   createDesktopLifecycle,
@@ -28,8 +29,20 @@ describe('Electron lifecycle', () => {
     const lifecycle = createDesktopLifecycle(harness.dependencies);
 
     assert.deepEqual(await lifecycle.start(), { singleInstance: false, backendStarted: false });
-    assert.equal(app.quitCalls, 1);
+    assert.deepEqual(app.exitCalls, [DEVELOPMENT_INSTANCE_CONFLICT_EXIT_CODE]);
+    assert.equal(app.quitCalls, 0);
     assert.equal(starts, 0);
+    assert.equal(harness.BrowserWindow.instances.length, 0);
+  });
+
+  test('keeps packaged second-instance handoff on ordinary quit semantics', async () => {
+    const app = new MockApp({ lock: false, isPackaged: true });
+    const harness = createHarness({ app, isDevelopment: false });
+    const lifecycle = createDesktopLifecycle(harness.dependencies);
+
+    assert.deepEqual(await lifecycle.start(), { singleInstance: false, backendStarted: false });
+    assert.equal(app.quitCalls, 1);
+    assert.deepEqual(app.exitCalls, []);
     assert.equal(harness.BrowserWindow.instances.length, 0);
   });
 

@@ -21,6 +21,7 @@ const {
   normalizeMainNavigationTarget,
   parseProtocolActivationUrl,
 } = require('./protocolActivation');
+const { DEVELOPMENT_INSTANCE_CONFLICT_EXIT_CODE } = require('./processExitCodes');
 
 const CHANNELS = Object.freeze({
   getVersion: 'xiaonian:get-version',
@@ -959,7 +960,11 @@ function createDesktopLifecycle({
   function start() {
     if (state.startPromise) return state.startPromise;
     if (!app.requestSingleInstanceLock()) {
-      app.quit();
+      if (isDevelopment && typeof app.exit === 'function') {
+        app.exit(DEVELOPMENT_INSTANCE_CONFLICT_EXIT_CODE);
+      } else {
+        app.quit();
+      }
       state.startPromise = Promise.resolve({ singleInstance: false, backendStarted: false });
       return state.startPromise;
     }
@@ -985,6 +990,7 @@ module.exports = {
   BACKEND_HOST,
   BACKEND_PORT,
   CHANNELS,
+  DEVELOPMENT_INSTANCE_CONFLICT_EXIT_CODE,
   MAIN_NAVIGATION_TARGETS,
   DEVELOPMENT_URL,
   SILLY_TAVERN_URL,

@@ -194,6 +194,18 @@ firmware or device registry.
   install/upgrade, competing-install behavior and unavailable-client recovery
   are proven. A development Vite URL or registration return value is not that
   evidence.
+- Development evidence must belong to the visible runtime. Each launcher now
+  owns a per-launch UUID-marked Vite response, treats Electron single-instance
+  conflict as an explicit nonzero failure and retries SIGINT/SIGTERM through
+  safe application quit. This is `mock-tested` with a live stale-primary
+  reproduction, native OS/CDP captures and mutation controls; signed installed
+  restart, hostile same-user process isolation and multi-worktree port ownership
+  remain `blocked`.
+- The first-party control panel currently observed on port `3000` lacks the
+  `/api/device-watchdog/stop-all` contract required by XiaoNian safe shutdown.
+  Disconnected devices and visible zero fields are not stop acknowledgement.
+  Keep fail-closed exit behavior and complete a versioned main-client stop-all
+  plus final-zero readback contract before calling this compatibility path ready.
 - Restore provisioning only after the control panel exposes the independent
   provision interface.
 - Add signed macOS/Linux packages after their own clean install and permission

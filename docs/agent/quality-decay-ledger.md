@@ -1,5 +1,142 @@
 # Quality Decay Ledger
 
+## 2026-08-09 Development Runtime Ownership And Stale Renderer Defense
+
+Base commit and rollback point: `810f731` (`feat: add safe installed workspace
+activation`). The `GDDZ` worktree was clean at entry. The current development
+runtime belongs to this repository at `5174/9224`; no physical-device output is
+authorized or performed.
+
+### Before Action
+
+- The user still saw the retired face and changing eye spacing even though
+  current source, current CDP screenshots and current OS-window screenshots
+  contain only the three-wave first-party placeholder and no eye DOM. This
+  invalidates source-only and test-output-only closure: the exact window visible
+  to the user can be stale while every current-worktree test is green.
+- Reproduction exposed the ownership failure. Sending `SIGTERM` and `SIGINT` to
+  the old development launcher stopped its Vite child but left its Electron
+  primary alive. A later launcher could start a fresh Vite, launch a secondary
+  Electron that lost the single-instance lock and exited successfully, then
+  stop the fresh Vite. The old primary remained visible with its cached renderer.
+  Thus “launcher exited cleanly” falsely implied “new code owns the windows.”
+- Latest-commit audit: `810f731` correctly adds a strict installed-client
+  navigation contract but does not identify development-runtime ownership. Its
+  second instance correctly avoids a second backend/window, yet exits through
+  ordinary `app.quit()` with no machine-readable distinction between a normal
+  user close and rejection by an older primary. Vite readiness checks product
+  title and root only, so a same-product process can satisfy them.
+- Sibling paths are plain `npm run dev`, `electron:debug`, occupied `5174`,
+  occupied CDP ports, an old primary with no Vite server, simultaneous launcher
+  starts, normal user quit, launcher SIGINT/SIGTERM, backend close delay/failure,
+  packaged secondary-instance handoff and future multi-worktree development.
+  Packaged single-instance behavior must stay normal and must not inherit a
+  development-only failure exit.
+- UI skill evidence: reread `ui-ux-pro-max/SKILL.md`, interaction/performance/
+  responsive rules, repository `AGENTS.md`, roadmap, requirements charter and
+  verification matrix; ran `desktop floating companion avatar resize preserve
+  aspect ratio draggable window boundary visual stability`. Selected stable
+  identity, no decorative motion and exact deployed-artifact inspection;
+  rejected another eye-coordinate adjustment because current windows have no
+  eyes and the defect is runtime provenance, not geometry.
+
+### Decision And Planned Falsification
+
+- Give each launcher a random non-secret instance id, pass it only to the Vite
+  child and require the served XiaoNian document to return that exact hidden
+  instance marker before Electron starts. A title/app-root match from another
+  same-product server is no longer readiness evidence. Keep strict port binding.
+- Give a development secondary Electron a dedicated nonzero exit code before
+  any backend or window exists. The launcher must translate it into an explicit
+  stale/competing-primary failure and stop only its owned Vite child. Packaged
+  secondary launches keep ordinary handoff/quit semantics.
+- Register Electron-main SIGINT/SIGTERM handlers that call `app.quit()` so the
+  existing bounded safe-close lifecycle runs. Do not add automatic force-kill;
+  a failed safety close must remain observable rather than being bypassed.
+- One-step horizon: eliminate false successful restarts and prove current OS
+  screenshots match current source. Ten-step horizon: expose a non-sensitive
+  diagnostics build/runtime identity and add restart/reload/multi-worktree
+  acceptance. Hundred-step horizon: signed installed builds use versioned
+  provenance, update channels and migration state without letting stale copies
+  claim current evidence.
+- Counterfactual and pre-mortem: a hidden marker may be omitted in production,
+  a malicious same-user process may replay it, or a dedicated secondary exit may
+  be mistaken for an app crash. Limit the marker to development, generate it
+  per launch, require exact equality, keep strict port ownership, use a distinct
+  exit code/message, and never call this an authentication boundary.
+- Planned adversarial evidence: reject a XiaoNian-looking page with missing or
+  wrong instance id; accept only the exact id; reject unsafe ids from the Vite
+  environment; prove development lock rejection uses the distinct exit while
+  packaged rejection still quits normally; prove both process signals request
+  `app.quit`; mutate away the instance comparison and secondary exit distinction
+  in isolated copies; restart twice and verify the second launcher fails loudly
+  instead of replacing or reusing the current windows. Run focused Electron
+  tests, build, native screenshot/CDP checks, full tests, secret scan and diff
+  review before checkpoint.
+
+### Result And Hostile Review
+
+- `mock-tested`: every development launcher now generates a UUID v4 that is
+  available only to its Vite child. Vite returns the marker in
+  `X-XiaoNian-Dev-Instance`, and readiness requires the exact current marker in
+  addition to the XiaoNian document contract. Missing, wrong, malformed and
+  header-injection-shaped markers fail closed. This is development provenance,
+  not an authentication claim.
+- `mock-tested`: a development Electron process that loses the single-instance
+  lock exits with dedicated code `75`; the launcher reports that another
+  XiaoNian process owns the development windows and cleans up its own Vite.
+  Packaged second-instance handoff retains ordinary `app.quit()` behavior and
+  never starts a duplicate backend or renderer.
+- `mock-tested`: Electron main handles both `SIGINT` and `SIGTERM` through the
+  existing retryable `app.quit()` safety lifecycle. The launcher forwards every
+  repeated signal to children that have not actually exited, even after Node has
+  set `child.killed`; it never force-kills a process whose safe stop is unproved.
+- Live competing-process falsification left the old Electron primary running
+  without Vite, started a new launcher-owned Vite and proved the secondary
+  Electron exits through the conflict path instead of reusing the old window.
+  A separate zero-device virtual control-panel fixture proved a live launcher
+  `SIGTERM` closes Electron, Vite and the launcher with exit code zero. Neither
+  run touched a physical device or authorized nonzero output.
+- `mock-tested`: focused Electron coverage passed 60 tests, the full `npm test`
+  command and production build exited zero, and the current Electron native
+  verifier passed. Native evidence covers all 73 integer orb diameters from
+  `56..128px`, zero identity animations, one pixel hash across 16 frames/1800ms,
+  light/dark expanded cards, full top/left reach, orb/card resize and exact
+  pet-to-workspace navigation. Current CDP inspection reports zero eye elements
+  and zero animations. Current OS-level captures are
+  `/Users/apple/Documents/截图录屏/screenshot-2026-08-09_10-58-38.png` and
+  `/Users/apple/Documents/截图录屏/screenshot-2026-08-09_11-00-33.png`.
+- Three isolated mutations were rejected: removing the Vite instance-marker
+  comparison made the owned-document test fail; replacing development conflict
+  exit with ordinary quit made lifecycle tests fail; restoring a
+  `child.killed` signal short-circuit made the retry test fail. Temporary trees
+  were deleted after evidence capture.
+- Hostile review found one adjacent P0 integration gap. The first-party control
+  panel currently running at `127.0.0.1:3000` returns valid hello and device
+  documents but its source has no `/api/device-watchdog/stop-all` route. The ten
+  read-only device rows were disconnected and visible output fields were zero,
+  but that is not same-run stop confirmation. XiaoNian correctly rejects the
+  HTML 404 as `CONTROL_PANEL_INVALID_RESPONSE` and refuses safe exit. Do not
+  weaken response validation, infer stop success, or force-kill; the independent
+  main client must implement or version-negotiate a provable stop-all contract.
+- Residual risk: this contract distinguishes current local development launches,
+  but does not prove signed package identity, OS update ownership, hostile
+  same-user process isolation, multi-worktree port allocation or installed
+  restart behavior. Those remain in Unfinished and the verification matrix.
+
+| Quality dimension | Assessment | Evidence |
+| --- | --- | --- |
+| Functionality | improved | Stale or competing development windows can no longer look like a successful restart |
+| Safety | improved | Signals use retryable safe quit and no force-kill or malformed-response success path was added |
+| Evidence integrity | improved | Per-launch provenance, live conflict reproduction, OS capture and three mutation controls bind evidence to the current runtime |
+| Installation | unchanged | Installed package restart and protocol dispatch were not exercised |
+| Compatibility | improved | Packaged second-instance semantics remain unchanged; legacy port-3000 stop-all compatibility is explicitly `blocked` |
+| UX | improved | The user no longer has to infer whether a visible old pet belongs to the current source; conflict exits are explicit |
+| Performance | unchanged | One header comparison and UUID generation are development-only and no production hot path changed |
+| Maintainability | improved | One shared exit-code module and one launcher-owned readiness contract replace implicit process interpretation |
+| Observability | improved | Competing-primary failure is machine-readable and translated into a specific operator message |
+| Security | improved | Readiness rejects lookalike services and unsafe marker values; the marker is explicitly not treated as authentication |
+
 ## 2026-08-09 Installed Client Activation Contract
 
 Base commit and rollback point: `26491c4` (`fix: retire unstable pet face
