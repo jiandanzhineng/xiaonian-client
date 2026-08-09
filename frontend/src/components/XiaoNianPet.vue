@@ -325,7 +325,7 @@ onBeforeUnmount(() => {
     >
       <span class="xn-pet__orb-visual" aria-hidden="true">
         <span class="xn-pet__halo"></span>
-        <XiaoNianAvatar class="xn-pet__face" />
+        <XiaoNianAvatar class="xn-pet__avatar" />
       </span>
       <span class="xn-pet__mini">
         <strong>{{ petHeadline }}</strong>

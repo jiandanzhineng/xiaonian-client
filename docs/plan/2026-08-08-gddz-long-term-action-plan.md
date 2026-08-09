@@ -88,7 +88,7 @@ GDDZ 采用八个逻辑层；逻辑分层不强制拆成八个进程。
 | 层 | 责任 | 本仓是否实现 |
 | --- | --- | --- |
 | Desktop Experience | 主客户端信息架构、全局桌宠窗口、设置、工作区、反馈和平台适配 | 是 |
-| Character Presentation | 代码内矢量占位形象、未来 Live2D/VRM/导入角色 adapter、动画和口型，不拥有人格或权限 | 是，当前仅固定坐标 SVG 占位层 |
+| Character Presentation | 第一方品牌静态占位、未来 Live2D/VRM/导入角色 adapter、动画和口型，不拥有人格或权限 | 是，当前仅第一方品牌静态占位层 |
 | Companion Domain Core | 身份、人格、分层记忆、关系/剧情状态、首启契约和跨形态一致性 | 是，持续深化 |
 | XiaoNian Backend | AI 编排、安全策略、波形、候选意图、审计、插件 API 和 provider 路由 | 是 |
 | Capability Contract | 设备能力、虚拟设备、权限、回读、自动停止和错误码合同 | 是 |
@@ -107,7 +107,7 @@ GDDZ 采用八个逻辑层；逻辑分层不强制拆成八个进程。
 | YCY/Yokonex 官方协议与公开生态品牌矩阵 | 官方协议、官方接口、官方/近官方 API bridge、公开 SDK、社区游戏/语音/直播/自动化适配、许可证隔离、品牌能力与错误语义矩阵 | 2026-08-09 已重新确认 `YCY-YOKONEX/YCY-YOKONEX-OpenSource`、`YCY-YOKONEX/API-bridge`、`tzwgoo/yokonex-device`、`CiE-XinYuChen/YoKonex-BLE-WS`、YokoNex OpenCLI/GameHub/直播/键盘/游戏适配等候选；用户再次强调 YCY 控制、DG-Lab 全功能和所有波形工作台属于品牌级能力矩阵，不等于第一方 `ycy-controller-public` 功能集合。下一步逐仓阅读官方协议和接口文档，提取 capability、readback、waveform、event、reconnect、error 和 safety recovery，不因完成第一方仓库融合而关闭品牌级目标 | `implemented`：公开元数据和边界澄清；官方协议逐条映射、许可证审查、driver 合同扩展、UI/虚拟设备/fresh install/硬件证据仍 `blocked` |
 | 只把本人创作/本人授权源当第一方 | 来源分级、secret 边界、许可边界 | `MrLing1202/st-iot-bridge` 与 `MrLing1202/ycy-controller-public` 可读、可迁移、可审计；token/令牌只作本机授权，不入库 | `implemented` |
 | DG-Lab 与 YCY/Yokonex 全部虚拟化 | 通用 capability contract、in-memory fixture、HTTP main-client fixture、输出调度器、回放播放器、品牌协议/波形能力矩阵、桌面/HUD 可见入口 | 已有 YCY speed/mode、DG-Lab intensity、DG-Lab pulse scheduler playback、DG-Lab backend replay player/API seam、in-memory/HTTP monitor-stream、failure fixture、桌面 DG-Lab pulse 入口与当前七标签 Tavern DG-Lab 预览确认播放停止入口；下一步补官方协议/接口逐条能力表、当前七标签空安装、真实 SillyTavern、真实独立主客户端实现与跨品牌 stop/readback 统一验收 | `mock-tested` 起步；官方协议映射、当前七标签 fresh install、真实主客户端与硬件 `blocked` |
-| 全局小念桌宠高度个性化 | 独立透明 Electron 桌宠窗口、系统级置顶、跨屏停靠，以及外观、球体尺寸、卡片尺寸、透明度、互动频率、行为模式、回复朗读和看屏幕授权 | 独立主窗/桌宠窗、compact-orb/expanded-card 两套真实 OS 几何、球体锚点/直径/卡片尺寸 v2 持久化、顶/左边缘可达、直接球体缩放、可见东南卡片边界缩放、键盘移动和 pet-only IPC 已在当前 Electron 验证中跑通。被用户否决的独立 CSS 五官与展开巨头已替换为固定 `64x64` SVG；最新纠偏把球面、边框、光晕和固定 `52x52` 头像放入唯一 `72x72` 母版，在 `56..128px` 全部 73 个整数尺寸只进行一次整体等比变换，并同时拒绝旧固定留白和缺失母版缩放反例。占位头像不再独立挤压眼睛，`6320ms` 正式动效窗口检查 80 帧五官中心，眼距漂移和左右眼纵向偏差均为 `0`；展开态仅保留 `38px` 身份头像并覆盖浅色/深色。之后补全八方向 live visual、多显示器/DPI/断连/重启、打包/fresh install、低资源、主客户端原生尺寸控制、展示 adapter 合同和真实用户验收 | 窗口移动/缩放、单母版整球构图、矢量头像、连续动效构图和展开头部为 `mock-tested`；跨平台与真实用户验收仍 `blocked`，不得把单机 CDP 证据称为用户接受 |
+| 全局小念桌宠高度个性化 | 独立透明 Electron 桌宠窗口、系统级置顶、跨屏停靠，以及外观、球体尺寸、卡片尺寸、透明度、互动频率、行为模式、回复朗读和看屏幕授权 | 独立主窗/桌宠窗、compact-orb/expanded-card 两套真实 OS 几何、球体锚点/直径/卡片尺寸 v2 持久化、顶/左边缘可达、直接球体缩放、可见东南卡片边界缩放、键盘移动和 pet-only IPC 已在当前 Electron 验证中跑通。连续四轮仍未被用户接受的临时手绘脸已从默认占位移除，改用仓库第一方小念品牌图标；球面、边框、光晕和固定 `52x52` 品牌身份进入唯一 `72x72` 母版，在 `56..128px` 全部 73 个整数尺寸只进行一次整体等比变换，并同时拒绝旧固定留白和缺失母版缩放反例。空闲品牌占位与光晕不再永久漂移；真实 Electron 连续 16 帧/1800ms 只有一个像素哈希，注入无限位移动画会使门禁失败；展开态仅保留 `38px` 身份图标并覆盖浅色/深色。之后补全八方向 live visual、多显示器/DPI/断连/重启、打包/fresh install、低资源、主客户端原生尺寸控制、展示 adapter 合同、最终角色美术和真实用户验收 | 窗口移动/缩放、单母版整球构图、第一方品牌占位、空闲像素恒定负控和展开头部为 `mock-tested`；最终角色视觉、跨平台与真实用户验收仍 `blocked`，不得把单机 CDP 证据称为用户接受 |
 | 角色卡导入导出 | `.xiaonian-card.json`、SillyTavern V1/V2 JSON、PNG 元数据、后续 YAML | JSON 格式识别、清洗预览、二次确认应用、原生/V2 安全导出及由当前工作树自启隔离服务的全宽度/主题/缩放浏览器矩阵已完成；下一步补 PNG/YAML、云同步冲突、多个角色与原生文件对话框 | `mock-tested`：JSON MVP；扩展格式、fresh install 与真实用户验收仍 `blocked` |
 | AI NPC 拟真人控制实体设备 | 意图识别、结构化动作计划、安全调度、设备状态反馈、角色叙事分层 | 先做本地意图与规则计划基准；LLM 不得直接下发非零设备动作，急停零模型依赖 | `blocked` |
 | 超低延迟链路 | `/api/diagnostics/latency`、P50/P95/P99 tracing、模型路由、SSE/流式反馈 | backend HTTP 路由、输出调度和回放播放器的诊断基线已落地；下一步补 UI 输入、意图、模型首 token、工具、主客户端下发、回读和自动停止链路，不直接套用行业宣传数字 | `mock-tested`：backend 基线；其它链路仍 `blocked` |
@@ -151,11 +151,11 @@ GDDZ 采用八个逻辑层；逻辑分层不强制拆成八个进程。
 或 DPI 改变后安全重投影。
 
 身份内核与展示引擎分离。人格、记忆、剧情、权限和主动性属于 Companion Domain；
-当前 CSS 头像、Live2D、VRM、静态图和未来平台形态只实现统一 presentation adapter。
+当前第一方品牌占位、Live2D、VRM、静态图和未来平台形态只实现统一 presentation adapter。
 所有渲染器必须声明 viewport、资源预算、交互能力、动作/表情/口型映射和降级形态。
 球体尺寸变化只等比缩放角色构图；最小、默认、放大和展开态必须用归一化几何、
-真实截图和覆盖完整动效周期的连续屏幕坐标共同证明眼距、五官、锚点和命中区不
-漂移。禁用动画后的截图和静态 SVG 坐标不能单独关闭动态形象缺陷。
+真实截图和覆盖完整动效周期的连续屏幕坐标/像素共同证明眼距、五官、锚点和命中区不
+漂移。空闲占位必须像素稳定；禁用动画后的截图和静态坐标不能单独关闭动态形象缺陷。
 
 角色卡格式：优先支持小念原生 `.xiaonian-card.json`、SillyTavern JSON、SillyTavern character card PNG 元数据；后续根据样本加入 YAML 或其它格式。所有导入先进入预览，不立即覆盖当前人格。
 

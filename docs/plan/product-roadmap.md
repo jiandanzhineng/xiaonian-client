@@ -84,18 +84,23 @@ firmware or device registry.
   domain core; CSS, Live2D, VRM and future platform characters are replaceable
   presentation adapters. Resizing a presentation viewport must preserve both
   normalized feature/anchor geometry, live screen-space relationships and real
-  rasterized composition. Ambient identity motion may translate the complete
-  image but cannot rotate, skew or non-uniformly scale its facial layout. The
+  rasterized composition. The idle placeholder is static; later semantic
+  expression or status motion must be bounded, start and stop with its state,
+  and cannot rotate, skew or non-uniformly scale facial layout. The
   compact orb now has one canonical `72x72` visual master containing its
-  surface, border, halo and immutable `52x52` SVG placeholder. The native hit
+  surface, border, halo and the repository's first-party `52x52` XiaoNian brand
+  asset. The native hit
   target changes size independently while that complete master receives one
   uniform transform across every integer orb diameter from `56..128px`; the
   real Electron gate checks 73 whole-orb samples, complete-orb endpoint rasters
   and a bounded `38px` expanded-header identity in both themes. The rejected
   fixed-pixel inset, missing-master-scale, rotating-face, independent eye
   deformation and duplicate-head layouts are retired by static contracts,
-  mutation controls and a `6320ms`/80-frame live-motion gate.
-  Imported presentation engines and real-user acceptance remain later work.
+  mutation controls. A live idle gate now sees no active animation and one
+  unique screenshot hash across 16 frames/1800ms, while an injected infinite
+  identity animation is rejected. This brand mark is an honest temporary
+  placeholder, not accepted final character art. Imported presentation engines
+  and real-user acceptance remain later work.
 - Sensing and memory stay local-first with explicit retention, inspection,
   correction, export and deletion. Model and sensor results create expiring
   candidate intents; they do not become device actions before ownership,

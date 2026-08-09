@@ -66,7 +66,7 @@ test('desktop and global pet use separate renderer surfaces', () => {
   assert.match(pet, /class="xn-pet__orb-visual"/);
   assert.match(pet, /import XiaoNianAvatar from '.\/XiaoNianAvatar\.vue'/);
   assert.equal(pet.match(/<XiaoNianAvatar/g)?.length, 2);
-  assert.match(pet, /<XiaoNianAvatar class="xn-pet__face" \/>/);
+  assert.match(pet, /<XiaoNianAvatar class="xn-pet__avatar" \/>/);
   assert.match(pet, /class="xn-status-grid"/);
   assert.match(pet, /class="xn-command-rail"/);
   assert.match(pet, /STOP/);
@@ -379,30 +379,24 @@ test('pet dimensions and controls stay aligned with the original component', () 
   assert.doesNotMatch(css, /\.xn-pet__quick-stop|\.xn-safety-rail/);
 });
 
-test('pet avatar uses one immutable vector coordinate system and a bounded expanded header identity', () => {
+test('pet uses the first-party brand asset as a stable placeholder and a bounded expanded identity', () => {
   const petCss = read('frontend', 'src', 'styles', 'pet.css');
   const nativeDesktopCss = read('frontend', 'src', 'styles', 'native-desktop.css');
-  assert.match(avatar, /viewBox="0 0 64 64"/);
-  assert.match(avatar, /preserveAspectRatio="xMidYMid meet"/);
-  assert.match(avatar, /data-feature="left-eye"[\s\S]*cx="23\.5" cy="36"/);
-  assert.match(avatar, /data-feature="right-eye"[\s\S]*cx="40\.5" cy="36"/);
-  for (const feature of ['left-ear', 'right-ear', 'hair', 'left-cheek', 'right-cheek', 'mouth']) {
-    assert.match(avatar, new RegExp(`data-feature="${feature}"`));
-  }
+  assert.match(avatar, /import xiaonianIconUrl from '\.\.\/\.\.\/\.\.\/assets\/app-icon\.svg\?url'/);
+  assert.match(avatar, /<img[\s\S]*:src="xiaonianIconUrl"[\s\S]*aria-hidden="true"[\s\S]*draggable="false"/);
+  assert.doesNotMatch(avatar, /<svg|data-feature=|xn-avatar__(?:eye|face|ear|hair|cheek|mouth)/);
   assert.match(petCss, /--xn-avatar-size:\s*52px/);
-  assert.match(petCss, /\.xn-pet__face\s*\{[^}]*width:\s*var\(--xn-avatar-size\)[^}]*height:\s*var\(--xn-avatar-size\)/is);
+  assert.match(petCss, /\.xn-avatar\s*\{[^}]*aspect-ratio:\s*1[^}]*object-fit:\s*contain/is);
+  assert.match(petCss, /\.xn-pet__avatar\s*\{[^}]*width:\s*var\(--xn-avatar-size\)[^}]*height:\s*var\(--xn-avatar-size\)/is);
   assert.doesNotMatch(petCss, /xn-pet__(?:ear|hair|bang|eye|cheek|mouth)|--xn-face-unit/);
-  const ambientMotion = petCss.split('\n').find((line) => line.includes('@keyframes xnFloat')) || '';
-  assert.match(ambientMotion, /translateY\(/);
-  assert.doesNotMatch(ambientMotion, /rotate(?:[XYZ])?\(|scale(?:[XYZ])?\(|skew(?:[XY])?\(/);
-  assert.doesNotMatch(petCss, /\.xn-avatar__eye\s*\{[^}]*transform|\.xn-avatar__eye\s*\{[^}]*animation/is);
-  assert.doesNotMatch(petCss, /@keyframes\s+xnBlink/);
+  assert.doesNotMatch(petCss, /@keyframes\s+xn(?:Float|Blink|Drift)|\.xn-pet__(?:avatar|halo)\s*\{[^}]*animation:/is);
+  assert.match(petCss, /data-motion='soft'\]\s*\{\s*--xn-panel-motion-duration:\s*0\.28s/);
   assert.match(pet, /const NATIVE_ORB_MASTER_DIAMETER = 72/);
   assert.match(pet, /'--xn-orb-scale':\s*\(nativeLayout\.orbDiameter \/ NATIVE_ORB_MASTER_DIAMETER\)\.toFixed\(6\)/);
   assert.match(nativeDesktopCss, /data-pet-host='native'\]\s+\.xn-pet__orb-visual\s*\{[^}]*width:\s*72px[^}]*height:\s*72px[^}]*transform:\s*translate\(-50%, -50%\) scale\(var\(--xn-orb-scale, 1\)\)/is);
-  assert.match(nativeDesktopCss, /data-pet-host='native'\]\s+\.xn-pet__face\s*\{[^}]*--xn-avatar-size:\s*52px/is);
+  assert.match(nativeDesktopCss, /data-pet-host='native'\]\s+\.xn-pet__avatar\s*\{[^}]*--xn-avatar-size:\s*52px/is);
   assert.doesNotMatch(nativeDesktopCss, /--xn-avatar-size:\s*calc\(var\(--xn-orb-diameter/);
-  assert.doesNotMatch(nativeDesktopCss, /\.xn-pet__face\s*\{[^}]*--xn-avatar-size:\s*max\(42px,\s*calc\(var\(--xn-orb-diameter, 72px\) - 20px\)\)/is);
+  assert.doesNotMatch(nativeDesktopCss, /\.xn-pet__avatar\s*\{[^}]*--xn-avatar-size:\s*max\(42px,\s*calc\(var\(--xn-orb-diameter, 72px\) - 20px\)\)/is);
   assert.match(nativeDesktopCss, /data-pet-mode='expanded'\]\s+\.xn-pet__orb,[\s\S]*data-pet-mode='expanded'\]\s+\.xn-pet__orb-resize\s*\{\s*display:\s*none/);
   assert.match(pet, /<XiaoNianAvatar class="xn-panel__avatar" \/>/);
   assert.match(petCss, /\.xn-panel__avatar\s*\{[^}]*width:\s*38px[^}]*height:\s*38px[^}]*flex:\s*0 0 38px/is);

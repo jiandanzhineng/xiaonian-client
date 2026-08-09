@@ -173,7 +173,7 @@ async function verifyPreferenceWorkflow(browser) {
       const pet = document.querySelector('.xn-pet');
       const orb = document.querySelector('.xn-pet__orb');
       const halo = document.querySelector('.xn-pet__halo');
-      const face = document.querySelector('.xn-pet__face');
+      const identity = document.querySelector('.xn-pet__avatar');
       return {
         appearance: pet?.dataset.appearance,
         motion: pet?.dataset.motion,
@@ -182,7 +182,7 @@ async function verifyPreferenceWorkflow(browser) {
         performance: pet?.dataset.performance,
         left: orb?.getBoundingClientRect().left,
         haloDisplay: halo && getComputedStyle(halo).display,
-        faceAnimation: face && getComputedStyle(face).animationName,
+        identityAnimation: identity && getComputedStyle(identity).animationName,
         panelOpacity: getComputedStyle(document.querySelector('.xn-panel')).opacity,
         panelSurface: getComputedStyle(document.querySelector('.xn-panel')).backgroundColor,
         panelBackdrop: getComputedStyle(document.querySelector('.xn-panel')).backdropFilter,
@@ -195,7 +195,7 @@ async function verifyPreferenceWorkflow(browser) {
     assert.equal(effect.performance, 'efficient');
     assert.ok(effect.left >= 100 && effect.left < 150, `left docking did not reserve the mobile stop area: ${effect.left}`);
     assert.equal(effect.haloDisplay, 'none');
-    assert.equal(effect.faceAnimation, 'none');
+    assert.equal(effect.identityAnimation, 'none');
     assert.equal(effect.panelOpacity, '1');
     assert.match(effect.panelSurface, /0\.946\)/);
     assert.match(effect.panelBackdrop, /blur\(8px\)/);

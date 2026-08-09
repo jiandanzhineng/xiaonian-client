@@ -70,9 +70,10 @@ this repository ledger owns the durable implementation queue.
   presentation-adapter contract for CSS/static, Live2D, VRM and future platform
   shapes; include viewport, asset lifecycle, expression/action/lip mapping,
   input hit regions, low-resource fallback and import/license validation. The
-  immutable SVG placeholder and translation-only ambient-motion invariant are
-  now `mock-tested`; intentional gaze/expression/lip bounds, Live2D, VRM and all
-  imported engines remain unfinished rather than implied current capability.
+  first-party brand placeholder, idle-pixel stability and single-master scaling
+  are now `mock-tested`; final character art, intentional gaze/expression/lip
+  bounds, Live2D, VRM and all imported engines remain unfinished rather than
+  implied current capability.
 - P1: promote every desktop-pet-only capability into a complete main-client
   configuration or workbench when it is more than a bounded shortcut. The pet
   may expose conversation, status, emergency stop and reversible shortcuts; it
@@ -106,23 +107,23 @@ this repository ledger owns the durable implementation queue.
 
 ### Current Evidence And Rejection
 
-- `mock-tested`: the compact pet now renders one immutable `64x64` SVG artwork
-  viewport instead of independently positioned facial DOM. Live Electron now
-  renders the complete compact icon from one canonical `72x72` visual parent:
-  surface, border, halo and fixed `52x52` avatar receive one uniform transform
-  while the outer native hit target follows all 73 integer orb diameters from
-  `56..128px`. The current minimum/default/larger/maximum avatars measure
-  `40.44/52/72.22/92.44px`; whole-orb eye gap remains `19.184%` and face width
-  remains `51.910%`. Complete-orb normalized raster RMSE is bounded at
-  `16.21/10.99/7.07` for minimum/larger/maximum, while the SVG and raster eye
-  gaps remain `0.265625/0.262269`. Legacy fixed-inset and missing-master-scale
-  mutations are rejected. Independent eye deformation has been removed from
-  the placeholder; a second live gate samples 80 whole-avatar motion frames
-  across `6320ms`, with eye-gap drift and left/right eye vertical offset both
-  `0`, and an injected rotation mutant is rejected. Expanded mode
-  removes the compact orb and bounds one identity avatar to `38px` in the real
-  header; current light/dark captures contain neither a giant duplicate head
-  nor an empty identity row. Browser-host role, preference and YCY matrices use
+- `mock-tested`: after four rejected repair rounds, the unaccepted hand-built
+  face is no longer the product placeholder. The compact pet now loads the
+  repository's first-party XiaoNian brand asset through the shared presentation
+  component. Live Electron renders the complete compact icon from one canonical
+  `72x72` visual parent: surface, border, halo and fixed `52x52` identity receive
+  one uniform transform while the outer native hit target follows all 73 integer
+  orb diameters from `56..128px`. The current minimum/default/larger/maximum
+  identities measure `40.44/52/72.22/92.44px`; complete-orb normalized raster
+  RMSE is `17.80/11.94/7.84`, and normalized identity RMSE is
+  `40.41/30.64/23.57`. Legacy fixed-inset and missing-master-scale mutations are
+  rejected. The idle visual subtree exposes zero animations and produces one
+  unique screenshot hash across 16 frames/1800ms; an injected infinite identity
+  translation is rejected. Expanded mode removes the compact orb and bounds the
+  same identity to `38px` in the real header; current light/dark captures contain
+  neither a giant duplicate head nor an empty identity row. This is a stable
+  brand placeholder, not accepted final character art. Browser-host role,
+  preference and YCY matrices use
   the same component without pretending to prove native window geometry. A
   forged browser `host=native` request is downgraded unless the complete
   Electron preload pet-window bridge is present.
@@ -136,7 +137,7 @@ this repository ledger owns the durable implementation queue.
   sensitive output and this repository cannot absorb BLE/MQTT ownership.
 
 - `mock-tested`: the current worktree creates separate main and always-on-top
-  pet BrowserWindows; 43 Electron tests, 109 frontend tests, `npm run build`,
+  pet BrowserWindows; 44 Electron tests, 113 frontend tests, `npm run build`,
   `npm run test:delivery` and live CDP verification prove the compact native
   window is the visible orb plus `8px` hit padding, the visible orb reaches the
   top/left work-area edge, direct orb scaling changes native bounds, expanded
@@ -151,7 +152,7 @@ this repository ledger owns the durable implementation queue.
   safety projection and exact pet handoff. Frontend tests pass at 113; the real
   browser matrix covers six widths, two themes, all sources, continuous resize,
   keyboard, 125% effective zoom and scroll-container top/editor/bottom captures;
-  live Electron covers the handoff and retains the 80-frame zero-eye-drift gate.
+  live Electron covers the handoff and retains the idle pixel-stability gate.
   Screenshot review also removed raw sensor precision, fixed mobile STOP overlap,
   repeated embedded titles and expanded-card dead space. Tavern duplicate
   editors and normalized timeline/history remain unfinished.

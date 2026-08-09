@@ -1,5 +1,159 @@
 # Quality Decay Ledger
 
+## 2026-08-09 Native Pet Placeholder Architecture Reset
+
+Base commit and rollback point: `1aff1d5` (`fix: lock native pet visual
+composition`). The `GDDZ` worktree was clean at entry. The current Vite and
+Electron processes belong to this repository; the exact native pet renderer is
+reachable at `127.0.0.1:5174/?surface=pet&host=native` through CDP `9224`. No
+physical-device output is authorized or performed.
+
+### Before Action
+
+- The user reports that the floating orb eye-spacing defect remains after the
+  latest checkpoint. This is the fourth rejected round around the same
+  hand-built face (`caeb1e4`, `0da66cf`, `8a93bdb`, `1aff1d5`), so another
+  coordinate or CSS adjustment is blocked by the three-failed-hypothesis rule.
+  The architecture and evidence target must be reassessed.
+- A fresh current-Electron capture at persisted `128px` diameter sampled 16
+  frames over 3.75 seconds. The eye groups retain equal DOM geometry, but the
+  avatar still runs an infinite `4.6s xnFloat` animation and moves vertically
+  from approximately `-0.005px` to `-1.999px`; every orb screenshot has a
+  different SHA-256 prefix. The halo also has an infinite decorative drift.
+  Therefore the previous `0` eye-gap drift claim proves only relative vector
+  coordinates, not idle visual-pixel stability or user acceptance.
+- Latest-commit audit: `1aff1d5` correctly unified compact-orb scaling and
+  removed independent eye blinking, but retained the unapproved temporary face,
+  retained permanent decorative movement and tested semantic SVG parts instead
+  of the exact perceived output. It also preserved subjective acceptance as
+  `blocked`, which was correct. No first-party character artwork exists in
+  `main` or repository assets; the only approved visual identity is
+  `assets/app-icon.svg/png/ico`.
+- Sibling paths are compact minimum/default/intermediate/maximum sizes,
+  appearance/theme/performance/motion settings, the expanded-card header,
+  web-host previews, role-card future identities, high-DPI rasterization,
+  persisted layouts, reduced motion and later static/Live2D/VRM adapters. The
+  installed-client activation and SillyTavern editor-convergence work remains
+  queued and is not silently dropped by this redirected UI round.
+- UI skill evidence: reread `ui-ux-pro-max/SKILL.md`,
+  `references/quick-reference.md`, `references/pro-rules.md`, repository
+  `AGENTS.md`, roadmap, charter, managed ledger and verification matrix. Ran
+  `desktop companion avatar visual proportion scaling consistency animation`
+  in the UX database and `desktop companion native floating assistant` against
+  the Vue stack. The UX search selected proportional image scaling,
+  reduced-motion support and avoidance of continuous decorative animation; the
+  Vue query returned no match, so no fabricated stack recommendation is used.
+  Selected one approved visual asset, pixel-stable idle rendering, one visual
+  parent and meaningful state-only future motion. Rejected a fifth hand-tuned
+  facial layout, another coordinate-only assertion, permanent idle motion,
+  generated replacement character art without product direction and a named
+  Live2D/VRM dependency before the presentation contract exists.
+
+### Decision And Planned Falsification
+
+- Retire the unaccepted hand-drawn face as the default placeholder and render
+  the repository's existing first-party XiaoNian app icon through the same
+  presentation component. Keep the component boundary so a reviewed character,
+  role-card portrait, Live2D or VRM adapter can replace the placeholder without
+  changing pet geometry, permissions or product state.
+- Remove idle `xnFloat` and halo drift from the placeholder. Motion may return
+  only as an explicit semantic state with a bounded start/stop lifecycle and an
+  independently reviewed animation contract. Static identity does not imply
+  the future companion lacks expressions.
+- One-step horizon: replace the visual asset, preserve compact/card dimensions,
+  and require exact live idle pixels to remain unchanged. Ten-step horizon:
+  add a presentation adapter with declared asset type, viewport, expression,
+  lip/gaze, input, lifecycle and low-resource capabilities. Hundred-step
+  horizon: imported character engines remain replaceable across desktop,
+  mobile and embedded renderers while identity, memory, consent and device
+  authority stay in the domain core.
+- Counterfactual and pre-mortem: the app icon may feel too application-like for
+  a final companion, a compiled asset path may fail in packaged builds, circular
+  clipping may hide the mark, or appearance settings may misleadingly imply a
+  character palette. Treat it explicitly as a stable placeholder, verify the
+  production Vite asset, light/dark compact and expanded renderers, preserve
+  role/pet preferences without claiming final art, and keep real-user visual
+  acceptance `blocked` until the user accepts the result or supplies/selects a
+  character direction.
+- Planned adversarial evidence: static contracts reject eye/face geometry and
+  any infinite placeholder animation; the real Electron verifier records
+  repeated live orb screenshots without disabling animations and requires one
+  unique hash; minimum/default/every integer/maximum size composition, expanded
+  header, themes and web-host presentation remain covered. Mutation controls
+  must prove a restored idle transform or a reintroduced hand-built face fails.
+  Run focused frontend tests, production build, native Electron verifier,
+  applicable pet browser matrices, `git diff --check`, hostile diff review and
+  the full repository gate before a non-amended checkpoint.
+
+### Result And Hostile Review
+
+- `mock-tested`: `XiaoNianAvatar.vue` no longer owns facial geometry. It imports
+  the repository's first-party `assets/app-icon.svg` as one image, keeps its
+  aspect ratio and remains the presentation boundary for later reviewed static,
+  Live2D, VRM or role-card renderers. The compact and expanded surfaces consume
+  the same component without moving identity, memory, consent or device-control
+  authority into the renderer.
+- `mock-tested`: the native placeholder exposes no idle CSS or Web Animations.
+  Motion preferences now affect only bounded panel/toast transitions; `soft`
+  lengthens that bounded transition and `still` removes it. The Electron gate
+  sampled 16 complete-orb frames over `1800ms` and observed one unique pixel
+  hash; a temporary infinite identity-translation mutation failed the gate.
+  A second temporary source mutation reintroduced an SVG eye marker and made
+  the focused layout suite fail at `29/30`; restoring the source returned it to
+  `30/30`. Static contracts therefore reject the retired face/eye DOM as well
+  as infinite placeholder animations.
+- `mock-tested`: the real Electron verifier covered every integer orb diameter
+  from `56..128px`, the canonical `72x72` visual master, identity sizes
+  `40.44/52/72.22/92.44px`, the bounded `38px` expanded identity, both expanded
+  themes, compact drag, edge reach, direct orb resize, card-boundary resize and
+  the pet-to-main waveform handoff. It rejected both the former fixed-inset
+  composition and a missing-master-scale mutation. Current screenshots under
+  `output/playwright/native-desktop/` visibly contain the three-wave brand mark,
+  so a renderer still showing the retired eyes is stale and is not current-worktree
+  evidence.
+- Fresh current-worktree checks passed: the focused layout contract passed 30
+  tests; `npm run test:frontend` passed 113; `npm run build` completed; the
+  pet-preference and role-card production-browser matrices each covered six
+  widths in both themes plus their workflow, resize/zoom and hostile-host cases;
+  and the full `npm test` gate passed 451 tests. `git diff --check` passed. These
+  are `mock-tested` development-runtime results, not packaged or fresh-install
+  evidence.
+- Hostile diff review found no remaining face-part selector, coordinate,
+  independent identity transform or permanent halo/avatar animation in the
+  current implementation. The image asset can still look too application-like,
+  appearance variants do not yet provide real character art, and a long-lived
+  development process did leave the user looking at a stale pre-HMR renderer.
+  The old Vite process had stopped while its Electron renderer remained alive;
+  the complete development process was terminated, restarted from this worktree
+  and the native identity gate passed again before preview. Future packaged
+  builds still need an explicit build/version identity in diagnostics.
+- The 178-line user-provided fusion article was reviewed as advisory material.
+  The durable plan now keeps companion-first identity, device-as-optional-
+  capability degradation, layered local-first memory, provider-neutral
+  inference, personality consistency, explicit/revocable authorization and
+  conservative low-confidence behavior. Its narrative examples do not authorize
+  implicit sensitive output, and its named libraries, models, process split and
+  numerical latency claims remain candidates requiring falsifiable comparison.
+- `blocked`: replacing an unacceptable face with the brand mark resolves the
+  deforming-eye implementation class but does not constitute accepted final
+  companion art. Character direction, expressions, gaze/lip contracts, imported
+  engines, packaged asset loading, multi-display/DPI/restart, low-resource and
+  real-user acceptance remain in Unfinished. No physical-device output was
+  authorized or performed.
+
+Quality dimensions: functionality `improved` by removing the rejected facial
+renderer while preserving all pet geometry and handoffs; safety `unchanged`;
+evidence integrity `improved` by testing complete idle pixels and retaining
+subjective acceptance as `blocked`; installation `unknown`; compatibility
+`improved` for the current macOS Electron and browser matrices but `unknown`
+outside them; UX `improved` by eliminating the visibly unstable face and idle
+drift while final character quality remains `blocked`; performance `improved`
+slightly by removing permanent animation; maintainability `improved` through
+one first-party asset and a stable adapter boundary; observability `improved`
+through full-size, mutation and idle-frame evidence but still lacks packaged
+build identity; security `unchanged`. Roll back this round to `1aff1d5`; every
+residual remains in Unfinished.
+
 ## 2026-08-09 Native Pet Single-Master Composition Repair
 
 Base commit and rollback point: `7ceaed1` (`fix: preserve pet orb composition
