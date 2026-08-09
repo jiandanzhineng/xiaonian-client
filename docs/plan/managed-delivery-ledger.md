@@ -11,15 +11,10 @@ this repository ledger owns the durable implementation queue.
 
 ### Unfinished
 
-- P0: retire the independent top-level `控制中心`; latest user review supersedes
-  its provisional `mock-tested` information architecture. Move persistent
-  device authorization, control permission and safety limits into
-  `设置 / 设备与控制`; move live waveform output, target mapping and multi-device
-  orchestration into the unified waveform workspace; move raw state/protocol/
-  audit to advanced diagnostics. Preserve one state source, global emergency
-  stop and return-to-task repair paths while deleting the redundant destination.
-- P0: deepen the unified waveform workspace beyond the current three source
-  wrappers. Rename `图库` to `波形库`; make DG-Lab Pulse a format adapter; define
+- P0: deepen the unified waveform workspace beyond the current three input
+  adapters. The rejected top-level `控制中心` has been retired without deleting
+  its behavior, `图库` is now `波形库`, and DG-Lab Pulse is presented as a file
+  adapter. Define
   one normalized multi-track timeline with explicit Hz, ms period/time step,
   pulse width/duty, amplitude envelope, phase, beat/bar, clip/loop/total
   duration, A/B and future channel semantics. Map the same electrical tracks to
@@ -66,12 +61,12 @@ this repository ledger owns the durable implementation queue.
   slice. Current Settings no longer renders safety consent as a checkbox and
   now gates brand/channel switches behind the parent control; remaining sibling
   surfaces must be audited for the same command/switch/status/consent mismatch.
-- P0: migrate the provisional consolidated control-center behavior to its final
-  contextual owners. The shell-level `全局高级判断与快捷控制` remains the shared
-  projection and quick-repair host, but the detailed center itself is now
-  rejected. Do not lose its authorization, safety, sampling, test, output or
-  audit behavior while distributing each responsibility to Settings, waveform/
-  scene tasks and advanced diagnostics.
+- P0: expand the completed control-center responsibility migration to sibling
+  workflows. The shell-level `全局高级判断与快捷控制` is the shared projection and
+  quick-repair host; `设置 / 设备与控制` owns persistent authorization, safety,
+  limits and guarded tests; `设置 / 高级诊断` owns sampling, raw state and audit.
+  Games, story, screen, voice and pet actions still need task-local prerequisite
+  projections and return-to-task repair without another control page.
 - P0: extend the global safety/control projection to every output-producing
   workflow. The desktop shell now projects current device, output, safety and
   model repair; Control short tests and the unified waveform/YCY/DG-Lab
@@ -215,6 +210,16 @@ this repository ledger owns the durable implementation queue.
   Screenshot review also removed raw sensor precision, fixed mobile STOP overlap,
   repeated embedded titles and expanded-card dead space. Tavern duplicate
   editors and normalized timeline/history remain unfinished.
+- `mock-tested`: the rejected top-level `控制中心` and `DeviceAccessView.vue` are
+  removed. Settings now has same-level `设备与控制`, `AI 与模型` and `高级诊断`
+  owners with retained drafts; legacy device navigation resolves to the correct
+  settings section; task blockers route to device or model repair precisely.
+  The waveform inputs are named `波形库`, `音频与录制` and `Pulse 文件`; the Pulse
+  adapter derives channel, frames, Hz, ms/frame, amplitude range and duration
+  from its selected content. Build, 113 frontend tests, the six-width/two-theme
+  browser matrix and current Electron settings/workspace verification passed.
+  This is ownership and format clarity only: YCY/CUNZHI01 compilation and real
+  multi-device scene execution remain `blocked`.
 - `mock-tested`: the native shell now has one external activation grammar with
   exactly three non-privileged waveform destinations. Focused coverage passed
   73 tests; live current-worktree Electron second-instance launches reached all
@@ -288,15 +293,15 @@ this repository ledger owns the durable implementation queue.
 
 ### Next Safe Slice
 
-Retire the provisional top-level control center without deleting its behavior,
-then deepen the one waveform/scene workspace. Persistent device/control/safety
-configuration belongs in Settings, live target mapping and orchestration in the
-workspace, global status/STOP/repair in the shell and raw audit in diagnostics.
-Rename `图库` to `波形库`; treat DG-Lab Pulse as import; define the canonical
-engineering timeline and capability-aware DG-Lab/YCY/CUNZHI01 electrical target
-compilers plus synchronized YCY cup/enema/CUNZHI01 actuator tracks. Do not polish
-brand editors independently or let the installed-client compatibility seam
-displace this latest P0 product correction.
+Define and validate the canonical waveform/scene data contract before adding
+more editor polish. The first safe slice is an output-free project schema and
+compiler interface for explicit clock, Hz, period/time step, pulse width/duty,
+amplitude, phase, beat/bar, clip/loop/total duration, typed tracks and logical
+target roles. Add virtual capability fixtures that prove the same electrical
+track can compile, visibly degrade or fail closed for DG-Lab, YCY and CUNZHI01,
+while YCY cup/enema and CUNZHI01 non-waveform devices use separate typed tracks.
+Only after those contracts are falsifiable should the UI gain a multi-track
+editor and synchronized virtual-scene runner. No physical output is authorized.
 
 Updated: 2026-08-09.
 
@@ -311,7 +316,7 @@ Updated: 2026-08-09.
 | P0 | Add GDDZ latency instrumentation before optimizing models | Backend HTTP route, output-scheduler and replay-player P50/P95/P99 baseline is `mock-tested` through `/api/diagnostics/latency`; UI input, intent, model first-token, tool, dispatch, readback, auto-stop, low-end benchmark, fresh install and hardware latency remain `blocked` |
 | P0 | Correct the GDDZ desktop information architecture against the refactored `main` baseline | `implemented`: `2026-08-09-desktop-capability-responsibility-audit.md` inventories ownership and missing depth. Conversation-first cold start and separate pet are `mock-tested`; latest user review rejects the independent control-center destination. Acceptance now requires `小念/工作区/玩法/设置` plus contextual global state, with device/control settings in Settings, realtime waveform/scene work in Workspace and raw audit in advanced diagnostics, followed by full visual/interaction evidence |
 | P0 | Replace the in-client pet panel with a true global desktop pet window | Separate renderer/lifecycle plus compact-orb/expanded-card native geometry, sender-scoped layout IPC, v2 anchor/diameter/card persistence, direct orb resize, visible southeast card resize, keyboard movement, negative-coordinate contract tests and current Electron CDP edge screenshots are `mock-tested`. Remaining acceptance is full eight-edge live verification, multi-display/DPI/disconnect/restart matrix, main-client native size controls, packaged platforms, fresh install, low-resource measurement and real-user acceptance |
-| P0 | Consolidate waveform authoring, replay and multi-device scenes into one native workspace | `mock-tested`: one desktop workspace currently wraps library/generation, YCY recording/live audio and DG-Lab Pulse with one playback owner. Latest acceptance requires `波形库` naming, DG-Lab Pulse as import adapter, a normalized engineering timeline, capability compilers for DG-Lab/YCY/CUNZHI01 electrical hosts, typed YCY cup/enema/CUNZHI01 actuator tracks, synchronized scheduling/readback/drift/disconnect/stop barriers, undo/version, stale-preview invalidation, progress/history and recovery. Tavern editors remain until packaged activation and unavailable-client recovery are proven |
+| P0 | Consolidate waveform authoring, replay and multi-device scenes into one native workspace | `mock-tested`: one desktop workspace owns `波形库`, YCY audio/recording input and Pulse-file import with one playback owner; Pulse previews expose derived Hz, ms/frame, amplitude and duration. Still required: normalized engineering timeline, capability compilers for DG-Lab/YCY/CUNZHI01 electrical hosts, typed YCY cup/enema/CUNZHI01 actuator tracks, synchronized scheduling/readback/drift/disconnect/stop barriers, undo/version, stale-preview invalidation, progress/history and recovery. Tavern editors remain until packaged activation and unavailable-client recovery are proven |
 | P1 | Prove installed-client activation and compatibility fallback | `mock-tested`: exact three-source URL grammar, cold/warm/macOS lifecycle, main-renderer-ready queue, sender guards, live current-worktree second-instance dispatch and two mutation controls. Still `blocked`: signed packaged macOS/Windows/Linux registration and OS dispatch, clean install/upgrade/competing install, unavailable-client recovery and safe Tavern editor convergence |
 | P1 | Extend safe role cards and global pet personalization beyond the current workbenches | `mock-tested`: JSON role-card preview/apply/export and independent revision-aware pet appearance, motion, size, density, docking, opacity, interaction frequency, behavior and performance settings passed adversarial tests and current production-browser matrices. Remaining evidence is avatar assets, PNG/YAML cards, cloud and multi-client conflict recovery, multiple roles, per-character preferences, Electron-native file dialogs, fresh install and real-user acceptance |
 | P1 | Select local STT/TTS candidates and model packaging rules | Measured model size, startup, memory, first-audio/partial-transcript latency and license review |
@@ -798,7 +803,9 @@ Updated: 2026-08-09.
   diff check and Electron CDP checks passed; the native verifier captured the
   control center at `1180x800` in both themes and reported
   `controlCenterConsolidated:true`. Full matrix, packaged/fresh install,
-  independent main client, real user and hardware remain `blocked`.
+  independent main client, real user and hardware remain `blocked`. This is
+  retained as historical migration evidence only: the later settings-ownership
+  round removed that destination and supersedes its information architecture.
 
 ## Residual
 

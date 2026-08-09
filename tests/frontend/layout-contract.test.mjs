@@ -11,7 +11,6 @@ const desktopShell = read('frontend', 'src', 'components', 'DesktopShell.vue');
 const petSurface = read('frontend', 'src', 'components', 'PetSurface.vue');
 const welcome = read('frontend', 'src', 'views', 'WelcomeView.vue');
 const companionView = read('frontend', 'src', 'views', 'CompanionView.vue');
-const deviceAccess = read('frontend', 'src', 'views', 'DeviceAccessView.vue');
 const settingsView = read('frontend', 'src', 'views', 'SettingsView.vue');
 const workspaceView = read('frontend', 'src', 'views', 'WorkspaceView.vue');
 const plays = read('frontend', 'src', 'views', 'PlaysView.vue');
@@ -162,15 +161,15 @@ test('desktop shell owns native product views without embedding legacy or pet su
   assert.doesNotMatch(desktopShell, /WelcomeView|StudioView|XiaoNianPet/);
   assert.match(desktopShell, /<CompanionView v-if="activeView === 'xiaonian'"/);
   assert.match(desktopShell, /<WorkspaceView v-else-if="activeView === 'workspace'"/);
-  assert.match(desktopShell, /<DeviceAccessView v-else-if="activeView === 'devices'"/);
   assert.match(desktopShell, /<PlaysView v-else-if="activeView === 'plays'" \/>/);
-  assert.match(desktopShell, /<SettingsView v-else \/>/);
+  assert.match(desktopShell, /<SettingsView v-else :section="settingsSection" @update:section="settingsSection = \$event" \/>/);
   assert.match(desktopShell, /\{ key: 'xiaonian', label: '小念'/);
   assert.match(desktopShell, /\{ key: 'workspace', label: '工作区'/);
-  assert.match(desktopShell, /\{ key: 'devices', label: '控制中心'/);
   assert.match(desktopShell, /\{ key: 'plays', label: '玩法'/);
   assert.match(desktopShell, /\{ key: 'settings', label: '设置'/);
-  assert.doesNotMatch(desktopShell, /ControlView|key: 'control'|label: '控制'/);
+  assert.doesNotMatch(desktopShell, /DeviceAccessView|key: 'devices'|label: '控制中心'|ControlView|key: 'control'/);
+  assert.match(desktopShell, /const requestedView = view === 'devices' \? 'settings' : view/);
+  assert.match(desktopShell, /allowedSettingsSections = Object\.freeze\(\['devices', 'ai', 'diagnostics'\]\)/);
   assert.match(desktopShell, /runtime\.emergencyStop/);
   assert.match(desktopShell, /showMainWindow|showPetWindow/);
   assert.match(desktopShell, /const viewScrollPositions = new Map\(\)/);
@@ -195,14 +194,15 @@ test('desktop shell projects contextual device safety output and model repair st
   assert.match(cockpit, /<span>模型<\/span>/);
   assert.match(cockpit, /模型待配置/);
   assert.match(flowPanel, /model: '模型配置'/);
-  assert.match(flowPanel, /@click="emit\('navigate', 'settings'\)">打开模型设置<\/button>/);
+  assert.match(flowPanel, /@click="emit\('navigate', 'settings', 'ai'\)">打开模型设置<\/button>/);
   assert.match(css, /\.app-command-center\s*\{/);
   assert.match(css, /\.app-command-center \.flow-dashboard/);
   assert.match(css, /grid-template-rows:\s*72px auto minmax\(0,\s*1fr\)/);
 });
 
 test('native XiaoNian conversation is the cold-start client surface and keeps rich context controls', () => {
-  assert.match(desktopShell, /const activeView = ref\(routeParams\.get\('view'\) === 'workspace' \? 'workspace' : 'xiaonian'\)/);
+  assert.match(desktopShell, /const allowedViews = Object\.freeze\(\['xiaonian', 'workspace', 'plays', 'settings'\]\)/);
+  assert.match(desktopShell, /const activeView = ref\(allowedViews\.includes\(routeParams\.get\('view'\)\) \? routeParams\.get\('view'\) : 'xiaonian'\)/);
   assert.match(desktopShell, /allowedWorkspaceSources = Object\.freeze\(\['library', 'ycy', 'dglab'\]\)/);
   assert.match(desktopShell, /target\?\.view !== 'workspace' \|\| target\?\.section !== 'waveform'/);
   assert.doesNotMatch(desktopShell, /xiaonian-desktop-view|getItem\([^)]*desktop-view/);
@@ -215,7 +215,7 @@ test('native XiaoNian conversation is the cold-start client surface and keeps ri
   assert.match(companionView, /runtime\.setTtsEnabled/);
   assert.match(companionView, /runtime\.loadRoleCardCurrent\(\)/);
   assert.match(companionView, /runtime\.selectedDevice/);
-  assert.match(companionView, /emit\('navigate', 'devices'\)/);
+  assert.match(companionView, /emit\('navigate', 'settings', 'devices'\)/);
   assert.doesNotMatch(companionView, /BLE|MQTT|PROVISION|SETUP FLOW|酒馆桥接|DeviceSpiritChat/);
   assert.match(css, /\.companion-workspace/);
   assert.match(css, /\.companion-thread/);
@@ -236,21 +236,27 @@ test('legacy welcome remains migration inventory and is absent from the default 
   assert.doesNotMatch(desktopShell, /WelcomeView|welcomeOpen/);
 });
 
-test('one native control center owns device, realtime and safety work', () => {
-  assert.match(deviceAccess, /data-testid="control-center-view"/);
-  assert.match(deviceAccess, /import DeviceControlCenter from '..\/components\/DeviceControlCenter\.vue'/);
-  assert.match(deviceAccess, /<DeviceControlCenter \/>/);
-  assert.match(deviceAccess, /runtime\.refresh\(\)/);
-  assert.match(deviceAccess, /emit\('navigate', 'xiaonian'\)/);
-  assert.match(controlCenter, /data-testid="device-control-center"/);
+test('Settings owns device control and diagnostics without a top-level control center', () => {
+  assert.match(settingsView, /import DeviceControlCenter from '..\/components\/DeviceControlCenter\.vue'/);
+  assert.match(settingsView, /key: 'devices',[^\n]*componentProps: \{ mode: 'settings' \}/);
+  assert.match(settingsView, /key: 'ai',[^\n]*component: SettingsPanel/);
+  assert.match(settingsView, /key: 'diagnostics',[^\n]*componentProps: \{ mode: 'diagnostics' \}/);
+  assert.match(settingsView, /<KeepAlive>[\s\S]*<component :is="current\.component" :key="current\.key" v-bind="current\.componentProps" \/>/);
+  assert.match(settingsView, /aria-label="设置分类"/);
+  assert.doesNotMatch(desktopShell, /控制中心|DeviceAccessView|activeView === 'devices'/);
+  assert.match(controlCenter, /validator: \(value\) => \['settings', 'diagnostics'\]\.includes\(value\)/);
+  assert.match(controlCenter, /device-control-settings/);
+  assert.match(controlCenter, /device-diagnostics/);
   assert.match(controlCenter, /runtime\.persistSelectedDevice/);
   assert.match(controlCenter, /runtime\.onlineDevices/);
   assert.match(controlCenter, /设备连接由主客户端管理/);
   assert.match(controlCenter, /实时输入与输出/);
   assert.match(controlCenter, /安全与输出边界/);
-  assert.match(controlCenter, /短时测试/);
+  assert.match(controlCenter, /短时通道测试/);
   assert.match(controlCenter, /最近控制记录/);
-  assert.doesNotMatch(deviceAccess + controlCenter, /StatusCockpit|DeviceSpiritChat|FlowPanel|SETUP FLOW|扫描设备|填写 Wi-Fi|固件管理中心|BLE|MQTT/);
+  assert.match(controlCenter, /props\.mode === 'settings'/);
+  assert.match(controlCenter, /props\.mode === 'diagnostics'/);
+  assert.doesNotMatch(controlCenter, /StatusCockpit|DeviceSpiritChat|FlowPanel|SETUP FLOW|扫描设备|填写 Wi-Fi|固件管理中心|BLE|MQTT/);
   assert.match(desktopShell, /data-testid="global-advanced-judgment"/);
   assert.doesNotMatch(settingsView, /native-diagnostics|settings-advanced-judgment|StatusCockpit|FlowPanel|高级判断/);
   assert.match(cockpit, /data-testid="status-cockpit"/);
@@ -280,7 +286,7 @@ test('legacy provisioning handoff remains available as migration inventory but n
   assert.match(provision, /小念不会直接扫描 BLE、保存 Wi-Fi 或启动 MQTT/);
   assert.match(provision, /由主客户端继续/);
   assert.match(provision, /@click="runtime\.refresh\(\)"/);
-  assert.doesNotMatch(deviceAccess, /ProvisionHandoff/);
+  assert.doesNotMatch(desktopShell + settingsView, /ProvisionHandoff/);
 });
 
 test('device spirit restores the large chat, consent gate, slash stops, tavern, and play entry', () => {
@@ -299,18 +305,24 @@ test('device spirit restores the large chat, consent gate, slash stops, tavern, 
 test('device spirit remains migration inventory and is absent from native default navigation', () => {
   assert.match(spiritChat, /@click="emit\('open-welcome'\)">查看完整引导<\/button>/);
   assert.doesNotMatch(desktopShell, /StudioView|DeviceSpiritChat|open-welcome/);
-  assert.doesNotMatch(deviceAccess, /DeviceSpiritChat|设备精灵/);
+  assert.doesNotMatch(settingsView, /DeviceSpiritChat|设备精灵/);
 });
 
-test('advanced diagnostics retains command audit without owning the default device page', () => {
+test('advanced diagnostics retains raw telemetry, sampling and command audit', () => {
   assert.match(cockpit, /@click="emit\('toggle', 'commands'\)">记录<\/button>/);
   assert.match(desktopShell, /<FlowPanel[\s\S]*v-if="activePanel"[\s\S]*:panel="activePanel"/);
   assert.match(flowPanel, /watch\(\(\) => props\.panel, \(panel\) => \{\s*if \(panel === 'commands'\) void runtime\.loadAudit\(80\);\s*\}, \{ immediate: true \}\);/);
   assert.match(flowPanel, /@click="runtime\.loadAudit\(80\)"/);
+  assert.match(controlCenter, /v-if="props\.mode === 'diagnostics'" class="control-center__live"/);
+  assert.match(controlCenter, /control-center__operations--diagnostics/);
+  assert.match(controlCenter, /if \(props\.mode === 'diagnostics'\) runtime\.loadAudit\(40\)/);
+  assert.match(controlCenter, /v-if="props\.mode === 'settings'" class="control-center__picker"/);
+  assert.match(controlCenter, /v-else class="control-center__diagnostic-target"/);
+  assert.match(controlCenter, /控制目标只在“设备与控制”中修改/);
   assert.doesNotMatch(settingsView, /FlowPanel|StatusCockpit/);
 });
 
-test('control center preserves safe realtime behavior without page tabs or Tavern HUD composition', () => {
+test('relocated device settings preserve guarded behavior without Tavern HUD composition', () => {
   assert.doesNotMatch(controlCenter, /酒馆桥接|cp-realtime-control-hud|collapsed|native-control__tabs|activeTab/);
   assert.doesNotMatch(css, /\.cp-realtime-control-hud|\.control-view(?:__|\s|\{|,)|\.native-control__|\.device-access__/);
   assert.match(controlCenter, /runtime\.setReportDelay\(value\)/);
@@ -325,7 +337,7 @@ test('control center preserves safe realtime behavior without page tabs or Taver
   assert.match(desktopShell, /class="app-header__stop"[^>]*@click="runtime\.emergencyStop"/);
 });
 
-test('control center owns semantic safety controls and Settings cannot duplicate them', () => {
+test('device settings own semantic safety controls and AI settings cannot duplicate them', () => {
   assert.match(controlCenter, /class="control-center__master-switch"/);
   assert.match(controlCenter, /设备控制总开关/);
   assert.match(controlCenter, /role="switch" type="checkbox"/);
@@ -512,7 +524,7 @@ test('waveform studio keeps the original stage and two-step trial layout', () =>
 test('pet link tab keeps adapter handoff and projects one waveform workspace without full editors', () => {
   const template = link.slice(link.indexOf('<template>'));
   const overview = template.slice(template.indexOf('<template v-else>'));
-  const orderedLabels = ['多设备联动', 'adapterCoverageLine', '第三方桥', 'gameAdapterLine', '输出预演', '波形工作区', '图库与生成', 'YCY 音频与录制', 'DG-Lab Pulse'];
+  const orderedLabels = ['多设备联动', 'adapterCoverageLine', '第三方桥', 'gameAdapterLine', '输出预演', '波形工作台', '波形库', '音频与录制', 'Pulse 文件'];
   let offset = -1;
   for (const label of orderedLabels) {
     const next = overview.indexOf(label, offset + 1);
@@ -533,6 +545,9 @@ test('one native waveform workspace owns all source adapters, context and playba
   assert.match(workspaceView, /\{ key: 'library',[\s\S]*component: WaveformStudio \}/);
   assert.match(workspaceView, /\{ key: 'ycy',[\s\S]*component: YcyReplayStudio \}/);
   assert.match(workspaceView, /\{ key: 'dglab',[\s\S]*component: DglabPulseReplayStudio \}/);
+  assert.match(workspaceView, /key: 'library', label: '波形库'/);
+  assert.match(workspaceView, /key: 'dglab', label: 'Pulse 文件', detail: 'DG-Lab 格式导入适配器'/);
+  assert.doesNotMatch(workspaceView, /label: '图库|label: 'DG-Lab Pulse'/);
   assert.match(workspaceView, /<KeepAlive>[\s\S]*<component :is="currentSource\.component" embedded \/>/);
   assert.match(workspaceView, /runtime\.waveformActivity/);
   assert.match(workspaceView, /runtime\.stopYcyAudioFollow/);
@@ -540,11 +555,16 @@ test('one native waveform workspace owns all source adapters, context and playba
   assert.match(workspaceView, /runtime\.stopYcyReplay/);
   assert.match(workspaceView, /runtime\.stopDglabReplay/);
   for (const label of ['设备', '控制', '安全', '模型']) assert.match(workspaceView, new RegExp(`label: '${label}'`));
-  assert.match(workspaceView, /emit\('navigate', row\.repair\)/);
+  assert.match(workspaceView, /emit\('navigate', row\.repair, row\.section\)/);
   assert.match(waveform, /runtime\.waveformOwnershipBlocker\('waveform'\)/);
   assert.match(ycyReplay, /runtime\.waveformOwnershipBlocker\('ycy'\)/);
   assert.match(ycyReplay, /runtime\.waveformOwnershipBlocker\('audio'/);
   assert.match(dglabReplay, /runtime\.waveformOwnershipBlocker\('dglab'\)/);
+  for (const label of ['脉冲频率', '帧间隔', '幅值范围', '总时长']) assert.match(dglabReplay, new RegExp(label));
+  assert.match(dglabReplay, /frequencyLabel/);
+  assert.match(dglabReplay, /frameIntervalLabel/);
+  assert.match(dglabReplay, /FORMAT ADAPTER/);
+  assert.doesNotMatch(dglabReplay, /<strong>pulse 回放<\/strong>/);
   assert.match(css, /\.waveform-workspace__body/);
   assert.match(css, /\.waveform-workspace__rail/);
 });
@@ -601,19 +621,19 @@ test('YCY audio and replay subview exposes local preview, confirmation, import, 
   assert.doesNotMatch(ycyReplay, /WebSocket|MQTT|Token|apiKey|clientId|targetId|localhost\.run|ngrok/);
 });
 
-test('DG-Lab pulse replay subview exposes preview, confirm, and stop without owning transports', () => {
-  assert.match(dglabReplay, /aria-label="DG-Lab pulse 回放"/);
-  assert.match(dglabReplay, /<span>DG-LAB REPLAY<\/span><strong>pulse 回放<\/strong>/);
-  assert.match(dglabReplay, /Pulse JSON/);
+test('Pulse format adapter exposes engineering preview, confirm, and stop without owning transports', () => {
+  assert.match(dglabReplay, /aria-label="Pulse 文件导入适配器"/);
+  assert.match(dglabReplay, /<span>FORMAT ADAPTER<\/span><strong>Pulse 文件导入<\/strong>/);
+  assert.match(dglabReplay, /Pulse JSON 文件/);
   assert.match(dglabReplay, /选择文件/);
-  assert.match(dglabReplay, /预览 pulse/);
+  assert.match(dglabReplay, /检查并预览/);
   assert.match(dglabReplay, /预览已生成。再次点击确认按钮才会播放到设备。/);
   assert.match(dglabReplay, /PREVIEW/);
   assert.match(dglabReplay, /CONFIRM/);
   assert.match(dglabReplay, /再次点击才会输出/);
   assert.match(dglabReplay, /停止回放/);
   assert.match(dglabReplay, /role="status" aria-live="polite"/);
-  assert.match(dglabReplay, /真实连接与设备发现仍由主客户端负责/);
+  assert.match(dglabReplay, /文件只负责波形内容/);
   assert.match(runtime, /previewDglabPulseJson/);
   assert.match(runtime, /playDglabPulseReplay/);
   assert.match(runtime, /stopDglabReplay/);

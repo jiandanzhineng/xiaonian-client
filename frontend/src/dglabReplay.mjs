@@ -24,6 +24,11 @@ function finite(value, fallback = 0) {
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
+function finiteOrNull(value) {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 function unique(values) {
   return [...new Set(values.map((value) => String(value || '').trim()).filter(Boolean))];
 }
@@ -72,11 +77,36 @@ export function formatDglabReplayDuration(durationMs) {
 export function dglabPulseLocalSummary(pulse = {}) {
   const frames = Array.isArray(pulse.frames) ? pulse.frames : [];
   const samples = sampleRows(pulse);
+  const frameCount = frames.length || samples.length;
+  const inferredDurationMs = Math.max(500, (frameCount || 1) * 100);
+  const durationMs = pulse.durationMs === undefined ? inferredDurationMs : finiteOrNull(pulse.durationMs);
+  const rawDefaultFrequency = pulse.frequency ?? pulse.frequencyHz;
+  const defaultFrequencyHz = rawDefaultFrequency === undefined ? 25 : finiteOrNull(rawDefaultFrequency);
+  const normalizedFrames = frames.map((frame) => {
+    const source = Array.isArray(frame) ? { frequency: frame[0], intensity: frame[1] } : asObject(frame) || {};
+    return {
+      frequency: finiteOrNull(source.frequency ?? source.freq ?? source.f ?? defaultFrequencyHz),
+      intensity: finiteOrNull(source.intensity ?? source.strength ?? source.s ?? source.value),
+    };
+  });
+  const frequencyValues = (frames.length
+    ? normalizedFrames.map((frame) => frame.frequency)
+    : samples.map(() => defaultFrequencyHz)).filter(Number.isFinite);
+  const amplitudeValues = (frames.length
+    ? normalizedFrames.map((frame) => frame.intensity)
+    : samples.map(finiteOrNull)).filter(Number.isFinite);
+  const frequencyMin = frequencyValues.length ? Math.min(...frequencyValues) : null;
+  const frequencyMax = frequencyValues.length ? Math.max(...frequencyValues) : null;
+  const amplitudeMin = amplitudeValues.length ? Math.min(...amplitudeValues) : null;
+  const amplitudeMax = amplitudeValues.length ? Math.max(...amplitudeValues) : null;
   return {
     name: String(pulse.name || '未命名 DG-Lab pulse').trim(),
     channel: String(pulse.channel || 'A').trim().toUpperCase(),
-    frameCount: frames.length || samples.length,
-    durationLabel: formatDglabReplayDuration(pulse.durationMs || Math.max(500, (frames.length || samples.length || 1) * 100)),
+    frameCount,
+    frequencyLabel: frequencyMin === null ? '待校验 Hz' : frequencyMin === frequencyMax ? `${frequencyMin} Hz` : `${frequencyMin}-${frequencyMax} Hz`,
+    frameIntervalLabel: durationMs === null ? '待校验 ms/帧' : `${Math.round((durationMs / Math.max(1, frameCount)) * 10) / 10} ms/帧`,
+    amplitudeLabel: amplitudeMin === null ? '待校验' : amplitudeMin === amplitudeMax ? String(amplitudeMin) : `${amplitudeMin}-${amplitudeMax}`,
+    durationLabel: durationMs === null ? '待校验' : formatDglabReplayDuration(durationMs),
   };
 }
 

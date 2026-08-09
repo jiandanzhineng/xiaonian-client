@@ -50,7 +50,7 @@ function outputCapabilities(device) {
 
 async function openWaveformWorkspace(source) {
   const result = await globalThis.window?.xiaonianDesktop?.navigateMainWindow?.(`workspace.waveform.${source}`);
-  if (result?.ok === false) runtime.notify('波形工作区暂时无法打开', 'danger');
+  if (result?.ok === false) runtime.notify('波形工作台暂时无法打开', 'danger');
 }
 </script>
 
@@ -137,13 +137,13 @@ async function openWaveformWorkspace(source) {
       </div>
 
       <div class="xn-link-card xn-link-card--wave xn-link-card--workspace">
-        <div><strong>波形工作区</strong><span>{{ waveformActivity.label }} · 完整编辑在小念客户端</span></div>
+        <div><strong>波形工作台</strong><span>{{ waveformActivity.label }} · 完整编辑在小念客户端</span></div>
         <button v-if="waveformActivity.kind !== 'idle'" type="button" class="xn-link-card__stop" :disabled="state.stopBusy" @click="runtime.emergencyStop">STOP</button>
       </div>
-      <div class="xn-workspace-handoff" aria-label="打开波形工作区">
-        <button type="button" :disabled="!desktopWorkspaceAvailable" title="在小念客户端打开图库与生成" @click="openWaveformWorkspace('library')">图库与生成</button>
-        <button type="button" :disabled="!desktopWorkspaceAvailable" title="在小念客户端打开 YCY 音频与录制" @click="openWaveformWorkspace('ycy')">YCY 音频与录制</button>
-        <button type="button" :disabled="!desktopWorkspaceAvailable" title="在小念客户端打开 DG-Lab Pulse" @click="openWaveformWorkspace('dglab')">DG-Lab Pulse</button>
+      <div class="xn-workspace-handoff" aria-label="打开波形工作台">
+        <button type="button" :disabled="!desktopWorkspaceAvailable" title="在小念客户端打开波形库" @click="openWaveformWorkspace('library')">波形库</button>
+        <button type="button" :disabled="!desktopWorkspaceAvailable" title="在小念客户端打开音频与录制" @click="openWaveformWorkspace('ycy')">音频与录制</button>
+        <button type="button" :disabled="!desktopWorkspaceAvailable" title="在小念客户端导入 Pulse 文件" @click="openWaveformWorkspace('dglab')">Pulse 文件</button>
       </div>
     </template>
   </section>

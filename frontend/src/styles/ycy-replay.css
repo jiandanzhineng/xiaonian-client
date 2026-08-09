@@ -424,6 +424,10 @@
   margin-top: 8px;
 }
 
+.dglab-replay__metrics {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .ycy-replay__metrics span {
   min-width: 0;
   display: grid;

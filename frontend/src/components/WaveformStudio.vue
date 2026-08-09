@@ -181,10 +181,10 @@ async function stopPlayback() {
 </script>
 
 <template>
-  <section class="wave-studio" aria-label="小念波形工作区">
+  <section class="wave-studio" aria-label="小念波形工作台">
     <header class="wave-head" :data-embedded="embedded ? 'true' : 'false'">
       <button v-if="!embedded" type="button" class="wave-icon-button" title="返回联动" aria-label="返回联动" @click="emit('close')"><ArrowLeft :size="16" /></button>
-      <div><span>{{ embedded ? 'LIBRARY / GENERATOR' : 'WAVE LAB' }}</span><strong>{{ embedded ? '图库与生成' : '波形工作区' }}</strong></div>
+      <div><span>{{ embedded ? 'WAVEFORM LIBRARY' : 'WAVE LAB' }}</span><strong>{{ embedded ? '波形库' : '波形工作台' }}</strong></div>
       <em :data-tone="trialTone">{{ trialBadge }}</em>
     </header>
 

@@ -18,6 +18,13 @@ import {
 } from '@lucide/vue';
 import { useXiaoNianRuntime } from '../runtime.mjs';
 
+const props = defineProps({
+  mode: {
+    type: String,
+    default: 'settings',
+    validator: (value) => ['settings', 'diagnostics'].includes(value),
+  },
+});
 const runtime = useXiaoNianRuntime();
 const state = runtime.state;
 const deviceSelect = ref(null);
@@ -208,25 +215,28 @@ function entryTitle(entry) {
   return String(entry?.kind || entry?.action || entry?.event || '设备记录');
 }
 
-onMounted(() => runtime.loadAudit(40));
+onMounted(() => {
+  if (props.mode === 'diagnostics') runtime.loadAudit(40);
+});
 onBeforeUnmount(() => globalThis.clearTimeout(armTimer));
 </script>
 
 <template>
-  <div class="control-center" data-testid="device-control-center">
+  <div class="control-center" :data-mode="props.mode" :data-testid="props.mode === 'settings' ? 'device-control-settings' : 'device-diagnostics'">
     <section class="control-center__device" aria-labelledby="controlCenterDeviceTitle">
       <div class="control-center__device-copy">
         <span class="control-center__device-icon" :data-tone="deviceOnline ? 'ok' : 'idle'"><Usb v-if="device" :size="20" /><WifiOff v-else :size="20" /></span>
         <div><small>当前控制目标</small><strong id="controlCenterDeviceTitle">{{ deviceLabel }}</strong><em>{{ deviceOnline ? '已授权并在线' : device ? '授权记录当前离线' : '等待主客户端授权设备' }}</em></div>
       </div>
 
-      <label class="control-center__picker">
+      <label v-if="props.mode === 'settings'" class="control-center__picker">
         <span>选择设备</span>
         <select ref="deviceSelect" :value="state.selectedDeviceId" :disabled="!devices.length" @change="selectDevice">
           <option value="">{{ devices.length ? '自动选择' : '暂无已授权设备' }}</option>
           <option v-for="row in devices" :key="runtime.helpers.deviceId(row)" :value="runtime.helpers.deviceId(row)">{{ runtime.helpers.deviceName(row) }} · {{ runtime.helpers.deviceOnline(row) ? '在线' : '离线' }}</option>
         </select>
       </label>
+      <div v-else class="control-center__diagnostic-target"><span>诊断目标</span><strong>{{ deviceLabel }}</strong><em>控制目标只在“设备与控制”中修改</em></div>
 
       <div class="control-center__status" aria-label="控制目标状态">
         <span :data-tone="deviceOnline ? 'ok' : 'danger'"><i></i>{{ deviceOnline ? '设备在线' : '设备离线' }}</span>
@@ -241,7 +251,7 @@ onBeforeUnmount(() => globalThis.clearTimeout(armTimer));
       <button type="button" class="native-button" :disabled="state.refreshBusy" @click="runtime.refresh()"><RefreshCw :size="15" :class="{ spinning: state.refreshBusy }" />{{ state.refreshBusy ? '同步中' : '同步授权状态' }}</button>
     </section>
 
-    <section class="control-center__live" aria-label="实时输入与输出">
+    <section v-if="props.mode === 'diagnostics'" class="control-center__live" aria-label="实时输入与输出">
       <article>
         <header><Activity :size="18" /><span><strong>感应输入</strong><small>{{ state.eventsConnected ? '实时更新' : '等待连接' }}</small></span></header>
         <div v-if="sensorMetrics.length" class="control-center__meters"><label v-for="metric in sensorMetrics" :key="metric.key"><span>{{ metric.label }}</span><i><b :style="{ transform: `scaleX(${percentage(metric) / 100})` }"></b></i><strong>{{ runtime.helpers.formatMetricValue(metric.value) }}</strong></label></div>
@@ -253,11 +263,11 @@ onBeforeUnmount(() => globalThis.clearTimeout(armTimer));
       </article>
     </section>
 
-    <section v-if="capabilities.length" class="control-center__capabilities" aria-label="当前设备可用能力">
+    <section v-if="props.mode === 'diagnostics' && capabilities.length" class="control-center__capabilities" aria-label="当前设备可用能力">
       <span>可用能力</span><div><em v-for="capability in capabilities" :key="capability">{{ capabilityLabel(capability) }}</em></div>
     </section>
 
-    <div class="control-center__workbench">
+    <div v-if="props.mode === 'settings'" class="control-center__workbench">
       <form ref="safetySection" class="control-center__safety" tabindex="-1" aria-labelledby="controlCenterSafetyTitle" @submit.prevent="saveSafety">
         <header class="control-center__section-head">
           <div><span>设备权限</span><h2 id="controlCenterSafetyTitle">安全与输出边界</h2><p>所有对话、玩法、波形和兼容入口共用这一份权限。</p></div>
@@ -291,14 +301,8 @@ onBeforeUnmount(() => globalThis.clearTimeout(armTimer));
       </form>
 
       <aside class="control-center__operations">
-        <section aria-labelledby="controlCenterSamplingTitle">
-          <header class="control-center__section-head"><div><span>实时状态</span><h2 id="controlCenterSamplingTitle">采样与同步</h2><p>{{ runtime.connection.value.label }}</p></div><RadioTower :size="19" /></header>
-          <div class="control-center__facts"><span><em>在线设备</em><strong>{{ onlineDevices.length }} 台</strong></span><span><em>更新状态</em><strong>{{ state.lastSyncAt ? '刚刚' : '等待' }}</strong></span><span><em>当前间隔</em><strong>{{ reportDelay }} ms</strong></span></div>
-          <div class="control-center__rate" aria-label="采样间隔"><button v-for="preset in [250, 500, 1000, 2000]" :key="preset" type="button" :data-active="reportDelay === preset" :disabled="!device" @click="applyReportDelay(preset)">{{ preset }}ms</button></div>
-        </section>
-
         <section aria-labelledby="controlCenterTestTitle">
-          <header class="control-center__section-head"><div><span>安全动作</span><h2 id="controlCenterTestTitle">短时测试</h2><p>首次点击预备，四秒内再次点击输出 0.5 秒。</p></div><button type="button" class="control-center__stop" :disabled="state.stopBusy" aria-label="全部停止" @click="runtime.emergencyStop"><Pause :size="17" /></button></header>
+          <header class="control-center__section-head"><div><span>设备验证</span><h2 id="controlCenterTestTitle">短时通道测试</h2><p>首次点击预备，四秒内再次点击输出 0.5 秒。</p></div><button type="button" class="control-center__stop" :disabled="state.stopBusy" aria-label="全部停止" @click="runtime.emergencyStop"><Pause :size="17" /></button></header>
           <div class="control-center__tests">
             <article><div><strong>震动</strong><span>{{ permissionStrength.allowed ? '安全检查通过' : permissionStrength.reasons[0] }}</span></div><button v-if="!permissionStrength.allowed" type="button" @click="repairPermission(permissionStrength)">{{ repairText(permissionStrength) }}</button><button v-else type="button" :disabled="state.outputBusy" @click="runTest('strength')">{{ armedTest === 'strength' ? '再次点击确认' : '低强度测试' }}</button></article>
             <article><div><strong>电压</strong><span>{{ permissionShock.allowed ? '安全检查通过' : permissionShock.reasons[0] }}</span></div><button v-if="!permissionShock.allowed" type="button" @click="repairPermission(permissionShock)">{{ repairText(permissionShock) }}</button><button v-else type="button" :disabled="state.outputBusy" @click="runTest('shock')">{{ armedTest === 'shock' ? '再次点击确认' : '低电压测试' }}</button></article>
@@ -307,13 +311,21 @@ onBeforeUnmount(() => globalThis.clearTimeout(armTimer));
       </aside>
     </div>
 
-    <details class="control-center__history" @toggle="$event.currentTarget.open && runtime.loadAudit(40)">
+    <section v-if="props.mode === 'diagnostics'" class="control-center__operations control-center__operations--diagnostics" aria-label="采样诊断">
+      <section aria-labelledby="controlCenterSamplingTitle">
+        <header class="control-center__section-head"><div><span>实时状态</span><h2 id="controlCenterSamplingTitle">采样与同步</h2><p>{{ runtime.connection.value.label }}</p></div><RadioTower :size="19" /></header>
+        <div class="control-center__facts"><span><em>在线设备</em><strong>{{ onlineDevices.length }} 台</strong></span><span><em>更新状态</em><strong>{{ state.lastSyncAt ? '刚刚' : '等待' }}</strong></span><span><em>当前间隔</em><strong>{{ reportDelay }} ms</strong></span></div>
+        <div class="control-center__rate" aria-label="采样间隔"><button v-for="preset in [250, 500, 1000, 2000]" :key="preset" type="button" :data-active="reportDelay === preset" :disabled="!device" @click="applyReportDelay(preset)">{{ preset }}ms</button></div>
+      </section>
+    </section>
+
+    <details v-if="props.mode === 'diagnostics'" class="control-center__history" @toggle="$event.currentTarget.open && runtime.loadAudit(40)">
       <summary><History :size="17" /><span><strong>最近控制记录</strong><small>{{ state.auditError || `${auditEntries.length} 条本地安全记录` }}</small></span><RefreshCw :size="15" /></summary>
       <ol v-if="auditEntries.length"><li v-for="(entry, index) in auditEntries.slice(0, 12)" :key="entry.id || `${entry.at}-${index}`"><span><strong>{{ entryTitle(entry) }}</strong><time>{{ entry.at || entry.timestamp || '刚刚' }}</time></span><p>{{ [entry.capability, entry.source, entry.reason].filter(Boolean).join(' · ') || '本地事件' }}</p></li></ol>
       <p v-else class="control-center__history-empty">还没有设备控制记录。</p>
     </details>
 
-    <dialog ref="consentDialog" class="xn-dialog" aria-labelledby="controlCenterConsentTitle" @close="handleConsentDialogClose">
+    <dialog v-if="props.mode === 'settings'" ref="consentDialog" class="xn-dialog" aria-labelledby="controlCenterConsentTitle" @close="handleConsentDialogClose">
       <form method="dialog">
         <div class="xn-dialog__icon"><ShieldAlert :size="22" /></div>
         <h2 id="controlCenterConsentTitle">确认设备安全</h2>

@@ -58,8 +58,10 @@ GDDZ 的长期目标不是堆功能，而是交付一个普通用户能下载即
 缺失条件在动作附近解释并打开精确修复流程，完成后返回原任务且不丢上下文。
 当前桌面外壳的 `全局高级判断与快捷控制` 是设备/输出/安全/模型的最高优先级
 投影与快速调节入口，不得降级为只读状态条，也不得复制回设置页高级诊断。
-设备、实时控制和设备相关设置必须逐步收口到同一个控制中枢；过渡期保留页面
-只是为了安全迁移，不是长期信息架构终点。
+独立控制中心已经退出一级导航：持久设备/控制/安全设置归
+`设置 / 设备与控制`，原始遥测/采样/审计归 `设置 / 高级诊断`，实时波形映射与
+多设备场景归 `工作区`。这些位置消费同一状态，并在任务现场给出精确修复与返回；
+不能再生成设备页、控制页或品牌页来重新拆散职责。
 
 用户指出一个问题时，下一步不是只修该截图。先抽象错误假设，再搜索同类页面、
 悬浮层、设置、pet、Tavern、空/错/离线/权限态和窄屏/缩放/长文本场景。每轮
@@ -102,7 +104,7 @@ GDDZ 采用八个逻辑层；逻辑分层不强制拆成八个进程。
 
 | 用户目标 | GDDZ 落地模块 | 当前具体下一步 | 当前证据 |
 | --- | --- | --- | --- |
-| 用户本人/本人授权的 `st-iot-bridge` 资产融合，但插件不再是主要制作点 | 第一方行为对照、SillyTavern 薄代理、兼容 HUD、旧架构淘汰 | 保留旧仓行为和安全合同，但不得把旧后台终端一比一复刻为桌面主界面；当前全页设备接入和插件式实时 HUD 已被用户判定为产品架构偏差。下一轮必须从 `main` 对照重做原生接入与实时控制，旧终端移入高级诊断，七标签 HUD 只在 SillyTavern 内维护 | `mock-tested`：旧行为迁移与当前七标签 browser harness；桌面新信息架构 `blocked`，上一版六标签为 `fresh-install-tested`；当前七标签宿主/安装证据仍 `blocked`，按 P2 维护 |
+| 用户本人/本人授权的 `st-iot-bridge` 资产融合，但插件不再是主要制作点 | 第一方行为对照、SillyTavern 薄代理、兼容 HUD、旧架构淘汰 | 保留旧仓行为和安全合同，但不把旧后台终端一比一复刻为桌面主界面。全页设备接入、插件式实时 HUD和过渡控制中心已退出桌面主导航；设置、全局判断、工作区与高级诊断承担最终职责。下一步继续做 `main`/第一方能力深度差分，七标签 HUD 只在 SillyTavern 内维护 | `mock-tested`：旧行为迁移、桌面最终职责首轮迁移与当前七标签 browser harness；完整产品深度仍 `blocked`，上一版六标签为 `fresh-install-tested`；当前七标签宿主/安装证据仍 `blocked`，按 P2 维护 |
 | 用户本人/本人授权的 `ycy-controller-public` 全功能融合 | YCY/Yokonex 功能等价矩阵、服务映射、录制回放、音频跟随、定时暂停、虚拟设备合同、主客户端 driver 合同 | 人格、pattern、录制、反馈、语音寸止、音频跟随、定时暂停、desktop 回放和当前七标签 Tavern HUD 回放已起步；桌面麦克风现已支持仅本地电平预览、服务端一次性预览凭据与主动撤销、二次确认、明确设备/A-B-C 通道、1-20Hz 服务端限频、原生/Tavern 统一 `8kb` sample 门、HTTP 前置 admission、单在途样本、原子通道所有权、流丢失/最长时限/暂停/急停归零和离线/关闭清理；浏览器已证明选中通道运行中非零且有界、未选通道不动、普通停止及全局急停后全零；下一步补打包 Electron 麦克风权限与撤销实测、系统音频源、当前七标签空安装、真实运行 SillyTavern、真实主客户端实现和授权真机回读 | `mock-tested`：服务映射、voice-climax stop、analysis-only legacy audio route、timed pause、backend/frontend replay、桌面 live microphone lifecycle、三十九项变异负控与完整宽度/主题浏览器矩阵、当前七标签 Tavern HUD；`fresh-install-tested` 仅覆盖上一版六标签布局；打包权限、系统音频、真实主客户端与硬件 `blocked` |
 | YCY/Yokonex 官方协议与公开生态品牌矩阵 | 官方协议、官方接口、官方/近官方 API bridge、公开 SDK、社区游戏/语音/直播/自动化适配、许可证隔离、品牌能力与错误语义矩阵 | 2026-08-09 已重新确认 `YCY-YOKONEX/YCY-YOKONEX-OpenSource`、`YCY-YOKONEX/API-bridge`、`tzwgoo/yokonex-device`、`CiE-XinYuChen/YoKonex-BLE-WS`、YokoNex OpenCLI/GameHub/直播/键盘/游戏适配等候选；用户再次强调 YCY 控制、DG-Lab 全功能和所有波形工作台属于品牌级能力矩阵，不等于第一方 `ycy-controller-public` 功能集合。下一步逐仓阅读官方协议和接口文档，提取 capability、readback、waveform、event、reconnect、error 和 safety recovery，不因完成第一方仓库融合而关闭品牌级目标 | `implemented`：公开元数据和边界澄清；官方协议逐条映射、许可证审查、driver 合同扩展、UI/虚拟设备/fresh install/硬件证据仍 `blocked` |
 | 只把本人创作/本人授权源当第一方 | 来源分级、secret 边界、许可边界 | `MrLing1202/st-iot-bridge` 与 `MrLing1202/ycy-controller-public` 可读、可迁移、可审计；token/令牌只作本机授权，不入库 | `implemented` |
@@ -119,11 +121,11 @@ GDDZ 采用八个逻辑层；逻辑分层不强制拆成八个进程。
 | 网站与客户端反馈入口 | 首页/设置反馈按钮、bug/建议/体验分类、状态追踪、积分实验 | 第一版优先保证可提交、可分类、可去重、可删除隐私；积分和 NLP 分类后置 | `blocked` |
 | 一键导入/导出配置 | 设置、角色、波形、剧情、玩法、安全偏好分层导出 | 先支持安全配置包预览与敏感字段剥离；导入不直接启用非零输出 | `blocked` |
 | 游戏视觉适配插件 | 文本日志、窗口标题、OCR、录屏回放、游戏 profile | 先做标准事件 schema 与录屏回放测试，不让游戏插件直接控制设备 | `blocked` |
-| 波形推荐、去重、学习闭环 | 单一原生波形工作区、来源适配器、标准时间线、多品牌/多设备场景映射、安全播放所有权、wave signature、反馈与历史 | 2026-08-09 审计确认通用波形、DG-Lab `.pulse` 与 YCY recording/audio 是同一工作流。最新纠偏要求 `图库` 改为 `波形库`，DG-Lab Pulse 只作导入适配器，DG-Lab/YCY/CUNZHI01 电击主机共享一个工程时间线和 capability compiler；YCY 飞机杯/灌肠机、CUNZHI01 非波形执行器进入同步场景轨道。补齐 Hz、ms 周期/步长、脉宽/占空比、幅值包络、相位、节拍/小节、片段/循环/总时长、通道单位、延迟补偿、回读/漂移、断连和全停屏障，再做去重、推荐与污染测试 | 外壳 `mock-tested`；标准时间线与场景闭环 `blocked` |
+| 波形推荐、去重、学习闭环 | 单一原生波形工作区、输入适配器、标准时间线、多品牌/多设备场景映射、安全播放所有权、wave signature、反馈与历史 | 2026-08-09 输入职责纠偏已 `mock-tested`：界面使用 `波形库`、`音频与录制`、`Pulse 文件`，Pulse 只作导入适配器并显示派生的 Hz、ms/帧、幅值和时长。下一步让 DG-Lab/YCY/CUNZHI01 电击主机共享一个标准项目 schema 和 capability compiler；YCY 飞机杯/灌肠机、CUNZHI01 非波形执行器进入同步类型轨道。补齐周期/步长、脉宽/占空比、幅值包络、相位、节拍/小节、片段/循环/总时长、通道单位、延迟补偿、回读/漂移、断连和全停屏障，再做去重、推荐与污染测试 | 输入与所有权 `mock-tested`；标准时间线与场景闭环 `blocked` |
 | 本地优先 STT/TTS | sherpa-onnx、whisper.cpp、Piper/OHF Piper、云端补强 | 建立候选模型体积、许可证、CPU/RAM、首字延迟和离线可用性对比 | `blocked` |
 | 屏幕理解双模式 | 单帧主动提问、持续观察、文本优先、图像补强 | 区分权限、频率、停止按钮和审计记录；敏感窗口遮罩或拒绝 | `blocked` |
 | 传感器闭环玩法 | 设备状态、语音、游戏、屏幕、外部传感器多源融合 | 先做传感器事件标准化、跳变过滤、断连降级和并发玩法 fail-closed | `blocked` |
-| 国际级 UI/UX | 信息责任表、全局高级判断控制带、设备/控制设置上下文化、少即是多、响应式、无学习成本、性能预算 | 每个 UI round 必须调用 `ui-ux-pro-max` 并跑浏览器/Electron 矩阵；全局判断带已提升到桌面外壳，首个控制中心收口清除了旧终端/HUD/设置安全重复，但最新评审仍判定独立控制中心整页多余。下一步迁移其行为到设置、波形/场景任务和高级诊断，并删除该一级目的地 | 过渡实现 `mock-tested`；最终 IA 与用户接受仍 `blocked` |
+| 国际级 UI/UX | 信息责任表、全局高级判断控制带、设备/控制设置上下文化、少即是多、响应式、无学习成本、性能预算 | 每个 UI round 必须调用 `ui-ux-pro-max` 并跑浏览器/Electron 矩阵；全局判断带已提升到桌面外壳，独立控制中心已删除，其行为分别迁入设备与控制设置、高级诊断和任务现场，设置草稿与精确修复路径已有验证。下一步以真实标准时间线和场景合同深化工作台，而不是增加品牌页 | 首轮最终职责迁移 `mock-tested`；完整 IA 与用户接受仍 `blocked` |
 | 验证矩阵与真实验收 | 功能、兼容、性能、UX、安装、安全、真实用户验收 | 每个功能只按证据等级声明；真实硬件必须另行授权并满足同次四项回读 | `implemented`：矩阵存在；多数验收仍 `blocked` |
 
 ## 6. 里程碑
@@ -255,8 +257,9 @@ DPI/缩放、开机/重启位置恢复、主窗口最小化与
 
 范围：在现有 `waveformService` 的 seed、特征、签名、反馈和去重基础上升级为个人偏好模型。
 
-先完成标准编辑与场景底座：`图库` 更名 `波形库`，DG-Lab Pulse 仅作为格式适配器；
-统一时间线明确频率 Hz、周期/时间步长 ms、脉宽/占空比、幅值包络、相位、节拍/拍号/
+输入职责底座已经 `mock-tested`：`波形库` 名称、Pulse 文件适配器和派生的 Hz、
+ms/帧、幅值、总时长已进入当前工作区。下一步实现标准项目与场景底座：统一时间线
+明确频率 Hz、周期/时间步长 ms、脉宽/占空比、幅值包络、相位、节拍/拍号/
 小节、片段/循环/总时长和 A/B 等通道单位。DG-Lab、YCY 与 CUNZHI01 电击主机消费
 同一标准波形，经各自 capability compiler 降级或拒绝；YCY 飞机杯、YCY 灌肠机、
 CUNZHI01 非波形执行器使用类型化场景轨道，与波形轨道共享单调时钟、预调度、延迟
@@ -364,8 +367,8 @@ AI 模型响应慢不是宿命，但也不能把所有交互都寄托在云端�
 | P0 | YCY/Yokonex 官方协议与公开生态矩阵 | `YCY-YOKONEX/YCY-YOKONEX-OpenSource`、`YCY-YOKONEX/API-bridge` 和公开第三方生态已进入阅读队列；下一步逐仓读取协议/接口/SDK/事件适配，建立与 DG-Lab 同级的品牌能力矩阵，许可证未明或强 copyleft 源码不得复制 |
 | P0 | GDDZ 设备 capability contract v1 | YCY/Yokonex 虚拟合同、`outputScheduler` speed/mode mapper、生产 HTTP fixture、backend replay player、DG-Lab 虚拟合同、`dglab.intensity` mapper、`dglab.pulse` scheduler playback、DG-Lab backend replay player/API seam、in-memory/HTTP monitor-stream、failure fixture、桌面 DG-Lab pulse 回放与当前七标签 Tavern DG-Lab HUD 已 `mock-tested`；独立主客户端 driver 需求已 `implemented`；下一步补当前七标签空安装、真实 SillyTavern 和真实主客户端实现 |
 | P0 | 延迟埋点和基准 | `/api/diagnostics/latency` 已提供 backend HTTP、输出调度和回放播放器 P50/P95/P99 基线；下一步补 UI 输入、意图、模型首 token、工具生成、主客户端下发、回读、自动停止和低端设备 benchmark |
-| P0 | UI/UX 信息架构冻结 | 全局判断条、独立桌宠几何和设备/控制/设备设置合并已形成首批 `mock-tested` 责任合同；继续为波形、角色、桌宠设置、语音、剧情和反馈建立唯一权威工作区并补完整矩阵 |
-| P0 | 用户批评扩散审计 | 设备页、实时控制、设置安全/模型和控件语义已完成一轮 sibling audit 与控制中心收口；继续审计波形重复、桌宠深功能只在悬浮窗、玩法目录缩水和 `main` 能力丢失，每类记录错误假设、同类范围、证据和下一步 |
+| P0 | UI/UX 信息架构冻结 | 全局判断条、独立桌宠几何、四个一级目的地以及设备/控制/模型/诊断最终职责迁移已形成首批 `mock-tested` 合同；继续为标准波形场景、角色、桌宠设置、语音、剧情和反馈建立唯一权威工作区并补完整矩阵 |
+| P0 | 用户批评扩散审计 | 设备页、实时控制、设置安全/模型、控件语义和控制中心职责已完成一轮 sibling audit；波形输入已收口但工程深度仍缺失。继续审计桌宠深功能只在悬浮窗、玩法目录缩水和 `main` 能力丢失，每类记录错误假设、同类范围、证据和下一步 |
 | P1 | 角色卡导入导出 MVP | 原生 JSON 与 SillyTavern V1/V2 JSON 的清洗预览、一次性二次确认应用、安全导出和生产浏览器矩阵已 `mock-tested`；PNG 元数据、YAML、云同步、多角色、原生文件对话框与 fresh install 继续 `blocked` |
 | P1 | 安装客户端安全唤起与兼容恢复 | 三个固定波形来源 URL、冷/热/macOS 生命周期、渲染器就绪队列、当前开发态 Electron 跳转和反例门禁已 `mock-tested`；下一步证明签名 macOS/Windows/Linux 安装包注册与系统分发、fresh install/升级/多安装冲突、客户端不可用恢复和返回原任务，之后才能删除酒馆重复编辑器 |
 | P2 | SillyTavern 兼容维护 | 当前七标签 HUD 空安装、真实宿主、缩放和用户主题在发布门禁或兼容代码变化时补证，不作为主要制作面 |

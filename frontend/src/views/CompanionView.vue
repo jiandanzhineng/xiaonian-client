@@ -163,7 +163,7 @@ onBeforeUnmount(() => clearTimeout(clearTimer));
             <textarea ref="composer" v-model="state.chatDraft" rows="1" maxlength="4000" placeholder="和小念说点什么" :disabled="!state.backendOnline || !runtime.aiReady.value || state.chatPending" @keydown.enter.exact.prevent="submit"></textarea>
             <button type="submit" class="companion-compose__send" :disabled="!canSend" title="发送" aria-label="发送"><SendHorizontal :size="19" /></button>
           </form>
-          <p v-if="!runtime.aiReady.value">模型尚未配置。<button type="button" @click="emit('navigate', 'settings')">前往设置</button></p>
+          <p v-if="!runtime.aiReady.value">模型尚未配置。<button type="button" @click="emit('navigate', 'settings', 'ai')">前往设置</button></p>
           <p v-else-if="!state.backendOnline">小念服务未连接，消息会保留在输入框。</p>
           <p v-else>Enter 发送，Shift + Enter 换行</p>
         </footer>
@@ -174,12 +174,12 @@ onBeforeUnmount(() => clearTimeout(clearTimer));
           <header><Sparkles :size="16" /><span>人物</span></header>
           <strong>{{ roleName }}</strong>
           <p>{{ role.persona || '住在你身边、尊重边界的陪伴角色。' }}</p>
-          <button type="button" @click="emit('navigate', 'settings')"><Settings2 :size="15" />打开设置</button>
+          <button type="button" @click="emit('navigate', 'settings', 'ai')"><Settings2 :size="15" />打开设置</button>
         </section>
 
         <section class="companion-context__status">
           <header><ShieldCheck :size="16" /><span>当前状态</span></header>
-          <button type="button" @click="emit('navigate', 'devices')"><i :data-tone="deviceOnline ? 'ok' : 'idle'"></i><span><strong>{{ deviceName }}</strong><small>{{ deviceOnline ? '设备在线' : '没有在线设备' }}</small></span></button>
+          <button type="button" @click="emit('navigate', 'settings', 'devices')"><i :data-tone="deviceOnline ? 'ok' : 'idle'"></i><span><strong>{{ deviceName }}</strong><small>{{ deviceOnline ? '设备在线' : '没有在线设备' }}</small></span></button>
           <div><i :data-tone="runtime.watchdog.value.tone"></i><span><strong>{{ runtime.watchdog.value.label }}</strong><small>{{ runtime.watchdog.value.detail }}</small></span></div>
           <div><i :data-tone="state.screenWatchActive ? 'ok' : state.screenContext ? 'info' : 'idle'"></i><span><strong>{{ runtime.screenStateLabel.value }}</strong><small>{{ state.screenWatchActive ? state.screenWatchStatus : '画面只在明确授权后读取' }}</small></span></div>
         </section>

@@ -1,5 +1,179 @@
 # Quality Decay Ledger
 
+## 2026-08-09 Settings Ownership And Cross-Brand Waveform IA Repair
+
+Base commit and rollback point: `1b4c71a` (`fix: remove clipped native pet
+rings`). The `GDDZ` worktree was clean at entry. Development Vite and Electron
+belong to this worktree at `5174/9224`. This round is UI, ownership and contract
+work only. No physical-device output, pairing, write or hardware acceptance is
+authorized; short-output behavior may be inspected only through static and
+mock/runtime tests.
+
+### Before Action
+
+- User-visible defect class: the provisional top-level `控制中心` is another
+  responsibility island. It forces users to leave dialogue, wave editing or a
+  play to inspect prerequisites, and it makes device selection, persistent
+  permission, live status, sampling, output tests and audit look like one
+  product destination. The waveform workspace repeats the same mistake by
+  presenting `图库与生成`, `YCY 音频与录制` and `DG-Lab Pulse` as three peer
+  products even though library content, capture and file formats are inputs to
+  one engineering timeline.
+- Root false assumptions: a source module or historical implementation file is
+  not automatically a user task; a status projection is not automatically an
+  editor; a device brand is not a waveform type; and removing a navigation item
+  is not sufficient if its safety behavior becomes unreachable or duplicated.
+- Latest-commit audit: `1b4c71a` changes only native pet elevation and verifier
+  coverage. It does not create this IA defect, but its roadmap update correctly
+  supersedes the earlier control-center acceptance. The earlier `26f1d57`
+  consolidation is still valuable evidence because `DeviceControlCenter.vue`
+  contains fail-closed safety confirmation, version revocation, channel gates,
+  limits, sampling rollback, two-step short tests, STOP and audit loading. Those
+  behaviors must move intact rather than disappear with the page.
+- Sibling paths: global judgment repairs, companion device repair, waveform
+  prerequisite repair, pet handoff, settings scroll/state, Electron protocol
+  activation, source draft retention, no/one/multiple devices, offline/reconnect,
+  permission rejection, model missing, active output and audit-error states all
+  share the changed ownership contract.
+- UI skill evidence: reread `ui-ux-pro-max/SKILL.md`,
+  `references/quick-reference.md`, repository `AGENTS.md`, the complete
+  requirements charter, long-running roadmap, managed ledger and verification
+  matrix. Ran design-system search `desktop AI companion device settings
+  waveform timeline multi-device orchestration`, UX search `information
+  architecture task ownership settings contextual status progressive disclosure
+  navigation`, web search `timeline editor waveform channels units frequency
+  duration status accessibility`, and chart search `waveform timeline real time
+  multi-series device actuator`. Selected one authoritative owner per setting,
+  contextual status/repair, progressive disclosure, preserved navigation state,
+  explicit units, a time-axis line/timeline representation, non-color series
+  distinction, keyboard labels and live status announcements. Rejected the
+  generated purple/pink AI landing-page palette, OLED-only theme, marketing
+  layout, detached dashboard, decorative glow and more nested cards because
+  they conflict with the established restrained liquid-glass desktop product,
+  dual themes and operational priority.
+- The supplied long-form article remains advisory. Its device-router,
+  local-first, typed memory, permission and graceful-degradation ideas stay in
+  long-horizon planning; this slice does not silently adopt suggested libraries,
+  biometric inference or unproved latency values.
+
+### Decision And Planned Falsification
+
+- Remove `控制中心` from primary navigation. `设置 / 设备与控制` becomes the
+  single owner of authorized target preference, control enablement, versioned
+  safety consent, channel permissions, limits and guarded setup tests.
+  `设置 / 高级诊断` owns raw live input/output, sampling and audit. The global
+  judgment strip remains the always-visible status/STOP/repair projection.
+- Keep `工作区` as one waveform job. Rename `图库与生成` to `波形库`, describe
+  YCY capture as an input source, and describe DG-Lab Pulse as a file import
+  adapter rather than a brand-specific workbench. Preserve all existing source
+  drafts and stop ownership during this semantic migration.
+- Establish, but do not falsely claim to finish, the cross-brand scene contract:
+  DG-Lab, YCY and CUNZHI01 electrical hosts compile one normalized waveform;
+  YCY cup, YCY enema and CUNZHI01 actuators occupy typed tracks on the same
+  monotonic scene clock. Explicit engineering fields are frequency in Hz,
+  period/time-step and pulse width in ms, duty cycle in percent, amplitude
+  envelope and phase, tempo/time signature/bar, clip/loop/total duration, target
+  channels, device units, latency compensation, readback drift and disconnect
+  policy. Unsupported capability must degrade visibly or block fail-closed.
+- Alternative rejected: keep the control center and merely add shortcuts. This
+  preserves code locality but leaves the user switching pages and maintains the
+  false product boundary. Alternative deferred: build the complete normalized
+  compiler/scheduler in this same slice. It would mix a safety-critical backend
+  redesign with IA migration and create evidence that cannot be closed without
+  protocol fixtures and hardware authorization.
+- One-step horizon: relocate behavior and correct user-facing ownership without
+  changing physical output semantics. Ten-step horizon: extract normalized
+  waveform/source adapters, typed scene tracks, multi-target capability
+  compilation and synchronized virtual-device fixtures. Hundred-step horizon:
+  brands and transports remain replaceable adapters while one project format,
+  permission model, clock, audit trail and emergency barrier survive protocol
+  and platform evolution.
+- Counterfactual: Settings could become another overloaded control center. Keep
+  only persistent preferences and setup verification in `设备与控制`, move raw
+  telemetry/audit to `高级诊断`, and project task-critical target/readiness next
+  to the task. If contextual repairs still require recall or lose draft/scroll
+  state, the migration fails.
+- Planned falsification: static ownership tests must fail if `控制中心` returns
+  to primary navigation, if safety fields exist in more than one editor, or if
+  Pulse is again presented as a standalone workbench. Behavioral/static tests
+  must retain consent versioning/revoke, fail-closed parent gate, all limits,
+  sampling rollback, two-click expiry, STOP and audit loading. Browser/Electron
+  checks must verify direct contextual repair, settings section selection,
+  source draft preservation, active playback stop, no/one/multiple/offline
+  devices, both themes, required widths, zoom, keyboard and text-fit. A build or
+  one screenshot cannot close visual acceptance.
+
+### Result And Hostile Review
+
+- `mock-tested`: the independent `控制中心` destination and
+  `DeviceAccessView.vue` are removed from the desktop navigation. Its retained
+  behaviors now have explicit owners: `设置 / 设备与控制` owns the authorized
+  target, versioned safety confirmation, parent/child control gates, limits and
+  guarded short channel tests; `设置 / 高级诊断` owns live input/output,
+  capabilities, sampling and audit; the shell strip remains the global status,
+  STOP and precise repair projection. Legacy `view=devices` navigation is
+  converted to `设置 / 设备与控制` instead of opening an orphan route.
+- `mock-tested`: Settings has three same-level sections (`设备与控制`,
+  `AI 与模型`, `高级诊断`) and keeps each section alive, so an unsaved control
+  draft survives switching to diagnostics and back. Device and safety blockers
+  route to `设备与控制`; model blockers route to `AI 与模型`. The first native
+  run exposed a stale absolute scroll assertion after the shell strip became
+  global; the verifier now compares the strip's actual bottom with the content
+  viewport top and rejects overlap without assuming a historical coordinate.
+- Hostile ownership review found that the first split still rendered the global
+  control-target selector inside `高级诊断`. That would let a diagnostic surface
+  mutate the same persistent target owned by `设备与控制`. Diagnostics now shows
+  a read-only `诊断目标` projection, and static plus live Electron checks reject
+  a selector or target editor in that section.
+- `mock-tested`: the waveform sources are now `波形库`, `音频与录制` and
+  `Pulse 文件`. DG-Lab Pulse is presented as a file-format adapter, not a second
+  workbench. The Pulse preview derives channel, frame count, Hz, ms per frame,
+  amplitude range and total duration from the imported data. The checked sample
+  renders `32 Hz`, `300 ms/帧`, `0-18` and `1.2 秒`; labels no longer call a
+  millisecond interval a frequency or mix file input with output-target identity.
+- Hostile input review found that the first summary implementation read object
+  frames but not the backend-supported `[frequency, intensity]` tuple form and
+  forced every explicit duration below 500ms up to 500ms. Both false displays
+  are corrected: tuple frames use the same field semantics as the compiler,
+  explicit short durations stay exact, and malformed engineering values show
+  `待校验` instead of invented defaults. Adjacent tests cover all three cases.
+- Hostile diff review found no backend scheduler, device command, permission,
+  emergency-stop, secret, installer or physical transport change. The current
+  Pulse execution path still filters targets by `dglab.pulse`; no canonical
+  project schema, multi-track editor, YCY/CUNZHI01 compiler or synchronized
+  heterogeneous scene exists. The UI copy names that intended architecture but
+  is not evidence that cross-brand playback works. That gap remains P0 and
+  blocks any multi-brand readiness claim.
+- Fresh focused evidence: `npm run build` completed; `npm run test:frontend`
+  passed 113 tests; `npm run verify:waveform-workspace:browser` covered
+  320/375/768/1024/1440/1920, light/dark, all three inputs, continuous resize,
+  125% zoom, keyboard order and internal text fit; `npm run
+  verify:native-desktop` covered both Settings owners, retained draft state,
+  Pulse engineering labels, exact repair routes and pet handoff in the current
+  Electron runtime. Screenshots include
+  `output/playwright/native-desktop/main-settings-devices-dark-1180x800.png`,
+  `main-settings-diagnostics-light-1180x800.png` and
+  `main-waveform-dglab-light-1180x800.png`.
+
+| Quality dimension | Assessment | Evidence |
+| --- | --- | --- |
+| Functionality | improved | The rejected destination is removed while its settings, diagnostics and guarded-test behavior stays reachable |
+| Safety | unchanged | Existing consent, parent gates, short-test confirmation and global STOP semantics are retained; no output backend changed |
+| Evidence integrity | improved | Navigation ownership, draft retention, precise repair routes and real derived Pulse units have executable checks |
+| Installation | unchanged | No packaged or fresh-install artifact was exercised |
+| Compatibility | improved | Legacy `view=devices` requests resolve to the new settings owner rather than a deleted view |
+| UX | improved | Daily navigation loses a responsibility island and settings/format labels describe user tasks rather than source modules |
+| Performance | unchanged | `KeepAlive` retains three bounded settings sections; no low-resource benchmark was run |
+| Maintainability | improved | One settings component is projected by explicit modes instead of duplicating safety and diagnostics editors |
+| Observability | improved | Raw telemetry, sampling and audit now have an explicit advanced-diagnostics owner |
+| Security | unchanged | No credential, origin, IPC or transport boundary changed |
+
+Residual evidence is `blocked` for the canonical waveform/scene schema,
+capability-aware DG-Lab/YCY/CUNZHI01 compilation, synchronized cup/enema/
+CUNZHI01 actuator tracks, readback/drift/disconnect recovery, packaged/fresh
+install, low-resource, real-user and physical-device acceptance. Roll back this
+round to `1b4c71a`.
+
 ## 2026-08-09 Native Pet Single-Contour And Transparent-Edge Repair
 
 Base commit and rollback point: `79237cc` (`fix: prove versioned global stop

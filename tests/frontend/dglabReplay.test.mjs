@@ -35,7 +35,25 @@ describe('DG-Lab replay presentation helpers', () => {
     });
     assert.equal(local.channel, 'B');
     assert.equal(local.frameCount, 2);
+    assert.equal(local.frequencyLabel, '25-60 Hz');
+    assert.equal(local.frameIntervalLabel, '600 ms/帧');
+    assert.equal(local.amplitudeLabel, '0-12');
     assert.equal(local.durationLabel, '1.2 秒');
+
+    const tupleFrames = dglabPulseLocalSummary({
+      durationMs: 120,
+      frames: [[10, 20], [120, 80]],
+    });
+    assert.equal(tupleFrames.frequencyLabel, '10-120 Hz');
+    assert.equal(tupleFrames.frameIntervalLabel, '60 ms/帧');
+    assert.equal(tupleFrames.amplitudeLabel, '20-80');
+    assert.equal(tupleFrames.durationLabel, '0.1 秒');
+
+    const malformedFrame = dglabPulseLocalSummary({ durationMs: 'invalid', frames: [{ frequency: 'invalid' }] });
+    assert.equal(malformedFrame.frequencyLabel, '待校验 Hz');
+    assert.equal(malformedFrame.frameIntervalLabel, '待校验 ms/帧');
+    assert.equal(malformedFrame.amplitudeLabel, '待校验');
+    assert.equal(malformedFrame.durationLabel, '待校验');
 
     const plan = summarizeDglabReplayPlan({
       actionCount: 2,

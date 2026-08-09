@@ -6,14 +6,12 @@ import {
   MessageCircleMore,
   Moon,
   Pause,
-  RadioTower,
   RefreshCw,
   Settings2,
   Sparkles,
   Sun,
 } from '@lucide/vue';
 import CompanionView from '../views/CompanionView.vue';
-import DeviceAccessView from '../views/DeviceAccessView.vue';
 import PlaysView from '../views/PlaysView.vue';
 import SettingsView from '../views/SettingsView.vue';
 import WorkspaceView from '../views/WorkspaceView.vue';
@@ -25,10 +23,14 @@ const runtime = useXiaoNianRuntime();
 const state = runtime.state;
 const storage = globalThis.localStorage;
 const allowedWorkspaceSources = Object.freeze(['library', 'ycy', 'dglab']);
+const allowedSettingsSections = Object.freeze(['devices', 'ai', 'diagnostics']);
+const allowedViews = Object.freeze(['xiaonian', 'workspace', 'plays', 'settings']);
 const routeParams = new URLSearchParams(globalThis.location?.search || '');
 const initialWorkspaceSource = allowedWorkspaceSources.includes(routeParams.get('source')) ? routeParams.get('source') : 'library';
-const activeView = ref(routeParams.get('view') === 'workspace' ? 'workspace' : 'xiaonian');
+const initialSettingsSection = allowedSettingsSections.includes(routeParams.get('section')) ? routeParams.get('section') : 'devices';
+const activeView = ref(allowedViews.includes(routeParams.get('view')) ? routeParams.get('view') : 'xiaonian');
 const workspaceSource = ref(initialWorkspaceSource);
+const settingsSection = ref(initialSettingsSection);
 const activePanel = ref('');
 const theme = ref(globalThis.document?.documentElement?.dataset?.theme === 'dark' ? 'dark' : 'light');
 const mainContent = ref(null);
@@ -36,7 +38,6 @@ const viewScrollPositions = new Map();
 const views = Object.freeze([
   { key: 'xiaonian', label: '小念', compactLabel: '小念', icon: MessageCircleMore },
   { key: 'workspace', label: '工作区', compactLabel: '工作区', icon: AudioLines },
-  { key: 'devices', label: '控制中心', compactLabel: '控制', icon: RadioTower },
   { key: 'plays', label: '玩法', compactLabel: '玩法', icon: Gamepad2 },
   { key: 'settings', label: '设置', compactLabel: '设置', icon: Settings2 },
 ]);
@@ -50,8 +51,11 @@ function togglePanel(panel) {
   activePanel.value = activePanel.value === panel ? '' : panel;
 }
 
-async function navigate(view) {
-  const nextView = views.some((item) => item.key === view) ? view : 'xiaonian';
+async function navigate(view, section = '') {
+  const requestedView = view === 'devices' ? 'settings' : view;
+  const nextView = views.some((item) => item.key === requestedView) ? requestedView : 'xiaonian';
+  const requestedSection = view === 'devices' ? 'devices' : section;
+  if (nextView === 'settings' && allowedSettingsSections.includes(requestedSection)) settingsSection.value = requestedSection;
   if (mainContent.value) viewScrollPositions.set(activeView.value, mainContent.value.scrollTop);
   activeView.value = nextView;
   await nextTick();
@@ -134,9 +138,8 @@ onBeforeUnmount(() => globalThis.window?.removeEventListener?.('xiaonian:desktop
     <main ref="mainContent" class="native-shell__content" tabindex="-1">
       <CompanionView v-if="activeView === 'xiaonian'" @navigate="navigate" />
       <WorkspaceView v-else-if="activeView === 'workspace'" :source="workspaceSource" @update:source="workspaceSource = $event" @navigate="navigate" />
-      <DeviceAccessView v-else-if="activeView === 'devices'" @navigate="navigate" />
       <PlaysView v-else-if="activeView === 'plays'" />
-      <SettingsView v-else />
+      <SettingsView v-else :section="settingsSection" @update:section="settingsSection = $event" />
     </main>
 
     <button type="button" class="native-shell__mobile-stop" :disabled="state.stopBusy" @click="runtime.emergencyStop"><Pause :size="18" /><span>全部停止</span></button>

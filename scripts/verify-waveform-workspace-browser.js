@@ -128,13 +128,20 @@ async function main() {
         await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
         for (const source of sources) {
           const labels = {
-            library: /图库与生成/,
-            ycy: /YCY 音频与录制/,
-            dglab: /DG-Lab Pulse/,
+            library: /波形库/,
+            ycy: /音频与录制/,
+            dglab: /Pulse 文件/,
           };
           await page.locator('.waveform-workspace__sources').getByRole('button', { name: labels[source] }).click();
           const editorSelector = source === 'library' ? '.wave-studio' : source === 'ycy' ? '.ycy-replay:not(.dglab-replay)' : '.dglab-replay';
           await page.locator(`[data-testid="waveform-workspace"] ${editorSelector}`).waitFor();
+          if (source === 'dglab') {
+            const engineeringText = await page.locator('.dglab-replay__metrics').innerText();
+            assert.match(engineeringText, /脉冲频率[\s\S]*Hz/);
+            assert.match(engineeringText, /帧间隔[\s\S]*ms\/帧/);
+            assert.match(engineeringText, /幅值范围/);
+            assert.match(engineeringText, /总时长/);
+          }
           assert.deepEqual(await inspectWorkspace(page), [], `${width}px ${theme} ${source}`);
           await page.screenshot({
             path: path.join(outputRoot, `${width}-${theme}-${source}.png`),

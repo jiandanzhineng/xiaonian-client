@@ -890,7 +890,7 @@ test('one waveform owner blocks every sibling replay until the active session st
   ycy.runtime.state.dglabReplayPlayback = { playbackId: 'already-playing' };
 
   assert.equal(ycy.runtime.waveformActivity.value.kind, 'dglab');
-  assert.match(ycy.runtime.waveformOwnershipBlocker('ycy'), /DG-Lab Pulse 正在回放/);
+  assert.match(ycy.runtime.waveformOwnershipBlocker('ycy'), /Pulse 文件正在回放/);
   assert.equal(await ycy.runtime.playYcyReplay({ device: ycy.device }), null);
   assert.equal(ycy.played.length, 0);
   assert.match(ycy.runtime.state.notice.message, /请先停止当前会话/);

@@ -540,10 +540,10 @@ async function main() {
     const waveformWorkspace = mainPage.locator('[data-testid="waveform-workspace"]');
     await waveformWorkspace.waitFor();
     const workspaceText = await waveformWorkspace.innerText();
-    assert.match(workspaceText, /波形工作区/);
-    assert.match(workspaceText, /图库与生成/);
-    assert.match(workspaceText, /YCY 音频与录制/);
-    assert.match(workspaceText, /DG-Lab Pulse/);
+    assert.match(workspaceText, /波形工作台/);
+    assert.match(workspaceText, /波形库/);
+    assert.match(workspaceText, /音频与录制/);
+    assert.match(workspaceText, /Pulse 文件/);
     assert.match(workspaceText, /设备/);
     assert.match(workspaceText, /控制/);
     assert.match(workspaceText, /安全/);
@@ -566,7 +566,7 @@ async function main() {
     ]), []);
     await captureMain(mainPage, `main-waveform-library-${initialTheme}-${mainViewport.width}x${mainViewport.height}.png`);
 
-    await waveformWorkspace.getByRole('button', { name: /YCY 音频与录制/ }).click();
+    await waveformWorkspace.getByRole('button', { name: /音频与录制/ }).click();
     await waveformWorkspace.locator('.ycy-audio').waitFor();
     assert.equal(await waveformWorkspace.locator('.wave-studio').count(), 0);
     assert.equal(await waveformWorkspace.locator('.ycy-replay:not(.dglab-replay)').count(), 1);
@@ -581,9 +581,12 @@ async function main() {
     ]), []);
     await captureMain(mainPage, `main-waveform-ycy-${initialTheme}-${mainViewport.width}x${mainViewport.height}.png`);
 
-    await waveformWorkspace.getByRole('button', { name: /DG-Lab Pulse/ }).click();
+    await waveformWorkspace.getByRole('button', { name: /Pulse 文件/ }).click();
     await waveformWorkspace.locator('.dglab-replay').waitFor();
     assert.equal(await waveformWorkspace.locator('.dglab-replay').count(), 1);
+    const pulseEngineeringText = await waveformWorkspace.locator('.dglab-replay__metrics').innerText();
+    assert.match(pulseEngineeringText, /脉冲频率[\s\S]*Hz/);
+    assert.match(pulseEngineeringText, /帧间隔[\s\S]*ms\/帧/);
     assert.deepEqual(await inspectTextFit(mainPage, [
       '.dglab-replay__head strong',
       '.dglab-replay__metrics strong',
@@ -593,30 +596,55 @@ async function main() {
     await captureMain(mainPage, `main-waveform-dglab-${initialTheme}-${mainViewport.width}x${mainViewport.height}.png`);
     process.stderr.write('[native-desktop] unified waveform workspace captured across all source adapters\n');
 
-    assert.equal(await mainPage.getByRole('button', { name: '控制', exact: true }).count(), 0);
-    await mainPage.getByRole('button', { name: '控制中心', exact: true }).click();
-    const controlCenterView = mainPage.locator('[data-testid="control-center-view"]');
-    const controlCenter = mainPage.locator('[data-testid="device-control-center"]');
-    await controlCenter.waitFor();
-    assert.equal(await mainPage.locator('.native-shell__content').evaluate((node) => node.scrollTop), 0);
-    const deviceText = await controlCenterView.innerText();
-    assert.doesNotMatch(deviceText, /SETUP FLOW|酒馆桥接|设备精灵|控制 HUD|实时桥接监看/);
-    assert.equal(await mainPage.getByRole('button', { name: /接入新设备|扫描设备|开始配对|设备配网/ }).count(), 0);
-    assert.match(deviceText, /控制中心/);
-    const handoffVisible = await controlCenter.locator('.control-center__handoff').count() === 1;
-    assert.match(deviceText, handoffVisible ? /设备连接由主客户端管理/ : /主客户端在线/);
-    assert.match(deviceText, /感应输入/);
-    assert.match(deviceText, /设备输出/);
-    assert.match(deviceText, /安全与输出边界/);
-    assert.match(deviceText, /短时测试/);
-    assert.match(deviceText, /返回对话/);
-    assert.equal(await mainPage.locator('[data-testid="control-view"]').count(), 0);
+    assert.equal(await mainPage.getByRole('button', { name: '控制中心', exact: true }).count(), 0);
+    await mainPage.getByRole('button', { name: '设置', exact: true }).click();
+    const settingsView = mainPage.locator('[data-testid="settings-view"]');
+    await settingsView.waitFor();
+    const deviceSettings = mainPage.locator('[data-testid="device-control-settings"]');
+    await deviceSettings.waitFor();
+    const deviceSettingsText = await deviceSettings.innerText();
+    assert.doesNotMatch(deviceSettingsText, /控制中心|感应输入|设备输出|最近控制记录/);
+    assert.match(deviceSettingsText, /安全与输出边界/);
+    assert.match(deviceSettingsText, /短时通道测试/);
+    assert.match(deviceSettingsText, /设备控制总开关/);
+    assert.equal(await mainPage.locator('[data-testid="device-diagnostics"]').count(), 0);
+    assert.equal(await mainPage.locator('[data-testid="control-center-view"]').count(), 0);
     assert.equal(await mainPage.locator('[data-testid="realtime-control-workspace"]').count(), 0);
-    const deviceHistory = mainPage.locator('.control-center__history');
+
+    const masterSwitch = deviceSettings.locator('.control-center__master-switch input[role="switch"]');
+    const originalMasterState = await masterSwitch.isChecked();
+    await masterSwitch.setChecked(!originalMasterState);
+    await settingsView.getByRole('button', { name: /AI 与模型/ }).click();
+    const settingsPanel = mainPage.locator('.settings-view .xn-settings-panel');
+    await settingsPanel.waitFor();
+    const aiSettingsText = await settingsPanel.innerText();
+    assert.match(aiSettingsText, /AI 与主动回合/);
+    assert.match(aiSettingsText, /模型配置/);
+    assert.doesNotMatch(aiSettingsText, /设备控制总开关|安全确认|设备通道权限/);
+
+    await settingsView.getByRole('button', { name: /设备与控制/ }).click();
+    await deviceSettings.waitFor();
+    assert.equal(await masterSwitch.isChecked(), !originalMasterState, 'unsaved device settings draft was discarded');
+    await masterSwitch.setChecked(originalMasterState);
+
+    await settingsView.getByRole('button', { name: /高级诊断/ }).click();
+    const diagnostics = mainPage.locator('[data-testid="device-diagnostics"]');
+    await diagnostics.waitFor();
+    const diagnosticsText = await diagnostics.innerText();
+    assert.match(diagnosticsText, /感应输入/);
+    assert.match(diagnosticsText, /设备输出/);
+    assert.match(diagnosticsText, /采样与同步/);
+    assert.match(diagnosticsText, /最近控制记录/);
+    assert.match(diagnosticsText, /控制目标只在“设备与控制”中修改/);
+    assert.doesNotMatch(diagnosticsText, /设备控制总开关|安全确认|短时通道测试/);
+    assert.equal(await diagnostics.locator('.control-center__picker').count(), 0);
+    assert.equal(await diagnostics.locator('select').count(), 0);
+    const deviceHistory = diagnostics.locator('.control-center__history');
     assert.equal(await deviceHistory.getAttribute('open'), null);
     await deviceHistory.locator('summary').click();
     assert.notEqual(await deviceHistory.getAttribute('open'), null);
-    const themeParity = await controlCenterView.evaluate((node) => ({
+
+    const themeParity = await settingsView.evaluate((node) => ({
       viewColor: getComputedStyle(node).color,
       bodyColor: getComputedStyle(document.body).color,
       viewBackground: getComputedStyle(node).backgroundColor,
@@ -628,59 +656,39 @@ async function main() {
       '.app-header__nav button',
       '.app-header__actions button',
       '.native-page__header h1',
-      '.control-center-view__toolbar button',
+      '.settings-view__sections strong',
+      '.settings-view__sections small',
       '.control-center__device-copy strong',
       '.control-center__picker span',
       '.control-center__status span',
       '.control-center__meters label',
       '.control-center__section-head h2',
-      '.control-center__master-switch strong',
-      '.control-center__channels strong',
-      '.control-center__limits > label > span:first-child',
       '.control-center__facts strong',
       '.control-center__rate button',
-      '.control-center__tests button',
       '.control-center__history summary strong',
     ]), []);
     assert.equal(await mainPage.locator('.app-header__stop').isVisible(), true);
-    await deviceHistory.locator('summary').click();
-    await mainPage.locator('.native-shell__content').evaluate((node) => node.scrollTo({ top: 0, behavior: 'auto' }));
-    await captureMain(mainPage, `main-control-center-${initialTheme}-${mainViewport.width}x${mainViewport.height}.png`);
+    const globalJudgmentBox = await globalJudgment.boundingBox();
+    const mainContentBox = await mainPage.locator('.native-shell__content').boundingBox();
+    assert.ok(globalJudgmentBox && mainContentBox, 'global judgment or main content has no visible box');
+    assert.ok(globalJudgmentBox.y + globalJudgmentBox.height <= mainContentBox.y + 1, 'global judgment overlaps the Settings viewport');
+    await captureMain(mainPage, `main-settings-diagnostics-${initialTheme}-${mainViewport.width}x${mainViewport.height}.png`);
+
     await mainPage.getByRole('button', { name: initialTheme === 'dark' ? '切换浅色主题' : '切换深色主题' }).click();
-    const alternateControlTheme = initialTheme === 'dark' ? 'light' : 'dark';
+    const alternateSettingsTheme = initialTheme === 'dark' ? 'light' : 'dark';
+    await settingsView.getByRole('button', { name: /设备与控制/ }).click();
     assert.deepEqual(await inspectTextFit(mainPage, [
+      '.settings-view__sections strong',
       '.control-center__device-copy strong',
       '.control-center__status span',
       '.control-center__section-head h2',
       '.control-center__master-switch strong',
       '.control-center__consent strong',
-      '.control-center__facts strong',
       '.control-center__tests button',
     ]), []);
-    await captureMain(mainPage, `main-control-center-${alternateControlTheme}-${mainViewport.width}x${mainViewport.height}.png`);
-    await mainPage.getByRole('button', { name: alternateControlTheme === 'dark' ? '切换浅色主题' : '切换深色主题' }).click();
-    process.stderr.write('[native-desktop] unified device control center captured in both themes\n');
-
-    await mainPage.getByRole('button', { name: '设置', exact: true }).click();
-    await mainPage.locator('[data-testid="settings-view"]').waitFor();
-    const settingsText = await mainPage.locator('[data-testid="settings-view"]').innerText();
-    assert.doesNotMatch(settingsText, /高级判断/);
-    assert.doesNotMatch(settingsText, /设备控制总开关|安全确认|设备通道权限|输出上限/);
-    assert.match(settingsText, /AI 与主动回合/);
-    assert.match(settingsText, /模型配置/);
-    assert.equal(await mainPage.locator('[data-testid="settings-advanced-judgment"]').count(), 0);
-    const settingsPanelBox = await mainPage.locator('.settings-view .xn-settings-panel').boundingBox();
-    const globalJudgmentBox = await globalJudgment.boundingBox();
-    assert.ok(globalJudgmentBox && settingsPanelBox, 'global judgment or settings panel has no visible box');
-    assert.ok(globalJudgmentBox.y < settingsPanelBox.y, 'global judgment must stay above Settings details');
-    assert.deepEqual(await inspectTextFit(mainPage, [
-      '.xn-config-card__head strong',
-      '.xn-switch-row b',
-      '.xn-model-status b',
-      '.xn-settings-save',
-    ]), []);
-    await captureMain(mainPage, `main-settings-${initialTheme}-${mainViewport.width}x${mainViewport.height}.png`);
-    process.stderr.write('[native-desktop] settings details captured below global judgment\n');
+    await captureMain(mainPage, `main-settings-devices-${alternateSettingsTheme}-${mainViewport.width}x${mainViewport.height}.png`);
+    await mainPage.getByRole('button', { name: alternateSettingsTheme === 'dark' ? '切换浅色主题' : '切换深色主题' }).click();
+    process.stderr.write('[native-desktop] Settings ownership and diagnostics captured in both themes\n');
 
     await petPage.locator('.xn-pet__orb').waitFor({ state: 'attached' });
     await petPage.emulateMedia({ reducedMotion: 'reduce' });
@@ -899,7 +907,7 @@ async function main() {
     process.stderr.write('[native-desktop] collapsed and expanded pet captured\n');
 
     await petPage.getByRole('tab', { name: '联动' }).click();
-    await petPage.getByRole('button', { name: 'DG-Lab Pulse', exact: true }).click();
+    await petPage.getByRole('button', { name: 'Pulse 文件', exact: true }).click();
     await mainPage.bringToFront();
     await mainPage.locator('[data-testid="waveform-workspace"] .dglab-replay').waitFor();
     assert.equal(await mainPage.locator('[data-testid="desktop-shell"]').getAttribute('data-view'), 'workspace');
@@ -965,7 +973,10 @@ async function main() {
       },
       globalJudgmentPromoted: true,
       settingsJudgmentDeduplicated: true,
-      controlCenterConsolidated: true,
+      controlCenterRetired: true,
+      settingsOwnershipVerified: true,
+      settingsDraftRetentionVerified: true,
+      advancedDiagnosticsVerified: true,
       waveformWorkspaceUnified: true,
       petWaveformDeepLinkVerified: true,
       petLayout: await getPetLayout(petPage),

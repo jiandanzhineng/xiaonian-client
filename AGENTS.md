@@ -96,9 +96,23 @@ do not switch pages merely to remember prerequisites.
 The desktop shell owns the single global `全局高级判断与快捷控制` strip for
 device, output, safety, model, chain/link and command-record judgment. Settings
 must not host a duplicate advanced judgment cockpit. Device status, realtime
-control and device-related settings are one control-center journey; until they
-are fully merged, each page is only a bounded transition surface and must route
-shared prerequisites through the global strip.
+control and device-related settings consume one authoritative state but do not
+form a standalone control-center destination. Persistent authorization, safety,
+limits and guarded channel tests belong to `设置 / 设备与控制`; raw telemetry,
+sampling, capabilities and audit belong to `设置 / 高级诊断`; waveform target
+mapping and multi-device scene execution belong to `工作区`. Task surfaces must
+project their own prerequisites through the same source, repair the exact
+blocker and return without losing context. Do not recreate a top-level device,
+control, control-center or brand editor.
+
+Generic waveforms, YCY recording/audio and DG-Lab Pulse are inputs to one
+waveform/scene project, not peer products. Use `波形库`; present Pulse as a file
+adapter. DG-Lab, YCY and CUNZHI01 electrical hosts compile canonical electrical
+tracks through capability-aware adapters. YCY cup/enema and CUNZHI01 non-
+waveform actuators use separate typed scene tracks on the same monotonic clock.
+UI wording is not implementation evidence: cross-brand execution stays blocked
+until schema, compiler, scheduler, readback, drift, disconnect and final-zero
+contracts have executable virtual-device proof.
 
 Use controls by semantics: switches for persistent binary state, buttons for
 commands, radio/segments for modes, checkboxes for independent selections and
