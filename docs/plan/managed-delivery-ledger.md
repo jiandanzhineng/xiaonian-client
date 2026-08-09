@@ -107,15 +107,18 @@ this repository ledger owns the durable implementation queue.
 ### Current Evidence And Rejection
 
 - `mock-tested`: the compact pet now renders one immutable `64x64` SVG artwork
-  viewport instead of independently positioned facial DOM. Live Electron
-  checks now keep a single `13:18` avatar-to-orb frame through all 73 integer
-  orb diameters from `56..128px`. The current minimum/default/larger/maximum
-  avatars measure `40.44/52/72.22/92.44px`; whole-orb eye gap remains
-  `19.184%` and face width remains `51.910%`. The gate still preserves SVG eye
-  gap `0.265625`, screenshot-derived eye gap `0.262269`, normalized raster
-  composition and classic/blush/mint geometry. The legacy fixed `20px` inset
-  mutation is rejected. A second live gate samples 80 production-motion frames
-  across `6320ms`; eye-gap drift and left/right eye vertical offset are both
+  viewport instead of independently positioned facial DOM. Live Electron now
+  renders the complete compact icon from one canonical `72x72` visual parent:
+  surface, border, halo and fixed `52x52` avatar receive one uniform transform
+  while the outer native hit target follows all 73 integer orb diameters from
+  `56..128px`. The current minimum/default/larger/maximum avatars measure
+  `40.44/52/72.22/92.44px`; whole-orb eye gap remains `19.184%` and face width
+  remains `51.910%`. Complete-orb normalized raster RMSE is bounded at
+  `16.21/10.99/7.07` for minimum/larger/maximum, while the SVG and raster eye
+  gaps remain `0.265625/0.262269`. Legacy fixed-inset and missing-master-scale
+  mutations are rejected. Independent eye deformation has been removed from
+  the placeholder; a second live gate samples 80 whole-avatar motion frames
+  across `6320ms`, with eye-gap drift and left/right eye vertical offset both
   `0`, and an injected rotation mutant is rejected. Expanded mode
   removes the compact orb and bounds one identity avatar to `38px` in the real
   header; current light/dark captures contain neither a giant duplicate head
@@ -145,7 +148,7 @@ this repository ledger owns the durable implementation queue.
   proving the IPC authorization test is active evidence.
 - `mock-tested`: one native waveform workspace now owns library/generation, YCY
   audio/recording and DG-Lab Pulse adapters with one playback owner, contextual
-  safety projection and exact pet handoff. Frontend tests pass at 112; the real
+  safety projection and exact pet handoff. Frontend tests pass at 113; the real
   browser matrix covers six widths, two themes, all sources, continuous resize,
   keyboard, 125% effective zoom and scroll-container top/editor/bottom captures;
   live Electron covers the handoff and retains the 80-frame zero-eye-drift gate.

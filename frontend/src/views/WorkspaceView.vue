@@ -85,7 +85,7 @@ async function stopCurrent() {
     <div class="waveform-workspace__flow" aria-label="当前波形流程">
       <span data-active="true"><i>01</i><strong>来源</strong><em>{{ currentSource.label }}</em></span>
       <span :data-active="state.waveformsLoaded || state.ycyReplayImport || state.dglabReplayImport ? 'true' : 'false'"><i>02</i><strong>预览</strong><em>结构与时间线</em></span>
-      <span :data-active="device ? 'true' : 'false'"><i>03</i><strong>映射</strong><em>{{ device ? runtime.helpers.deviceName(device) : '等待设备' }}</em></span>
+      <span :data-active="device ? 'true' : 'false'"><i>03</i><strong>映射</strong><em :title="device ? runtime.helpers.deviceName(device) : undefined">{{ device ? runtime.helpers.compactDeviceName(device) : '等待设备' }}</em></span>
       <span :data-active="activity.kind !== 'idle' ? 'true' : 'false'"><i>04</i><strong>播放</strong><em>{{ activity.label }}</em></span>
     </div>
 

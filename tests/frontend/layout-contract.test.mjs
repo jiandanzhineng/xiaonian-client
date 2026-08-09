@@ -63,6 +63,7 @@ test('desktop and global pet use separate renderer surfaces', () => {
   assert.match(petSurface, /<XiaoNianPet \/>/);
   assert.match(pet, /const petOpen = ref\(false\)/);
   assert.match(pet, /class="xn-pet__orb"/);
+  assert.match(pet, /class="xn-pet__orb-visual"/);
   assert.match(pet, /import XiaoNianAvatar from '.\/XiaoNianAvatar\.vue'/);
   assert.equal(pet.match(/<XiaoNianAvatar/g)?.length, 2);
   assert.match(pet, /<XiaoNianAvatar class="xn-pet__face" \/>/);
@@ -82,11 +83,11 @@ test('pet verification host is explicit and cannot invoke native window geometry
   const main = read('frontend', 'src', 'main.js');
   const lifecycle = read('electron', 'lifecycle.js');
   const nativeDesktopCss = read('frontend', 'src', 'styles', 'native-desktop.css');
-  const browserVerifiers = [
+  const petBrowserVerifiers = [
     read('scripts', 'verify-role-cards-browser.js'),
     read('scripts', 'verify-pet-preferences-browser.js'),
-    read('scripts', 'verify-ycy-audio-browser.js'),
   ];
+  const ycyBrowserVerifier = read('scripts', 'verify-ycy-audio-browser.js');
 
   assert.match(main, /nativePetBridgeReady = \[/);
   assert.match(main, /\.every\(\(method\) => typeof nativePetBridge\?\.\[method\] === 'function'\)/);
@@ -96,11 +97,14 @@ test('pet verification host is explicit and cannot invoke native window geometry
   assert.match(pet, /dataset\?\.petHost === 'native'/);
   assert.match(nativeDesktopCss, /data-pet-host='web'[\s\S]*\.pet-surface__resize\s*\{ display: none; \}/);
   assert.match(nativeDesktopCss, /data-pet-host='web'\]\s+\.xn-pet\[data-open='true'\]\s+\.xn-pet__orb\s*\{[^}]*visibility:\s*hidden[^}]*pointer-events:\s*none/is);
-  assert.match(browserVerifiers[0], /function petSurfaceUrl\(host = 'web'\)[\s\S]*url\.searchParams\.set\('host', host\)/);
-  for (const verifier of browserVerifiers.slice(1)) assert.match(verifier, /url\.searchParams\.set\('host', 'web'\)/);
-  for (const verifier of browserVerifiers) assert.doesNotMatch(verifier, /desktop-shell__mobile-stop/);
-  assert.match(browserVerifiers[0], /verifySpoofedNativeHostDowngrades/);
-  assert.match(browserVerifiers[0], /bridgePresent:\s*false,[\s\S]*host:\s*'web',[\s\S]*dragDisplay:\s*'none',[\s\S]*resizeDisplay:\s*'none'/);
+  assert.match(petBrowserVerifiers[0], /function petSurfaceUrl\(host = 'web'\)[\s\S]*url\.searchParams\.set\('host', host\)/);
+  assert.match(petBrowserVerifiers[1], /url\.searchParams\.set\('host', 'web'\)/);
+  for (const verifier of petBrowserVerifiers) assert.doesNotMatch(verifier, /desktop-shell__mobile-stop/);
+  assert.match(petBrowserVerifiers[0], /verifySpoofedNativeHostDowngrades/);
+  assert.match(petBrowserVerifiers[0], /bridgePresent:\s*false,[\s\S]*host:\s*'web',[\s\S]*dragDisplay:\s*'none',[\s\S]*resizeDisplay:\s*'none'/);
+  assert.match(ycyBrowserVerifier, /url\.searchParams\.set\('view', 'workspace'\)/);
+  assert.match(ycyBrowserVerifier, /url\.searchParams\.set\('source', 'ycy'\)/);
+  assert.doesNotMatch(ycyBrowserVerifier, /surface', 'pet|host', 'web|xn-link-card--ycy/);
 });
 
 test('role cards use a dedicated pet subview without becoming a fifth primary tab', () => {
@@ -391,7 +395,13 @@ test('pet avatar uses one immutable vector coordinate system and a bounded expan
   const ambientMotion = petCss.split('\n').find((line) => line.includes('@keyframes xnFloat')) || '';
   assert.match(ambientMotion, /translateY\(/);
   assert.doesNotMatch(ambientMotion, /rotate(?:[XYZ])?\(|scale(?:[XYZ])?\(|skew(?:[XY])?\(/);
-  assert.match(nativeDesktopCss, /\.xn-pet__face\s*\{[^}]*--xn-avatar-size:\s*calc\(var\(--xn-orb-diameter, 72px\) \* 13 \/ 18\)/is);
+  assert.doesNotMatch(petCss, /\.xn-avatar__eye\s*\{[^}]*transform|\.xn-avatar__eye\s*\{[^}]*animation/is);
+  assert.doesNotMatch(petCss, /@keyframes\s+xnBlink/);
+  assert.match(pet, /const NATIVE_ORB_MASTER_DIAMETER = 72/);
+  assert.match(pet, /'--xn-orb-scale':\s*\(nativeLayout\.orbDiameter \/ NATIVE_ORB_MASTER_DIAMETER\)\.toFixed\(6\)/);
+  assert.match(nativeDesktopCss, /data-pet-host='native'\]\s+\.xn-pet__orb-visual\s*\{[^}]*width:\s*72px[^}]*height:\s*72px[^}]*transform:\s*translate\(-50%, -50%\) scale\(var\(--xn-orb-scale, 1\)\)/is);
+  assert.match(nativeDesktopCss, /data-pet-host='native'\]\s+\.xn-pet__face\s*\{[^}]*--xn-avatar-size:\s*52px/is);
+  assert.doesNotMatch(nativeDesktopCss, /--xn-avatar-size:\s*calc\(var\(--xn-orb-diameter/);
   assert.doesNotMatch(nativeDesktopCss, /\.xn-pet__face\s*\{[^}]*--xn-avatar-size:\s*max\(42px,\s*calc\(var\(--xn-orb-diameter, 72px\) - 20px\)\)/is);
   assert.match(nativeDesktopCss, /data-pet-mode='expanded'\]\s+\.xn-pet__orb,[\s\S]*data-pet-mode='expanded'\]\s+\.xn-pet__orb-resize\s*\{\s*display:\s*none/);
   assert.match(pet, /<XiaoNianAvatar class="xn-panel__avatar" \/>/);

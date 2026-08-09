@@ -1,5 +1,133 @@
 # Quality Decay Ledger
 
+## 2026-08-09 Native Pet Single-Master Composition Repair
+
+Base commit and rollback point: `7ceaed1` (`fix: preserve pet orb composition
+while resizing`). The `GDDZ` worktree was clean at entry. The running Vite and
+Electron processes were started from this repository and the native pet page at
+`127.0.0.1:5174/?surface=pet&host=native` is reachable through CDP `9224`. No
+physical-device output is authorized or performed.
+
+### Before Action
+
+- The user reports that the floating orb's eye spacing still visibly changes.
+  This invalidates the prior visual-acceptance claim even though its normalized
+  geometry checks were green. A fresh live Electron probe confirms that the eye
+  centers are `10.74/13.81/18.42/24.55px` apart at orb diameters
+  `56/72/96/128px`. The ratio stays near `19.18%` of the orb, but the renderer
+  separately recomputes window size, orb surface, avatar size, fixed-pixel
+  border, halo, shadow and filter. The test proved only one ratio, not that the
+  user sees one stable icon composition while dragging.
+- Root cause and false assumption: `7ceaed1` replaced one avatar-sizing formula
+  with another and treated normalized SVG feature coordinates as the complete
+  product contract. It did not create a single visual master for the orb, and
+  its saved screenshots predated the final checkpoint. Green geometry therefore
+  overclaimed real visual acceptance.
+- Sibling paths include compact minimum/default/intermediate/maximum sizes,
+  live pointer and keyboard resizing, all appearance/performance/motion modes,
+  light/dark themes, reduced motion, persistence and future static/Live2D/VRM
+  presentation adapters. Expanded-card identity remains a separate fixed header
+  projection and must not inherit compact-orb scaling.
+- UI skill evidence: reread `ui-ux-pro-max/SKILL.md`,
+  `references/quick-reference.md`, `references/pro-rules.md`, the repository
+  `AGENTS.md`, product roadmap, requirements charter, verification matrix and
+  desktop information-responsibility rules. Searched `stable visual composition
+  scalable mascot icon no layout shift transform` and `animation transform
+  scale performance reduced motion` in the UX rules. Selected one stable visual
+  parent, fixed aspect ratio, transform-only scaling, reduced-motion support and
+  exact deployed Electron inspection. Rejected another per-size formula,
+  breakpoint-specific facial tuning, font shrinking or a new decorative style.
+
+### Decision And Planned Falsification
+
+- Render the native compact orb from one canonical `72x72` visual master. The
+  native button remains the exact variable-size hit target, while the complete
+  surface, border, halo and immutable `52x52` avatar are descendants of one
+  uniformly transformed visual parent. Web-host pill and expanded-card layouts
+  remain independent projections.
+- One-step horizon: add the visual parent and prove its internal layout geometry
+  is fixed while its one uniform transform follows every allowed diameter.
+  Ten-step horizon: presentation adapters implement an explicit canonical
+  viewport contract instead of styling feature layers. Hundred-step horizon:
+  native and future platform renderers can replace the placeholder artwork
+  without changing resize, persistence, identity or safety contracts.
+- Counterfactual and pre-mortem: a transformed master may blur at fractional
+  scales, accidentally shrink the pointer target, inherit web-pill styling,
+  break dark/performance variants or combine with ambient facial transforms.
+  Keep the outer hit box untransformed, inspect the master's layout and screen
+  rectangles separately, compare normalized whole-orb rasters, cover themes and
+  performance modes, and retain the live feature-center motion gate.
+- Planned negative controls: replace the master transform with per-size avatar
+  sizing and prove the contract fails; remove the master wrapper and prove the
+  whole-orb raster/geometry gate fails. Run focused frontend contracts, build,
+  real Electron continuous-resize checks and `git diff --check`. Packaged,
+  non-macOS DPI, imported avatar and real-user acceptance remain `blocked`.
+
+### Result And Hostile Review
+
+- `mock-tested`: the native compact orb now keeps its variable-size outer
+  button as the interaction target and renders the complete visible icon from
+  one canonical `72x72` parent. Surface, border, halo and the fixed `52x52` SVG
+  avatar receive the same uniform `--xn-orb-scale`; the master retains a fixed
+  layout box and remains centered while the outer window changes size.
+- `mock-tested`: independent eye deformation and `xnBlink` were removed from
+  the placeholder. The current Electron verifier inspects all 73 integer orb
+  diameters from `56..128px`, rejects the retired fixed-inset rule and a missing
+  master-scale mutation, and samples 80 production-motion frames over `6320ms`.
+  Whole-orb eye-gap and face-width ratios remain `19.184%` and `51.910%`;
+  horizontal eye-gap drift and left/right eye-line offset are both `0`.
+  Complete-orb normalized raster RMSE is `16.21/10.99/7.07` at the
+  minimum/resized/maximum probes. These metrics expose raster variation but do
+  not convert it into subjective visual acceptance.
+- Sibling review found a stale browser verifier left behind when commit
+  `1dda651` moved the complete YCY editor out of the pet. The verifier now opens
+  the authoritative desktop waveform workspace through
+  `?view=workspace&source=ycy` and still proves output-free microphone preview,
+  second confirmation, bounded virtual A/C output with B remaining zero,
+  permission denial, emergency stop, resize, zoom and final A/B/C zero. It no
+  longer treats a removed pet editor as product evidence.
+- Responsive sibling fixes preserve full navigation labels at desktop widths
+  and use an intentional `控制` compact label at `<=900px`; phone header icon
+  targets are `44x44px`. Long selected-device names use a shared compact
+  brand/model projection while retaining the complete name in `title`; YCY
+  select options retain their full names as titles and a short visible identity.
+- Fresh current-worktree evidence: `npm test` passed 451 tests (backend 242,
+  frontend 113, SillyTavern 30, installer 7, Electron 44 and delivery 15);
+  `npm run build`, `npm run verify:native-desktop`,
+  `npm run verify:pet-preferences:browser`,
+  `npm run verify:role-cards:browser`,
+  `npm run verify:ycy-audio:browser` and
+  `npm run verify:waveform-workspace:browser` passed in this round. The browser
+  matrices cover their recorded six widths, two themes, workflow states,
+  keyboard/zoom checks and applicable resize paths. `git diff --check` passed;
+  the added-line credential scan found no credential-shaped value.
+- Hostile diff review found no native selector that lets appearance,
+  performance or motion recompute feature geometry. Web-host pill and expanded
+  card identity remain separate projections, the outer native hit target is not
+  transformed, and dark/efficient styles target the visual master without
+  restoring independent feature motion. Compact/full labels are mutually
+  hidden by layout rather than clipped, and the complete accessible button name
+  remains available from its visible label. No hardware, output route, safety
+  policy, model, permission or transport behavior changed.
+- `blocked`: the user's current report keeps subjective visual acceptance open.
+  Fractional-scale antialiasing, non-macOS GPU/DPI behavior, packaged and fresh
+  installs, imported avatar engines, multi-display/restart behavior, low-resource
+  performance and real-user review remain unproved. Automated zero drift must
+  not be reported as the user having accepted the icon.
+
+Quality dimensions: functionality `improved` by one complete compact-icon
+composition and repair of the stale YCY workflow verifier; safety `unchanged`;
+evidence integrity `improved` by preserving subjective acceptance as blocked and
+moving YCY evidence to its authoritative workspace; installation `unknown`;
+compatibility `improved` for current responsive browser widths and `unknown`
+outside current macOS Electron; UX `improved` by removing independent eye
+deformation, preserving compact labels and 44px phone targets, while final icon
+quality remains `blocked`; performance `unchanged` because the same lightweight
+SVG and transform path remain; maintainability `improved` by one visual master
+and shared compact device naming; observability `improved` by complete-orb,
+continuous-size and long-motion metrics; security `unchanged`. Roll back this
+round to `7ceaed1`; all residuals stay in Unfinished.
+
 ## 2026-08-09 Whole-Orb Avatar Proportion Repair
 
 Base commit and rollback point: `1dda651` (`feat: unify native waveform

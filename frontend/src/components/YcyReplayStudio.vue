@@ -12,6 +12,13 @@ const emit = defineEmits(['close']);
 defineProps({ embedded: { type: Boolean, default: false } });
 const runtime = useXiaoNianRuntime();
 const state = runtime.state;
+
+function audioDeviceLabel(device) {
+  const fullName = runtime.helpers.deviceName(device);
+  if (fullName.length <= 16) return fullName;
+  const suffix = runtime.helpers.deviceId(device).slice(-4);
+  return `YCY · ${suffix}`;
+}
 const inputRef = ref(null);
 const selectedDeviceId = ref(state.selectedDeviceId || '');
 const audioDeviceId = ref(state.selectedDeviceId || '');
@@ -241,7 +248,12 @@ updateLocalPreview();
           <span>跟随设备</span>
           <select v-model="audioDeviceId" :disabled="state.ycyAudioPreviewing || state.ycyAudioStarting || state.ycyAudioStopping" aria-label="麦克风跟随设备">
             <option value="">{{ ycyDevices.length ? '选择 YCY 设备' : '没有在线 YCY 设备' }}</option>
-            <option v-for="device in ycyDevices" :key="`audio-${runtime.helpers.deviceId(device)}`" :value="runtime.helpers.deviceId(device)">{{ runtime.helpers.deviceName(device) }}</option>
+            <option
+              v-for="device in ycyDevices"
+              :key="`audio-${runtime.helpers.deviceId(device)}`"
+              :value="runtime.helpers.deviceId(device)"
+              :title="runtime.helpers.deviceName(device)"
+            >{{ audioDeviceLabel(device) }}</option>
           </select>
         </label>
         <fieldset>

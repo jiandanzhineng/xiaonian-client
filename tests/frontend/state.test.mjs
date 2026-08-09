@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
+  compactDeviceName,
   createOutputPayload,
   deriveOutputPermission,
   deviceOnline,
@@ -77,6 +78,13 @@ describe('frontend fail-closed state', () => {
     assert.equal(formatMetricValue(12.3456, 2), '12.35');
     assert.equal(formatMetricValue(Number.NaN), '—');
     assert.equal(formatMetricValue(1.23456, 99), '1.235');
+  });
+
+  test('compact device names preserve short names and replace long brand labels without truncation', () => {
+    assert.equal(compactDeviceName({ id: 'short-1', name: '卧室设备' }), '卧室设备');
+    assert.equal(compactDeviceName({ id: 'ycy-1', name: 'GDDZ YCY/Yokonex virtual FJB', brand: 'YCY/Yokonex', model: 'FJB' }), 'YCY FJB');
+    assert.equal(compactDeviceName({ id: 'dg-2', name: 'A very long DG-Lab development fixture', brand: 'DG-Lab', model: 'Coyote 3' }), 'DG-Lab Coyote 3');
+    assert.equal(compactDeviceName({ id: 'unknown-9876', name: 'A very long unnamed device without family metadata' }), '设备 · 9876');
   });
 
   test('frontend payload clamps to configured limits without trusting form bounds', () => {

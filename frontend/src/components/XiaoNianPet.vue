@@ -23,6 +23,7 @@ const roleStudioOpen = ref(false);
 const preferencesOpen = ref(false);
 const isNativePetSurface = globalThis.document?.documentElement?.dataset?.surface === 'pet'
   && globalThis.document?.documentElement?.dataset?.petHost === 'native';
+const NATIVE_ORB_MASTER_DIAMETER = 72;
 const nativeLayout = reactive({
   mode: 'compact',
   orbDiameter: 72,
@@ -79,6 +80,7 @@ const petStyle = computed(() => ({
     ? {
       '--xn-hit-pad': `${nativeLayout.hitPadding}px`,
       '--xn-orb-diameter': `${nativeLayout.orbDiameter}px`,
+      '--xn-orb-scale': (nativeLayout.orbDiameter / NATIVE_ORB_MASTER_DIAMETER).toFixed(6),
       '--xn-card-width': `${nativeLayout.cardSize.width}px`,
       '--xn-card-height': `${nativeLayout.cardSize.height}px`,
       '--xn-orb-left': `${nativeLayout.orbOffset.x}px`,
@@ -321,8 +323,10 @@ onBeforeUnmount(() => {
       @click="handleOrbClick"
       @keydown="handleOrbKeydown"
     >
-      <span class="xn-pet__halo" aria-hidden="true"></span>
-      <XiaoNianAvatar class="xn-pet__face" />
+      <span class="xn-pet__orb-visual" aria-hidden="true">
+        <span class="xn-pet__halo"></span>
+        <XiaoNianAvatar class="xn-pet__face" />
+      </span>
       <span class="xn-pet__mini">
         <strong>{{ petHeadline }}</strong>
         <em>{{ petHint }}</em>

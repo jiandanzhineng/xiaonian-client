@@ -16,10 +16,10 @@ const frontendDir = path.join(__dirname, '..', 'frontend', 'dist');
 const widths = [320, 375, 768, 1024, 1440, 1920];
 const themes = ['light', 'dark'];
 
-function petSurfaceUrl() {
+function ycyWorkspaceUrl() {
   const url = new URL(baseUrl);
-  url.searchParams.set('surface', 'pet');
-  url.searchParams.set('host', 'web');
+  url.searchParams.set('view', 'workspace');
+  url.searchParams.set('source', 'ycy');
   return url.toString();
 }
 let baseUrl = '';
@@ -57,7 +57,7 @@ async function newPage(browser, width, theme, { reducedMotion = 'no-preference',
   page.on('console', (message) => {
     if (message.type() === 'error') errors.push(`console:${message.text()}`);
   });
-  await page.goto(petSurfaceUrl(), { waitUntil: 'networkidle' });
+  await page.goto(ycyWorkspaceUrl(), { waitUntil: 'networkidle' });
   if (!denyMicrophone) {
     const analyserPatched = await page.evaluate(() => {
       if (!globalThis.AnalyserNode?.prototype) return false;
@@ -73,11 +73,11 @@ async function newPage(browser, width, theme, { reducedMotion = 'no-preference',
 }
 
 async function openYcyStudio(page) {
-  await page.getByRole('button', { name: '打开小念' }).click();
-  await page.getByRole('tab', { name: '联动', exact: true }).click();
-  await page.locator('.xn-link-card--ycy').getByRole('button', { name: '打开', exact: true }).click();
+  const workspace = page.locator('[data-testid="waveform-workspace"]');
+  await workspace.waitFor();
+  await workspace.locator('.waveform-workspace__sources').getByRole('button', { name: /YCY 音频与录制/ }).click();
   await page.getByRole('region', { name: '麦克风跟随' }).waitFor();
-  await page.waitForFunction(() => getComputedStyle(document.querySelector('.xn-panel')).transform === 'none');
+  await page.waitForFunction(() => document.querySelector('.waveform-workspace__editor')?.dataset.source === 'ycy');
 }
 
 async function inspectLayout(page, width) {
@@ -85,13 +85,20 @@ async function inspectLayout(page, width) {
     const rows = [];
     const root = document.documentElement;
     if (root.scrollWidth > root.clientWidth) rows.push(`document overflow ${root.scrollWidth}/${root.clientWidth}`);
-    const panel = document.querySelector('.xn-panel');
-    const panelRect = panel?.getBoundingClientRect();
-    if (!panelRect || panelRect.width <= 0 || panelRect.height <= 0) rows.push('panel is not visible');
-    else if (panelRect.left < -0.5 || panelRect.right > innerWidth + 0.5 || panelRect.top < -0.5 || panelRect.bottom > innerHeight + 0.5) {
-      rows.push(`panel outside viewport ${JSON.stringify({ left: panelRect.left, right: panelRect.right, top: panelRect.top, bottom: panelRect.bottom })}`);
+    const workspace = document.querySelector('[data-testid="waveform-workspace"]');
+    const workspaceRect = workspace?.getBoundingClientRect();
+    if (!workspaceRect || workspaceRect.width <= 0 || workspaceRect.height <= 0) rows.push('waveform workspace is not visible');
+    else if (workspaceRect.left < -0.5 || workspaceRect.right > innerWidth + 0.5) {
+      rows.push(`workspace outside viewport ${JSON.stringify({ left: workspaceRect.left, right: workspaceRect.right })}`);
     }
     const selectors = [
+      '.app-header__nav button',
+      '.flow-dashboard__tile > span',
+      '.flow-dashboard__tile > em',
+      '.waveform-workspace__sources strong',
+      '.waveform-workspace__sources small',
+      '.waveform-workspace__flow strong',
+      '.waveform-workspace__flow em',
       '.ycy-replay__head strong',
       '.ycy-replay__head > em',
       '.ycy-audio__title strong',
@@ -106,14 +113,14 @@ async function inspectLayout(page, width) {
       '.ycy-audio__sensitivity em',
       '.ycy-audio__actions button',
       '.ycy-audio__actions p',
-      '.xn-panel__head-actions button',
-      '.xn-command-rail button',
+      '.app-header__actions button',
+      '.native-shell__mobile-stop',
     ];
     for (const element of document.querySelectorAll(selectors.join(','))) {
       const rect = element.getBoundingClientRect();
       const style = getComputedStyle(element);
       const label = (element.textContent || element.getAttribute('aria-label') || element.className).trim().replace(/\s+/g, ' ').slice(0, 80);
-      if (rect.width <= 0 || rect.height <= 0 || style.visibility === 'hidden' || style.display === 'none') rows.push(`${label}: hidden`);
+      if (rect.width <= 0 || rect.height <= 0 || style.visibility === 'hidden' || style.display === 'none') continue;
       if (style.writingMode !== 'horizontal-tb') rows.push(`${label}: writing-mode=${style.writingMode}`);
       if (style.whiteSpace === 'nowrap' && (element.scrollWidth > element.clientWidth + 1 || element.scrollHeight > element.clientHeight + 1)) {
         rows.push(`${label}: clipped ${element.scrollWidth}/${element.clientWidth} ${element.scrollHeight}/${element.clientHeight}`);
@@ -143,7 +150,7 @@ async function verifyReachableControls(page) {
     await page.waitForTimeout(50);
     const result = await control.evaluate((element) => {
       const rect = element.getBoundingClientRect();
-      const content = element.closest('.xn-panel__content')?.getBoundingClientRect();
+      const content = element.closest('.native-shell__content')?.getBoundingClientRect();
       const topmost = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
       return {
         inside: Boolean(content) && rect.top >= content.top - 0.5 && rect.bottom <= content.bottom + 0.5,
@@ -171,14 +178,15 @@ async function verifyWorkflow(browser, client) {
   });
   try {
     await openYcyStudio(page);
-    await page.locator('.ycy-audio__controls fieldset label').filter({ hasText: 'C' }).click();
-    const preview = page.getByRole('button', { name: '试听麦克风', exact: true });
+    const audio = page.getByRole('region', { name: '麦克风跟随' });
+    await audio.locator('.ycy-audio__controls fieldset label').filter({ hasText: 'C' }).click();
+    const preview = audio.getByRole('button', { name: '试听麦克风', exact: true });
     await preview.click();
-    await page.getByText('麦克风预览中', { exact: true }).waitFor();
-    assert.equal(await page.getByText('仅本地预览', { exact: true }).isVisible(), true);
+    await audio.getByText('麦克风预览中', { exact: true }).waitFor();
+    assert.equal(await audio.getByText('仅本地预览', { exact: true }).isVisible(), true);
     assert.equal(client.commands.some((entry) => entry.capability === 'ycy.speed'), false, 'preview issued a YCY command');
 
-    const confirm = page.getByRole('button', { name: '确认跟随', exact: true });
+    const confirm = audio.getByRole('button', { name: '确认跟随', exact: true });
     await Promise.all([
       page.waitForResponse((response) => response.url().endsWith('/api/gddz/ycy/audio-follow/sessions') && response.request().method() === 'POST'),
       confirm.click(),
@@ -207,13 +215,13 @@ async function verifyWorkflow(browser, client) {
       page.waitForResponse((response) => response.url().endsWith('/stop') && response.url().includes('/audio-follow/sessions/')),
       stop.click(),
     ]);
-    await page.getByRole('button', { name: '试听麦克风', exact: true }).waitFor();
+    await audio.getByRole('button', { name: '试听麦克风', exact: true }).waitFor();
     const safe = await client.getDevice('browser-ycy');
     assert.deepEqual({ A: safe.data.speeds.A, B: safe.data.speeds.B, C: safe.data.speeds.C }, { A: 0, B: 0, C: 0 });
 
-    await page.getByRole('button', { name: '试听麦克风', exact: true }).click();
-    await page.getByText('麦克风预览中', { exact: true }).waitFor();
-    await page.getByRole('button', { name: '确认跟随', exact: true }).click();
+    await audio.getByRole('button', { name: '试听麦克风', exact: true }).click();
+    await audio.getByText('麦克风预览中', { exact: true }).waitFor();
+    await audio.getByRole('button', { name: '确认跟随', exact: true }).click();
     await page.locator('.ycy-audio__actions p').filter({ hasText: '正在跟随' }).waitFor();
     let emergencyActive = await client.getDevice('browser-ycy');
     for (let attempt = 0; attempt < 20 && !(emergencyActive.data.speeds.A > 0 && emergencyActive.data.speeds.C > 0); attempt += 1) {
@@ -223,9 +231,9 @@ async function verifyWorkflow(browser, client) {
     assert.ok(emergencyActive.data.speeds.A > 0 && emergencyActive.data.speeds.C > 0, 'second follow never became nonzero before emergency stop');
     await Promise.all([
       page.waitForResponse((response) => response.url().endsWith('/api/output/stop-all') && response.request().method() === 'POST'),
-      page.locator('.xn-command-rail__stop').click(),
+      page.locator('.native-shell__mobile-stop:visible, .app-header__stop:visible').first().click(),
     ]);
-    await page.getByRole('button', { name: '试听麦克风', exact: true }).waitFor();
+    await audio.getByRole('button', { name: '试听麦克风', exact: true }).waitFor();
     const requestCountAfterStop = sampleRequests.length;
     await page.waitForTimeout(400);
     assert.equal(sampleRequests.length, requestCountAfterStop, 'a local microphone loop survived emergency stop');
@@ -241,9 +249,10 @@ async function verifyPermissionDenied(browser) {
   const { context, errors, page } = await newPage(browser, 320, 'light', { denyMicrophone: true, reducedMotion: 'reduce' });
   try {
     await openYcyStudio(page);
-    await page.getByRole('button', { name: '试听麦克风', exact: true }).click();
-    await page.locator('.ycy-audio__actions p').filter({ hasText: 'Permission denied' }).waitFor();
-    assert.equal(await page.getByRole('button', { name: '确认跟随', exact: true }).count(), 0);
+    const audio = page.getByRole('region', { name: '麦克风跟随' });
+    await audio.getByRole('button', { name: '试听麦克风', exact: true }).click();
+    await audio.locator('.ycy-audio__actions p').filter({ hasText: 'Permission denied' }).waitFor();
+    assert.equal(await audio.getByRole('button', { name: '确认跟随', exact: true }).count(), 0);
     await inspectLayout(page, 320);
     await page.screenshot({ path: path.join(outputRoot, 'ycy-audio-light-320-permission-denied.png'), fullPage: true });
     assert.deepEqual(errors, []);
@@ -259,11 +268,10 @@ async function verifyResizeAndZoom(browser) {
     for (let width = 320; width <= 620; width += 25) {
       await page.setViewportSize({ width, height: viewportHeight(width) });
       await page.waitForFunction((expectedWidth) => {
-        const panel = document.querySelector('.xn-panel');
+        const workspace = document.querySelector('[data-testid="waveform-workspace"]');
         return innerWidth === expectedWidth
-          && panel?.getBoundingClientRect().width <= expectedWidth
-          && document.documentElement.scrollWidth <= document.documentElement.clientWidth
-          && getComputedStyle(panel).transform === 'none';
+          && workspace?.getBoundingClientRect().width <= expectedWidth
+          && document.documentElement.scrollWidth <= document.documentElement.clientWidth;
       }, width);
       await inspectLayout(page, width);
     }

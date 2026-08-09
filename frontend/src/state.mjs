@@ -15,6 +15,23 @@ export function deviceName(device) {
   return String(device?.name || device?.nickname || device?.type || device?.deviceType || deviceId(device) || '未命名设备');
 }
 
+export function compactDeviceName(device) {
+  const fullName = deviceName(device);
+  if (fullName.length <= 16) return fullName;
+  const source = `${device?.brand || ''} ${device?.type || device?.deviceType || ''}`.toLowerCase();
+  const family = /ycy|yokonex|役次元/.test(source)
+    ? 'YCY'
+    : /dg-?lab|coyote|郊狼/.test(source)
+      ? 'DG-Lab'
+      : String(device?.brand || '').trim();
+  const model = String(device?.model || '').trim();
+  const brandedModel = [family, model].filter(Boolean).join(' ');
+  if (brandedModel && brandedModel.length <= 16) return brandedModel;
+  if (family && family.length <= 16) return family;
+  const suffix = deviceId(device).slice(-4).replace(/^[^a-z0-9\u4e00-\u9fff]+/i, '');
+  return suffix ? `设备 · ${suffix}` : '已选设备';
+}
+
 export function deviceCapabilities(device) {
   const source = Array.isArray(device?.capabilities)
     ? device.capabilities

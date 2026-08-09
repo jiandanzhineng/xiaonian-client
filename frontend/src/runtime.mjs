@@ -2,6 +2,7 @@ import { computed, inject, reactive } from 'vue';
 import { XiaoNianApi } from './api/client.mjs';
 import {
   chooseDevice,
+  compactDeviceName,
   connectionView,
   createOutputPayload,
   deriveOutputPermission,
@@ -2152,6 +2153,6 @@ export function createXiaoNianRuntime({
     installSillyTavernPlugin,
     initialize,
     dispose,
-    helpers: Object.freeze({ deviceId, deviceName, deviceOnline, deviceOutput, formatMetricValue, supportsCapability }),
+    helpers: Object.freeze({ compactDeviceName, deviceId, deviceName, deviceOnline, deviceOutput, formatMetricValue, supportsCapability }),
   });
 }

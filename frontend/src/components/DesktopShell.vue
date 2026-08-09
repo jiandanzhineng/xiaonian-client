@@ -34,11 +34,11 @@ const theme = ref(globalThis.document?.documentElement?.dataset?.theme === 'dark
 const mainContent = ref(null);
 const viewScrollPositions = new Map();
 const views = Object.freeze([
-  { key: 'xiaonian', label: '小念', icon: MessageCircleMore },
-  { key: 'workspace', label: '工作区', icon: AudioLines },
-  { key: 'devices', label: '控制中心', icon: RadioTower },
-  { key: 'plays', label: '玩法', icon: Gamepad2 },
-  { key: 'settings', label: '设置', icon: Settings2 },
+  { key: 'xiaonian', label: '小念', compactLabel: '小念', icon: MessageCircleMore },
+  { key: 'workspace', label: '工作区', compactLabel: '工作区', icon: AudioLines },
+  { key: 'devices', label: '控制中心', compactLabel: '控制', icon: RadioTower },
+  { key: 'plays', label: '玩法', compactLabel: '玩法', icon: Gamepad2 },
+  { key: 'settings', label: '设置', compactLabel: '设置', icon: Settings2 },
 ]);
 const current = computed(() => views.find((item) => item.key === activeView.value) || views[0]);
 
@@ -100,7 +100,9 @@ onBeforeUnmount(() => globalThis.window?.removeEventListener?.('xiaonian:desktop
 
       <nav class="app-header__nav" aria-label="主要页面">
         <button v-for="view in views" :key="view.key" type="button" :data-active="activeView === view.key" :aria-current="activeView === view.key ? 'page' : undefined" @click="navigate(view.key)">
-          <component :is="view.icon" :size="17" /><span>{{ view.label }}</span>
+          <component :is="view.icon" :size="17" />
+          <span class="app-header__nav-label app-header__nav-label--full">{{ view.label }}</span>
+          <span class="app-header__nav-label app-header__nav-label--compact">{{ view.compactLabel }}</span>
         </button>
       </nav>
 
