@@ -1,5 +1,334 @@
 # Quality Decay Ledger
 
+## 2026-08-10 Aceternity Labs Design Tooling
+
+Base commit and rollback point: `6609d11` (`feat: wire scene v2 virtual
+preview`). Inherited dirty work remains in the waveform workspace, browser
+verifier and related tests from the active device-track-matrix round; this
+tooling slice must not overwrite that work. Untracked `tmp/` remains research/
+cache and must not be committed. The local Codex config was backed up at
+`/Users/apple/.codex/config.toml.bak-aceternity-20260810024220` before adding a
+secret-free shadcn MCP entry. No device runtime, physical output, BLE, MQTT,
+WebSocket, pairing, provisioning, firmware or scheduler dispatch is touched.
+
+### Before Action
+
+- Latest-commit audit: the project already requires `ui-ux-pro-max` and a
+  product-coherence audit for UI work, but Aceternity Labs was only a user
+  conversation reference. Without persistent rules, a later UI slice could
+  either ignore the reference or wrongly import React/Tailwind components into
+  the Vue/Electron client.
+- Root false assumption to prevent: "installing a design component library" is
+  not the same as making XiaoNian visually mature. For this repository,
+  Aceternity is useful as a registry/MCP/reference source after product rules
+  pick the real user task; direct component copying would add stack drift,
+  bundle cost and another route for generated-looking UI.
+- UI skill evidence: reread `evidence-led-delivery/SKILL.md`,
+  `ui-ux-pro-max/SKILL.md`, `references/quick-reference.md`,
+  `references/pro-rules.md`, repository `AGENTS.md`, product roadmap,
+  complete requirements charter, managed ledger and verification matrix. Ran
+  `ui-ux-pro-max` searches for `desktop companion waveform timeline multi
+  device intuitive tool layered motion`, `animation accessibility z-index
+  loading progressive disclosure direct manipulation`, and Vue stack guidance
+  for responsive forms/realtime keyed lists.
+- External source evidence: checked Aceternity's official Labs/CLI pages on
+  2026-08-10. The official path is shadcn registry/CLI plus an optional shadcn
+  MCP server; the documented registry pattern is
+  `https://ui.aceternity.com/registry/{name}.json`. The CLI help confirms a
+  `codex` MCP client target.
+- Selected rules: keep product IA before polish; use z-index scale and
+  hit-target evidence to avoid overlays intercepting controls; prefer visible
+  labels, reduced motion and direct manipulation with alternatives; adapt
+  visual ideas into Vue/CSS; keep Aceternity as a candidate source recorded
+  after `ui-ux-pro-max`.
+- Rejected rules: no direct React, Next.js, Tailwind, Radix, Framer/Motion or
+  shadcn-generated production component import; no decorative-only ambient
+  effects; no hover-only editing; no effect that revives control centers,
+  brand pages, plugin HUDs, backend terminals or duplicate waveform editors.
+  Current `@aceternity/timeline` was viewed and depends on React plus `motion`,
+  so this round explicitly treats the component as design reference only.
+- One-step horizon: install the registry/CLI/MCP hooks and document the
+  adoption boundary. Ten-step horizon: later waveform, pet and conversation
+  UI rounds can inspect Aceternity candidates without changing stack or losing
+  accessibility gates. Hundred-step horizon: if a future team deliberately
+  changes stack, the current docs/tests force an explicit architecture decision
+  rather than silent dependency creep.
+- Counterfactual: adding shadcn as a dev CLI can still grow the dependency tree
+  and encourage copying. Mitigation: keep it development-only, add static tests
+  against React/Next/Framer/Motion production dependencies, and document candidate
+  adaptation/rejection requirements.
+
+### Planned Falsification
+
+- A delivery test must fail if `components.json` loses the `@aceternity`
+  registry, if the list/search/view npm scripts disappear, if the guide stops requiring
+  `ui-ux-pro-max` first, or if React/Next/Framer/Motion are added as production
+  dependencies for this tooling.
+- A live CLI command must prove the registry is reachable in the current
+  environment.
+- `npm ls` must show shadcn as tooling and no installed React/Next/Framer/Motion
+  runtime package.
+- `git diff --check`, focused delivery tests and build must pass after the
+  tooling/doc changes.
+
+### During Action And Evidence
+
+- `implemented`: added `components.json` with `@aceternity`, shadcn dev CLI
+  scripts for list/search/view, `docs/design/aceternity-labs-integration.md`,
+  project `AGENTS.md` rules, requirements-charter guidance, managed-ledger
+  evidence and verification-matrix tracking.
+- `implemented`: added a local Codex shadcn MCP entry
+  `[mcp_servers.shadcn] command = "npx" args = ["shadcn@latest", "mcp"]`.
+  This is outside the repository and requires a Codex restart before it can be
+  observed as an MCP tool in a new task.
+- `mock-tested`: `npm run design:aceternity:list -- --limit 5` returned 276
+  Aceternity items and displayed the first five registry entries.
+- `mock-tested`: `npm run design:aceternity:search -- -q "timeline" --limit
+  3` returned Aceternity timeline candidates for the next waveform-workspace
+  design review.
+- `mock-tested`: `npm run design:aceternity:view -- @aceternity/timeline`
+  returned a React component with a `motion` dependency, confirming why only
+  the timeline interaction principle may be adapted into Vue/CSS.
+- `blocked`: `shadcn docs @aceternity/timeline` is not a reliable Aceternity
+  registry command in the current CLI/config shape, so the unverified docs
+  script was removed instead of leaving a fake tool entry.
+- `mock-tested`: `node --test tests/delivery/designTooling.test.js` passed 2
+  tests, covering registry/scripts/guide and no forbidden production dependency.
+- `mock-tested`: `npm run test:delivery` passed 17 tests, including the new
+  Aceternity tooling guard.
+- `mock-tested`: `npm run build` produced the Vite production bundle.
+- `mock-tested`: `git diff --check` passed.
+- `mock-tested`: `npm ls shadcn --depth=0` shows `shadcn@4.16.2`.
+- `mock-tested`: `npm ls react react-dom next framer-motion motion --depth=0`
+  returned an empty tree; npm exits with code 1 for the empty query, so the
+  evidence is absence output rather than a green command exit.
+
+### Quality Dimensions After Change
+
+| Quality dimension | Assessment | Evidence |
+| --- | --- | --- |
+| Functionality | improved | Aceternity registry/CLI/MCP reference path is installed and documented |
+| Safety | unchanged | No output path, device runtime or scheduler changed |
+| Evidence integrity | improved | Static tests guard the tooling boundary and dependency intent |
+| Installation | unchanged | Runtime installer/package behavior is not claimed |
+| Compatibility | unchanged | Vue/Electron production stack remains unchanged; shadcn is dev tooling |
+| UX | improved | Future UI rounds have a higher-quality inspiration source with explicit constraints |
+| Performance | unchanged | No production UI dependency added; dev dependency tree grows only for tooling |
+| Maintainability | improved | Project rules prevent silent Aceternity misuse or forgotten setup |
+| Observability | unchanged | No runtime telemetry changed |
+| Security | unchanged | No secrets added; local config backup remains outside repo |
+
+Residual risks: the shadcn MCP server cannot be observed in this already-running
+Codex task until restart; Aceternity components remain React/Tailwind-first and
+must be translated deliberately; this slice does not fix the existing waveform
+browser click-interception blocker or prove any visual acceptance.
+
+## 2026-08-10 Device Track Interaction Rework
+
+Base commit and rollback point: `6609d11` (`feat: wire scene v2 virtual
+preview`). This round continues on top of the inherited uncommitted waveform
+workspace matrix work and the verified Aceternity reference-tooling slice. No
+physical output, BLE, MQTT, WebSocket, pairing, provisioning, firmware or
+hardware acceptance is authorized.
+
+### Before Action
+
+- Latest user review rejects the visible matrix interaction as too fragmented:
+  device identity, channel identity and waveform timing are repeated in a
+  grid-like engineering form. The false product assumption is that "each device
+  channel is individually editable" implies "every channel needs a full form
+  visible at the same time."
+- Keep the `xiaonian.scene-project.v2` data model because it correctly supports
+  concrete device slots and per-channel tracks. Replace the presentation layer
+  with a device-first board: one card per concrete device, compact selectable
+  track chips inside the device, and one in-place editor for the selected track.
+- UI skill evidence for this round: reread `evidence-led-delivery/SKILL.md`,
+  `ui-ux-pro-max/SKILL.md`, `references/quick-reference.md`, repository
+  `AGENTS.md`, roadmap, requirements charter, verification matrix, migration
+  plan and Tavern README. Ran `ui-ux-pro-max` searches for `desktop waveform
+  timeline z-index click interception overlay hit target responsive` and `Vue
+  realtime timeline controls keyed list form click target responsive`. Ran
+  `npm run design:aceternity:search -- -q "timeline" --limit 5`; Aceternity is
+  used only as timeline/spatial-continuity reference, not production code.
+- Selected rules: group related controls by proximity and common region; keep
+  one visible owner per device; use stable keyed Vue lists; visible labels and
+  error/recovery near the selected track; no hover-only controls; all buttons
+  must be center-clickable after scroll settling; maintain 44px hit targets on
+  narrow widths.
+- Rejected direction: adding more fields, another "advanced" foldout, a music
+  app skin, or a second brand/control page. Rejected direct Aceternity import
+  because its timeline candidates are React/Motion references.
+- One-step horizon: refactor the matrix surface to device-first track chips
+  while preserving the existing per-cell edit object and v2 draft semantics.
+  Ten-step horizon: the same selected-track editor can later hold waveform
+  drawing, undo/history and per-device binding without duplicating editors.
+  Hundred-step horizon: future YCY generations and CUNZHI sensors can add typed
+  tracks inside the same device card without collapsing into brand pages.
+- Counterfactual: hiding fields behind selected chips could obscure channel
+  independence. Mitigation: each chip must show material, loop/duration and
+  active/blocked state, and tests must still prove YCY EMS B can independently
+  change duration and loop without changing siblings.
+
+### Planned Falsification
+
+- Static layout contract must require a device-first board and reject the old
+  all-cells-visible matrix fields.
+- Browser verification must prove the selected YCY EMS B track editor edits only
+  that channel, key action buttons are center-clickable, and no overlay catches
+  the preview start/stop buttons.
+- Focused model tests must keep the same per-channel edit semantics and reject
+  physical identifiers.
+
+### During Action And Evidence
+
+- `implemented`: replaced the visible `设备轨道矩阵` table-like surface with
+  `联动编队`: concrete device cards, selectable per-channel/typed-track chips
+  and one in-place selected-track editor. The internal `matrixTrackEdits`
+  object remains only as the v2 track-edit data seam.
+- `implemented`: moved the board before the waveform timeline in the DOM so the
+  user first arranges concrete devices and channels, then reads the timeline as
+  visual feedback. This avoids CSS-only visual reordering and keeps keyboard/
+  screen-reader order aligned with the visible task order.
+- `implemented`: adapted Aceternity-style ideas as Vue/CSS only: bento-like
+  device cards, focus-card selected state, a subtle non-intercepting light
+  layer, track-chip status bars and a raised current-track editor. No React,
+  Next, Tailwind, Radix, Framer or Motion production dependency was added.
+- `mock-tested`: `node --test tests/frontend/layout-contract.test.mjs
+  tests/frontend/waveformProjectDraft.test.mjs` passed 48 tests. The contract
+  now requires `scene-project__board`, `scene-project__device-card`,
+  `scene-project__track-chip` and `scene-project__track-editor`, and rejects
+  visible `scene-project__matrix*` classes. The draft tests still prove a
+  YCY EMS B edit changes only that concrete channel and keeps physical
+  identifiers/tokens out.
+- `mock-tested`: `npm run build` passed after the UI reorder and style repair.
+- `mock-tested`: `npm run verify:waveform-workspace:browser` passed six widths
+  (`320/375/768/1024/1440/1920`), light/dark, library/DG-Lab/YCY sources,
+  continuous `320..1920` resize, 125% zoom, keyboard order, plan-only
+  compilation, JSON file intake, CUNZHI fail-closed mutation control and
+  candidate-generation blocking. The browser script now center-hit-tests the
+  YCY EMS B chip plus virtual preview start/stop buttons so glare/focus layers
+  cannot silently intercept clicks.
+- `mock-tested`: `npm run test:delivery` passed 17 delivery/boundary tests,
+  including Aceternity tooling guards; `git diff --check` passed; `npm audit
+  --omit=dev --audit-level=low` returned `found 0 vulnerabilities`.
+- `mock-tested`: screenshot inspection of
+  `output/playwright/waveform-workspace/1440-light-library.png` and
+  `1024-dark-library.png` shows the desktop workspace now presents the
+  device-first board and selected-track editor in the primary working area.
+- `blocked`: mobile first viewport still reaches the board only after the
+  global status strip, source selector and quick timing controls. A later
+  mobile-specific pass must compress or progressively disclose lower-priority
+  setup state before this can be called an accepted one-page workflow.
+
+### Quality Dimensions After Change
+
+| Quality dimension | Assessment | Evidence |
+| --- | --- | --- |
+| Functionality | improved | Per-channel edits still alter only the selected concrete track while the visible UI is no longer a repeated form matrix |
+| Safety | unchanged | No transport, scheduler, BLE/MQTT, physical binding or output dispatch changed |
+| Evidence integrity | improved | Browser verification now checks center clickability for the previously fragile preview controls |
+| Installation | unchanged | No installer or packaged activation evidence claimed |
+| Compatibility | improved | Vue/Electron stack remains unchanged; visible matrix classes are rejected by static contract |
+| UX | improved, still blocked for acceptance | Desktop now exposes a device-first board before the timeline; mobile first viewport and final user acceptance remain blocked |
+| Performance | unchanged | Small device-card list uses CSS effects with pointer-events disabled; no runtime design dependency added |
+| Maintainability | improved | The selected-track editor is one owner for future waveform drawing, undo/history and binding details |
+| Observability | improved | Track chips show state, timing and countdown participation beside the selected editor |
+| Security | unchanged | No tokens, physical IDs, transport endpoints or credentials added to template/tests |
+
+Residual risks: the board is a better interaction slice, not final award-level
+design. It still needs a combined material/file intake, richer direct timeline
+editing, undo/history, mobile compression, Electron packaged visual evidence,
+low-resource measurement and real-user acceptance.
+
+## 2026-08-10 Device Instance Track Matrix
+
+Superseded for visible UI by `2026-08-10 Device Track Interaction Rework`.
+This entry records the intermediate model/contract step that proved concrete
+device-instance channel edits. Its requested visible `设备轨道矩阵` surface was
+later rejected by user review and must not be restored as product UI.
+
+Base commit and rollback point: `6609d11` (`feat: wire scene v2 virtual
+preview`). The worktree is clean except untracked `tmp/` research/cache, which
+is not part of this round and must not be committed. No physical output, BLE,
+MQTT, WebSocket, pairing, provisioning, firmware or hardware acceptance is
+authorized.
+
+### Before Action
+
+- Latest-commit audit: the previous checkpoint correctly connected the
+  output-free v2 virtual runner to the visible Workspace, but the editing model
+  still has source-level and profile-level scaffolding. A/B electrical lanes
+  are global toggles, YCY cup/enema/CUNZHI01 controls are type-level panels, and
+  users still cannot look at `DG-Lab #1 A`, `YCY EMS #2 B`,
+  `YCY cup #1 motor C` or `CUNZHI01 M` as independent editable cells.
+- Root false assumption to remove: adding more device cards or protocol fields
+  is not the same as natural multi-device orchestration. The user wants a
+  concrete arrangement surface where each device instance and each proven
+  channel owns its own clip timing, loop and blocked reason beside the timeline.
+- UI skill evidence: reread `evidence-led-delivery/SKILL.md`,
+  `ui-ux-pro-max/SKILL.md`, `references/quick-reference.md`,
+  `references/pro-rules.md`, repository `AGENTS.md`, product roadmap,
+  requirements charter, managed ledger and verification matrix. Ran
+  `ui-ux-pro-max` searches for `desktop device control natural music software
+  workflow multi-track waveform`, `timeline editor device channel matrix
+  progressive disclosure direct manipulation`, `progressive disclosure form
+  labels error recovery`, `real time dashboard timeline chart controls`,
+  `navigation hierarchy visible status current location` and Vue stack guidance
+  for realtime keyed lists.
+- Selected rules: visible labels for every editable field; error/recovery near
+  the blocked cell; no color-only meaning; progressive disclosure for
+  engineering fields; pause/stop and current value visible for realtime
+  previews; one active workspace instead of nested navigation; stable keyed
+  Vue lists for matrix rows; no horizontal scroll or clipped non-wrapping
+  labels at the required viewports.
+- Rejected rules: a generic music-app skin, dark/purple/neon styling, a new
+  brand page, a new control center, hover-only track editing, and hiding the
+  problem in another collapsed advanced panel. The first UI search returned no
+  direct match for the exact matrix concept, so this slice uses the general
+  accessibility, forms, chart and navigation rules instead of pretending a
+  preset exists.
+- One-step horizon: add a visible device-instance track matrix and make its
+  per-cell enable, start, duration and loop settings alter the output-free v2
+  scene draft. Ten-step horizon: per-cell material assignment, undo/history,
+  stale-preview revisions, virtual readback/drift/reconnect recovery and
+  independent-main-client binding can reuse the same cell identity. Hundred-step
+  horizon: later device generations and platform surfaces add endpoints to the
+  matrix without reintroducing brand pages or unsupported controls.
+- Counterfactual: a matrix can become another dense engineering grid and make
+  the UI feel worse. Mitigation: keep beginner labels first, default cells to
+  current behavior, show blocked/candidate cells as explanatory state rather
+  than disabled clutter, preserve advanced protocol detail below, and continue
+  marking material-per-cell assignment and real execution as `blocked`.
+
+### Planned Falsification
+
+- Frontend draft tests must prove per-slot/per-channel edits change only that
+  concrete scene track's start, duration and loop count while siblings retain
+  defaults.
+- UI contract tests must require a `设备轨道矩阵` surface with concrete DG-Lab,
+  YCY EMS, YCY cup, YCY enema and CUNZHI01 cell labels, and must reject a return
+  to only global A/B/profile controls.
+- The v2 schema must still reject physical identifiers, unsupported command
+  fields and CUNZHI01 frequency-sensitive output without explicit lossy preview.
+- Browser verification must continue to pass 320/375/768/1024/1440/1920,
+  light/dark, continuous resize, 125% zoom, keyboard order, virtual preview and
+  blocked candidate-generation checks.
+
+### Quality Dimensions Before Change
+
+| Quality dimension | Assessment | Evidence |
+| --- | --- | --- |
+| Functionality | improved | v2 preview is visible, but per-cell editing is not implemented |
+| Safety | unchanged | This round is output-free only |
+| Evidence integrity | improved | The current scaffolding gap is explicitly named before editing |
+| Installation | unchanged | No installer behavior planned |
+| Compatibility | unknown | Layout and browser verifier selectors may need updates |
+| UX | degraded | Current controls still require users to infer per-device routing from global switches |
+| Performance | unknown | Matrix row count is small now; future large lists need virtualization or paging |
+| Maintainability | improved | Cell identity can become the stable seam for future material binding |
+| Observability | unchanged | Preview state exists; per-cell observability not yet present |
+| Security | unchanged | No secrets or transports planned |
+
 ## 2026-08-10 Workspace Natural Arrangement And Device Fleet UI
 
 Base commit and rollback point: `1cac7d1` (`feat: add scene v2 virtual

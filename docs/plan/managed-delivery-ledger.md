@@ -41,12 +41,16 @@ this repository ledger owns the durable implementation queue.
   migration and stale-preview revision checks before any guarded physical
   binding is considered. The UI analogy to music software means this natural
   ordering and track manipulation flow only; it must not copy a music-app skin.
-  Latest user review adds a stricter acceptance rule: profile counters and
-  global A/B toggles are temporary scaffolding. The next accepted editor must
-  show a device-instance track matrix where each concrete host/channel or
-  actuator owns its own material, start, duration, loop, countdown participation
-  and blocked reason, while unsupported YCY cup/enema generation features stay
-  absent or explicitly `blocked` instead of appearing as disabled clutter.
+  Latest user review rejects a table-like device/channel matrix as another
+  engineering form. The current replacement slice is `mock-tested`: a
+  device-first `联动编队` board shows one card per concrete device, compact
+  per-channel/typed-track chips and one selected-track editor before the
+  visual timeline. This preserves independent host/channel material, start,
+  duration, loop, countdown participation and blocked reasons without showing
+  every field at once. Remaining accepted-editor work is still P0: one combined
+  material/file intake, direct waveform/timeline manipulation, undo/history,
+  mobile first-viewport compression, richer device generation management,
+  sensor-threshold capture, stale-preview/recovery and real-user acceptance.
 
 - P0: finish real independent-main-client and hardware acceptance for safe
   shutdown. `xiaonian.stop-all.v1` plus the bounded historical first-party
@@ -134,6 +138,14 @@ this repository ledger owns the durable implementation queue.
   views, overlays, pet tabs and SillyTavern surfaces. Search for duplicate
   editors, isolated state, generic Settings jumps, nested navigation, empty
   full pages and mismatched controls without waiting for more user examples.
+- P1: use Aceternity Labs as a secondary visual and motion reference alongside
+  mandatory `ui-ux-pro-max`, not as a replacement product architecture. The
+  registry/MCP/tooling is installed, but every later UI slice must still name
+  the current user task, the `ui-ux-pro-max` rules selected, the Aceternity
+  candidate viewed, what was adapted into Vue/CSS, what was rejected and why,
+  and the browser/Electron evidence. Do not copy React/Next/Tailwind/Radix/
+  Motion component code or use effects to resurrect control centers, brand
+  pages, plugin HUDs, backend-terminal layouts or duplicate waveform editors.
 - P1: unify generic waveforms, DG-Lab Pulse and YCY replay under one waveform
   workspace. The first native information-architecture slice is `mock-tested`
   and the pet now retains only status, stop and exact handoff. Still unfinished:
@@ -184,11 +196,18 @@ this repository ledger owns the durable implementation queue.
 - `mock-tested`: v2 is wired to the visible Workspace as an output-free virtual
   preview with a visible progress meter, playhead, stop action, remaining time,
   virtual target states and final virtual-zero acknowledgement.
+- `mock-tested`: the visible Workspace no longer exposes the rejected
+  `设备轨道矩阵` class/surface. `联动编队` is now before the timeline, uses
+  device cards, selectable track chips and one current-track editor. Focused
+  layout tests reject visible `scene-project__matrix*` classes, focused draft
+  tests still prove concrete YCY EMS B edits affect only that channel, and the
+  browser matrix center-hit-tests the YCY EMS B chip plus virtual preview start/
+  stop buttons.
 - `blocked`: v1 compiler migration, undo/history, packaged activation,
   independent main-client binding and physical hardware remain unproved. The
-  accepted visible workflow still needs a real multi-instance track editor,
-  per-device/per-channel material assignment, virtual readback/drift/reconnect
-  recovery and full UI matrix.
+  accepted visible workflow still needs direct timeline editing, combined
+  material/file intake, mobile compression, virtual readback/drift/reconnect
+  recovery, full native/package UI evidence and real-user acceptance.
 - `mock-tested`: one canonical waveform project now feeds logical DG-Lab,
   YCY EMS and CUNZHI01 electrical profiles plus typed YCY cup, YCY enema and
   CUNZHI01 M-channel roles. The workspace exposes frequency, period, pulse
@@ -203,6 +222,16 @@ this repository ledger owns the durable implementation queue.
   the optional linked-device form is not a visual scene timeline. Browser and
   Electron matrices prove rendering integrity only; they do not prove that the
   workflow is intuitive or mature.
+- `implemented`: Aceternity Labs is installed as reference tooling, not product
+  runtime. The project now has an `@aceternity` shadcn registry entry, shadcn
+  dev CLI scripts for list/search/view, a local Codex shadcn MCP
+  configuration, project rules and a design guide that require `ui-ux-pro-max`
+  first and Vue/CSS adaptation rather than direct React/Tailwind adoption.
+  `mock-tested`: the static delivery test guards the registry, scripts,
+  documentation and absence of React/Next/Framer/Motion production
+  dependencies; the live registry command returned 276 Aceternity items on
+  2026-08-10, while `@aceternity/timeline` was inspected as React/`motion`
+  reference only.
 - `implemented`: official YCY/Yokonex device-family protocol research now
   separates YCY EMS A/B electrical channels from YCY cup A/B/C motors and YCY
   enema pumps/sensors. EMS v2 documents `1..276` intensity, `1..100 Hz`,

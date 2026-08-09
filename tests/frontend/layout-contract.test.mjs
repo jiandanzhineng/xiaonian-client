@@ -577,7 +577,7 @@ test('one native waveform workspace owns all source adapters, context and playba
   assert.match(css, /\.waveform-workspace__rail/);
 });
 
-test('waveform arrangement is timeline-first and exposes device fleet before engineering detail', () => {
+test('waveform arrangement is device-board-first and keeps engineering detail secondary', () => {
   for (const label of ['脉冲频率', '脉冲周期', '脉冲宽度', '每圈时长', '每拍时长', '倒计时']) {
     assert.match(sceneProject, new RegExp(label));
   }
@@ -587,23 +587,44 @@ test('waveform arrangement is timeline-first and exposes device fleet before eng
   for (const profile of ['dglab.coyote.v3', 'dglab.coyote.v4', 'ycy.ems.v1', 'ycy.ems.v2', 'cunzhi01.first-party']) {
     assert.match(sceneProject, new RegExp(profile.replaceAll('.', '\\.')));
   }
-  assert.match(sceneProject, /runtime\.compileWaveformProject\(draftState\.value\.project, draftState\.value\.bindings\)/);
+  assert.match(sceneProject, /projectForCompatibilityCheck\(project\)/);
+  assert.match(sceneProject, /runtime\.compileWaveformProject\(projectForCompatibilityCheck\(draftState\.value\.project\), draftState\.value\.bindings\)/);
   assert.match(sceneProject, /buildWorkspaceSceneProjectV2/);
   assert.match(sceneProject, /summarizeWorkspaceSceneProjectV2/);
   assert.match(sceneProject, /sceneSlots = computed/);
-  for (const label of ['时间线', '设备轨道', '同步预演草稿', '设备槽', '输出轨道', '候选代际', '设备编队', '通道轨道', 'A 轨', 'B 轨', '强弱', '速度', '循环次数', '每圈时长', '总倒计时', '总时长', '专业设置', '检查类型兼容性', '不会启动设备']) {
+  for (const label of ['时间线', '设备轨道', '联动编队', '同步预演草稿', '设备槽', '输出轨道', '候选代际', '设备编队', '通道轨道', 'A 轨', 'B 轨', '强弱', '速度', '循环次数', '每圈时长', '总倒计时', '总时长', '专业设置', '检查类型兼容性', '不会启动设备']) {
     assert.match(sceneProject, new RegExp(label));
   }
   assert.match(sceneProject, /channelOptions = Object\.freeze/);
   assert.match(sceneProject, /loopDurationPresets = Object\.freeze/);
+  assert.match(sceneProject, /trackLoopDurationPresets = Object\.freeze/);
   assert.match(sceneProject, /countdownPresets = Object\.freeze/);
   assert.match(sceneProject, /loopDurationMs: 8000/);
   assert.match(sceneProject, /totalDurationMs: 0/);
   assert.match(sceneProject, /一台 DG-Lab、一台或多台 YCY 设备和 CUNZHI01 可共享同一总倒计时/);
-  for (const label of ['轻柔', '舒适', '明显', '强烈', '舒缓', '平稳', '紧凑', '快速', '动作感觉', '持续多久', '注入', '排出', 'DG-Lab V4', 'DG-Lab V3', 'YCY EMS V2', 'YCY EMS V1', '二代候选', '三代候选', '待证据', '一代不显示流速/水温/充气']) {
+  for (const label of ['三设备联动', '灌肠 \\+ 双主机', '杯体 \\+ 电击', '轻柔', '舒适', '明显', '强烈', '舒缓', '平稳', '紧凑', '快速', '动作感觉', '持续多久', '注入', '排出', 'DG-Lab V4', 'DG-Lab V3', 'YCY EMS V2', 'YCY EMS V1', '二代候选', '三代候选', '待证据', '一代不显示流速/水温/充气']) {
     assert.match(sceneProject, new RegExp(label));
   }
+  for (const label of ['素材', '每圈', '循环', '起点', '倒计时', '计入', '独立', '当前轨道共']) {
+    assert.match(sceneProject, new RegExp(label));
+  }
+  assert.match(sceneProject, /arrangementPresets = Object\.freeze/);
+  assert.match(sceneProject, /applyArrangementPreset\(preset\)/);
+  assert.match(sceneProject, /materialOptions = computed/);
+  assert.match(sceneProject, /sceneTrackEditKey/);
+  assert.match(sceneProject, /trackCellOverrides/);
+  assert.match(sceneProject, /matrixTrackEdits = computed/);
   assert.match(sceneProject, /class="scene-project__lane"/);
+  assert.match(sceneProject, /class="scene-project__board"/);
+  assert.match(sceneProject, /class="scene-project__device-board"/);
+  assert.match(sceneProject, /class="scene-project__device-card"/);
+  assert.match(sceneProject, /class="scene-project__track-chip"/);
+  assert.match(sceneProject, /class="scene-project__track-editor"/);
+  assert.match(sceneProject, /class="scene-project__track-total"/);
+  assert.doesNotMatch(sceneProject, /class="scene-project__matrix(?:\s|"|-)/);
+  assert.doesNotMatch(sceneProject, /class="scene-project__matrix-cell"/);
+  assert.doesNotMatch(sceneProject, /class="scene-project__matrix-fields"/);
+  assert.match(sceneProject, /class="scene-project__arrangements"/);
   assert.match(sceneProject, /class="scene-project__fleet"/);
   assert.match(sceneProject, /class="scene-project__fleet-card"/);
   assert.match(sceneProject, /class="scene-project__generation-row"/);
@@ -629,8 +650,15 @@ test('waveform arrangement is timeline-first and exposes device fleet before eng
   assert.match(sceneProject, /暂不可用/);
   assert.doesNotMatch(sceneProject, /场景与目标|仅编译预览|编译预览|加入设备/);
   assert.doesNotMatch(sceneProject, /playWaveform|playYcy|playDglab|startOutput|execute/);
-  assert.doesNotMatch(sceneProject, /deviceId|targetId|bluetoothAddress|bleAddress|endpoint|token|secret/i);
+  const sceneProjectTemplate = sceneProject.slice(sceneProject.indexOf('<template>'));
+  assert.doesNotMatch(sceneProjectTemplate, /deviceId|targetId|bluetoothAddress|bleAddress|endpoint|token|secret/i);
   assert.match(css, /\.scene-project__metrics/);
+  assert.match(css, /\.scene-project__board/);
+  assert.match(css, /\.scene-project__device-card/);
+  assert.match(css, /\.scene-project__track-chip/);
+  assert.match(css, /\.scene-project__track-editor/);
+  assert.doesNotMatch(css, /\.scene-project__matrix/);
+  assert.match(css, /\.scene-project__arrangements/);
   assert.match(css, /\.scene-project__sync/);
   assert.match(css, /\.scene-project__sync-grid/);
   assert.match(css, /\.scene-project__sync-slots/);

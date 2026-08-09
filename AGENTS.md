@@ -87,6 +87,14 @@ light/dark themes, empty/error/long-text states and widths 320, 375, 768, 1024,
 1440 and 1920. Check horizontal overflow, clipping, overlap, focus order and
 touch targets. Build success alone is not UI evidence.
 
+Aceternity Labs is installed as shadcn/Codex MCP reference tooling and a project
+registry, not as the product design source of truth. Use it only after
+`ui-ux-pro-max` and project rules have selected the real UX constraints. Adapt
+ideas into Vue/Electron/CSS with evidence; do not directly import React,
+Next.js, Tailwind, Radix or Motion component code, and do not let polished
+effects reintroduce duplicate control centers, brand pages, plugin HUDs or
+backend-terminal patterns.
+
 Organize complete user tasks, not source modules or pages. Each capability has
 one authoritative editor; other surfaces may project the same state, perform a
 safe reversible shortcut or deep-link to that editor. Required device, control,

@@ -6,6 +6,7 @@ import {
   buildWorkspaceSceneProjectV2,
   buildWorkspaceWaveformProject,
   sceneEngineeringSummary,
+  sceneTrackEditKey,
   summarizeWorkspaceSceneProjectV2,
 } from '../../frontend/src/waveformProjectDraft.mjs';
 
@@ -221,6 +222,49 @@ test('visible workspace draft becomes a valid scene v2 instance-and-channel proj
   assert.equal(summary.candidateSlotCount, 1);
   assert.match(summary.slotRows.find((row) => row.id === 'dg-v4-1').detail, /电刺激 A \/ 电刺激 B/);
   assert.match(summary.slotRows.find((row) => row.id === 'cup-candidate-2').detail, /待证据/);
+  assert.doesNotMatch(JSON.stringify(scene), /deviceId|targetId|clientId|bluetoothAddress|bleAddress|apiKey|token/i);
+});
+
+test('track matrix edits alter only the concrete device channel they target', () => {
+  const project = buildWorkspaceWaveformProject({
+    source: 'library',
+    state: {
+      waveforms: [
+        { id: 'wave-1', name: '共享波形', samples: [0, 50, 0] },
+        { id: 'wave-2', name: '局部波形', samples: [0, 80, 0] },
+      ],
+    },
+    engineering: { ...engineering, channels: { A: true, B: true }, loopDurationMs: 8000, loopCount: 2, totalDurationMs: 30_000 },
+  });
+  const editedKey = sceneTrackEditKey('ycy-ems-1', 'electrical.pulse', 'B');
+  const disabledKey = sceneTrackEditKey('dg-v4-1', 'electrical.pulse', 'A');
+  const scene = buildWorkspaceSceneProjectV2({
+    project,
+    slots: [
+      { id: 'dg-v4-1', label: 'DG-Lab V4 #1', profileId: 'dglab.coyote.v4', role: 'electrical-host', instanceIndex: 1 },
+      { id: 'ycy-ems-1', label: 'YCY EMS V2 #1', profileId: 'ycy.ems.v2', role: 'electrical-host', instanceIndex: 1 },
+    ],
+    trackEdits: {
+      [editedKey]: { materialId: 'wave-2', durationMs: 2000, loopCount: 4, startMs: 1000, countdownIncluded: false },
+      [disabledKey]: { enabled: false },
+    },
+  });
+  const normalized = normalizeSceneProjectV2(scene);
+  const edited = normalized.tracks.find((track) => track.slotId === 'ycy-ems-1' && track.channel === 'B');
+  const sibling = normalized.tracks.find((track) => track.slotId === 'ycy-ems-1' && track.channel === 'A');
+
+  assert.equal(normalized.tracks.some((track) => track.slotId === 'dg-v4-1' && track.channel === 'A'), false);
+  assert.equal(normalized.tracks.some((track) => track.slotId === 'dg-v4-1' && track.channel === 'B'), true);
+  assert.equal(edited.clips[0].startMs, 1000);
+  assert.equal(edited.clips[0].durationMs, 2000);
+  assert.equal(edited.clips[0].loopCount, 4);
+  assert.equal(edited.required, false);
+  assert.deepEqual(edited.clips[0].points.map((point) => point.atMs), [0, 667, 1333]);
+  assert.deepEqual(edited.clips[0].points.map((point) => point.valuePercent), [0, 80, 0]);
+  assert.equal(sibling.clips[0].durationMs, 8000);
+  assert.equal(sibling.clips[0].loopCount, 2);
+  assert.deepEqual(sibling.clips[0].points.map((point) => point.valuePercent), [0, 50, 0]);
+  assert.equal(normalized.totalDurationMs, 30_000);
   assert.doesNotMatch(JSON.stringify(scene), /deviceId|targetId|clientId|bluetoothAddress|bleAddress|apiKey|token/i);
 });
 

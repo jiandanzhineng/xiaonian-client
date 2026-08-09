@@ -26,6 +26,7 @@ import {
   buildWorkspaceWaveformProject,
   scenePreviewTargetDisplay,
   sceneEngineeringSummary,
+  sceneTrackEditKey,
   summarizeWorkspaceSceneProjectV2,
 } from '../waveformProjectDraft.mjs';
 
@@ -77,6 +78,8 @@ const linked = reactive({
   enema: { pump: 'peristaltic', state: 'forward', durationMs: 1000 },
   cunzhiMotion: { enabled: false, valuePercent: 30, durationMs: 1000 },
 });
+const trackCellOverrides = reactive({});
+const selectedTrackKey = ref('');
 
 const electricalSource = computed(() => props.source !== 'ycy');
 const electricalProfiles = computed(() => {
@@ -133,6 +136,7 @@ const sceneDraft = computed(() => {
       project: draftState.value.project,
       slots: sceneSlots.value,
       allowCunzhiEnvelope: targets.allowCunzhiEnvelope,
+      trackEdits: matrixTrackEdits.value,
     });
     return { scene, summary: summarizeWorkspaceSceneProjectV2(scene), error: '' };
   } catch (error) {
@@ -245,6 +249,8 @@ function speedLabel(value) {
 }
 
 const durationPresets = Object.freeze([500, 1000, 2000, 4000]);
+const trackLoopDurationPresets = Object.freeze([500, 1000, 2000, 4000, 8000, 16000]);
+const startOffsetPresets = Object.freeze([0, 500, 1000, 2000, 4000, 8000]);
 const channelOptions = Object.freeze([
   { key: 'A', label: 'A 轨' },
   { key: 'B', label: 'B 轨' },
@@ -331,6 +337,44 @@ const fleetCards = Object.freeze([
     ],
   },
 ]);
+const arrangementPresets = Object.freeze([
+  {
+    key: 'dg-ycy-cunzhi',
+    label: '三设备联动',
+    detail: 'DG-Lab #1 + YCY EMS #1 + CUNZHI01 #1',
+    fleet: {
+      dglab: { 'dglab.coyote.v4': 1, 'dglab.coyote.v3': 0 },
+      ycyEms: { 'ycy.ems.v2': 1, 'ycy.ems.v1': 0 },
+      cunzhi: { 'cunzhi01.first-party': 1 },
+      cup: { 'ycy.cup.v1': 0, 'ycy.cup.v2.candidate': 0, 'ycy.cup.v3.candidate': 0 },
+      enema: { 'ycy.enema.v1': 0, 'ycy.enema.v2.candidate': 0 },
+    },
+  },
+  {
+    key: 'enema-dual-host',
+    label: '灌肠 + 双主机',
+    detail: '一代灌肠机 + DG-Lab + YCY EMS',
+    fleet: {
+      dglab: { 'dglab.coyote.v4': 1, 'dglab.coyote.v3': 0 },
+      ycyEms: { 'ycy.ems.v2': 1, 'ycy.ems.v1': 0 },
+      cunzhi: { 'cunzhi01.first-party': 0 },
+      cup: { 'ycy.cup.v1': 0, 'ycy.cup.v2.candidate': 0, 'ycy.cup.v3.candidate': 0 },
+      enema: { 'ycy.enema.v1': 1, 'ycy.enema.v2.candidate': 0 },
+    },
+  },
+  {
+    key: 'cup-with-ems',
+    label: '杯体 + 电击',
+    detail: '飞机杯一代 + YCY EMS，可再加 DG-Lab',
+    fleet: {
+      dglab: { 'dglab.coyote.v4': 0, 'dglab.coyote.v3': 0 },
+      ycyEms: { 'ycy.ems.v2': 1, 'ycy.ems.v1': 0 },
+      cunzhi: { 'cunzhi01.first-party': 0 },
+      cup: { 'ycy.cup.v1': 1, 'ycy.cup.v2.candidate': 0, 'ycy.cup.v3.candidate': 0 },
+      enema: { 'ycy.enema.v1': 0, 'ycy.enema.v2.candidate': 0 },
+    },
+  },
+]);
 
 function fleetCard(key) {
   return fleetCards.find((card) => card.key === key);
@@ -367,6 +411,17 @@ function clampProfileCount(key, profileId, value = fleet[key]?.[profileId]) {
 
 function changeProfileCount(key, profileId, delta) {
   clampProfileCount(key, profileId, profileCount(key, profileId) + delta);
+}
+
+function applyArrangementPreset(preset) {
+  for (const [family, profiles] of Object.entries(preset.fleet || {})) {
+    for (const [profileId, count] of Object.entries(profiles)) {
+      if (fleet[family] && Object.hasOwn(fleet[family], profileId)) {
+        fleet[family][profileId] = count;
+        clampProfileCount(family, profileId);
+      }
+    }
+  }
 }
 
 function countText(count) {
@@ -483,6 +538,275 @@ function enemaActionActive(action) {
     : linked.enema.pump === 'peristaltic' && linked.enema.state === 'forward';
 }
 
+const materialOptions = computed(() => {
+  const rows = draftState.value.project?.materials?.waveforms || [];
+  return rows.map((item) => ({
+    value: item.id,
+    label: item.label || '波形素材',
+    selected: item.selected === true,
+  }));
+});
+
+const selectedMaterialId = computed(() => {
+  const rows = materialOptions.value;
+  return rows.find((item) => item.selected)?.value || rows[0]?.value || 'current';
+});
+
+function clipTimingForTrack(track) {
+  const clip = track?.clips?.[0];
+  if (clip) {
+    return {
+      durationMs: Number(clip.durationMs) || 1000,
+      loopCount: Number(clip.loopCount) || 1,
+      startMs: Number(clip.startMs) || 0,
+    };
+  }
+  const event = track?.events?.[0];
+  return {
+    durationMs: Number(event?.durationMs) || 1000,
+    loopCount: 1,
+    startMs: Number(event?.atMs) || 0,
+  };
+}
+
+function trackCellKey(slot, endpointId, channel = null) {
+  return sceneTrackEditKey(slot.id, endpointId, channel);
+}
+
+function trackCellEdit(cell) {
+  return trackCellOverrides[cell.key] || {};
+}
+
+function trackCellValue(cell, field) {
+  const edit = trackCellEdit(cell);
+  if (field === 'enabled') return edit.enabled !== false;
+  if (field === 'countdownIncluded') return edit.countdownIncluded !== false;
+  return edit[field] ?? cell[field];
+}
+
+function updateTrackCell(cell, field, value) {
+  if (!cell.editable) return;
+  const edit = { ...trackCellEdit(cell) };
+  if (field === 'enabled') edit.enabled = value === true;
+  else if (field === 'countdownIncluded') edit.countdownIncluded = value === true;
+  else if (field === 'materialId') edit.materialId = String(value || cell.materialId || 'current');
+  else edit[field] = Math.round(Number(value) || 0);
+  trackCellOverrides[cell.key] = edit;
+}
+
+function trackCellTone(cell) {
+  if (cell.blocked) return 'blocked';
+  if (!cell.editable) return 'readonly';
+  if (!trackCellValue(cell, 'enabled')) return 'idle';
+  return 'active';
+}
+
+function materialLabelForCell(cell) {
+  if (cell.kind === 'sensor') return '输入状态';
+  if (cell.blocked) return '待证据';
+  if (cell.materialLabel) return cell.materialLabel;
+  if (props.source === 'dglab') return '导入波形';
+  if (props.source === 'ycy') return '动作录制';
+  return '当前波形';
+}
+
+function optionsForTrackMaterial(track) {
+  if (track.kind !== 'electrical' || materialOptions.value.length === 0) {
+    return [{ value: 'current', label: track.kind === 'electrical' ? materialLabelForCell({ kind: track.kind }) : '当前动作' }];
+  }
+  return materialOptions.value;
+}
+
+function matrixCellForTrack(slot, track, endpointId, channel = track.channel || null, label = '') {
+  const timing = clipTimingForTrack(track);
+  const options = optionsForTrackMaterial(track);
+  const materialId = track.kind === 'electrical' ? selectedMaterialId.value : 'current';
+  const material = options.find((item) => item.value === materialId) || options[0];
+  return {
+    key: trackCellKey(slot, endpointId, channel),
+    slotId: slot.id,
+    slotLabel: slot.label,
+    endpointId,
+    channel,
+    label,
+    kind: track.kind,
+    material: material?.label || materialLabelForCell({ kind: track.kind }),
+    materialId: material?.value || 'current',
+    materialOptions: options,
+    countdownIncluded: true,
+    editable: true,
+    blocked: false,
+    ...timing,
+  };
+}
+
+function sensorMatrixCell(slot, label, detail) {
+  return {
+    key: `${slot.id}:sensor:${label}`,
+    slotId: slot.id,
+    slotLabel: slot.label,
+    label,
+    detail,
+    kind: 'sensor',
+    material: '输入状态',
+    editable: false,
+    blocked: false,
+    durationMs: 0,
+    loopCount: 0,
+    startMs: 0,
+  };
+}
+
+const trackMatrixRows = computed(() => {
+  const project = draftState.value.project;
+  const rows = [];
+  if (!project) return rows;
+  const electricalTracks = project.tracks.filter((track) => track.kind === 'electrical' && track.role === 'electrical.primary');
+  const actuatorTracks = project.tracks.filter((track) => track.kind === 'actuator');
+  for (const slot of sceneSlots.value) {
+    const cells = [];
+    if (slot.blocked) {
+      cells.push({
+        key: `${slot.id}:blocked`,
+        slotId: slot.id,
+        slotLabel: slot.label,
+        label: '待证据',
+        detail: '该代际只进入计划候选，不生成执行轨道。',
+        kind: 'blocked',
+        material: '待证据',
+        editable: false,
+        blocked: true,
+        durationMs: 0,
+        loopCount: 0,
+        startMs: 0,
+      });
+    } else if (['dglab.coyote.v3', 'dglab.coyote.v4', 'ycy.ems.v1', 'ycy.ems.v2'].includes(slot.profileId)) {
+      for (const track of electricalTracks) cells.push(matrixCellForTrack(slot, track, 'electrical.pulse', track.channel || 'A', `${track.channel || 'A'} 通道`));
+    } else if (slot.profileId === 'cunzhi01.v1') {
+      if (targets.allowCunzhiEnvelope && electricalTracks[0]) cells.push(matrixCellForTrack(slot, electricalTracks[0], 'electrical.envelope', 'E', 'E 强弱轮廓'));
+      else cells.push({
+        key: trackCellKey(slot, 'electrical.envelope', 'E'),
+        slotId: slot.id,
+        slotLabel: slot.label,
+        label: 'E 强弱轮廓',
+        detail: '频率语义未证实，需在专业设置里显式允许仅预览强弱轮廓。',
+        kind: 'blocked',
+        material: '需显式允许',
+        editable: false,
+        blocked: true,
+        durationMs: 0,
+        loopCount: 0,
+        startMs: 0,
+      });
+      for (const track of actuatorTracks.filter((item) => item.role === 'cunzhi.motion')) cells.push(matrixCellForTrack(slot, track, 'vibration.power', 'M', 'M 震动'));
+      cells.push(sensorMatrixCell(slot, '括约肌压力', '输入阈值，后续支持捕获当前值。'));
+      cells.push(sensorMatrixCell(slot, '踮脚压力', '输入阈值，后续支持捕获当前值。'));
+      cells.push(sensorMatrixCell(slot, '固件玩法', '只读状态，不能替代小念调度权限。'));
+    } else if (slot.profileId === 'ycy.cup.v1') {
+      for (const track of actuatorTracks.filter((item) => item.role === 'cup.primary')) {
+        const endpointId = track.actuator === 'vibration.mode' ? 'cup.motor.mode' : 'cup.motor.speed';
+        const suffix = track.actuator === 'vibration.mode' ? '模式' : '速度';
+        cells.push(matrixCellForTrack(slot, track, endpointId, track.channel || null, `${track.channel || ''} 电机${suffix}`.trim()));
+      }
+    } else if (slot.profileId === 'ycy.enema.v1') {
+      for (const track of actuatorTracks.filter((item) => item.role === 'enema.primary')) {
+        const endpointId = track.actuator === 'pump.extraction' ? 'pump.extraction' : 'pump.peristaltic';
+        cells.push(matrixCellForTrack(slot, track, endpointId, null, track.actuator === 'pump.extraction' ? '抽水泵' : '蠕动泵'));
+      }
+      cells.push(sensorMatrixCell(slot, '双压力', '输入状态，一代不显示流速/水温/充气。'));
+    }
+    if (cells.length) rows.push({ key: slot.id, label: slot.label, profileId: slot.profileId, cells });
+  }
+  return rows;
+});
+
+const matrixTrackEdits = computed(() => {
+  const edits = {};
+  for (const row of trackMatrixRows.value) {
+    for (const cell of row.cells) {
+      if (!cell.editable) continue;
+      const edit = trackCellEdit(cell);
+      if (!Object.keys(edit).length) continue;
+      edits[cell.key] = {
+        enabled: edit.enabled !== false,
+        ...(edit.materialId === undefined ? {} : { materialId: edit.materialId }),
+        ...(edit.startMs === undefined ? {} : { startMs: edit.startMs }),
+        ...(edit.durationMs === undefined ? {} : { durationMs: edit.durationMs }),
+        ...(edit.loopCount === undefined ? {} : { loopCount: edit.loopCount }),
+        ...(edit.countdownIncluded === undefined ? {} : { countdownIncluded: edit.countdownIncluded }),
+      };
+    }
+  }
+  return edits;
+});
+
+const boardTrackItems = computed(() => trackMatrixRows.value.flatMap((row) => row.cells.map((cell) => ({ row, cell }))));
+const selectedTrack = computed(() => {
+  const items = boardTrackItems.value;
+  if (items.length === 0) return null;
+  return items.find((item) => item.cell.key === selectedTrackKey.value)
+    || items.find((item) => item.cell.editable)
+    || items[0];
+});
+
+watch(boardTrackItems, (items) => {
+  if (items.length === 0) {
+    selectedTrackKey.value = '';
+    return;
+  }
+  if (!items.some((item) => item.cell.key === selectedTrackKey.value)) {
+    selectedTrackKey.value = (items.find((item) => item.cell.editable) || items[0]).cell.key;
+  }
+}, { immediate: true });
+
+function selectTrackCell(cell) {
+  selectedTrackKey.value = cell.key;
+}
+
+function rowHasSelectedTrack(row) {
+  return row.cells.some((cell) => cell.key === selectedTrack.value?.cell?.key);
+}
+
+function trackCellKindLabel(cell) {
+  if (cell.blocked) return '待证据';
+  if (cell.kind === 'electrical') return '波形';
+  if (cell.kind === 'actuator') return '动作';
+  if (cell.kind === 'sensor') return '输入';
+  return '状态';
+}
+
+function trackCellStateLabel(cell) {
+  if (cell.blocked) return '已阻断';
+  if (!cell.editable) return '只读';
+  return trackCellValue(cell, 'enabled') ? '启用中' : '已停用';
+}
+
+function trackCellSummaryLine(cell) {
+  if (cell.blocked) return cell.detail || '等待官方、第一方或硬件证据';
+  if (!cell.editable) return cell.detail || '输入状态，不参与输出轨道';
+  return `${materialLabelForCell(cell)} · ${trackCellValue(cell, 'countdownIncluded') ? '计入倒计时' : '独立计时'}`;
+}
+
+function trackCellTimingLine(cell) {
+  if (!cell.editable || cell.blocked) return trackCellStateLabel(cell);
+  return `${formatDuration(trackCellValue(cell, 'durationMs'))} × ${trackCellValue(cell, 'loopCount')} · 共 ${formatDuration(trackCellTotalMs(cell))}`;
+}
+
+function trackCellStartLine(cell) {
+  if (!cell.editable || cell.blocked) return trackCellKindLabel(cell);
+  return `起点 ${formatDuration(trackCellValue(cell, 'startMs'))}`;
+}
+
+function trackCellTotalMs(cell) {
+  return (Number(trackCellValue(cell, 'startMs')) || 0)
+    + (Number(trackCellValue(cell, 'durationMs')) || 0) * (Number(trackCellValue(cell, 'loopCount')) || 1);
+}
+
+function projectForCompatibilityCheck(project) {
+  const { materials, ...portableProject } = project || {};
+  return portableProject;
+}
+
 function electricalPoints(track, projectDuration) {
   const clip = track?.clips?.[0];
   const frames = Array.isArray(clip?.frames) ? clip.frames : [];
@@ -568,7 +892,7 @@ async function compilePreview() {
     localError.value = draftState.value.error;
     return;
   }
-  const result = await runtime.compileWaveformProject(draftState.value.project, draftState.value.bindings);
+  const result = await runtime.compileWaveformProject(projectForCompatibilityCheck(draftState.value.project), draftState.value.bindings);
   if (!result) localError.value = state.waveformProjectError || '兼容性检查未完成';
 }
 
@@ -586,7 +910,7 @@ async function stopVirtualPreview() {
 }
 
 watch(
-  [() => props.source, engineering, targets, linked, fleet],
+  [() => props.source, engineering, targets, linked, fleet, trackCellOverrides],
   () => {
     localError.value = '';
     runtime.clearWaveformProjectPreview();
@@ -644,6 +968,56 @@ defineExpose({ mappingLabel });
         </div>
       </fieldset>
       <div class="scene-project__duration"><span>总时长</span><strong>{{ formatDuration(summary.durationMs) }}</strong><small>{{ timelineRows.length }} 条时间线轨道</small></div>
+    </section>
+
+    <section class="scene-project__board" aria-labelledby="trackBoardTitle">
+      <header><GitMerge :size="17" /><div><strong id="trackBoardTitle">联动编队</strong><span>先看每台设备，再点选某个真实通道编辑素材、每圈、循环、起点和倒计时。</span></div></header>
+      <div v-if="trackMatrixRows.length" class="scene-project__board-shell">
+        <div class="scene-project__device-board" role="list" aria-label="设备编队">
+          <article v-for="row in trackMatrixRows" :key="row.key" class="scene-project__device-card" :data-focus="rowHasSelectedTrack(row)" role="listitem">
+            <header>
+              <div><strong>{{ row.label }}</strong><small>{{ profileLabels[row.profileId] || row.profileId }}</small></div>
+              <span>{{ row.cells.length }} 条轨道</span>
+            </header>
+            <div class="scene-project__track-chips">
+              <button v-for="cell in row.cells" :key="cell.key" type="button" class="scene-project__track-chip" :data-tone="trackCellTone(cell)" :data-selected="selectedTrack?.cell?.key === cell.key" :aria-pressed="selectedTrack?.cell?.key === cell.key" @click="selectTrackCell(cell)">
+                <span class="scene-project__track-chip-head"><strong>{{ cell.label }}</strong><em>{{ trackCellKindLabel(cell) }}</em></span>
+                <span>{{ trackCellSummaryLine(cell) }}</span>
+                <small><em>{{ trackCellStateLabel(cell) }}</em><b>{{ trackCellTimingLine(cell) }}</b></small>
+              </button>
+            </div>
+          </article>
+        </div>
+
+        <aside v-if="selectedTrack" class="scene-project__track-editor" :data-tone="trackCellTone(selectedTrack.cell)" aria-live="polite">
+          <header>
+            <span>{{ selectedTrack.row.label }}</span>
+            <strong>{{ selectedTrack.cell.label }}</strong>
+            <small>{{ trackCellSummaryLine(selectedTrack.cell) }}</small>
+          </header>
+          <p v-if="selectedTrack.cell.blocked" class="scene-project__track-blocker"><TriangleAlert :size="15" />{{ selectedTrack.cell.detail || '该能力等待官方、第一方或硬件证据。' }}</p>
+          <p v-else-if="!selectedTrack.cell.editable" class="scene-project__track-readonly"><Activity :size="15" />{{ selectedTrack.cell.detail || '这是输入或状态轨道，后续用于触发、学习和闭环判断。' }}</p>
+          <template v-else>
+            <label class="scene-project__editor-switch">
+              <span><strong>{{ trackCellStateLabel(selectedTrack.cell) }}</strong><small>{{ trackCellStartLine(selectedTrack.cell) }} · {{ trackCellTimingLine(selectedTrack.cell) }}</small></span>
+              <input type="checkbox" role="switch" :checked="trackCellValue(selectedTrack.cell, 'enabled')" :aria-label="`${selectedTrack.row.label} ${selectedTrack.cell.label} 启用状态`" @change="updateTrackCell(selectedTrack.cell, 'enabled', $event.target.checked)" />
+            </label>
+            <div class="scene-project__track-editor-grid">
+              <label><span>素材</span><select :value="trackCellValue(selectedTrack.cell, 'materialId')" @change="updateTrackCell(selectedTrack.cell, 'materialId', $event.target.value)"><option v-for="material in selectedTrack.cell.materialOptions" :key="material.value" :value="material.value">{{ material.label }}</option></select></label>
+              <label><span>每圈</span><select :value="trackCellValue(selectedTrack.cell, 'durationMs')" @change="updateTrackCell(selectedTrack.cell, 'durationMs', $event.target.value)"><option v-for="duration in trackLoopDurationPresets" :key="duration" :value="duration">{{ formatDuration(duration) }}</option></select></label>
+              <label><span>循环</span><select :value="trackCellValue(selectedTrack.cell, 'loopCount')" @change="updateTrackCell(selectedTrack.cell, 'loopCount', $event.target.value)"><option v-for="count in loopCountOptions" :key="count.value" :value="count.value">{{ count.label }}</option></select></label>
+              <label><span>起点</span><select :value="trackCellValue(selectedTrack.cell, 'startMs')" @change="updateTrackCell(selectedTrack.cell, 'startMs', $event.target.value)"><option v-for="offset in startOffsetPresets" :key="offset" :value="offset">{{ formatDuration(offset) }}</option></select></label>
+            </div>
+            <label class="scene-project__editor-countdown">
+              <span><strong>倒计时</strong><small>决定这个轨道是否拉长整场同步预演</small></span>
+              <input type="checkbox" role="switch" :checked="trackCellValue(selectedTrack.cell, 'countdownIncluded')" :aria-label="`${selectedTrack.row.label} ${selectedTrack.cell.label} 是否计入总倒计时`" @change="updateTrackCell(selectedTrack.cell, 'countdownIncluded', $event.target.checked)" />
+              <em>{{ trackCellValue(selectedTrack.cell, 'countdownIncluded') ? '计入' : '独立' }}</em>
+            </label>
+            <small class="scene-project__track-total">当前轨道共 {{ formatDuration(trackCellTotalMs(selectedTrack.cell)) }}</small>
+          </template>
+        </aside>
+      </div>
+      <div v-else class="scene-project__board-empty"><PackageOpen :size="18" /><span>加入素材和设备后，这里会按具体设备实例展开联动编队。</span></div>
     </section>
 
     <section class="scene-project__timeline" aria-labelledby="timelineTitle">
@@ -718,6 +1092,11 @@ defineExpose({ mappingLabel });
 
     <section class="scene-project__devices" aria-labelledby="deviceTracksTitle">
       <header><PackageOpen :size="17" /><div><strong id="deviceTracksTitle">设备编队</strong><span>一台 DG-Lab、一台或多台 YCY 设备和 CUNZHI01 可共享同一总倒计时；真实连接仍由主客户端授权。</span></div></header>
+      <div class="scene-project__arrangements" aria-label="常用设备组合">
+        <button v-for="preset in arrangementPresets" :key="preset.key" type="button" @click="applyArrangementPreset(preset)">
+          <strong>{{ preset.label }}</strong><small>{{ preset.detail }}</small>
+        </button>
+      </div>
       <div class="scene-project__fleet" aria-label="设备数量与代际">
         <article v-for="item in fleetCards" :key="item.key" class="scene-project__fleet-card" :data-active="familyCount(item.key) > 0">
           <header>

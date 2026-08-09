@@ -96,6 +96,30 @@ async function inspectWorkspace(page) {
       '.scene-project__sync-slots strong',
       '.scene-project__sync-slots small',
       '.scene-project__sync > p',
+      '.scene-project__board > header strong',
+      '.scene-project__board > header span',
+      '.scene-project__device-card strong',
+      '.scene-project__device-card small',
+      '.scene-project__device-card > header > span',
+      '.scene-project__track-chip strong',
+      '.scene-project__track-chip > span:not(.scene-project__track-chip-head)',
+      '.scene-project__track-chip small em',
+      '.scene-project__track-chip small b',
+      '.scene-project__track-editor > header span',
+      '.scene-project__track-editor > header strong',
+      '.scene-project__track-editor > header small',
+      '.scene-project__editor-switch strong',
+      '.scene-project__editor-switch small',
+      '.scene-project__track-editor-grid label > span',
+      '.scene-project__track-editor-grid select',
+      '.scene-project__editor-countdown strong',
+      '.scene-project__editor-countdown small',
+      '.scene-project__editor-countdown em',
+      '.scene-project__track-total',
+      '.scene-project__track-blocker',
+      '.scene-project__track-readonly',
+      '.scene-project__arrangements button strong',
+      '.scene-project__arrangements button small',
       '.scene-project__preview > header strong',
       '.scene-project__preview > header span',
       '.scene-project__preview > header button',
@@ -183,6 +207,27 @@ async function setSettledViewport(page, width, height) {
   }));
 }
 
+async function assertCenterClickable(page, locator, label) {
+  await locator.scrollIntoViewIfNeeded();
+  await page.evaluate(() => new Promise((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(resolve));
+  }));
+  const result = await locator.evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    const x = Math.round(rect.left + rect.width / 2);
+    const y = Math.round(rect.top + rect.height / 2);
+    const top = document.elementFromPoint(x, y);
+    const topLabel = top ? `${top.tagName.toLowerCase()}.${String(top.className || '').replace(/\s+/g, '.')}` : 'none';
+    return {
+      ok: top === element || element.contains(top) || top?.closest?.('button') === element,
+      x,
+      y,
+      topLabel,
+    };
+  });
+  assert.equal(result.ok, true, `${label} center is intercepted at ${result.x},${result.y} by ${result.topLabel}`);
+}
+
 async function main() {
   fs.rmSync(outputRoot, { recursive: true, force: true });
   fs.mkdirSync(outputRoot, { recursive: true });
@@ -229,13 +274,28 @@ async function main() {
             const syncText = await page.locator('.scene-project__sync').innerText();
             assert.match(syncText, /同步预演草稿[\s\S]*设备槽[\s\S]*输出轨道/);
             assert.match(syncText, /DG-Lab V4 #1[\s\S]*电刺激 A \/ 电刺激 B/);
-            await page.getByRole('button', { name: '开始虚拟预演' }).click();
+            const boardText = await page.locator('.scene-project__board').innerText();
+            assert.match(boardText, /联动编队[\s\S]*DG-Lab V4 #1[\s\S]*A 通道[\s\S]*B 通道/);
+            assert.match(boardText, /YCY EMS V2 #1[\s\S]*素材[\s\S]*每圈[\s\S]*循环[\s\S]*起点[\s\S]*倒计时/);
+            const ycyBChip = page.locator('.scene-project__device-card').filter({ hasText: 'YCY EMS V2 #1' }).locator('.scene-project__track-chip').filter({ hasText: 'B 通道' });
+            await assertCenterClickable(page, ycyBChip, 'YCY EMS B track chip');
+            await ycyBChip.click();
+            const ycyBEditor = page.locator('.scene-project__track-editor').filter({ hasText: 'YCY EMS V2 #1' }).filter({ hasText: 'B 通道' });
+            await ycyBEditor.locator('select').nth(1).selectOption('2000');
+            await ycyBEditor.locator('select').nth(2).selectOption('4');
+            assert.match(await ycyBEditor.innerText(), /每圈[\s\S]*2 秒[\s\S]*循环[\s\S]*4 次[\s\S]*当前轨道共 8 秒/);
+            assert.match(await ycyBChip.innerText(), /2 秒 × 4[\s\S]*共 8 秒/);
+            const startButton = page.getByRole('button', { name: '开始虚拟预演' });
+            await assertCenterClickable(page, startButton, 'virtual preview start');
+            await startButton.click();
             await page.locator('.scene-project__preview[data-status="running"]').waitFor();
             const previewText = await page.locator('.scene-project__preview').innerText();
             assert.match(previewText, /虚拟预演[\s\S]*预演中[\s\S]*最终归零/);
             assert.match(previewText, /DG-Lab V4 #1[\s\S]*电刺激 A/);
             assert.match(previewText, /YCY EMS V2 #1[\s\S]*电刺激 B/);
-            await page.getByRole('button', { name: '停止预演' }).click();
+            const stopButton = page.getByRole('button', { name: '停止预演' });
+            await assertCenterClickable(page, stopButton, 'virtual preview stop');
+            await stopButton.click();
             await page.locator('.scene-project__preview[data-status="stopped"]').waitFor();
             assert.match(await page.locator('.scene-project__preview').innerText(), /已归零[\s\S]*已确认/);
           }

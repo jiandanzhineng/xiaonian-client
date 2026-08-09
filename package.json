@@ -24,6 +24,9 @@
     "test:electron": "node --test \"tests/electron/*.test.js\"",
     "audit:prod": "npm audit --omit=dev --audit-level=low",
     "build": "vite build --config frontend/vite.config.mjs",
+    "design:aceternity:list": "shadcn list @aceternity",
+    "design:aceternity:search": "shadcn search @aceternity",
+    "design:aceternity:view": "shadcn view",
     "pack:win": "npm run build && electron-builder --win --dir",
     "dist:win": "npm run build && electron-builder --win nsis",
     "install-plugin": "node scripts/install-sillytavern-plugin.js",
@@ -44,6 +47,7 @@
     "electron-builder": "^26.0.14",
     "lucide": "^0.468.0",
     "playwright": "^1.54.2",
+    "shadcn": "^4.16.2",
     "vite": "^7.1.0"
   },
   "build": {
