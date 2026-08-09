@@ -33,6 +33,7 @@ const sensorTone = computed(() => pressure.value > 0 || tiptoe.value > 0 ? 'ok' 
 const modelReady = computed(() => runtime.aiReady.value === true);
 const modelTone = computed(() => modelReady.value ? 'ok' : 'warn');
 const modelLabel = computed(() => modelReady.value ? '模型已配置' : '模型待配置');
+const modelShortLabel = computed(() => modelReady.value ? '已配置' : '待配置');
 const modelHint = computed(() => state.settings?.deepseekConfigured ? '语言模型就绪' : '打开设置修复');
 
 function meter(value, maximum) {
@@ -75,7 +76,7 @@ function meter(value, maximum) {
 
     <button type="button" class="flow-dashboard__tile" :data-tone="modelTone" :data-open="activePanel === 'model'" @click="emit('toggle', 'model')">
       <span>模型</span>
-      <strong class="flow-dashboard__model-value">{{ modelLabel }}</strong>
+      <strong class="flow-dashboard__model-value"><span>{{ modelLabel }}</span><span>{{ modelShortLabel }}</span></strong>
       <em>{{ modelHint }}</em>
     </button>
 

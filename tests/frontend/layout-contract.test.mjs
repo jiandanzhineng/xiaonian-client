@@ -190,10 +190,12 @@ test('desktop shell projects contextual device safety output and model repair st
   assert.match(desktopShell, /<FlowPanel[\s\S]*:panel="activePanel"[\s\S]*@navigate="navigateFromPanel"/);
   assert.match(desktopShell, /设备发现、配对与配网请在主客户端完成/);
   assert.doesNotMatch(desktopShell, /class="app-context-strip"/);
+  assert.match(css, /app-command-center \.flow-dashboard__tile:nth-of-type\(3\)\s*\{[^}]*grid-column:\s*auto/s);
   assert.match(cockpit, /const modelReady = computed\(\(\) => runtime\.aiReady\.value === true\)/);
   assert.match(cockpit, /activePanel === 'model'/);
   assert.match(cockpit, /<span>模型<\/span>/);
   assert.match(cockpit, /模型待配置/);
+  assert.match(cockpit, /modelShortLabel/);
   assert.match(flowPanel, /model: '模型配置'/);
   assert.match(flowPanel, /@click="emit\('navigate', 'settings', 'ai'\)">打开模型设置<\/button>/);
   assert.match(css, /\.app-command-center\s*\{/);
@@ -625,6 +627,7 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(sceneProject, /arrangementPresets = Object\.freeze/);
   assert.match(sceneProject, /sourceFallbackLabels = Object\.freeze/);
   assert.match(sceneProject, /class="scene-project__transport"/);
+  assert.match(sceneProject, /class="scene-project__transport-brief"/);
   assert.match(sceneProject, /class="scene-project__transport-pills"/);
   assert.match(sceneProject, /class="scene-project__transport-actions"/);
   assert.match(sceneProject, /emit\('request-materials', source\)/);
@@ -686,6 +689,8 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.doesNotMatch(sceneProjectTemplate, /deviceId|targetId|bluetoothAddress|bleAddress|endpoint|token|secret/i);
   assert.match(css, /\.scene-project__metrics/);
   assert.match(css, /\.scene-project__transport/);
+  assert.match(css, /\.scene-project__transport-brief/);
+  assert.match(css, /max-width:\s*480px[\s\S]*\.scene-project__transport-pills > span:not\(\.scene-project__mode\)\s*\{[^}]*display:\s*none/s);
   assert.match(css, /\.scene-project__transport-pills/);
   assert.match(css, /\.scene-project__transport-actions/);
   assert.match(css, /\.scene-project__transport-secondary:focus-visible/);

@@ -64,6 +64,8 @@ async function inspectWorkspace(page) {
       '.scene-project__transport-kicker',
       '.scene-project__transport h3',
       '.scene-project__transport p',
+      '.scene-project__transport-brief em',
+      '.scene-project__transport-brief strong',
       '.scene-project__transport-pills em',
       '.scene-project__transport-pills strong',
       '.scene-project__transport-actions button',
@@ -209,6 +211,63 @@ async function assertKeyboardOrder(page) {
   assert.equal(await sourceButtons.nth(1).evaluate((element) => element === document.activeElement), true, 'source keyboard order is broken');
 }
 
+async function assertMobileTimelineFirstViewport(page, width, source, theme) {
+  if (width > 375) return;
+  await page.locator('.native-shell__content').evaluate((element) => { element.scrollTop = 0; });
+  await page.evaluate(() => new Promise((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(resolve));
+  }));
+  const geometry = await page.evaluate(() => {
+    const scroller = document.querySelector('.native-shell__content') || document.scrollingElement || document.documentElement;
+    const scrollerRect = scroller.getBoundingClientRect();
+    const stopRect = document.querySelector('.native-shell__mobile-stop')?.getBoundingClientRect();
+    const viewportTop = Math.max(0, scrollerRect.top);
+    const viewportBottom = Math.min(innerHeight, scrollerRect.bottom, stopRect?.top ?? innerHeight);
+    const timeline = document.querySelector('.scene-project__timeline');
+    const firstLane = document.querySelector('.scene-project__lane');
+    const timelineRect = timeline?.getBoundingClientRect();
+    const laneRect = firstLane?.getBoundingClientRect();
+    const visibleHeight = (rect) => rect
+      ? Math.max(0, Math.min(rect.bottom, viewportBottom) - Math.max(rect.top, viewportTop))
+      : 0;
+    return {
+      viewportTop: Math.round(viewportTop),
+      viewportBottom: Math.round(viewportBottom),
+      timelineTop: timelineRect ? Math.round(timelineRect.top) : null,
+      timelineVisibleHeight: Math.round(visibleHeight(timelineRect)),
+      firstLaneTop: laneRect ? Math.round(laneRect.top) : null,
+      firstLaneVisibleHeight: Math.round(visibleHeight(laneRect)),
+      firstLaneText: firstLane?.textContent?.trim().replace(/\s+/g, ' ').slice(0, 80) || '',
+    };
+  });
+  if (source !== 'library' && geometry.timelineTop === null) return;
+  assert.ok(geometry.timelineVisibleHeight >= 40, `${width}px ${theme} ${source} timeline must be visible in first viewport: ${JSON.stringify(geometry)}`);
+  assert.ok(geometry.firstLaneVisibleHeight >= 18, `${width}px ${theme} ${source} first timeline lane must be visible in first viewport: ${JSON.stringify(geometry)}`);
+}
+
+async function assertMobileStatusRailCompact(page, width, theme) {
+  if (width > 375) return;
+  const geometry = await page.evaluate(() => {
+    const command = document.querySelector('.app-command-center');
+    const dashboard = document.querySelector('.app-command-center .flow-dashboard');
+    const safety = Array.from(document.querySelectorAll('.app-command-center .flow-dashboard__tile'))
+      .find((element) => element.textContent?.includes('安全'));
+    const commandRect = command?.getBoundingClientRect();
+    const dashboardRect = dashboard?.getBoundingClientRect();
+    const safetyStyle = safety ? getComputedStyle(safety) : null;
+    return {
+      commandHeight: commandRect ? Math.round(commandRect.height) : null,
+      dashboardHeight: dashboardRect ? Math.round(dashboardRect.height) : null,
+      safetyGridColumnStart: safetyStyle?.gridColumnStart || '',
+      safetyGridColumnEnd: safetyStyle?.gridColumnEnd || '',
+      safetyText: safety?.textContent?.trim().replace(/\s+/g, ' ').slice(0, 80) || '',
+    };
+  });
+  assert.ok(geometry.commandHeight <= 72, `${width}px ${theme} global status rail must stay compact on phones: ${JSON.stringify(geometry)}`);
+  assert.notEqual(geometry.safetyGridColumnStart, '1', `${width}px ${theme} safety tile must not span the phone rail: ${JSON.stringify(geometry)}`);
+  assert.notEqual(geometry.safetyGridColumnEnd, '-1', `${width}px ${theme} safety tile must not span the phone rail: ${JSON.stringify(geometry)}`);
+}
+
 async function setSettledViewport(page, width, height) {
   await page.setViewportSize({ width, height });
   await page.waitForFunction((expectedWidth) => innerWidth === expectedWidth, width);
@@ -289,6 +348,7 @@ async function main() {
         await page.goto(`${baseUrl}/?view=workspace&source=library`, { waitUntil: 'domcontentloaded' });
         await page.locator('[data-testid="waveform-workspace"]').waitFor();
         await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
+        await assertMobileStatusRailCompact(page, width, theme);
         for (const source of sources) {
           const labels = {
             library: /波形库/,
@@ -351,6 +411,7 @@ async function main() {
             assert.match(await page.locator('.scene-project__preview').innerText(), /已归零[\s\S]*已确认/);
           }
           await page.locator('.native-shell__content').evaluate((element) => { element.scrollTop = 0; });
+          await assertMobileTimelineFirstViewport(page, width, source, theme);
           assert.deepEqual(await inspectWorkspace(page), [], `${width}px ${theme} ${source}`);
           await page.screenshot({
             path: path.join(outputRoot, `${width}-${theme}-${source}.png`),

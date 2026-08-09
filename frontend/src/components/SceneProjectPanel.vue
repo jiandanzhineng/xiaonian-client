@@ -1048,6 +1048,12 @@ defineExpose({ mappingLabel });
           <span class="scene-project__transport-kicker">正在编辑</span>
           <div><h3>{{ selectedTrackHeadline }}</h3><p>{{ selectedTrackMeta }}</p></div>
         </div>
+        <span class="scene-project__transport-brief" aria-label="当前工作台摘要">
+          <em>素材</em><strong>{{ currentMaterialLabel }}</strong>
+          <em>设备</em><strong>{{ activeSlotCount }} 实例</strong>
+          <em>轨道</em><strong>{{ activeEditableTrackCount }} 启用</strong>
+          <em>倒计时</em><strong>{{ totalCountdownLabel() }}</strong>
+        </span>
         <div class="scene-project__transport-pills" aria-label="当前素材、设备与预演状态">
           <span><em>素材</em><strong>{{ currentMaterialLabel }}</strong></span>
           <span><em>设备</em><strong>{{ activeSlotCount }} 实例</strong></span>

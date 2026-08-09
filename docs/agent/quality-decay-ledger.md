@@ -1,5 +1,205 @@
 # Quality Decay Ledger
 
+## 2026-08-10 Waveform Intuition Regression Correction Round
+
+Base commit and rollback point: `0ef45b8` (`checkpoint: improve waveform
+workbench intuition`). Inherited dirty work exists from the mobile first-
+viewport repair round: docs, `frontend/src/styles/workspace.css` and
+`scripts/verify-waveform-workspace-browser.js` are modified, and untracked
+`tmp/` remains excluded. This round does not commit the inherited correction as
+accepted because the user correctly reports that the surface became less
+intuitive. Scope is limited to UI composition, browser verification and durable
+evidence. No hardware output, scheduler, transport, credential, pairing,
+firmware, BLE, MQTT or WebSocket behavior is changed; physical evidence remains
+`blocked`.
+
+### Before Action
+
+Latest visible defect: the previous phone repair optimized for "timeline/lane
+visible in first viewport" by shrinking or hiding the workbench title, selected
+track explanation, source-dock identity and timeline explanation. It also let a
+legacy mobile rule make the `安全` tile in the global advanced-judgment strip
+span a full row. The result technically exposed the timeline, but the first
+screen became a fragmented dashboard of small pills and compressed cards. That
+matches the user's criticism: more pixels were visible, but the interaction
+became less natural and less product-like.
+
+False product assumption being removed: first-viewport success can be measured
+by geometry alone. Correct model: the first screen must keep a clear task
+anchor, readable current-track context, visible safety/state projection and the
+first manipulable timeline lane without relying on hidden horizontal scroll,
+tiny labels, or status-card sprawl.
+
+`ui-ux-pro-max` invocation for this correction: reread `SKILL.md`, scanned
+`quick-reference.md` sections for accessibility, touch, performance, layout,
+typography, animation, forms and navigation, and reread `pro-rules.md`; ran
+design-system query `desktop entertainment control waveform timeline direct
+manipulation cockpit` with `--variance 8 --motion 6 --density 7`; ran UX query
+`timeline direct manipulation touch controls progressive disclosure`; ran style
+query `bento dashboard control cockpit workflow`; ran Vue stack query `Vue
+accessibility responsive keyboard layout`. Selected rules: content priority,
+recognition over recall, no hidden main interaction, no horizontal swipe as the
+primary path, minimum 44px touch targets, semantic buttons/switches, readable
+current state, and restrained motion. Rejected rules/patterns: mobile kinetic
+brutalist skinning, decorative marquee/parallax, "minimal landing page" hero,
+hover-only focus effects, and density-only compression that hides the task.
+
+Planned falsification tests: browser verification must fail if the global
+advanced-judgment rail at `320px`/`375px` expands into a multi-row card stack,
+if the first viewport loses the timeline/lane again, if the current-track
+semantic summary clips or disappears, or if source tabs, preview buttons and
+status controls become off-screen or overlapped by the mobile STOP bar.
+
+### Completed In This Round
+
+- `implemented`: the mobile global advanced-judgment strip now overrides the
+  inherited `flow-dashboard__tile:nth-of-type(3)` sprawl, so `安全` remains a
+  compact clickable status tile instead of consuming a full row on phones.
+- `implemented`: `StatusCockpit` now exposes a deliberate short model label for
+  narrow viewports (`已配置` / `待配置`) while desktop keeps the full `模型已配置` /
+  `模型待配置` wording.
+- `implemented`: the waveform workbench phone layout restores the visible
+  `波形工作台` task title, current-track explanation and material-source identity,
+  then replaces the previous four tiny status pills with one semantic
+  material/device/track/countdown summary line.
+- `mock-tested`: `node --test tests/frontend/layout-contract.test.mjs
+  tests/frontend/waveformProjectDraft.test.mjs` passed 48 tests.
+- `mock-tested`: `npm run build` passed.
+- `mock-tested`: `npm run verify:waveform-workspace:browser` passed
+  `320/375/768/1024/1440/1920`, light/dark themes, sources
+  `library/dglab/ycy`, continuous `320..1920` resize, 125% zoom, keyboard
+  source order, plan-only compilation, JSON file intake, CUNZHI fail-closed
+  mutation control and candidate-generation blocked state. The verifier now
+  additionally asserts that the phone global status rail stays compact and that
+  the default phone workspace still exposes timeline plus first concrete lane.
+
+### After Action Review
+
+First-time user: improved from the immediate regression because the first
+screen again names the workbench and current track instead of presenting only
+small disconnected pills. Daily operator: improved because the global
+judgment/safety/model strip no longer pushes the timeline down by a full
+mobile row. Designer: improved but still `blocked`; this restores task meaning
+and responsive truth, not the final direct-manipulation "eye-opening" editor.
+Maintainer/future integrator: improved by adding a browser guard against the
+specific geometry-only failure mode.
+
+Remaining `blocked`: combined material/file intake as manipulable clips,
+direct waveform/timeline drag and resize, undo/history, stale-preview recovery,
+sensor-threshold capture, richer device-generation management, packaged/native
+visual matrix, low-resource proof, real-user acceptance, independent main
+client binding and all physical output/readback evidence.
+
+Quality dimensions: functionality `unchanged` with no capability removed;
+safety `unchanged`; evidence integrity `improved`; installation `unchanged`;
+compatibility `improved` for responsive browser widths and zoom only; UX
+`improved but blocked`; performance `unchanged`; maintainability `improved`;
+observability `improved` through refreshed screenshots; security `unchanged`.
+
+## 2026-08-10 Waveform Mobile First-Viewport Repair Round
+
+Base commit and rollback point: `0ef45b8` (`checkpoint: improve waveform
+workbench intuition`). The working tree is clean except untracked `tmp/`, which
+remains excluded. This round responds to the user's review that the interface
+is becoming less intuitive. Scope is limited to the visible waveform workspace,
+layout contracts, browser verification and durable documentation. No scheduler,
+transport, BLE, MQTT, WebSocket, pairing, firmware, credential or physical
+output path is changed; hardware evidence remains `blocked`.
+
+### Before Action
+
+- Current defect: the `320px` first viewport still shows the global judgment
+  strip, navigation, a large current-operation hero and material dock, then only
+  reaches the `设备联动` header. The first real timeline lane sits below the
+  screen. That makes the surface feel like another generated status/card stack
+  instead of a direct operational workbench.
+- False product assumption being removed: compressing labels and hiding page
+  headings is enough for mobile. Correct model: mobile must keep safety and
+  source switching reachable while advancing the first concrete timeline lane
+  into the first viewport, so users immediately see what can be manipulated.
+- `ui-ux-pro-max` invocation for this round: reread `SKILL.md`,
+  `quick-reference.md` and `pro-rules.md`; ran design-system query
+  `desktop companion waveform device control one page direct manipulation
+  operational workbench` with `--variance 8 --motion 6 --density 8`; ran UX
+  query `mobile first viewport timeline direct manipulation contextual status`;
+  ran Vue stack query `semantic controls responsive performance stateful
+  buttons timeline`.
+- Selected rules: mobile-first content priority, no horizontal scroll, 44px
+  phone actions, semantic buttons/switches, visible focus, contextual status,
+  no hidden primary interaction, no raw engineering form as the main workflow,
+  and stateful button feedback that does not block input.
+- Rejected rules/patterns: the generated minimal landing-page recommendation,
+  kinetic-brutalist skinning, infinite marquees, parallax, hover-only focus
+  cards, full Aceternity React/Tailwind/Motion imports, and any mobile
+  compression that hides capability or turns the surface into an expert drawer.
+- Aceternity evidence refreshed this round: live registry list still exposes
+  276 items; current searches/viewed candidates covered timeline/progress,
+  bento grid, file upload/material intake, stateful button, draggable card,
+  tabs/active capsules, focus cards and background lines. Adopted principles:
+  task-bearing timeline first, compact bento density, material shelf, stateful
+  preview action, selected-track focus and restrained ambience. Rejected
+  decorative background loops, hover-only blur focus, physics dragging without
+  keyboard fallback, private framework code and marketing hero displacement.
+
+### Planned Falsification Tests
+
+- Browser verifier must fail if, at `320px` or `375px`, the timeline or first
+  timeline lane does not intersect the visible native content area above the
+  mobile STOP bar from scroll top.
+- Existing responsive truth checks must still pass for all measured labels,
+  buttons, status values, source tabs, device chips and editor controls at
+  `320/375/768/1024/1440/1920`, continuous resize and 125% zoom.
+- Static contracts must continue proving the authoritative task order:
+  transport/status, material pool, timeline before device cards, selected-track
+  editor before global rhythm deck, preview before compatibility, and no return
+  of the rejected matrix/control-center language.
+
+### Completed In This Round
+
+- `implemented`: tightened the phone-width workspace composition so the
+  task-bearing hero becomes a compact current-track command strip, material
+  source tabs stay reachable as a one-line shelf, and the visual timeline moves
+  high enough to enter the `320px`/`375px` first viewport without hiding the
+  global STOP or safety projection.
+- `implemented`: reduced only visual overhead at `max-width:480px`; the
+  underlying device instances, independent A/B or typed tracks, selected-track
+  editor, loop/countdown controls, device shelf, compatibility review and
+  output-free preview remain in the same authoritative workbench.
+- `mock-tested`: `node --test tests/frontend/layout-contract.test.mjs
+  tests/frontend/waveformProjectDraft.test.mjs` passed 48 tests.
+- `mock-tested`: `npm run build` passed.
+- `mock-tested`: `npm run verify:waveform-workspace:browser` passed
+  `320/375/768/1024/1440/1920`, light/dark themes, sources
+  `library/dglab/ycy`, continuous `320..1920` resize, 125% zoom, keyboard
+  source order, plan-only compilation, JSON file intake, CUNZHI fail-closed
+  mutation control and candidate-generation blocked state. The verifier now
+  asserts that the default `波形库` source exposes both the timeline and first
+  timeline lane in the `320px` and `375px` first viewport.
+
+### After Action Review
+
+First-time user: improved because the phone first viewport now shows real
+waveform lanes instead of stopping at the `设备联动` header. Daily operator:
+improved because the start/stop action, current material, current track and
+timeline are visible together on phones. Designer: improved, but still not
+final acceptance; the mobile result is a functional compression, not the
+complete eye-opening direct-manipulation editor the user ultimately wants.
+Maintainer/future integrator: unchanged safety boundary; the change is CSS plus
+browser verification only.
+
+Remaining `blocked`: direct waveform/clip drag and resize, undo/history,
+combined material/file intake as manipulable clips, stale-preview recovery,
+sensor-threshold capture, richer device-generation management, packaged/native
+visual matrix, low-resource proof, real-user acceptance, independent main
+client binding and any physical output/readback.
+
+Quality dimensions: functionality `unchanged` with no capability removed;
+safety `unchanged`; evidence integrity `improved` through a new first-viewport
+browser assertion; installation `unchanged`; compatibility `improved` for
+responsive web widths and zoom only; UX `improved but blocked`; performance
+`unchanged`; maintainability `improved` through focused regression checks;
+observability `improved` through refreshed screenshots; security `unchanged`.
+
 ## 2026-08-10 Waveform Workbench Intuition Repair Round
 
 Base commit and rollback point: `1c9ed04` (`checkpoint: preserve inherited

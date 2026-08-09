@@ -88,13 +88,23 @@ synchronization; `blocked` for final visible UI acceptance.
   editor, 600px-and-below layouts no longer squeeze current-track/status text
   into clipped two-column pills, and the browser matrix passes every required
   width/theme/source plus continuous resize and zoom. This is improvement, not
-  final acceptance: 320px still cannot show the full timeline in the first
-  viewport because the global status strip and STOP consume vertical space, and
-  the editor still lacks drag handles, undo/history, stale-preview recovery and
+  final acceptance. A follow-up mobile first-viewport repair is now
+  `mock-tested`: at `320px` and `375px`, the default `波形库` source exposes the
+  visual timeline and first concrete lane above the mobile STOP bar from scroll
+  top while keeping source tabs, preview and safety projection reachable. The
+  user's follow-up review found that the geometry-only repair became less
+  intuitive by hiding the workbench title/current-track semantics and allowing
+  the global safety tile to sprawl into a multi-row phone card stack. A
+  correction is now `mock-tested`: the phone global advanced-judgment rail stays
+  compact, the mobile model state uses a deliberate short label, the workbench
+  title/current-track context is visible again, and a semantic summary line
+  carries material, device count, enabled tracks and countdown without four
+  tiny pills.
+  The editor still lacks drag handles, undo/history, stale-preview recovery and
   sensor threshold capture. Remaining accepted-editor work is still P0: one
   combined material/file intake that can be manipulated as clips, direct
-  waveform/timeline drag/resize, undo/history, mobile first-viewport
-  compression, richer device generation management, sensor-threshold capture,
+  waveform/timeline drag/resize, undo/history, richer device generation
+  management, sensor-threshold capture,
   stale-preview/recovery and real-user acceptance.
 
 - P0: finish real independent-main-client and hardware acceptance for safe

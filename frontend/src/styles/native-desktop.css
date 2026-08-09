@@ -534,6 +534,9 @@
     gap: 6px;
     padding: 6px 7px;
   }
+  .app-command-center .flow-dashboard__tile:nth-of-type(3) {
+    grid-column: auto;
+  }
   .app-command-center .flow-dashboard__actions,
   .app-command-center .flow-dashboard__device-pill,
   .app-command-center .flow-dashboard__copy em,
@@ -563,6 +566,8 @@
     max-width: 100%;
     font-size: 9px;
   }
+  .app-command-center .flow-dashboard__model-value span:first-child { display: none; }
+  .app-command-center .flow-dashboard__model-value span + span { display: inline; }
 }
 
 @media (max-width: 420px) {
