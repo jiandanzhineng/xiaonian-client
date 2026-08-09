@@ -75,7 +75,7 @@ async function newPage(browser, width, theme, { reducedMotion = 'no-preference',
 async function openYcyStudio(page) {
   const workspace = page.locator('[data-testid="waveform-workspace"]');
   await workspace.waitFor();
-  await workspace.locator('.waveform-workspace__sources').getByRole('button', { name: /YCY 音频与录制/ }).click();
+  await workspace.locator('.waveform-workspace__sources').getByRole('button', { name: /音频 \/ 录制/ }).click();
   await page.getByRole('region', { name: '麦克风跟随' }).waitFor();
   await page.waitForFunction(() => document.querySelector('.waveform-workspace__editor')?.dataset.source === 'ycy');
 }

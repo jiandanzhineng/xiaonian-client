@@ -9,18 +9,16 @@ import {
 } from '../dglabReplay.mjs';
 
 const emit = defineEmits(['close']);
-defineProps({ embedded: { type: Boolean, default: false } });
+defineProps({
+  embedded: { type: Boolean, default: false },
+  intakeOnly: { type: Boolean, default: false },
+});
 const runtime = useXiaoNianRuntime();
 const state = runtime.state;
 const inputRef = ref(null);
+const fileName = ref('');
 const selectedDeviceId = ref(state.selectedDeviceId || '');
-const pulseText = ref(`{
-  "name": "Pulse 文件安全预览样例",
-  "channel": "A",
-  "durationMs": 1200,
-  "frequencyHz": 32,
-  "samples": [0, 12, 18, 0]
-}`);
+const pulseText = ref('');
 const localPreview = ref(null);
 const localError = ref('');
 const replayArmed = ref(false);
@@ -47,13 +45,15 @@ const badgeText = computed(() => {
   if (state.dglabReplayPlayback) return '播放中';
   if (replayArmed.value) return '待确认';
   if (imported.value?.pulse) return '已预览';
-  return '先预览';
+  if (localPreview.value || pulseText.value.trim()) return '待加入';
+  return '等待文件';
 });
-const importedTitle = computed(() => imported.value?.pulse?.name || localPreview.value?.name || '等待 DG-Lab pulse');
+const importedTitle = computed(() => imported.value?.pulse?.name || localPreview.value?.name || fileName.value || '还没有选择文件');
 const importedSubtitle = computed(() => {
-  if (imported.value?.pulse) return 'pulse 已通过后端预览检查';
-  if (localPreview.value) return `${localPreview.value.channel} 通道 · ${localPreview.value.frameCount} 帧 · ${localPreview.value.durationLabel}`;
-  return '粘贴 JSON 或选择文件，先检查格式再确认播放';
+  if (imported.value?.pulse) return '已经加入当前时间线，可以继续调节强弱、速度和设备轨道';
+  if (localPreview.value) return `${localPreview.value.channel} 通道 · ${localPreview.value.frameCount} 个变化 · ${localPreview.value.durationLabel}`;
+  if (pulseText.value.trim()) return '内容已读取，加入后会在上方生成可视时间线';
+  return '支持 .pulse 与 .json，设备品牌不影响素材归档';
 });
 
 watch(dglabDevices, (devices) => {
@@ -67,17 +67,39 @@ watch([selectedDeviceId, imported], () => {
 });
 
 function updateLocalPreview() {
+  const value = pulseText.value.trim();
+  if (!value) {
+    localPreview.value = null;
+    localError.value = '';
+    return;
+  }
+  if (/^Dungeonlab\+pulse:/i.test(value)) {
+    localPreview.value = null;
+    localError.value = '';
+    return;
+  }
   try {
-    const pulse = parseDglabPulseImport(pulseText.value);
+    const pulse = parseDglabPulseImport(value);
     localPreview.value = dglabPulseLocalSummary(pulse);
     localError.value = '';
   } catch (error) {
     localPreview.value = null;
-    localError.value = error?.message || 'Pulse 文件无法读取';
+    localError.value = error?.message || '这个波形文件暂时无法读取';
   }
 }
 
 async function previewPulse() {
+  if (/^Dungeonlab\+pulse:/i.test(pulseText.value.trim())) {
+    const imported = await runtime.importPulseWaveform({ name: '导入波形', content: pulseText.value });
+    const waveform = state.waveforms.find((item) => item.id === state.selectedWaveformId) || null;
+    localPreview.value = imported && waveform
+      ? dglabPulseLocalSummary({ ...waveform, durationMs: waveform.playback?.durationMs })
+      : null;
+    replayArmed.value = false;
+    replayStatus.value = imported ? '文件已归一化并加入时间线。' : '文件导入失败。';
+    replayTone.value = imported ? 'ok' : 'warn';
+    return;
+  }
   updateLocalPreview();
   if (localError.value) {
     replayStatus.value = localError.value;
@@ -97,6 +119,7 @@ async function choosePulseFile(event) {
   const file = input.files?.[0];
   input.value = '';
   if (!file) return;
+  fileName.value = file.name;
   pulseText.value = await file.text();
   updateLocalPreview();
 }
@@ -126,43 +149,57 @@ updateLocalPreview();
 </script>
 
 <template>
-  <section class="ycy-replay dglab-replay" aria-label="Pulse 文件导入适配器">
+  <section class="ycy-replay dglab-replay" aria-label="波形文件导入">
     <header class="ycy-replay__head dglab-replay__head" :data-embedded="embedded ? 'true' : 'false'">
       <button v-if="!embedded" type="button" class="ycy-icon-button dglab-replay__back" title="返回联动" aria-label="返回联动" @click="emit('close')"><ArrowLeft :size="16" /></button>
-      <div><span>FORMAT ADAPTER</span><strong>Pulse 文件导入</strong></div>
+      <div><span>FILE INTAKE</span><strong>导入波形</strong></div>
       <em :data-tone="state.dglabReplayPlayback ? 'ok' : replayTone">{{ badgeText }}</em>
     </header>
 
-    <section class="ycy-replay__import dglab-replay__import" aria-label="导入 Pulse 文件">
-      <label>
-        <span><FileJson :size="13" />Pulse JSON 文件</span>
-        <textarea v-model="pulseText" spellcheck="false" @blur="updateLocalPreview"></textarea>
-      </label>
+    <section class="ycy-replay__import dglab-replay__import" aria-label="导入波形文件">
+      <button type="button" class="dglab-replay__file" :data-ready="pulseText.trim() ? 'true' : 'false'" :disabled="state.dglabReplayBusy" @click="inputRef?.click()">
+        <Upload :size="20" />
+        <span><strong>{{ fileName || '选择波形文件' }}</strong><small>.pulse 或 .json</small></span>
+        <em>{{ fileName ? '重新选择' : '浏览' }}</em>
+      </button>
       <div class="ycy-replay__tools dglab-replay__tools">
-        <input ref="inputRef" class="visually-hidden" type="file" accept=".json,application/json,text/plain" @change="choosePulseFile" />
-        <button type="button" :disabled="state.dglabReplayBusy" @click="inputRef?.click()"><Upload :size="13" /><span>选择文件</span></button>
-        <button type="button" class="ycy-replay__primary dglab-replay__primary" :disabled="state.dglabReplayBusy" @click="previewPulse">{{ state.dglabReplayBusy ? '检查中' : '检查并预览' }}</button>
+        <input ref="inputRef" class="visually-hidden" type="file" accept=".pulse,.json,application/json,text/plain" @change="choosePulseFile" />
+        <button type="button" class="ycy-replay__primary dglab-replay__primary" :disabled="state.dglabReplayBusy || state.waveformBusy || !pulseText.trim()" @click="previewPulse">{{ state.dglabReplayBusy || state.waveformBusy ? '处理中' : '加入时间线' }}</button>
       </div>
+      <details class="dglab-replay__paste">
+        <summary><FileJson :size="13" /><span>粘贴文件内容</span></summary>
+        <label><span>JSON 或 Pulse 文本</span><textarea v-model="pulseText" spellcheck="false" placeholder="在这里粘贴波形文件内容" @blur="updateLocalPreview"></textarea></label>
+      </details>
       <p v-if="localError" class="ycy-replay__note" data-tone="warn" role="alert">{{ localError }}</p>
     </section>
 
-    <section class="ycy-replay__preview dglab-replay__preview" aria-label="Pulse 工程参数预览">
+    <section class="ycy-replay__preview dglab-replay__preview" aria-label="波形文件预览">
       <div class="ycy-replay__title">
         <div><strong>{{ importedTitle }}</strong><span>{{ importedSubtitle }}</span></div>
-        <small>{{ planSummary.requiresPreview ? '预览后播放' : '等待预览' }}</small>
+        <small>{{ imported?.pulse ? '已加入' : localPreview || pulseText.trim() ? '准备加入' : '等待素材' }}</small>
       </div>
-      <div class="ycy-replay__metrics dglab-replay__metrics">
-        <span><em>通道</em><strong>{{ localPreview?.channel || planSummary.channels.join('/') || '待定' }}</strong></span>
-        <span><em>帧数</em><strong>{{ planSummary.frameCount || localPreview?.frameCount || 0 }}</strong></span>
-        <span><em>脉冲频率</em><strong>{{ localPreview?.frequencyLabel || '待定 Hz' }}</strong></span>
-        <span><em>帧间隔</em><strong>{{ localPreview?.frameIntervalLabel || '待定 ms/帧' }}</strong></span>
-        <span><em>幅值范围</em><strong>{{ localPreview?.amplitudeLabel || '待定' }}</strong></span>
-        <span><em>总时长</em><strong>{{ planSummary.durationMs ? planSummary.durationLabel : localPreview?.durationLabel || '待定' }}</strong></span>
+      <div class="dglab-replay__friendly-metrics">
+        <span><em>轨道</em><strong>{{ localPreview?.channel || planSummary.channels.join('/') || '—' }}</strong></span>
+        <span><em>变化</em><strong>{{ planSummary.frameCount || localPreview?.frameCount || 0 }} 个</strong></span>
+        <span><em>时长</em><strong>{{ planSummary.durationMs ? planSummary.durationLabel : localPreview?.durationLabel || '—' }}</strong></span>
       </div>
-      <p class="ycy-replay__note">文件只负责波形内容；目标设备、权限和安全边界在播放时单独校验。</p>
+      <details class="dglab-replay__engineering">
+        <summary><span>文件技术信息</span><small>适配或排错时查看</small></summary>
+        <div class="ycy-replay__metrics dglab-replay__metrics">
+          <span><em>通道</em><strong>{{ localPreview?.channel || planSummary.channels.join('/') || '待定' }}</strong></span>
+          <span><em>帧数</em><strong>{{ planSummary.frameCount || localPreview?.frameCount || 0 }}</strong></span>
+          <span><em>脉冲频率</em><strong>{{ localPreview?.frequencyLabel || '待定 Hz' }}</strong></span>
+          <span><em>帧间隔</em><strong>{{ localPreview?.frameIntervalLabel || '待定 ms/帧' }}</strong></span>
+          <span><em>幅值范围</em><strong>{{ localPreview?.amplitudeLabel || '待定' }}</strong></span>
+          <span><em>总时长</em><strong>{{ planSummary.durationMs ? planSummary.durationLabel : localPreview?.durationLabel || '待定' }}</strong></span>
+        </div>
+      </details>
+      <p class="ycy-replay__note">文件只提供素材。加入后由同一个时间线选择设备并检查兼容性。</p>
     </section>
 
-    <section class="ycy-replay__run dglab-replay__run" aria-label="确认播放">
+    <component :is="intakeOnly ? 'details' : 'div'" class="source-compatibility">
+      <summary v-if="intakeOnly"><span>兼容回放</span><small>旧版 DG-Lab 单设备流程</small></summary>
+      <section class="ycy-replay__run dglab-replay__run" aria-label="确认播放">
       <label>
         <span>播放设备</span>
         <select v-model="selectedDeviceId" :disabled="state.dglabReplayBusy || Boolean(state.dglabReplayPlayback)" aria-label="DG-Lab 播放设备">
@@ -175,11 +212,12 @@ updateLocalPreview();
       </button>
       <button v-if="state.dglabReplayPlayback" type="button" class="ycy-replay__stop dglab-replay__stop" :disabled="state.dglabReplayBusy" @click="stopReplay"><Square :size="12" /><span>停止回放</span></button>
       <p v-if="replayStatus || blocker" :data-tone="replayTone" role="status" aria-live="polite">{{ replayStatus || blocker }}</p>
-    </section>
+      </section>
 
-    <section class="dglab-replay__safety" aria-label="播放安全说明">
-      <Zap :size="13" />
-      <span>播放前仍需设备在线、安全确认、DG-Lab 通道开启、有效保护与自动停止。</span>
-    </section>
+      <section class="dglab-replay__safety" aria-label="播放安全说明">
+        <Zap :size="13" />
+        <span>播放前仍需设备在线、安全确认、DG-Lab 通道开启、有效保护与自动停止。</span>
+      </section>
+    </component>
   </section>
 </template>

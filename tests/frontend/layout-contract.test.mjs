@@ -511,8 +511,7 @@ test('waveform studio keeps the original stage and two-step trial layout', () =>
   assert.match(waveform, /再次点击才会输出/);
   assert.match(waveform, /return '选择波形设备'/);
   assert.match(waveform, /<p v-if="trialStatus" :data-tone="trialTone">/);
-  assert.match(waveform, /accept="\.pulse,text\/plain"/);
-  assert.match(waveform, /runtime\.importPulseWaveform/);
+  assert.doesNotMatch(waveform, /accept="\.pulse,text\/plain"|runtime\.importPulseWaveform|importPulseFile/);
   assert.match(waveform, /v-if="draftUnsaved"[^>]*title="保存候选波形"/);
   assert.match(waveform, /runtime\.saveWaveformDraft/);
   assert.match(waveform, /v-if="canRate" class="wave-feedback"/);
@@ -525,7 +524,7 @@ test('waveform studio keeps the original stage and two-step trial layout', () =>
 test('pet link tab keeps adapter handoff and projects one waveform workspace without full editors', () => {
   const template = link.slice(link.indexOf('<template>'));
   const overview = template.slice(template.indexOf('<template v-else>'));
-  const orderedLabels = ['多设备联动', 'adapterCoverageLine', '第三方桥', 'gameAdapterLine', '输出预演', '波形工作台', '波形库', '音频与录制', 'Pulse 文件'];
+  const orderedLabels = ['多设备联动', 'adapterCoverageLine', '第三方桥', 'gameAdapterLine', '输出预演', '波形工作台', '波形库', '导入文件', '音频 / 录制'];
   let offset = -1;
   for (const label of orderedLabels) {
     const next = overview.indexOf(label, offset + 1);
@@ -547,12 +546,15 @@ test('one native waveform workspace owns all source adapters, context and playba
   assert.match(workspaceView, /\{ key: 'ycy',[\s\S]*component: YcyReplayStudio \}/);
   assert.match(workspaceView, /\{ key: 'dglab',[\s\S]*component: DglabPulseReplayStudio \}/);
   assert.match(workspaceView, /key: 'library', label: '波形库'/);
-  assert.match(workspaceView, /key: 'dglab', label: 'Pulse 文件', detail: 'DG-Lab 格式导入适配器'/);
-  assert.doesNotMatch(workspaceView, /label: '图库|label: 'DG-Lab Pulse'/);
-  assert.match(workspaceView, /<KeepAlive>[\s\S]*<component :is="currentSource\.component" embedded \/>/);
-  assert.match(workspaceView, /<SceneProjectPanel ref="scenePanel" :source="source" \/>/);
-  assert.match(workspaceView, /<strong>目标<\/strong><em :title="targetFlowLabel">/);
-  assert.doesNotMatch(workspaceView, /<strong>映射<\/strong>[\s\S]*compactDeviceName/);
+  assert.match(workspaceView, /key: 'dglab', label: '导入文件', detail: 'Pulse 或 JSON'/);
+  assert.match(workspaceView, /key: 'ycy', label: '音频 \/ 录制'/);
+  assert.doesNotMatch(workspaceView, /label: '图库|label: '现有波形'|label: 'Pulse 文件'|label: 'DG-Lab Pulse'/);
+  assert.match(workspaceView, /id="waveformIntakeTitle">素材与文件/);
+  assert.match(workspaceView, /<component :is="currentSource\.component" embedded intake-only \/>/);
+  assert.match(workspaceView, /<SceneProjectPanel ref="scenePanel" :source="source" @request-materials="showSourcePanel" \/>/);
+  assert.match(workspaceView, /sourcePanel\.value\.scrollIntoView/);
+  assert.ok(workspaceView.indexOf('<SceneProjectPanel') < workspaceView.indexOf('<KeepAlive>'));
+  assert.doesNotMatch(workspaceView, /waveform-workspace__flow|targetFlowLabel|targetFlowActive/);
   assert.match(workspaceView, /runtime\.waveformActivity/);
   assert.match(workspaceView, /runtime\.stopYcyAudioFollow/);
   assert.match(workspaceView, /runtime\.stopWaveform/);
@@ -567,28 +569,38 @@ test('one native waveform workspace owns all source adapters, context and playba
   for (const label of ['脉冲频率', '帧间隔', '幅值范围', '总时长']) assert.match(dglabReplay, new RegExp(label));
   assert.match(dglabReplay, /frequencyLabel/);
   assert.match(dglabReplay, /frameIntervalLabel/);
-  assert.match(dglabReplay, /FORMAT ADAPTER/);
+  assert.match(dglabReplay, /FILE INTAKE/);
   assert.doesNotMatch(dglabReplay, /<strong>pulse 回放<\/strong>/);
   assert.match(css, /\.waveform-workspace__body/);
   assert.match(css, /\.waveform-workspace__rail/);
 });
 
-test('scene project maps one canonical timeline to brand compilers without an execution command', () => {
-  for (const label of ['脉冲频率', '脉冲周期', '脉冲宽度', '每拍时长', '每小节时长', '场景总时长']) {
+test('waveform arrangement is timeline-first and keeps engineering detail progressive', () => {
+  for (const label of ['脉冲频率', '脉冲周期', '脉冲宽度', '每拍时长', '每小节时长']) {
     assert.match(sceneProject, new RegExp(label));
   }
-  for (const label of ['DG-Lab 电击主机', 'YCY 电击主机', 'CUNZHI01 电击通道', 'YCY 飞机杯', 'YCY 灌肠机', 'CUNZHI01 M 通道']) {
+  for (const label of ['DG-Lab 电击主机', 'YCY 电击主机', 'CUNZHI01 电击通道', 'YCY 飞机杯', 'YCY 灌肠机', 'CUNZHI01 运动通道']) {
     assert.match(sceneProject, new RegExp(label));
   }
   for (const profile of ['dglab.coyote.v3', 'dglab.coyote.v4', 'ycy.ems.v1', 'ycy.ems.v2', 'cunzhi01.first-party']) {
     assert.match(sceneProject, new RegExp(profile.replaceAll('.', '\\.')));
   }
   assert.match(sceneProject, /runtime\.compileWaveformProject\(draftState\.value\.project, draftState\.value\.bindings\)/);
-  assert.match(sceneProject, /同一单调时钟 · 回读校正 · 场景末端全零屏障/);
+  for (const label of ['时间线', '设备轨道', '强弱', '速度', '循环', '总时长', '专业设置', '检查设备兼容性', '不会启动设备']) {
+    assert.match(sceneProject, new RegExp(label));
+  }
+  for (const label of ['轻柔', '舒适', '明显', '强烈', '舒缓', '平稳', '紧凑', '快速', '动作感觉', '持续多久', '注入', '排出']) {
+    assert.match(sceneProject, new RegExp(label));
+  }
+  assert.match(sceneProject, /class="scene-project__lane"/);
+  assert.match(sceneProject, /<details class="scene-project__advanced">/);
+  assert.doesNotMatch(sceneProject, /<details class="scene-project__advanced" open/);
+  assert.match(sceneProject, /emit\('request-materials', source\)/);
+  assert.doesNotMatch(sceneProject, /<summary><label><input[^>]+role="switch"/);
   assert.match(sceneProject, /完整/);
-  assert.match(sceneProject, /降级/);
-  assert.match(sceneProject, /阻断/);
-  assert.match(sceneProject, /仅编译预览/);
+  assert.match(sceneProject, /部分兼容/);
+  assert.match(sceneProject, /暂不可用/);
+  assert.doesNotMatch(sceneProject, /场景与目标|仅编译预览|编译预览/);
   assert.doesNotMatch(sceneProject, /playWaveform|playYcy|playDglab|startOutput|execute/);
   assert.doesNotMatch(sceneProject, /deviceId|targetId|bluetoothAddress|bleAddress|endpoint|token|secret/i);
   assert.match(css, /\.scene-project__metrics/);
@@ -610,7 +622,8 @@ test('third-party bridge subview preserves legacy fields while delegating every 
 
 test('YCY audio and replay subview exposes local preview, confirmation, import, and stop without owning transports', () => {
   assert.match(ycyReplay, /aria-label="YCY 音频与录制"/);
-  assert.match(ycyReplay, /<span>YCY STUDIO<\/span><strong>音频与录制<\/strong>/);
+  assert.match(ycyReplay, /<span>AUDIO \/ RECORDING<\/span><strong>音频与录制素材<\/strong>/);
+  assert.match(ycyReplay, /class="source-compatibility"/);
   assert.match(ycyReplay, /aria-label="麦克风跟随"/);
   assert.match(ycyReplay, /先试听电平，再确认设备动作/);
   assert.match(ycyReplay, /试听麦克风/);
@@ -648,18 +661,24 @@ test('YCY audio and replay subview exposes local preview, confirmation, import, 
 });
 
 test('Pulse format adapter exposes engineering preview, confirm, and stop without owning transports', () => {
-  assert.match(dglabReplay, /aria-label="Pulse 文件导入适配器"/);
-  assert.match(dglabReplay, /<span>FORMAT ADAPTER<\/span><strong>Pulse 文件导入<\/strong>/);
-  assert.match(dglabReplay, /Pulse JSON 文件/);
-  assert.match(dglabReplay, /选择文件/);
-  assert.match(dglabReplay, /检查并预览/);
+  assert.match(dglabReplay, /aria-label="波形文件导入"/);
+  assert.match(dglabReplay, /<span>FILE INTAKE<\/span><strong>导入波形<\/strong>/);
+  assert.match(dglabReplay, /选择波形文件/);
+  assert.match(dglabReplay, /粘贴文件内容/);
+  assert.match(dglabReplay, /class="dglab-replay__engineering"/);
+  assert.doesNotMatch(dglabReplay, /Pulse 文件安全预览样例/);
+  assert.match(dglabReplay, /accept="\.pulse,\.json/);
+  assert.match(dglabReplay, /加入时间线/);
+  assert.match(dglabReplay, /runtime\.importPulseWaveform/);
+  assert.match(dglabReplay, /class="source-compatibility"/);
   assert.match(dglabReplay, /预览已生成。再次点击确认按钮才会播放到设备。/);
   assert.match(dglabReplay, /PREVIEW/);
   assert.match(dglabReplay, /CONFIRM/);
   assert.match(dglabReplay, /再次点击才会输出/);
   assert.match(dglabReplay, /停止回放/);
   assert.match(dglabReplay, /role="status" aria-live="polite"/);
-  assert.match(dglabReplay, /文件只负责波形内容/);
+  assert.match(dglabReplay, /文件只提供素材/);
+  assert.match(dglabReplay, /旧版 DG-Lab 单设备流程/);
   assert.match(runtime, /previewDglabPulseJson/);
   assert.match(runtime, /playDglabPulseReplay/);
   assert.match(runtime, /stopDglabReplay/);

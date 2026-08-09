@@ -19,6 +19,22 @@ function percent(value) {
   return Math.min(100, Math.max(0, finite(value, 0)));
 }
 
+function friendlyStrength(value) {
+  return Math.min(150, Math.max(10, finite(value, 100)));
+}
+
+function friendlySpeed(value) {
+  return Math.min(200, Math.max(25, finite(value, 100)));
+}
+
+function scaleAmplitude(value, engineering = {}) {
+  return percent((percent(value) * friendlyStrength(engineering.strengthPercent)) / 100);
+}
+
+function scaleTime(value, engineering = {}, minimum = 1) {
+  return Math.max(minimum, Math.round((finite(value, minimum) * 100) / friendlySpeed(engineering.speedPercent)));
+}
+
 function selectedWaveform(state = {}) {
   const rows = Array.isArray(state.waveforms) ? state.waveforms : [];
   return rows.find((waveform) => waveform?.id === state.selectedWaveformId) || rows[0] || null;
@@ -27,8 +43,8 @@ function selectedWaveform(state = {}) {
 function sourceLibraryTrack(state, engineering) {
   const waveform = selectedWaveform(state);
   const samples = Array.isArray(waveform?.samples) ? waveform.samples : [];
-  if (!waveform || samples.length === 0) throw new TypeError('波形库当前没有可编译内容');
-  const intervalMs = integer(engineering.sampleIntervalMs, 100, 1, 60_000);
+  if (!waveform || samples.length === 0) throw new TypeError('波形库中还没有可用素材');
+  const intervalMs = scaleTime(integer(engineering.sampleIntervalMs, 100, 1, 60_000), engineering);
   const loopCount = integer(engineering.loopCount, 1, 1, 256);
   const clipDurationMs = samples.length * intervalMs;
   return {
@@ -46,7 +62,7 @@ function sourceLibraryTrack(state, engineering) {
         loopCount,
         frames: samples.map((sample, index) => ({
           atMs: index * intervalMs,
-          amplitudePercent: percent(sample),
+          amplitudePercent: scaleAmplitude(sample, engineering),
           frequencyHz: finite(engineering.frequencyHz, 25),
           pulseWidthUs: finite(engineering.pulseWidthUs, 50),
           phaseDegrees: finite(engineering.phaseDegrees, 0),
@@ -67,22 +83,27 @@ function pulseRows(pulse = {}, engineering = {}) {
         };
       return {
         frequencyHz: finite(row.frequencyHz, engineering.frequencyHz || 25),
-        amplitudePercent: percent(row.amplitudePercent),
+        amplitudePercent: scaleAmplitude(row.amplitudePercent, engineering),
       };
     });
   }
   const samples = pulse.samples ?? pulse.data ?? pulse.waveform?.samples;
   if (!Array.isArray(samples) || samples.length === 0) return [];
   const frequencyHz = finite(pulse.frequencyHz ?? pulse.frequency, engineering.frequencyHz || 25);
-  return samples.map((sample) => ({ frequencyHz, amplitudePercent: percent(sample) }));
+  return samples.map((sample) => ({ frequencyHz, amplitudePercent: scaleAmplitude(sample, engineering) }));
 }
 
 function sourcePulseTrack(state, engineering) {
-  const pulse = state?.dglabReplayImport?.pulse;
+  const waveform = selectedWaveform(state);
+  const importedPulse = waveform?.playback?.sourceFormat === 'dungeonlab-pulse'
+    ? { ...waveform, durationMs: waveform.playback?.durationMs }
+    : null;
+  const pulse = state?.dglabReplayImport?.pulse || importedPulse;
+  if (!pulse) throw new TypeError('请先导入一份波形文件');
   const rows = pulseRows(pulse, engineering);
-  if (!pulse || rows.length === 0) throw new TypeError('请先在 Pulse 文件中完成检查与预览');
+  if (rows.length === 0) throw new TypeError('请先导入一份波形文件');
   const fallbackInterval = integer(engineering.sampleIntervalMs, 100, 1, 60_000);
-  const requestedDuration = Math.round(finite(pulse.durationMs, rows.length * fallbackInterval));
+  const requestedDuration = scaleTime(finite(pulse.durationMs, rows.length * fallbackInterval), engineering);
   const durationMs = Math.max(rows.length, requestedDuration);
   const loopCount = integer(engineering.loopCount, 1, 1, 256);
   let previousAtMs = -1;
@@ -101,7 +122,7 @@ function sourcePulseTrack(state, engineering) {
     durationMs: durationMs * loopCount,
     tracks: [{
       id: 'electrical-pulse',
-      name: String(pulse.name || 'Pulse 文件轨道'),
+      name: String(pulse.name || '导入波形轨道'),
       kind: 'electrical',
       role: 'electrical.primary',
       channel: String(pulse.channel || engineering.channel || 'A').toUpperCase(),
@@ -137,22 +158,22 @@ function dedupeEvents(events) {
   return [...byTime.values()].sort((left, right) => left.atMs - right.atMs);
 }
 
-function sourceYcyTracks(state) {
+function sourceYcyTracks(state, engineering) {
   const recording = state?.ycyReplayImport?.recording;
   const events = Array.isArray(recording?.events) ? recording.events : Array.isArray(recording?.steps) ? recording.steps : [];
-  if (!recording || events.length === 0) throw new TypeError('请先在音频与录制中导入 YCY 录制');
+  if (!recording || events.length === 0) throw new TypeError('请先加入一份动作录制');
   const grouped = new Map();
-  let durationMs = Math.max(50, Math.round(finite(recording.durationMs ?? state.ycyReplayImport?.compiledReplay?.durationMs, 0)));
+  let durationMs = Math.max(50, scaleTime(recording.durationMs ?? state.ycyReplayImport?.compiledReplay?.durationMs, engineering, 50));
   for (const source of events) {
-    const atMs = Math.max(0, Math.round(finite(source?.atMs ?? source?.timeMs ?? source?.t, 0)));
-    const eventDurationMs = source?.durationMs === undefined ? undefined : Math.max(1, Math.round(finite(source.durationMs, 1)));
+    const atMs = Math.max(0, scaleTime(source?.atMs ?? source?.timeMs ?? source?.t, engineering, 0));
+    const eventDurationMs = source?.durationMs === undefined ? undefined : scaleTime(source.durationMs, engineering);
     durationMs = Math.max(durationMs, atMs + (eventDurationMs || 1));
     for (const channel of eventChannels(source || {}, recording)) {
       const speed = eventSpeedPercent(source || {});
       if (speed !== null) {
         const key = `speed:${channel}`;
         if (!grouped.has(key)) grouped.set(key, []);
-        grouped.get(key).push({ atMs, ...(eventDurationMs ? { durationMs: eventDurationMs } : {}), valuePercent: speed });
+        grouped.get(key).push({ atMs, ...(eventDurationMs ? { durationMs: eventDurationMs } : {}), valuePercent: scaleAmplitude(speed, engineering) });
       }
       if (source?.mode !== undefined) {
         const key = `mode:${channel}`;
@@ -177,11 +198,11 @@ function sourceYcyTracks(state) {
   return { tracks, durationMs };
 }
 
-function optionalTracks(config = {}) {
+function optionalTracks(config = {}, engineering = {}) {
   const tracks = [];
   let durationMs = 50;
   if (config.cup?.enabled) {
-    const duration = integer(config.cup.durationMs, 1000, 50, 60_000);
+    const duration = scaleTime(integer(config.cup.durationMs, 1000, 50, 60_000), engineering, 50);
     durationMs = Math.max(durationMs, duration);
     for (const channel of ['A', 'B', 'C']) {
       tracks.push({
@@ -191,12 +212,12 @@ function optionalTracks(config = {}) {
         role: 'cup.primary',
         actuator: 'vibration.speed',
         channel,
-        events: [{ atMs: 0, durationMs: duration, valuePercent: percent(config.cup[channel]) }],
+        events: [{ atMs: 0, durationMs: duration, valuePercent: scaleAmplitude(config.cup[channel], engineering) }],
       });
     }
   }
   if (config.enema?.enabled) {
-    const duration = integer(config.enema.durationMs, 1000, 50, 60_000);
+    const duration = scaleTime(integer(config.enema.durationMs, 1000, 50, 60_000), engineering, 50);
     const actuator = config.enema.pump === 'extraction' ? 'pump.extraction' : 'pump.peristaltic';
     const state = actuator === 'pump.extraction'
       ? (config.enema.state === 'stop' ? 'stop' : 'forward')
@@ -212,7 +233,7 @@ function optionalTracks(config = {}) {
     });
   }
   if (config.cunzhiMotion?.enabled) {
-    const duration = integer(config.cunzhiMotion.durationMs, 1000, 50, 60_000);
+    const duration = scaleTime(integer(config.cunzhiMotion.durationMs, 1000, 50, 60_000), engineering, 50);
     durationMs = Math.max(durationMs, duration);
     tracks.push({
       id: 'cunzhi-motion',
@@ -220,7 +241,7 @@ function optionalTracks(config = {}) {
       kind: 'actuator',
       role: 'cunzhi.motion',
       actuator: 'generic.strength',
-      events: [{ atMs: 0, durationMs: duration, valuePercent: percent(config.cunzhiMotion.valuePercent) }],
+      events: [{ atMs: 0, durationMs: duration, valuePercent: scaleAmplitude(config.cunzhiMotion.valuePercent, engineering) }],
     });
   }
   return { tracks, durationMs };
@@ -229,12 +250,12 @@ function optionalTracks(config = {}) {
 export function buildWorkspaceWaveformProject({ source = 'library', state = {}, engineering = {}, linked = {} } = {}) {
   let base;
   if (source === 'dglab') base = sourcePulseTrack(state, engineering);
-  else if (source === 'ycy') base = sourceYcyTracks(state);
+  else if (source === 'ycy') base = sourceYcyTracks(state, engineering);
   else base = sourceLibraryTrack(state, engineering);
   const extras = optionalTracks({
     ...linked,
     cup: { ...linked.cup, enabled: linked.cup?.enabled && source !== 'ycy' },
-  });
+  }, engineering);
   const tracks = [...base.tracks, ...extras.tracks];
   const ids = new Set();
   for (const track of tracks) {
@@ -243,7 +264,7 @@ export function buildWorkspaceWaveformProject({ source = 'library', state = {}, 
   }
   return {
     version: 'xiaonian.waveform-project.v1',
-    name: `${source === 'dglab' ? 'Pulse' : source === 'ycy' ? 'YCY 录制' : '波形库'}联动场景`,
+    name: `${source === 'dglab' ? '导入文件' : source === 'ycy' ? '录制素材' : '波形库'}联动工程`,
     timing: {
       tempoBpm: finite(engineering.tempoBpm, 120),
       beatsPerBar: integer(engineering.beatsPerBar, 4, 1, 16),

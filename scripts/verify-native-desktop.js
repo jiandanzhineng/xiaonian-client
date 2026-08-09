@@ -542,8 +542,8 @@ async function main() {
     const workspaceText = await waveformWorkspace.innerText();
     assert.match(workspaceText, /波形工作台/);
     assert.match(workspaceText, /波形库/);
-    assert.match(workspaceText, /音频与录制/);
-    assert.match(workspaceText, /Pulse 文件/);
+    assert.match(workspaceText, /音频 \/ 录制/);
+    assert.match(workspaceText, /导入文件/);
     assert.match(workspaceText, /设备/);
     assert.match(workspaceText, /控制/);
     assert.match(workspaceText, /安全/);
@@ -566,7 +566,7 @@ async function main() {
     ]), []);
     await captureMain(mainPage, `main-waveform-library-${initialTheme}-${mainViewport.width}x${mainViewport.height}.png`);
 
-    await waveformWorkspace.getByRole('button', { name: /音频与录制/ }).click();
+    await waveformWorkspace.getByRole('button', { name: /音频 \/ 录制/ }).click();
     await waveformWorkspace.locator('.ycy-audio').waitFor();
     assert.equal(await waveformWorkspace.locator('.wave-studio').count(), 0);
     assert.equal(await waveformWorkspace.locator('.ycy-replay:not(.dglab-replay)').count(), 1);
@@ -581,12 +581,11 @@ async function main() {
     ]), []);
     await captureMain(mainPage, `main-waveform-ycy-${initialTheme}-${mainViewport.width}x${mainViewport.height}.png`);
 
-    await waveformWorkspace.getByRole('button', { name: /Pulse 文件/ }).click();
+    await waveformWorkspace.getByRole('button', { name: /导入文件/ }).click();
     await waveformWorkspace.locator('.dglab-replay').waitFor();
     assert.equal(await waveformWorkspace.locator('.dglab-replay').count(), 1);
-    const pulseEngineeringText = await waveformWorkspace.locator('.dglab-replay__metrics').innerText();
-    assert.match(pulseEngineeringText, /脉冲频率[\s\S]*Hz/);
-    assert.match(pulseEngineeringText, /帧间隔[\s\S]*ms\/帧/);
+    assert.equal(await waveformWorkspace.locator('.dglab-replay__engineering').getAttribute('open'), null);
+    assert.match(await waveformWorkspace.locator('.dglab-replay__preview').innerText(), /还没有选择文件[\s\S]*等待素材/);
     assert.deepEqual(await inspectTextFit(mainPage, [
       '.dglab-replay__head strong',
       '.dglab-replay__metrics strong',
@@ -907,7 +906,7 @@ async function main() {
     process.stderr.write('[native-desktop] collapsed and expanded pet captured\n');
 
     await petPage.getByRole('tab', { name: '联动' }).click();
-    await petPage.getByRole('button', { name: 'Pulse 文件', exact: true }).click();
+    await petPage.getByRole('button', { name: '导入文件', exact: true }).click();
     await mainPage.bringToFront();
     await mainPage.locator('[data-testid="waveform-workspace"] .dglab-replay').waitFor();
     assert.equal(await mainPage.locator('[data-testid="desktop-shell"]').getAttribute('data-view'), 'workspace');

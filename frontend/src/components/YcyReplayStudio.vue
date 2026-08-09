@@ -9,7 +9,10 @@ import {
 } from '../ycyReplay.mjs';
 
 const emit = defineEmits(['close']);
-defineProps({ embedded: { type: Boolean, default: false } });
+defineProps({
+  embedded: { type: Boolean, default: false },
+  intakeOnly: { type: Boolean, default: false },
+});
 const runtime = useXiaoNianRuntime();
 const state = runtime.state;
 
@@ -225,7 +228,7 @@ updateLocalPreview();
   <section class="ycy-replay" aria-label="YCY 音频与录制">
     <header class="ycy-replay__head" :data-embedded="embedded ? 'true' : 'false'">
       <button v-if="!embedded" type="button" class="ycy-icon-button" title="返回联动" aria-label="返回联动" @click="emit('close')"><ArrowLeft :size="16" /></button>
-      <div><span>YCY STUDIO</span><strong>音频与录制</strong></div>
+      <div><span>AUDIO / RECORDING</span><strong>音频与录制素材</strong></div>
       <em :data-tone="badgeTone">{{ badgeText }}</em>
     </header>
 
@@ -309,7 +312,9 @@ updateLocalPreview();
       <p class="ycy-replay__note">第一方录制只在小念后端编译成安全动作；真实连接、BLE 与设备发现仍由主客户端负责。</p>
     </section>
 
-    <section class="ycy-replay__run" aria-label="确认播放">
+    <component :is="intakeOnly ? 'details' : 'div'" class="source-compatibility">
+      <summary v-if="intakeOnly"><span>兼容回放</span><small>旧 YCY 单设备流程</small></summary>
+      <section class="ycy-replay__run" aria-label="确认播放">
       <label>
         <span>播放设备</span>
         <select v-model="selectedDeviceId" :disabled="state.ycyReplayBusy || Boolean(state.ycyReplayPlayback) || state.ycyAudioPreviewing" aria-label="YCY 播放设备">
@@ -322,7 +327,8 @@ updateLocalPreview();
       </button>
       <button v-if="state.ycyReplayPlayback" type="button" class="ycy-replay__stop" :disabled="state.ycyReplayBusy" @click="stopReplay"><Square :size="12" /><span>停止回放</span></button>
       <p v-if="replayStatus || blocker" :data-tone="replayTone" role="status">{{ replayStatus || blocker }}</p>
-    </section>
+      </section>
+    </component>
 
     <section v-if="recentRecordings.length" class="ycy-replay__recent" aria-label="最近导入">
       <span>最近导入</span>

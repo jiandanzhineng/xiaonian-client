@@ -19,6 +19,154 @@
   background: #8b5518 !important;
 }
 
+.dglab-replay__import {
+  display: grid;
+  gap: 8px;
+}
+
+.dglab-replay__file {
+  min-width: 0;
+  min-height: 74px;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px dashed rgba(45, 108, 223, 0.3);
+  border-radius: 8px;
+  color: #2d6cdf;
+  background: rgba(45, 108, 223, 0.05);
+  text-align: left;
+}
+
+.dglab-replay__file[data-ready='true'] {
+  border-style: solid;
+  border-color: rgba(52, 199, 154, 0.34);
+  color: #087b75;
+  background: rgba(52, 199, 154, 0.07);
+}
+
+.dglab-replay__file > span {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.dglab-replay__file strong {
+  overflow: hidden;
+  color: var(--xn-text, #17313b);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dglab-replay__file small,
+.dglab-replay__file em {
+  color: var(--xn-muted, #607782);
+  font-size: 9px;
+  font-style: normal;
+  white-space: nowrap;
+}
+
+.dglab-replay__file em {
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 9px;
+  border: 1px solid rgba(45, 108, 223, 0.18);
+  border-radius: 6px;
+}
+
+.dglab-replay__tools {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.dglab-replay__tools .dglab-replay__primary {
+  min-width: 128px;
+  min-height: 40px;
+}
+
+.dglab-replay__paste,
+.dglab-replay__engineering {
+  min-width: 0;
+  border-top: 1px solid color-mix(in srgb, var(--xn-text, #17313b) 8%, transparent);
+}
+
+.dglab-replay__paste > summary,
+.dglab-replay__engineering > summary {
+  min-width: 0;
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  list-style: none;
+  color: var(--xn-muted, #607782);
+  cursor: pointer;
+  font-size: 9px;
+}
+
+.dglab-replay__paste > summary::-webkit-details-marker,
+.dglab-replay__engineering > summary::-webkit-details-marker {
+  display: none;
+}
+
+.dglab-replay__paste label {
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+  color: var(--xn-muted, #607782);
+  font-size: 9px;
+}
+
+.dglab-replay__paste textarea {
+  width: 100%;
+  min-height: 112px;
+  resize: vertical;
+}
+
+.dglab-replay__friendly-metrics {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-block: 1px solid color-mix(in srgb, var(--xn-text, #17313b) 8%, transparent);
+}
+
+.dglab-replay__friendly-metrics > span {
+  min-width: 0;
+  min-height: 54px;
+  display: grid;
+  align-content: center;
+  gap: 3px;
+  padding: 8px;
+  border-right: 1px solid color-mix(in srgb, var(--xn-text, #17313b) 8%, transparent);
+}
+
+.dglab-replay__friendly-metrics > span:last-child {
+  border-right: 0;
+}
+
+.dglab-replay__friendly-metrics em {
+  color: var(--xn-muted, #607782);
+  font-size: 9px;
+  font-style: normal;
+  white-space: nowrap;
+}
+
+.dglab-replay__friendly-metrics strong {
+  color: var(--xn-text, #17313b);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.dglab-replay__engineering > summary {
+  justify-content: space-between;
+}
+
+.dglab-replay__engineering > summary small {
+  white-space: nowrap;
+}
+
 .dglab-replay__safety {
   min-width: 0;
   display: grid;
@@ -66,6 +214,18 @@
   background: rgba(255, 255, 255, 0.055);
 }
 
+:root[data-theme='dark'] .dglab-replay__file {
+  border-color: rgba(158, 194, 255, 0.28);
+  color: #9ec2ff;
+  background: rgba(158, 194, 255, 0.07);
+}
+
+:root[data-theme='dark'] .dglab-replay__file[data-ready='true'] {
+  border-color: rgba(141, 231, 210, 0.3);
+  color: #8de7d2;
+  background: rgba(52, 199, 154, 0.09);
+}
+
 @media (max-width: 420px) {
   .dglab-replay__head {
     grid-template-columns: 44px minmax(0, 1fr) auto;
@@ -78,5 +238,26 @@
 
   .dglab-replay__safety {
     grid-template-columns: 1fr;
+  }
+
+  .dglab-replay__file {
+    min-height: 88px;
+    grid-template-columns: 24px minmax(0, 1fr);
+  }
+
+  .dglab-replay__file > em {
+    grid-column: 1 / -1;
+    justify-content: center;
+    min-height: 44px;
+  }
+
+  .dglab-replay__tools .dglab-replay__primary {
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .dglab-replay__paste > summary,
+  .dglab-replay__engineering > summary {
+    min-height: 44px;
   }
 }

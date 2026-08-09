@@ -1,11 +1,14 @@
 <script setup>
 import { computed, ref, watch } from 'vue';
-import { ArrowLeft, Check, RefreshCw, Search, Upload, WandSparkles } from '@lucide/vue';
+import { ArrowLeft, Check, RefreshCw, Search, WandSparkles } from '@lucide/vue';
 import { useXiaoNianRuntime } from '../runtime.mjs';
 import { createWaveformPresentation, filterWaveformsByBodyPart } from '../waveformPresentation.mjs';
 
 const emit = defineEmits(['close']);
-defineProps({ embedded: { type: Boolean, default: false } });
+defineProps({
+  embedded: { type: Boolean, default: false },
+  intakeOnly: { type: Boolean, default: false },
+});
 const runtime = useXiaoNianRuntime();
 const state = runtime.state;
 const query = ref('');
@@ -14,7 +17,6 @@ const creatorOpen = ref(false);
 const creatorPrompt = ref('轻量、清晰、有呼吸感的陪伴节奏');
 const draftWaveform = ref(null);
 const draftUnsaved = computed(() => Boolean(draftWaveform.value));
-const pulseInputRef = ref(null);
 const selectedDeviceId = ref(state.selectedDeviceId || '');
 const trialIntensity = ref(8);
 const trialDurationMs = ref(2000);
@@ -55,7 +57,7 @@ const trialButtonText = computed(() => {
 });
 const selectedSubtitle = computed(() => {
   const waveform = selectedWaveform.value;
-  if (!waveform) return '选择推荐或导入 .pulse';
+  if (!waveform) return '选择推荐或生成一个新波形';
   const labels = waveform.labels || {};
   const tags = labels.moodTags || waveform.tags || [];
   return tags.length ? tags.join(' · ') : `${waveform.samples?.length || 0} 个采样点`;
@@ -125,21 +127,6 @@ async function saveDraft() {
   invalidatePreview();
 }
 
-async function importPulseFile(event) {
-  const input = event.target;
-  const file = input.files?.[0];
-  input.value = '';
-  if (!file) return;
-  const saved = await runtime.importPulseWaveform({
-    name: file.name.replace(/\.pulse$/i, ''),
-    content: await file.text(),
-    bodyPart: bodyPart.value,
-  });
-  if (saved) {
-    invalidatePreview();
-  }
-}
-
 async function runTrialStep() {
   if (!canRunTrial.value) return;
   if (!previewReady.value) {
@@ -184,7 +171,7 @@ async function stopPlayback() {
   <section class="wave-studio" aria-label="小念波形工作台">
     <header class="wave-head" :data-embedded="embedded ? 'true' : 'false'">
       <button v-if="!embedded" type="button" class="wave-icon-button" title="返回联动" aria-label="返回联动" @click="emit('close')"><ArrowLeft :size="16" /></button>
-      <div><span>{{ embedded ? 'WAVEFORM LIBRARY' : 'WAVE LAB' }}</span><strong>{{ embedded ? '波形库' : '波形工作台' }}</strong></div>
+      <div><span>{{ embedded ? 'MATERIAL' : 'WAVE LAB' }}</span><strong>{{ embedded ? '选择素材' : '波形工作台' }}</strong></div>
       <em :data-tone="trialTone">{{ trialBadge }}</em>
     </header>
 
@@ -225,8 +212,6 @@ async function stopPlayback() {
     </div>
 
     <div class="wave-tools">
-      <input ref="pulseInputRef" class="visually-hidden" type="file" accept=".pulse,text/plain" @change="importPulseFile" />
-      <button type="button" title="导入 DG-Lab .pulse" @click="pulseInputRef?.click()"><Upload :size="13" /><span>导入</span></button>
       <button type="button" title="让小念生成候选波形" @click="creatorOpen = !creatorOpen"><WandSparkles :size="13" /><span>生成</span></button>
       <button v-if="draftUnsaved" type="button" title="保存候选波形" :disabled="state.waveformBusy" @click="saveDraft"><Check :size="13" /><span>保存</span></button>
     </div>
@@ -234,7 +219,9 @@ async function stopPlayback() {
       <input v-model="creatorPrompt" maxlength="200" placeholder="例如：轻缓呼吸后短促收束" />
       <button type="submit" :disabled="state.waveformBusy || !creatorPrompt.trim()">{{ state.waveformBusy ? '生成中' : '生成候选' }}</button>
     </form>
-    <div class="wave-trial">
+    <component :is="intakeOnly ? 'details' : 'div'" class="wave-compatibility">
+      <summary v-if="intakeOnly"><span>兼容试用</span><small>旧单设备低强度流程</small></summary>
+      <div class="wave-trial">
       <div class="trial-controls">
         <select v-model="selectedDeviceId" aria-label="试用设备">
           <option value="">{{ waveformDevices.length ? '选择设备' : '未接波形设备' }}</option>
@@ -248,10 +235,11 @@ async function stopPlayback() {
       </button>
       <button v-if="state.playback" type="button" class="wave-stop" :disabled="state.waveformBusy" @click="stopPlayback">停止当前波形</button>
       <p v-if="trialStatus" :data-tone="trialTone">{{ trialStatus }}</p>
-    </div>
+      </div>
 
-    <div v-if="canRate" class="wave-feedback" aria-label="波形反馈">
-      <span>这一拍</span><button type="button" @click="sendFeedback('tooWeak')">偏弱</button><button type="button" @click="sendFeedback('fit')">合适</button><button type="button" @click="sendFeedback('tooStrong')">偏强</button>
-    </div>
+      <div v-if="canRate" class="wave-feedback" aria-label="波形反馈">
+        <span>这一拍</span><button type="button" @click="sendFeedback('tooWeak')">偏弱</button><button type="button" @click="sendFeedback('fit')">合适</button><button type="button" @click="sendFeedback('tooStrong')">偏强</button>
+      </div>
+    </component>
   </section>
 </template>

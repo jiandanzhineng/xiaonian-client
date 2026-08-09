@@ -41,6 +41,25 @@ test('Pulse input preserves tuple frequencies and explicit total duration', () =
   ]);
 });
 
+test('normalized DungeonLab Pulse remains available to the file source without a replay-shaped import', () => {
+  const project = buildWorkspaceWaveformProject({
+    source: 'dglab',
+    state: {
+      selectedWaveformId: 'normalized-pulse',
+      waveforms: [{
+        id: 'normalized-pulse',
+        name: '导入的波形',
+        samples: [0, 18, 42, 0],
+        playback: { sourceFormat: 'dungeonlab-pulse', durationMs: 1600 },
+      }],
+    },
+    engineering,
+  });
+  assert.equal(project.durationMs, 1600);
+  assert.deepEqual(project.tracks[0].clips[0].frames.map((frame) => frame.amplitudePercent), [0, 18, 42, 0]);
+  assert.equal(project.tracks[0].name, '导入的波形');
+});
+
 test('electrical source loops extend total duration without duplicating source frames', () => {
   const project = buildWorkspaceWaveformProject({
     source: 'library',
@@ -140,10 +159,42 @@ test('engineering timing remains available before an input source exists', () =>
   });
 });
 
+test('beginner strength and speed controls transform real project values', () => {
+  const state = { waveforms: [{ id: 'wave-1', samples: [0, 80, 40, 0] }], selectedWaveformId: 'wave-1' };
+  const baseline = buildWorkspaceWaveformProject({ source: 'library', state, engineering });
+  const adjusted = buildWorkspaceWaveformProject({
+    source: 'library',
+    state,
+    engineering: { ...engineering, strengthPercent: 50, speedPercent: 200, loopCount: 2 },
+  });
+
+  assert.equal(adjusted.tracks[0].clips[0].frames[1].amplitudePercent, baseline.tracks[0].clips[0].frames[1].amplitudePercent / 2);
+  assert.equal(adjusted.tracks[0].clips[0].frames[1].atMs, baseline.tracks[0].clips[0].frames[1].atMs / 2);
+  assert.equal(adjusted.durationMs, baseline.durationMs);
+});
+
+test('beginner controls also transform imported Pulse and typed actuator tracks', () => {
+  const adjusted = buildWorkspaceWaveformProject({
+    source: 'dglab',
+    state: { dglabReplayImport: { pulse: { name: '导入波形', durationMs: 1200, samples: [0, 40, 0] } } },
+    engineering: { ...engineering, strengthPercent: 50, speedPercent: 200 },
+    linked: {
+      cup: { enabled: true, A: 40, B: 20, C: 0, durationMs: 1000 },
+      cunzhiMotion: { enabled: true, valuePercent: 30, durationMs: 1000 },
+    },
+  });
+
+  assert.equal(adjusted.tracks[0].clips[0].frames[1].amplitudePercent, 20);
+  assert.equal(adjusted.tracks[0].clips[0].durationMs, 600);
+  assert.equal(adjusted.tracks.find((track) => track.id === 'cup-live-a').events[0].valuePercent, 20);
+  assert.equal(adjusted.tracks.find((track) => track.id === 'cup-live-a').events[0].durationMs, 500);
+  assert.equal(adjusted.tracks.find((track) => track.id === 'cunzhi-motion').events[0].valuePercent, 15);
+});
+
 test('missing source and missing electrical target fail before backend compilation', () => {
   assert.throws(
     () => buildWorkspaceWaveformProject({ source: 'dglab', state: {}, engineering }),
-    /请先在 Pulse 文件中完成检查与预览/,
+    /请先导入一份波形文件/,
   );
   const project = buildWorkspaceWaveformProject({
     source: 'library', state: { waveforms: [{ id: 'wave-1', samples: [0, 10] }] }, engineering,

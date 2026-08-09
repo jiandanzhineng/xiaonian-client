@@ -8,7 +8,7 @@ const { chromium } = require('playwright');
 const baseUrl = process.env.XIAONIAN_FRONTEND_URL || 'http://127.0.0.1:5174';
 const outputRoot = path.join(__dirname, '..', 'output', 'playwright', 'waveform-workspace');
 const widths = [320, 375, 768, 1024, 1440, 1920];
-const sources = ['library', 'ycy', 'dglab'];
+const sources = ['library', 'dglab', 'ycy'];
 
 async function inspectWorkspace(page) {
   return page.evaluate(() => {
@@ -28,9 +28,10 @@ async function inspectWorkspace(page) {
       '.flow-dashboard__battery-pair strong',
       '.flow-dashboard__model-value',
       '.waveform-workspace__sources strong',
-      '.waveform-workspace__sources small',
-      '.waveform-workspace__flow strong',
-      '.waveform-workspace__flow em',
+      '.waveform-workspace__intake > header strong',
+      '.waveform-workspace__intake > header span',
+      '.waveform-workspace__source-panel > summary strong',
+      '.waveform-workspace__source-panel > summary small',
       '.waveform-workspace__activity strong',
       '.waveform-workspace__context dt',
       '.waveform-workspace__context dd',
@@ -53,27 +54,34 @@ async function inspectWorkspace(page) {
       '.ycy-replay__run label > span',
       '.ycy-replay__run button',
       '.scene-project__head h2',
+      '.scene-project__head small',
       '.scene-project__mode',
+      '.scene-project__quick strong',
+      '.scene-project__quick em',
+      '.scene-project__segments button',
+      '.scene-project__duration strong',
+      '.scene-project__duration small',
       '.scene-project__metrics em',
       '.scene-project__metrics strong',
-      '.scene-project__engineering > header strong',
-      '.scene-project__engineering > header span',
-      '.scene-project__targets > header strong',
-      '.scene-project__targets > header span',
+      '.scene-project__timeline > header strong',
+      '.scene-project__timeline > header span',
+      '.scene-project__devices > header strong',
+      '.scene-project__lane > header strong',
+      '.scene-project__lane > header small',
+      '.scene-project__ruler i',
+      '.scene-project__device strong',
+      '.scene-project__device small',
+      '.scene-project__device > em',
+      '.scene-project__device-editor summary strong',
+      '.scene-project__device-editor summary small',
+      '.scene-project__advanced summary strong',
+      '.scene-project__advanced summary small',
       '.scene-project__fields > label > span:first-child',
       '.scene-project__fields select',
       '.scene-project__number input',
       '.scene-project__number em',
-      '.scene-project__target strong',
-      '.scene-project__target small',
-      '.scene-project__target select',
-      '.scene-project__target > em',
       '.scene-project__lossy strong',
       '.scene-project__lossy small',
-      '.scene-project__linked summary strong',
-      '.scene-project__linked summary small',
-      '.scene-project__linked-switch strong',
-      '.scene-project__linked-switch small',
       '.scene-project__linked-fields > label > span:first-child',
       '.scene-project__linked-fields select',
       '.scene-project__actions > span',
@@ -86,7 +94,7 @@ async function inspectWorkspace(page) {
     ];
     for (const element of document.querySelectorAll(selectors.join(','))) {
       const style = getComputedStyle(element);
-      if (style.display === 'none' || style.visibility === 'hidden') continue;
+      if (style.display === 'none' || style.visibility === 'hidden' || element.closest('details:not([open])')) continue;
       const rect = element.getBoundingClientRect();
       const label = (element.textContent || element.getAttribute('aria-label') || element.className)
         .trim().replace(/\s+/g, ' ').slice(0, 80);
@@ -100,7 +108,7 @@ async function inspectWorkspace(page) {
     const viewport = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
     for (const button of root.querySelectorAll('button')) {
       const style = getComputedStyle(button);
-      if (style.display === 'none' || style.visibility === 'hidden') continue;
+      if (style.display === 'none' || style.visibility === 'hidden' || button.closest('details:not([open])')) continue;
       const rect = button.getBoundingClientRect();
       if (rect.right <= viewport.left || rect.left >= viewport.right) {
         failures.push(`${button.textContent.trim().slice(0, 50)}: button is off-screen`);
@@ -111,6 +119,7 @@ async function inspectWorkspace(page) {
       const stopRect = mobileStop.getBoundingClientRect();
       for (const button of root.querySelectorAll('button')) {
         const rect = button.getBoundingClientRect();
+        if (rect.bottom <= viewport.top || rect.top >= viewport.bottom) continue;
         const overlapWidth = Math.min(rect.right, stopRect.right) - Math.max(rect.left, stopRect.left);
         const overlapHeight = Math.min(rect.bottom, stopRect.bottom) - Math.max(rect.top, stopRect.top);
         if (overlapWidth > 1 && overlapHeight > 1) {
@@ -160,30 +169,27 @@ async function main() {
         for (const source of sources) {
           const labels = {
             library: /波形库/,
-            ycy: /音频与录制/,
-            dglab: /Pulse 文件/,
+            dglab: /导入文件/,
+            ycy: /音频 \/ 录制/,
           };
           await page.locator('.waveform-workspace__sources').getByRole('button', { name: labels[source] }).click();
           const editorSelector = source === 'library' ? '.wave-studio' : source === 'ycy' ? '.ycy-replay:not(.dglab-replay)' : '.dglab-replay';
           await page.locator(`[data-testid="waveform-workspace"] ${editorSelector}`).waitFor();
-          await page.locator('.scene-project__linked').evaluate((element) => { element.open = true; });
           if (source === 'dglab') {
-            const engineeringText = await page.locator('.dglab-replay__metrics').innerText();
-            assert.match(engineeringText, /脉冲频率[\s\S]*Hz/);
-            assert.match(engineeringText, /帧间隔[\s\S]*ms\/帧/);
-            assert.match(engineeringText, /幅值范围/);
-            assert.match(engineeringText, /总时长/);
+            assert.equal(await page.locator('.dglab-replay__engineering').getAttribute('open'), null, 'file engineering detail must start collapsed');
+            assert.match(await page.locator('.dglab-replay__preview').innerText(), /还没有选择文件[\s\S]*等待素材/);
           }
           if (source === 'library') {
-            const compileButton = page.getByRole('button', { name: '编译预览' });
+            const compileButton = page.getByRole('button', { name: '检查设备兼容性' });
             assert.equal(await compileButton.isEnabled(), true, `${width}px ${theme} library compile should be available`);
             await compileButton.click();
             await page.locator('.scene-project__result').waitFor();
             const resultText = await page.locator('.scene-project__result').innerText();
             assert.match(resultText, /DG-Lab 电击主机/);
             assert.match(resultText, /YCY 电击主机/);
-            assert.match(resultText, /末端全零/);
+            assert.match(resultText, /末端归零/);
           }
+          await page.locator('.native-shell__content').evaluate((element) => { element.scrollTop = 0; });
           assert.deepEqual(await inspectWorkspace(page), [], `${width}px ${theme} ${source}`);
           await page.screenshot({
             path: path.join(outputRoot, `${width}-${theme}-${source}.png`),
@@ -227,17 +233,33 @@ async function main() {
     }
 
     await setSettledViewport(page, 1024, 960);
+    await page.goto(`${baseUrl}/?view=workspace&source=dglab`, { waitUntil: 'domcontentloaded' });
+    await page.locator('[data-testid="waveform-workspace"] .dglab-replay').waitFor();
+    const jsonFile = {
+      name: 'shared-waveform.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({ name: '共享波形', channel: 'B', durationMs: 800, frequencyHz: 30, samples: [0, 18, 42, 18, 0] })),
+    };
+    await page.locator('.dglab-replay input[type="file"]').setInputFiles(jsonFile);
+    assert.match(await page.locator('.dglab-replay__preview').innerText(), /shared-waveform\.json|共享波形/);
+    await page.getByRole('button', { name: '加入时间线' }).click();
+    await page.waitForFunction(() => document.querySelectorAll('.scene-project__lane').length >= 2);
+    assert.match(await page.locator('.scene-project__timeline').innerText(), /DG-Lab 电击主机[\s\S]*YCY 电击主机/);
+    assert.deepEqual(await inspectWorkspace(page), [], 'JSON file intake joins the shared timeline');
+
+    await setSettledViewport(page, 1024, 960);
     await page.goto(`${baseUrl}/?view=workspace&source=library`, { waitUntil: 'domcontentloaded' });
     await page.locator('[data-testid="scene-project-panel"]').waitFor();
-    const cunzhiTarget = page.locator('.scene-project__target').filter({ hasText: 'CUNZHI01 电击通道' });
+    const cunzhiTarget = page.locator('.scene-project__device').filter({ hasText: 'CUNZHI01 电击通道' });
     await cunzhiTarget.locator('input[role="switch"]').check();
-    await page.getByRole('button', { name: '编译预览' }).click();
+    await page.getByRole('button', { name: '检查设备兼容性' }).click();
     await page.locator('.scene-project__result[data-tone="blocked"]').waitFor();
-    assert.match(await page.locator('.scene-project__result').innerText(), /阻断[\s\S]*载波频率与脉宽语义尚未证实/);
+    assert.match(await page.locator('.scene-project__result').innerText(), /暂不可用[\s\S]*载波频率与脉宽语义尚未证实/);
+    await page.locator('.scene-project__advanced').evaluate((element) => { element.open = true; });
     await page.locator('.scene-project__lossy input').check();
-    await page.getByRole('button', { name: '编译预览' }).click();
+    await page.getByRole('button', { name: '检查设备兼容性' }).click();
     await page.locator('.scene-project__result[data-tone="degraded"]').waitFor();
-    assert.match(await page.locator('.scene-project__result').innerText(), /降级[\s\S]*仅保留幅值轮廓/);
+    assert.match(await page.locator('.scene-project__result').innerText(), /部分兼容[\s\S]*仅保留强弱轮廓/);
     assert.deepEqual(await inspectWorkspace(page), [], 'CUNZHI01 fail-closed mutation control');
     assert.deepEqual(errors, []);
 
@@ -251,6 +273,7 @@ async function main() {
       zoom: { factor: zoomFactor, physicalViewport, effectiveCssViewport: effectiveZoomViewport },
       keyboardOrder: true,
       planOnlyCompilation: true,
+      jsonFileIntake: true,
       cunzhiFailClosedMutationControl: true,
       screenshots: fs.readdirSync(outputRoot).sort(),
     }, null, 2)}\n`);

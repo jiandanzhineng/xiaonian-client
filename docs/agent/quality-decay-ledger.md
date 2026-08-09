@@ -1,5 +1,159 @@
 # Quality Decay Ledger
 
+## 2026-08-09 Waveform Workbench Beginner-First Visual Repair
+
+Base commit and rollback point: `df4a468` (`feat: establish safe cross-brand
+waveform projects`). The worktree was clean at entry. No physical-device output,
+BLE write, pairing, provisioning or hardware acceptance is authorized. This
+round may change only source intake, project authoring, visualization and
+plan-only compatibility projection; the canonical compiler remains detached
+from `OutputScheduler`.
+
+### Before Action
+
+- Latest-commit audit: `df4a468` establishes useful schema, target-profile and
+  fail-closed compiler boundaries, but its visible `SceneProjectPanel` mirrors
+  those implementation boundaries. It puts six engineering metrics, eleven
+  fields, logical profile selection and compiler diagnostics before a visual
+  editing task. `WorkspaceView` still treats library, YCY recording and Pulse
+  as three peer destinations, and each historical source component repeats
+  import/preview/device/confirm/play stages. Browser fit evidence did not test
+  whether a beginner could form the correct mental model.
+- Root false assumption: correctness and explicit units do not require making
+  the compiler's complete vocabulary the default interface. Source format is
+  an intake choice, brand is a target capability, and the user's primary object
+  is one time-based arrangement. Advanced engineering precision should remain
+  available without defining the first-use journey.
+- Sibling scope: desktop workspace, pet deep links, source component headings,
+  library/Pulse/recording import, old compatibility playback, empty/imported/
+  invalid states, all target families, narrow widths, zoom, keyboard and both
+  themes. Existing playback endpoints remain accessible but must not masquerade
+  as the canonical multi-device runner.
+
+### UI Skill And Decision Evidence
+
+- Reread `ui-ux-pro-max/SKILL.md`, `references/quick-reference.md`,
+  `references/pro-rules.md`, repository `AGENTS.md`, the complete requirements
+  charter, managed ledger and verification matrix. Ran design-system query
+  `desktop waveform scene editor multi-device productivity tool clear hierarchy
+  content-dense` with variance 4, motion 3 and density 7; UX queries `task
+  workspace navigation avoid duplicate pages progressive disclosure status near
+  action` and `forms technical parameters labels units validation progressive
+  disclosure`; chart query `real-time waveform chart timeline duration frequency
+  units`; and Vue query `responsive forms controls accessibility performance`.
+- Selected one authoritative workbench, nearby source intake, progressive
+  disclosure, persistent labels/units, errors beside the affected input,
+  time-series visualization with numeric fallback, non-color track identity,
+  stable responsive hierarchy, visible focus, and reduced-motion-safe feedback.
+  Rejected the search's feature-showcase/marketing composition, editorial grid,
+  Inter rebrand, teal/orange recolor, scroll-reveal effects and a new route;
+  those conflict with the existing restrained dual-theme desktop language and
+  operational task priority.
+- Chosen direction: one `波形工作台` with a combined `素材与文件` segmented
+  intake, a timeline-first arrangement, direct device tracks and beginner
+  strength/speed/loop controls. Exact carrier/channel/sample/drift/readback
+  fields move into a collapsed `高级工程参数` disclosure and continue to affect
+  the same canonical project. Historical single-source playback remains under
+  explicitly named compatibility disclosure until the virtual scene runner can
+  replace it without losing behavior.
+- Alternative rejected: relabel the existing three cards. It preserves the
+  duplicate workflows and source-shaped ownership. Alternative deferred: build
+  a full draggable DAW-style editor immediately. It would couple selection,
+  snapping, undo, accessibility and execution before the visual hierarchy is
+  validated. This round establishes the one-workbench hierarchy and live track
+  projection first, with direct clip editing and undo retained as unfinished.
+- One-step horizon: make the current project understandable and visual without
+  execution. Ten-step horizon: direct track editing, revisioned preview, undo,
+  virtual synchronized runner, readback and guarded physical binding all reuse
+  this hierarchy. Hundred-step horizon: new formats remain import adapters and
+  new brands remain capability targets rather than multiplying pages.
+- Counterfactual: hiding engineering controls could make expert calibration
+  slower or obscure fidelity loss. Preserve one clearly labeled disclosure,
+  exact values and per-target diagnostics; keep compatibility checks visible
+  before any future execution. The beginner layer must transform real project
+  values, not display decorative sliders.
+- Planned falsification: source choices must no longer be styled or worded as
+  peer products; Pulse must compile to both DG-Lab and YCY; speed and strength
+  controls must deterministically change project timing/amplitude; advanced
+  values must remain reachable by keyboard; no hidden source function may be
+  deleted; timeline rows must fit at 320 through 1920 in both themes and 125%
+  zoom; empty and invalid imports must provide a nearby recovery action; and no
+  new execute path, device identifier or credential may enter the project plan.
+
+### Quality Dimensions Before Change
+
+| Quality dimension | Assessment | Evidence |
+| --- | --- | --- |
+| Functionality | improved | Canonical project and plan-only compilers exist |
+| Safety | improved | New plans are output-free and fail closed |
+| Evidence integrity | improved | Compiler fidelity is explicit, but visual acceptance was overstated before user rejection |
+| Installation | unchanged | No package behavior changes in this round |
+| Compatibility | improved | Three source adapters and old playback paths remain |
+| UX | degraded | Duplicate source destinations, implementation vocabulary and no visual multi-track editor |
+| Performance | unknown | Current renderer fit passed; low-resource timeline cost is unmeasured |
+| Maintainability | degraded | Source components still own repeated full workflows |
+| Observability | improved | Compile diagnostics exist but are too prominent for ordinary use |
+| Security | improved | Project boundary rejects identities, endpoints and credentials |
+
+### During Action And Blocked Checkpoint
+
+- `implemented`: the native workspace now presents library, Pulse/JSON files,
+  YCY recording and audio capture as inputs to one visible timeline; ordinary
+  strength, speed and loop controls transform the same draft; raw engineering
+  values remain available through one disclosure; duplicate Pulse import was
+  removed from the historical library surface. No physical output path was
+  added or invoked.
+- `mock-tested`: `node --test tests/frontend/waveformProjectDraft.test.mjs
+  tests/frontend/layout-contract.test.mjs` passed 43 tests and `npm run build`
+  completed from the current worktree on 2026-08-09. These checks prove source
+  normalization and static ownership contracts only. They do not prove a
+  correct multi-device model, synchronized execution or accepted visual UX.
+- `blocked`: continuous browser resizing still found the empty-state recovery
+  action colliding with the mobile emergency-stop region at about 520 CSS
+  pixels. More importantly, user review invalidated the underlying product
+  model before visual repair could close: the draft selects one profile per
+  brand and fans one electrical source into those profiles, so it cannot model
+  multiple concrete hosts, independent A/B waveforms per DG-Lab or YCY EMS
+  instance, or CUNZHI01 input and output capabilities separately. The current
+  surface must not be called accepted or used as the v2 architecture baseline.
+- New mandatory falsification fixture: one scene contains one DG-Lab host, one
+  arbitrary YCY device and one CUNZHI01 at the same time. Every concrete device
+  is an independent instance with its own model, capabilities, connection,
+  ownership, clock correction and stop acknowledgement. DG-Lab and YCY EMS
+  instances expose independent A/B output tracks; CUNZHI01 electrical and
+  vibration outputs are distinct from pressure and foot-state inputs. A lost
+  device follows an explicit scene policy, late actions are fenced, and the
+  unified stop barrier proves every output endpoint returns to zero.
+- The model must also support zero-to-many instances of each generation and
+  type, including mixed YCY EMS, cup and enema generations. Model selection
+  reveals only capabilities proved by official or first-party protocol facts;
+  unsupported controls remain absent rather than decorative. Total scene
+  duration, per-clip duration, start offset, loop count/time and scheduling
+  relationship are first-class values. The interaction borrows the natural
+  track/time/selection hierarchy of mature music tools without imitating their
+  visual skin or exposing engineering vocabulary as the beginner workflow.
+- Next action: freeze this rejected exploration as a recoverable non-amended
+  checkpoint, complete the official/third-party three-brand protocol and
+  license audit, then define and adversarially test a migratable v2 schema:
+  `scene -> logical slot -> device-instance binding -> typed capability endpoint
+  -> channel track`. Do not continue patching the rejected device-track UI
+  before that contract is evidence-backed.
+
+### Quality Dimensions At Blocked Checkpoint
+
+| Quality dimension | Assessment | Evidence |
+| --- | --- | --- |
+| Functionality | improved | Unified source intake and draft transformations exist, but concrete multi-device authoring is absent |
+| Safety | unchanged | Work remains plan-only and output-free; synchronized stop behavior is not implemented |
+| Evidence integrity | improved | User rejection and false model are recorded instead of being converted into acceptance |
+| Installation | unchanged | No installation behavior changed |
+| Compatibility | unknown | Existing formats remain readable, but v1-to-v2 migration is not designed |
+| UX | degraded | One-track-per-brand assumptions and the 520px overlap violate the intended workflow |
+| Performance | unknown | Build succeeds; multi-instance timeline and low-end cost are unmeasured |
+| Maintainability | degraded | UI and draft helpers encode a profile fan-out that must be replaced |
+| Observability | unchanged | Plan diagnostics exist; per-instance timing and readback do not |
+| Security | unchanged | No new secret or transport surface was introduced |
+
 ## 2026-08-09 Canonical Waveform Project And Heterogeneous Scene Foundation
 
 Base commit and rollback point: `267ae2d` (`refactor: retire control center and

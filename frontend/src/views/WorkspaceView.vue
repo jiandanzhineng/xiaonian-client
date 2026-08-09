@@ -1,6 +1,6 @@
 <script setup>
-import { computed, ref } from 'vue';
-import { AudioLines, FileJson, Mic, Square, Zap } from '@lucide/vue';
+import { computed, nextTick, ref } from 'vue';
+import { AudioLines, FileInput, FileJson, Mic, Square } from '@lucide/vue';
 import DglabPulseReplayStudio from '../components/DglabPulseReplayStudio.vue';
 import SceneProjectPanel from '../components/SceneProjectPanel.vue';
 import WaveformStudio from '../components/WaveformStudio.vue';
@@ -18,11 +18,12 @@ const emit = defineEmits(['update:source', 'navigate']);
 const runtime = useXiaoNianRuntime();
 const state = runtime.state;
 const scenePanel = ref(null);
+const sourcePanel = ref(null);
 
 const sources = Object.freeze([
-  { key: 'library', label: '波形库', detail: '查找、生成、导入与反馈', icon: AudioLines, component: WaveformStudio },
-  { key: 'ycy', label: '音频与录制', detail: 'YCY 采集与事件输入', icon: Mic, component: YcyReplayStudio },
-  { key: 'dglab', label: 'Pulse 文件', detail: 'DG-Lab 格式导入适配器', icon: Zap, component: DglabPulseReplayStudio },
+  { key: 'library', label: '波形库', detail: '选择、生成和反馈', icon: AudioLines, component: WaveformStudio },
+  { key: 'dglab', label: '导入文件', detail: 'Pulse 或 JSON', icon: FileInput, component: DglabPulseReplayStudio },
+  { key: 'ycy', label: '音频 / 录制', detail: '实时声音和动作记录', icon: Mic, component: YcyReplayStudio },
 ]);
 const currentSource = computed(() => sources.find((item) => item.key === props.source) || sources[0]);
 const activity = runtime.waveformActivity;
@@ -58,8 +59,6 @@ const contextRows = computed(() => [
   },
 ]);
 const activityTone = computed(() => activity.value.kind === 'idle' ? 'idle' : activity.value.outputActive ? 'warn' : 'ok');
-const targetFlowLabel = computed(() => scenePanel.value?.mappingLabel || '等待可编译输入');
-const targetFlowActive = computed(() => Boolean(state.waveformProjectPlan?.targets?.length));
 
 async function stopCurrent() {
   if (activity.value.kind === 'audio') return runtime.stopYcyAudioFollow();
@@ -67,6 +66,16 @@ async function stopCurrent() {
   if (activity.value.kind === 'ycy') return runtime.stopYcyReplay();
   if (activity.value.kind === 'dglab') return runtime.stopDglabReplay();
   return false;
+}
+
+async function showSourcePanel(sourceKey = props.source) {
+  if (sourceKey !== props.source) emit('update:source', sourceKey);
+  await nextTick();
+  if (sourcePanel.value) {
+    sourcePanel.value.open = true;
+    const reducedMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    sourcePanel.value.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
+  }
 }
 </script>
 
@@ -76,33 +85,34 @@ async function stopCurrent() {
       <div>
         <span>WORKSPACE / WAVEFORM</span>
         <h1>波形工作台</h1>
-        <p>统一内容、工程时间线、设备映射与播放所有权。</p>
+        <p>从素材到设备联动，只编辑一条时间线。</p>
       </div>
       <button v-if="activity.kind !== 'idle'" type="button" class="native-button native-button--danger" :disabled="state.stopBusy || state.waveformBusy || state.ycyReplayBusy || state.dglabReplayBusy || state.ycyAudioStopping" @click="stopCurrent">
         <Square :size="15" /><span>{{ state.ycyAudioStopping ? '停止中' : '停止当前' }}</span>
       </button>
     </header>
 
-    <nav class="waveform-workspace__sources" aria-label="波形输入">
-      <button v-for="item in sources" :key="item.key" type="button" :data-active="source === item.key" :aria-current="source === item.key ? 'page' : undefined" @click="emit('update:source', item.key)">
-        <component :is="item.icon" :size="17" />
-        <span><strong>{{ item.label }}</strong><small>{{ item.detail }}</small></span>
-      </button>
-    </nav>
-
-    <div class="waveform-workspace__flow" aria-label="当前波形流程">
-      <span data-active="true"><i>01</i><strong>输入</strong><em>{{ currentSource.label }}</em></span>
-      <span :data-active="state.waveformsLoaded || state.ycyReplayImport || state.dglabReplayImport ? 'true' : 'false'"><i>02</i><strong>预览</strong><em>结构与时间线</em></span>
-      <span :data-active="targetFlowActive ? 'true' : 'false'"><i>03</i><strong>目标</strong><em :title="targetFlowLabel">{{ targetFlowLabel }}</em></span>
-      <span :data-active="activity.kind !== 'idle' ? 'true' : 'false'"><i>04</i><strong>会话</strong><em>{{ activity.label }}</em></span>
-    </div>
+    <section class="waveform-workspace__intake" aria-labelledby="waveformIntakeTitle">
+      <header><FileInput :size="17" /><div><strong id="waveformIntakeTitle">素材与文件</strong><span>{{ currentSource.detail }}</span></div></header>
+      <nav class="waveform-workspace__sources" aria-label="选择素材来源">
+        <button v-for="item in sources" :key="item.key" type="button" :data-active="source === item.key" :aria-pressed="source === item.key" @click="showSourcePanel(item.key)">
+          <component :is="item.icon" :size="15" />
+          <strong>{{ item.label }}</strong>
+        </button>
+      </nav>
+    </section>
 
     <div class="waveform-workspace__body">
       <main class="waveform-workspace__editor" :data-source="source">
-        <KeepAlive>
-          <component :is="currentSource.component" embedded />
-        </KeepAlive>
-        <SceneProjectPanel ref="scenePanel" :source="source" />
+        <SceneProjectPanel ref="scenePanel" :source="source" @request-materials="showSourcePanel" />
+        <details ref="sourcePanel" class="waveform-workspace__source-panel" open>
+          <summary><span><component :is="currentSource.icon" :size="16" /><strong>{{ currentSource.label }}</strong><small>素材来源与兼容工具</small></span><em>展开 / 收起</em></summary>
+          <div>
+            <KeepAlive>
+              <component :is="currentSource.component" embedded intake-only />
+            </KeepAlive>
+          </div>
+        </details>
       </main>
 
       <aside class="waveform-workspace__rail" aria-label="播放上下文">
