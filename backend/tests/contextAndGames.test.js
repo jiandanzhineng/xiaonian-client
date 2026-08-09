@@ -433,7 +433,7 @@ describe('sensor-driven game flows', () => {
     }
   });
 
-  test('hold never falls back to a different lock when deviceId is explicit', async () => {
+  test('hold never selects a different lock operation before the global safety stop', async () => {
     let now = 1000;
     const sensor = sensorDevice('sensor-1', { weight: 1000, pressure: 20, tiptoe: true });
     const lock = { id: 'lock-1', type: 'ZIDONGSUO', connected: true, capabilities: ['lock'], data: { open: 0 } };
@@ -453,8 +453,9 @@ describe('sensor-driven game flows', () => {
         operation: 'unlock',
         deviceId: 'sensor-1',
       }]);
-      assert.equal((await client.getDevice('lock-1')).data.open, 0);
+      assert.equal((await client.getDevice('lock-1')).data.open, 1);
       assert.equal(client.commands.some((command) => command.kind === 'operation' && command.operation === 'unlock'), false);
+      assert.equal(client.commands.some((command) => command.kind === 'stop-all'), true);
     } finally {
       await runtime.shutdown('test-complete');
     }

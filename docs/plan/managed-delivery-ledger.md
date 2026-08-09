@@ -11,15 +11,16 @@ this repository ledger owns the durable implementation queue.
 
 ### Unfinished
 
-- P0: close the independent main-client safe-shutdown compatibility gap. The
-  first-party control panel currently running at `127.0.0.1:3000` exposes valid
-  hello/devices documents but no `/api/device-watchdog/stop-all`; XiaoNian
-  correctly rejects its HTML 404 and refuses to claim a safe exit. Add a
-  versioned stop-all capability with explicit acknowledgement and all-zero
-  readback, or an equally strong negotiated replacement, then rerun restart,
-  repeated-signal, interrupted-close and final-zero acceptance. Never treat
-  disconnected rows, visible zero fields, malformed replies or force-kill as
-  stop confirmation.
+- P0: finish real independent-main-client and hardware acceptance for safe
+  shutdown. `xiaonian.stop-all.v1` plus the bounded historical first-party
+  adapter are now `mock-tested`; explicit HTML/JSON 404 negotiation, generator
+  cancellation, known-brand safe actions, two fresh reports, stable registry,
+  current observation time and per-device tokens are enforced. The live panel
+  at `127.0.0.1:3000` was read only and its rows are disconnected, so connected
+  restart, repeated-signal, interrupted-close, slow-report, reconnect/soak and
+  same-run physical command/readback/auto-stop/final-zero evidence remain
+  `blocked`. Never treat disconnected rows, visible zero fields, malformed
+  replies or force-kill as stop confirmation.
 - P0: run a product-coherence sibling audit before the next UI implementation
   slice. For every user example from this review, record the false assumption,
   sibling surfaces checked, defects found, immediate fix, deferred/blocked
@@ -160,8 +161,20 @@ this repository ledger owns the durable implementation queue.
   isolated mutations failed their tests. The current native renderer has zero
   eye elements, zero animations and one idle pixel hash across 16 frames, and
   OS-level compact/expanded captures match the current first-party placeholder.
-  Signed installed restart, same-user hostile process isolation, multi-worktree
-  port allocation and the port-3000 stop-all gap remain unfinished.
+  Signed installed restart, same-user hostile process isolation and multi-
+  worktree port allocation remain unfinished. The port-3000 historical stop-all
+  adapter is separately `mock-tested`; connected physical readback is blocked.
+
+- `mock-tested`: global stop confirmation is now versioned and distinct from an
+  ordinary channel acknowledgement. The native contract and bounded historical
+  first-party fallback reject bare success, stale/future or missing-token
+  readback, top-level/nested noop, partial actions, malformed/duplicate/drifting
+  capabilities, unknown output fields, disconnected devices, missing CUNZHI/
+  YCY/DG-Lab safe fields, registry changes and output restart. The compatibility
+  suite passes 28 tests; the full `npm test`, production build, zero-vulnerability
+  production audit, diff check and eight mutation controls passed. No live POST or
+  physical output was authorized; fresh install and hardware evidence remain
+  `blocked`.
 
 - `mock-tested`: the current worktree creates separate main and always-on-top
   pet BrowserWindows; 44 Electron tests, 113 frontend tests, `npm run build`,

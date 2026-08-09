@@ -6,7 +6,7 @@ const http = require('node:http');
 const { afterEach, describe, test } = require('node:test');
 const { registerShutdownSignals, startBackend } = require('../index');
 const { WatchdogClient } = require('../services/watchdogClient');
-const { createTestRuntime } = require('./helpers');
+const { confirmedStopAll, createTestRuntime } = require('./helpers');
 
 const openServers = [];
 afterEach(async () => {
@@ -37,7 +37,7 @@ describe('backend lifecycle', () => {
           heartbeatCount += 1;
           return { ok: true, expiresAt: new Date(Date.now() + 30000).toISOString() };
         },
-        stopAll: async () => ({ ok: true }),
+        stopAll: async () => confirmedStopAll(),
       },
       setIntervalFn(callback, delayMs) {
         intervalCalls.push({ callback, delayMs });
@@ -75,7 +75,7 @@ describe('backend lifecycle', () => {
         const watchdog = new WatchdogClient({
           controlPanelClient: {
             heartbeatWatchdog: async () => response,
-            stopAll: async () => ({ ok: true }),
+            stopAll: async () => confirmedStopAll(),
           },
           now: () => now,
         });
@@ -90,7 +90,7 @@ describe('backend lifecycle', () => {
       const watchdog = new WatchdogClient({
         controlPanelClient: {
           heartbeatWatchdog: async () => ({ ok: true, expiresAt: new Date(now + 3600000).toISOString() }),
-          stopAll: async () => ({ ok: true }),
+          stopAll: async () => confirmedStopAll(),
         },
         ttlSeconds: 5,
         now: () => now,
@@ -109,7 +109,7 @@ describe('backend lifecycle', () => {
     const watchdog = new WatchdogClient({
       controlPanelClient: {
         heartbeatWatchdog: () => heartbeat.promise,
-        stopAll: async () => ({ ok: true }),
+        stopAll: async () => confirmedStopAll(),
       },
       setIntervalFn: () => { intervalCount += 1; return { unref() {} }; },
       clearIntervalFn: () => {},
@@ -131,7 +131,7 @@ describe('backend lifecycle', () => {
     const watchdog = new WatchdogClient({
       controlPanelClient: {
         heartbeatWatchdog: () => heartbeat.promise,
-        stopAll: async () => ({ ok: true }),
+        stopAll: async () => confirmedStopAll(),
       },
       setIntervalFn: () => { intervalCount += 1; return { unref() {} }; },
       clearIntervalFn: () => {},
@@ -158,7 +158,7 @@ describe('backend lifecycle', () => {
           if (heartbeatCount === 1) return { ok: true, expiresAt: new Date(Date.now() + 30000).toISOString() };
           throw Object.assign(new Error('offline'), { code: 'CONTROL_PANEL_UNREACHABLE' });
         },
-        stopAll: async () => ({ ok: true }),
+        stopAll: async () => confirmedStopAll(),
       },
       setIntervalFn: (callback) => { refreshCallback = callback; return { unref() {} }; },
       clearIntervalFn: () => {},
@@ -247,7 +247,7 @@ describe('backend lifecycle', () => {
       );
       assert.equal(runtime.outputScheduler.safetyStopRequired, true);
 
-      oldStop.resolve({ ok: true, stopped: [] });
+      oldStop.resolve(confirmedStopAll());
       const oldResult = await unsafe;
       assert.equal(oldResult.superseded, true);
       assert.equal(runtime.outputScheduler.safetyStopRequired, true);
@@ -279,7 +279,7 @@ describe('backend lifecycle', () => {
     );
     assert.equal(runtime.outputScheduler.safetyStopRequired, true);
 
-    oldStop.resolve({ ok: true, stopped: [] });
+    oldStop.resolve(confirmedStopAll());
     await assert.rejects(recovery, (error) => error.code === 'OUTPUT_SHUTTING_DOWN');
     assert.equal(runtime.outputScheduler.safetyStopRequired, true);
     const audit = runtime.audit.list(20).find((entry) => entry.kind === 'watchdog-recovery-stop-all');
@@ -1000,13 +1000,23 @@ describe('backend lifecycle', () => {
       runtime.outputScheduler.start({ deviceId: 'motor-1', capability: 'strength', value: 10, durationMs: 100 }),
       (error) => error.code === 'OUTPUT_SHUTTING_DOWN',
     );
-    client.stopAll = async () => ({ ok: true });
+    client.stopAll = async () => confirmedStopAll();
     await runtime.shutdown('test-complete');
   });
 
   test('unconfirmed stop-all response shapes never reopen emergency output', async (t) => {
     for (const [name, response] of [
       ['success-false', { success: false }],
+      ['bare-ok', { ok: true }],
+      ['stale-readback', confirmedStopAll({ observedAt: '2000-01-01T00:00:00.000Z' })],
+      ['future-readback', confirmedStopAll({ observedAt: new Date(Date.now() + 60_000).toISOString() })],
+      ['missing-readback-token', confirmedStopAll({
+        stopped: [{ deviceId: 'motor-1', eligible: true, commandSent: true, confirmed: true }],
+        devices: [{ deviceId: 'motor-1', safe: true }],
+      })],
+      ['output-device-skipped', confirmedStopAll({
+        skipped: [{ deviceId: 'motor-1', reason: 'offline' }],
+      })],
       ['empty-object', {}],
       ['null', null],
     ]) {
@@ -1213,7 +1223,7 @@ describe('backend lifecycle', () => {
     assert.equal(stopAllCalls, 2);
     assert.equal(runtime.games.getState().running, false);
 
-    firstStop.resolve({ ok: true, stopped: [] });
+    firstStop.resolve(confirmedStopAll());
     await tick();
   });
 
@@ -1238,7 +1248,7 @@ describe('backend lifecycle', () => {
     );
     assert.equal(stopAllCalls, 2);
 
-    firstStop.resolve({ ok: true, stopped: [] });
+    firstStop.resolve(confirmedStopAll());
     const oldResult = await oldShutdown;
     assert.equal(oldResult.ok, true);
     const shutdownAudit = runtime.audit.list(20).filter((entry) => entry.kind === 'shutdown-stop-all');

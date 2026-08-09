@@ -1,5 +1,142 @@
 # Quality Decay Ledger
 
+## 2026-08-09 Versioned Stop-All And Legacy First-Party Compatibility
+
+Base commit and rollback point: `c4f0815` (`fix: bind development windows to
+launcher instance`). The `GDDZ` worktree was clean at entry. Development Vite
+and Electron belong to this worktree at `5174/9224`; the first-party historical
+control panel on `127.0.0.1:3000` was inspected through read-only GET requests
+only. No physical-device output or write request is authorized in this round.
+
+### Before Action
+
+- Latest-commit audit: `c4f0815` closes stale renderer ownership and keeps
+  packaged single-instance behavior intact. It does not change device APIs, but
+  its hostile review exposed a P0 predecessor contract: `HttpControlPanelClient`
+  always posts `/api/device-watchdog/stop-all`, while the running historical
+  first-party panel has no watchdog routes. `WatchdogClient` also accepts any
+  object with `ok:true` or `success:true` as all-device stop confirmation.
+- Reproducible baseline: read-only `/api/hello`, `/api/devices` and
+  `/api/device-types/*/config` requests identify the historical first-party API.
+  `POST /api/device-watchdog/stop-all` returns an HTML 404. Its available
+  `/api/safety/emergency-stop` is not equivalent: it selects one device,
+  reports missing/offline targets as `{ok:true, transport:'noop'}`, and cannot
+  itself prove every registered actuator reached a safe readback. The current
+  ten disconnected rows and visible zero fields are stale state, not same-run
+  stop evidence.
+- Root false assumption: route success was treated as physical-state evidence.
+  Native stop acknowledgement, command dispatch, registry state, device
+  readback freshness and stable all-safe state are distinct facts. A fallback
+  that merely loops emergency-stop or capability routes would preserve the
+  same false positive at larger scale.
+- Sibling inventory: normal shutdown, emergency stop, watchdog failure,
+  watchdog recovery, compensating stop after a fenced write, lease expiry,
+  repeated signal close, empty/sensor-only registries, strength, shock, lock,
+  CUNZHI combined output, YCY and DG-Lab virtual contracts, duplicate IDs,
+  unknown capabilities, stale reports, partial route failure and output restart
+  after an initial zero all consume the stop-all confirmation shape.
+- Evidence drift: the current verification matrix references an unavailable
+  control-panel provenance object for a watchdog route that is absent from all
+  available first-party histories. This round must replace that implication
+  with the exact versioned contract and current evidence; no missing Git object
+  may remain a capability claim.
+
+### Decision And Planned Falsification
+
+- Preferred approach: keep all route knowledge in
+  `backend/services/controlPanelClient.js`. Accept the native watchdog endpoint
+  only when it returns a versioned all-safe contract. Enter a bounded legacy
+  adapter only for a positively identified missing route plus historical
+  first-party device-type and safety API shape. Cancel global generators, stop
+  every known actuator, unlock lock devices, and require two fresh, distinct,
+  all-safe per-device reports before returning the same versioned contract.
+- Rejected alternative: modify `st-iot-bridge`. It is first-party reference
+  material, but the current product boundary makes the independent main client
+  replaceable and keeps this compatibility inside XiaoNian's sole adapter.
+  Rejected alternative: accept `/api/safety/emergency-stop` directly. `noop`,
+  one-device selection and stale registry data cannot prove stop-all.
+- Fail closed for duplicate devices, malformed identity/config, disconnected
+  actuators, unknown capabilities, unknown output-like data, missing or
+  non-monotonic readback tokens, `noop`, partial stop, stale zero, first fresh
+  nonzero state, restart after initial zero, registry change during the stop and
+  an unversioned native success. Continue best-effort known stops before
+  reporting an unknown-capability failure; never skip known outputs merely
+  because another row is malformed.
+- One-step horizon: make stop confirmation truthful without changing transport
+  ownership. Ten-step horizon: the independent main client implements the same
+  native version and exposes transport-specific readback provenance for YCY and
+  DG-Lab. Hundred-step horizon: new brands negotiate versioned capability and
+  safe-state schemas instead of accumulating route-name heuristics.
+- Counterfactual: strict freshness can block shutdown when old firmware reports
+  slowly even after a real stop. That is safer than false confirmation, but the
+  adapter must return exact missing evidence so a future native contract or
+  device-specific report cadence can solve the block without weakening global
+  semantics.
+- Planned evidence: focused HTTP fixtures for native and historical shapes;
+  timeout, partial failure, duplicate, unknown capability, stale cache,
+  disconnected/noop and restart-race tests; lifecycle tests that reject bare
+  `{ok:true}`; isolated native acceptance with explicit final-zero contract;
+  three mutation negative controls; full backend/Electron/delivery tests,
+  build, secret scan, `git diff --check` and hostile diff review. All hardware
+  acceptance remains `blocked` and no live POST is permitted.
+
+### Result And Hostile Review
+
+- `implemented`: global stop now uses `xiaonian.stop-all.v1`. A successful
+  result must bind stopped-device rows to same-id all-safe readbacks, include a
+  per-device token and a current bounded observation time, and keep skipped
+  devices disjoint. Only an explicitly non-output device may be skipped. Bare
+  `{ok:true}`, stale/future observations, missing tokens, skipped actuators and
+  ordinary channel-stop acknowledgements cannot reopen output.
+- `mock-tested`: when the native route is an explicit JSON or HTML 404, the
+  production adapter first identifies the historical first-party device-type
+  and safety API. It then cancels persistent generators, issues every known
+  strength/shock/lock/CUNZHI/YCY/DG-Lab safe action, requires two distinct fresh
+  safe reports per actuator and rechecks the complete stable registry. Lock
+  safety is open; CUNZHI requires `game_mode=0`; YCY requires zero speed/mode/
+  audio intensity with inactive pattern/audio; DG-Lab requires zero strength,
+  zero temporary strength and empty stopped pulse queues.
+- Hostile review found and closed three additional false-confirmation paths:
+  malformed row capability lists were previously ignored, capability order was
+  compared as presentation rather than a set, and read-only YCY/DG-Lab/CUNZHI
+  capabilities could claim output-shaped data. Nested `noop`, missing required
+  safe fields and output that restarts after the two detail reads are also
+  rejected. Known safe actions still run best-effort before an incomplete
+  result is returned.
+- `mock-tested`: the legacy compatibility suite passes 28 tests and the full
+  `npm test` chain passed across backend, frontend, SillyTavern, installer,
+  Electron and delivery suites. `npm run build`, `npm run audit:prod` and
+  `git diff --check` passed; the production dependency audit found zero
+  vulnerabilities. An initial full-backend run exposed a fixed-duration test
+  sleep that could read YCY mode before its queued auto-stop under suite load;
+  bounded polling now fails only if final zero is not reached.
+- Eight isolated mutation controls were killed: weakening native version checks,
+  accepting nested/top-level `noop`, accepting non-monotonic reports, removing
+  the observation-time window, letting read-only brand capabilities claim
+  output, ignoring malformed row capabilities, allowing an actuator in
+  `skipped`, and letting read-only CUNZHI claim `game_mode` each made its guarded
+  test fail. All mutation trees were removed after the run.
+- `blocked`: no request was posted to the live first-party panel and no physical
+  device was touched. Its currently visible rows are disconnected and cannot
+  produce this round's two fresh reports. Real connected YCY/DG-Lab/CUNZHI/
+  lock/strength/shock execution, firmware report cadence, restart/soak,
+  fresh-install and same-run physical command/readback/auto-stop/final-zero
+  evidence remain required. Strict legacy negotiation may therefore block exit
+  on old or slow firmware; that is an explicit safe failure, not readiness.
+
+| Quality dimension | Assessment | Evidence |
+| --- | --- | --- |
+| Functionality | improved | Native and historical first-party stop paths share one explicit contract |
+| Safety | improved | Unknown, stale, partial, disconnected, noop and restarted output fail closed |
+| Evidence integrity | improved | Fresh tokens, stable registry checks and eight killed mutations reject shape-only success |
+| Installation | unchanged | No clean install or packaged shutdown was executed in this round |
+| Compatibility | improved | Historical route shape is adapted without moving device transport into XiaoNian |
+| UX | unchanged | This checkpoint changes shutdown truthfulness, not a visible surface |
+| Performance | unknown | Bounded polling is tested functionally but not measured on slow real firmware |
+| Maintainability | improved | One versioned contract separates channel acknowledgement from global stop proof |
+| Observability | improved | Incomplete results identify registry, action, freshness and safe-field failures |
+| Security | improved | Malformed identities, nested noop markers and unknown output schemas are rejected |
+
 ## 2026-08-09 Development Runtime Ownership And Stale Renderer Defense
 
 Base commit and rollback point: `810f731` (`feat: add safe installed workspace

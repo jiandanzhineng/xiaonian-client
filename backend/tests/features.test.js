@@ -313,8 +313,13 @@ describe('XiaoNian product services', () => {
     assert.equal(client.commands[1].input.channel, 'A');
     assert.equal((await client.getDevice('ycy-1')).data.speeds.A, 10);
 
-    await new Promise((resolve) => setTimeout(resolve, 210));
-    const state = (await client.getDevice('ycy-1')).data;
+    const deadline = Date.now() + 1500;
+    let state;
+    do {
+      state = (await client.getDevice('ycy-1')).data;
+      if (state.speeds.A === 0 && state.modes.B === 0) break;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    } while (Date.now() < deadline);
     assert.equal(state.speeds.A, 0);
     assert.equal(state.modes.B, 0);
     assert.equal(client.commands.some((command) => command.capability === 'ycy.mode' && command.input.channel === 'B'), true);

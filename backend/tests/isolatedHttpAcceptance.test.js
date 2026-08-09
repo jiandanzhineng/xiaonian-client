@@ -26,6 +26,7 @@ const {
 } = require('../services/deviceCapabilityContracts');
 const { LocalStore } = require('../services/localStore');
 const { SAFETY_CONSENT_VERSION } = require('../services/settingsService');
+const { createStopAllConfirmation } = require('../services/stopAllContract');
 
 const DEVICE_IDS = Object.freeze({
   strength: 'xiaonian-e2e-td01',
@@ -194,7 +195,19 @@ function createIsolatedMainClient() {
       confirmed: true,
       attempts: 1,
     }));
-    const result = { ok: true, trigger, clientId, reason, stopped, skipped: [] };
+    const result = createStopAllConfirmation({
+      mode: 'isolated-http',
+      trigger,
+      clientId,
+      reason,
+      stopped,
+      skipped: [],
+      devices: stopped.map(({ deviceId }) => ({
+        deviceId,
+        safe: true,
+        token: `isolated:${leaseGeneration}:${deviceId}`,
+      })),
+    });
     events.push({ kind: 'stop-all', ...clone(result) });
     return result;
   }

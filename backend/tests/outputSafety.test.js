@@ -2,7 +2,7 @@
 
 const assert = require('node:assert/strict');
 const { describe, test } = require('node:test');
-const { createTestRuntime } = require('./helpers');
+const { confirmedStopAll, createTestRuntime } = require('./helpers');
 
 function tick() {
   return new Promise((resolve) => setImmediate(resolve));
@@ -36,7 +36,7 @@ describe('watchdog and output safety', () => {
     );
     assert.equal(client.commands.some((entry) => entry.kind === 'capability' && entry.action !== 'stop'), false);
     runtime.watchdog.block();
-    client.stopAll = async () => ({ ok: true });
+    client.stopAll = async () => confirmedStopAll();
     await runtime.shutdown('test-complete');
   });
 

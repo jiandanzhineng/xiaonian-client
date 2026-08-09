@@ -4,7 +4,12 @@ const { LocalStore } = require('../services/localStore');
 const { InMemoryControlPanelClient } = require('../services/inMemoryControlPanelClient');
 const { createGddzVirtualYcyDevice } = require('../services/deviceCapabilityContracts');
 const { SAFETY_CONSENT_VERSION } = require('../services/settingsService');
+const { createStopAllConfirmation } = require('../services/stopAllContract');
 const { createRuntime } = require('../runtime');
+
+function confirmedStopAll(input = {}) {
+  return createStopAllConfirmation(input);
+}
 
 function strengthDevice(id = 'motor-1') {
   return { id, type: 'TD01', connected: true, capabilities: ['strength'], data: { power: 0 } };
@@ -47,4 +52,4 @@ function createTestRuntime(options = {}) {
   return { runtime, client, store };
 }
 
-module.exports = { createTestRuntime, shockDevice, strengthDevice, ycyDevice };
+module.exports = { confirmedStopAll, createTestRuntime, shockDevice, strengthDevice, ycyDevice };

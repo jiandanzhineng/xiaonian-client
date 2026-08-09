@@ -1,6 +1,7 @@
 'use strict';
 
 const { XiaoNianError } = require('../errors');
+const { isConfirmedStopAll } = require('./stopAllContract');
 
 const WATCHDOG_MIN_REMAINING_MS = 2000;
 
@@ -15,7 +16,7 @@ function isConfirmedStop(result) {
 }
 
 function assertConfirmedStop(result) {
-  if (!isConfirmedStop(result)) {
+  if (!isConfirmedStopAll(result)) {
     throw new XiaoNianError('DEVICE_STOP_ALL_UNCONFIRMED', '主客户端未确认全设备停止', 503);
   }
   return result;

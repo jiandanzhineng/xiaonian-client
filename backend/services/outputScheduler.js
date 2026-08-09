@@ -2,6 +2,7 @@
 
 const crypto = require('crypto');
 const { XiaoNianError } = require('../errors');
+const { isConfirmedStopAll } = require('./stopAllContract');
 const { isConfirmedStop } = require('./watchdogClient');
 const {
   normalizeDglabChannel,
@@ -1107,7 +1108,7 @@ class OutputScheduler {
           clientId: 'xiaonian-client',
           reason: 'compensating-stop-failed',
         });
-        if (!isConfirmedStop(stopped)) {
+        if (!isConfirmedStopAll(stopped)) {
           throw new XiaoNianError('DEVICE_STOP_ALL_UNCONFIRMED', '主客户端未确认全设备停止', 503);
         }
       } catch (stopAllError) {
@@ -1380,7 +1381,7 @@ class OutputScheduler {
           () => this.watchdog.stopAll(reason),
           { stage: 'emergency-stop-all', expectedLifecycleGeneration: stopGeneration },
         );
-        if (!isConfirmedStop(result)) {
+        if (!isConfirmedStopAll(result)) {
           throw new XiaoNianError('DEVICE_STOP_ALL_UNCONFIRMED', '主客户端未确认全设备停止', 503);
         }
         const stopIncomplete = pendingWrites.timedOut || pendingWriteFailures.length > 0;
@@ -1426,7 +1427,7 @@ class OutputScheduler {
           () => this.client.stopAll({ clientId: 'xiaonian-client', reason: 'watchdog-heartbeat-failed' }),
           { stage: 'watchdog-stop-all', expectedLifecycleGeneration: stopGeneration },
         );
-        if (!isConfirmedStop(result)) {
+        if (!isConfirmedStopAll(result)) {
           throw new XiaoNianError('DEVICE_STOP_ALL_UNCONFIRMED', '主客户端未确认全设备停止', 503);
         }
         const incomplete = pendingWrites.timedOut || pendingWriteFailures.length > 0;
@@ -1502,7 +1503,7 @@ class OutputScheduler {
               timeoutMessage: '设备保护恢复超时，输出保持锁定',
             },
           );
-          if (!isConfirmedStop(stopped)) {
+          if (!isConfirmedStopAll(stopped)) {
             throw new XiaoNianError('DEVICE_STOP_ALL_UNCONFIRMED', '主客户端未确认全设备停止', 503);
           }
           const superseded = this.shuttingDown || this.lifecycleGeneration !== lifecycleGeneration;
@@ -1588,7 +1589,7 @@ class OutputScheduler {
         );
         try {
           const stopAll = await this.watchdog.shutdown(reason, { retry });
-          if (!isConfirmedStop(stopAll)) {
+          if (!isConfirmedStopAll(stopAll)) {
             throw new XiaoNianError('DEVICE_STOP_ALL_UNCONFIRMED', '主客户端未确认全设备停止', 503);
           }
           const ok = !pendingWrites.timedOut && !channelStops.timedOut;

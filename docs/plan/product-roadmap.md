@@ -201,11 +201,13 @@ firmware or device registry.
   reproduction, native OS/CDP captures and mutation controls; signed installed
   restart, hostile same-user process isolation and multi-worktree port ownership
   remain `blocked`.
-- The first-party control panel currently observed on port `3000` lacks the
-  `/api/device-watchdog/stop-all` contract required by XiaoNian safe shutdown.
-  Disconnected devices and visible zero fields are not stop acknowledgement.
-  Keep fail-closed exit behavior and complete a versioned main-client stop-all
-  plus final-zero readback contract before calling this compatibility path ready.
+- Global stop now requires `xiaonian.stop-all.v1`. When the first-party panel on
+  port `3000` explicitly lacks the native route, XiaoNian may enter a bounded
+  historical adapter only after API-shape identification, then cancel generators,
+  issue every known-brand safe action and require two fresh per-device safe
+  reports plus a stable registry. This is `mock-tested`, not physical readiness.
+  The currently observed rows are disconnected and were read only; real
+  connected command/readback/auto-stop/final-zero evidence remains `blocked`.
 - Restore provisioning only after the control panel exposes the independent
   provision interface.
 - Add signed macOS/Linux packages after their own clean install and permission

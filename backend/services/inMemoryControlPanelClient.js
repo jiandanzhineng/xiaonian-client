@@ -29,6 +29,7 @@ const {
   stopYcyData,
   ycySpeedPercentFromRaw,
 } = require('./deviceCapabilityContracts');
+const { createStopAllConfirmation } = require('./stopAllContract');
 
 function clone(value) {
   return value === undefined ? undefined : JSON.parse(JSON.stringify(value));
@@ -337,7 +338,7 @@ class InMemoryControlPanelClient {
     this.leases.clear();
     const stopped = [];
     for (const device of this.devices.values()) {
-      if (!device.capabilities.some((item) => item === 'strength' || item === 'shock' || GDDZ_YCY_CAPABILITIES.includes(item) || GDDZ_DGLAB_CAPABILITIES.includes(item))) continue;
+      if (!device.capabilities.some((item) => item === 'strength' || item === 'shock' || item === 'lock' || GDDZ_YCY_CAPABILITIES.includes(item) || GDDZ_DGLAB_CAPABILITIES.includes(item))) continue;
       if (device.capabilities.includes('strength')) {
         device.data.power = 0;
         device.data.strength = 0;
@@ -346,6 +347,7 @@ class InMemoryControlPanelClient {
         device.data.shock = 0;
         device.data.voltage = 0;
       }
+      if (device.capabilities.includes('lock')) device.data.open = 1;
       if (device.capabilities.some((item) => GDDZ_YCY_CAPABILITIES.includes(item))) {
         device.data = stopYcyData(device.data);
       }
@@ -355,7 +357,20 @@ class InMemoryControlPanelClient {
       stopped.push({ deviceId: device.id, eligible: true, commandSent: true, confirmed: true, attempts: 1 });
       this.events.emit(device.id, { deviceId: device.id, data: clone(device.data) });
     }
-    const result = { ok: true, trigger, clientId, reason, stopped, skipped: [] };
+    const devices = stopped.map(({ deviceId }) => ({
+      deviceId,
+      safe: true,
+      token: this.now(),
+    }));
+    const result = createStopAllConfirmation({
+      mode: 'memory',
+      trigger,
+      clientId,
+      reason,
+      stopped,
+      skipped: [],
+      devices,
+    });
     this.commands.push({ kind: 'stop-all', at: this.now(), ...clone(result) });
     return result;
   }
