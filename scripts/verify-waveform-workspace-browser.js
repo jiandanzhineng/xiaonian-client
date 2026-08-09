@@ -39,9 +39,6 @@ async function inspectWorkspace(page) {
       '.flow-dashboard__tile > em',
       '.flow-dashboard__battery-pair strong',
       '.flow-dashboard__model-value',
-      '.waveform-workspace__sources strong',
-      '.waveform-workspace__intake > header strong',
-      '.waveform-workspace__intake > header span',
       '.waveform-workspace__source-panel > summary strong',
       '.waveform-workspace__source-panel > summary small',
       '.wave-head strong',
@@ -70,6 +67,10 @@ async function inspectWorkspace(page) {
       '.scene-project__transport-pills em',
       '.scene-project__transport-pills strong',
       '.scene-project__transport-actions button',
+      '.scene-project__source-dock strong',
+      '.scene-project__source-dock small',
+      '.scene-project__source-tabs strong',
+      '.scene-project__source-tabs small',
       '.scene-project__quick strong',
       '.scene-project__quick em',
       '.scene-project__segments button',
@@ -111,8 +112,8 @@ async function inspectWorkspace(page) {
       '.scene-project__track-editor > header small',
       '.scene-project__editor-switch strong',
       '.scene-project__editor-switch small',
-      '.scene-project__track-editor-grid label > span',
-      '.scene-project__track-editor-grid select',
+      '.scene-project__edit-group legend',
+      '.scene-project__option-pills button',
       '.scene-project__editor-countdown strong',
       '.scene-project__editor-countdown small',
       '.scene-project__editor-countdown em',
@@ -202,7 +203,7 @@ async function inspectWorkspace(page) {
 }
 
 async function assertKeyboardOrder(page) {
-  const sourceButtons = page.locator('.waveform-workspace__sources button');
+  const sourceButtons = page.locator('.scene-project__source-tabs button');
   await sourceButtons.first().focus();
   await page.keyboard.press('Tab');
   assert.equal(await sourceButtons.nth(1).evaluate((element) => element === document.activeElement), true, 'source keyboard order is broken');
@@ -291,10 +292,10 @@ async function main() {
         for (const source of sources) {
           const labels = {
             library: /波形库/,
-            dglab: /Pulse\/JSON/,
-            ycy: /音频录制/,
+            dglab: /导入文件/,
+            ycy: /录制动作/,
           };
-          await page.locator('.waveform-workspace__sources').getByRole('button', { name: labels[source] }).click();
+          await page.locator('.scene-project__source-tabs').getByRole('button', { name: labels[source] }).click();
           const editorSelector = source === 'library' ? '.wave-studio' : source === 'ycy' ? '.ycy-replay:not(.dglab-replay)' : '.dglab-replay';
           await page.locator(`[data-testid="waveform-workspace"] ${editorSelector}`).waitFor();
           if (source === 'dglab') {
@@ -311,11 +312,11 @@ async function main() {
             assert.match(resultText, /YCY EMS V[12] 电击主机/);
             assert.match(resultText, /末端归零/);
             const syncText = await page.locator('.scene-project__sync').innerText();
-            assert.match(syncText, /预演状态[\s\S]*设备实例[\s\S]*输出轨道/);
+            assert.match(syncText, /兼容检查[\s\S]*设备实例[\s\S]*输出轨道/);
             assert.match(syncText, /DG-Lab V4 #1[\s\S]*电刺激 A \/ 电刺激 B/);
             const commandText = await page.locator('.scene-project__transport').innerText();
             assert.match(commandText, /正在编辑[\s\S]*DG-Lab V4 #1 · A 通道/);
-            assert.match(commandText, /素材[\s\S]*游戏短拍[\s\S]*设备[\s\S]*2 槽[\s\S]*轨道[\s\S]*4 启用[\s\S]*倒计时/);
+            assert.match(commandText, /素材[\s\S]*游戏短拍[\s\S]*设备[\s\S]*2 实例[\s\S]*轨道[\s\S]*4 启用[\s\S]*倒计时/);
             assert.match(commandText, /开始预演[\s\S]*换素材/);
             const boardText = await page.locator('.scene-project__board').innerText();
             assert.match(boardText, /设备联动[\s\S]*DG-Lab V4 #1[\s\S]*A 通道[\s\S]*B 通道/);
@@ -331,8 +332,8 @@ async function main() {
             await assertCenterClickable(page, ycyBChip, 'YCY EMS B track chip');
             await ycyBChip.click();
             const ycyBEditor = page.locator('.scene-project__track-editor').filter({ hasText: 'YCY EMS V2 #1' }).filter({ hasText: 'B 通道' });
-            await ycyBEditor.locator('select').nth(1).selectOption('2000');
-            await ycyBEditor.locator('select').nth(2).selectOption('4');
+            await ycyBEditor.locator('.scene-project__edit-group').filter({ hasText: '每圈' }).getByRole('button', { name: '2 秒' }).click();
+            await ycyBEditor.locator('.scene-project__edit-group').filter({ hasText: '循环' }).getByRole('button', { name: '4 次' }).click();
             assert.match(await ycyBEditor.innerText(), /每圈[\s\S]*2 秒[\s\S]*循环[\s\S]*4 次[\s\S]*当前轨道共 8 秒/);
             assert.match(await ycyBChip.innerText(), /2 秒 × 4[\s\S]*共 8 秒/);
             const startButton = page.getByRole('button', { name: '开始预演' });
@@ -340,10 +341,10 @@ async function main() {
             await startButton.click();
             await page.locator('.scene-project__preview[data-status="running"]').waitFor();
             const previewText = await page.locator('.scene-project__preview').innerText();
-            assert.match(previewText, /虚拟预演[\s\S]*预演中[\s\S]*最终归零/);
+            assert.match(previewText, /预演状态[\s\S]*预演中[\s\S]*最终归零/);
             assert.match(previewText, /DG-Lab V4 #1[\s\S]*电刺激 A/);
             assert.match(previewText, /YCY EMS V2 #1[\s\S]*电刺激 B/);
-            const stopButton = page.locator('.scene-project__preview').getByRole('button', { name: '停止虚拟预演' });
+            const stopButton = page.locator('.scene-project__preview').getByRole('button', { name: '停止预演' });
             await assertCenterClickable(page, stopButton, 'virtual preview stop');
             await stopButton.click();
             await page.locator('.scene-project__preview[data-status="stopped"]').waitFor();
@@ -388,12 +389,13 @@ async function main() {
     await setSettledViewport(page, effectiveZoomViewport.width, effectiveZoomViewport.height);
     for (const source of sources) {
       const index = sources.indexOf(source);
-      await page.locator('.waveform-workspace__sources button').nth(index).click();
+      await page.locator('.scene-project__source-tabs button').nth(index).click();
       assert.deepEqual(await inspectWorkspace(page), [], `125% zoom ${source}`);
     }
 
     await setSettledViewport(page, 1024, 960);
     await page.goto(`${baseUrl}/?view=workspace&source=dglab`, { waitUntil: 'domcontentloaded' });
+    await page.locator('.scene-project__source-tabs').getByRole('button', { name: /导入文件/ }).click();
     await page.locator('[data-testid="waveform-workspace"] .dglab-replay').waitFor();
     const jsonFile = {
       name: 'shared-waveform.json',
@@ -410,6 +412,7 @@ async function main() {
     await setSettledViewport(page, 1024, 960);
     await page.goto(`${baseUrl}/?view=workspace&source=library`, { waitUntil: 'domcontentloaded' });
     await page.locator('[data-testid="scene-project-panel"]').waitFor();
+    await page.locator('.scene-project__device-library').evaluate((element) => { element.open = true; });
     await page.getByLabel(/增加CUNZHI01 一代 数量/).click();
     await page.getByRole('button', { name: '检查类型兼容性' }).click();
     await page.locator('.scene-project__result[data-tone="blocked"]').waitFor();

@@ -81,11 +81,21 @@ synchronization; `blocked` for final visible UI acceptance.
   forgotten or sampled timidly; the UI cannot be accepted if it still presents
   professional numeric boxes, detached rows, few simplified gears, hidden
   official capability, or a conservative card pile instead of a one-page
-  natural control surface. Remaining accepted-editor work is still P0: one
-  combined material/file intake, direct waveform/timeline manipulation,
-  undo/history, mobile first-viewport compression, richer device generation
-  management, sensor-threshold capture, stale-preview/recovery and real-user
-  acceptance.
+  natural control surface. 2026-08-10 follow-up evidence is `mock-tested` for a
+  narrower intuition repair: source buttons now present one material pool
+  (`波形库` / `导入文件` / `录制动作`) instead of making Pulse/JSON a peer product,
+  timeline rows are directly clickable/keyboard-selectable into the same track
+  editor, 600px-and-below layouts no longer squeeze current-track/status text
+  into clipped two-column pills, and the browser matrix passes every required
+  width/theme/source plus continuous resize and zoom. This is improvement, not
+  final acceptance: 320px still cannot show the full timeline in the first
+  viewport because the global status strip and STOP consume vertical space, and
+  the editor still lacks drag handles, undo/history, stale-preview recovery and
+  sensor threshold capture. Remaining accepted-editor work is still P0: one
+  combined material/file intake that can be manipulated as clips, direct
+  waveform/timeline drag/resize, undo/history, mobile first-viewport
+  compression, richer device generation management, sensor-threshold capture,
+  stale-preview/recovery and real-user acceptance.
 
 - P0: finish real independent-main-client and hardware acceptance for safe
   shutdown. `xiaonian.stop-all.v1` plus the bounded historical first-party

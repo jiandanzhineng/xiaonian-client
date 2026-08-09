@@ -1,5 +1,138 @@
 # Quality Decay Ledger
 
+## 2026-08-10 Waveform Workbench Intuition Repair Round
+
+Base commit and rollback point: `1c9ed04` (`checkpoint: preserve inherited
+waveform workbench draft`). The working tree already contains uncommitted
+waveform workspace edits inherited from the previous round. Those edits are
+explicitly not accepted: the user reports the UI is getting worse and less
+intuitive, and the current screenshot review confirms an information-
+architecture regression rather than a mere taste mismatch. Untracked `tmp/`
+remains excluded. Hardware output remains unauthorized; this round is limited
+to Vue/CSS/static contracts, browser verification and durable documentation.
+
+### Before Action
+
+- Current visual evidence captured from the exact built worktree:
+  `output/playwright/waveform-workspace-review/desktop-top.png`,
+  `desktop-mid.png`, `mobile-top.png` and `mobile-mid.png`. The desktop first
+  viewport still spends too much space on page heading, material filters and a
+  large hero before the user can manipulate tracks. The mid-scroll screenshot
+  shows a large numeric device-generation table with wasted right-side space
+  and the rhythm controls detached below it. The 320px screenshot pushes the
+  real device/channel work below the first screen and fractures the status
+  projection into small blocks.
+- False product assumption being removed: showing the schema as device cards,
+  track chips, generation rows and a sticky editor is sufficient. Correct
+  model: a user should see material, concrete devices, each device's A/B or
+  typed tracks, the selected track editor, loop/countdown, preview/STOP and
+  blockers as one natural operational surface. Device add/remove is a nearby
+  shelf, not a full engineering form that steals the page.
+- `ui-ux-pro-max` invocation for this round: reread `SKILL.md`,
+  `quick-reference.md` and `pro-rules.md`; ran design-system query
+  `desktop companion waveform multi device control workspace direct
+  manipulation` with `--variance 8 --motion 6 --density 7`; ran UX query
+  `direct manipulation timeline controls progressive disclosure no horizontal
+  scroll`; ran Vue stack query `Vue accessible dynamic forms semantic
+  controls`.
+- Selected rules: semantic Vue controls, visible labels, no hidden horizontal
+  scroll, no hover-only primary interaction, reduced motion, 44px touch targets
+  where phone-width actionable, direct manipulation, active state clarity,
+  no raw numeric forms as the primary workflow, and one authoritative task
+  path with contextual repair.
+- Rejected rules/patterns: the generated marketing landing-page result,
+  decorative parallax, component-gallery composition, hidden expert-only
+  surfaces, source-shaped duplicate workspaces and default engineering-number
+  tables.
+- Aceternity reference evidence refreshed this round: `npm run
+  design:aceternity:list` plus offsets `100` and `200` returned 276 registry
+  items. Viewed `@aceternity/timeline`, `bento-grid`, `tabs`, `file-upload`,
+  `stateful-button`, `draggable-card`, `floating-dock`, `focus-cards`,
+  `background-lines` and `loader`. `empty-state-with-cards` is listed but view
+  is token-gated, so it is used only as an empty-state family signal. Adopted
+  principles: task-bearing timeline/progress, bento hierarchy, material drop
+  zone/shelf, stateful preview button, direct selected-card focus, quick anchors
+  without hover dependence, subtle line/noise ambience and immediate loading/
+  blocked feedback. Rejected React/Tailwind/Motion imports, fixed component
+  code, hover-only dock behavior, animated background loops that obscure work,
+  and private token-gated component copying.
+- Current focused baseline: inherited static contracts and build were used only
+  as a starting point. The first fresh browser matrix failed at `1024px light
+  library` because `电刺激 A / 电刺激 B` was clipped inside the compatibility
+  slot summary, proving the current layout still hid information instead of
+  accommodating it.
+
+### Planned Falsification Tests
+
+- Static contract must reject material intake before the workbench, old
+  `节奏与倒计时` ordering, `设备轨道`/`预演状态` labels, old board/library order,
+  raw per-channel row-matrix language, and a source panel that blocks the first
+  screen.
+- Browser verifier must prove the new workbench at `320/375/768/1024/1440/1920`
+  in both themes, three sources, continuous resize and 125% zoom without text
+  clipping, hidden horizontal scroll, intercepted buttons, mobile STOP overlap
+  or inaccessible source/editor/preview controls.
+- Visual review must specifically inspect that the device shelf no longer
+  becomes a giant numeric table, selected track editing remains near the device
+  cards, material selection is visible but not dominant, and preview/compat
+  feedback is adjacent to execution rather than a separate summary island.
+
+### Completed In This Round
+
+- `implemented`: renamed the task focus from English/scene phrasing to Chinese
+  user-task wording (`当前联动`, `波形工作台`) and changed the visible material
+  buttons from source/product-shaped labels to one material-pool language:
+  `波形库`, `导入文件`, `录制动作`.
+- `implemented`: made visual timeline rows keyboard/click selectable, so the
+  user can select a concrete device/channel track from the timeline itself and
+  edit the same selected track editor without hunting through a separate device
+  card list.
+- `implemented`: changed the 1024 and sidecar compatibility slot summary to
+  stop clipping explanatory details; changed 600px-and-below behavior so the
+  current task title and status pills use honest vertical space instead of
+  squeezed two-column `nowrap` truncation.
+- `mock-tested`: `npm run verify:waveform-workspace:browser` passed for
+  `320/375/768/1024/1440/1920`, light/dark, library/file/recording sources,
+  continuous `320..1920` resize, 125% zoom, keyboard source order, file intake,
+  virtual preview start/stop/final-zero, CUNZHI fail-closed behavior and
+  candidate generation visibility. Screenshots are under
+  `output/playwright/waveform-workspace/`.
+- `mock-tested`: `node --test tests/frontend/layout-contract.test.mjs
+  tests/frontend/waveformProjectDraft.test.mjs` passed 48 tests after contracts
+  were updated to require direct timeline selection and the compact material
+  source tabs.
+
+### After Action Review
+
+First-time user: improved on desktop because the page now reads as a single
+waveform/device workbench, with timeline, device cards and selected editor in
+one surface. Remaining risk: at 320px the global judgment strip plus bottom
+STOP still leave the first viewport showing the task focus and material pool
+but not the full timeline, so mobile first-viewport compression remains
+`blocked`.
+
+Daily operator: improved because timeline rows are actionable and the source
+buttons no longer make Pulse/JSON look like a separate product. Remaining risk:
+direct drag/resize of clips, undo/history, stale preview recovery and richer
+sensor-threshold capture are still not implemented.
+
+Designer: improved compared with the rejected source-shaped draft, but not
+accepted as award-level UI. The surface still needs a bolder, less card-like
+mobile composition and stronger visual hierarchy around the active playhead.
+
+Maintainer/future integrator: unchanged safety boundary. No physical output,
+transport, token or real device path was added; all evidence stays
+output-free. Hardware acceptance remains `blocked`.
+
+Quality dimensions: functionality `improved` by direct timeline selection and
+material-pool wording; safety `unchanged` and still fail-closed; evidence
+integrity `improved` through browser matrix and screenshots; installation
+`unknown` because no fresh install/package was run; compatibility `improved`
+for responsive web widths but packaged/native matrix remains `blocked`; UX
+`improved` but not user-accepted; performance `unchanged`; maintainability
+`improved` through contract tests; observability `unchanged`; security
+`unchanged` with no new secret surfaces.
+
 ## 2026-08-10 Inherited Waveform Workbench Draft Checkpoint
 
 Base commit and rollback point: `de49b2c` (`checkpoint: correct waveform

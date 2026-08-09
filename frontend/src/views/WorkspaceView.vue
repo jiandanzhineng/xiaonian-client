@@ -49,29 +49,9 @@ async function showSourcePanel(sourceKey = props.source) {
 
 <template>
   <section class="native-page waveform-workspace" data-testid="waveform-workspace">
-    <header class="native-page__header waveform-workspace__header">
-      <div>
-        <span>WORKSPACE / WAVEFORM</span>
-        <h1>波形工作台</h1>
-        <p>从素材到设备联动，只编辑一条时间线。</p>
-      </div>
-      <button v-if="activity.kind !== 'idle'" type="button" class="native-button native-button--danger" :disabled="state.stopBusy || state.waveformBusy || state.ycyReplayBusy || state.dglabReplayBusy || state.ycyAudioStopping" @click="stopCurrent">
-        <Square :size="15" /><span>{{ state.ycyAudioStopping ? '停止中' : '停止当前' }}</span>
-      </button>
-    </header>
-
-    <section class="waveform-workspace__intake" aria-labelledby="waveformIntakeTitle">
-      <header><FileInput :size="17" /><div><strong id="waveformIntakeTitle">素材池</strong><span>{{ currentSource.detail }} · 素材只服务当前时间线</span></div></header>
-      <nav class="waveform-workspace__sources" aria-label="向时间线加入素材">
-        <button v-for="item in sources" :key="item.key" type="button" :data-active="source === item.key" :aria-pressed="source === item.key" @click="showSourcePanel(item.key)">
-          <component :is="item.icon" :size="15" />
-          <strong>{{ item.label }}</strong>
-        </button>
-      </nav>
-    </section>
-
     <div class="waveform-workspace__body">
       <main class="waveform-workspace__editor" :data-source="source">
+        <SceneProjectPanel ref="scenePanel" :source="source" @request-materials="showSourcePanel" />
         <details ref="sourcePanel" class="waveform-workspace__source-panel">
           <summary><span><component :is="currentSource.icon" :size="16" /><strong>{{ currentSource.shortLabel }}</strong><small>素材入口与兼容工具</small></span><em>展开 / 收起</em></summary>
           <div>
@@ -80,7 +60,6 @@ async function showSourcePanel(sourceKey = props.source) {
             </KeepAlive>
           </div>
         </details>
-        <SceneProjectPanel ref="scenePanel" :source="source" @request-materials="showSourcePanel" />
       </main>
     </div>
   </section>
