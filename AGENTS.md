@@ -95,6 +95,36 @@ Next.js, Tailwind, Radix or Motion component code, and do not let polished
 effects reintroduce duplicate control centers, brand pages, plugin HUDs or
 backend-terminal patterns.
 
+For UI work, "use the component library" means a breadth-first reference pass,
+not conservative sampling and not dumping components. Each substantial UI round
+must inspect the current registry/list pages and at least the relevant
+Aceternity families for timeline/progress, bento/layout density, tabs or active
+capsules, dock/quick anchors, file/material intake, focus cards, stateful
+buttons, draggable/resizable surfaces, background/noise/line ambience, loading
+and empty/error states. Record the adoption/rejection table in the ledger before
+claiming implementation. If the visible result still reads as raw tables,
+single-row per-channel forms, detached control pages, professional numeric boxes
+as the main workflow, hidden "expert" drawers, or timid visual polish that does
+not improve task flow, visual acceptance is `blocked` even when tests pass.
+
+Hero-style composition is allowed when it is task-bearing. A functional hero may
+summarize the current mission, safety state, device group, countdown, active
+tracks, next action and emotional identity in one polished focal region. Reject
+only marketing-only hero blocks that displace STOP/status, hide controls below
+the fold, replace workflow depth with a slogan, or make the client feel like a
+landing page rather than a usable product.
+
+2026-08-10 user correction is binding: these UI/library requirements must not
+remain conversation-only. Each later UI round must update the closest
+requirements, managed ledger and verification matrix when the user's critique
+changes acceptance, priority or defect class. The intended surface is a
+one-page, natural, polished operational workspace where device instances,
+channels, materials, waveform clips, loops, total countdown, blockers and
+repair actions are manipulated in context. It is not acceptable to reduce
+official capability to a few simplified gears, spread every device/channel as a
+separate row, hide necessary controls behind an expert layer, or claim
+Aceternity was "used" when the result remains conservative scaffolding.
+
 Organize complete user tasks, not source modules or pages. Each capability has
 one authoritative editor; other surfaces may project the same state, perform a
 safe reversible shortcut or deep-link to that editor. Required device, control,
@@ -127,6 +157,14 @@ commands, radio/segments for modes, checkboxes for independent selections and
 non-interactive presentation for status. Safety consent is a versioned review,
 confirm, expiry and revoke flow; it must not share the visual treatment of a
 global control switch or device-brand channel.
+
+Simple UI must never mean reduced capability, hidden required controls or a
+separate expert escape hatch. Mature operational UI keeps complete capability
+reachable at the point of action and uses direct manipulation, tracks, handles,
+state projection, inline translation, calibration evidence and immediate visual
+feedback to carry complexity. Do not dump raw protocol numbers as the default
+surface, and do not create a "water more, add flour" cycle where missing
+functionality is patched by more detached buttons, then hidden again.
 
 The global pet uses separate compact-orb and expanded-card native geometry.
 Persist orb anchor, orb diameter and card size independently; keep the orb

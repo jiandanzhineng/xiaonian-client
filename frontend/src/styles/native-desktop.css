@@ -55,7 +55,7 @@
 .app-command-center .flow-dashboard { width: min(1380px, 100%); min-height: 78px; justify-self: center; grid-template-columns: minmax(220px, 1.28fr) repeat(4, minmax(112px, 0.62fr)) minmax(112px, 0.44fr); border-color: color-mix(in srgb, var(--xn-text) 10%, transparent); background: color-mix(in srgb, var(--xn-stage) 68%, transparent); box-shadow: none; }
 .app-command-center .flow-panel { width: min(1180px, 100%); max-height: min(360px, 42vh); justify-self: center; overflow: auto; }
 
-.native-shell__content { min-width: 0; min-height: 0; overflow: auto; outline: none; scrollbar-width: thin; }
+.native-shell__content { min-width: 0; min-height: 0; overflow: auto; overflow-anchor: none; outline: none; scrollbar-width: thin; }
 .native-shell__mobile-stop { display: none; }
 
 .native-page { width: min(1280px, 100%); min-height: 100%; margin: 0 auto; padding: 30px clamp(18px, 3vw, 42px) 48px; }
@@ -492,6 +492,7 @@
   .app-header__actions .app-header__stop { display: none; }
   .app-header__icon { width: 44px; height: 44px; }
   .native-shell__mobile-stop { position: relative; z-index: 1200; width: calc(100% - 24px); min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; justify-self: center; margin: 8px 12px max(10px, env(safe-area-inset-bottom)); padding: 0 13px; border: 1px solid #9b3540; border-radius: 7px; color: #fff; background: #9b3540; box-shadow: 0 8px 22px rgba(96, 24, 33, 0.2); font-size: 11px; font-weight: 720; }
+  .native-shell__content { padding-bottom: 72px; scroll-padding-bottom: 72px; }
   .app-command-center .flow-dashboard { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .native-page { padding: 18px 12px 28px; }
   .native-page__header { margin-bottom: 16px; }
@@ -516,6 +517,52 @@
   .control-center__tests button { min-height: 44px; }
   .settings-view .xn-settings-form { grid-template-columns: 1fr; }
   .settings-view .xn-settings-save { width: 100%; min-height: 44px; grid-column: auto; justify-self: stretch; }
+}
+
+@media (max-width: 480px) {
+  .app-command-center { padding: 4px 8px 6px; }
+  .app-command-center .flow-dashboard {
+    min-height: 52px;
+    grid-template-columns: minmax(84px, 1.05fr) repeat(4, minmax(36px, 0.5fr));
+    gap: 4px;
+    padding: 4px;
+  }
+  .app-command-center .flow-dashboard__now {
+    grid-column: auto;
+    min-height: 44px;
+    grid-template-columns: 7px minmax(0, 1fr);
+    gap: 6px;
+    padding: 6px 7px;
+  }
+  .app-command-center .flow-dashboard__actions,
+  .app-command-center .flow-dashboard__device-pill,
+  .app-command-center .flow-dashboard__copy em,
+  .app-command-center .flow-dashboard__tile > em,
+  .app-command-center .flow-dashboard__battery-pair,
+  .app-command-center .flow-dashboard__safety-values i:first-child {
+    display: none;
+  }
+  .app-command-center .flow-dashboard__copy strong {
+    font-size: 10px;
+  }
+  .app-command-center .flow-dashboard__tile {
+    min-height: 44px;
+    grid-template-columns: 1fr;
+    grid-template-rows: auto auto;
+    justify-items: center;
+    gap: 1px;
+    padding: 5px 4px;
+    text-align: center;
+  }
+  .app-command-center .flow-dashboard__tile > span {
+    font-size: 8px;
+  }
+  .app-command-center .flow-dashboard__safety-values,
+  .app-command-center .flow-dashboard__model-value {
+    justify-self: center;
+    max-width: 100%;
+    font-size: 9px;
+  }
 }
 
 @media (max-width: 420px) {

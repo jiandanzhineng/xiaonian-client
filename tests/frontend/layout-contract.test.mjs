@@ -592,23 +592,35 @@ test('waveform arrangement is device-board-first and keeps engineering detail se
   assert.match(sceneProject, /buildWorkspaceSceneProjectV2/);
   assert.match(sceneProject, /summarizeWorkspaceSceneProjectV2/);
   assert.match(sceneProject, /sceneSlots = computed/);
-  for (const label of ['时间线', '设备轨道', '联动编队', '同步预演草稿', '设备槽', '输出轨道', '候选代际', '设备编队', '通道轨道', 'A 轨', 'B 轨', '强弱', '速度', '循环次数', '每圈时长', '总倒计时', '总时长', '专业设置', '检查类型兼容性', '不会启动设备']) {
+  for (const label of ['时间线', '当前操作', '当前素材', '启用轨道', '打开素材池', '预演', '开始虚拟预演', '设备轨道', '设备联动', '同步预演草稿', '设备槽', '输出轨道', '候选代际', '设备编队', '通道轨道', 'A 轨', 'B 轨', '手感时间盘', '强弱手感', '节奏速度', '循环次数', '每圈时长', '总倒计时', '设备翻译', '设备翻译与校准', '检查类型兼容性', '不会启动设备']) {
     assert.match(sceneProject, new RegExp(label));
   }
+  assert.ok(sceneProject.indexOf('class="scene-project__board"') < sceneProject.indexOf('class="scene-project__quick scene-project__control-deck"'));
+  assert.doesNotMatch(sceneProject, /联动编队/);
+  assert.doesNotMatch(sceneProject, /专业设置/);
   assert.match(sceneProject, /channelOptions = Object\.freeze/);
+  assert.match(sceneProject, /strengthPresets = Object\.freeze/);
+  assert.match(sceneProject, /speedPresets = Object\.freeze/);
   assert.match(sceneProject, /loopDurationPresets = Object\.freeze/);
   assert.match(sceneProject, /trackLoopDurationPresets = Object\.freeze/);
   assert.match(sceneProject, /countdownPresets = Object\.freeze/);
   assert.match(sceneProject, /loopDurationMs: 8000/);
   assert.match(sceneProject, /totalDurationMs: 0/);
   assert.match(sceneProject, /一台 DG-Lab、一台或多台 YCY 设备和 CUNZHI01 可共享同一总倒计时/);
-  for (const label of ['三设备联动', '灌肠 \\+ 双主机', '杯体 \\+ 电击', '轻柔', '舒适', '明显', '强烈', '舒缓', '平稳', '紧凑', '快速', '动作感觉', '持续多久', '注入', '排出', 'DG-Lab V4', 'DG-Lab V3', 'YCY EMS V2', 'YCY EMS V1', '二代候选', '三代候选', '待证据', '一代不显示流速/水温/充气']) {
+  for (const label of ['三设备联动', '灌肠 \\+ 双主机', '杯体 \\+ 电击', '轻触', '轻柔', '舒适', '起伏', '明显', '推进', '强烈', '峰值', '慢推', '舒缓', '呼吸', '平稳', '跟拍', '紧凑', '追赶', '快速', '冲刺', '15 秒', '45 秒', '2 分', '5 分', '10 分', '动作感觉', '持续多久', '注入', '排出', '泵体校准', 'DG-Lab V4', 'DG-Lab V3', 'YCY EMS V2', 'YCY EMS V1', '二代候选', '三代候选', '待证据', '一代不显示流速/水温/充气']) {
     assert.match(sceneProject, new RegExp(label));
   }
   for (const label of ['素材', '每圈', '循环', '起点', '倒计时', '计入', '独立', '当前轨道共']) {
     assert.match(sceneProject, new RegExp(label));
   }
   assert.match(sceneProject, /arrangementPresets = Object\.freeze/);
+  assert.match(sceneProject, /sourceFallbackLabels = Object\.freeze/);
+  assert.match(sceneProject, /class="scene-project__command-bar"/);
+  assert.match(sceneProject, /class="scene-project__command-state"/);
+  assert.match(sceneProject, /class="scene-project__command-actions"/);
+  assert.match(sceneProject, /emit\('request-materials', source\)/);
+  assert.doesNotMatch(sceneProject, /class="scene-project__hero"|class="scene-project__material-dock"/);
+  assert.match(sceneProject, /toggleVirtualPreview/);
   assert.match(sceneProject, /applyArrangementPreset\(preset\)/);
   assert.match(sceneProject, /materialOptions = computed/);
   assert.match(sceneProject, /sceneTrackEditKey/);
@@ -621,6 +633,10 @@ test('waveform arrangement is device-board-first and keeps engineering detail se
   assert.match(sceneProject, /class="scene-project__track-chip"/);
   assert.match(sceneProject, /class="scene-project__track-editor"/);
   assert.match(sceneProject, /class="scene-project__track-total"/);
+  assert.match(sceneProject, /scene-project__state-button/);
+  assert.match(sceneProject, /data-state="running"/);
+  assert.match(sceneProject, /state\.sceneProjectPreviewBusy \? 'busy' : \(sceneDraft\.scene \? 'ready' : 'disabled'\)/);
+  assert.match(sceneProject, /aria-busy/);
   assert.doesNotMatch(sceneProject, /class="scene-project__matrix(?:\s|"|-)/);
   assert.doesNotMatch(sceneProject, /class="scene-project__matrix-cell"/);
   assert.doesNotMatch(sceneProject, /class="scene-project__matrix-fields"/);
@@ -653,10 +669,22 @@ test('waveform arrangement is device-board-first and keeps engineering detail se
   const sceneProjectTemplate = sceneProject.slice(sceneProject.indexOf('<template>'));
   assert.doesNotMatch(sceneProjectTemplate, /deviceId|targetId|bluetoothAddress|bleAddress|endpoint|token|secret/i);
   assert.match(css, /\.scene-project__metrics/);
+  assert.match(css, /\.scene-project__command-bar/);
+  assert.match(css, /\.scene-project__command-state/);
+  assert.match(css, /\.scene-project__command-actions/);
+  assert.match(css, /\.scene-project__command-secondary:focus-visible/);
+  assert.doesNotMatch(css, /\.scene-project__hero|\.scene-project__material-dock/);
   assert.match(css, /\.scene-project__board/);
   assert.match(css, /\.scene-project__device-card/);
   assert.match(css, /\.scene-project__track-chip/);
+  assert.match(css, /\.scene-project__track-chips\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fit,\s*minmax\(116px,\s*1fr\)\)/s);
+  assert.match(css, /\.scene-project__track-chip::after/);
+  assert.match(css, /\.scene-project__track-chip\[data-selected='true'\]::after/);
   assert.match(css, /\.scene-project__track-editor/);
+  assert.match(css, /\.scene-project__state-button/);
+  assert.match(css, /scenePreviewStateSweep/);
+  assert.match(css, /scenePreviewSpin/);
+  assert.match(css, /prefers-reduced-motion: reduce[\s\S]*scene-project__state-button/);
   assert.doesNotMatch(css, /\.scene-project__matrix/);
   assert.match(css, /\.scene-project__arrangements/);
   assert.match(css, /\.scene-project__sync/);
@@ -665,6 +693,9 @@ test('waveform arrangement is device-board-first and keeps engineering detail se
   assert.match(css, /\.scene-project__fleet/);
   assert.match(css, /\.scene-project__sampling-policy/);
   assert.match(css, /\.scene-project__result-targets/);
+  assert.match(css, /max-width:\s*1100px[\s\S]*\.waveform-workspace__context\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
+  assert.match(css, /max-width:\s*1100px[\s\S]*\.waveform-workspace__context button\s*\{[^}]*min-width:\s*44px[\s\S]*min-height:\s*44px/);
+  assert.match(css, /max-width:\s*1100px[\s\S]*\.scene-project__command-bar\s*\{[^}]*grid-template-columns:\s*1fr/);
 });
 
 test('third-party bridge subview preserves legacy fields while delegating every real-device action', () => {

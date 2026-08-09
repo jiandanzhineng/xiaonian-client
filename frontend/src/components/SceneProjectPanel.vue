@@ -234,23 +234,53 @@ function formatDuration(value) {
 
 function strengthLabel(value) {
   const percent = Number(value) || 100;
+  if (percent <= 30) return '轻触';
   if (percent <= 55) return '轻柔';
-  if (percent <= 90) return '舒适';
-  if (percent <= 115) return '明显';
+  if (percent <= 80) return '舒适';
+  if (percent <= 105) return '明显';
+  if (percent <= 130) return '推进';
   return '强烈';
 }
 
 function speedLabel(value) {
   const percent = Number(value) || 100;
-  if (percent <= 60) return '舒缓';
-  if (percent <= 95) return '平稳';
-  if (percent <= 135) return '紧凑';
+  if (percent <= 40) return '慢推';
+  if (percent <= 70) return '舒缓';
+  if (percent <= 105) return '平稳';
+  if (percent <= 145) return '紧凑';
+  if (percent <= 175) return '追赶';
   return '快速';
 }
 
 const durationPresets = Object.freeze([500, 1000, 2000, 4000]);
 const trackLoopDurationPresets = Object.freeze([500, 1000, 2000, 4000, 8000, 16000]);
 const startOffsetPresets = Object.freeze([0, 500, 1000, 2000, 4000, 8000]);
+const strengthPresets = Object.freeze([
+  { value: 15, label: '轻触' },
+  { value: 35, label: '轻柔' },
+  { value: 55, label: '舒适' },
+  { value: 75, label: '起伏' },
+  { value: 95, label: '明显' },
+  { value: 115, label: '推进' },
+  { value: 135, label: '强烈' },
+  { value: 150, label: '峰值' },
+]);
+const speedPresets = Object.freeze([
+  { value: 25, label: '慢推' },
+  { value: 45, label: '舒缓' },
+  { value: 65, label: '呼吸' },
+  { value: 85, label: '平稳' },
+  { value: 105, label: '跟拍' },
+  { value: 125, label: '紧凑' },
+  { value: 150, label: '追赶' },
+  { value: 175, label: '快速' },
+  { value: 200, label: '冲刺' },
+]);
+const sourceFallbackLabels = Object.freeze({
+  library: '波形库',
+  dglab: '导入文件',
+  ycy: '音频录制',
+});
 const channelOptions = Object.freeze([
   { key: 'A', label: 'A 轨' },
   { key: 'B', label: 'B 轨' },
@@ -258,15 +288,25 @@ const channelOptions = Object.freeze([
 const loopCountOptions = Object.freeze([
   { value: 1, label: '一次' },
   { value: 2, label: '2 次' },
+  { value: 3, label: '3 次' },
   { value: 4, label: '4 次' },
+  { value: 6, label: '6 次' },
   { value: 8, label: '8 次' },
+  { value: 12, label: '12 次' },
+  { value: 16, label: '16 次' },
+  { value: 32, label: '32 次' },
 ]);
-const loopDurationPresets = Object.freeze([2000, 8000, 16000, 30000]);
+const loopDurationPresets = Object.freeze([500, 1000, 2000, 4000, 8000, 12000, 16000, 30000, 60000]);
 const countdownPresets = Object.freeze([
   { value: 0, label: '自动' },
+  { value: 15_000, label: '15 秒' },
   { value: 30_000, label: '30 秒' },
+  { value: 45_000, label: '45 秒' },
   { value: 60_000, label: '1 分' },
+  { value: 120_000, label: '2 分' },
   { value: 180_000, label: '3 分' },
+  { value: 300_000, label: '5 分' },
+  { value: 600_000, label: '10 分' },
 ]);
 const cupPresets = Object.freeze([
   { key: 'gentle', label: '轻柔', values: [28, 18, 10] },
@@ -689,7 +729,7 @@ const trackMatrixRows = computed(() => {
         slotId: slot.id,
         slotLabel: slot.label,
         label: 'E 强弱轮廓',
-        detail: '频率语义未证实，需在专业设置里显式允许仅预览强弱轮廓。',
+        detail: '频率语义未证实，需在设备翻译与校准里显式允许仅预览强弱轮廓。',
         kind: 'blocked',
         material: '需显式允许',
         editable: false,
@@ -748,6 +788,21 @@ const selectedTrack = computed(() => {
     || items.find((item) => item.cell.editable)
     || items[0];
 });
+const activeEditableTrackCount = computed(() => boardTrackItems.value.filter(({ cell }) => cell.editable && !cell.blocked && trackCellValue(cell, 'enabled')).length);
+const blockedTrackCount = computed(() => boardTrackItems.value.filter(({ cell }) => cell.blocked).length);
+const currentMaterialLabel = computed(() => materialOptions.value.find((item) => item.selected)?.label || materialOptions.value[0]?.label || sourceFallbackLabels[props.source] || '素材池');
+const selectedTrackHeadline = computed(() => {
+  if (!selectedTrack.value) return '等待轨道';
+  return `${selectedTrack.value.row.label} · ${selectedTrack.value.cell.label}`;
+});
+const selectedTrackMeta = computed(() => {
+  if (!selectedTrack.value) return '加入素材和设备后可直接编辑';
+  const cell = selectedTrack.value.cell;
+  if (cell.blocked) return cell.detail || '等待证据后启用';
+  if (!cell.editable) return cell.detail || '输入状态会参与闭环判断';
+  return `${trackCellTimingLine(cell)} · ${trackCellStartLine(cell)}`;
+});
+const previewActionDisabled = computed(() => state.sceneProjectPreviewBusy || (previewRun.value?.status !== 'running' && !sceneDraft.value.scene));
 
 watch(boardTrackItems, (items) => {
   if (items.length === 0) {
@@ -909,6 +964,14 @@ async function stopVirtualPreview() {
   await runtime.stopSceneProjectPreview();
 }
 
+async function toggleVirtualPreview() {
+  if (previewRun.value?.status === 'running') {
+    await stopVirtualPreview();
+    return;
+  }
+  await startVirtualPreview();
+}
+
 watch(
   [() => props.source, engineering, targets, linked, fleet, trackCellOverrides],
   () => {
@@ -934,46 +997,36 @@ defineExpose({ mappingLabel });
       <span class="scene-project__mode"><ShieldCheck :size="14" />不会启动设备</span>
     </header>
 
-    <section class="scene-project__quick" aria-label="常用调节">
-      <label>
-        <span><strong>强弱</strong><em>{{ strengthLabel(engineering.strengthPercent) }}</em></span>
-        <input v-model.number="engineering.strengthPercent" type="range" min="10" max="150" step="5" />
-      </label>
-      <label>
-        <span><strong>速度</strong><em>{{ speedLabel(engineering.speedPercent) }}</em></span>
-        <input v-model.number="engineering.speedPercent" type="range" min="25" max="200" step="5" />
-      </label>
-      <fieldset v-if="electricalSource">
-        <legend>通道轨道</legend>
-        <div class="scene-project__segments">
-          <button v-for="channel in channelOptions" :key="channel.key" type="button" :data-active="engineering.channels[channel.key]" :aria-pressed="engineering.channels[channel.key]" @click="toggleElectricalChannel(channel.key)">{{ channel.label }}</button>
+    <section class="scene-project__command-bar" aria-labelledby="sceneProjectCommandTitle">
+      <div class="scene-project__command-main">
+        <span class="scene-project__command-kicker">当前操作</span>
+        <div>
+          <h3 id="sceneProjectCommandTitle">{{ selectedTrackHeadline }}</h3>
+          <p>{{ selectedTrackMeta }}</p>
         </div>
-      </fieldset>
-      <fieldset v-if="electricalSource">
-        <legend>循环次数</legend>
-        <div class="scene-project__segments">
-          <button v-for="count in loopCountOptions" :key="count.value" type="button" :data-active="engineering.loopCount === count.value" @click="engineering.loopCount = count.value">{{ count.label }}</button>
-        </div>
-      </fieldset>
-      <fieldset v-if="electricalSource">
-        <legend>每圈时长</legend>
-        <div class="scene-project__segments">
-          <button v-for="duration in loopDurationPresets" :key="duration" type="button" :data-active="engineering.loopDurationMs === duration" @click="engineering.loopDurationMs = duration">{{ formatDuration(duration) }}</button>
-        </div>
-      </fieldset>
-      <fieldset>
-        <legend>总倒计时</legend>
-        <div class="scene-project__segments">
-          <button v-for="preset in countdownPresets" :key="preset.value" type="button" :data-active="engineering.totalDurationMs === preset.value" @click="engineering.totalDurationMs = preset.value">{{ preset.label }}</button>
-        </div>
-      </fieldset>
-      <div class="scene-project__duration"><span>总时长</span><strong>{{ formatDuration(summary.durationMs) }}</strong><small>{{ timelineRows.length }} 条时间线轨道</small></div>
+      </div>
+      <dl class="scene-project__command-state" aria-label="当前素材、设备与预演状态">
+        <div><dt>素材</dt><dd>{{ currentMaterialLabel }}</dd></div>
+        <div><dt>设备</dt><dd>{{ activeSlotCount }} 槽</dd></div>
+        <div><dt>启用轨道</dt><dd>{{ activeEditableTrackCount }}</dd></div>
+        <div><dt>倒计时</dt><dd>{{ totalCountdownLabel() }}</dd></div>
+        <div v-if="blockedTrackCount > 0" data-tone="warn"><dt>阻断</dt><dd>{{ blockedTrackCount }}</dd></div>
+      </dl>
+      <div class="scene-project__command-actions">
+        <button type="button" class="native-button native-button--primary scene-project__state-button" :data-state="state.sceneProjectPreviewBusy ? 'busy' : (previewRun?.status === 'running' ? 'running' : (sceneDraft.scene ? 'ready' : 'disabled'))" :aria-busy="state.sceneProjectPreviewBusy ? 'true' : 'false'" :disabled="previewActionDisabled" @click="toggleVirtualPreview">
+          <LoaderCircle v-if="state.sceneProjectPreviewBusy" :size="14" class="spinning" />
+          <Square v-else-if="previewRun?.status === 'running'" :size="14" />
+          <Play v-else :size="14" />
+          {{ previewRun?.status === 'running' ? '停止预演' : (state.sceneProjectPreviewBusy ? '准备中' : '预演') }}
+        </button>
+        <button type="button" class="scene-project__command-secondary" @click="emit('request-materials', source)">打开素材池</button>
+      </div>
     </section>
 
     <section class="scene-project__board" aria-labelledby="trackBoardTitle">
-      <header><GitMerge :size="17" /><div><strong id="trackBoardTitle">联动编队</strong><span>先看每台设备，再点选某个真实通道编辑素材、每圈、循环、起点和倒计时。</span></div></header>
+      <header><GitMerge :size="17" /><div><strong id="trackBoardTitle">设备联动</strong><span>先看每台设备，再点选某个真实通道编辑素材、每圈、循环、起点和倒计时。</span></div></header>
       <div v-if="trackMatrixRows.length" class="scene-project__board-shell">
-        <div class="scene-project__device-board" role="list" aria-label="设备编队">
+        <div class="scene-project__device-board" role="list" aria-label="设备联动">
           <article v-for="row in trackMatrixRows" :key="row.key" class="scene-project__device-card" :data-focus="rowHasSelectedTrack(row)" role="listitem">
             <header>
               <div><strong>{{ row.label }}</strong><small>{{ profileLabels[row.profileId] || row.profileId }}</small></div>
@@ -1017,7 +1070,61 @@ defineExpose({ mappingLabel });
           </template>
         </aside>
       </div>
-      <div v-else class="scene-project__board-empty"><PackageOpen :size="18" /><span>加入素材和设备后，这里会按具体设备实例展开联动编队。</span></div>
+      <div v-else class="scene-project__board-empty"><PackageOpen :size="18" /><span>加入素材和设备后，这里会按具体设备实例展开设备联动。</span></div>
+    </section>
+
+    <section class="scene-project__quick scene-project__control-deck" aria-label="手感、时间与设备翻译">
+      <header class="scene-project__deck-head">
+        <div><strong>手感时间盘</strong><span>调感觉、节奏、循环和倒计时，下方设备轨道会立刻跟着变。</span></div>
+        <em>{{ timelineRows.length }} 条轨道 · {{ formatDuration(summary.durationMs) }}</em>
+      </header>
+      <div class="scene-project__feeling-rails">
+        <label class="scene-project__rail-control">
+          <span><strong>强弱手感</strong><em>{{ strengthLabel(engineering.strengthPercent) }} · {{ engineering.strengthPercent }}%</em></span>
+          <input v-model.number="engineering.strengthPercent" type="range" min="10" max="150" step="5" aria-label="强弱手感" />
+          <div class="scene-project__preset-strip">
+            <button v-for="preset in strengthPresets" :key="preset.value" type="button" :data-active="engineering.strengthPercent === preset.value" @click="engineering.strengthPercent = preset.value">{{ preset.label }}</button>
+          </div>
+        </label>
+        <label class="scene-project__rail-control">
+          <span><strong>节奏速度</strong><em>{{ speedLabel(engineering.speedPercent) }} · {{ engineering.speedPercent }}%</em></span>
+          <input v-model.number="engineering.speedPercent" type="range" min="25" max="200" step="5" aria-label="节奏速度" />
+          <div class="scene-project__preset-strip">
+            <button v-for="preset in speedPresets" :key="preset.value" type="button" :data-active="engineering.speedPercent === preset.value" @click="engineering.speedPercent = preset.value">{{ preset.label }}</button>
+          </div>
+        </label>
+      </div>
+      <div class="scene-project__timing-grid">
+        <fieldset v-if="electricalSource">
+          <legend>通道轨道</legend>
+          <div class="scene-project__segments">
+            <button v-for="channel in channelOptions" :key="channel.key" type="button" :data-active="engineering.channels[channel.key]" :aria-pressed="engineering.channels[channel.key]" @click="toggleElectricalChannel(channel.key)">{{ channel.label }}</button>
+          </div>
+        </fieldset>
+        <fieldset v-if="electricalSource">
+          <legend>循环次数</legend>
+          <div class="scene-project__segments scene-project__segments--wrap">
+            <button v-for="count in loopCountOptions" :key="count.value" type="button" :data-active="engineering.loopCount === count.value" @click="engineering.loopCount = count.value">{{ count.label }}</button>
+          </div>
+        </fieldset>
+        <fieldset v-if="electricalSource">
+          <legend>每圈时长</legend>
+          <div class="scene-project__segments scene-project__segments--wrap">
+            <button v-for="duration in loopDurationPresets" :key="duration" type="button" :data-active="engineering.loopDurationMs === duration" @click="engineering.loopDurationMs = duration">{{ formatDuration(duration) }}</button>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>总倒计时</legend>
+          <div class="scene-project__segments scene-project__segments--wrap">
+            <button v-for="preset in countdownPresets" :key="preset.value" type="button" :data-active="engineering.totalDurationMs === preset.value" @click="engineering.totalDurationMs = preset.value">{{ preset.label }}</button>
+          </div>
+        </fieldset>
+      </div>
+      <aside class="scene-project__translation-strip" aria-label="设备翻译">
+        <span><em>设备翻译</em><strong>{{ summary.frequencyHz || '—' }} Hz · {{ summary.periodMs ? summary.periodMs.toFixed(1) : '—' }} ms</strong><small>系统把手感换算到目标主机能力</small></span>
+        <span><em>片段循环</em><strong>{{ formatDuration(engineering.loopDurationMs) }} × {{ engineering.loopCount }}</strong><small>每台 A/B 或 typed 轨道仍可单独改</small></span>
+        <span><em>总倒计时</em><strong>{{ totalCountdownLabel() }}</strong><small>可被单个轨道拉长或独立计时</small></span>
+      </aside>
     </section>
 
     <section class="scene-project__timeline" aria-labelledby="timelineTitle">
@@ -1065,10 +1172,10 @@ defineExpose({ mappingLabel });
       <section class="scene-project__preview" :data-status="previewRun?.status || 'idle'" aria-labelledby="scenePreviewTitle">
         <header>
           <div><strong id="scenePreviewTitle">虚拟预演</strong><span>只跑 v2 虚拟时钟与虚拟目标状态，不写入实体设备。</span></div>
-          <button v-if="previewRun?.status === 'running'" type="button" class="native-button native-button--danger" :disabled="state.sceneProjectPreviewBusy" @click="stopVirtualPreview">
-            <Square :size="14" />停止预演
+          <button v-if="previewRun?.status === 'running'" type="button" class="native-button native-button--danger scene-project__state-button" data-state="running" :aria-busy="state.sceneProjectPreviewBusy ? 'true' : 'false'" :disabled="state.sceneProjectPreviewBusy" @click="stopVirtualPreview">
+            <Square :size="14" />停止虚拟预演
           </button>
-          <button v-else type="button" class="native-button native-button--primary" :disabled="state.sceneProjectPreviewBusy || !sceneDraft.scene" @click="startVirtualPreview">
+          <button v-else type="button" class="native-button native-button--primary scene-project__state-button" :data-state="state.sceneProjectPreviewBusy ? 'busy' : (sceneDraft.scene ? 'ready' : 'disabled')" :aria-busy="state.sceneProjectPreviewBusy ? 'true' : 'false'" :disabled="state.sceneProjectPreviewBusy || !sceneDraft.scene" @click="startVirtualPreview">
             <LoaderCircle v-if="state.sceneProjectPreviewBusy" :size="14" class="spinning" /><Play v-else :size="14" />{{ state.sceneProjectPreviewBusy ? '准备中' : '开始虚拟预演' }}
           </button>
         </header>
@@ -1138,7 +1245,7 @@ defineExpose({ mappingLabel });
           <div class="scene-project__device-body">
             <fieldset><legend>动作</legend><div class="scene-project__segments"><button type="button" :data-active="enemaActionActive('infuse')" @click="setEnemaAction('infuse')">注入</button><button type="button" :data-active="enemaActionActive('drain')" @click="setEnemaAction('drain')">排出</button></div></fieldset>
             <fieldset><legend>持续多久</legend><div class="scene-project__segments"><button v-for="duration in durationPresets" :key="duration" type="button" :data-active="linked.enema.durationMs === duration" @click="linked.enema.durationMs = duration">{{ formatDuration(duration) }}</button></div></fieldset>
-            <details class="scene-project__device-tuning"><summary><span>专业泵体设置</span><ChevronDown :size="14" /></summary><div class="scene-project__linked-fields"><label><span>泵体</span><select v-model="linked.enema.pump"><option value="peristaltic">蠕动泵</option><option value="extraction">抽水泵</option></select></label><label><span>方向</span><select v-model="linked.enema.state"><option value="forward">正向</option><option v-if="linked.enema.pump === 'peristaltic'" value="reverse">反向</option><option value="stop">停止</option></select></label></div></details>
+            <details class="scene-project__device-tuning"><summary><span>泵体校准</span><ChevronDown :size="14" /></summary><div class="scene-project__linked-fields"><label><span>泵体</span><select v-model="linked.enema.pump"><option value="peristaltic">蠕动泵</option><option value="extraction">抽水泵</option></select></label><label><span>方向</span><select v-model="linked.enema.state"><option value="forward">正向</option><option v-if="linked.enema.pump === 'peristaltic'" value="reverse">反向</option><option value="stop">停止</option></select></label></div></details>
           </div>
         </article>
         <article v-if="familyCount('cunzhi') > 0" class="scene-project__device-editor" :data-enabled="linked.cunzhiMotion.enabled">
@@ -1153,7 +1260,7 @@ defineExpose({ mappingLabel });
     </section>
 
     <details class="scene-project__advanced">
-      <summary><span><SlidersHorizontal :size="16" /><strong>专业设置</strong><small>设备适配或精确校准时使用</small></span><ChevronDown :size="16" /></summary>
+      <summary><span><SlidersHorizontal :size="16" /><strong>设备翻译与校准</strong><small>同一工作面里的范围、单位和证据；不是另一个专家模式</small></span><ChevronDown :size="16" /></summary>
       <div class="scene-project__metrics" aria-label="工程参数摘要">
         <span><em>脉冲频率</em><strong>{{ summary.frequencyHz || '—' }} Hz</strong></span>
         <span><em>脉冲周期</em><strong>{{ summary.periodMs ? summary.periodMs.toFixed(2) : '—' }} ms</strong></span>

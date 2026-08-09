@@ -68,6 +68,12 @@ async function inspectWorkspace(page) {
       '.scene-project__head h2',
       '.scene-project__head small',
       '.scene-project__mode',
+      '.scene-project__command-kicker',
+      '.scene-project__command-bar h3',
+      '.scene-project__command-bar p',
+      '.scene-project__command-state dt',
+      '.scene-project__command-state dd',
+      '.scene-project__command-actions button',
       '.scene-project__quick strong',
       '.scene-project__quick em',
       '.scene-project__segments button',
@@ -157,6 +163,7 @@ async function inspectWorkspace(page) {
       const style = getComputedStyle(element);
       if (style.display === 'none' || style.visibility === 'hidden' || element.closest('details:not([open])')) continue;
       const rect = element.getBoundingClientRect();
+      if (!element.getClientRects().length) continue;
       const label = (element.textContent || element.getAttribute('aria-label') || element.className)
         .trim().replace(/\s+/g, ' ').slice(0, 80);
       if (rect.width <= 0 || rect.height <= 0) failures.push(`${label}: no visible box`);
@@ -180,9 +187,16 @@ async function inspectWorkspace(page) {
       const stopRect = mobileStop.getBoundingClientRect();
       for (const button of root.querySelectorAll('button')) {
         const rect = button.getBoundingClientRect();
-        if (rect.bottom <= viewport.top || rect.top >= viewport.bottom) continue;
-        const overlapWidth = Math.min(rect.right, stopRect.right) - Math.max(rect.left, stopRect.left);
-        const overlapHeight = Math.min(rect.bottom, stopRect.bottom) - Math.max(rect.top, stopRect.top);
+        const scrollerRect = button.closest('.native-shell__content')?.getBoundingClientRect();
+        const visibleRect = {
+          left: Math.max(rect.left, viewport.left, scrollerRect?.left ?? viewport.left),
+          top: Math.max(rect.top, viewport.top, scrollerRect?.top ?? viewport.top),
+          right: Math.min(rect.right, viewport.right, scrollerRect?.right ?? viewport.right),
+          bottom: Math.min(rect.bottom, viewport.bottom, scrollerRect?.bottom ?? viewport.bottom),
+        };
+        if (visibleRect.right <= visibleRect.left || visibleRect.bottom <= visibleRect.top) continue;
+        const overlapWidth = Math.min(visibleRect.right, stopRect.right) - Math.max(visibleRect.left, stopRect.left);
+        const overlapHeight = Math.min(visibleRect.bottom, stopRect.bottom) - Math.max(visibleRect.top, stopRect.top);
         if (overlapWidth > 1 && overlapHeight > 1) {
           failures.push(`${button.textContent.trim().slice(0, 50)}: overlapped by mobile stop`);
         }
@@ -208,24 +222,54 @@ async function setSettledViewport(page, width, height) {
 }
 
 async function assertCenterClickable(page, locator, label) {
-  await locator.scrollIntoViewIfNeeded();
-  await page.evaluate(() => new Promise((resolve) => {
-    requestAnimationFrame(() => requestAnimationFrame(resolve));
-  }));
-  const result = await locator.evaluate((element) => {
+  await locator.waitFor({ state: 'attached' });
+  const handle = await locator.elementHandle();
+  assert.ok(handle, `${label} element handle must exist`);
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    await handle.evaluate((element) => {
+      const scroller = element.closest('.native-shell__content') || document.scrollingElement;
+      if (!scroller) return;
+      const scrollerRect = scroller.getBoundingClientRect();
+      const rect = element.getBoundingClientRect();
+      const elementTopInScroller = rect.top - scrollerRect.top + scroller.scrollTop;
+      const desiredOffset = Math.max(24, (scrollerRect.height - rect.height) / 2);
+      const nextScrollTop = Math.max(0, elementTopInScroller - desiredOffset);
+      scroller.scrollTop = nextScrollTop;
+    });
+    await page.evaluate(() => new Promise((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(resolve));
+    }));
+  }
+  const result = await handle.evaluate((element) => {
     const rect = element.getBoundingClientRect();
     const x = Math.round(rect.left + rect.width / 2);
     const y = Math.round(rect.top + rect.height / 2);
     const top = document.elementFromPoint(x, y);
     const topLabel = top ? `${top.tagName.toLowerCase()}.${String(top.className || '').replace(/\s+/g, '.')}` : 'none';
+    const scroller = element.closest('.native-shell__content') || document.scrollingElement;
+    const scrollerRect = scroller?.getBoundingClientRect?.();
+    const dashboardRect = document.querySelector('.app-command-center')?.getBoundingClientRect?.();
     return {
       ok: top === element || element.contains(top) || top?.closest?.('button') === element,
       x,
       y,
       topLabel,
+      rect: { top: Math.round(rect.top), bottom: Math.round(rect.bottom), height: Math.round(rect.height) },
+      scroller: scrollerRect ? {
+        top: Math.round(scrollerRect.top),
+        bottom: Math.round(scrollerRect.bottom),
+        height: Math.round(scrollerRect.height),
+        scrollTop: Math.round(scroller.scrollTop),
+        scrollHeight: Math.round(scroller.scrollHeight),
+      } : null,
+      dashboard: dashboardRect ? {
+        top: Math.round(dashboardRect.top),
+        bottom: Math.round(dashboardRect.bottom),
+        height: Math.round(dashboardRect.height),
+      } : null,
     };
   });
-  assert.equal(result.ok, true, `${label} center is intercepted at ${result.x},${result.y} by ${result.topLabel}`);
+  assert.equal(result.ok, true, `${label} center is intercepted at ${result.x},${result.y} by ${result.topLabel}; geometry=${JSON.stringify(result)}`);
 }
 
 async function main() {
@@ -274,8 +318,19 @@ async function main() {
             const syncText = await page.locator('.scene-project__sync').innerText();
             assert.match(syncText, /同步预演草稿[\s\S]*设备槽[\s\S]*输出轨道/);
             assert.match(syncText, /DG-Lab V4 #1[\s\S]*电刺激 A \/ 电刺激 B/);
+            const commandText = await page.locator('.scene-project__command-bar').innerText();
+            assert.match(commandText, /当前操作[\s\S]*DG-Lab V4 #1 · A 通道/);
+            assert.match(commandText, /素材[\s\S]*游戏短拍[\s\S]*设备[\s\S]*2 槽[\s\S]*启用轨道[\s\S]*4[\s\S]*倒计时/);
+            assert.match(commandText, /预演[\s\S]*打开素材池/);
             const boardText = await page.locator('.scene-project__board').innerText();
-            assert.match(boardText, /联动编队[\s\S]*DG-Lab V4 #1[\s\S]*A 通道[\s\S]*B 通道/);
+            assert.match(boardText, /设备联动[\s\S]*DG-Lab V4 #1[\s\S]*A 通道[\s\S]*B 通道/);
+            assert.doesNotMatch(boardText, /联动编队/);
+            const deckText = await page.locator('.scene-project__control-deck').innerText();
+            assert.match(deckText, /手感时间盘[\s\S]*强弱手感[\s\S]*轻触[\s\S]*峰值/);
+            assert.match(deckText, /节奏速度[\s\S]*慢推[\s\S]*冲刺/);
+            assert.match(deckText, /循环次数[\s\S]*12 次[\s\S]*32 次/);
+            assert.match(deckText, /总倒计时[\s\S]*15 秒[\s\S]*10 分/);
+            assert.match(deckText, /设备翻译[\s\S]*片段循环[\s\S]*每台 A\/B 或 typed 轨道仍可单独改/);
             assert.match(boardText, /YCY EMS V2 #1[\s\S]*素材[\s\S]*每圈[\s\S]*循环[\s\S]*起点[\s\S]*倒计时/);
             const ycyBChip = page.locator('.scene-project__device-card').filter({ hasText: 'YCY EMS V2 #1' }).locator('.scene-project__track-chip').filter({ hasText: 'B 通道' });
             await assertCenterClickable(page, ycyBChip, 'YCY EMS B track chip');
@@ -293,7 +348,7 @@ async function main() {
             assert.match(previewText, /虚拟预演[\s\S]*预演中[\s\S]*最终归零/);
             assert.match(previewText, /DG-Lab V4 #1[\s\S]*电刺激 A/);
             assert.match(previewText, /YCY EMS V2 #1[\s\S]*电刺激 B/);
-            const stopButton = page.getByRole('button', { name: '停止预演' });
+            const stopButton = page.locator('.scene-project__preview').getByRole('button', { name: '停止虚拟预演' });
             await assertCenterClickable(page, stopButton, 'virtual preview stop');
             await stopButton.click();
             await page.locator('.scene-project__preview[data-status="stopped"]').waitFor();

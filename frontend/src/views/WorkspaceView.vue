@@ -104,18 +104,6 @@ async function showSourcePanel(sourceKey = props.source) {
     </section>
 
     <div class="waveform-workspace__body">
-      <main class="waveform-workspace__editor" :data-source="source">
-        <SceneProjectPanel ref="scenePanel" :source="source" @request-materials="showSourcePanel" />
-        <details ref="sourcePanel" class="waveform-workspace__source-panel" open>
-          <summary><span><component :is="currentSource.icon" :size="16" /><strong>{{ currentSource.shortLabel }}</strong><small>素材入口与兼容工具</small></span><em>展开 / 收起</em></summary>
-          <div>
-            <KeepAlive>
-              <component :is="currentSource.component" embedded intake-only />
-            </KeepAlive>
-          </div>
-        </details>
-      </main>
-
       <aside class="waveform-workspace__rail" aria-label="播放上下文">
         <section class="waveform-workspace__activity" :data-tone="activityTone" aria-live="polite">
           <span>当前会话</span>
@@ -136,6 +124,18 @@ async function showSourcePanel(sourceKey = props.source) {
           <div><strong>统一工程格式</strong><span>输入格式先归一，再按 DG-Lab、YCY 或 CUNZHI01 目标能力编译。</span></div>
         </section>
       </aside>
+
+      <main class="waveform-workspace__editor" :data-source="source">
+        <SceneProjectPanel ref="scenePanel" :source="source" @request-materials="showSourcePanel" />
+        <details ref="sourcePanel" class="waveform-workspace__source-panel" open>
+          <summary><span><component :is="currentSource.icon" :size="16" /><strong>{{ currentSource.shortLabel }}</strong><small>素材入口与兼容工具</small></span><em>展开 / 收起</em></summary>
+          <div>
+            <KeepAlive>
+              <component :is="currentSource.component" embedded intake-only />
+            </KeepAlive>
+          </div>
+        </details>
+      </main>
     </div>
   </section>
 </template>

@@ -1,5 +1,411 @@
 # Quality Decay Ledger
 
+## 2026-08-10 Waveform Intuition Regression Correction
+
+Base commit and rollback point: `8a60f29` (`feat: redesign waveform device
+board`). This round responds to the user's explicit rejection that the visible
+waveform workspace was becoming less intuitive. The change remains limited to
+Vue/CSS/layout contracts and documentation. It does not touch physical output,
+device runtime, scheduler dispatch, BLE, MQTT, WebSocket, pairing, firmware,
+credentials or hardware readback. Untracked `tmp/` remains excluded.
+
+### Before Action
+
+- User-visible defect: the previous correction still read as a generated card
+  stack rather than a natural one-page control surface. The failure was not
+  merely subjective: the browser verifier reproduced concrete clipping in the
+  contextual status row and command bar, and desktop device cards still made
+  A/B channels feel like separate table rows.
+- Root false assumptions corrected: a status row can be compressed by width
+  alone; a device/channel workbench becomes clearer if every channel is listed
+  vertically; and a green build is evidence for visual quality. Correct model:
+  status uses semantic two-line state plus repair, concrete device cards expose
+  channel chips as an in-device panel, explanatory text can wrap, and visual
+  acceptance remains blocked until real-user review.
+- Current-round evidence loaded: `evidence-led-delivery/SKILL.md`,
+  `/Users/apple/.agent/DEVELOPMENT.md`, `ui-ux-pro-max/SKILL.md`,
+  `quick-reference.md`, `pro-rules.md`, project `AGENTS.md`, product roadmap,
+  complete requirements charter, migration plan, Tavern README, managed ledger,
+  quality ledger and verification matrix.
+- `ui-ux-pro-max` evidence: design-system query
+  `desktop companion waveform device control one page direct manipulation
+  operational workbench` with `--variance 8 --motion 5 --density 8`; UX query
+  `one page device control timeline direct manipulation accessibility no
+  horizontal scroll contextual repair`; UX query `forms feedback progressive
+  disclosure error recovery visible labels touch target`; Vue stack query
+  `semantic controls responsive performance stateful buttons timeline direct
+  manipulation`.
+- Selected rules: no horizontal scroll, semantic Vue controls, visible labels,
+  error/repair near the problem, 44px touch targets, direct manipulation,
+  active state, responsive text-fit measurement and reduced-motion support.
+  Rejected the generated single-column marketing recommendation, kinetic
+  brutalism as a product skin, forced parallax/marquee effects, raw numeric
+  forms as the primary surface and any component-gallery import.
+- Aceternity evidence: `npm run design:aceternity:list -- --limit 80` returned
+  the live 276-item registry page. Previously inspected relevant families
+  remain the reference set: timeline/progress, bento/layout, tabs, floating
+  dock, file upload, focus cards, stateful buttons, background lines and
+  draggable cards. Adopted only transferable principles; no React/Tailwind/
+  Motion component code was imported.
+
+### During Action And Evidence
+
+- `implemented`: `waveform-workspace__context` now uses a stable two-line
+  state plus right-side repair layout at all widths instead of squeezing label,
+  value and repair into one row. The `max-width:1100px` contract keeps small
+  desktop and tablet widths readable.
+- `implemented`: `scene-project__track-chips` now auto-fits channel chips inside
+  each concrete device card, so DG-Lab/YCY A/B tracks scan as a device panel
+  rather than one row per channel. Explanatory chip summaries may wrap, while
+  action labels and status values stay measurable.
+- `implemented`: the command bar stacks below `1100px`, preventing the 840px
+  continuous-resize failure where `跟随时间线` was clipped. The command subtitle
+  no longer uses hard ellipsis for body copy.
+- `mock-tested`: verifier failures were intentionally preserved until fixed:
+  `320px light library` first exposed 5px-wide status values and invisible
+  `模型待配置`; later runs exposed the same model-state squeeze at `768`,
+  `1024` and `1440`; continuous resize then exposed `840px` command-bar
+  clipping. These failures falsified the old responsive assumptions.
+- `mock-tested`: after the corrections, `node --test
+  tests/frontend/layout-contract.test.mjs
+  tests/frontend/waveformProjectDraft.test.mjs` passed 48 tests, `npm run
+  build` passed, and `npm run verify:waveform-workspace:browser` passed widths
+  `320/375/768/1024/1440/1920`, light/dark themes, sources
+  `library/dglab/ycy`, continuous resize `320..1920` by `40`, 125% zoom,
+  keyboard order, plan-only compilation, JSON file intake, CUNZHI fail-closed
+  mutation control and candidate-generation blocked state.
+- Visual spot-check: `1440-light-library.png` now shows DG-Lab and YCY A/B
+  channels side-by-side inside their devices, and `320-light-library.png` /
+  `320-light-library-editor.png` show readable status, material intake, current
+  operation, preview and the first device card without clipping. This is still
+  a correction pass, not final product acceptance.
+
+### After Action
+
+- Completed evidence level: `mock-tested` for focused responsive/layout
+  correction only.
+- Still `blocked`: final UI acceptance, real-user approval, native/Electron
+  matrix, packaged/fresh install, low-resource proof, a truly combined
+  material/file intake, direct timeline manipulation, undo/history,
+  virtual readback/drift/recovery, richer device generation management,
+  sensor-threshold capture, independent main-client binding and physical
+  hardware readback.
+
+| Dimension | State | Evidence |
+| --- | --- | --- |
+| Functionality | unchanged | No capability removed; only visible layout/contract changed |
+| Safety | unchanged | Output path untouched; preview remains output-free |
+| Evidence integrity | improved | Multiple red browser failures caught the real responsive defects before the final pass |
+| Installation | unchanged | No installer/package evidence claimed |
+| Compatibility | unchanged | Vue/CSS only; no React/Tailwind/Motion runtime import |
+| UX | improved but blocked | Status and channel layout are more readable; final intuitive workflow still needs user acceptance |
+| Performance | unchanged | No new dependency or heavy animation |
+| Maintainability | improved | Static contracts now guard channel auto-fit and 1100px status/command breakpoints |
+| Observability | improved | Browser matrix screenshots refreshed under `output/playwright/waveform-workspace/` |
+| Security | unchanged | No secret, auth, transport or credential surface touched |
+
+## 2026-08-10 Waveform Functional Hero Browser Fit Follow-up
+
+Base commit and rollback point: `8a60f29` (`feat: redesign waveform device
+board`). This round continues the inherited waveform/workspace UI slice on
+branch `GDDZ`. It changes only Vue/CSS/browser verification and documentation;
+it does not touch device runtime, scheduler dispatch, BLE, MQTT, WebSocket,
+pairing, provisioning, firmware, credentials or any physical-output path.
+Untracked `tmp/` remains excluded.
+
+### Before Action
+
+- Latest-commit risk: the current workbench had a stronger same-surface
+  `设备联动` shape, but visual evidence was incomplete and the hero/status
+  density could still hide text. A previous assistant update also used the
+  phrase "horizontal sliding" even though the actual option group was a visible
+  wrapping grid; that wording risked normalizing hidden controls the user
+  explicitly rejects.
+- False assumption corrected: a task-bearing hero may be useful, but it cannot
+  squeeze status into unreadable micro-cards or rely on invisible scrolling.
+  A beginner control surface must preserve capability through readable status,
+  visible wrapping options, direct track chips, live device translation and
+  output-free preview, not through clipped labels or hidden gestures.
+- Required context reread this round: `evidence-led-delivery/SKILL.md`,
+  `/Users/apple/.agent/DEVELOPMENT.md`, `ui-ux-pro-max/SKILL.md`,
+  `quick-reference.md`, `pro-rules.md`, project `AGENTS.md`, product roadmap,
+  complete requirements charter, long-term action plan, migration plan,
+  Tavern README, managed ledger, quality ledger, verification matrix and
+  Aceternity guide.
+- `ui-ux-pro-max` evidence: design-system search
+  `desktop companion waveform multi device scene timeline direct manipulation
+  polished one page` with `--variance 9 --motion 7 --density 8`; UX search
+  `one page device control timeline direct manipulation accessibility z-index
+  loading responsive`; Vue stack search `vue semantic controls responsive
+  performance stateful buttons timeline`.
+- Selected rules: direct manipulation, active state, bulk edit over repeated
+  row actions, z-index discipline, loading/stateful feedback, no horizontal
+  overflow, visible focus, semantic Vue buttons/inputs and responsive text-fit
+  measurement. Rejected the generated landing-page pattern, default pink/dark
+  palette, decorative parallax, invisible horizontal scrolling and any solution
+  that clips task status or hides required controls.
+- Aceternity evidence: `npm run design:aceternity:list -- --limit 80` again
+  returned the live 276-item registry page. Previously inspected relevant
+  families remain the reference set: timeline/progress, bento/layout density,
+  tabs/active capsules, floating dock/anchors, file/material intake, focus
+  cards, stateful buttons, background lines and draggable/resizable cards.
+
+### Adoption And Rejection
+
+| Reference family | Adopted into Vue/CSS | Rejected |
+| --- | --- | --- |
+| Functional hero/focus region | Current material, selected track, device slots, blockers, countdown and preview action live in one task-bearing hero | Marketing-only hero, slogan-first layout and squeezed four-column status chips |
+| Bento/focus cards | Hero status and track cards use hierarchy and active focus rather than identical card piles | Component-gallery decoration and unrelated glass depths |
+| Tabs/dock/file intake | Material source buttons are visible same-surface intake shortcuts | Hidden horizontal scrolling, source-shaped duplicate workspaces and React/Tailwind imports |
+| Timeline/progress/stateful buttons | Existing output-free virtual preview remains visible with start/stop, playhead, final-zero status and loading state | Any physical dispatch, hover-only discovery or animation that blocks STOP/status |
+
+### During Action And Evidence
+
+- `implemented`: renamed misleading `scene-project__segments--scroll` to
+  `scene-project__segments--wrap` so the code and product language describe
+  visible wrapping options, not invisible sliding.
+- `implemented`: changed the hero status panel from cramped four-column status
+  chips to readable `2x2` status blocks and increased the hero panel minimum
+  width so `跟随时间线` is not clipped at desktop widths.
+- `mock-tested`: first browser run failed at `1024px light library` with
+  `跟随时间线: clipped 70/51`; after the first fix, a second run failed at
+  `1440px light library` with `跟随时间线: clipped 70/48`. The failures correctly
+  falsified the density assumption before acceptance.
+- `mock-tested`: after the final CSS change, `npm run build`,
+  `node --test tests/frontend/layout-contract.test.mjs
+  tests/frontend/waveformProjectDraft.test.mjs` and
+  `npm run verify:waveform-workspace:browser` all passed. The browser verifier
+  covered widths `320/375/768/1024/1440/1920`, light/dark themes, sources
+  `library/dglab/ycy`, continuous resize `320..1920` step `40`, 125% zoom,
+  keyboard order, plan-only compilation, JSON file intake, CUNZHI fail-closed
+  mutation control and candidate-generation blocked state. Screenshots were
+  refreshed under `output/playwright/waveform-workspace/`.
+- `implemented`: visual spot-check of `1440-light-library.png`,
+  `320-light-library.png` and `320-light-library-bottom.png` found no hidden
+  horizontal option scrolling, but did reveal residual product issues: the
+  right-side current-session/status rail still steals horizontal room from the
+  main workbench on desktop, and the mobile first viewport still leaves too much
+  of the hero action/status below the fixed STOP area.
+
+### After Action
+
+- Completed evidence level: `mock-tested` for the focused visible waveform
+  workbench fit and interaction verifier only.
+- Still `blocked`: final UI acceptance, real-user approval, native/Electron
+  matrix, packaged/fresh install, low-resource proof, direct timeline editing,
+  combined material/file intake without source-shaped duplication, undo/history,
+  virtual readback/drift/recovery, right-rail responsibility redesign, mobile
+  first-viewport compression, independent main-client binding and physical
+  hardware readback.
+
+| Dimension | State | Evidence |
+| --- | --- | --- |
+| Functionality | improved | Functional hero, same-surface material shortcuts and preview controls are present |
+| Safety | unchanged | Output path untouched; preview remains output-free and plan-only |
+| Evidence integrity | improved | Two failing browser runs caught real clipping before the final pass |
+| Installation | unchanged | No package or installer evidence claimed |
+| Compatibility | unchanged | Vue/Electron stack unchanged; no React/Motion/Tailwind runtime import |
+| UX | improved but blocked | Text-fit and no-hidden-scroll issue fixed; right rail and mobile compression remain |
+| Performance | unchanged | No new runtime dependency; build size essentially unchanged |
+| Maintainability | improved | Class name now reflects visible wrapping behavior |
+| Observability | improved | Browser matrix and screenshot paths record current visible state |
+| Security | unchanged | No secrets, auth, transport or credential files touched |
+
+## 2026-08-10 User Correction Documentation Hardening
+
+Base commit and rollback point: `8a60f29` (`feat: redesign waveform device
+board`). The user pointed out that the latest component-library/UI-depth
+requirements still had not been written clearly enough into durable project
+documents, and then corrected an over-broad rejection of hero-style composition.
+This round is documentation/rules/provenance only. It touches no device
+runtime, scheduler, BLE, MQTT, WebSocket, pairing, provisioning, firmware,
+secret-bearing file or physical-output path. Inherited dirty UI/code work and
+untracked `tmp/` remain outside this documentation hardening.
+
+### Evidence Before Edit
+
+- `node /Users/apple/.agent/verify-entrypoints.js` passed.
+- Reread `evidence-led-delivery/SKILL.md`, `/Users/apple/.agent/DEVELOPMENT.md`,
+  `ui-ux-pro-max/SKILL.md`, `quick-reference.md`, `pro-rules.md`, project
+  `AGENTS.md`, the complete requirements charter, managed ledger, Aceternity
+  guide and verification matrix.
+- Ran `ui-ux-pro-max` search for `desktop device waveform control one page direct
+  manipulation` and a high-variance design-system search for `tool dashboard
+  waveform timeline device channels polished`. Selected: direct manipulation,
+  active state, bulk edits, bento hierarchy, state feedback, focus/keyboard
+  support, responsive verification and the possibility of a strong focus/hero
+  region when it carries actual task state.
+- Rejected: marketing-only hero blocks that displace task ownership, decorative
+  motion that does not improve the task, raw engineering-number primary
+  workflows, hidden expert-only controls and conservative component sampling.
+- `npm run design:aceternity:list` returned 276 items in the live registry,
+  proving that a breadth-first component-library pass is available for later
+  UI implementation. This round does not claim visual acceptance.
+
+### Result
+
+- `implemented`: strengthened `AGENTS.md`, `docs/design/aceternity-labs-
+  integration.md`, `docs/plan/2026-08-09-gddz-complete-requirements-charter.md`,
+  `docs/plan/2026-08-08-gddz-long-term-action-plan.md`,
+  `docs/plan/managed-delivery-ledger.md`, `docs/test/current-verification-
+  matrix.md`, this ledger and desktop/global rules with an explicit 2026-08-10
+  correction.
+- `blocked`: current visible UI still needs a materially improved one-page
+  waveform/device control surface, combined material/file intake, direct
+  timeline/track manipulation, per-device/per-channel control without
+  capability loss, visible parameter translation, browser/Electron matrix and
+  real-user acceptance.
+
+| Dimension | State | Evidence |
+| --- | --- | --- |
+| Functionality | unchanged | Documentation-only hardening |
+| Safety | unchanged | No runtime or output path touched |
+| Evidence integrity | improved | The user correction is now traceable in rules, plans, ledger and matrix |
+| Installation | unchanged | No package or installer change |
+| Compatibility | unchanged | No runtime dependency change |
+| UX | improved but blocked | Acceptance gates are clearer; visible product acceptance still missing |
+| Performance | unchanged | No rendering/runtime change |
+| Maintainability | improved | Future rounds have fewer excuses to forget the requirement |
+| Observability | improved | Later UI rounds must record adoption/rejection and visual evidence |
+| Security | unchanged | No secrets or authorization state touched |
+
+## 2026-08-10 UI Requirement Persistence Follow-up
+
+Base commit and rollback point: `8a60f29` (`feat: redesign waveform device
+board`). This round is a documentation, rules and evidence-provenance update
+after the user correctly pointed out that the latest component-library and
+UI-depth requirements were not hard enough in durable files. No product runtime,
+device scheduler, BLE, MQTT, WebSocket, pairing, provisioning, firmware,
+physical output path or secret-bearing file is touched. The inherited worktree
+already contains active waveform UI/code/test changes and untracked `tmp/`,
+which remain outside this documentation-only edit.
+
+### Before Action
+
+- Latest-commit risk: the current visible waveform workbench has improved from
+  the rejected table/matrix, but the persisted rules could still be read as
+  "Aceternity is optional polish." That would allow future UI rounds to keep
+  conservative layouts, raw professional number boxes, too-few simplified gears
+  and hidden official capability while claiming the component library was
+  considered.
+- Root false assumption: using a design component library means picking one
+  pretty component. Correct assumption: use `ui-ux-pro-max` to choose product
+  constraints, then mine the component library broadly for transferable
+  interaction principles, reject incompatible code/dependencies, and prove the
+  result in the current Vue/Electron surface.
+- Skill/reference evidence: reread `evidence-led-delivery/SKILL.md`,
+  `/Users/apple/.agent/DEVELOPMENT.md`,
+  `evidence-led-delivery/references/operating-principles.md`,
+  `ui-ux-pro-max/SKILL.md`, `ui-ux-pro-max/references/quick-reference.md`,
+  `ui-ux-pro-max/references/pro-rules.md`, repository `AGENTS.md`, roadmap,
+  complete requirements charter, managed ledger, verification matrix, the
+  Aceternity guide, `/Users/apple/.codex/AGENTS.md`, `/Users/apple/AGENTS.md`
+  and `/Users/apple/Desktop/通用项目长期优化与高质量交付总则.md`.
+- `ui-ux-pro-max` searches run this round:
+  `desktop companion waveform device control one page natural direct manipulation`
+  with `--design-system --variance 9 --motion 7 --density 8`, UX search
+  `one page device control timeline direct manipulation accessibility z-index loading`,
+  and Vue stack search `vue semantic controls responsive performance stateful
+  buttons timeline`.
+- Component-library evidence: `npm run design:aceternity:list` returned 276
+  items; offsets `100` and `200` displayed the remaining registry pages. Viewed
+  `@aceternity/timeline`, `bento-grid`, `tabs`, `floating-dock`, `file-upload`,
+  `focus-cards`, `stateful-button`, `background-lines` and `draggable-card`.
+  Direct `npm run design:aceternity:search -- timeline` failed because `shadcn
+  search` needs `-q`; `npx shadcn search --help` confirmed the correct syntax.
+- Selected rules: one-page task ownership, semantic Vue controls, active state,
+  z-index discipline, loading/stateful buttons, material/file intake,
+  timeline/progress visibility, bento density used for hierarchy rather than
+  card spam, focus-card emphasis without hover-only dependence, dock-like
+  same-page anchors, direct manipulation with keyboard alternatives, subtle
+  background/noise/line ambience that does not block controls.
+- Rejected rules: direct React/Next/Tailwind/Radix/Motion imports; marketing
+  hero/parallax/terminal blocks; hover-only discovery; precision-only drag;
+  decorative effects that cover STOP/status; raw engineering-number workflows;
+  duplicate control centers, brand pages, plugin HUDs or component galleries.
+- Planned falsification: future UI implementation must fail acceptance if it
+  lacks a component-family adoption/rejection table, hides official capability
+  in an expert drawer, removes per-device/per-channel editing, uses raw numeric
+  boxes as the main surface, or cannot prove text/control fit and task flow in
+  the current browser/Electron matrix.
+
+### Result
+
+- `implemented`: strengthened project `AGENTS.md`, Aceternity design guide,
+  complete requirements charter, long-term action plan, managed-delivery
+  ledger, verification matrix, this quality ledger, global agent standards and
+  the desktop universal rule document so the latest user requirements persist
+  beyond conversation memory.
+- `blocked`: this is not visible UI acceptance. The waveform workspace still
+  needs the actual one-page natural control surface, combined material/file
+  intake, direct timeline editing, richer device instance/generation
+  management, per-channel assignment, undo/history, mobile compression,
+  packaged/native/low-end/real-user evidence and hardware authorization before
+  any stronger claim.
+
+| Dimension | State | Evidence |
+| --- | --- | --- |
+| Functionality | unchanged | Documentation-only persistence; no product behavior changed |
+| Safety | unchanged | No device runtime, scheduler or physical output path touched |
+| Evidence integrity | improved | Missing requirement persistence is now recorded with skill, search and registry evidence |
+| Installation | unchanged | No installer or package boundary changed |
+| Compatibility | unchanged | No runtime API or dependency change |
+| UX | improved but blocked | Future UI acceptance now rejects conservative/raw numeric/component-gallery outcomes; visible surface still unaccepted |
+| Performance | unchanged | No code or rendering path changed |
+| Maintainability | improved | Rules now reduce future drift across project, global and desktop documents |
+| Observability | improved | Adoption/rejection and component-library breadth evidence are required in ledgers |
+| Security | unchanged | No secrets or authorization files touched; token handling rules remain in force |
+
+## 2026-08-10 Rule Synchronization Audit
+
+Base commit and rollback point: `8a60f29` (`feat: redesign waveform device
+board`). This is a documentation/provenance audit only: no product code, device
+runtime, scheduler, BLE, MQTT, WebSocket, pairing, provisioning, firmware or
+physical output path is touched. The inherited GDDZ worktree is already dirty
+from the active waveform/workspace and rules round, and untracked `tmp/` remains
+out of scope.
+
+### Finding
+
+- The project rules are not missing from `xiaonian-client`: `AGENTS.md`,
+  `docs/plan/2026-08-09-gddz-complete-requirements-charter.md`, the long-term
+  action plan, managed delivery ledger, product roadmap and verification matrix
+  already contain the user's clarified requirements for first-party source
+  ownership, YCY/DG-Lab brand-level scope, global XiaoNian pet geometry,
+  advanced-judgment placement, device/control/settings consolidation,
+  waveform-workbench ownership, same-surface capability depth, semantic controls
+  and component-library usage boundaries.
+- The cross-project rules are also present: `/Users/apple/.agent/DEVELOPMENT.md`,
+  `/Users/apple/.codex/AGENTS.md`, `/Users/apple/AGENTS.md` and
+  `/Users/apple/Desktop/通用项目长期优化与高质量交付总则.md` now state that UI
+  simplicity must not reduce capability, raw engineering parameters must not be
+  the default work surface, installed design skills/component libraries must be
+  mined deeply as evidence inputs rather than dumped as decoration, source
+  boundaries must distinguish user-authored first-party code from third-party
+  references, and the agent must proactively inspect sibling defects instead of
+  waiting for the user to provide one example at a time.
+- The user-visible confusion has a separate cause: this Codex task's loaded
+  environment still points at the old
+  `/Users/apple/projects/st-iot-bridge/.claude/worktrees/cranky-tereshkova-c4490b`
+  project context, and that worktree path is currently absent locally. That can
+  make the task display stale `st-iot-bridge` project instructions even though
+  the active implementation repository and durable GDDZ facts are under
+  `/Users/apple/projects/xiaonian-client`.
+
+### Evidence And Residual Risk
+
+- `implemented`: `node /Users/apple/.agent/verify-entrypoints.js` passed before
+  this audit.
+- `implemented`: direct `rg`/`sed` inspection found the synchronized rules in
+  the project `AGENTS.md`, project planning/verification ledgers, global
+  `DEVELOPMENT.md`, both global `AGENTS.md` files and the desktop standalone
+  universal rule document.
+- `blocked`: this audit does not change the app's already-loaded task context.
+  Future execution should explicitly set or confirm the working repository as
+  `/Users/apple/projects/xiaonian-client` on branch `GDDZ` before relying on
+  closest-project instructions. The old `st-iot-bridge` context remains a
+  first-party historical source, not the implementation baseline.
+
 ## 2026-08-10 Aceternity Labs Design Tooling
 
 Base commit and rollback point: `6609d11` (`feat: wire scene v2 virtual
@@ -239,6 +645,156 @@ Residual risks: the board is a better interaction slice, not final award-level
 design. It still needs a combined material/file intake, richer direct timeline
 editing, undo/history, mobile compression, Electron packaged visual evidence,
 low-resource measurement and real-user acceptance.
+
+## 2026-08-10 Device Link Precision Controls
+
+Base commit and rollback point: `8a60f29` (`feat: redesign waveform device
+board`). The worktree starts clean except untracked `tmp/` research/cache,
+which is not part of this round. No physical output, BLE, MQTT, WebSocket,
+pairing, provisioning, firmware or hardware acceptance is authorized.
+
+### Before Action
+
+- Latest user review identifies three defects in the freshly committed
+  Workspace: `联动编队` is awkward terminology, the quick timing row exposes too
+  few presets, and the beginner `强弱` simplification currently feels like a
+  feature reduction compared with official/device capabilities.
+- False product assumption: beginner-friendly controls can replace complete
+  capability expression. Correct rule for this product is same-surface
+  capability completeness: the core workspace must keep the official/first-party
+  capability set reachable where the user acts, while controls express intent
+  through feeling, rhythm, duration, loop, device/channel binding, timeline
+  handles and live translation. The UI must not cut features for simplicity,
+  dump raw protocol numbers as the default, or hide required controls in a
+  second "expert" place.
+- UI skill evidence: reread repository `AGENTS.md`, product roadmap,
+  requirements charter, verification matrix, migration plan and Tavern README.
+  Ran `ui-ux-pro-max` search for `desktop device control slider presets
+  progressive disclosure exact value beginner advanced`; it returned zero
+  results, so it is not used as evidence. Retried broader `forms feedback
+  progressive disclosure touch target exact value` and selected touch target,
+  touch spacing, input type, input affordance and inline feedback rules. Vue
+  stack guidance selected `v-model.number`, semantic buttons/inputs and dynamic
+  ARIA/state. Reran `ui-ux-pro-max` design-system search for `desktop creative
+  control surface timeline track visual editor direct manipulation` with high
+  variance/motion/density; selected bento/focus hierarchy, meaningful motion,
+  touch targets, visible labels, no horizontal overflow and reduced-motion
+  checks, while rejecting marketing hero structure and raw purple-on-dark style
+  as product direction.
+- Aceternity reference evidence: `shadcn search @aceternity` found timeline,
+  card, background, button and hover candidates; inspected
+  `@aceternity/timeline`, `@aceternity/focus-cards`, `@aceternity/glare-card`,
+  `@aceternity/stateful-button` and `@aceternity/hover-border-gradient`.
+  Selected principles are scroll/progress continuity, focus-card emphasis,
+  non-intercepting light/glare boundaries, visible async/success button states
+  and animated affordance on actionable boundaries. Rejected direct React,
+  Tailwind, `motion`, console-logging glare behavior, hover-only focus and
+  marketing/parallax blocks for this Vue/Electron workspace.
+- Selected rules: rename to user-task language (`设备联动`), keep controls
+  touch-sized, keep complete capability access at the point of action, use
+  visible sliders/chips/timeline feedback rather than raw numeric forms, and
+  make device-specific official units/ranges appear as live translation and
+  calibration evidence instead of pretending a cross-brand percentage is the
+  official device unit.
+- Rejected directions: using only four coarse chips; reducing official
+  functionality in the name of "simple"; exposing raw protocol numbers as the
+  default surface; adding another collapsed "professional" page that users will
+  not discover; direct Aceternity component import or new runtime dependencies.
+- One-step horizon: rename the board and reshape quick controls into a fuller
+  one-page control deck while preserving the v2 output-free draft and current
+  safety boundary. Ten-step horizon: later per-device adapters can map the same
+  intent controls to DG-Lab, YCY EMS and CUNZHI01 capability ranges without
+  duplicating brand pages or forcing users to page-hop.
+  Hundred-step horizon: richer generation-specific controls must come from
+  official/first-party/hardware evidence and remain blocked when unsupported,
+  not from UI labels.
+- Counterfactual: adding more presets can still become "water more, add flour;
+  flour more, add water" if the interaction remains indirect. Mitigation:
+  every added control must either change the visible timeline/device state
+  immediately, expose a missing official capability at its actual point of use,
+  or be removed. More controls without stronger direct manipulation is not an
+  improvement.
+
+### Planned Falsification
+
+- Static layout tests must require `设备联动`, richer user-intent controls and
+  same-surface capability wording, and reject the visible `联动编队` label plus
+  a return to "professional settings" as the default escape hatch.
+- Browser verification must still pass all viewport/theme/zoom/clickability
+  checks after the denser controls.
+- Draft/model tests must still prove no physical identifiers, tokens or
+  transport commands enter the scene project.
+
+### During Action And Evidence
+
+- `implemented`: updated the project `AGENTS.md`, complete requirements
+  charter, product roadmap, long-term action plan, managed delivery ledger and
+  verification matrix so same-surface capability completeness is the durable
+  rule: simple UI must not cut functionality, required controls must not hide
+  in an expert escape hatch, raw engineering parameters are device translation
+  and calibration evidence rather than the default user task, and component
+  libraries/design skills must be mined for principles instead of dumped into
+  the interface.
+- `implemented`: synchronized the same cross-project rule into
+  `/Users/apple/.agent/DEVELOPMENT.md`, `/Users/apple/.codex/AGENTS.md`,
+  `/Users/apple/AGENTS.md` and the desktop reference document
+  `/Users/apple/Desktop/通用项目长期优化与高质量交付总则.md`. These global files
+  are process guidance and do not replace project-specific facts.
+- `implemented`: renamed the visible board from `联动编队` to `设备联动`,
+  replaced the old quick row with a same-surface hand-feel/timing deck, expanded
+  strength/speed/loop/countdown presets without turning the surface into raw
+  engineering forms, changed `专业设置` to `设备翻译与校准`, added live translation
+  chips for frequency/period, clip loop and total countdown, compressed the
+  mobile global judgment strip without removing STOP, and added mobile content
+  bottom scroll padding.
+- `implemented`: updated the browser verifier so center-click checks scroll
+  inside the real `.native-shell__content` container, hidden-parent elements do
+  not create false visual failures, and bottom STOP overlap is checked against
+  the actually visible region after scroll-container clipping.
+- `mock-tested`: `node --test tests/frontend/layout-contract.test.mjs
+  tests/frontend/waveformProjectDraft.test.mjs` passed 48 tests, including the
+  contract requiring `设备联动`, `手感时间盘`, `设备翻译与校准`, richer presets and
+  rejection of the old visible `联动编队`/`专业设置` wording.
+- `mock-tested`: `npm run build` produced the current production bundle.
+- `mock-tested`: `npm run verify:waveform-workspace:browser` passed the
+  current production-browser matrix: 320/375/768/1024/1440/1920, light/dark,
+  library/DG-Lab/YCY sources, continuous 320..1920 resize, 125% zoom, keyboard
+  order, plan-only compilation, JSON file intake, CUNZHI fail-closed mutation
+  control, candidate generation blocking, selected YCY EMS B center-click,
+  virtual preview start/stop center-click and bottom STOP overlap clipping.
+  The verifier generated screenshots for inspection, then the screenshot files
+  were deleted before delivery-boundary scanning because repository delivery
+  rules reject unregistered binary evidence under `output/`.
+- `mock-tested`: the first `npm run test:delivery` failed only because the
+  freshly generated PNG screenshots were `UNSCANNABLE_PATH` artifacts. After
+  deleting those generated PNG files and empty directories, `npm run
+  test:delivery` passed 17 tests.
+- `mock-tested`: `git diff --check` passed, and `node
+  /Users/apple/.agent/verify-entrypoints.js` still reports managed development
+  entrypoints verified.
+- `blocked`: this is still not user-accepted final UI, not packaged native
+  visual evidence, not low-end performance evidence, not a full Electron matrix
+  and not physical-device evidence.
+
+### Quality Dimensions After Change
+
+| Quality dimension | Assessment | Evidence |
+| --- | --- | --- |
+| Functionality | improved | Same-surface controls expose richer timing/feel choices without deleting the v2 draft or per-channel edit contract |
+| Safety | unchanged | No physical output, scheduler, BLE, MQTT, WebSocket, pairing, provisioning or firmware path changed |
+| Evidence integrity | improved | Browser verifier now checks real scroll-container clickability and bottom STOP clipping, and delivery artifact hygiene is recorded |
+| Installation | unchanged | No fresh install or packaged artifact evidence claimed |
+| Compatibility | improved | Vue/Electron stack stays unchanged; global/project rules now align on component-library usage boundaries |
+| UX | improved but not accepted | `设备联动` wording, hand-feel/timing deck and device translation reduce raw engineering exposure while keeping capability reachable |
+| Performance | unknown | Visual CSS grew modestly but no low-end measurement was run |
+| Maintainability | improved | Global, project and desktop rules now share the same anti-feature-reduction UI principle |
+| Observability | improved | Translation strip shows how user controls map to device/timing concepts |
+| Security | unchanged | No secrets, tokens, physical identifiers or transport endpoints added |
+
+Residual risks: screenshot artifacts are currently transient because delivery
+boundary scanning rejects unregistered PNGs; later accepted visual milestones
+need either a registered evidence location or a documented cleanup/provenance
+flow. The current UI is a better direction, not final award-level acceptance.
 
 ## 2026-08-10 Device Instance Track Matrix
 

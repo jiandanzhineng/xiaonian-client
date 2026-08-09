@@ -9,6 +9,32 @@ architecture or initial pet-bounds interaction is visually accepted. The
 existing Codex long-running goal object is not rewritten in this document;
 this repository ledger owns the durable implementation queue.
 
+Rule synchronization status as of 2026-08-10: project `AGENTS.md`, this ledger,
+the quality-decay ledger, roadmap, verification matrix, `/Users/apple/.agent/
+DEVELOPMENT.md`, `/Users/apple/.codex/AGENTS.md`, `/Users/apple/AGENTS.md` and
+`/Users/apple/Desktop/通用项目长期优化与高质量交付总则.md` all carry the user's
+cross-project requirements that mature UI must preserve capability at the point
+of action, use semantic controls, avoid generated-looking shallow card piles,
+mine `ui-ux-pro-max` and component/reference libraries as evidence inputs,
+distinguish first-party from third-party source boundaries, and proactively
+inspect sibling defect classes. The current Codex task may still display stale
+`st-iot-bridge` instructions because its loaded working directory points at an
+old missing worktree; future rounds must explicitly confirm
+`/Users/apple/projects/xiaonian-client` on branch `GDDZ` before using closest
+project rules. Evidence level: `implemented` for document synchronization and
+`blocked` for changing already-loaded task context from inside the repository.
+
+2026-08-10 follow-up correction: the user's latest reminder is now treated as
+an explicit persistence defect class. "Use the component library and
+ui-ux-pro-max" means every UI round must write evidence into durable files, not
+only the chat. "One-page silky control" means complete capability at the point
+of action through direct manipulation, functional hero focus when useful,
+track chips, visual timing, contextual state and repair. It rejects reduced
+official capability, per-channel row tables, source-shaped waveform duplicates,
+hidden expert-only controls, default engineering-number forms and conservative
+component sampling. Current evidence: `implemented` for this ledger/rule
+synchronization; `blocked` for final visible UI acceptance.
+
 ### Unfinished
 
 - P0: rebuild the unified waveform workspace around `xiaonian.scene-project.v2`
@@ -42,15 +68,24 @@ this repository ledger owns the durable implementation queue.
   binding is considered. The UI analogy to music software means this natural
   ordering and track manipulation flow only; it must not copy a music-app skin.
   Latest user review rejects a table-like device/channel matrix as another
-  engineering form. The current replacement slice is `mock-tested`: a
-  device-first `联动编队` board shows one card per concrete device, compact
-  per-channel/typed-track chips and one selected-track editor before the
-  visual timeline. This preserves independent host/channel material, start,
-  duration, loop, countdown participation and blocked reasons without showing
-  every field at once. Remaining accepted-editor work is still P0: one combined
-  material/file intake, direct waveform/timeline manipulation, undo/history,
-  mobile first-viewport compression, richer device generation management,
-  sensor-threshold capture, stale-preview/recovery and real-user acceptance.
+  engineering form and also rejects solving complexity by reducing capability
+  or hiding required controls in an "expert" layer. The current replacement
+  slice is being reworked as a same-surface `设备联动` workbench: a hand-feel/
+  timing deck, one card per concrete device, compact per-channel/typed-track
+  chips, one selected-track editor, and live device translation before the
+  visual timeline. This must preserve independent host/channel material, start,
+  duration, loop, countdown participation and blocked reasons while making
+  every added control change visible task state instead of becoming "water
+  more, add flour" UI. The latest user reminder adds a hard acceptance gate:
+  Aceternity and `ui-ux-pro-max` must be used as broad evidence inputs, not
+  forgotten or sampled timidly; the UI cannot be accepted if it still presents
+  professional numeric boxes, detached rows, few simplified gears, hidden
+  official capability, or a conservative card pile instead of a one-page
+  natural control surface. Remaining accepted-editor work is still P0: one
+  combined material/file intake, direct waveform/timeline manipulation,
+  undo/history, mobile first-viewport compression, richer device generation
+  management, sensor-threshold capture, stale-preview/recovery and real-user
+  acceptance.
 
 - P0: finish real independent-main-client and hardware acceptance for safe
   shutdown. `xiaonian.stop-all.v1` plus the bounded historical first-party
@@ -138,14 +173,29 @@ this repository ledger owns the durable implementation queue.
   views, overlays, pet tabs and SillyTavern surfaces. Search for duplicate
   editors, isolated state, generic Settings jumps, nested navigation, empty
   full pages and mismatched controls without waiting for more user examples.
-- P1: use Aceternity Labs as a secondary visual and motion reference alongside
-  mandatory `ui-ux-pro-max`, not as a replacement product architecture. The
-  registry/MCP/tooling is installed, but every later UI slice must still name
-  the current user task, the `ui-ux-pro-max` rules selected, the Aceternity
-  candidate viewed, what was adapted into Vue/CSS, what was rejected and why,
-  and the browser/Electron evidence. Do not copy React/Next/Tailwind/Radix/
+- P0: use Aceternity Labs and any installed component/reference library as a
+  broad visual-interaction evidence pass alongside mandatory `ui-ux-pro-max`,
+  not as a replacement product architecture and not as a decorative afterthought.
+  The registry/MCP/tooling is installed and the live registry currently exposes
+  276 Aceternity items. Every later UI slice must name the current user task,
+  the `ui-ux-pro-max` rules selected, the registry/list pages inspected, the
+  Aceternity families viewed, what was adapted into Vue/CSS, what was rejected
+  and why, and the browser/Electron evidence. Required families include
+  timeline/progress, bento/layout, active tabs/capsules, floating dock/quick
+  anchors, file/material intake, focus cards, stateful buttons,
+  draggable/resizable affordances, background/noise/lines, loader and
+  empty/error states when relevant. Do not copy React/Next/Tailwind/Radix/
   Motion component code or use effects to resurrect control centers, brand
-  pages, plugin HUDs, backend-terminal layouts or duplicate waveform editors.
+  pages, plugin HUDs, backend-terminal layouts, duplicate waveform editors,
+  hover-only controls or raw engineering-number workflows.
+- P0: keep the 2026-08-10 persistence defect open until a subsequent UI slice
+  proves the requirements are not merely documented. The next waveform/device
+  implementation must show a visibly different one-page composition, combined
+  material/file intake, direct timeline or track manipulation, per-device and
+  per-channel capability without feature reduction, explained bounds for any
+  professional parameters, and an adoption/rejection table for Aceternity plus
+  `ui-ux-pro-max`. Passing static tests without this visible task improvement
+  is not accepted.
 - P1: unify generic waveforms, DG-Lab Pulse and YCY replay under one waveform
   workspace. The first native information-architecture slice is `mock-tested`
   and the pet now retains only status, stop and exact handoff. Still unfinished:
@@ -197,12 +247,19 @@ this repository ledger owns the durable implementation queue.
   preview with a visible progress meter, playhead, stop action, remaining time,
   virtual target states and final virtual-zero acknowledgement.
 - `mock-tested`: the visible Workspace no longer exposes the rejected
-  `设备轨道矩阵` class/surface. `联动编队` is now before the timeline, uses
-  device cards, selectable track chips and one current-track editor. Focused
-  layout tests reject visible `scene-project__matrix*` classes, focused draft
-  tests still prove concrete YCY EMS B edits affect only that channel, and the
-  browser matrix center-hit-tests the YCY EMS B chip plus virtual preview start/
-  stop buttons.
+  `设备轨道矩阵` class/surface. The current visible workbench is being corrected
+  from `联动编队` to `设备联动`, with a same-surface hand-feel/timing deck, device
+  cards, selectable track chips, one current-track editor and live device
+  translation. The 2026-08-10 intuition-regression correction further replaces
+  squeezed one-line context cards with two-line state plus repair, changes
+  device tracks from single-column rows to auto-fit in-device channel panels,
+  lets explanatory chip/body copy wrap, and stacks the command bar below
+  `1100px` so `320/768/1024/1440` status values and the `840px` continuous
+  resize path no longer clip. Focused layout tests reject visible
+  `scene-project__matrix*` classes, guard the channel auto-fit and command/status
+  breakpoints, focused draft tests still prove concrete YCY EMS B edits affect
+  only that channel, and the browser matrix center-hit-tests the YCY EMS B chip
+  plus virtual preview start/stop buttons.
 - `blocked`: v1 compiler migration, undo/history, packaged activation,
   independent main-client binding and physical hardware remain unproved. The
   accepted visible workflow still needs direct timeline editing, combined
@@ -466,9 +523,11 @@ Updated: 2026-08-09.
   query, desktop navigation/progressive-disclosure search, mandatory
   animation/accessibility/z-index/loading search and Vue stack search. Selected
   rules preserve visible safety status, focus, current location, error recovery,
-  reduced motion and restrained glass hierarchy. Marketing hero structure,
-  Inter, red-dominant/dark-only styling, ambient decoration and GSAP reveal were
-  explicitly rejected.
+  reduced motion and restrained glass hierarchy. Marketing-only hero structure
+  that displaced task ownership was rejected; functional hero composition that
+  carries state, STOP, next action and current task remains allowed. Inter,
+  red-dominant/dark-only styling, ambient decoration and GSAP reveal were
+  explicitly rejected for that specific slice.
 
 - Repository extraction base: `05584ed`.
 - Final closeout base: `725f836`.

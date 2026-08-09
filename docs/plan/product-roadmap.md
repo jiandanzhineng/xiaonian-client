@@ -165,6 +165,16 @@ firmware or device registry.
   user-reported defect class across conversation, devices, control, settings,
   waveform/Pulse/YCY replay, pet, Tavern compatibility and empty/error/offline/
   permission states. Only then choose the smallest implementation slice.
+- UI polish is not a separate decorative pass. Every later desktop UI slice
+  must first invoke `ui-ux-pro-max`, then mine the installed component/reference
+  library broadly enough to avoid stale, conservative layouts: timeline/progress,
+  bento/grid, active tabs/capsules, quick anchors, material/file intake,
+  focus-card emphasis, stateful buttons, draggable/resizable affordances,
+  background/noise/line ambience, loading and empty/error patterns. The result
+  must be translated into the Vue/Electron task surface with an adoption/
+  rejection table. It is blocked if it still looks like raw numeric forms,
+  detached per-channel rows, hidden official capability, component-gallery
+  decoration, or a user-hostile "simple vs expert" split.
 - The native desktop cold start is the XiaoNian conversation workspace. A
   missing conversation panel, a device-access first page, an old backend
   terminal composition or a plugin-shaped realtime HUD in the main client is a
@@ -209,9 +219,11 @@ firmware or device registry.
   and keeps each host's A/B or typed actuator channels independent. Ordinary UI
   must make adding/removing DG-Lab, YCY EMS/cup/enema generations and CUNZHI01
   instances feel like arranging tracks on one natural timeline: target, rhythm,
-  strength/speed, duration, loop and total countdown first; Hz/ms/us, pulse
-  width, sampling, drift and protocol fields only in explained advanced
-  disclosure. YCY EMS v2 auxiliary motor/step/IMU capabilities, YCY cup
+  strength/speed, duration, loop and total countdown are directly editable,
+  while Hz/ms/us, pulse width, sampling, drift and protocol fields appear as
+  same-surface device translation, calibration and evidence. Do not split the
+  workspace into "simple" and "expert" places that hide required controls.
+  YCY EMS v2 auxiliary motor/step/IMU capabilities, YCY cup
   A/B/C motor capabilities and CUNZHI01 kegel-pressure/tiptoe-pressure/game-
   mode status must stay typed instead of being collapsed into one electrical
   host. YCY enema v1 must not expose flow, water-temperature or air-speed
@@ -225,12 +237,13 @@ firmware or device registry.
   with visible playhead, remaining time, virtual target states and final-zero
   acknowledgement. It still does not provide the accepted per-device/per-channel
   editing surface. The next accepted UI must be a concrete device-instance
-  track matrix, not broader profile counters: every DG-Lab/YCY EMS host exposes
-  independent A/B cells, every YCY cup exposes proven motor A/B/C cells, every
-  YCY enema exposes only proven pump/pressure/battery semantics for its
-  generation, and CUNZHI01 keeps electrical envelope, vibration, kegel pressure,
-  tiptoe pressure and game-mode state separate. This evidence is not physical
-  dispatch, real readback, mature Workspace acceptance or hardware evidence.
+  timeline/workbench, not broader profile counters or a raw matrix: every
+  DG-Lab/YCY EMS host exposes independent A/B tracks, every YCY cup exposes
+  proven motor A/B/C tracks, every YCY enema exposes only proven pump/pressure/
+  battery semantics for its generation, and CUNZHI01 keeps electrical envelope,
+  vibration, kegel pressure, tiptoe pressure and game-mode state separate. This
+  evidence is not physical dispatch, real readback, mature Workspace acceptance
+  or hardware evidence.
 - Development evidence must belong to the visible runtime. Each launcher now
   owns a per-launch UUID-marked Vite response, treats Electron single-instance
   conflict as an explicit nonzero failure and retries SIGINT/SIGTERM through
