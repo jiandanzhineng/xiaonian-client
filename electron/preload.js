@@ -18,11 +18,17 @@ function invokePetLayout(channel, input) {
   return (input === undefined ? ipcRenderer.invoke(channel) : ipcRenderer.invoke(channel, input)).then(publishPetLayout);
 }
 
+ipcRenderer.on('xiaonian:main-navigation', (_event, target) => {
+  if (typeof globalThis.dispatchEvent !== 'function' || typeof globalThis.CustomEvent !== 'function') return;
+  globalThis.dispatchEvent(new globalThis.CustomEvent('xiaonian:desktop-navigate', { detail: target }));
+});
+
 contextBridge.exposeInMainWorld('xiaonianDesktop', Object.freeze({
   getVersion: () => ipcRenderer.invoke('xiaonian:get-version'),
   chooseAndInstallSillyTavernPlugin: () => ipcRenderer.invoke('xiaonian:install-sillytavern-plugin'),
   openSillyTavern: () => ipcRenderer.invoke('xiaonian:open-sillytavern'),
   showMainWindow: () => ipcRenderer.invoke('xiaonian:show-main-window'),
+  navigateMainWindow: (targetId) => ipcRenderer.invoke('xiaonian:navigate-main-window', String(targetId || '')),
   showPetWindow: () => ipcRenderer.invoke('xiaonian:show-pet-window'),
   getPetWindowLayout: () => invokePetLayout('xiaonian:pet-window-get-layout'),
   setPetWindowLayoutMode: (input) => invokePetLayout('xiaonian:pet-window-set-layout-mode', input),

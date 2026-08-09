@@ -170,8 +170,15 @@ firmware or device registry.
 - Pulse replay, generic waveforms, YCY recordings, live-audio following and
   generated waveform drafts converge into one native waveform workspace with
   source adapters, preview, target mapping, safety arming, playback ownership,
-  stop, feedback and history. Separate pet, HUD or page surfaces may only show
-  compact status, stop and deep links.
+  stop, feedback and history. The first native slice is `mock-tested`: one
+  top-level `工作区` owns three source adapters, one contextual safety frame and
+  one frontend playback owner; the global pet now keeps only session status,
+  stop and an allowlisted exact Electron handoff. The remaining architecture
+  work is a normalized timeline/undo/history/recovery contract instead of three
+  components under one shell. SillyTavern still contains complete YCY/DG-Lab
+  replay panels and remains `blocked` for convergence until a packaged-client
+  activation and unavailable-client recovery contract is proven; do not replace
+  that gap with a development Vite URL or an unreviewed custom protocol.
 - Restore provisioning only after the control panel exposes the independent
   provision interface.
 - Add signed macOS/Linux packages after their own clean install and permission

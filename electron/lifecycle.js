@@ -19,6 +19,8 @@ const CHANNELS = Object.freeze({
   installSillyTavernPlugin: 'xiaonian:install-sillytavern-plugin',
   openSillyTavern: 'xiaonian:open-sillytavern',
   showMainWindow: 'xiaonian:show-main-window',
+  navigateMainWindow: 'xiaonian:navigate-main-window',
+  mainNavigation: 'xiaonian:main-navigation',
   showPetWindow: 'xiaonian:show-pet-window',
   petWindowGetLayout: 'xiaonian:pet-window-get-layout',
   petWindowSetLayoutMode: 'xiaonian:pet-window-set-layout-mode',
@@ -33,6 +35,11 @@ const SILLY_TAVERN_URL = 'http://127.0.0.1:8001';
 const BACKEND_HOST = '127.0.0.1';
 const BACKEND_PORT = 5280;
 const STARTUP_FAILURE_EXIT_MS = 5000;
+const MAIN_NAVIGATION_TARGETS = Object.freeze({
+  'workspace.waveform.library': Object.freeze({ view: 'workspace', section: 'waveform', source: 'library' }),
+  'workspace.waveform.ycy': Object.freeze({ view: 'workspace', section: 'waveform', source: 'ycy' }),
+  'workspace.waveform.dglab': Object.freeze({ view: 'workspace', section: 'waveform', source: 'dglab' }),
+});
 
 function toPlainValue(value, seen = new WeakSet()) {
   if (value === null || ['string', 'number', 'boolean'].includes(typeof value)) return value;
@@ -212,6 +219,7 @@ function registerIpcHandlers({
   installPlugin,
   packagedSourceDir,
   getMainWindow,
+  getPetWindow,
   focusMainWindow,
   focusPetWindow,
   getPetWindowLayout,
@@ -224,6 +232,20 @@ function registerIpcHandlers({
 
   ipcMain.handle(CHANNELS.getVersion, () => String(app.getVersion()));
   ipcMain.handle(CHANNELS.showMainWindow, () => ({ ok: focusMainWindow() }));
+  ipcMain.handle(CHANNELS.navigateMainWindow, (event, targetId) => {
+    const petWindow = getPetWindow?.();
+    if (!petWindow || petWindow.isDestroyed?.() || event?.sender !== petWindow.webContents) {
+      return { ok: false, error: { code: 'MAIN_NAVIGATION_CALLER_REJECTED', message: 'Navigation caller is not the pet window' } };
+    }
+    const target = MAIN_NAVIGATION_TARGETS[String(targetId || '')];
+    if (!target) return { ok: false, error: { code: 'MAIN_NAVIGATION_TARGET_REJECTED', message: 'Navigation target is not allowed' } };
+    const mainWindow = getMainWindow?.();
+    if (!mainWindow || mainWindow.isDestroyed?.() || !focusMainWindow()) {
+      return { ok: false, error: { code: 'MAIN_WINDOW_UNAVAILABLE', message: 'Main window is unavailable' } };
+    }
+    mainWindow.webContents.send?.(CHANNELS.mainNavigation, target);
+    return { ok: true, target };
+  });
   ipcMain.handle(CHANNELS.showPetWindow, async () => ({ ok: await focusPetWindow() }));
   ipcMain.handle(CHANNELS.petWindowGetLayout, getPetWindowLayout);
   ipcMain.handle(CHANNELS.petWindowSetLayoutMode, setPetWindowLayoutMode);
@@ -756,6 +778,7 @@ function createDesktopLifecycle({
       installPlugin,
       packagedSourceDir,
       getMainWindow: () => state.mainWindow,
+      getPetWindow: () => state.petWindow,
       focusMainWindow,
       focusPetWindow,
       getPetWindowLayout,
@@ -862,6 +885,7 @@ module.exports = {
   BACKEND_HOST,
   BACKEND_PORT,
   CHANNELS,
+  MAIN_NAVIGATION_TARGETS,
   DEVELOPMENT_URL,
   SILLY_TAVERN_URL,
   STARTUP_FAILURE_EXIT_MS,

@@ -432,6 +432,7 @@ async function main() {
       '.app-command-center .flow-dashboard__device-pill',
       '.app-command-center .flow-dashboard__tile > span',
       '.app-command-center .flow-dashboard__tile > em',
+      '.app-command-center .flow-dashboard__battery-pair strong',
       '.app-command-center .flow-dashboard__safety-values i',
       '.app-command-center .flow-dashboard__model-value',
       '.app-command-center .flow-dashboard__ghost',
@@ -444,6 +445,63 @@ async function main() {
     await mainPage.waitForFunction(() => document.querySelectorAll('[data-testid="flow-panel"]').length === 0);
     process.stderr.write('[native-desktop] global advanced judgment captured\n');
 
+    await mainPage.getByRole('button', { name: '工作区', exact: true }).click();
+    const waveformWorkspace = mainPage.locator('[data-testid="waveform-workspace"]');
+    await waveformWorkspace.waitFor();
+    const workspaceText = await waveformWorkspace.innerText();
+    assert.match(workspaceText, /波形工作区/);
+    assert.match(workspaceText, /图库与生成/);
+    assert.match(workspaceText, /YCY 音频与录制/);
+    assert.match(workspaceText, /DG-Lab Pulse/);
+    assert.match(workspaceText, /设备/);
+    assert.match(workspaceText, /控制/);
+    assert.match(workspaceText, /安全/);
+    assert.match(workspaceText, /模型/);
+    assert.equal(await waveformWorkspace.locator('.wave-studio').count(), 1);
+    assert.equal(await waveformWorkspace.locator('.ycy-replay').count(), 0);
+    assert.deepEqual(await inspectTextFit(mainPage, [
+      '.app-header__nav button',
+      '.waveform-workspace__sources strong',
+      '.waveform-workspace__sources small',
+      '.waveform-workspace__flow strong',
+      '.waveform-workspace__flow em',
+      '.waveform-workspace__activity strong',
+      '.waveform-workspace__context dt',
+      '.waveform-workspace__context dd',
+      '.wave-head strong',
+      '.wave-stage__head strong',
+      '.wave-metrics strong',
+      '.wave-list button > strong',
+    ]), []);
+    await captureMain(mainPage, `main-waveform-library-${initialTheme}-${mainViewport.width}x${mainViewport.height}.png`);
+
+    await waveformWorkspace.getByRole('button', { name: /YCY 音频与录制/ }).click();
+    await waveformWorkspace.locator('.ycy-audio').waitFor();
+    assert.equal(await waveformWorkspace.locator('.wave-studio').count(), 0);
+    assert.equal(await waveformWorkspace.locator('.ycy-replay:not(.dglab-replay)').count(), 1);
+    assert.deepEqual(await inspectTextFit(mainPage, [
+      '.ycy-replay__head strong',
+      '.ycy-audio__title strong',
+      '.ycy-audio__meter span',
+      '.ycy-audio__controls label > span',
+      '.ycy-replay__metrics strong',
+      '.ycy-replay__run label > span',
+      '.ycy-replay__run button',
+    ]), []);
+    await captureMain(mainPage, `main-waveform-ycy-${initialTheme}-${mainViewport.width}x${mainViewport.height}.png`);
+
+    await waveformWorkspace.getByRole('button', { name: /DG-Lab Pulse/ }).click();
+    await waveformWorkspace.locator('.dglab-replay').waitFor();
+    assert.equal(await waveformWorkspace.locator('.dglab-replay').count(), 1);
+    assert.deepEqual(await inspectTextFit(mainPage, [
+      '.dglab-replay__head strong',
+      '.dglab-replay__metrics strong',
+      '.dglab-replay__run label > span',
+      '.dglab-replay__run button',
+    ]), []);
+    await captureMain(mainPage, `main-waveform-dglab-${initialTheme}-${mainViewport.width}x${mainViewport.height}.png`);
+    process.stderr.write('[native-desktop] unified waveform workspace captured across all source adapters\n');
+
     assert.equal(await mainPage.getByRole('button', { name: '控制', exact: true }).count(), 0);
     await mainPage.getByRole('button', { name: '控制中心', exact: true }).click();
     const controlCenterView = mainPage.locator('[data-testid="control-center-view"]');
@@ -454,7 +512,8 @@ async function main() {
     assert.doesNotMatch(deviceText, /SETUP FLOW|酒馆桥接|设备精灵|控制 HUD|实时桥接监看/);
     assert.equal(await mainPage.getByRole('button', { name: /接入新设备|扫描设备|开始配对|设备配网/ }).count(), 0);
     assert.match(deviceText, /控制中心/);
-    assert.match(deviceText, /设备连接由主客户端管理/);
+    const handoffVisible = await controlCenter.locator('.control-center__handoff').count() === 1;
+    assert.match(deviceText, handoffVisible ? /设备连接由主客户端管理/ : /主客户端在线/);
     assert.match(deviceText, /感应输入/);
     assert.match(deviceText, /设备输出/);
     assert.match(deviceText, /安全与输出边界/);
@@ -679,6 +738,14 @@ async function main() {
       '.xn-status-grid strong',
       '.xn-command-rail button',
     ]), []);
+    await petPage.getByRole('tab', { name: '对话' }).click();
+    const chatFillGap = await petPage.evaluate(() => {
+      const content = document.querySelector('.xn-panel__content');
+      const compose = document.querySelector('.xn-chat-compose');
+      if (!content || !compose) return Number.POSITIVE_INFINITY;
+      return Math.abs(content.getBoundingClientRect().bottom - compose.getBoundingClientRect().bottom);
+    });
+    assert.ok(chatFillGap <= 2, `expanded pet chat left ${chatFillGap}px of unused card space`);
     const originalPetTheme = await petPage.evaluate(() => document.documentElement.dataset.theme || 'light');
     await petPage.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
     await petPage.screenshot({ path: path.join(outputRoot, `pet-expanded-light-${afterCardResize.windowBounds.width}x${afterCardResize.windowBounds.height}.png`), omitBackground: true });
@@ -693,6 +760,14 @@ async function main() {
     await petPage.screenshot({ path: path.join(outputRoot, `pet-expanded-dark-${afterCardResize.windowBounds.width}x${afterCardResize.windowBounds.height}.png`), omitBackground: true });
     await petPage.evaluate((theme) => { document.documentElement.dataset.theme = theme; }, originalPetTheme);
     process.stderr.write('[native-desktop] collapsed and expanded pet captured\n');
+
+    await petPage.getByRole('tab', { name: '联动' }).click();
+    await petPage.getByRole('button', { name: 'DG-Lab Pulse', exact: true }).click();
+    await mainPage.bringToFront();
+    await mainPage.locator('[data-testid="waveform-workspace"] .dglab-replay').waitFor();
+    assert.equal(await mainPage.locator('[data-testid="desktop-shell"]').getAttribute('data-view'), 'workspace');
+    assert.equal(await mainPage.locator('[data-testid="waveform-workspace"] .dglab-replay').count(), 1);
+    process.stderr.write('[native-desktop] pet-to-main exact waveform deep link verified\n');
 
     assert.equal(await petPage.evaluate(() => document.visibilityState), 'visible');
     assert.equal(await petPage.locator('[data-testid="pet-surface"]').isVisible(), true);
@@ -730,6 +805,8 @@ async function main() {
       globalJudgmentPromoted: true,
       settingsJudgmentDeduplicated: true,
       controlCenterConsolidated: true,
+      waveformWorkspaceUnified: true,
+      petWaveformDeepLinkVerified: true,
       petLayout: await getPetLayout(petPage),
       petVisibleAlongsideMain: true,
       mainFocusedFromPet: true,

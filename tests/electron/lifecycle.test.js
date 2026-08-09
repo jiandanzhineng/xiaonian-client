@@ -203,6 +203,36 @@ describe('Electron lifecycle', () => {
     assert.equal(update(petEvent, { interactionId: 'stale', sequence: 3, dx: 0, dy: 0 }).error.code, 'PET_WINDOW_INTERACTION_STALE');
   });
 
+  test('allows only the pet renderer to request an allowlisted main-workspace target', async () => {
+    const harness = createHarness();
+    const lifecycle = createDesktopLifecycle(harness.dependencies);
+    await lifecycle.start();
+    const mainWindow = lifecycle.getMainWindow();
+    const petWindow = lifecycle.getPetWindow();
+    const navigate = harness.ipcMain.handlers.get(CHANNELS.navigateMainWindow);
+
+    const forged = navigate({ sender: mainWindow.webContents }, 'workspace.waveform.ycy');
+    assert.equal(forged.ok, false);
+    assert.equal(forged.error.code, 'MAIN_NAVIGATION_CALLER_REJECTED');
+    assert.deepEqual(mainWindow.webContents.sent, []);
+
+    const unknown = navigate({ sender: petWindow.webContents }, 'https://example.com/steal');
+    assert.equal(unknown.ok, false);
+    assert.equal(unknown.error.code, 'MAIN_NAVIGATION_TARGET_REJECTED');
+    assert.deepEqual(mainWindow.webContents.sent, []);
+
+    const accepted = navigate({ sender: petWindow.webContents }, 'workspace.waveform.dglab');
+    assert.deepEqual(accepted, {
+      ok: true,
+      target: { view: 'workspace', section: 'waveform', source: 'dglab' },
+    });
+    assert.deepEqual(mainWindow.webContents.sent, [[
+      CHANNELS.mainNavigation,
+      { view: 'workspace', section: 'waveform', source: 'dglab' },
+    ]]);
+    assert.equal(mainWindow.isVisible(), true);
+  });
+
   test('restores clamped pet bounds on a negative-coordinate display and clears a destroyed gesture', async () => {
     const leftDisplay = { workArea: { x: -1280, y: 0, width: 1280, height: 800 } };
     const primaryDisplay = { workArea: { x: 0, y: 0, width: 1440, height: 900 } };

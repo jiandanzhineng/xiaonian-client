@@ -41,13 +41,15 @@ this repository ledger owns the durable implementation queue.
 - P0: converge device status, realtime control and device-related Settings into
   one control center. The shell-level `全局高级判断与快捷控制` is now the
   shared top projection and quick-repair host; the old read-only context strip
-  and Settings-hosted duplicate are rejected. Remaining work is to merge the
-  actual device, live-control, safety-limit, model-blocker and diagnostic
-  workflows so users do not switch pages just to inspect prerequisites.
+  and Settings-hosted duplicate are rejected. The first detailed center now
+  owns authorized target, live input/output, safety limit, model blocker,
+  sampling, short test and audit. Remaining work is real-main-client activation,
+  reconnect/multi-device states and advanced diagnostics, not another editor.
 - P0: extend the global safety/control projection to every output-producing
   workflow. The desktop shell now projects current device, output, safety and
-  model repair, and Control short tests have repair commands; waveforms, YCY,
-  DG-Lab, games, story and pet shortcuts still need the same contextual gate.
+  model repair; Control short tests and the unified waveform/YCY/DG-Lab
+  workspace now have contextual repair commands. Games, story and remaining pet
+  shortcuts still need the same gate and return-to-task behavior.
 - P1: make model configuration deep-linkable from every blocked model-using
   surface. Settings now has a visible model section; conversation, story, voice
   and play surfaces must repair missing model state and return without losing
@@ -81,8 +83,11 @@ this repository ledger owns the durable implementation queue.
   editors, isolated state, generic Settings jumps, nested navigation, empty
   full pages and mismatched controls without waiting for more user examples.
 - P1: unify generic waveforms, DG-Lab Pulse and YCY replay under one waveform
-  workspace after the shell/settings/context round; pet and HUD retain status,
-  stop and exact-workspace handoff only.
+  workspace. The first native information-architecture slice is `mock-tested`
+  and the pet now retains only status, stop and exact handoff. Still unfinished:
+  normalized timeline/undo/history/recovery contracts and removal of complete
+  YCY/DG-Lab editors from the Tavern HUD after a safe installed-client activation
+  seam exists.
 - P1: when the user next clears or authorizes replacing the active goal, rebuild
   it from the complete requirements charter plus this ledger and the verification
   matrix. Do not rebuild from memory, and do not mark the existing active
@@ -135,6 +140,15 @@ this repository ledger owns the durable implementation queue.
 - `mock-tested`: a temporary mutation negative control removed the pet-renderer
   sender guard in memory and made `tests/electron/lifecycle.test.js` fail,
   proving the IPC authorization test is active evidence.
+- `mock-tested`: one native waveform workspace now owns library/generation, YCY
+  audio/recording and DG-Lab Pulse adapters with one playback owner, contextual
+  safety projection and exact pet handoff. Frontend tests pass at 112; the real
+  browser matrix covers six widths, two themes, all sources, continuous resize,
+  keyboard, 125% effective zoom and scroll-container top/editor/bottom captures;
+  live Electron covers the handoff and retains the 80-frame zero-eye-drift gate.
+  Screenshot review also removed raw sensor precision, fixed mobile STOP overlap,
+  repeated embedded titles and expanded-card dead space. Tavern duplicate
+  editors and normalized timeline/history remain unfinished.
 - `blocked`: full product acceptance still lacks real multi-display/DPI and
   display-disconnect coverage, packaged Electron restart/fresh-install
   evidence, low-resource measurement, main-client native size controls and
@@ -724,14 +738,15 @@ Updated: 2026-08-09.
   separately authorized physical-device readback are complete.
 - Non-user-authored reference repositories still carry license, copyright,
   provenance and compatibility risk until each one is explicitly reviewed.
-- The next primary product-coherence slice is the unified native waveform
-  workspace: converge generic waveforms, DG-Lab pulse, YCY recordings and live
-  audio into one source/preview/mapping/safety/playback/history workflow while
-  retaining brand-specific adapters. The independent main-client conformance
-  pass, complete native desktop/pet visual matrix and local STT/TTS measured
-  selection remain parallel acceptance candidates. Current seven-tab
-  empty-install and real SillyTavern acceptance stay
-  in the P2 compatibility/release gate and must not displace those milestones.
+- The next primary product-coherence slice continues below the new native
+  waveform shell: define the normalized timeline, stale-preview invalidation,
+  undo/version, progress/readback and history/recovery contracts, then prove a
+  packaged-client activation/recovery seam that lets the Tavern compatibility
+  HUD drop its duplicate YCY/DG-Lab editors. The independent main-client
+  conformance pass, complete native desktop/pet visual matrix and local STT/TTS
+  measured selection remain parallel acceptance candidates. Current seven-tab
+  empty-install and real SillyTavern acceptance stay in the P2 compatibility/
+  release gate and must not displace those milestones.
   It must not import BLE/Web Bluetooth/Python runtime, copy GPL third-party code
   into this repository or enable the ycy-controller-public remote tunnel.
 - Latency optimization must continue from the new backend measurement seam:

@@ -9,6 +9,7 @@ import {
 } from '../ycyReplay.mjs';
 
 const emit = defineEmits(['close']);
+defineProps({ embedded: { type: Boolean, default: false } });
 const runtime = useXiaoNianRuntime();
 const state = runtime.state;
 const inputRef = ref(null);
@@ -61,6 +62,8 @@ const blocker = computed(() => {
   if (!imported.value?.recording?.id) return '请先导入录制';
   if (!selectedDeviceId.value) return '请选择 YCY 设备';
   if (ycyPause.value.paused) return 'YCY/Yokonex 定时暂停中';
+  const ownershipBlocker = runtime.waveformOwnershipBlocker('ycy');
+  if (ownershipBlocker) return ownershipBlocker;
   return permission.value.reasons[0] || '';
 });
 const audioBlocker = computed(() => {
@@ -68,6 +71,8 @@ const audioBlocker = computed(() => {
   if (!audioDeviceId.value) return '请选择 YCY 设备';
   if (!audioChannels.value.length) return '至少选择一个跟随通道';
   if (ycyPause.value.paused) return 'YCY/Yokonex 定时暂停中';
+  const ownershipBlocker = runtime.waveformOwnershipBlocker('audio', { allowSame: state.ycyAudioPreviewing });
+  if (ownershipBlocker) return ownershipBlocker;
   return audioPermission.value.reasons[0] || '';
 });
 const canPreviewAudio = computed(() => !audioBlocker.value && !state.ycyAudioStarting && !state.ycyAudioStopping && !state.ycyReplayBusy);
@@ -211,8 +216,8 @@ updateLocalPreview();
 
 <template>
   <section class="ycy-replay" aria-label="YCY 音频与录制">
-    <header class="ycy-replay__head">
-      <button type="button" class="ycy-icon-button" title="返回联动" aria-label="返回联动" @click="emit('close')"><ArrowLeft :size="16" /></button>
+    <header class="ycy-replay__head" :data-embedded="embedded ? 'true' : 'false'">
+      <button v-if="!embedded" type="button" class="ycy-icon-button" title="返回联动" aria-label="返回联动" @click="emit('close')"><ArrowLeft :size="16" /></button>
       <div><span>YCY STUDIO</span><strong>音频与录制</strong></div>
       <em :data-tone="badgeTone">{{ badgeText }}</em>
     </header>

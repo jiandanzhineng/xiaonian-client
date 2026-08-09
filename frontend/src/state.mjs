@@ -139,6 +139,15 @@ export function deviceOutput(device) {
   return { strength, voltage, shock };
 }
 
+export function formatMetricValue(value, fractionDigits = 1) {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return '—';
+  const digits = Math.min(3, Math.max(0, Math.floor(asFiniteNumber(fractionDigits, 1))));
+  const factor = 10 ** digits;
+  const rounded = Math.round(parsed * factor) / factor;
+  return String(Object.is(rounded, -0) ? 0 : rounded);
+}
+
 export function normalizeHistory(payload) {
   const rows = Array.isArray(payload?.history) ? payload.history : Array.isArray(payload) ? payload : [];
   return rows

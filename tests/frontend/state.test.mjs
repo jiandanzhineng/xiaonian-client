@@ -4,6 +4,7 @@ import {
   createOutputPayload,
   deriveOutputPermission,
   deviceOnline,
+  formatMetricValue,
   normalizeHistory,
   normalizeWaveformBars,
   watchdogView,
@@ -68,6 +69,14 @@ describe('frontend fail-closed state', () => {
     assert.equal(deviceOnline({ id: 'unknown' }), false);
     assert.equal(deviceOnline({ id: 'online', connected: true }), true);
     assert.equal(deviceOnline({ id: 'offline', connected: false }), false);
+  });
+
+  test('live metrics use bounded stable precision instead of leaking sensor floats into compact UI', () => {
+    assert.equal(formatMetricValue(78.3394317626953), '78.3');
+    assert.equal(formatMetricValue(-0.0001), '0');
+    assert.equal(formatMetricValue(12.3456, 2), '12.35');
+    assert.equal(formatMetricValue(Number.NaN), '—');
+    assert.equal(formatMetricValue(1.23456, 99), '1.235');
   });
 
   test('frontend payload clamps to configured limits without trusting form bounds', () => {

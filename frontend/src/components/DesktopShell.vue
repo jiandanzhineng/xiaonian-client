@@ -1,6 +1,7 @@
 <script setup>
-import { computed, nextTick, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import {
+  AudioLines,
   Gamepad2,
   MessageCircleMore,
   Moon,
@@ -15,6 +16,7 @@ import CompanionView from '../views/CompanionView.vue';
 import DeviceAccessView from '../views/DeviceAccessView.vue';
 import PlaysView from '../views/PlaysView.vue';
 import SettingsView from '../views/SettingsView.vue';
+import WorkspaceView from '../views/WorkspaceView.vue';
 import StatusCockpit from './StatusCockpit.vue';
 import FlowPanel from './FlowPanel.vue';
 import { useXiaoNianRuntime } from '../runtime.mjs';
@@ -22,13 +24,18 @@ import { useXiaoNianRuntime } from '../runtime.mjs';
 const runtime = useXiaoNianRuntime();
 const state = runtime.state;
 const storage = globalThis.localStorage;
-const activeView = ref('xiaonian');
+const allowedWorkspaceSources = Object.freeze(['library', 'ycy', 'dglab']);
+const routeParams = new URLSearchParams(globalThis.location?.search || '');
+const initialWorkspaceSource = allowedWorkspaceSources.includes(routeParams.get('source')) ? routeParams.get('source') : 'library';
+const activeView = ref(routeParams.get('view') === 'workspace' ? 'workspace' : 'xiaonian');
+const workspaceSource = ref(initialWorkspaceSource);
 const activePanel = ref('');
 const theme = ref(globalThis.document?.documentElement?.dataset?.theme === 'dark' ? 'dark' : 'light');
 const mainContent = ref(null);
 const viewScrollPositions = new Map();
 const views = Object.freeze([
   { key: 'xiaonian', label: '小念', icon: MessageCircleMore },
+  { key: 'workspace', label: '工作区', icon: AudioLines },
   { key: 'devices', label: '控制中心', icon: RadioTower },
   { key: 'plays', label: '玩法', icon: Gamepad2 },
   { key: 'settings', label: '设置', icon: Settings2 },
@@ -71,6 +78,16 @@ async function showPetWindow() {
 function unavailable(message) {
   runtime.notify(message, 'warning');
 }
+
+async function handleDesktopNavigation(event) {
+  const target = event?.detail;
+  if (target?.view !== 'workspace' || target?.section !== 'waveform' || !allowedWorkspaceSources.includes(target.source)) return;
+  workspaceSource.value = target.source;
+  await navigate('workspace');
+}
+
+onMounted(() => globalThis.window?.addEventListener?.('xiaonian:desktop-navigate', handleDesktopNavigation));
+onBeforeUnmount(() => globalThis.window?.removeEventListener?.('xiaonian:desktop-navigate', handleDesktopNavigation));
 </script>
 
 <template>
@@ -114,6 +131,7 @@ function unavailable(message) {
 
     <main ref="mainContent" class="native-shell__content" tabindex="-1">
       <CompanionView v-if="activeView === 'xiaonian'" @navigate="navigate" />
+      <WorkspaceView v-else-if="activeView === 'workspace'" :source="workspaceSource" @update:source="workspaceSource = $event" @navigate="navigate" />
       <DeviceAccessView v-else-if="activeView === 'devices'" @navigate="navigate" />
       <PlaysView v-else-if="activeView === 'plays'" />
       <SettingsView v-else />

@@ -1,5 +1,140 @@
 # Quality Decay Ledger
 
+## 2026-08-09 Unified Native Waveform Workspace
+
+Base commit and rollback point: `8a93bdb` (`fix: stabilize live pet avatar
+motion`). The `GDDZ` worktree was clean at entry. Development Vite and Electron
+remain available at `127.0.0.1:5174` and CDP `127.0.0.1:9224`. No physical
+device output is authorized or performed in this round.
+
+### Before Action
+
+- Latest-commit review: the avatar repair is isolated and keeps all waveform
+  behavior unchanged, but the product still has no authoritative main-client
+  waveform workflow. `WaveformStudio`, `YcyReplayStudio` and
+  `DglabPulseReplayStudio` are three complete editors under the global pet's
+  `LinkTab`; each separately imports or selects a source, previews it, maps a
+  device, arms playback, plays and stops. The desktop shell exposes only
+  `小念/控制中心/玩法/设置`, so a full production capability is trapped in the
+  compact companion surface.
+- The false product assumption is that implementation-source or brand
+  differences justify separate user workflows. The shared user job is one
+  waveform lifecycle; XiaoNian JSON/library/draft, DG-Lab `.pulse`, YCY event
+  recordings and YCY microphone following are source adapters with distinct
+  normalization semantics, not four navigation destinations. Keeping them in
+  the pet also wrongly makes a global projection surface the primary editor.
+- Depth inventory to preserve: generic search, recommendation, deterministic
+  generation, JSON/`.pulse` import, metrics, low-intensity trial and feedback;
+  YCY recording events, recent imports, timed pause and local-preview-before-
+  device microphone following; DG-Lab channel/frame/frequency/intensity
+  semantics and backend preview. Existing scheduler, watchdog, permission,
+  confirmation, playback-handle and stop contracts remain authoritative.
+- UI skill evidence: reread `ui-ux-pro-max/SKILL.md` and
+  `references/quick-reference.md`; searched `dense desktop waveform timeline
+  editor playback transport safety status`, `audio waveform editor data
+  visualization desktop tool` and `time series waveform playback timeline`.
+  Selected one task-oriented desktop workspace, visible wait/success/error
+  feedback, line/area timeline presentation with accessible numeric fallback,
+  always-reachable stop, contextual blockers and restrained data-dense layout.
+  Rejected music-streaming dark styling, cyberpunk/HUD decoration, card-heavy
+  dashboards and three editors placed side by side because they obscure task
+  ownership or preserve duplication.
+
+### Decision And Planned Falsification
+
+- Add `工作区` as a first-class desktop destination and make `工作区 / 波形` the
+  sole full editor. Its source switch changes the adapter inside one common
+  task frame; it does not create brand/file-format pages. Preserve each existing
+  source implementation in this slice while the shared frame owns source
+  choice, source truth, contextual device/safety/model projection and global
+  playback ownership. Follow-up normalization can then extract shared stages
+  without deleting proven depth.
+- Replace the pet's three full-editor entries with one concise projection that
+  shows current waveform/audio/replay state, offers immediate stop through the
+  existing emergency-stop path and deep-links to the exact main-client
+  workspace. Add an allowlisted Electron IPC command; reject unknown targets,
+  reject non-pet senders and never accept a URL from renderer input.
+- One-step horizon: establish the authoritative destination and exact handoff
+  with a rollback to `8a93bdb`. Ten-step horizon: extract normalized source,
+  timeline, capability mapping, stale-preview invalidation, single ownership,
+  history and recovery contracts while retaining all adapters. Hundred-step
+  horizon: new brands, file formats, recommendation engines and platform-native
+  companions inherit one capability/source interface rather than another full
+  editor; migrations and plugin compatibility remain projections.
+- Pre-mortem: a visually unified shell could merely hide three unrelated
+  editors, deep links could be spoofed, playing one source could leave another
+  source apparently available, or responsive navigation could hide STOP and
+  source labels. Counterfactual: if source workflows prove irreducibly
+  different, one workspace can become a confusing mode switch. The acceptance
+  test therefore requires common lifecycle semantics plus source-specific
+  depth and visible source identity; future evidence may split only an
+  independently complete user job, not a format or brand.
+- Planned falsification: static ownership contracts reject full editor imports
+  from `LinkTab`, frontend tests require one desktop workspace and all four
+  source adapters, Electron tests reject unknown targets and main-window
+  callers, and a sender-guard negative control must fail when removed. Current
+  runtime inspection covers empty/offline/error/playing projections, both
+  themes, keyboard order, zoom and continuous responsive measurements. Full
+  packaged, real-main-client, physical-device and real-user evidence remain
+  `blocked`.
+
+### Result
+
+- `mock-tested`: the native shell now owns one top-level `工作区`; its waveform
+  task keeps `图库与生成`, `YCY 音频与录制` and `DG-Lab Pulse` as source
+  adapters inside one source/preview/mapping/playback frame. `KeepAlive`
+  preserves in-progress adapter state, while device, control, safety, model,
+  current session and repair actions remain beside the active editor.
+- `mock-tested`: the pet no longer imports or renders any full waveform editor.
+  Its `联动` tab shows the shared session summary, emergency stop and three exact
+  handoffs. The Electron main process accepts only three symbolic targets from
+  the pet renderer, rejects forged main-renderer and unknown-target calls, then
+  focuses the main window and dispatches the normalized destination.
+- `mock-tested`: generic playback, YCY replay, DG-Lab replay and live YCY audio
+  now share one frontend ownership guard. Global stop clears all three replay
+  handles/timers after backend acknowledgement. This does not alter the backend
+  scheduler, watchdog, preview confirmation or automatic-stop contracts.
+- Visual review found and repaired sibling defects outside the first green
+  path: Chinese headings had clipped glyph boxes, compact telemetry rendered a
+  raw `78.3394317626953`, a fixed mobile STOP covered editor commands, narrow
+  navigation clipped `控制中心`, the embedded generic editor repeated the page
+  title, and expanded pet chat left resized card space unused. Telemetry now has
+  a tested bounded display formatter; mobile STOP occupies a dedicated grid
+  row; 320px navigation keeps complete text and omits redundant icons; and the
+  native pet thread expands to its card boundary.
+- `mock-tested`: `npm run test:frontend` passed 112 tests. The current browser
+  verifier passed all three sources at `320/375/768/1024/1440/1920` in both
+  themes, continuous `320..1920` resizing in 40px increments, keyboard source
+  order and a 1024px physical/819px effective-CSS 125% zoom case. It captures
+  top, editor and bottom states at 320/375 and checks global plus workspace text
+  boxes and mobile-STOP overlap. The live Electron verifier passed at
+  `1180x800`, exercised the exact pet-to-DG-Lab handoff, direct orb/card resizing
+  and filled expanded chat, and resampled 80 production-motion frames over
+  `6320ms`: eye-gap and left/right eye-line drift remained exactly `0`.
+
+### Hostile Review And Residual
+
+- A stale Electron main process was deliberately not accepted as deep-link
+  evidence: renderer reload could expose the new preload API while the old main
+  process had no IPC handler. After a full development-process restart, the
+  actual pet-to-main flow passed. Browser `body.style.zoom=1.25` was also
+  rejected as false evidence because it necessarily expands a 1024px document
+  to 1280px; the recorded test uses an honest effective CSS viewport instead.
+- SillyTavern still owns complete YCY and DG-Lab JSON preview/play editors. It
+  cannot yet use the Electron-only symbolic handoff, so cross-surface sole
+  ownership is `blocked` pending a reviewed packaged-client activation contract
+  with unavailable-client recovery. Until then the native desktop is the sole
+  main-client editor, but the compatibility HUD remains a known duplicate.
+- The common shell still hosts three existing adapter components rather than a
+  normalized timeline model. Shared undo/version history, stale-preview
+  invalidation, progress/readback and recovery must be extracted before the
+  architecture can be called unified below the information layer.
+- Quality dimensions: functionality, UX, maintainability and observability are
+  `improved`; safety and security are `unchanged` with additional sender/target
+  tests; evidence integrity is `improved`; installation and physical-device
+  compatibility remain `unknown`; packaged platforms, fresh install, low-end
+  performance, real-user acceptance and hardware readback remain `blocked`.
+
 ## 2026-08-09 Live Pet Avatar Motion Stability Repair
 
 Base commit and rollback point: `0da66cf` (`fix: replace unstable pet avatar

@@ -28,11 +28,14 @@ class MockWebContents extends EventEmitter {
   constructor() {
     super();
     this.currentUrl = '';
+    this.sent = [];
   }
 
   setWindowOpenHandler(handler) { this.windowOpenHandler = handler; }
 
   getURL() { return this.currentUrl; }
+
+  send(...args) { this.sent.push(args); }
 }
 
 function createBrowserWindowMock() {

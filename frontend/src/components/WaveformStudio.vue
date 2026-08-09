@@ -5,6 +5,7 @@ import { useXiaoNianRuntime } from '../runtime.mjs';
 import { createWaveformPresentation, filterWaveformsByBodyPart } from '../waveformPresentation.mjs';
 
 const emit = defineEmits(['close']);
+defineProps({ embedded: { type: Boolean, default: false } });
 const runtime = useXiaoNianRuntime();
 const state = runtime.state;
 const query = ref('');
@@ -41,6 +42,8 @@ const trialBlocker = computed(() => {
   if (!selectedWaveform.value) return '未选择波形';
   if (draftUnsaved.value) return '请先保存候选波形';
   if (!selectedDeviceId.value) return '请选择试用设备';
+  const ownershipBlocker = runtime.waveformOwnershipBlocker('waveform');
+  if (ownershipBlocker) return ownershipBlocker;
   return permission.value.reasons[0] || '';
 });
 const canRunTrial = computed(() => !trialBlocker.value && !state.outputBusy && !state.waveformBusy);
@@ -179,9 +182,9 @@ async function stopPlayback() {
 
 <template>
   <section class="wave-studio" aria-label="小念波形工作区">
-    <header class="wave-head">
-      <button type="button" class="wave-icon-button" title="返回联动" aria-label="返回联动" @click="emit('close')"><ArrowLeft :size="16" /></button>
-      <div><span>WAVE LAB</span><strong>波形工作区</strong></div>
+    <header class="wave-head" :data-embedded="embedded ? 'true' : 'false'">
+      <button v-if="!embedded" type="button" class="wave-icon-button" title="返回联动" aria-label="返回联动" @click="emit('close')"><ArrowLeft :size="16" /></button>
+      <div><span>{{ embedded ? 'LIBRARY / GENERATOR' : 'WAVE LAB' }}</span><strong>{{ embedded ? '图库与生成' : '波形工作区' }}</strong></div>
       <em :data-tone="trialTone">{{ trialBadge }}</em>
     </header>
 

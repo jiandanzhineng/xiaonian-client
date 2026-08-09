@@ -9,6 +9,7 @@ import {
 } from '../dglabReplay.mjs';
 
 const emit = defineEmits(['close']);
+defineProps({ embedded: { type: Boolean, default: false } });
 const runtime = useXiaoNianRuntime();
 const state = runtime.state;
 const inputRef = ref(null);
@@ -37,6 +38,8 @@ const permission = computed(() => runtime.dglabReplayPermission(selectedDevice.v
 const blocker = computed(() => {
   if (!imported.value?.pulse) return '请先预览 DG-Lab pulse';
   if (!selectedDeviceId.value) return '请选择 DG-Lab 设备';
+  const ownershipBlocker = runtime.waveformOwnershipBlocker('dglab');
+  if (ownershipBlocker) return ownershipBlocker;
   return permission.value.reasons[0] || '';
 });
 const canPlay = computed(() => !blocker.value && !state.dglabReplayBusy && !state.outputBusy);
@@ -124,8 +127,8 @@ updateLocalPreview();
 
 <template>
   <section class="ycy-replay dglab-replay" aria-label="DG-Lab pulse 回放">
-    <header class="ycy-replay__head dglab-replay__head">
-      <button type="button" class="ycy-icon-button dglab-replay__back" title="返回联动" aria-label="返回联动" @click="emit('close')"><ArrowLeft :size="16" /></button>
+    <header class="ycy-replay__head dglab-replay__head" :data-embedded="embedded ? 'true' : 'false'">
+      <button v-if="!embedded" type="button" class="ycy-icon-button dglab-replay__back" title="返回联动" aria-label="返回联动" @click="emit('close')"><ArrowLeft :size="16" /></button>
       <div><span>DG-LAB REPLAY</span><strong>pulse 回放</strong></div>
       <em :data-tone="state.dglabReplayPlayback ? 'ok' : replayTone">{{ badgeText }}</em>
     </header>

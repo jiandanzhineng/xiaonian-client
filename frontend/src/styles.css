@@ -9,6 +9,7 @@
 @import './styles/desktop.css';
 @import './styles/native-desktop.css';
 @import './styles/companion.css';
+@import './styles/workspace.css';
 
 :root {
   color-scheme: light;

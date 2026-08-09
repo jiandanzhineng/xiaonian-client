@@ -27,7 +27,7 @@
 .wave-stage { padding: 9px 10px 8px; border: 1px solid rgba(45, 140, 255, 0.14); border-radius: 16px; background: rgba(255, 255, 255, 0.36); overflow: hidden; }
 .wave-stage__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .wave-stage__head div { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.wave-stage__head strong { overflow: hidden; font-size: 13px; line-height: 1.1; text-overflow: ellipsis; white-space: nowrap; }
+.wave-stage__head strong { overflow: hidden; font-size: 13px; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
 .wave-stage__head span { overflow: hidden; color: #607782; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
 .wave-stage__head small { color: #087b75; font-size: 9px; font-weight: 850; white-space: nowrap; }
 .wave-chart { width: 100%; height: clamp(58px, 8svh, 92px); display: block; margin-top: 2px; }

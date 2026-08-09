@@ -883,3 +883,20 @@ test('runtime refuses DG-Lab replay before preview or when the channel is unavai
   assert.match(unsupported.runtime.state.notice.message, /设备不支持当前通道/);
   unsupported.runtime.dispose();
 });
+
+test('one waveform owner blocks every sibling replay until the active session stops', async () => {
+  const ycy = ycyReplayHarness();
+  await ycy.runtime.importYcyRecordingJson('{"events":[{"atMs":0,"channel":"A","speedRaw":4},{"atMs":450,"channel":"A","speedRaw":0}]}');
+  ycy.runtime.state.dglabReplayPlayback = { playbackId: 'already-playing' };
+
+  assert.equal(ycy.runtime.waveformActivity.value.kind, 'dglab');
+  assert.match(ycy.runtime.waveformOwnershipBlocker('ycy'), /DG-Lab Pulse 正在回放/);
+  assert.equal(await ycy.runtime.playYcyReplay({ device: ycy.device }), null);
+  assert.equal(ycy.played.length, 0);
+  assert.match(ycy.runtime.state.notice.message, /请先停止当前会话/);
+
+  ycy.runtime.state.dglabReplayPlayback = null;
+  assert.equal(ycy.runtime.waveformOwnershipBlocker('ycy'), '');
+  assert.equal((await ycy.runtime.playYcyReplay({ device: ycy.device })).playbackId, 'play-1');
+  ycy.runtime.dispose();
+});

@@ -10,6 +10,7 @@ const { CHANNELS } = require('../../electron/lifecycle');
 test('preload exposes only the fixed desktop contract and never accepts an install path', async () => {
   const source = fs.readFileSync(path.join(__dirname, '..', '..', 'electron', 'preload.js'), 'utf8');
   const invokes = [];
+  const listeners = new Map();
   let exposedName;
   let exposedApi;
   const electron = {
@@ -20,6 +21,7 @@ test('preload exposes only the fixed desktop contract and never accepts an insta
       },
     },
     ipcRenderer: {
+      on(channel, listener) { listeners.set(channel, listener); },
       invoke(...args) {
         invokes.push(args);
         return Promise.resolve({ ok: true });
@@ -42,6 +44,7 @@ test('preload exposes only the fixed desktop contract and never accepts an insta
     'endPetWindowInteraction',
     'getPetWindowLayout',
     'getVersion',
+    'navigateMainWindow',
     'openSillyTavern',
     'requestQuit',
     'setPetWindowLayoutMode',
@@ -55,6 +58,7 @@ test('preload exposes only the fixed desktop contract and never accepts an insta
   await exposedApi.chooseAndInstallSillyTavernPlugin('C:\\renderer-path-must-be-ignored');
   await exposedApi.openSillyTavern('https://example.com/untrusted');
   await exposedApi.showMainWindow('ignored');
+  await exposedApi.navigateMainWindow('workspace.waveform.ycy');
   await exposedApi.showPetWindow('ignored');
   await exposedApi.getPetWindowLayout('ignored');
   await exposedApi.setPetWindowLayoutMode({ mode: 'expanded' });
@@ -67,6 +71,7 @@ test('preload exposes only the fixed desktop contract and never accepts an insta
     [CHANNELS.installSillyTavernPlugin],
     [CHANNELS.openSillyTavern],
     [CHANNELS.showMainWindow],
+    [CHANNELS.navigateMainWindow, 'workspace.waveform.ycy'],
     [CHANNELS.showPetWindow],
     [CHANNELS.petWindowGetLayout],
     [CHANNELS.petWindowSetLayoutMode, { mode: 'expanded' }],
@@ -80,6 +85,7 @@ test('preload exposes only the fixed desktop contract and never accepts an insta
 test('preload publishes pet layout events for direct bridge layout calls', async () => {
   const source = fs.readFileSync(path.join(__dirname, '..', '..', 'electron', 'preload.js'), 'utf8');
   const events = [];
+  const listeners = new Map();
   let exposedApi;
   const layout = {
     mode: 'compact',
@@ -103,6 +109,7 @@ test('preload publishes pet layout events for direct bridge layout calls', async
       },
     },
     ipcRenderer: {
+      on(channel, listener) { listeners.set(channel, listener); },
       invoke(channel, input) {
         if (channel === CHANNELS.petWindowSetLayoutMode) {
           return Promise.resolve({ ok: true, layout: { ...layout, mode: input.mode } });
@@ -128,10 +135,12 @@ test('preload publishes pet layout events for direct bridge layout calls', async
   vm.runInContext(source, context, { filename: 'electron/preload.js' });
 
   await exposedApi.showMainWindow();
+  listeners.get(CHANNELS.mainNavigation)?.({}, { view: 'workspace', section: 'waveform', source: 'dglab' });
   await exposedApi.setPetWindowLayoutMode({ mode: 'expanded' });
   await exposedApi.updatePetWindowInteraction({ interactionId: 'pet-1', sequence: 1, dx: 4, dy: 8 });
 
   assert.deepEqual(events, [
+    { type: 'xiaonian:desktop-navigate', detail: { view: 'workspace', section: 'waveform', source: 'dglab' } },
     { type: 'xiaonian:pet-layout', detail: { ...layout, mode: 'expanded' } },
     { type: 'xiaonian:pet-layout', detail: { ...layout, orbOffset: { x: 12, y: 16 } } },
   ]);

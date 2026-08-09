@@ -9,6 +9,7 @@ import {
   deviceName,
   deviceOnline,
   deviceOutput,
+  formatMetricValue,
   humanError,
   normalizeHistory,
   supportsCapability,
@@ -195,6 +196,14 @@ export function createXiaoNianRuntime({
   const watchdog = computed(() => watchdogView(state.status?.watchdog));
   const aiReady = computed(() => state.settings?.deepseekConfigured === true);
   const onlineDevices = computed(() => state.devices.filter(deviceOnline));
+  const waveformActivity = computed(() => {
+    if (state.ycyAudioFollowing) return { kind: 'audio', label: 'YCY 麦克风跟随中', detail: state.ycyAudioStatus || '设备正在跟随麦克风输入', outputActive: true };
+    if (state.ycyAudioPreviewing || state.ycyAudioStarting) return { kind: 'audio', label: 'YCY 麦克风预览中', detail: state.ycyAudioStatus || '仅本地电平预览', outputActive: false };
+    if (state.playback) return { kind: 'waveform', label: '波形正在播放', detail: '图库、导入或生成波形占用当前会话', outputActive: true };
+    if (state.ycyReplayPlayback) return { kind: 'ycy', label: 'YCY 录制正在回放', detail: 'YCY 事件时间线占用当前会话', outputActive: true };
+    if (state.dglabReplayPlayback) return { kind: 'dglab', label: 'DG-Lab Pulse 正在回放', detail: 'DG-Lab 帧时间线占用当前会话', outputActive: true };
+    return { kind: 'idle', label: '等待预览', detail: '当前没有波形或音频会话', outputActive: false };
+  });
   const messages = computed(() => {
     const rows = [...state.history, ...state.proactiveMessages];
     if (state.chatPending) rows.push({ ...state.chatPending, pending: true });
@@ -497,6 +506,12 @@ export function createXiaoNianRuntime({
     state.stopBusy = true;
     try {
       await api.stopAll();
+      clearTimeoutFn(playbackTimer);
+      clearTimeoutFn(ycyReplayTimer);
+      clearTimeoutFn(dglabReplayTimer);
+      state.playback = null;
+      state.ycyReplayPlayback = null;
+      state.dglabReplayPlayback = null;
       notify('已全停并暂停自动控制', 'good');
     } catch (error) {
       notify(humanError(error, '全部停止未确认，请检查主客户端'), 'danger');
@@ -882,6 +897,13 @@ export function createXiaoNianRuntime({
   } = {}) {
     if (state.ycyAudioPreviewing) return true;
     if (state.ycyAudioStarting || state.ycyAudioStopping) return false;
+    const ownershipBlocker = waveformOwnershipBlocker('audio');
+    if (ownershipBlocker) {
+      state.ycyAudioError = ownershipBlocker;
+      state.ycyAudioStatus = ownershipBlocker;
+      notify(ownershipBlocker, 'danger');
+      return false;
+    }
     if (!ycyAudioInputSupported()) {
       state.ycyAudioError = '当前环境不支持麦克风电平预览。';
       state.ycyAudioStatus = state.ycyAudioError;
@@ -1542,6 +1564,12 @@ export function createXiaoNianRuntime({
     });
   }
 
+  function waveformOwnershipBlocker(requestedKind, { allowSame = false } = {}) {
+    const activity = waveformActivity.value;
+    if (activity.kind === 'idle' || (allowSame && activity.kind === requestedKind)) return '';
+    return `${activity.label}，请先停止当前会话`;
+  }
+
   async function startManualOutput({ capability = 'strength', value, durationMs, device = selectedDevice.value } = {}) {
     if (state.outputBusy) return null;
     const permission = outputPermission(capability, device);
@@ -1589,6 +1617,11 @@ export function createXiaoNianRuntime({
 
   async function playWaveform({ waveform, device = selectedDevice.value, intensity, durationMs } = {}) {
     if (!waveform || state.outputBusy) return null;
+    const ownershipBlocker = waveformOwnershipBlocker('waveform');
+    if (ownershipBlocker) {
+      notify(ownershipBlocker, 'danger');
+      return null;
+    }
     const permission = outputPermission('strength', device);
     if (!permission.allowed) {
       notify(permission.reasons[0] || '设备输出不可用', 'danger');
@@ -1688,6 +1721,11 @@ export function createXiaoNianRuntime({
 
   async function playYcyReplay({ device = selectedDevice.value } = {}) {
     if (state.ycyReplayBusy || state.outputBusy) return null;
+    const ownershipBlocker = waveformOwnershipBlocker('ycy');
+    if (ownershipBlocker) {
+      notify(ownershipBlocker, 'danger');
+      return null;
+    }
     const recordingId = state.ycyReplayImport?.recording?.id;
     if (!recordingId) {
       notify('请先导入 YCY 录制', 'danger');
@@ -1771,6 +1809,11 @@ export function createXiaoNianRuntime({
 
   async function playDglabPulseReplay({ device = selectedDevice.value } = {}) {
     if (state.dglabReplayBusy || state.outputBusy) return null;
+    const ownershipBlocker = waveformOwnershipBlocker('dglab');
+    if (ownershipBlocker) {
+      notify(ownershipBlocker, 'danger');
+      return null;
+    }
     const pulse = state.dglabReplayImport?.pulse;
     if (!pulse) {
       notify('请先预览 DG-Lab pulse', 'danger');
@@ -2031,6 +2074,7 @@ export function createXiaoNianRuntime({
     watchdog,
     aiReady,
     onlineDevices,
+    waveformActivity,
     messages,
     automationLabel,
     screenStateLabel,
@@ -2095,6 +2139,7 @@ export function createXiaoNianRuntime({
     armOrApplyRoleCard,
     exportRoleCard,
     outputPermission,
+    waveformOwnershipBlocker,
     startManualOutput,
     stopManualOutput,
     playWaveform,
@@ -2107,6 +2152,6 @@ export function createXiaoNianRuntime({
     installSillyTavernPlugin,
     initialize,
     dispose,
-    helpers: Object.freeze({ deviceId, deviceName, deviceOnline, deviceOutput, supportsCapability }),
+    helpers: Object.freeze({ deviceId, deviceName, deviceOnline, deviceOutput, formatMetricValue, supportsCapability }),
   });
 }

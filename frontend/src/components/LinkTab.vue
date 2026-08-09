@@ -1,9 +1,6 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue';
-import DglabPulseReplayStudio from './DglabPulseReplayStudio.vue';
 import SettingsPanel from './SettingsPanel.vue';
-import WaveformStudio from './WaveformStudio.vue';
-import YcyReplayStudio from './YcyReplayStudio.vue';
 import { useXiaoNianRuntime } from '../runtime.mjs';
 
 const runtime = useXiaoNianRuntime();
@@ -23,6 +20,8 @@ const adapterSummaryLine = computed(() => state.devicesFresh
   : '设备能力尚未确认');
 const adapterCoverageLine = computed(() => state.devicesFresh ? '适配器状态已读取' : '适配器状态');
 const gameAdapterLine = computed(() => state.game?.running ? '玩法正在运行' : '玩法插件');
+const waveformActivity = runtime.waveformActivity;
+const desktopWorkspaceAvailable = computed(() => typeof globalThis.window?.xiaonianDesktop?.navigateMainWindow === 'function');
 const bridgeConfigHint = computed(() => {
   if (bridgeForm.transport === 'mock') return '先跑通链路';
   if (bridgeForm.dialect === 'ycy-api-bridge') return 'YCY 命令桥';
@@ -48,14 +47,16 @@ watch(() => bridgeForm.adapterId, (adapterId) => {
 function outputCapabilities(device) {
   return (device?.capabilities || device?.bridgeCapabilities || []).filter((item) => ['strength', 'shock', 'waveform'].includes(item)).length;
 }
+
+async function openWaveformWorkspace(source) {
+  const result = await globalThis.window?.xiaonianDesktop?.navigateMainWindow?.(`workspace.waveform.${source}`);
+  if (result?.ok === false) runtime.notify('波形工作区暂时无法打开', 'danger');
+}
 </script>
 
 <template>
   <section class="xn-tab xn-tab--link" aria-label="小念设备联动">
-    <WaveformStudio v-if="view === 'waveform'" @close="view = 'overview'" />
-    <YcyReplayStudio v-else-if="view === 'ycyReplay'" @close="view = 'overview'" />
-    <DglabPulseReplayStudio v-else-if="view === 'dglabReplay'" @close="view = 'overview'" />
-    <SettingsPanel v-else-if="view === 'settings'" @close="view = 'overview'" />
+    <SettingsPanel v-if="view === 'settings'" @close="view = 'overview'" />
     <div v-else-if="view === 'bridge'" class="xn-link-subview">
       <div class="xn-subview-head">
         <button type="button" @click="view = 'overview'">返回联动</button>
@@ -135,19 +136,14 @@ function outputCapabilities(device) {
         <button type="button" @click="view = 'settings'">安全设置</button>
       </div>
 
-      <div class="xn-link-card xn-link-card--wave">
-        <div><strong>波形工作区</strong><span>曲线、推荐、导入与低强度试用</span></div>
-        <button type="button" @click="view = 'waveform'">打开</button>
+      <div class="xn-link-card xn-link-card--wave xn-link-card--workspace">
+        <div><strong>波形工作区</strong><span>{{ waveformActivity.label }} · 完整编辑在小念客户端</span></div>
+        <button v-if="waveformActivity.kind !== 'idle'" type="button" class="xn-link-card__stop" :disabled="state.stopBusy" @click="runtime.emergencyStop">STOP</button>
       </div>
-
-      <div class="xn-link-card xn-link-card--ycy">
-        <div><strong>YCY 音频与录制</strong><span>麦克风跟随、第一方录制与确认播放</span></div>
-        <button type="button" @click="view = 'ycyReplay'">打开</button>
-      </div>
-
-      <div class="xn-link-card xn-link-card--dglab">
-        <div><strong>DG-Lab pulse 回放</strong><span>pulse 导入、预览与确认播放</span></div>
-        <button type="button" @click="view = 'dglabReplay'">打开</button>
+      <div class="xn-workspace-handoff" aria-label="打开波形工作区">
+        <button type="button" :disabled="!desktopWorkspaceAvailable" title="在小念客户端打开图库与生成" @click="openWaveformWorkspace('library')">图库与生成</button>
+        <button type="button" :disabled="!desktopWorkspaceAvailable" title="在小念客户端打开 YCY 音频与录制" @click="openWaveformWorkspace('ycy')">YCY 音频与录制</button>
+        <button type="button" :disabled="!desktopWorkspaceAvailable" title="在小念客户端打开 DG-Lab Pulse" @click="openWaveformWorkspace('dglab')">DG-Lab Pulse</button>
       </div>
     </template>
   </section>

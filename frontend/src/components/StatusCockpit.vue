@@ -61,8 +61,8 @@ function meter(value, maximum) {
     <button type="button" class="flow-dashboard__tile flow-dashboard__tile--sensor" :data-tone="sensorTone" :data-open="activePanel === 'sensor'" @click="emit('toggle', 'sensor')">
       <span>感应</span>
       <div class="flow-dashboard__battery-pair" aria-label="感应通道">
-        <i><small>压</small><b><em :style="{ transform: `scaleY(${meter(pressure, 100)})` }"></em></b><strong>{{ pressure }}</strong></i>
-        <i><small>踮</small><b><em :style="{ transform: `scaleY(${meter(tiptoe, 100)})` }"></em></b><strong>{{ tiptoe }}</strong></i>
+        <i><small>压</small><b><em :style="{ transform: `scaleY(${meter(pressure, 100)})` }"></em></b><strong>{{ runtime.helpers.formatMetricValue(pressure) }}</strong></i>
+        <i><small>踮</small><b><em :style="{ transform: `scaleY(${meter(tiptoe, 100)})` }"></em></b><strong>{{ runtime.helpers.formatMetricValue(tiptoe) }}</strong></i>
       </div>
       <em>{{ pressure || tiptoe ? '读数更新中' : '等待读数' }}</em>
     </button>

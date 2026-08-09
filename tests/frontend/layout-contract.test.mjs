@@ -13,6 +13,7 @@ const welcome = read('frontend', 'src', 'views', 'WelcomeView.vue');
 const companionView = read('frontend', 'src', 'views', 'CompanionView.vue');
 const deviceAccess = read('frontend', 'src', 'views', 'DeviceAccessView.vue');
 const settingsView = read('frontend', 'src', 'views', 'SettingsView.vue');
+const workspaceView = read('frontend', 'src', 'views', 'WorkspaceView.vue');
 const plays = read('frontend', 'src', 'views', 'PlaysView.vue');
 const cockpit = read('frontend', 'src', 'components', 'StatusCockpit.vue');
 const provision = read('frontend', 'src', 'components', 'ProvisionHandoff.vue');
@@ -48,6 +49,7 @@ const css = [
   read('frontend', 'src', 'styles', 'settings.css'),
   read('frontend', 'src', 'styles', 'native-desktop.css'),
   read('frontend', 'src', 'styles', 'companion.css'),
+  read('frontend', 'src', 'styles', 'workspace.css'),
 ].join('\n');
 
 test('desktop and global pet use separate renderer surfaces', () => {
@@ -154,10 +156,12 @@ test('role-card browser verification builds and owns an isolated current-worktre
 test('desktop shell owns native product views without embedding legacy or pet surfaces', () => {
   assert.doesNotMatch(desktopShell, /WelcomeView|StudioView|XiaoNianPet/);
   assert.match(desktopShell, /<CompanionView v-if="activeView === 'xiaonian'"/);
+  assert.match(desktopShell, /<WorkspaceView v-else-if="activeView === 'workspace'"/);
   assert.match(desktopShell, /<DeviceAccessView v-else-if="activeView === 'devices'"/);
   assert.match(desktopShell, /<PlaysView v-else-if="activeView === 'plays'" \/>/);
   assert.match(desktopShell, /<SettingsView v-else \/>/);
   assert.match(desktopShell, /\{ key: 'xiaonian', label: '小念'/);
+  assert.match(desktopShell, /\{ key: 'workspace', label: '工作区'/);
   assert.match(desktopShell, /\{ key: 'devices', label: '控制中心'/);
   assert.match(desktopShell, /\{ key: 'plays', label: '玩法'/);
   assert.match(desktopShell, /\{ key: 'settings', label: '设置'/);
@@ -193,7 +197,9 @@ test('desktop shell projects contextual device safety output and model repair st
 });
 
 test('native XiaoNian conversation is the cold-start client surface and keeps rich context controls', () => {
-  assert.match(desktopShell, /const activeView = ref\('xiaonian'\)/);
+  assert.match(desktopShell, /const activeView = ref\(routeParams\.get\('view'\) === 'workspace' \? 'workspace' : 'xiaonian'\)/);
+  assert.match(desktopShell, /allowedWorkspaceSources = Object\.freeze\(\['library', 'ycy', 'dglab'\]\)/);
+  assert.match(desktopShell, /target\?\.view !== 'workspace' \|\| target\?\.section !== 'waveform'/);
   assert.doesNotMatch(desktopShell, /xiaonian-desktop-view|getItem\([^)]*desktop-view/);
   assert.match(companionView, /data-testid="companion-view"/);
   assert.match(companionView, /aria-label="小念对话工作区"/);
@@ -256,6 +262,8 @@ test('one native control center owns device, realtime and safety work', () => {
     assert.match(cockpit, new RegExp(`emit\\('toggle', ${panel}\\)[\\s\\S]*?${label}|${label}[\\s\\S]*?emit\\('toggle', ${panel}\\)`));
   }
   assert.match(cockpit, /runtime\.helpers\.deviceOutput\(device\.value\)/);
+  assert.match(cockpit, /runtime\.helpers\.formatMetricValue\(pressure\)/);
+  assert.match(controlCenter, /runtime\.helpers\.formatMetricValue\(metric\.value\)/);
   assert.match(cockpit, /state\.settings\?\.safetyConsentAccepted/);
 });
 
@@ -490,10 +498,10 @@ test('waveform studio keeps the original stage and two-step trial layout', () =>
   assert.doesNotMatch(waveform, /\.pulse 未接入|importJson|wave-import/);
 });
 
-test('link tab keeps the original adapter, bridge, preview, waveform, YCY, and DG-Lab hierarchy', () => {
+test('pet link tab keeps adapter handoff and projects one waveform workspace without full editors', () => {
   const template = link.slice(link.indexOf('<template>'));
   const overview = template.slice(template.indexOf('<template v-else>'));
-  const orderedLabels = ['多设备联动', 'adapterCoverageLine', '第三方桥', 'gameAdapterLine', '输出预演', '波形工作区', 'YCY 音频与录制', 'DG-Lab pulse 回放'];
+  const orderedLabels = ['多设备联动', 'adapterCoverageLine', '第三方桥', 'gameAdapterLine', '输出预演', '波形工作区', '图库与生成', 'YCY 音频与录制', 'DG-Lab Pulse'];
   let offset = -1;
   for (const label of orderedLabels) {
     const next = overview.indexOf(label, offset + 1);
@@ -502,10 +510,32 @@ test('link tab keeps the original adapter, bridge, preview, waveform, YCY, and D
   }
   assert.doesNotMatch(link, /xn-device-console|xn-reporting-row|状态刷新/);
   assert.match(link, /@click="view = 'bridge'">第三方桥<\/button>/);
-  assert.match(link, /<YcyReplayStudio v-else-if="view === 'ycyReplay'"/);
-  assert.match(link, /@click="view = 'ycyReplay'">打开<\/button>/);
-  assert.match(link, /<DglabPulseReplayStudio v-else-if="view === 'dglabReplay'"/);
-  assert.match(link, /@click="view = 'dglabReplay'">打开<\/button>/);
+  assert.doesNotMatch(link, /import (?:WaveformStudio|YcyReplayStudio|DglabPulseReplayStudio)/);
+  assert.doesNotMatch(link, /<(?:WaveformStudio|YcyReplayStudio|DglabPulseReplayStudio)/);
+  assert.match(link, /navigateMainWindow\?\.\(`workspace\.waveform\.\$\{source\}`\)/);
+  assert.match(link, /waveformActivity\.kind !== 'idle'/);
+  assert.match(link, /@click="runtime\.emergencyStop">STOP<\/button>/);
+});
+
+test('one native waveform workspace owns all source adapters, context and playback stop', () => {
+  assert.match(workspaceView, /data-testid="waveform-workspace"/);
+  assert.match(workspaceView, /\{ key: 'library',[\s\S]*component: WaveformStudio \}/);
+  assert.match(workspaceView, /\{ key: 'ycy',[\s\S]*component: YcyReplayStudio \}/);
+  assert.match(workspaceView, /\{ key: 'dglab',[\s\S]*component: DglabPulseReplayStudio \}/);
+  assert.match(workspaceView, /<KeepAlive>[\s\S]*<component :is="currentSource\.component" embedded \/>/);
+  assert.match(workspaceView, /runtime\.waveformActivity/);
+  assert.match(workspaceView, /runtime\.stopYcyAudioFollow/);
+  assert.match(workspaceView, /runtime\.stopWaveform/);
+  assert.match(workspaceView, /runtime\.stopYcyReplay/);
+  assert.match(workspaceView, /runtime\.stopDglabReplay/);
+  for (const label of ['设备', '控制', '安全', '模型']) assert.match(workspaceView, new RegExp(`label: '${label}'`));
+  assert.match(workspaceView, /emit\('navigate', row\.repair\)/);
+  assert.match(waveform, /runtime\.waveformOwnershipBlocker\('waveform'\)/);
+  assert.match(ycyReplay, /runtime\.waveformOwnershipBlocker\('ycy'\)/);
+  assert.match(ycyReplay, /runtime\.waveformOwnershipBlocker\('audio'/);
+  assert.match(dglabReplay, /runtime\.waveformOwnershipBlocker\('dglab'\)/);
+  assert.match(css, /\.waveform-workspace__body/);
+  assert.match(css, /\.waveform-workspace__rail/);
 });
 
 test('third-party bridge subview preserves legacy fields while delegating every real-device action', () => {

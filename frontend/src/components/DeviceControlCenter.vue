@@ -244,7 +244,7 @@ onBeforeUnmount(() => globalThis.clearTimeout(armTimer));
     <section class="control-center__live" aria-label="实时输入与输出">
       <article>
         <header><Activity :size="18" /><span><strong>感应输入</strong><small>{{ state.eventsConnected ? '实时更新' : '等待连接' }}</small></span></header>
-        <div v-if="sensorMetrics.length" class="control-center__meters"><label v-for="metric in sensorMetrics" :key="metric.key"><span>{{ metric.label }}</span><i><b :style="{ transform: `scaleX(${percentage(metric) / 100})` }"></b></i><strong>{{ metric.value }}</strong></label></div>
+        <div v-if="sensorMetrics.length" class="control-center__meters"><label v-for="metric in sensorMetrics" :key="metric.key"><span>{{ metric.label }}</span><i><b :style="{ transform: `scaleX(${percentage(metric) / 100})` }"></b></i><strong>{{ runtime.helpers.formatMetricValue(metric.value) }}</strong></label></div>
         <p v-else>设备上线后在这里显示实时传感读数。</p>
       </article>
       <article>
