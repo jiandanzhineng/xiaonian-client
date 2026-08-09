@@ -52,6 +52,37 @@ async function inspectWorkspace(page) {
       '.ycy-replay__metrics strong',
       '.ycy-replay__run label > span',
       '.ycy-replay__run button',
+      '.scene-project__head h2',
+      '.scene-project__mode',
+      '.scene-project__metrics em',
+      '.scene-project__metrics strong',
+      '.scene-project__engineering > header strong',
+      '.scene-project__engineering > header span',
+      '.scene-project__targets > header strong',
+      '.scene-project__targets > header span',
+      '.scene-project__fields > label > span:first-child',
+      '.scene-project__fields select',
+      '.scene-project__number input',
+      '.scene-project__number em',
+      '.scene-project__target strong',
+      '.scene-project__target small',
+      '.scene-project__target select',
+      '.scene-project__target > em',
+      '.scene-project__lossy strong',
+      '.scene-project__lossy small',
+      '.scene-project__linked summary strong',
+      '.scene-project__linked summary small',
+      '.scene-project__linked-switch strong',
+      '.scene-project__linked-switch small',
+      '.scene-project__linked-fields > label > span:first-child',
+      '.scene-project__linked-fields select',
+      '.scene-project__actions > span',
+      '.scene-project__actions button',
+      '.scene-project__result > header strong',
+      '.scene-project__result > header span',
+      '.scene-project__result-targets strong',
+      '.scene-project__result-targets span',
+      '.scene-project__result-targets small',
     ];
     for (const element of document.querySelectorAll(selectors.join(','))) {
       const style = getComputedStyle(element);
@@ -135,12 +166,23 @@ async function main() {
           await page.locator('.waveform-workspace__sources').getByRole('button', { name: labels[source] }).click();
           const editorSelector = source === 'library' ? '.wave-studio' : source === 'ycy' ? '.ycy-replay:not(.dglab-replay)' : '.dglab-replay';
           await page.locator(`[data-testid="waveform-workspace"] ${editorSelector}`).waitFor();
+          await page.locator('.scene-project__linked').evaluate((element) => { element.open = true; });
           if (source === 'dglab') {
             const engineeringText = await page.locator('.dglab-replay__metrics').innerText();
             assert.match(engineeringText, /脉冲频率[\s\S]*Hz/);
             assert.match(engineeringText, /帧间隔[\s\S]*ms\/帧/);
             assert.match(engineeringText, /幅值范围/);
             assert.match(engineeringText, /总时长/);
+          }
+          if (source === 'library') {
+            const compileButton = page.getByRole('button', { name: '编译预览' });
+            assert.equal(await compileButton.isEnabled(), true, `${width}px ${theme} library compile should be available`);
+            await compileButton.click();
+            await page.locator('.scene-project__result').waitFor();
+            const resultText = await page.locator('.scene-project__result').innerText();
+            assert.match(resultText, /DG-Lab 电击主机/);
+            assert.match(resultText, /YCY 电击主机/);
+            assert.match(resultText, /末端全零/);
           }
           assert.deepEqual(await inspectWorkspace(page), [], `${width}px ${theme} ${source}`);
           await page.screenshot({
@@ -183,6 +225,20 @@ async function main() {
       await page.locator('.waveform-workspace__sources button').nth(index).click();
       assert.deepEqual(await inspectWorkspace(page), [], `125% zoom ${source}`);
     }
+
+    await setSettledViewport(page, 1024, 960);
+    await page.goto(`${baseUrl}/?view=workspace&source=library`, { waitUntil: 'domcontentloaded' });
+    await page.locator('[data-testid="scene-project-panel"]').waitFor();
+    const cunzhiTarget = page.locator('.scene-project__target').filter({ hasText: 'CUNZHI01 电击通道' });
+    await cunzhiTarget.locator('input[role="switch"]').check();
+    await page.getByRole('button', { name: '编译预览' }).click();
+    await page.locator('.scene-project__result[data-tone="blocked"]').waitFor();
+    assert.match(await page.locator('.scene-project__result').innerText(), /阻断[\s\S]*载波频率与脉宽语义尚未证实/);
+    await page.locator('.scene-project__lossy input').check();
+    await page.getByRole('button', { name: '编译预览' }).click();
+    await page.locator('.scene-project__result[data-tone="degraded"]').waitFor();
+    assert.match(await page.locator('.scene-project__result').innerText(), /降级[\s\S]*仅保留幅值轮廓/);
+    assert.deepEqual(await inspectWorkspace(page), [], 'CUNZHI01 fail-closed mutation control');
     assert.deepEqual(errors, []);
 
     process.stdout.write(`${JSON.stringify({
@@ -194,6 +250,8 @@ async function main() {
       continuousResize: { from: 320, to: 1920, step: 40 },
       zoom: { factor: zoomFactor, physicalViewport, effectiveCssViewport: effectiveZoomViewport },
       keyboardOrder: true,
+      planOnlyCompilation: true,
+      cunzhiFailClosedMutationControl: true,
       screenshots: fs.readdirSync(outputRoot).sort(),
     }, null, 2)}\n`);
   } finally {

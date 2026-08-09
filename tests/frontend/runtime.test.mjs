@@ -900,3 +900,46 @@ test('one waveform owner blocks every sibling replay until the active session st
   assert.equal((await ycy.runtime.playYcyReplay({ device: ycy.device })).playbackId, 'play-1');
   ycy.runtime.dispose();
 });
+
+test('runtime stores plan-only waveform compilation and clears stale results on failure', async () => {
+  const calls = [];
+  let fail = false;
+  const project = { version: 'xiaonian.waveform-project.v1', durationMs: 100, tracks: [] };
+  const bindings = [{ role: 'electrical.primary', profileId: 'ycy.ems.v2' }];
+  const api = {
+    async waveformProjectProfiles() {
+      return { ok: true, profiles: [{ id: 'ycy.ems.v2', deviceFamily: 'electrical' }] };
+    },
+    async normalizeWaveformProject(input) {
+      calls.push(['normalize', input]);
+      return { ok: true, project: { ...input, id: 'normalized-project' } };
+    },
+    async compileWaveformProject(input, targetBindings) {
+      calls.push(['compile', input, targetBindings]);
+      if (fail) throw new Error('编译器拒绝当前目标');
+      return { ok: true, plan: { id: 'plan-1', status: 'full', previewOnly: true, executionReady: false, targets: [] } };
+    },
+  };
+  const runtime = createXiaoNianRuntime({ api, windowRef: {}, storage: null });
+
+  assert.equal((await runtime.loadWaveformProjectProfiles()).length, 1);
+  assert.equal(runtime.state.waveformProjectProfilesLoaded, true);
+  assert.equal((await runtime.normalizeWaveformProject(project)).id, 'normalized-project');
+  const plan = await runtime.compileWaveformProject(project, bindings);
+  assert.equal(plan.previewOnly, true);
+  assert.equal(plan.executionReady, false);
+  assert.equal(runtime.state.waveformProjectPlan.id, 'plan-1');
+  assert.equal(runtime.state.waveformProjectBusy, false);
+
+  fail = true;
+  assert.equal(await runtime.compileWaveformProject(project, bindings), null);
+  assert.equal(runtime.state.waveformProjectPlan, null);
+  assert.match(runtime.state.waveformProjectError, /编译器拒绝当前目标/);
+  assert.equal(runtime.state.waveformProjectBusy, false);
+  assert.deepEqual(calls, [
+    ['normalize', project],
+    ['compile', project, bindings],
+    ['compile', project, bindings],
+  ]);
+  runtime.dispose();
+});

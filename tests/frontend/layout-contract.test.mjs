@@ -28,6 +28,7 @@ const voice = read('frontend', 'src', 'components', 'VoiceTab.vue');
 const link = read('frontend', 'src', 'components', 'LinkTab.vue');
 const settings = read('frontend', 'src', 'components', 'SettingsPanel.vue');
 const waveform = read('frontend', 'src', 'components', 'WaveformStudio.vue');
+const sceneProject = read('frontend', 'src', 'components', 'SceneProjectPanel.vue');
 const ycyReplay = read('frontend', 'src', 'components', 'YcyReplayStudio.vue');
 const dglabReplay = read('frontend', 'src', 'components', 'DglabPulseReplayStudio.vue');
 const roleCardStudio = read('frontend', 'src', 'components', 'RoleCardStudio.vue');
@@ -549,6 +550,9 @@ test('one native waveform workspace owns all source adapters, context and playba
   assert.match(workspaceView, /key: 'dglab', label: 'Pulse 文件', detail: 'DG-Lab 格式导入适配器'/);
   assert.doesNotMatch(workspaceView, /label: '图库|label: 'DG-Lab Pulse'/);
   assert.match(workspaceView, /<KeepAlive>[\s\S]*<component :is="currentSource\.component" embedded \/>/);
+  assert.match(workspaceView, /<SceneProjectPanel ref="scenePanel" :source="source" \/>/);
+  assert.match(workspaceView, /<strong>目标<\/strong><em :title="targetFlowLabel">/);
+  assert.doesNotMatch(workspaceView, /<strong>映射<\/strong>[\s\S]*compactDeviceName/);
   assert.match(workspaceView, /runtime\.waveformActivity/);
   assert.match(workspaceView, /runtime\.stopYcyAudioFollow/);
   assert.match(workspaceView, /runtime\.stopWaveform/);
@@ -567,6 +571,28 @@ test('one native waveform workspace owns all source adapters, context and playba
   assert.doesNotMatch(dglabReplay, /<strong>pulse 回放<\/strong>/);
   assert.match(css, /\.waveform-workspace__body/);
   assert.match(css, /\.waveform-workspace__rail/);
+});
+
+test('scene project maps one canonical timeline to brand compilers without an execution command', () => {
+  for (const label of ['脉冲频率', '脉冲周期', '脉冲宽度', '每拍时长', '每小节时长', '场景总时长']) {
+    assert.match(sceneProject, new RegExp(label));
+  }
+  for (const label of ['DG-Lab 电击主机', 'YCY 电击主机', 'CUNZHI01 电击通道', 'YCY 飞机杯', 'YCY 灌肠机', 'CUNZHI01 M 通道']) {
+    assert.match(sceneProject, new RegExp(label));
+  }
+  for (const profile of ['dglab.coyote.v3', 'dglab.coyote.v4', 'ycy.ems.v1', 'ycy.ems.v2', 'cunzhi01.first-party']) {
+    assert.match(sceneProject, new RegExp(profile.replaceAll('.', '\\.')));
+  }
+  assert.match(sceneProject, /runtime\.compileWaveformProject\(draftState\.value\.project, draftState\.value\.bindings\)/);
+  assert.match(sceneProject, /同一单调时钟 · 回读校正 · 场景末端全零屏障/);
+  assert.match(sceneProject, /完整/);
+  assert.match(sceneProject, /降级/);
+  assert.match(sceneProject, /阻断/);
+  assert.match(sceneProject, /仅编译预览/);
+  assert.doesNotMatch(sceneProject, /playWaveform|playYcy|playDglab|startOutput|execute/);
+  assert.doesNotMatch(sceneProject, /deviceId|targetId|bluetoothAddress|bleAddress|endpoint|token|secret/i);
+  assert.match(css, /\.scene-project__metrics/);
+  assert.match(css, /\.scene-project__result-targets/);
 });
 
 test('third-party bridge subview preserves legacy fields while delegating every real-device action', () => {

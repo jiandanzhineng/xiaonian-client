@@ -1,7 +1,8 @@
 <script setup>
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { AudioLines, FileJson, Mic, Square, Zap } from '@lucide/vue';
 import DglabPulseReplayStudio from '../components/DglabPulseReplayStudio.vue';
+import SceneProjectPanel from '../components/SceneProjectPanel.vue';
 import WaveformStudio from '../components/WaveformStudio.vue';
 import YcyReplayStudio from '../components/YcyReplayStudio.vue';
 import { useXiaoNianRuntime } from '../runtime.mjs';
@@ -16,6 +17,7 @@ const props = defineProps({
 const emit = defineEmits(['update:source', 'navigate']);
 const runtime = useXiaoNianRuntime();
 const state = runtime.state;
+const scenePanel = ref(null);
 
 const sources = Object.freeze([
   { key: 'library', label: '波形库', detail: '查找、生成、导入与反馈', icon: AudioLines, component: WaveformStudio },
@@ -56,6 +58,8 @@ const contextRows = computed(() => [
   },
 ]);
 const activityTone = computed(() => activity.value.kind === 'idle' ? 'idle' : activity.value.outputActive ? 'warn' : 'ok');
+const targetFlowLabel = computed(() => scenePanel.value?.mappingLabel || '等待可编译输入');
+const targetFlowActive = computed(() => Boolean(state.waveformProjectPlan?.targets?.length));
 
 async function stopCurrent() {
   if (activity.value.kind === 'audio') return runtime.stopYcyAudioFollow();
@@ -89,8 +93,8 @@ async function stopCurrent() {
     <div class="waveform-workspace__flow" aria-label="当前波形流程">
       <span data-active="true"><i>01</i><strong>输入</strong><em>{{ currentSource.label }}</em></span>
       <span :data-active="state.waveformsLoaded || state.ycyReplayImport || state.dglabReplayImport ? 'true' : 'false'"><i>02</i><strong>预览</strong><em>结构与时间线</em></span>
-      <span :data-active="device ? 'true' : 'false'"><i>03</i><strong>映射</strong><em :title="device ? runtime.helpers.deviceName(device) : undefined">{{ device ? runtime.helpers.compactDeviceName(device) : '等待设备' }}</em></span>
-      <span :data-active="activity.kind !== 'idle' ? 'true' : 'false'"><i>04</i><strong>播放</strong><em>{{ activity.label }}</em></span>
+      <span :data-active="targetFlowActive ? 'true' : 'false'"><i>03</i><strong>目标</strong><em :title="targetFlowLabel">{{ targetFlowLabel }}</em></span>
+      <span :data-active="activity.kind !== 'idle' ? 'true' : 'false'"><i>04</i><strong>会话</strong><em>{{ activity.label }}</em></span>
     </div>
 
     <div class="waveform-workspace__body">
@@ -98,6 +102,7 @@ async function stopCurrent() {
         <KeepAlive>
           <component :is="currentSource.component" embedded />
         </KeepAlive>
+        <SceneProjectPanel ref="scenePanel" :source="source" />
       </main>
 
       <aside class="waveform-workspace__rail" aria-label="播放上下文">

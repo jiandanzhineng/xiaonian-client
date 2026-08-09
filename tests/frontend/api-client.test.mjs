@@ -75,6 +75,32 @@ describe('frontend API client', () => {
     assert.ok(calls.every((call) => call.options.method === 'POST'));
   });
 
+  test('waveform project preview uses plan-only relative routes and preserves logical bindings', async () => {
+    const calls = [];
+    const client = new XiaoNianApi({
+      fetchImpl: async (url, options = {}) => {
+        calls.push({ url, options });
+        return jsonResponse({ ok: true });
+      },
+    });
+    const project = { version: 'xiaonian.waveform-project.v1', durationMs: 100, tracks: [] };
+    const bindings = [{ role: 'electrical.primary', profileId: 'ycy.ems.v2' }];
+
+    await client.waveformProjectProfiles();
+    await client.normalizeWaveformProject(project);
+    await client.compileWaveformProject(project, bindings);
+
+    assert.deepEqual(calls.map((call) => call.url), [
+      '/api/waveform-projects/target-profiles',
+      '/api/waveform-projects/normalize',
+      '/api/waveform-projects/compile',
+    ]);
+    assert.equal(calls[0].options.method, 'GET');
+    assert.deepEqual(JSON.parse(calls[1].options.body), { project });
+    assert.deepEqual(JSON.parse(calls[2].options.body), { project, bindings });
+    assert.doesNotMatch(calls[2].options.body, /execute|deviceId|targetId|bluetoothAddress|token|secret/i);
+  });
+
   test('GDDZ YCY replay UI calls only relative XiaoNian backend routes', async () => {
     const calls = [];
     const client = new XiaoNianApi({

@@ -18,6 +18,7 @@ const { PersonaService } = require('./services/personaService');
 const { RoleCardService } = require('./services/roleCardService');
 const { ReplayCompiler } = require('./services/replayCompiler');
 const { ReplayPlayer } = require('./services/replayPlayer');
+const { WaveformProjectCompiler } = require('./services/waveformProjectCompiler');
 const { YcyFeatureMapper } = require('./services/ycyFeatureMapper');
 const { LatencyDiagnosticsService } = require('./services/latencyDiagnosticsService');
 
@@ -117,6 +118,7 @@ function createRuntime(options = {}) {
     clearTimeoutFn: options.clearTimeoutFn,
   });
   const replayCompiler = options.replayCompiler || new ReplayCompiler();
+  const waveformProjects = options.waveformProjects || new WaveformProjectCompiler();
   const replayPlayer = options.replayPlayer || new ReplayPlayer({
     replayCompiler,
     outputScheduler,
@@ -154,6 +156,7 @@ function createRuntime(options = {}) {
     autoPilot,
     voice,
     waveforms,
+    waveformProjects,
     replayCompiler,
     replayPlayer,
     ycyFeatures,

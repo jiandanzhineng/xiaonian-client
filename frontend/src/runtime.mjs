@@ -90,6 +90,8 @@ export function createXiaoNianRuntime({
     history: [],
     proactiveMessages: [],
     waveforms: [],
+    waveformProjectProfiles: [],
+    waveformProjectPlan: null,
     ycyMappings: null,
     ycyReplayImport: null,
     ycyReplayPlayback: null,
@@ -128,6 +130,7 @@ export function createXiaoNianRuntime({
     chatLoaded: false,
     waveformsLoaded: false,
     waveformsError: '',
+    waveformProjectError: '',
     ycyReplayError: '',
     ycyAudioError: '',
     dglabReplayError: '',
@@ -144,6 +147,8 @@ export function createXiaoNianRuntime({
     autopilotBusy: false,
     voiceBusy: false,
     waveformBusy: false,
+    waveformProjectBusy: false,
+    waveformProjectProfilesLoaded: false,
     ycyReplayBusy: false,
     ycyAudioPreviewing: false,
     ycyAudioStarting: false,
@@ -1468,6 +1473,59 @@ export function createXiaoNianRuntime({
     }
   }
 
+  async function loadWaveformProjectProfiles() {
+    if (typeof api.waveformProjectProfiles !== 'function') return [];
+    state.waveformProjectError = '';
+    try {
+      const payload = await api.waveformProjectProfiles();
+      state.waveformProjectProfiles = Array.isArray(payload.profiles) ? payload.profiles : [];
+      return state.waveformProjectProfiles;
+    } catch (error) {
+      state.waveformProjectProfiles = [];
+      state.waveformProjectError = humanError(error, '目标能力读取失败');
+      return [];
+    } finally {
+      state.waveformProjectProfilesLoaded = true;
+    }
+  }
+
+  async function normalizeWaveformProject(project) {
+    if (typeof api.normalizeWaveformProject !== 'function') return null;
+    state.waveformProjectBusy = true;
+    state.waveformProjectError = '';
+    try {
+      const payload = await api.normalizeWaveformProject(project);
+      return payload.project || null;
+    } catch (error) {
+      state.waveformProjectError = humanError(error, '波形工程归一化失败');
+      return null;
+    } finally {
+      state.waveformProjectBusy = false;
+    }
+  }
+
+  async function compileWaveformProject(project, bindings) {
+    if (typeof api.compileWaveformProject !== 'function' || state.waveformProjectBusy) return null;
+    state.waveformProjectBusy = true;
+    state.waveformProjectError = '';
+    state.waveformProjectPlan = null;
+    try {
+      const payload = await api.compileWaveformProject(project, bindings);
+      state.waveformProjectPlan = payload.plan || null;
+      return state.waveformProjectPlan;
+    } catch (error) {
+      state.waveformProjectError = humanError(error, '场景编译失败');
+      return null;
+    } finally {
+      state.waveformProjectBusy = false;
+    }
+  }
+
+  function clearWaveformProjectPreview() {
+    state.waveformProjectPlan = null;
+    state.waveformProjectError = '';
+  }
+
   async function importWaveformJson(value) {
     state.waveformBusy = true;
     try {
@@ -2037,7 +2095,7 @@ export function createXiaoNianRuntime({
     windowRef?.addEventListener?.('offline', onOffline);
     windowRef?.document?.addEventListener?.('visibilitychange', onVisibilityChange);
     windowRef?.speechSynthesis?.addEventListener?.('voiceschanged', updateBrowserVoices);
-    await Promise.all([refresh(), loadPetPreferences(), loadHistory(), loadWaveforms(), loadYcyMappings(), loadVoice(), loadDesktopInfo()]);
+    await Promise.all([refresh(), loadPetPreferences(), loadHistory(), loadWaveforms(), loadWaveformProjectProfiles(), loadYcyMappings(), loadVoice(), loadDesktopInfo()]);
     pollTimer = setIntervalFn(() => refresh({ quiet: true }), POLL_MS);
   }
 
@@ -2114,6 +2172,10 @@ export function createXiaoNianRuntime({
     launchContextMode,
     askWithScreenContext,
     loadWaveforms,
+    loadWaveformProjectProfiles,
+    normalizeWaveformProject,
+    compileWaveformProject,
+    clearWaveformProjectPreview,
     loadAudit,
     provisionStatus,
     startGame,

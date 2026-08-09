@@ -437,6 +437,94 @@ describe('backend routes', () => {
     assert.equal(invalid.body.error.code, 'WAVEFORM_PULSE_FORMAT_INVALID');
   });
 
+  test('canonical waveform project routes expose plan-only cross-brand compilation', async () => {
+    const backend = await launch();
+    const project = {
+      durationMs: 800,
+      tracks: [{
+        id: 'electrical-a',
+        kind: 'electrical',
+        role: 'electrical.primary',
+        channel: 'A',
+        clips: [{
+          id: 'main',
+          durationMs: 800,
+          frames: [
+            { atMs: 0, amplitudePercent: 0, frequencyHz: 25, pulseWidthUs: 20 },
+            { atMs: 100, amplitudePercent: 50, frequencyHz: 30, pulseWidthUs: 40 },
+          ],
+        }],
+      }],
+    };
+
+    const profiles = await request(backend, '/api/waveform-projects/target-profiles');
+    assert.equal(profiles.response.status, 200);
+    assert.equal(profiles.body.profiles.some((profile) => profile.id === 'ycy.ems.v2'), true);
+    assert.equal(profiles.body.profiles.some((profile) => profile.id === 'ycy.cup.v1'), true);
+    assert.equal(profiles.body.profiles.some((profile) => profile.id === 'ycy.enema.v1'), true);
+    assert.equal(profiles.body.dispatch, 'metadata-only-no-device-write');
+
+    const normalized = await request(backend, '/api/waveform-projects/normalize', {
+      method: 'POST',
+      body: JSON.stringify({ project }),
+    });
+    assert.equal(normalized.response.status, 200);
+    assert.equal(normalized.body.project.timing.barDurationMs, 2000);
+    assert.equal(normalized.body.project.tracks[0].clips[0].frames[0].pulseWidthMs, 0.02);
+
+    const commandsBefore = backend.runtime.controlPanelClient.commands.length;
+    const compiled = await request(backend, '/api/waveform-projects/compile', {
+      method: 'POST',
+      body: JSON.stringify({
+        project,
+        bindings: [{ role: 'electrical.primary', profileId: 'ycy.ems.v2' }],
+      }),
+    });
+    assert.equal(compiled.response.status, 200);
+    assert.equal(compiled.body.plan.status, 'full');
+    assert.equal(compiled.body.plan.previewOnly, true);
+    assert.equal(compiled.body.plan.executionReady, false);
+    assert.equal(compiled.body.plan.barriers[0].requireFinalZeroReadback, true);
+    assert.equal(backend.runtime.controlPanelClient.commands.length, commandsBefore);
+    assert.doesNotMatch(JSON.stringify(compiled.body.plan), /deviceId|targetId|clientId|pairingCode|bluetoothAddress|bleAddress/i);
+
+    const blocked = await request(backend, '/api/waveform-projects/compile', {
+      method: 'POST',
+      body: JSON.stringify({
+        project,
+        bindings: [{ role: 'electrical.primary', profileId: 'cunzhi01.first-party' }],
+      }),
+    });
+    assert.equal(blocked.response.status, 200);
+    assert.equal(blocked.body.plan.status, 'blocked');
+    assert.equal(blocked.body.plan.totalActions, 0);
+  });
+
+  test('canonical waveform project routes reject discarded fields and physical identifiers', async () => {
+    const backend = await launch();
+    const project = {
+      durationMs: 100,
+      tracks: [{
+        id: 'electrical-a', kind: 'electrical', role: 'electrical.primary', channel: 'A',
+        clips: [{ id: 'main', durationMs: 100, frames: [{ atMs: 0, amplitudePercent: 1, frequencyHz: 25 }] }],
+      }],
+    };
+    const discarded = await request(backend, '/api/waveform-projects/compile', {
+      method: 'POST',
+      body: JSON.stringify({ project, bindings: [{ role: 'electrical.primary', profileId: 'dglab.coyote.v4' }], execute: true }),
+    });
+    assert.equal(discarded.response.status, 400);
+    assert.equal(discarded.body.error.code, 'WAVEFORM_PROJECT_COMPILE_FIELD_UNSUPPORTED');
+
+    const identifier = await request(backend, '/api/waveform-projects/compile', {
+      method: 'POST',
+      body: JSON.stringify({ project, bindings: [{ role: 'electrical.primary', profileId: 'dglab.coyote.v4', deviceId: 'physical' }] }),
+    });
+    assert.equal(identifier.response.status, 400);
+    assert.equal(identifier.body.error.code, 'WAVEFORM_PROJECT_SECRET_FIELD_REJECTED');
+    assert.equal(backend.runtime.controlPanelClient.commands.length, 0);
+  });
+
   test('GDDZ YCY routes map first-party features without sending device output', async () => {
     const backend = await launch();
     const before = backend.runtime.controlPanelClient.commands.length;

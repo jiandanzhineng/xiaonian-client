@@ -1,5 +1,219 @@
 # Quality Decay Ledger
 
+## 2026-08-09 Canonical Waveform Project And Heterogeneous Scene Foundation
+
+Base commit and rollback point: `267ae2d` (`refactor: retire control center and
+clarify waveform inputs`). The `GDDZ` worktree contains only untracked,
+run-scoped official-protocol PDF research under `tmp/pdfs/`; those files are
+not product input and must be removed after non-secret facts are persisted. No
+physical-device output, BLE write, pairing, provisioning or hardware acceptance
+is authorized. This round is limited to deterministic, output-free project
+normalization, target compilation, virtual fixtures and honest UI projection.
+
+### Before Action
+
+- Latest-commit audit: `267ae2d` correctly retires the top-level control center,
+  makes Settings the owner of persistent device/control authority, keeps raw
+  status in advanced diagnostics and presents `Pulse 文件` as one input to the
+  waveform workspace. It deliberately leaves the old source-shaped backend
+  split intact: `ReplayCompiler.compileYcyRecording` models the first-party YCY
+  cup's A/B/C motors, while `compileDglabPulse` models DG-Lab A/B electrical
+  frames. There is no canonical electrical track, heterogeneous scene project,
+  YCY EMS compiler, CUNZHI01 degradation contract or shared final-zero barrier.
+- Root false assumption: a brand, source file or historical replay endpoint was
+  treated as a product workflow and as a channel vocabulary. YCY cup A/B/C
+  motors, YCY EMS A/B electrical channels, DG-Lab A/B channels, enema pumps and
+  CUNZHI01 strength/shock fields are different actuator semantics even when one
+  scene should coordinate them.
+- Official YCY/Yokonex protocol facts were extracted and visually checked from
+  the public first-party manufacturer documents. YCY EMS v2 has two independent
+  A/B electrical channels, intensity `1..276`, frequency `1..100 Hz`, pulse
+  width `0..100 us`, fixed/realtime/frequency modes, a documented fastest
+  realtime update of `100 ms`, and up to 100 frequency/pulse-width pairs for one
+  selected channel. YCY cup v1 has A/B/C motors, independently reported fixed-
+  mode counts and realtime speed `0..20`. YCY enema v1 has a bidirectional
+  peristaltic pump, forward-only extraction pump, two pressure reports every
+  `200 ms`, battery state and a single all-pump pause command.
+- The enema document exposes fixed protocol cryptographic material. The value
+  must not enter source, fixtures, logs, screenshots, ledgers or generated
+  plans. This repository records only that the independent device runtime needs
+  protected local credential handling; XiaoNian's compiler never accepts or
+  emits transport credentials.
+- First-party CUNZHI01 evidence proves generic `strength`, `shock`, two pressure
+  sensors, reporting and game fields, but does not prove controllable carrier
+  frequency or pulse-width semantics. A CUNZHI01 electrical compile therefore
+  fails closed by default. An explicitly requested envelope-only preview may be
+  generated as `degraded`, strips frequency/pulse-width semantics and still
+  requires future calibration plus user confirmation before execution.
+- Sibling paths: waveform library, audio/recording, Pulse import, old YCY replay,
+  project import/export, no/one/multiple target bindings, duplicate roles,
+  invalid units, dense samples, target range mismatch, mixed-brand scenes,
+  disconnect policy, drift/readback policy, emergency stop and final zero all
+  share the new contract. Existing ReplayPlayer and OutputScheduler are not
+  connected to the new compiler in this round.
+
+### Decision And Planned Falsification
+
+- UI skill evidence for the visible projection slice: reread
+  `ui-ux-pro-max/SKILL.md`, `references/quick-reference.md`,
+  `references/pro-rules.md`, repository `AGENTS.md`, the requirements charter,
+  managed ledger and verification matrix. Ran design-system search `desktop
+  companion waveform multi-device orchestration dense operational tool`, UX
+  search `capability mapping progressive disclosure full degraded blocked
+  visible status contextual repair`, chart search `multi track waveform
+  timeline real time device channels engineering units`, and Vue search
+  `accessible async form loading inline errors status mapping responsive`.
+  Selected explicit units and labels, one in-place mapping editor, progressive
+  disclosure for optional actuator tracks, text plus icon status rather than
+  color alone, visible async/error feedback, focus/touch targets, a 2D time
+  projection with textual fallback, and current-state preservation. Rejected
+  the search result's dark-first cinematic theme, Orbitron/monospace rebrand,
+  red/blue palette, ambient animated effects, Sankey diagram and a new route:
+  they conflict with the established restrained liquid-glass dual-theme client,
+  operational typography, low-resource target and one-workspace ownership.
+- Visible projection decision: replace the flow's false single-device mapping
+  with logical role to profile mappings and backend-produced `full`,
+  `degraded` or `blocked` diagnostics inside the existing workspace. Keep one
+  compile-preview command and no execute command. Electrical engineering fields
+  stay adjacent to electrical targets; cup, enema and CUNZHI01 motion are typed
+  optional tracks on the same scene clock, not brand pages or electrical
+  channels. The rail continues to own current playback/safety context.
+
+- Introduce one versioned, export-safe project schema with monotonic tracks and
+  explicit engineering fields: amplitude percent, carrier frequency in `Hz`,
+  pulse width in `us`, sample offset/clip/loop/total duration in `ms`, tempo and
+  time signature. Electrical and non-electrical actuator tracks are separate
+  types sharing one monotonic scene clock and logical roles.
+- Compile logical roles through versioned capability profiles for DG-Lab,
+  YCY EMS, YCY cup, YCY enema and first-party CUNZHI01. A compiled plan contains
+  no device ID, address, route, token or transport command. It reports `full`,
+  `degraded` or `blocked` fidelity, exact warnings/errors, latency metadata,
+  readback/drift/disconnect policy and a scene-wide stop/final-zero barrier.
+- Alternative rejected: extend the two old replay methods until they call each
+  other. That preserves source-format coupling, conflates cup and EMS channels
+  and makes each new brand another conditional branch. Alternative deferred:
+  connect the canonical plan directly to `OutputScheduler`. Plan-only virtual
+  evidence must first prove bounded deterministic compilation and fail-closed
+  degradation before any execution owner is added.
+- One-step horizon: normalize and compile without physical writes. Ten-step
+  horizon: source adapters feed the schema, the workspace edits one timeline,
+  virtual devices execute a shared clock with drift/disconnect/final-zero
+  checks, and only then the guarded scheduler accepts a confirmed plan.
+  Hundred-step horizon: new brands and platforms add profiles and typed
+  actuators without forking project files, permissions, history or UI.
+- Counterfactual: one canonical schema could become an over-generalized lowest
+  common denominator. Preserve device-specific capability metadata and explicit
+  unsupported/degraded diagnostics; never discard semantics merely to make all
+  targets show green. If a target cannot preserve a required track, the scene
+  remains blocked unless the user explicitly accepts a named lossy preview.
+- Planned falsification: reject duplicate IDs, non-monotonic or out-of-bounds
+  times, unsupported fields/track-target pairs, invalid units and ranges,
+  secret-shaped fields/values, device identifiers, executable text, oversized
+  arrays, unsupported CUNZHI frequency-sensitive compilation and missing role
+  bindings. Prove deterministic output and input immutability, YCY `100 ms`
+  cadence handling, DG-Lab range preservation, cup/enema typed actions, stable
+  multi-target ordering and one final-zero barrier after every target stop.
+  Run a mutation negative control against the CUNZHI fail-closed guard before
+  checkpointing.
+
+### Quality Dimensions Before Change
+
+| Quality dimension | Assessment | Evidence |
+| --- | --- | --- |
+| Functionality | degraded | Three input adapters exist, but no shared project or heterogeneous scene compiler exists |
+| Safety | unchanged | Existing scheduler is fail-closed; the new plan has no execution path yet |
+| Evidence integrity | improved | Official YCY device-family facts and the CUNZHI unknown are separated explicitly |
+| Installation | unchanged | No packaging change is planned |
+| Compatibility | unchanged | Existing replay routes remain untouched in this foundation round |
+| UX | degraded | UI names one workspace but cannot yet prove cross-brand target mapping |
+| Performance | unknown | Compiler bounds are planned but not yet measured |
+| Maintainability | degraded | Source-format compilers duplicate workflow and overload YCY channel semantics |
+| Observability | unknown | Compile diagnostics and policy projection do not exist yet |
+| Security | improved | Protocol credentials are explicitly excluded from project/compiler boundaries |
+
+### Result And Hostile Review
+
+- `mock-tested`: `xiaonian.waveform-project.v1` now normalizes electrical clips
+  and typed actuator events on one bounded monotonic project clock. It preserves
+  explicit frequency, period, pulse width, duty cycle, phase, sample offsets,
+  clip/loop/total duration, tempo, beat and bar semantics. Unknown fields,
+  physical identifiers, secret-shaped values, executable content, duplicate
+  identities, invalid ranges, non-monotonic events and expanded action floods
+  fail before a plan is returned.
+- `mock-tested`: capability compilers cover DG-Lab V3/V4, YCY EMS V1/V2, YCY
+  cup, YCY enema and first-party CUNZHI01 profiles. The same electrical role may
+  compile to DG-Lab and YCY while independently reporting semantic loss. YCY
+  EMS is range-checked and resampled to its documented `100 ms` realtime
+  cadence. Cup A/B/C motor events, enema pump events and CUNZHI01 M-channel
+  relative-strength events remain typed actuator roles on the same scene clock.
+- `mock-tested`: CUNZHI01 electrical compilation is `blocked` by default because
+  carrier frequency and pulse-width semantics are unproved. The UI mutation
+  control selects CUNZHI01, proves a blocked result, then explicitly enables the
+  envelope-only option and proves the result becomes only `degraded`, never
+  executable. CUNZHI01 M-channel plans also remain degraded pending target-range
+  calibration.
+- `mock-tested`: the existing waveform workspace now projects engineering units,
+  logical target profiles, optional heterogeneous action tracks and per-target
+  `full`/`degraded`/`blocked` results in place. The old flow no longer calls one
+  selected physical device a mapping. Plan routes and frontend calls have no
+  execute command, device identity or transport data; compile requests leave
+  control-panel command count unchanged. Every plan is `previewOnly`, every
+  target is `executionReady: false`, and one scene-wide final-zero barrier
+  requires stop acknowledgement and final zero readback before future execution.
+- Focused evidence passed: 71 frontend/API/runtime/layout tests, 53 compiler and
+  backend-route tests, production frontend build and `git diff --check`.
+  `verify:waveform-workspace:browser` passed 320/375/768/1024/1440/1920, both
+  themes, all three source adapters, 40px continuous resizing, 125% effective
+  zoom, keyboard order, plan-only compilation and the CUNZHI mutation control.
+  `verify:native-desktop` passed against Electron CDP at `1180x800`, including
+  the independent pet geometry and current waveform handoffs. Screenshot review
+  found and repaired a false `0 ms` beat/bar summary before source preview.
+- Hostile diff review found no route from the new compiler to `OutputScheduler`,
+  no plan field that can identify a physical device, no persisted protocol
+  credential and no optimistic stale-plan retention after API failure. Existing
+  source-specific replay endpoints still execute separately and are not evidence
+  that the canonical project can run across brands. An isolated source mutation
+  replaced the CUNZHI `allowLossyEnvelope` guard with an always-false branch;
+  `waveformProjectCompiler.test.js` then failed its CUNZHI fail-closed case as
+  expected, proving the guard's regression test can reject the defect.
+- Residual risks returned to Unfinished: multi-track timeline editing,
+  undo/version/history, normalized import/export migration, a deterministic
+  virtual scene runner, ownership lease, late-action fencing, synchronized
+  readback/drift/disconnect handling, per-device safe recovery, guarded physical
+  binding, low-resource performance, packaged/fresh-install and hardware
+  acceptance. CUNZHI carrier semantics and strength calibration remain blocked;
+  binding its E and M logical roles to one physical host also needs an explicit
+  coalescing and ownership contract in the future runner.
+- User visual review rejected the visible projection as a product workflow.
+  `波形库` and `Pulse 文件` still expose overlapping import/preview/playback
+  responsibilities as source-shaped destinations, while `场景与目标` defaults
+  to protocol/compiler language and eleven engineering fields before the user
+  can see or manipulate a waveform. The current panel is retained only as an
+  `implemented` compiler inspection surface for this rollback point; it is not
+  accepted UI/UX and must not be used as the visual baseline for the next
+  round. The next surface must provide one waveform workbench, one combined
+  material/file intake, a directly manipulable multi-track timeline, device
+  tracks on that timeline, beginner controls for rhythm/strength/duration/loop,
+  and progressively disclosed engineering parameters with immediate visual
+  feedback.
+
+### Quality Dimensions After Change
+
+| Quality dimension | Assessment | Evidence |
+| --- | --- | --- |
+| Functionality | improved | One canonical project and heterogeneous plan compiler replace source-only planning |
+| Safety | improved | Plan-only routes, strict bounds, fail-closed CUNZHI and final-zero barrier are enforced |
+| Evidence integrity | improved | UI and API distinguish full, degraded, blocked and non-executable plans |
+| Installation | unchanged | No installer or package behavior changed; fresh install was not rerun |
+| Compatibility | improved | DG-Lab V3/V4 and YCY EMS V1/V2 profiles plus typed device families share one contract |
+| UX | degraded | User review found duplicate source-shaped responsibilities, an exposed compiler mental model and no usable visual multi-track editor |
+| Performance | unknown | Action limits exist, but compiler latency and low-resource cost are not benchmarked |
+| Maintainability | improved | Source adapters feed versioned track and capability boundaries |
+| Observability | improved | Per-target diagnostics, action counts, policies and barriers are projected |
+| Security | improved | Secret/executable/identifier rejection and credential-free plans have adversarial tests |
+
+Rollback this round to `267ae2d`.
+
 ## 2026-08-09 Settings Ownership And Cross-Brand Waveform IA Repair
 
 Base commit and rollback point: `1b4c71a` (`fix: remove clipped native pet

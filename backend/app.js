@@ -239,6 +239,20 @@ function outputInput(body = {}, source = 'manual') {
   };
 }
 
+function strictWaveformProjectEnvelope(body, allowed, code) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    throw new XiaoNianError(code, '波形工程请求必须是对象', 400);
+  }
+  const unsupported = Object.keys(body).filter((key) => !allowed.includes(key));
+  if (unsupported.length) {
+    throw new XiaoNianError(code, '波形工程请求包含不支持字段', 400, { fields: unsupported });
+  }
+  if (!body.project || typeof body.project !== 'object' || Array.isArray(body.project)) {
+    throw new XiaoNianError('WAVEFORM_PROJECT_REQUIRED', '需要波形工程对象', 400);
+  }
+  return body;
+}
+
 function tavernOutputSource(req) {
   return req.headers['x-st-source'] === 'sillytavern-hud'
     ? 'sillytavern-hud'
@@ -657,6 +671,23 @@ function createApp(runtime, { frontendDir = path.join(__dirname, '..', 'frontend
     }));
   }));
   app.get('/api/waveforms', (req, res) => res.json({ ok: true, waveforms: runtime.waveforms.list({ query: req.query.q }) }));
+  app.get('/api/waveform-projects/target-profiles', (_req, res) => res.json({
+    ok: true,
+    profiles: runtime.waveformProjects.profiles(),
+    dispatch: 'metadata-only-no-device-write',
+  }));
+  app.post('/api/waveform-projects/normalize', (req, res, next) => {
+    try {
+      const body = strictWaveformProjectEnvelope(req.body, ['project'], 'WAVEFORM_PROJECT_NORMALIZE_FIELD_UNSUPPORTED');
+      res.json({ ok: true, project: runtime.waveformProjects.normalize(body.project) });
+    } catch (error) { next(error); }
+  });
+  app.post('/api/waveform-projects/compile', (req, res, next) => {
+    try {
+      const body = strictWaveformProjectEnvelope(req.body, ['project', 'bindings'], 'WAVEFORM_PROJECT_COMPILE_FIELD_UNSUPPORTED');
+      res.json({ ok: true, plan: runtime.waveformProjects.compile(body.project, { bindings: body.bindings }) });
+    } catch (error) { next(error); }
+  });
   app.post('/api/waveforms/import', (req, res, next) => { try { res.json(runtime.waveforms.import(req.body || {})); } catch (error) { next(error); } });
   app.post('/api/waveforms/import-pulse', (req, res, next) => { try { res.json(runtime.waveforms.importPulse(req.body || {})); } catch (error) { next(error); } });
   app.post('/api/waveforms/draft', (req, res, next) => { try { res.json({ ok: true, waveform: runtime.waveforms.draft(req.body || {}) }); } catch (error) { next(error); } });

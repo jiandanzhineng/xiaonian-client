@@ -11,18 +11,21 @@ this repository ledger owns the durable implementation queue.
 
 ### Unfinished
 
-- P0: deepen the unified waveform workspace beyond the current three input
-  adapters. The rejected top-level `控制中心` has been retired without deleting
-  its behavior, `图库` is now `波形库`, and DG-Lab Pulse is presented as a file
-  adapter. Define
-  one normalized multi-track timeline with explicit Hz, ms period/time step,
-  pulse width/duty, amplitude envelope, phase, beat/bar, clip/loop/total
-  duration, A/B and future channel semantics. Map the same electrical tracks to
-  DG-Lab, YCY electrical and CUNZHI01 electrical hosts through capability-aware
-  compilers. Add typed scene tracks for YCY cup/enema, CUNZHI01 non-waveform
-  actuators and later devices with monotonic scheduling, latency compensation,
-  readback/drift correction, disconnect handling, ownership, unified stop and
-  final-zero barriers.
+- P0: deepen the unified waveform workspace beyond the now `mock-tested`
+  canonical project and plan-only target compilers. The schema, explicit
+  engineering units, DG-Lab V3/V4, YCY EMS V1/V2, CUNZHI01 fail-closed electrical
+  profile and typed YCY cup/enema/CUNZHI01 action roles are in place. User
+  review rejects the current source-shaped `波形库`/`Pulse 文件` split and the
+  default eleven-field `场景与目标` compiler panel. First replace it with one
+  waveform workbench: one combined material/file intake, a visual multi-track
+  timeline, direct device tracks, beginner rhythm/strength/duration/loop
+  controls, optional advanced engineering disclosure and live visual feedback.
+  Then build a deterministic output-free virtual scene runner with one monotonic clock,
+  ownership lease, latency compensation, late-action fencing, target readback,
+  drift correction, disconnect cancellation, unified stop and final-zero
+  acknowledgement. Then add visual multi-track editing, undo/version/history,
+  project migration and stale-preview revision checks before any guarded
+  physical binding is considered.
 
 - P0: finish real independent-main-client and hardware acceptance for safe
   shutdown. `xiaonian.stop-all.v1` plus the bounded historical first-party
@@ -135,6 +138,35 @@ this repository ledger owns the durable implementation queue.
   falsifiable prototype wins.
 
 ### Current Evidence And Rejection
+
+- `mock-tested`: one canonical waveform project now feeds logical DG-Lab,
+  YCY EMS and CUNZHI01 electrical profiles plus typed YCY cup, YCY enema and
+  CUNZHI01 M-channel roles. The workspace exposes frequency, period, pulse
+  width, beat, bar, total duration, loops, target protocol versions and named
+  degradation in place. Browser and Electron matrices passed; CUNZHI defaults
+  to blocked and an explicit envelope override remains degraded and
+  non-executable. This proves project normalization and capability planning,
+  not synchronized execution or physical linkage.
+- `blocked`: the visible waveform information architecture is not accepted.
+  `波形库` and `Pulse 文件` still duplicate source intake responsibilities,
+  `场景与目标` exposes implementation and protocol vocabulary by default, and
+  the optional linked-device form is not a visual scene timeline. Browser and
+  Electron matrices prove rendering integrity only; they do not prove that the
+  workflow is intuitive or mature.
+- `implemented`: official YCY/Yokonex device-family protocol research now
+  separates YCY EMS A/B electrical channels from YCY cup A/B/C motors and YCY
+  enema pumps/sensors. EMS v2 documents `1..276` intensity, `1..100 Hz`,
+  `0..100 us`, `100 ms` fastest realtime updates and up to 100 frequency-mode
+  pairs; cup v1 documents three `0..20` realtime motor levels plus fixed modes;
+  enema v1 documents bidirectional peristaltic pumping, forward extraction,
+  `200 ms` dual-pressure reports, battery and all-pump pause. The enema protocol
+  includes fixed cryptographic material; its value is deliberately excluded
+  from product code and evidence. Transport encryption remains the independent
+  control-panel runtime's responsibility.
+- `blocked`: first-party CUNZHI01 evidence proves generic strength/shock and
+  sensor/game fields, not carrier frequency or pulse width. The waveform
+  workspace may target CUNZHI01 only through an explicit fail-closed or named
+  envelope-only degradation plan until a first-party protocol proves more.
 
 - `mock-tested`: after four rejected repair rounds, the unaccepted hand-built
   face is no longer the product placeholder. The compact pet now loads the
@@ -293,15 +325,15 @@ this repository ledger owns the durable implementation queue.
 
 ### Next Safe Slice
 
-Define and validate the canonical waveform/scene data contract before adding
-more editor polish. The first safe slice is an output-free project schema and
-compiler interface for explicit clock, Hz, period/time step, pulse width/duty,
-amplitude, phase, beat/bar, clip/loop/total duration, typed tracks and logical
-target roles. Add virtual capability fixtures that prove the same electrical
-track can compile, visibly degrade or fail closed for DG-Lab, YCY and CUNZHI01,
-while YCY cup/enema and CUNZHI01 non-waveform devices use separate typed tracks.
-Only after those contracts are falsifiable should the UI gain a multi-track
-editor and synchronized virtual-scene runner. No physical output is authorized.
+Build a deterministic output-free virtual scene runner for the compiled plan.
+It must execute all logical targets against zero-only virtual fixtures on one
+injectable monotonic clock, enforce the ownership lease, latency compensation,
+late-action policy, bounded readback freshness, drift/disconnect cancellation
+and one final-zero acknowledgement barrier. Fault, race, restart and mutation
+tests must prove no target continues after a sibling fails. The runner must not
+accept physical identifiers or call `OutputScheduler`. Only after this layer is
+falsifiable should the workspace add a visual multi-track editor and guarded
+physical-binding design. No physical output is authorized.
 
 Updated: 2026-08-09.
 
@@ -316,7 +348,7 @@ Updated: 2026-08-09.
 | P0 | Add GDDZ latency instrumentation before optimizing models | Backend HTTP route, output-scheduler and replay-player P50/P95/P99 baseline is `mock-tested` through `/api/diagnostics/latency`; UI input, intent, model first-token, tool, dispatch, readback, auto-stop, low-end benchmark, fresh install and hardware latency remain `blocked` |
 | P0 | Correct the GDDZ desktop information architecture against the refactored `main` baseline | `implemented`: `2026-08-09-desktop-capability-responsibility-audit.md` inventories ownership and missing depth. Conversation-first cold start and separate pet are `mock-tested`; latest user review rejects the independent control-center destination. Acceptance now requires `小念/工作区/玩法/设置` plus contextual global state, with device/control settings in Settings, realtime waveform/scene work in Workspace and raw audit in advanced diagnostics, followed by full visual/interaction evidence |
 | P0 | Replace the in-client pet panel with a true global desktop pet window | Separate renderer/lifecycle plus compact-orb/expanded-card native geometry, sender-scoped layout IPC, v2 anchor/diameter/card persistence, direct orb resize, visible southeast card resize, keyboard movement, negative-coordinate contract tests and current Electron CDP edge screenshots are `mock-tested`. Remaining acceptance is full eight-edge live verification, multi-display/DPI/disconnect/restart matrix, main-client native size controls, packaged platforms, fresh install, low-resource measurement and real-user acceptance |
-| P0 | Consolidate waveform authoring, replay and multi-device scenes into one native workspace | `mock-tested`: one desktop workspace owns `波形库`, YCY audio/recording input and Pulse-file import with one playback owner; Pulse previews expose derived Hz, ms/frame, amplitude and duration. Still required: normalized engineering timeline, capability compilers for DG-Lab/YCY/CUNZHI01 electrical hosts, typed YCY cup/enema/CUNZHI01 actuator tracks, synchronized scheduling/readback/drift/disconnect/stop barriers, undo/version, stale-preview invalidation, progress/history and recovery. Tavern editors remain until packaged activation and unavailable-client recovery are proven |
+| P0 | Consolidate waveform authoring, replay and multi-device scenes into one native workspace | `mock-tested`: one desktop workspace owns `波形库`, YCY audio/recording input and Pulse-file import; a canonical explicit-unit project compiles logical DG-Lab V3/V4, YCY EMS V1/V2 and fail-closed CUNZHI01 electrical targets plus typed YCY cup/enema/CUNZHI01 action tracks, with per-target fidelity and a non-executable final-zero plan. Still required: visual multi-track editing, deterministic virtual scene scheduling/readback/drift/disconnect/stop acknowledgement, ownership/late-action fencing, undo/version, stale-preview revisioning, progress/history, project migration and recovery. Physical binding and Tavern editor convergence remain blocked |
 | P1 | Prove installed-client activation and compatibility fallback | `mock-tested`: exact three-source URL grammar, cold/warm/macOS lifecycle, main-renderer-ready queue, sender guards, live current-worktree second-instance dispatch and two mutation controls. Still `blocked`: signed packaged macOS/Windows/Linux registration and OS dispatch, clean install/upgrade/competing install, unavailable-client recovery and safe Tavern editor convergence |
 | P1 | Extend safe role cards and global pet personalization beyond the current workbenches | `mock-tested`: JSON role-card preview/apply/export and independent revision-aware pet appearance, motion, size, density, docking, opacity, interaction frequency, behavior and performance settings passed adversarial tests and current production-browser matrices. Remaining evidence is avatar assets, PNG/YAML cards, cloud and multi-client conflict recovery, multiple roles, per-character preferences, Electron-native file dialogs, fresh install and real-user acceptance |
 | P1 | Select local STT/TTS candidates and model packaging rules | Measured model size, startup, memory, first-audio/partial-transcript latency and license review |

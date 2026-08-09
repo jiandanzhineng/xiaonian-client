@@ -141,6 +141,9 @@ export class XiaoNianApi {
     });
   }
   waveforms(query = '') { return this.request(`/waveforms${query ? `?q=${encodeURIComponent(query)}` : ''}`); }
+  waveformProjectProfiles() { return this.request('/waveform-projects/target-profiles'); }
+  normalizeWaveformProject(project) { return this.request('/waveform-projects/normalize', { method: 'POST', body: { project } }); }
+  compileWaveformProject(project, bindings) { return this.request('/waveform-projects/compile', { method: 'POST', body: { project, bindings } }); }
   importWaveforms(input) { return this.request('/waveforms/import', { method: 'POST', body: input }); }
   importPulse(input) { return this.request('/waveforms/import-pulse', { method: 'POST', body: input }); }
   draftWaveform(input) { return this.request('/waveforms/draft', { method: 'POST', body: input }); }
