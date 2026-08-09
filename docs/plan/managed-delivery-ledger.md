@@ -11,6 +11,24 @@ this repository ledger owns the durable implementation queue.
 
 ### Unfinished
 
+- P0: retire the independent top-level `控制中心`; latest user review supersedes
+  its provisional `mock-tested` information architecture. Move persistent
+  device authorization, control permission and safety limits into
+  `设置 / 设备与控制`; move live waveform output, target mapping and multi-device
+  orchestration into the unified waveform workspace; move raw state/protocol/
+  audit to advanced diagnostics. Preserve one state source, global emergency
+  stop and return-to-task repair paths while deleting the redundant destination.
+- P0: deepen the unified waveform workspace beyond the current three source
+  wrappers. Rename `图库` to `波形库`; make DG-Lab Pulse a format adapter; define
+  one normalized multi-track timeline with explicit Hz, ms period/time step,
+  pulse width/duty, amplitude envelope, phase, beat/bar, clip/loop/total
+  duration, A/B and future channel semantics. Map the same electrical tracks to
+  DG-Lab, YCY electrical and CUNZHI01 electrical hosts through capability-aware
+  compilers. Add typed scene tracks for YCY cup/enema, CUNZHI01 non-waveform
+  actuators and later devices with monotonic scheduling, latency compensation,
+  readback/drift correction, disconnect handling, ownership, unified stop and
+  final-zero barriers.
+
 - P0: finish real independent-main-client and hardware acceptance for safe
   shutdown. `xiaonian.stop-all.v1` plus the bounded historical first-party
   adapter are now `mock-tested`; explicit HTML/JSON 404 negotiation, generator
@@ -48,13 +66,12 @@ this repository ledger owns the durable implementation queue.
   slice. Current Settings no longer renders safety consent as a checkbox and
   now gates brand/channel switches behind the parent control; remaining sibling
   surfaces must be audited for the same command/switch/status/consent mismatch.
-- P0: converge device status, realtime control and device-related Settings into
-  one control center. The shell-level `全局高级判断与快捷控制` is now the
-  shared top projection and quick-repair host; the old read-only context strip
-  and Settings-hosted duplicate are rejected. The first detailed center now
-  owns authorized target, live input/output, safety limit, model blocker,
-  sampling, short test and audit. Remaining work is real-main-client activation,
-  reconnect/multi-device states and advanced diagnostics, not another editor.
+- P0: migrate the provisional consolidated control-center behavior to its final
+  contextual owners. The shell-level `全局高级判断与快捷控制` remains the shared
+  projection and quick-repair host, but the detailed center itself is now
+  rejected. Do not lose its authorization, safety, sampling, test, output or
+  audit behavior while distributing each responsibility to Settings, waveform/
+  scene tasks and advanced diagnostics.
 - P0: extend the global safety/control projection to every output-producing
   workflow. The desktop shell now projects current device, output, safety and
   model repair; Control short tests and the unified waveform/YCY/DG-Lab
@@ -131,14 +148,16 @@ this repository ledger owns the durable implementation queue.
   `72x72` visual parent: surface, border, halo and fixed `52x52` identity receive
   one uniform transform while the outer native hit target follows all 73 integer
   orb diameters from `56..128px`. The current minimum/default/larger/maximum
-  identities measure `40.44/52/72.22/92.44px`; complete-orb normalized raster
-  RMSE is `17.80/11.94/7.84`, and normalized identity RMSE is
-  `40.41/30.64/23.57`. Legacy fixed-inset and missing-master-scale mutations are
-  rejected. The idle visual subtree exposes zero animations and produces one
-  unique screenshot hash across 16 frames/1800ms; an injected infinite identity
-  translation is rejected. Expanded mode removes the compact orb and bounds the
-  same identity to `38px` in the real header; current light/dark captures contain
-  neither a giant duplicate head nor an empty identity row. This is a stable
+  identities measure `40.44/52/72.22/92.44px`; after the transparent-edge
+  repair, complete-orb normalized raster RMSE is `19.54/12.59/9.25` and
+  normalized identity RMSE is `40.62/31.21/23.84`. Legacy fixed-inset,
+  missing-master-scale, compact-shadow and expanded-shadow mutations are
+  rejected. Complete-window alpha checks cover compact/expanded light/dark and
+  find no clipped continuous outer ring. The idle visual subtree exposes zero
+  animations and produces one unique screenshot hash across 16 frames/1800ms
+  after compositor settle; injected infinite identity translation is rejected.
+  Expanded mode removes the compact orb and bounds the same identity to `38px`
+  in the real header. This is a stable
   brand placeholder, not accepted final character art. Browser-host role,
   preference and YCY matrices use
   the same component without pretending to prove native window geometry. A
@@ -269,12 +288,15 @@ this repository ledger owns the durable implementation queue.
 
 ### Next Safe Slice
 
-After the first contextual safety/settings checkpoint, inventory every remaining
-state island and duplicated shallow editor, compare current GDDZ against the
-refactored `main` baseline and first-party source behavior, then move to the
-unified waveform workspace. Do not polish Pulse, generic waveforms and YCY
-replay separately unless the work directly contributes to that single workspace
-model.
+Retire the provisional top-level control center without deleting its behavior,
+then deepen the one waveform/scene workspace. Persistent device/control/safety
+configuration belongs in Settings, live target mapping and orchestration in the
+workspace, global status/STOP/repair in the shell and raw audit in diagnostics.
+Rename `图库` to `波形库`; treat DG-Lab Pulse as import; define the canonical
+engineering timeline and capability-aware DG-Lab/YCY/CUNZHI01 electrical target
+compilers plus synchronized YCY cup/enema/CUNZHI01 actuator tracks. Do not polish
+brand editors independently or let the installed-client compatibility seam
+displace this latest P0 product correction.
 
 Updated: 2026-08-09.
 
@@ -287,9 +309,9 @@ Updated: 2026-08-09.
 | P0 | Keep the user's long-form GDDZ vision traceable to concrete actions | The long-term plan now contains a traceability matrix for first-party source fusion, device virtualization, pet/role/story/AI/latency/model/UI/feedback/game/waveform/voice/screen/sensor goals; every later checkpoint must update the row it advances and leave unimplemented rows as `blocked` |
 | P0 | Keep public and first-party source discovery current before each new device family | 2026-08-08 refresh is `implemented`; remaining evidence is per-repository read notes before code-level adoption and user-authenticated access for private/404 sources |
 | P0 | Add GDDZ latency instrumentation before optimizing models | Backend HTTP route, output-scheduler and replay-player P50/P95/P99 baseline is `mock-tested` through `/api/diagnostics/latency`; UI input, intent, model first-token, tool, dispatch, readback, auto-stop, low-end benchmark, fresh install and hardware latency remain `blocked` |
-| P0 | Correct the GDDZ desktop information architecture against the refactored `main` baseline | `implemented`: `2026-08-09-desktop-capability-responsibility-audit.md` now inventories main/pet/Tavern ownership and missing depth. Conversation-first cold start, secondary authorized-device context, integrated realtime control, advanced-only diagnostics and separate pet are `mock-tested`; user acceptance remains `blocked` until editors move to the main client, the five-destination `小念/工作区/控制/设备/设置` model is implemented and full visual/interaction evidence exists |
+| P0 | Correct the GDDZ desktop information architecture against the refactored `main` baseline | `implemented`: `2026-08-09-desktop-capability-responsibility-audit.md` inventories ownership and missing depth. Conversation-first cold start and separate pet are `mock-tested`; latest user review rejects the independent control-center destination. Acceptance now requires `小念/工作区/玩法/设置` plus contextual global state, with device/control settings in Settings, realtime waveform/scene work in Workspace and raw audit in advanced diagnostics, followed by full visual/interaction evidence |
 | P0 | Replace the in-client pet panel with a true global desktop pet window | Separate renderer/lifecycle plus compact-orb/expanded-card native geometry, sender-scoped layout IPC, v2 anchor/diameter/card persistence, direct orb resize, visible southeast card resize, keyboard movement, negative-coordinate contract tests and current Electron CDP edge screenshots are `mock-tested`. Remaining acceptance is full eight-edge live verification, multi-display/DPI/disconnect/restart matrix, main-client native size controls, packaged platforms, fresh install, low-resource measurement and real-user acceptance |
-| P0 | Consolidate waveform authoring and replay into one native workspace | `mock-tested`: one desktop `工作区 / 波形` owns XiaoNian library/generation, YCY recording/live audio and DG-Lab Pulse adapters with one playback owner; the pet keeps status, STOP and exact handoff. Still required: normalized timeline, undo/version, stale-preview invalidation, progress/readback, feedback/history and recovery. Tavern editors remain until packaged activation and unavailable-client recovery are proven |
+| P0 | Consolidate waveform authoring, replay and multi-device scenes into one native workspace | `mock-tested`: one desktop workspace currently wraps library/generation, YCY recording/live audio and DG-Lab Pulse with one playback owner. Latest acceptance requires `波形库` naming, DG-Lab Pulse as import adapter, a normalized engineering timeline, capability compilers for DG-Lab/YCY/CUNZHI01 electrical hosts, typed YCY cup/enema/CUNZHI01 actuator tracks, synchronized scheduling/readback/drift/disconnect/stop barriers, undo/version, stale-preview invalidation, progress/history and recovery. Tavern editors remain until packaged activation and unavailable-client recovery are proven |
 | P1 | Prove installed-client activation and compatibility fallback | `mock-tested`: exact three-source URL grammar, cold/warm/macOS lifecycle, main-renderer-ready queue, sender guards, live current-worktree second-instance dispatch and two mutation controls. Still `blocked`: signed packaged macOS/Windows/Linux registration and OS dispatch, clean install/upgrade/competing install, unavailable-client recovery and safe Tavern editor convergence |
 | P1 | Extend safe role cards and global pet personalization beyond the current workbenches | `mock-tested`: JSON role-card preview/apply/export and independent revision-aware pet appearance, motion, size, density, docking, opacity, interaction frequency, behavior and performance settings passed adversarial tests and current production-browser matrices. Remaining evidence is avatar assets, PNG/YAML cards, cloud and multi-client conflict recovery, multiple roles, per-character preferences, Electron-native file dialogs, fresh install and real-user acceptance |
 | P1 | Select local STT/TTS candidates and model packaging rules | Measured model size, startup, memory, first-audio/partial-transcript latency and license review |

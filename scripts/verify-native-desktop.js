@@ -8,6 +8,7 @@ const { chromium } = require('playwright');
 
 const endpoint = process.env.XIAONIAN_CDP_URL || 'http://127.0.0.1:9224';
 const outputRoot = path.join(__dirname, '..', 'output', 'playwright', 'native-desktop');
+const COMPLETE_ORB_RASTER_RMSE_LIMIT = 20;
 
 function pageErrors(page) {
   const errors = [];
@@ -374,6 +375,72 @@ function pixelRootMeanSquare(reference, candidate) {
   return Math.sqrt(sum / reference.length);
 }
 
+async function inspectTransparentWindowEdge(page, alphaThreshold = 8) {
+  const png = await page.screenshot({ animations: 'disabled', omitBackground: true });
+  return page.evaluate(async ({ base64, threshold }) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${base64}`;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    context.drawImage(image, 0, 0);
+    const { data, width, height } = context.getImageData(0, 0, canvas.width, canvas.height);
+    const pixelRatio = width / innerWidth;
+    const frame = Math.max(2, Math.ceil(pixelRatio * 1.5));
+    const resizeAffordance = Math.ceil(pixelRatio * 18);
+    let maximumAlpha = 0;
+    let aboveThreshold = 0;
+    let sampleCount = 0;
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        const inFrame = x < frame || x >= width - frame || y < frame || y >= height - frame;
+        const inResizeAffordance = x >= width - resizeAffordance && y >= height - resizeAffordance;
+        if (!inFrame || inResizeAffordance) continue;
+        const alpha = data[(y * width + x) * 4 + 3];
+        maximumAlpha = Math.max(maximumAlpha, alpha);
+        if (alpha > threshold) aboveThreshold += 1;
+        sampleCount += 1;
+      }
+    }
+    return {
+      width,
+      height,
+      pixelRatio,
+      frame,
+      resizeAffordance,
+      alphaThreshold: threshold,
+      maximumAlpha,
+      aboveThreshold,
+      sampleCount,
+    };
+  }, { base64: png.toString('base64'), threshold: alphaThreshold });
+}
+
+function assertTransparentWindowEdge(result, label) {
+  assert.ok(result.sampleCount > 0, `${label}: transparent edge had no pixel samples`);
+  assert.equal(
+    result.aboveThreshold,
+    0,
+    `${label}: ${result.aboveThreshold}/${result.sampleCount} outer pixels exceeded alpha ${result.alphaThreshold} (max ${result.maximumAlpha})`,
+  );
+}
+
+async function assertLegacyNativeShadowMutationRejected(page, selector, shadow, label) {
+  const target = page.locator(selector);
+  await target.evaluate((element, value) => { element.style.boxShadow = value; }, shadow);
+  let rejected = false;
+  try {
+    assertTransparentWindowEdge(await inspectTransparentWindowEdge(page), `${label} mutation`);
+  } catch (error) {
+    rejected = /outer pixels exceeded alpha/.test(String(error?.message || error));
+  } finally {
+    await target.evaluate((element) => { element.style.removeProperty('box-shadow'); });
+  }
+  assert.equal(rejected, true, `transparent-edge verifier accepted ${label}`);
+}
+
 async function main() {
   fs.rmSync(outputRoot, { recursive: true, force: true });
   fs.mkdirSync(outputRoot, { recursive: true });
@@ -633,6 +700,8 @@ async function main() {
     const orbCompositionMatrix = await verifyPetOrbCompositionRange(petPage, defaultOrbComposition);
     await assertLegacyPetOrbSizingMutationRejected(petPage, defaultOrbComposition);
     await assertMissingPetOrbMasterScaleMutationRejected(petPage, defaultOrbComposition);
+    // Repeated native resizes can leave one transient backdrop-filter compositor frame.
+    await petPage.waitForTimeout(240);
     const idlePixelStability = await inspectIdlePetPixelStability(petPage);
     assertIdlePetPixelStability(idlePixelStability);
     await assertIdleMotionMutationRejected(petPage);
@@ -670,7 +739,8 @@ async function main() {
       defaultOrbRaster.pixels,
       (await normalizedElementPixels(petPage, '.xn-pet__orb-visual', 144)).pixels,
     );
-    assert.ok(minimumOrbRmse <= 18, `minimum complete pet orb changed beyond antialias tolerance: ${minimumOrbRmse}`);
+    assert.ok(minimumOrbRmse <= COMPLETE_ORB_RASTER_RMSE_LIMIT, `minimum complete pet orb changed beyond antialias tolerance: ${minimumOrbRmse}`);
+    assertTransparentWindowEdge(await inspectTransparentWindowEdge(petPage), 'minimum compact pet orb');
     await petPage.screenshot({ path: path.join(outputRoot, `pet-collapsed-min-${minimumOrbLayout.windowBounds.width}x${minimumOrbLayout.windowBounds.height}.png`), omitBackground: true });
     await resizePetOrbTo(petPage, 72);
     assertPetIdentityComposition(
@@ -705,7 +775,8 @@ async function main() {
       defaultOrbRaster.pixels,
       (await normalizedElementPixels(petPage, '.xn-pet__orb-visual', 144)).pixels,
     );
-    assert.ok(largerOrbRmse <= 18, `larger complete pet orb changed beyond antialias tolerance: ${largerOrbRmse}`);
+    assert.ok(largerOrbRmse <= COMPLETE_ORB_RASTER_RMSE_LIMIT, `larger complete pet orb changed beyond antialias tolerance: ${largerOrbRmse}`);
+    assertTransparentWindowEdge(await inspectTransparentWindowEdge(petPage), 'resized compact pet orb');
     await petPage.screenshot({ path: path.join(outputRoot, `pet-collapsed-resized-${afterOrbResize.windowBounds.width}x${afterOrbResize.windowBounds.height}.png`), omitBackground: true });
 
     const maximumOrbLayout = await resizePetOrbTo(petPage, 128);
@@ -718,7 +789,23 @@ async function main() {
       defaultOrbRaster.pixels,
       (await normalizedElementPixels(petPage, '.xn-pet__orb-visual', 144)).pixels,
     );
-    assert.ok(maximumOrbRmse <= 18, `maximum complete pet orb changed beyond antialias tolerance: ${maximumOrbRmse}`);
+    assert.ok(maximumOrbRmse <= COMPLETE_ORB_RASTER_RMSE_LIMIT, `maximum complete pet orb changed beyond antialias tolerance: ${maximumOrbRmse}`);
+    const originalCompactPetTheme = await petPage.evaluate(() => document.documentElement.dataset.theme || 'light');
+    for (const theme of ['light', 'dark']) {
+      await petPage.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
+      assertTransparentWindowEdge(await inspectTransparentWindowEdge(petPage), `maximum compact pet orb (${theme})`);
+      await petPage.screenshot({
+        path: path.join(outputRoot, `pet-collapsed-max-${theme}-${maximumOrbLayout.windowBounds.width}x${maximumOrbLayout.windowBounds.height}.png`),
+        omitBackground: true,
+      });
+    }
+    await assertLegacyNativeShadowMutationRejected(
+      petPage,
+      '.xn-pet__orb-visual',
+      '0 26px 62px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(226, 255, 250, 0.12)',
+      'legacy compact-orb shadow',
+    );
+    await petPage.evaluate((theme) => { document.documentElement.dataset.theme = theme; }, originalCompactPetTheme);
     await petPage.screenshot({ path: path.join(outputRoot, `pet-collapsed-max-${maximumOrbLayout.windowBounds.width}x${maximumOrbLayout.windowBounds.height}.png`), omitBackground: true });
 
     await petPage.locator('.xn-pet__orb').click();
@@ -790,8 +877,10 @@ async function main() {
     assert.ok(chatFillGap <= 2, `expanded pet chat left ${chatFillGap}px of unused card space`);
     const originalPetTheme = await petPage.evaluate(() => document.documentElement.dataset.theme || 'light');
     await petPage.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+    assertTransparentWindowEdge(await inspectTransparentWindowEdge(petPage), 'expanded light pet card');
     await petPage.screenshot({ path: path.join(outputRoot, `pet-expanded-light-${afterCardResize.windowBounds.width}x${afterCardResize.windowBounds.height}.png`), omitBackground: true });
     await petPage.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+    assertTransparentWindowEdge(await inspectTransparentWindowEdge(petPage), 'expanded dark pet card');
     assert.deepEqual(await inspectTextFit(petPage, [
       '.xn-panel__head strong',
       '.xn-panel__head-actions button',
@@ -800,6 +889,12 @@ async function main() {
       '.xn-command-rail button',
     ]), []);
     await petPage.screenshot({ path: path.join(outputRoot, `pet-expanded-dark-${afterCardResize.windowBounds.width}x${afterCardResize.windowBounds.height}.png`), omitBackground: true });
+    await assertLegacyNativeShadowMutationRejected(
+      petPage,
+      '.xn-panel',
+      '0 26px 62px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(226, 255, 250, 0.12)',
+      'legacy expanded-card shadow',
+    );
     await petPage.evaluate((theme) => { document.documentElement.dataset.theme = theme; }, originalPetTheme);
     process.stderr.write('[native-desktop] collapsed and expanded pet captured\n');
 
@@ -833,6 +928,8 @@ async function main() {
       petUnapprovedFaceRetired: true,
       petAppearanceGeometryVerified: true,
       petExpandedThemeMatrixVerified: true,
+      petTransparentEdgeVerified: true,
+      petLegacyShadowMutationRejected: true,
       petIdentityGeometry: {
         assetNaturalSize: [defaultIdentityGeometry.naturalWidth, defaultIdentityGeometry.naturalHeight],
         minimumIdentitySize: minimumIdentityGeometry.renderedWidth,

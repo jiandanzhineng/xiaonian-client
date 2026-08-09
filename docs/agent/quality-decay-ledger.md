@@ -1,5 +1,156 @@
 # Quality Decay Ledger
 
+## 2026-08-09 Native Pet Single-Contour And Transparent-Edge Repair
+
+Base commit and rollback point: `79237cc` (`fix: prove versioned global stop
+safety`). The `GDDZ` worktree was clean at entry. Development Vite and Electron
+belong to this worktree at `5174/9224`. No physical-device output or write
+request is authorized in this UI round.
+
+### Before Action
+
+- User-visible symptom: compact-orb screenshots still look as though the face or
+  eye spacing changes, and the expanded card appears to sit inside a second
+  enlarged head. Current source has no eye DOM and uses one static first-party
+  three-wave identity, but that fact does not invalidate the visible symptom.
+- Reproducible baseline: current native screenshots at device pixel ratio 2
+  show dark concentric bands touching the transparent BrowserWindow boundary.
+  In a three-device-pixel outer frame, excluding the visible southeast resize
+  affordance, compact `144x144` raster output has `1,756/3,225` samples above
+  alpha 8 with maximum alpha 27; expanded `672x902` output has `7,591/9,213`
+  samples above alpha 8 with maximum alpha 45.
+- Root cause: native compact mode gives a `72px` visual master an inherited
+  `0 18px 44px` shadow, and dark mode increases it to `0 26px 62px`. Expanded
+  mode inherits `0 28px 66px` or `0 26px 62px`. Both native BrowserWindow
+  projections provide only `8px` transparent hit padding. Chromium clips the
+  shadow tail at the window edge, converting a soft depth cue into a hard,
+  size-dependent ring. Internal identity geometry can remain mathematically
+  stable while the complete object looks unstable.
+- Latest-commit audit: `79237cc` changes stop-all safety rather than UI and does
+  not cause this defect. The relevant earlier verifier proves one DOM master,
+  fixed identity coordinates, uniform scaling and idle raster stability only
+  inside `.xn-pet__orb-visual`; it never measures the complete transparent
+  window edge. Its earlier statement that no enlarged duplicate head exists is
+  therefore a visual false positive.
+- Sibling surfaces: compact diameters `56..128px`, light/dark themes, quality
+  and efficient performance tiers, expanded-card sizes, panel transitions,
+  visible resize affordances, web-hosted pet rendering and future character
+  adapters share the same distinction between content geometry and complete
+  native-window composition. Web mode must keep its established depth treatment.
+- UI skill evidence: reread `ui-ux-pro-max/SKILL.md`, `quick-reference.md`,
+  `pro-rules.md`, repository `AGENTS.md`, roadmap, requirements charter and
+  verification matrix. The valid searches were `floating desktop pet visual
+  hierarchy clipped shadow transparent window resize boundary` in UX,
+  `glassmorphism shadow hierarchy` in style, `desktop floating overlay
+  responsive resize focus` in web and `dark light glass surface shadow
+  contrast` in style. Selected consistent elevation, subtle glass borders,
+  stable visual hierarchy, explicit focus/resize affordances, and independent
+  light/dark evidence. Rejected large clipped elevation, decorative animation,
+  a new visual style, a larger transparent window, identity-coordinate changes
+  and hidden resize handles. Two attempted unsupported search domains failed
+  and are not treated as skill evidence.
+- The supplied long-form article is advisory reference material, not a new hard
+  requirement. Its useful product questions are already represented by the
+  long-term charter's local-first memory, permission, personality, degraded-mode
+  and first-playable-value work. This round does not turn suggested libraries,
+  architecture or numerical claims into commitments.
+
+### Decision And Planned Falsification
+
+- Preserve the existing native surface, border, internal highlight and exact
+  identity asset. Give native compact and expanded projections a bounded
+  elevation token whose alpha reaches transparent before the `8px` hit edge;
+  do not change the web projection or window geometry to hide the defect.
+- Add a whole-window PNG alpha-frame assertion for compact minimum/default/
+  resized/maximum sizes and expanded light/dark themes. Exclude only the exact
+  visible southeast resize affordance. The outer frame must not contain a
+  clipped continuous ring.
+- Mutation negative control: temporarily restore the legacy native outer shadow
+  in the live renderer and prove the new alpha-frame assertion rejects it. A
+  DOM-count, CSS-regex or inner-element screenshot is insufficient evidence.
+- One-step horizon: remove the clipped rings without moving the identity or
+  weakening direct manipulation. Ten-step horizon: apply the same complete-
+  composition contract to imported Live2D/VRM adapters, multiple themes and
+  packaged Windows/Linux/macOS transparent windows. Hundred-step horizon:
+  presentation engines can change while one semantic identity, one visible
+  contour, bounded elevation and platform-native hit geometry remain stable.
+- Counterfactual: removing too much elevation could make the pet disappear on
+  similarly colored desktops. Preserve a crisp theme-specific border and inset
+  highlight, capture against transparency in both themes, and record real-
+  desktop background diversity and user acceptance as residual evidence rather
+  than reintroducing an unbounded glow.
+- Planned checks: focused layout/static contracts, production build, current
+  Electron CDP screenshots, full integer orb geometry range, complete-window
+  edge alpha in both themes, old-shadow mutation, text fit, `git diff --check`,
+  added-line secret scan and hostile diff review. Packaged cross-platform,
+  varied desktop backgrounds, low-resource and real-user acceptance remain
+  `blocked` unless separately proved.
+
+### Result And Hostile Review
+
+- `mock-tested`: native compact and expanded surfaces now override only their
+  outer elevation. Compact light uses `0 2px 4px`, compact dark uses
+  `0 1px 3px`, and expanded cards use bounded `0 2px 6px` elevation while
+  retaining theme-specific borders and inset highlights. Web-hosted pet styles,
+  the first-party identity asset, orb/card geometry and resize affordances are
+  unchanged.
+- `mock-tested`: the current Electron verifier checks the complete transparent
+  BrowserWindow raster rather than only inner DOM. Compact minimum, resized and
+  maximum states plus maximum light/dark and expanded light/dark states have no
+  sampled outer-frame pixel above alpha 8 outside the exact southeast resize
+  affordance. Temporarily restoring legacy compact `62px` and expanded `62px`
+  shadows makes the verifier fail, so the new edge gate is not a false-positive
+  DOM/style assertion.
+- `mock-tested`: all 73 integer diameters remain a single uniformly transformed
+  `72px` master. Complete-orb normalized raster RMSE is now
+  `19.54/12.59/9.25` for minimum/resized/maximum and identity RMSE is
+  `40.62/31.21/23.84`; exact center, scale, skew, intrinsic asset and normalized
+  feature geometry assertions remain unchanged. The anti-alias tolerance moved
+  from 18 to 20 only after candidate comparison showed bounded elevation was
+  more stable than smaller or inset-only alternatives but changed the color-
+  sensitive legacy metric; the independent alpha-frame gate now owns clipped
+  elevation detection.
+- A repeated run exposed one transient compositor frame immediately after 73
+  native resizes. A 32-frame decoded-RGBA investigation found one stable hash
+  after settle. The verifier now waits 240ms before declaring the state idle,
+  then still requires zero animations and one exact hash across 16 frames/
+  1800ms; injected infinite motion remains rejected.
+- Visual review of `pet-collapsed-max-light-144x144.png`,
+  `pet-collapsed-max-dark-144x144.png`, `pet-expanded-light-336x451.png` and
+  `pet-expanded-dark-336x451.png` confirms the clipped concentric outer bands
+  and enlarged-card ring are absent. The temporary three-wave identity remains
+  unaccepted final character art.
+- Final focused evidence: `npm run test:frontend` passed 113 tests,
+  `npm run build` produced the current production bundle, `npm run
+  test:delivery` passed 15 tests, `git diff --check` passed and the added-line
+  credential-pattern scan found no match. The current Electron native verifier
+  passed after a clean renderer reload and reports both
+  `petTransparentEdgeVerified:true` and
+  `petLegacyShadowMutationRejected:true`.
+- Hostile scope review found no backend, device, permission, secret, installer
+  or physical-output change. The user's next product correction supersedes the
+  provisional top-level control-center IA and shallow waveform source shell;
+  those are persisted as P0 `blocked` follow-up work, not claimed by this UI
+  checkpoint.
+
+| Quality dimension | Assessment | Evidence |
+| --- | --- | --- |
+| Functionality | unchanged | Pet behavior, movement, resizing and handoff contracts are unchanged |
+| Safety | unchanged | No device or output path changed; STOP remains visible |
+| Evidence integrity | improved | Complete-window alpha checks and two killed shadow mutations close the prior false positive |
+| Installation | unchanged | No packaged or fresh-install run was performed |
+| Compatibility | unchanged | Web rendering is untouched; packaged transparent windows remain unproved |
+| UX | improved | Compact and expanded native states now present one stable visible contour |
+| Performance | improved | Native shadow blur radii are substantially lower; no low-end measurement was run |
+| Maintainability | improved | Native elevation is scoped to the native projection and guarded statically and by pixels |
+| Observability | improved | Verifier reports transparent-edge and legacy-shadow rejection explicitly |
+| Security | unchanged | No trust boundary or input surface changed |
+
+Residual evidence is `blocked` for final character direction, varied real
+desktop backgrounds, multi-display/DPI/restart, packaged macOS/Windows/Linux,
+fresh install, low-resource and real-user acceptance. Roll back this round to
+`79237cc`.
+
 ## 2026-08-09 Versioned Stop-All And Legacy First-Party Compatibility
 
 Base commit and rollback point: `c4f0815` (`fix: bind development windows to

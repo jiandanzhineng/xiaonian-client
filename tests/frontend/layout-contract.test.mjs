@@ -395,6 +395,11 @@ test('pet uses the first-party brand asset as a stable placeholder and a bounded
   assert.match(pet, /const NATIVE_ORB_MASTER_DIAMETER = 72/);
   assert.match(pet, /'--xn-orb-scale':\s*\(nativeLayout\.orbDiameter \/ NATIVE_ORB_MASTER_DIAMETER\)\.toFixed\(6\)/);
   assert.match(nativeDesktopCss, /data-pet-host='native'\]\s+\.xn-pet__orb-visual\s*\{[^}]*width:\s*72px[^}]*height:\s*72px[^}]*transform:\s*translate\(-50%, -50%\) scale\(var\(--xn-orb-scale, 1\)\)/is);
+  assert.match(nativeDesktopCss, /data-pet-host='native'\]\s+\.xn-pet__orb-visual\s*\{[^}]*box-shadow:\s*0 2px 4px rgba\(31, 54, 66, 0\.16\)/is);
+  assert.match(nativeDesktopCss, /data-theme='dark'\]\[data-surface='pet'\]\[data-pet-host='native'\]\s+\.xn-pet__orb-visual\s*\{[^}]*box-shadow:\s*0 1px 3px rgba\(0, 0, 0, 0\.22\)/is);
+  assert.match(nativeDesktopCss, /data-surface='pet'\]\s+\.xn-panel\s*\{[^}]*box-shadow:\s*0 2px 6px rgba\(31, 54, 66, 0\.16\)/is);
+  assert.match(nativeDesktopCss, /data-theme='dark'\]\[data-surface='pet'\]\[data-pet-host='native'\]\s+\.xn-panel\s*\{[^}]*box-shadow:\s*0 2px 6px rgba\(0, 0, 0, 0\.28\)/is);
+  assert.doesNotMatch(nativeDesktopCss, /data-pet-host='native'\]\s+\.xn-pet__orb-visual\s*\{[^}]*box-shadow:\s*0 (?:18px 44px|26px 62px)/is);
   assert.match(nativeDesktopCss, /data-pet-host='native'\]\s+\.xn-pet__avatar\s*\{[^}]*--xn-avatar-size:\s*52px/is);
   assert.doesNotMatch(nativeDesktopCss, /--xn-avatar-size:\s*calc\(var\(--xn-orb-diameter/);
   assert.doesNotMatch(nativeDesktopCss, /\.xn-pet__avatar\s*\{[^}]*--xn-avatar-size:\s*max\(42px,\s*calc\(var\(--xn-orb-diameter, 72px\) - 20px\)\)/is);

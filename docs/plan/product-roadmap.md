@@ -152,13 +152,13 @@ firmware or device registry.
   host a second copy of that cockpit, and the old read-only context strip is not
   a sufficient replacement for quick judgment and repair.
 - Device, Control and device-related Settings are one product-control problem,
-  not three destinations. The first consolidation slice is now `mock-tested`:
-  one `控制中心` owns authorized-device selection, main-client handoff, live
-  output/sensors, safety consent/limits, brand channels, sampling, two-step
-  tests and audit; Settings owns only AI behavior, model state and optional
-  integrations. The global strip remains the always-visible projection and
-  quick-repair host rather than a second detailed editor. Full responsive,
-  packaged, real-main-client and hardware acceptance is still `blocked`.
+  not three destinations. The first `控制中心` consolidation is `mock-tested`
+  but latest user review rejects that whole page as another responsibility
+  island. Retire it from primary navigation: persistent authorization, safety,
+  limits and integration settings move to `设置 / 设备与控制`; waveform output,
+  target mapping and multi-device orchestration move to the waveform workspace;
+  audit/protocol detail moves to advanced diagnostics. The global strip remains
+  the always-visible status, emergency-stop and quick-repair projection.
 - Before each later desktop UI implementation slice, run a product-coherence audit
   instead of patching only the latest screenshot. Compare current GDDZ against
   the refactored `main` baseline and first-party source behavior, then map every
@@ -194,6 +194,14 @@ firmware or device registry.
   install/upgrade, competing-install behavior and unavailable-client recovery
   are proven. A development Vite URL or registration return value is not that
   evidence.
+- Rename the ambiguous `图库` source to `波形库`. Treat DG-Lab Pulse as an
+  import adapter and DG-Lab, YCY electrical and CUNZHI01 electrical hosts as
+  output targets for one canonical multi-track timeline. The timeline must
+  distinguish Hz, period/time step in ms, pulse width/duty, amplitude envelope,
+  phase, beat/bar, clip/loop/total duration and channel units. YCY cup/enema,
+  CUNZHI01 non-waveform actuators and later devices join the same scene through
+  typed tracks, monotonic scheduling, latency compensation, readback/drift
+  correction, ownership, disconnect policy, stop-all and final-zero barriers.
 - Development evidence must belong to the visible runtime. Each launcher now
   owns a per-launch UUID-marked Vite response, treats Electron single-instance
   conflict as an explicit nonzero failure and retries SIGINT/SIGTERM through
