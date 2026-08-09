@@ -270,7 +270,7 @@
   border-radius: 999px;
 }
 :root[data-surface='pet'] .xn-pet__face {
-  --xn-avatar-size: max(42px, calc(var(--xn-orb-diameter, 72px) - 20px));
+  --xn-avatar-size: calc(var(--xn-orb-diameter, 72px) * 13 / 18);
   justify-self: center;
   align-self: center;
 }

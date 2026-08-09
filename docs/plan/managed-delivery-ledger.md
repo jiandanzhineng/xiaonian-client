@@ -108,12 +108,15 @@ this repository ledger owns the durable implementation queue.
 
 - `mock-tested`: the compact pet now renders one immutable `64x64` SVG artwork
   viewport instead of independently positioned facial DOM. Live Electron
-  checks measure `42`, `52`, `80` and `108px` compact avatars, preserve SVG eye
-  gap `0.265625` and screenshot-derived eye gap `0.262269`, compare normalized
-  raster composition, and verify classic/blush/mint geometry. A second live
-  gate samples 80 production-motion frames across `6320ms`; eye-gap drift and
-  left/right eye vertical offset are both `0`, and an injected rotation mutant
-  is rejected. Expanded mode
+  checks now keep a single `13:18` avatar-to-orb frame through all 73 integer
+  orb diameters from `56..128px`. The current minimum/default/larger/maximum
+  avatars measure `40.44/52/72.22/92.44px`; whole-orb eye gap remains
+  `19.184%` and face width remains `51.910%`. The gate still preserves SVG eye
+  gap `0.265625`, screenshot-derived eye gap `0.262269`, normalized raster
+  composition and classic/blush/mint geometry. The legacy fixed `20px` inset
+  mutation is rejected. A second live gate samples 80 production-motion frames
+  across `6320ms`; eye-gap drift and left/right eye vertical offset are both
+  `0`, and an injected rotation mutant is rejected. Expanded mode
   removes the compact orb and bounds one identity avatar to `38px` in the real
   header; current light/dark captures contain neither a giant duplicate head
   nor an empty identity row. Browser-host role, preference and YCY matrices use

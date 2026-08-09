@@ -391,7 +391,8 @@ test('pet avatar uses one immutable vector coordinate system and a bounded expan
   const ambientMotion = petCss.split('\n').find((line) => line.includes('@keyframes xnFloat')) || '';
   assert.match(ambientMotion, /translateY\(/);
   assert.doesNotMatch(ambientMotion, /rotate(?:[XYZ])?\(|scale(?:[XYZ])?\(|skew(?:[XY])?\(/);
-  assert.match(nativeDesktopCss, /\.xn-pet__face\s*\{[^}]*--xn-avatar-size:\s*max\(42px,\s*calc\(var\(--xn-orb-diameter, 72px\) - 20px\)\)/is);
+  assert.match(nativeDesktopCss, /\.xn-pet__face\s*\{[^}]*--xn-avatar-size:\s*calc\(var\(--xn-orb-diameter, 72px\) \* 13 \/ 18\)/is);
+  assert.doesNotMatch(nativeDesktopCss, /\.xn-pet__face\s*\{[^}]*--xn-avatar-size:\s*max\(42px,\s*calc\(var\(--xn-orb-diameter, 72px\) - 20px\)\)/is);
   assert.match(nativeDesktopCss, /data-pet-mode='expanded'\]\s+\.xn-pet__orb,[\s\S]*data-pet-mode='expanded'\]\s+\.xn-pet__orb-resize\s*\{\s*display:\s*none/);
   assert.match(pet, /<XiaoNianAvatar class="xn-panel__avatar" \/>/);
   assert.match(petCss, /\.xn-panel__avatar\s*\{[^}]*width:\s*38px[^}]*height:\s*38px[^}]*flex:\s*0 0 38px/is);

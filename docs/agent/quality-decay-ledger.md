@@ -1,5 +1,116 @@
 # Quality Decay Ledger
 
+## 2026-08-09 Whole-Orb Avatar Proportion Repair
+
+Base commit and rollback point: `1dda651` (`feat: unify native waveform
+workspace`). The `GDDZ` worktree was clean at entry. Development Vite and the
+real Electron pet renderer remain available at `127.0.0.1:5174` and CDP
+`127.0.0.1:9224`. No physical-device output is authorized or performed.
+
+### Before Action
+
+- The user correctly reported that the compact pet's eye spacing still changes
+  when the orb is resized. The existing SVG and animation checks proved that
+  feature coordinates stay fixed inside the avatar viewport, but cropped the
+  orb, border and surrounding clearance out of the comparison. They could pass
+  while the complete icon visibly changed composition.
+- A fresh real-Electron baseline at orb diameters `56/72/96/128px` measured
+  avatar-to-orb ratios of `75.00/72.22/79.17/84.38%`, normalized eye gaps of
+  `19.92/19.18/21.03/22.41%`, and normalized face widths of
+  `53.91/51.91/56.90/60.64%`. The defect is reproducible and largest at the
+  maximum size; baseline screenshots are under
+  `output/playwright/native-desktop/pet-proportion-baseline-*.png`.
+- Root cause and false assumption: `--xn-avatar-size: max(42px,
+  calc(var(--xn-orb-diameter) - 20px))` combines a fixed minimum and fixed pixel
+  inset with a variable orb diameter. The SVG scales uniformly, but the visual
+  system the user sees does not. The prior verifier normalized the SVG alone,
+  so its green result was a false positive for whole-icon stability.
+- Sibling inventory: compact minimum/default/intermediate/maximum sizes,
+  pointer and keyboard resizing, persisted diameter restoration, all appearance
+  palettes, system/soft/still motion, reduced motion, high-DPI rasterization and
+  future avatar presentation adapters share the whole-orb composition contract.
+  The expanded-card identity is deliberately a separate fixed-size header
+  projection and must not inherit compact-orb scaling.
+- UI skill evidence: reread `ui-ux-pro-max/SKILL.md`,
+  `references/quick-reference.md` and `references/pro-rules.md`; searched
+  `desktop companion avatar proportional scaling animation visual stability
+  resize` with `--domain ux`. Selected proportional image scaling, stable
+  interaction geometry, reduced-motion retention, transform-only ambient
+  motion and real deployed visual inspection. Rejected a new visual style,
+  decorative animation or per-breakpoint feature tuning because each would
+  preserve or distract from the proportionality defect.
+
+### Decision And Planned Falsification
+
+- Use one dimensionless avatar-to-orb ratio for every allowed compact diameter,
+  preserving the accepted default composition while scaling its clearance,
+  face and features together. Keep the existing immutable `64x64` SVG and
+  rigid whole-avatar float/blink contracts.
+- One-step horizon: repair one CSS sizing rule and add a whole-orb measurement,
+  with rollback to `1dda651`. Ten-step horizon: every compact presentation
+  adapter declares a viewport and safe-area ratio, while appearance and motion
+  remain geometry-free. Hundred-step horizon: imported static, Live2D and VRM
+  renderers use the same adapter-level framing contract across DPI and platform
+  runtimes instead of inheriting CSS pixel exceptions.
+- Counterfactual and pre-mortem: strict proportional scaling can make the
+  smallest avatar less legible, subpixel rasterization can create tiny pixel
+  differences, or a future selector can override only one size. The verifier
+  must therefore check continuous allowed diameters in screen coordinates,
+  retain raster and live-motion checks, inspect endpoint screenshots, and use a
+  mutation negative control that restores the fixed `20px` inset and proves the
+  new assertion fails.
+- Planned evidence: add an orb-relative composition inspector covering avatar,
+  face, eyes, cheeks and mouth; reject ratio drift across every integer diameter
+  `56..128`; keep minimum/default/maximum screenshots and the complete animation
+  sample; run focused frontend contracts, build, real Electron verification,
+  `git diff --check` and hostile diff review. Fresh package, non-macOS DPI,
+  imported avatar engines and real-user acceptance remain `blocked`.
+
+### Result And Hostile Review
+
+- `mock-tested`: the native compact avatar now uses
+  `calc(var(--xn-orb-diameter) * 13 / 18)`. The accepted 72px composition remains
+  a 52px avatar, while 56/96/128px orbs render approximately
+  `40.44/69.33/92.44px`; border clearance, face and all marked features scale as
+  one icon rather than keeping a fixed pixel inset.
+- `mock-tested`: the real Electron verifier inspects avatar, face, ears, hair,
+  eyes, cheeks and mouth relative to the complete visible orb at every integer
+  diameter from `56` through `128`. All 73 samples stayed inside the `0.0006`
+  normalized tolerance. The accepted 72px ratios are avatar `72.222%`, eye gap
+  `19.184%` and face width `51.910%`.
+- The negative control temporarily reintroduced the retired fixed `20px` inset
+  in the live renderer; the whole-orb assertion rejected it before the style was
+  removed and the production ratio restored. The existing independent rotation
+  mutation, normalized raster comparison and 80-frame/`6320ms` animation gate
+  also still pass. Current live motion reports zero horizontal eye-gap drift,
+  zero left/right eye-line offset and maximum other feature-center drift around
+  `1.6e-7`.
+- Human inspection of current minimum/default/maximum and expanded light/dark
+  Electron captures confirms the maximum orb no longer becomes a giant-head
+  variant, the minimum remains recognizable, and the expanded identity stays a
+  separate `38px` header element. The resize target remains a constant usable
+  interaction affordance; it is intentionally not scaled as character artwork.
+- Evidence: the focused 30-test frontend layout contract, production Vite
+  build, real Electron native workflow and `git diff --check` pass. The full
+  repository run passes 450 tests: backend 242, frontend 112, SillyTavern 30,
+  installer 7, Electron 44 and delivery boundary 15. No physical device,
+  output route, safety policy, model, permission or transport was changed.
+- Hostile review found no selector that overrides native compact sizing by
+  appearance, motion or breakpoint. The explicit browser-host pet selector
+  remains a separate pill layout with a fixed 52px identity, and expanded mode
+  remains fixed at 38px; neither claims native compact-orb proportionality.
+  Remaining risks are non-macOS DPI/platform rasterization, imported avatar
+  adapters, packaged/fresh-install behavior and real-user visual acceptance.
+
+Quality dimensions: functionality `improved` by stable whole-orb resizing;
+safety `unchanged`; evidence integrity `improved` by exposing and mutating the
+previous false-positive boundary; installation `unknown`; compatibility
+`unknown` outside current macOS Electron; UX `improved` by consistent character
+framing; performance `unchanged` because the same SVG and transform path remain;
+maintainability `improved` by one dimensionless frame rule; observability
+`improved` by 73-sample orb-relative metrics; security `unchanged`. Roll back
+this scoped repair to `1dda651`; every longer-term residual remains active.
+
 ## 2026-08-09 Unified Native Waveform Workspace
 
 Base commit and rollback point: `8a93bdb` (`fix: stabilize live pet avatar

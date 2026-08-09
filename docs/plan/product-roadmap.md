@@ -86,10 +86,13 @@ firmware or device registry.
   normalized feature/anchor geometry, live screen-space relationships and real
   rasterized composition. Ambient identity motion may translate the complete
   image but cannot rotate, skew or non-uniformly scale its facial layout. The
-  immutable `64x64` SVG placeholder is `mock-tested` at `42/52/80/108px` plus a
-  bounded `38px` expanded-header identity in both themes; the rejected
-  proportional-CSS, rotating-face and duplicate-head layouts are retired by
-  static contract plus a `6320ms`/80-frame live-motion gate and mutation control.
+  immutable `64x64` SVG placeholder now keeps one `13:18` avatar-to-orb frame
+  across every integer orb diameter from `56..128px`; the real Electron gate
+  checks 73 whole-orb samples, endpoint rasters and a bounded `38px`
+  expanded-header identity in both themes. The rejected fixed-pixel inset,
+  rotating-face and duplicate-head layouts are retired by static contracts,
+  separate sizing/rotation mutation controls and a `6320ms`/80-frame
+  live-motion gate.
   Imported presentation engines and real-user acceptance remain later work.
 - Sensing and memory stay local-first with explicit retention, inspection,
   correction, export and deletion. Model and sensor results create expiring
