@@ -153,6 +153,16 @@ synchronization; `blocked` for final visible UI acceptance.
   and first real channel card above STOP. This improves the device/channel
   mental model but remains blocked for final user taste, richer waveform
   editing and hardware evidence.
+  Current follow-up requirement: a `设备时间窗` track is not accepted if it only
+  shows a line and a compressed value. Each time-window track and each channel
+  card must show the same current value, material, start point, loop and
+  countdown relationship in context so the user does not have to cross-read the
+  side editor. The outer current-value control remains the direct editor; the
+  drawer remains the preset library only. Waveform/material count comes from
+  the combined material pool fed by default library entries, imported files,
+  recordings and future generated/favorited clips. Full add/remove/sort/delete
+  material management remains a separate P0 slice, not something proved by a
+  visible count.
   Remaining accepted-editor work is still P0: one combined material/file intake
   that can be manipulated as sortable clips, multi-clip waveform drawing/
   copying, left-handle browser negative proof, undo/history, richer device

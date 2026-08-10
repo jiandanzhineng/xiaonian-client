@@ -1175,9 +1175,57 @@ function trackCellBusValue(cell) {
   return `${formatControlCompactDuration(trackCellValue(cell, 'durationMs'))} × ${trackCellValue(cell, 'loopCount')}`;
 }
 
+function trackCellStartValue(cell) {
+  if (!cell?.editable || cell.blocked) return trackCellKindLabel(cell || {});
+  return formatControlDuration(trackCellValue(cell, 'startMs'));
+}
+
+function trackCellLoopValue(cell) {
+  if (!cell?.editable || cell.blocked) return trackCellStateLabel(cell || {});
+  return `${trackCellValue(cell, 'loopCount')} 次`;
+}
+
+function trackCellCountdownValue(cell) {
+  if (!cell?.editable || cell.blocked) return trackCellStateLabel(cell || {});
+  return trackCellValue(cell, 'countdownIncluded') ? '计入' : '独立';
+}
+
+function timelineRowCell(row) {
+  return trackCellByKey(row?.cellKey);
+}
+
+function timelineRowEditable(row) {
+  const cell = timelineRowCell(row);
+  return Boolean(cell?.editable && !cell.blocked);
+}
+
 function timelineRowCurrentValue(row) {
   if (!row?.cellKey || row.blockedReason) return '待证据';
-  return trackCellBusValue(trackCellByKey(row.cellKey));
+  return trackCellBusValue(timelineRowCell(row));
+}
+
+function timelineRowMaterial(row) {
+  const cell = timelineRowCell(row);
+  if (!cell || row.blockedReason) return '待证据';
+  return materialLabelForCell(cell);
+}
+
+function timelineRowStartValue(row) {
+  const cell = timelineRowCell(row);
+  if (!cell || row.blockedReason) return '阻断';
+  return trackCellStartValue(cell);
+}
+
+function timelineRowLoopValue(row) {
+  const cell = timelineRowCell(row);
+  if (!cell || row.blockedReason) return '阻断';
+  return trackCellLoopValue(cell);
+}
+
+function timelineRowCountdownValue(row) {
+  const cell = timelineRowCell(row);
+  if (!cell || row.blockedReason) return '阻断';
+  return trackCellCountdownValue(cell);
 }
 
 function trackCellStartLine(cell) {
@@ -1224,8 +1272,48 @@ function adjustTimelineCell(row, field, delta) {
     return;
   }
   if (field === 'loopCount') {
-    updateTrackCell(cell, field, Math.min(32, Math.max(1, Number(trackCellValue(cell, field)) + delta)));
+    updateTrackCell(cell, field, Math.min(512, Math.max(1, Number(trackCellValue(cell, field)) + delta)));
   }
+}
+
+function timelineRowDurationSeconds(row) {
+  const cell = timelineRowCell(row);
+  return secondsInputValue(trackCellValue(cell, 'durationMs'));
+}
+
+function timelineRowLoopCount(row) {
+  const cell = timelineRowCell(row);
+  return cell?.editable && !cell.blocked ? trackCellValue(cell, 'loopCount') : 0;
+}
+
+function updateTimelineRowDurationSeconds(row, seconds) {
+  const cell = timelineRowCell(row);
+  if (!cell?.editable || cell.blocked) return;
+  updateTrackCellSeconds(cell, 'durationMs', seconds, MIN_TIMELINE_CLIP_MS, MAX_TIMELINE_LOOP_MS);
+}
+
+function updateTimelineRowLoopCount(row, value) {
+  const cell = timelineRowCell(row);
+  if (!cell?.editable || cell.blocked) return;
+  updateTrackCellLoopCount(cell, value);
+}
+
+function addTimelineRowPreset(row, kind) {
+  const cell = timelineRowCell(row);
+  if (!cell?.editable || cell.blocked) return;
+  addPresetValue(kind, trackCellValue(cell, kind === 'trackLoopCount' ? 'loopCount' : 'durationMs'));
+}
+
+function removeTimelineRowPreset(row, kind) {
+  const cell = timelineRowCell(row);
+  if (!cell?.editable || cell.blocked) return;
+  removePresetValue(kind, trackCellValue(cell, kind === 'trackLoopCount' ? 'loopCount' : 'durationMs'));
+}
+
+function timelineRowPresetVisible(row, kind) {
+  const cell = timelineRowCell(row);
+  if (!cell?.editable || cell.blocked) return false;
+  return isPresetVisible(kind, trackCellValue(cell, kind === 'trackLoopCount' ? 'loopCount' : 'durationMs'));
 }
 
 function clampTimelineMs(value, min, max) {
@@ -1504,14 +1592,30 @@ const timelineGroups = computed(() => {
     group.badges = group.rows.map((row) => {
       const cell = trackCellByKey(row.cellKey);
       const value = row.blockedReason ? '待证据' : trackCellBusValue(cell);
+      const material = cell?.editable && !cell.blocked
+        ? materialLabelForCell(cell)
+        : '待证据';
+      const start = cell?.editable && !cell.blocked
+        ? trackCellStartValue(cell)
+        : '阻断';
+      const loop = cell?.editable && !cell.blocked
+        ? trackCellLoopValue(cell)
+        : trackCellStateLabel(cell || {});
+      const countdown = cell?.editable && !cell.blocked
+        ? trackCellCountdownValue(cell)
+        : '阻断';
       const meta = cell?.editable && !cell.blocked
-        ? `${materialLabelForCell(cell)} · ${trackCellStartLine(cell)}`
+        ? `${material} · 起点 ${start} · ${loop} · ${countdown}`
         : (row.blockedReason || row.trackMeta || row.detail);
       return {
         key: row.key,
         cellKey: row.cellKey,
         label: row.trackLabel || row.detail,
         value,
+        material,
+        start,
+        loop,
+        countdown,
         kind: row.kind,
         blocked: row.kind === 'blocked',
         meta,
@@ -1664,12 +1768,17 @@ defineExpose({ mappingLabel });
                       </div>
                       <div class="scene-project__device-bus-lanes">
                         <button v-for="badge in group.badges" :key="`bus-${badge.key}`" type="button" class="scene-project__device-bus-track" :data-kind="badge.kind" :data-selected="selectedTrack?.cell?.key === badge.cellKey" :aria-pressed="selectedTrack?.cell?.key === badge.cellKey" :aria-label="`${group.label} ${badge.label}，当前 ${badge.value}，${badge.meta}`" :disabled="!badge.cellKey" @click="selectTimelineRow(badge.row)">
-                          <span class="scene-project__device-bus-track-label">{{ badge.label }}</span>
-                          <strong class="scene-project__device-bus-track-value">{{ badge.value }}</strong>
+                          <span class="scene-project__device-bus-track-main">
+                            <span class="scene-project__device-bus-track-label">{{ badge.label }}</span>
+                            <strong class="scene-project__device-bus-track-value">{{ badge.value }}</strong>
+                          </span>
+                          <span class="scene-project__device-bus-track-context">
+                            <em>{{ badge.material }}</em>
+                            <small>{{ badge.start }} 起 · {{ badge.loop }} · {{ badge.countdown }}</small>
+                          </span>
                           <span class="scene-project__device-bus-line" aria-hidden="true">
                             <i :style="badge.style"></i>
                           </span>
-                          <small>{{ badge.meta }}</small>
                         </button>
                       </div>
                     </div>
@@ -1678,8 +1787,55 @@ defineExpose({ mappingLabel });
                         <span>通道轨道</span><strong>{{ group.detail }}</strong>
                       </header>
                       <div class="scene-project__lane-stack">
-                        <article v-for="row in group.rows" :key="row.key" class="scene-project__lane" :data-kind="row.kind" :data-selected="selectedTrack?.cell?.key === row.cellKey" :data-clickable="row.cellKey ? 'true' : 'false'" :role="row.cellKey ? 'button' : undefined" :tabindex="row.cellKey ? 0 : undefined" @click="selectTimelineRow(row)" @keydown.enter.prevent="selectTimelineRow(row)" @keydown.space.prevent="selectTimelineRow(row)">
+                        <article v-for="row in group.rows" :key="row.key" class="scene-project__lane" :data-kind="row.kind" :data-selected="selectedTrack?.cell?.key === row.cellKey" :data-clickable="row.cellKey ? 'true' : 'false'" :role="row.cellKey ? 'group' : undefined" :aria-label="row.cellKey ? `${row.label} ${row.trackLabel || row.detail} 通道卡片，点击空白处选择轨道` : undefined" :tabindex="row.cellKey ? 0 : undefined" @click="selectTimelineRow(row)" @keydown.enter.prevent="selectTimelineRow(row)" @keydown.space.prevent="selectTimelineRow(row)">
                           <header><component :is="row.kind === 'electrical' ? Waves : Activity" :size="15" /><span><strong>{{ row.trackLabel || row.detail }}</strong><small>{{ row.trackMeta || row.label }}</small></span><em class="scene-project__lane-current">{{ timelineRowCurrentValue(row) }}</em></header>
+                          <div class="scene-project__lane-meta-strip" aria-label="轨道素材、起点、循环与倒计时">
+                            <span><em>素材</em><strong>{{ timelineRowMaterial(row) }}</strong></span>
+                            <span><em>起点</em><strong>{{ timelineRowStartValue(row) }}</strong></span>
+                            <span><em>循环</em><strong>{{ timelineRowLoopValue(row) }}</strong></span>
+                            <span><em>倒计时</em><strong>{{ timelineRowCountdownValue(row) }}</strong></span>
+                          </div>
+                          <div v-if="timelineRowEditable(row)" class="scene-project__lane-current-controls" :aria-label="`${row.label} ${row.trackLabel || row.detail} 当前值控件`" @pointerdown.stop="selectTimelineRow(row)" @focusin="selectTimelineRow(row)" @click.stop @keydown.stop>
+                            <div class="scene-project__lane-value-control">
+                              <span><em>当前每圈</em><strong>{{ formatControlDuration(trackCellValue(timelineRowCell(row), 'durationMs')) }}</strong></span>
+                              <div class="scene-project__lane-stepper">
+                                <button type="button" @click="adjustTimelineCell(row, 'durationMs', -250)">-0.25s</button>
+                                <label><span>秒</span><input type="number" inputmode="decimal" min="0.5" max="60" step="0.25" :value="timelineRowDurationSeconds(row)" @input="updateTimelineRowDurationSeconds(row, $event.target.value)" /></label>
+                                <button type="button" @click="adjustTimelineCell(row, 'durationMs', 250)">+0.25s</button>
+                              </div>
+                            </div>
+                            <div class="scene-project__lane-value-control">
+                              <span><em>当前循环</em><strong>{{ timelineRowLoopCount(row) }} 次</strong></span>
+                              <div class="scene-project__lane-stepper">
+                                <button type="button" @click="adjustTimelineCell(row, 'loopCount', -1)">-1</button>
+                                <label><span>次</span><input type="number" inputmode="numeric" min="1" max="512" step="1" :value="timelineRowLoopCount(row)" @input="updateTimelineRowLoopCount(row, $event.target.value)" /></label>
+                                <button type="button" @click="adjustTimelineCell(row, 'loopCount', 1)">+1</button>
+                              </div>
+                            </div>
+                            <details class="scene-project__lane-preset-drawer">
+                              <summary><span>档位库</span><em>只管理当前卡片的常用档</em><ChevronDown :size="14" /></summary>
+                              <div class="scene-project__lane-preset-tools">
+                                <button type="button" @click="addTimelineRowPreset(row, 'trackDurationMs')">加入每圈</button>
+                                <button type="button" :disabled="!timelineRowPresetVisible(row, 'trackDurationMs')" @click="removeTimelineRowPreset(row, 'trackDurationMs')">删除每圈</button>
+                                <button type="button" @click="addTimelineRowPreset(row, 'trackLoopCount')">加入循环</button>
+                                <button type="button" :disabled="!timelineRowPresetVisible(row, 'trackLoopCount')" @click="removeTimelineRowPreset(row, 'trackLoopCount')">删除循环</button>
+                              </div>
+                              <div class="scene-project__lane-preset-grid" aria-label="当前卡片档位">
+                                <section>
+                                  <strong>每圈</strong>
+                                  <div class="scene-project__preset-cloud">
+                                    <button v-for="duration in trackDurationChoices" :key="`lane-duration-${row.key}-${duration}`" type="button" :data-active="Number(trackCellValue(timelineRowCell(row), 'durationMs')) === duration" @click="updateTrackCell(timelineRowCell(row), 'durationMs', duration)">{{ formatDuration(duration) }}</button>
+                                  </div>
+                                </section>
+                                <section>
+                                  <strong>循环</strong>
+                                  <div class="scene-project__preset-cloud">
+                                    <button v-for="count in loopCountChoices" :key="`lane-loop-${row.key}-${count.value}`" type="button" :data-active="Number(trackCellValue(timelineRowCell(row), 'loopCount')) === count.value" @click="updateTimelineRowLoopCount(row, count.value)">{{ count.label }}</button>
+                                  </div>
+                                </section>
+                              </div>
+                            </details>
+                          </div>
                           <div class="scene-project__lane-canvas">
                             <svg v-if="row.kind === 'electrical'" viewBox="0 0 1000 80" preserveAspectRatio="none" role="img" :aria-label="`${row.label}强弱曲线`">
                               <line v-for="y in [15, 42, 69]" :key="y" x1="0" :y1="y" x2="1000" :y2="y" />

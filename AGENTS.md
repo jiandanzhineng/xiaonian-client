@@ -166,6 +166,13 @@ feedback to carry complexity. Do not dump raw protocol numbers as the default
 surface, and do not create a "water more, add flour" cycle where missing
 functionality is patched by more detached buttons, then hidden again.
 
+Current-value controls are semantic controls, not decorative summaries. The
+outer surface must show the current value and allow direct typing plus
+micro-adjustment without expansion. The expanded layer is only a preset library
+for selecting, adding and removing common grades. Do not expose one-off
+duration/strength buttons as the primary workflow, and do not hide useful
+current values behind drawers.
+
 The global pet uses separate compact-orb and expanded-card native geometry.
 Persist orb anchor, orb diameter and card size independently; keep the orb
 reachable across the complete work area and align resize targets with visible
