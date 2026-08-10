@@ -339,9 +339,9 @@ const sourceStatusLabels = Object.freeze({
   ycy: '录制入口',
 });
 const sourceChoices = Object.freeze([
-  { key: 'library', label: '波形库', detail: '生成 / 收藏 / 反馈' },
-  { key: 'dglab', label: '导入文件', detail: 'Pulse / JSON' },
-  { key: 'ycy', label: '录制动作', detail: '跟随声音' },
+  { key: 'library', label: '波形库', detail: '生成与收藏' },
+  { key: 'dglab', label: '导入文件', detail: '文件适配' },
+  { key: 'ycy', label: '录制动作', detail: '声音记录' },
 ]);
 const channelOptions = Object.freeze([
   { key: 'A', label: 'A 轨' },
@@ -365,10 +365,13 @@ const loopCountOptions = Object.freeze([
 ]);
 const loopDurationPresets = Object.freeze([250, 500, 750, 1000, 1500, 2000, 3000, 4000, 6000, 8000, 12_000, 16_000, 24_000, 30_000, 45_000, 60_000, 90_000, 120_000, 180_000]);
 const MATERIAL_PREVIEW_BAR_COUNT = 10;
+const COLLAPSED_MATERIAL_CARD_LIMIT = 8;
 const materialWorkbench = reactive({
+  expanded: false,
   order: [],
   hiddenIds: [],
   previewId: '',
+  selectedIds: [],
   dragId: '',
   dropId: '',
   lastMovedId: '',
@@ -479,10 +482,10 @@ const projectTemplates = Object.freeze([
     key: 'dual-dg-ycy-cunzhi',
     label: '多主机同台',
     kicker: '一页联动',
-    detail: '两台 DG-Lab、一台 YCY EMS、一台 YCY 飞机杯与 CUNZHI01 同时进入同一时间线。',
-    lesson: '先观察品牌、品类、实例、通道四层关系，再逐条改素材、循环和起点。',
+    detail: '两台 DG-Lab、一台 YCY EMS、一台 YCY 飞机杯与 CUNZHI01 同台。',
+    lesson: 'CUNZHI01 保留电输出、震动、压力输入、踮脚输入和玩法状态。',
     waveform: [22, 58, 38, 82, 28, 68, 46, 74],
-    chips: ['DG #1/#2', 'YCY EMS', '杯 A/B/C', 'CUNZHI'],
+    chips: ['DG #1/#2', 'YCY EMS', '杯 A/B/C', 'CUNZHI E/M/感应'],
     engineering: {
       strengthPercent: 78,
       speedPercent: 102,
@@ -524,11 +527,11 @@ const projectTemplates = Object.freeze([
   {
     key: 'tri-device-stagger',
     label: '三设备错峰',
-    kicker: '热门工程',
-    detail: 'DG-Lab 铺底，YCY EMS 延后回应，CUNZHI01 只走独立震动轨。',
-    lesson: '观察 A/B 如何错峰，再把 B 轨拖长或改成别的素材。',
+    kicker: '联动模板',
+    detail: 'DG-Lab 铺底，YCY EMS 延后回应，CUNZHI01 保留输出、感应和状态轨。',
+    lesson: 'E 电输出默认等证据，M 震动可编排，压力/踮脚/玩法状态只读入场。',
     waveform: [18, 74, 32, 88, 42, 64, 26, 78],
-    chips: ['DG A/B', 'YCY A/B', 'CUNZHI M'],
+    chips: ['DG A/B', 'YCY A/B', 'CUNZHI E/M', '压力/踮脚'],
     engineering: {
       strengthPercent: 88,
       speedPercent: 96,
@@ -1028,6 +1031,7 @@ watch(sourceMaterialOptions, (items) => {
   materialWorkbench.order = materialWorkbench.order.filter((id) => validIds.has(id));
   materialWorkbench.hiddenIds = materialWorkbench.hiddenIds.filter((id) => validIds.has(id));
   if (materialWorkbench.previewId && !validIds.has(materialWorkbench.previewId)) materialWorkbench.previewId = '';
+  materialWorkbench.selectedIds = materialWorkbench.selectedIds.filter((id) => validIds.has(id));
   if (materialWorkbench.dragId && !validIds.has(materialWorkbench.dragId)) materialWorkbench.dragId = '';
   if (materialWorkbench.dropId && !validIds.has(materialWorkbench.dropId)) materialWorkbench.dropId = '';
   if (materialWorkbench.lastMovedId && !validIds.has(materialWorkbench.lastMovedId)) materialWorkbench.lastMovedId = '';
@@ -1035,6 +1039,8 @@ watch(sourceMaterialOptions, (items) => {
 
 watch(() => props.source, () => {
   materialWorkbench.lastMovedId = '';
+  materialWorkbench.selectedIds = [];
+  materialWorkbench.expanded = false;
   clearMaterialDragState();
 });
 
@@ -1054,6 +1060,7 @@ const materialOptions = computed(() => orderedSourceMaterialOptions.value.filter
 const sourceMaterialCount = computed(() => sourceMaterialOptions.value.length);
 const hiddenMaterialCount = computed(() => materialWorkbench.hiddenIds.length);
 const previewingMaterial = computed(() => orderedSourceMaterialOptions.value.find((item) => item.value === materialWorkbench.previewId) || null);
+const selectedBatchMaterialCount = computed(() => materialWorkbench.selectedIds.length);
 
 const selectedMaterialId = computed(() => {
   const rows = materialOptions.value;
@@ -1328,19 +1335,41 @@ const materialShelfItems = computed(() => {
     disabled: false,
   }));
 });
+const materialDisplayItems = computed(() => {
+  const items = materialShelfItems.value;
+  if (materialWorkbench.expanded || items.length <= COLLAPSED_MATERIAL_CARD_LIMIT) return items;
+  const picked = [];
+  const pushUnique = (item) => {
+    if (!item || picked.some((entry) => entry.value === item.value)) return;
+    picked.push(item);
+  };
+  for (const item of items) {
+    if (item.restoreAll || item.selected || materialPreviewing(item) || materialSelectedForBatch(item)) pushUnique(item);
+  }
+  for (const item of items) {
+    if (picked.length >= COLLAPSED_MATERIAL_CARD_LIMIT) break;
+    pushUnique(item);
+  }
+  return picked;
+});
+const remainingMaterialCardCount = computed(() => Math.max(0, materialShelfItems.value.length - materialDisplayItems.value.length));
 const currentMaterialLabel = computed(() => materialShelfItems.value.find((item) => item.selected)?.label || materialOptions.value[0]?.label || sourceFallbackLabels[timelineSource.value] || '素材池');
 const materialShelfHint = computed(() => {
   if (materialWorkbench.dragId) return '拖动素材卡到目标位置即可重排；松手后仍只改变当前工作台顺序。';
   if (previewingMaterial.value) return `正在缩略预览 ${previewingMaterial.value.label}，只看波形和体感，不输出设备。`;
+  if (materialWorkbench.expanded) return selectedBatchMaterialCount.value ? `已选 ${selectedBatchMaterialCount.value} 张，单击小卡可取消。` : '单击小卡多选；再分配、预览或移出。';
   if (!sourceIsIntakeOnly.value) return '波形池只分配到电刺激轨；杯体、灌肠和震动使用各自 typed 动作曲线。';
   return `${sourceFallbackLabels[props.source]}入口已打开；当前时间线继续使用${sourceFallbackLabels[timelineSource.value]}，加入后再替换素材。`;
 });
 const materialShelfStatus = computed(() => {
   const base = sourceIsIntakeOnly.value ? sourceStatusLabels[props.source] || '素材入口' : currentMaterialLabel.value;
   if (materialWorkbench.dragId) return '拖动中 · 放到目标素材即可重排';
-  if (sourceIsIntakeOnly.value) return base;
+  if (previewingMaterial.value) return `正在缩略预览 ${previewingMaterial.value.label} · 不输出设备`;
   const moved = orderedSourceMaterialOptions.value.find((item) => item.value === materialWorkbench.lastMovedId);
+  if (selectedBatchMaterialCount.value) return `已选 ${selectedBatchMaterialCount.value}`;
   if (moved) return `${moved.label} · 已调整顺序`;
+  if (materialWorkbench.expanded) return '多选模式';
+  if (sourceIsIntakeOnly.value) return base;
   if (sourceMaterialCount.value === 0) return base;
   if (hiddenMaterialCount.value > 0) return `${base} · ${materialOptions.value.length}/${sourceMaterialCount.value} 可见 · ${hiddenMaterialCount.value} 隐藏`;
   return `${base} · ${materialOptions.value.length} 个`;
@@ -1488,8 +1517,8 @@ function materialMiniBodyLabel(item) {
 }
 
 function materialMiniMetaLabel(item) {
-  const duration = (item.durationLabel || materialDurationLabel(item)).replace(/\s+/g, '');
-  return `${materialMiniBodyLabel(item)}/${duration}/${materialMiniQualityLabel(item)}`;
+  const duration = formatCompactDuration(materialDurationMs(item));
+  return `${materialMiniBodyLabel(item)} · ${duration} · ${materialMiniQualityLabel(item)}`;
 }
 
 function materialPreviewHint(item) {
@@ -1531,6 +1560,56 @@ function selectShelfMaterial(item) {
   if (!cell?.editable || cell.blocked) return;
   if (!cell.materialOptions.some((option) => option.value === item.value)) return;
   updateTrackCell(cell, 'materialId', item.value);
+}
+
+function toggleMaterialPoolExpanded() {
+  materialWorkbench.expanded = !materialWorkbench.expanded;
+  if (!materialWorkbench.expanded) materialWorkbench.selectedIds = [];
+}
+
+function materialSelectedForBatch(item) {
+  return !item.disabled && !item.restoreAll && materialWorkbench.selectedIds.includes(item.value);
+}
+
+function toggleMaterialBatchSelection(item, checked = !materialSelectedForBatch(item)) {
+  if (item.disabled || item.restoreAll) return;
+  if (checked) {
+    if (!materialWorkbench.selectedIds.includes(item.value)) materialWorkbench.selectedIds.push(item.value);
+    return;
+  }
+  materialWorkbench.selectedIds = materialWorkbench.selectedIds.filter((id) => id !== item.value);
+}
+
+function clearMaterialBatchSelection() {
+  materialWorkbench.selectedIds = [];
+}
+
+function activateShelfMaterial(item) {
+  if (materialWorkbench.expanded && !item.disabled && !item.restoreAll) {
+    toggleMaterialBatchSelection(item);
+    return;
+  }
+  selectShelfMaterial(item);
+}
+
+function assignSelectedShelfMaterial() {
+  const first = materialShelfItems.value.find((item) => materialSelectedForBatch(item));
+  if (!first) return;
+  selectShelfMaterial(first);
+}
+
+function previewSelectedMaterials() {
+  const first = materialShelfItems.value.find((item) => materialSelectedForBatch(item));
+  if (!first) return;
+  materialWorkbench.previewId = first.value;
+}
+
+function hideSelectedShelfMaterials() {
+  const selectedIds = [...materialWorkbench.selectedIds];
+  for (const item of materialShelfItems.value) {
+    if (selectedIds.includes(item.value)) hideShelfMaterial(item);
+  }
+  materialWorkbench.selectedIds = [];
 }
 
 function canReorderShelfMaterial(item) {
@@ -1623,7 +1702,7 @@ function startMaterialPointerReorder(event, item) {
 function moveMaterialPointerReorder(event) {
   if (!materialWorkbench.dragId || typeof document === 'undefined') return;
   const element = document.elementFromPoint(event.clientX, event.clientY);
-  const chip = element?.closest?.('.scene-project__material-chip');
+  const chip = element?.closest?.('.scene-project__material-mini-item');
   const targetId = chip?.dataset?.materialId;
   if (!targetId) return;
   const target = materialOptions.value.find((item) => item.value === targetId);
@@ -1664,6 +1743,7 @@ function hideShelfMaterial(item) {
   }
   materialWorkbench.hiddenIds.push(item.value);
   if (materialWorkbench.previewId === item.value) materialWorkbench.previewId = '';
+  materialWorkbench.selectedIds = materialWorkbench.selectedIds.filter((id) => id !== item.value);
 }
 
 function restoreHiddenMaterials() {
@@ -2280,23 +2360,61 @@ defineExpose({ mappingLabel });
                   <span><PackageOpen :size="16" /><strong>波形池</strong><small>{{ materialShelfHint }}</small></span>
                   <em class="scene-project__material-status">{{ materialShelfStatus }}</em>
                   <button v-if="hiddenMaterialCount > 0" type="button" class="scene-project__material-restore-all" @click="restoreHiddenMaterials">恢复隐藏</button>
+                  <button type="button" class="scene-project__material-expand" :data-active="materialWorkbench.expanded" :aria-expanded="materialWorkbench.expanded" @click="toggleMaterialPoolExpanded">
+                    {{ materialWorkbench.expanded ? '收起' : (remainingMaterialCardCount ? `更多 ${remainingMaterialCardCount}` : '多选') }}
+                  </button>
                 </header>
-                <div class="scene-project__material-mini-rail" role="list" aria-label="当前可用波形小卡片">
+                <div v-if="materialWorkbench.expanded || selectedBatchMaterialCount" class="scene-project__material-tools" aria-label="波形池多选操作">
+                  <span><strong>{{ selectedBatchMaterialCount ? `已选 ${selectedBatchMaterialCount}` : '多选波形' }}</strong><small>单击小卡选中，再执行动作。</small></span>
+                  <button type="button" :disabled="selectedBatchMaterialCount === 0" @click="assignSelectedShelfMaterial">分配</button>
+                  <button type="button" :disabled="selectedBatchMaterialCount === 0" @click="previewSelectedMaterials">预览</button>
+                  <button type="button" :disabled="selectedBatchMaterialCount === 0" @click="hideSelectedShelfMaterials">移出</button>
+                  <button type="button" :disabled="selectedBatchMaterialCount === 0" @click="clearMaterialBatchSelection">清空</button>
+                </div>
+                <div class="scene-project__material-mini-rail" :data-expanded="materialWorkbench.expanded" role="list" aria-label="当前可用波形小卡片">
                   <article
-                    v-for="item in materialShelfItems"
+                    v-for="item in materialDisplayItems"
                     :key="`mini-${item.value}`"
                     class="scene-project__material-mini-item"
+                    :data-material-id="item.value"
+                    :data-state="materialChipState(item)"
+                    :data-batch-selected="materialSelectedForBatch(item) ? 'true' : 'false'"
+                    :data-dragging="materialDragging(item) ? 'true' : 'false'"
+                    :data-drop-target="materialDropTarget(item) ? 'true' : 'false'"
+                    :data-last-moved="materialLastMoved(item) ? 'true' : 'false'"
+                    :draggable="canReorderShelfMaterial(item)"
+                    :aria-grabbed="materialDragging(item) ? 'true' : 'false'"
                     role="listitem"
+                    @dragstart="startMaterialDrag($event, item)"
+                    @dragenter.prevent="enterMaterialDrop(item)"
+                    @dragover.prevent="enterMaterialDrop(item)"
+                    @drop.prevent="dropShelfMaterial($event, item)"
+                    @dragend="finishMaterialDrag"
                   >
+                    <button
+                      v-if="canReorderShelfMaterial(item)"
+                      type="button"
+                      class="scene-project__material-grip scene-project__material-grip--mini"
+                      :aria-label="`拖动 ${item.label} 调整波形顺序，Alt 加方向键也可以移动`"
+                      aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown"
+                      @pointerdown="startMaterialPointerReorder($event, item)"
+                      @pointermove="moveMaterialPointerReorder"
+                      @pointerup="finishMaterialPointerReorder"
+                      @pointercancel="cancelMaterialPointerReorder"
+                      @keydown="handleMaterialReorderKeydown($event, item)"
+                    >
+                      <span class="scene-project__material-grip-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+                    </button>
                     <button
                       type="button"
                       class="scene-project__material-mini-card"
                       :data-state="materialChipState(item)"
                       :data-preview="materialPreviewing(item) ? 'true' : 'false'"
-                      :aria-pressed="item.selected && !item.disabled"
+                      :data-batch-selected="materialSelectedForBatch(item) ? 'true' : 'false'"
+                      :aria-pressed="materialWorkbench.expanded ? materialSelectedForBatch(item) : item.selected && !item.disabled"
                       :aria-label="materialChipAriaLabel(item)"
                       :title="item.previewHint"
-                      @click="selectShelfMaterial(item)"
+                      @click="activateShelfMaterial(item)"
                       @keydown="handleMaterialReorderKeydown($event, item)"
                     >
                       <span class="scene-project__material-mini-wave" aria-hidden="true">
@@ -2311,61 +2429,6 @@ defineExpose({ mappingLabel });
                     </button>
                   </article>
                 </div>
-                <details class="scene-project__material-drawer">
-                  <summary><span>展开波形池</span><em>预览 / 排序 / 移出</em></summary>
-                  <div class="scene-project__material-rail" role="list" aria-label="可分配波形管理">
-                    <article
-                      v-for="item in materialShelfItems"
-                      :key="item.value"
-                      class="scene-project__material-chip"
-                      :data-material-id="item.value"
-                      :data-state="materialChipState(item)"
-                      :data-preview="materialPreviewing(item) ? 'true' : 'false'"
-                      :data-dragging="materialDragging(item) ? 'true' : 'false'"
-                      :data-drop-target="materialDropTarget(item) ? 'true' : 'false'"
-                      :data-last-moved="materialLastMoved(item) ? 'true' : 'false'"
-                      :draggable="canReorderShelfMaterial(item)"
-                      :aria-grabbed="materialDragging(item) ? 'true' : 'false'"
-                      role="listitem"
-                      @dragstart="startMaterialDrag($event, item)"
-                      @dragenter.prevent="enterMaterialDrop(item)"
-                      @dragover.prevent="enterMaterialDrop(item)"
-                      @drop.prevent="dropShelfMaterial($event, item)"
-                      @dragend="finishMaterialDrag"
-                    >
-                      <button
-                        v-if="canReorderShelfMaterial(item)"
-                        type="button"
-                        class="scene-project__material-grip"
-                        :aria-label="`拖动 ${item.label} 调整素材顺序，Alt 加方向键也可以移动`"
-                        aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown"
-                        @pointerdown="startMaterialPointerReorder($event, item)"
-                        @pointermove="moveMaterialPointerReorder"
-                        @pointerup="finishMaterialPointerReorder"
-                        @pointercancel="cancelMaterialPointerReorder"
-                        @keydown="handleMaterialReorderKeydown($event, item)"
-                      >
-                        <span class="scene-project__material-grip-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
-                        <em>拖动排序</em>
-                      </button>
-                      <button type="button" class="scene-project__material-select" :aria-pressed="item.selected && !item.disabled" :aria-keyshortcuts="canReorderShelfMaterial(item) ? 'Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown' : undefined" :aria-label="materialChipAriaLabel(item)" :title="item.previewHint" @click="selectShelfMaterial(item)" @keydown="handleMaterialReorderKeydown($event, item)">
-                        <span class="scene-project__material-wave" aria-hidden="true">
-                          <i v-for="(height, index) in item.waveformBars" :key="`${item.value}-bar-${index}`" :style="{ height: `${height}%` }"></i>
-                        </span>
-                        <span class="scene-project__material-copy">
-                          <span class="scene-project__material-title"><strong>{{ item.label }}</strong><small>{{ item.sourceLabel }}</small></span>
-                          <span class="scene-project__material-tags" aria-label="素材标签"><small>{{ item.bodyLabel }}</small><small>{{ item.durationLabel }}</small><small>{{ item.qualityLabel }}</small></span>
-                          <span class="scene-project__material-preview">{{ materialPreviewing(item) ? '正在缩略预览 · 不输出设备' : item.previewHint }}</span>
-                        </span>
-                        <em class="scene-project__material-action">{{ materialChipActionLabel(item) }}</em>
-                      </button>
-                      <div v-if="!item.disabled && !item.restoreAll" class="scene-project__material-controls" aria-label="素材工作台管理">
-                        <button type="button" :data-active="materialPreviewing(item)" :aria-label="materialPreviewing(item) ? '收起预览' : '锁定预览'" @click="toggleMaterialPreview(item)">{{ materialPreviewing(item) ? '收起' : '预览' }}</button>
-                        <button type="button" aria-label="移出工作台" @click="hideShelfMaterial(item)">移出</button>
-                      </div>
-                    </article>
-                  </div>
-                </details>
                 <nav class="scene-project__source-adapters" aria-label="补充波形来源">
                   <button v-for="item in sourceChoices" :key="item.key" type="button" :data-active="source === item.key" :aria-current="source === item.key ? 'true' : undefined" @click="emit('request-materials', item.key)">
                     <strong>{{ item.label }}</strong><small>{{ item.detail }}</small><em>{{ source === item.key ? '当前' : '添加' }}</em>

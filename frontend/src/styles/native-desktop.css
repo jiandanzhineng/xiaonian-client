@@ -181,11 +181,21 @@
 .control-center__facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 13px; border-block: 1px solid color-mix(in srgb, var(--xn-text) 8%, transparent); }
 .control-center__facts span { min-width: 0; display: grid; gap: 4px; padding: 11px 8px; border-right: 1px solid color-mix(in srgb, var(--xn-text) 8%, transparent); }
 .control-center__facts span:last-child { border-right: 0; }
-.control-center__facts em { color: var(--xn-muted); font-size: 9px; font-style: normal; white-space: nowrap; }
+.control-center__facts em,
+.control-center__facts small { color: var(--xn-muted); font-size: 9px; font-style: normal; white-space: nowrap; }
 .control-center__facts strong { overflow: hidden; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
-.control-center__rate { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; margin-top: 12px; }
-.control-center__rate button { min-width: 0; min-height: 36px; border: 1px solid color-mix(in srgb, var(--xn-text) 10%, transparent); border-radius: 6px; color: var(--xn-muted); background: transparent; font-size: 9px; white-space: nowrap; }
-.control-center__rate button[data-active='true'] { border-color: color-mix(in srgb, var(--xn-green) 32%, transparent); color: var(--xn-teal); background: color-mix(in srgb, var(--xn-green) 10%, transparent); }
+.control-center__facts small { overflow: hidden; text-overflow: ellipsis; }
+.control-center__sampling-policy { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; margin-top: 12px; }
+.control-center__sampling-policy button { min-width: 0; min-height: 64px; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 9px 10px; border: 1px solid color-mix(in srgb, var(--xn-text) 10%, transparent); border-radius: 8px; color: var(--xn-muted); background: transparent; text-align: left; }
+.control-center__sampling-policy button[data-active='true'] { border-color: color-mix(in srgb, var(--xn-green) 34%, transparent); color: var(--xn-teal); background: color-mix(in srgb, var(--xn-green) 10%, transparent); }
+.control-center__sampling-policy button > span { min-width: 0; display: grid; gap: 3px; }
+.control-center__sampling-policy strong,
+.control-center__sampling-policy small,
+.control-center__sampling-policy em { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.control-center__sampling-policy strong { color: var(--xn-text); font-size: 11px; }
+.control-center__sampling-policy small { font-size: 9px; }
+.control-center__sampling-policy em { color: inherit; font-size: 9px; font-style: normal; font-variant-numeric: tabular-nums; }
+.control-center__sampling-note { margin: 10px 0 0; color: var(--xn-muted); font-size: 10px; line-height: 1.55; }
 .control-center__stop { width: 40px; height: 40px; display: grid; place-items: center; padding: 0; border: 1px solid color-mix(in srgb, var(--xn-danger) 40%, transparent); border-radius: 7px; color: var(--xn-danger); background: color-mix(in srgb, var(--xn-danger) 8%, transparent); }
 .control-center__tests { display: grid; gap: 0; margin-top: 10px; }
 .control-center__tests article { min-width: 0; min-height: 66px; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; border-top: 1px solid color-mix(in srgb, var(--xn-text) 8%, transparent); }
@@ -476,10 +486,26 @@
   .app-header__nav-label--compact { display: inline; }
   .app-header__actions { grid-column: 2; }
   .app-header__connection { display: none; }
-  .app-command-center { padding-inline: 12px; }
-  .app-command-center .flow-dashboard { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .app-command-center { padding: 6px 12px 7px; }
+  .app-command-center .flow-dashboard {
+    min-height: 62px;
+    grid-template-columns: minmax(168px, 1.18fr) repeat(4, minmax(74px, 0.62fr)) minmax(100px, 0.56fr);
+    gap: 5px;
+    padding: 5px;
+  }
   .app-command-center .flow-dashboard__now,
-  .app-command-center .flow-dashboard__actions { grid-column: 1 / -1; }
+  .app-command-center .flow-dashboard__actions { grid-column: auto; }
+  .app-command-center .flow-dashboard__now { min-height: 50px; padding: 7px 8px; }
+  .app-command-center .flow-dashboard__copy em,
+  .app-command-center .flow-dashboard__tile > em { display: none; }
+  .app-command-center .flow-dashboard__device-pill { max-width: 88px; }
+  .app-command-center .flow-dashboard__tile { min-height: 50px; grid-template-columns: minmax(0, 1fr); gap: 3px; padding: 7px 6px; text-align: center; }
+  .app-command-center .flow-dashboard__battery-pair,
+  .app-command-center .flow-dashboard__safety-values,
+  .app-command-center .flow-dashboard__model-value { justify-self: center; }
+  .app-command-center .flow-dashboard__battery-pair > i > b { height: 20px; }
+  .app-command-center .flow-dashboard__actions { min-height: 50px; grid-template-columns: 1fr 1fr; }
+  .app-command-center .flow-dashboard__ghost { min-width: 44px; min-height: 50px; font-size: 9px; }
   .native-page { padding-top: 22px; }
   .control-center__device { grid-template-columns: minmax(220px, 1fr) minmax(220px, 320px); }
   .control-center__status { grid-column: 1 / -1; justify-content: flex-start; }
@@ -515,6 +541,8 @@
   .control-center__consent button:first-of-type { grid-column: 1 / -1; }
   .control-center__tests article { align-items: stretch; grid-template-columns: 1fr; padding: 10px 0; }
   .control-center__tests button { min-height: 44px; }
+  .control-center__sampling-policy { grid-template-columns: 1fr; }
+  .control-center__sampling-policy button { min-height: 54px; }
   .settings-view .xn-settings-form { grid-template-columns: 1fr; }
   .settings-view .xn-settings-save { width: 100%; min-height: 44px; grid-column: auto; justify-self: stretch; }
 }
@@ -587,6 +615,5 @@
   .control-center__facts { grid-template-columns: 1fr; }
   .control-center__facts span { grid-template-columns: 1fr auto; align-items: center; border-right: 0; border-bottom: 1px solid color-mix(in srgb, var(--xn-text) 8%, transparent); }
   .control-center__facts span:last-child { border-bottom: 0; }
-  .control-center__rate { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .native-page__header .native-button { min-height: 44px; padding-inline: 10px; }
 }

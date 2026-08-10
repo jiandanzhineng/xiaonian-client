@@ -171,9 +171,11 @@ motion `5`, density `7`, and Vue stack query `vue desktop timeline material
 cards keyboard focus responsive no table`. Selected rules: visible focus,
 semantic controls, no horizontal-scroll primary workflow, rendered-output
 tests, 150-300ms state feedback, reduced motion and state near the action.
-Rejected raw recommendations: App Store landing, Roboto as a hard product
+Rejected as production defaults: App Store landing, Roboto as a hard product
 font, marketing hero, parallax scroll as workflow, global purple/cyber skin
-and generic z-index spectacle.
+and generic z-index spectacle. This is not a blanket ban on screenshot-style
+task focus, pink/dark ambience or Fira technical typography; those require a
+sample and a salvage table before any production adoption.
 
 Aceternity evidence: current registry list returned `276` items at offsets
 `0`, `100` and `200`. Searches found timeline (`16`), draggable (`8`),
@@ -288,6 +290,111 @@ regressions; installation `unchanged`; compatibility `unchanged`; UX
 `blocked`; performance `unknown` beyond focused browser checks; maintainability
 `improved` through localized state and selectors; observability `unchanged`;
 security `unchanged`.
+
+## 2026-08-11 Whole Workspace Integration Reset Production Slice
+
+Base commit and rollback point: `8c79c5b` (`checkpoint: compact waveform pool
+and global UI audit`). Current branch is `GDDZ`. The worktree contains inherited
+uncommitted UI and documentation changes from the active waveform redesign
+round; untracked `tmp/` is unrelated and must remain untouched. This slice is
+output-free UI/IA work only: it does not change the scheduler, independent
+main-client transport, BLE/MQTT, firmware, credentials, secrets, watchdog
+semantics or physical-device dispatch. Hardware evidence remains `blocked`.
+
+### Before Action
+
+User review escalates the defect class: the real workspace is not merely
+overspaced in one pool or missing one label; it feels globally confusing,
+responsibility-overlapped, button/menu/text-heavy, weakly visualized and hard
+to operate. The liked pink App Store/Fira sample is accepted only as a clean
+integration direction: complete capability compressed into one legible
+composition, not feature reduction and not a marketing shell.
+
+False assumption to remove: a stack of independently correct modules can become
+usable through repeated card, button, label and responsive patches. The current
+surface has too many local owners: the transport header owns status, material
+shelf owns source/intake/selection, templates own hidden project writes, the
+timeline owns device/channel edits, the sidecar owns selected-track editing,
+device-family management, global rhythm, preview and compatibility, while the
+global strip and Settings also project related state. That makes the user
+cross-read and mentally merge the product instead of operating one workspace.
+
+Required context and skill evidence: `node /Users/apple/.agent/
+verify-entrypoints.js` passed. Reread `/Users/apple/.agent/DEVELOPMENT.md`,
+project `AGENTS.md`, product roadmap, GDDZ requirements charter, verification
+matrix, managed ledger, this ledger, `docs/design/
+xiaonian-waveform-workbench-design-system.md`, `ui-ux-pro-max/SKILL.md`,
+`references/quick-reference.md` and `references/pro-rules.md`. Ran
+`ui-ux-pro-max` design-system query `desktop companion waveform workbench
+integrated one page clean dense app store pink fira` with variance `8`, motion
+`5`, density `8`; adopted App Store screenshot-style focus, Bento hierarchy,
+dense dashboard budget, Fira data-readout roles, visible status and 150-300ms
+state feedback. Rejected download CTAs, marketing review/ratings funnel,
+privacy-confusing layout, AI purple/pink gradients as default skin, decorative
+route-overlay motion and any hero that hides STOP/status/workflow depth. UX
+queries for duplicate responsibilities and timeline/current-value controls
+returned visible system status, active state, predictable state, submit/loading
+feedback and deep-link/state preservation; Vue stack search selected dynamic
+ARIA, semantic buttons and state kept in Vue rather than imported framework
+components.
+
+Aceternity official reference pass: reviewed the current Labs/components source
+at `https://ui.aceternity.com/labs` and relevant official component families
+previously installed/scanned in the project registry: timeline/progress,
+bento-grid, stateful-button, focus-cards, tabs/active capsules, file-upload,
+draggable-card, floating-dock, background-lines and loaders. Adopted
+transferable principles are a task-bearing focal region, visual timeline spine,
+parent-child object hierarchy, active capsules, selected-object focus, stateful
+command feedback, friendly intake and lightweight signal ambience. Rejected
+direct React/Tailwind/Radix/Motion imports, hover-only discovery, component
+gallery screens, infinite marquee, decorative parallax, fling physics and
+anything that creates another control center or fake parallel workbench.
+
+Ownership map for this slice: `SceneProjectPanel.vue` remains the authoritative
+waveform/scene workspace. The desktop shell owns the global advanced-judgment
+strip and emergency stop. Settings owns persistent authorization, safety,
+limits, model and diagnostics. Pet and Tavern surfaces may project status and
+handoff only. Inside the workspace, this slice makes the top region a
+task-bearing command surface with XiaoNian dialogue/repair projection and
+current selected-object truth; it starts demoting the sidecar from an
+all-purpose control board into a selected-object inspector. Device-family and
+diagnostics may remain reachable during the transition but must be visually
+lower priority.
+
+One-step horizon: add the smallest production surface change that makes the
+current task, XiaoNian repair, selected track, material, device count, countdown,
+blockers and output-free check visible in one first-screen composition, without
+deleting material, device, channel, timeline, preset, preview or compatibility
+capability. Rollback is an inverse patch against this dirty worktree or the
+`8c79c5b` checkpoint; no destructive rollback.
+
+Ten-step horizon: later slices should move duplicated sidecar ownership into
+better contextual ribbons, merge source-panel intake with the compact pool,
+apply the same repair projection to role/pet/story/voice/screen/game flows,
+and prevent Settings/Tavern from regrowing shallow editors.
+
+Hundred-step horizon: as more YCY generations, DG-Lab hosts, CUNZHI endpoints,
+generated waveforms, role memory, sensors and local/cloud models are added,
+the product needs a stable object model and command surface. If this reset does
+not start now, later features will amplify the same duplicated-page and
+card-pile failure.
+
+Counterfactual: a stronger hero could become another oversized marketing block.
+Mitigation: it must carry real state, repair actions, current object and
+output-free execution controls; static and browser checks must reject a
+marketing-only hero, missing XiaoNian projection, duplicate transport pills or
+loss of first timeline/device visibility.
+
+Planned falsification tests: static contracts should fail if the workspace
+loses the task-bearing `scene-project__command-hero`, if XiaoNian repair
+projection is absent, if the old duplicate `scene-project__transport-pills`
+returns as the main status layer, if hero copy turns into marketing/download
+language, if Aceternity runtime imports appear, or if sidecar keeps no selected
+object heading. Browser verification should prove the current production
+workspace shows command hero, XiaoNian projection, compact material pool,
+first device/time-window/channel lane and output-free check controls across the
+focused width/theme/source matrix. Final product taste, packaged/native,
+low-resource, real-user and hardware evidence remain `blocked`.
 
 ## 2026-08-10 Material Pool Salvage Production Slice
 
@@ -12707,3 +12814,494 @@ one-page product taste remains `blocked`; performance `unknown` beyond focused
 browser checks; maintainability `improved` through localized CSS/contracts;
 observability `improved` through current screenshots and explicit matrix
 output; security `unchanged`.
+
+## 2026-08-11 Global Strip And Sampling Policy Round
+
+Base commit and rollback point: `8c79c5b` (`checkpoint: compact waveform pool
+and global UI audit`). Current branch is `GDDZ`; inherited worktree is clean
+except unrelated untracked `tmp/`, which remains outside this slice.
+
+### Before Action
+
+User asked whether the design work should read global files and proactively
+find other places that need redesign instead of waiting for another screenshot.
+The global audit confirmed two adjacent P0/P1 UI debt items already named in
+durable docs: the `全局高级判断与快捷控制` strip gets too thick around tablet
+widths, and `设置 / 高级诊断` still exposes raw `250/500/1000/2000ms` sampling
+buttons as ordinary UX. The false assumption is that status availability can be
+preserved by giving every status equal tile weight, and that diagnostic power
+means showing protocol numbers as first-class buttons. Both conflict with the
+user-approved rule that ordinary surfaces express intent while keeping
+professional values as translation/evidence.
+
+Latest-commit risk review: `8c79c5b` improved the waveform pool but explicitly
+left global-strip density and diagnostic sampling policy as next-round debt.
+Its green browser matrix proves the waveform rail and phone status rail, but
+can still pass when `768px` status projection consumes too much vertical space
+or diagnostics ask users to choose unexplained millisecond presets.
+
+Baseline evidence for this round: `node /Users/apple/.agent/verify-entrypoints.js`
+passed. `git status --short --branch` reports `## GDDZ` and only `?? tmp/`.
+No physical device output is authorized or attempted.
+
+Design invocation evidence: `ui-ux-pro-max` `SKILL.md`,
+`references/pro-rules.md` and `references/quick-reference.md` were reread. The
+design-system query `desktop companion waveform workbench status strip
+contextual controls` with high variance/density returned a real-time operations
+landing/Bento direction plus mismatched red/blue palette, Orbitron/JetBrains
+cyber typography and landing-page CTA framing. Selected rules are Bento-style
+parent/child hierarchy, visible system status, horizontal-scroll avoidance,
+breakpoint testing, touch-friendly controls, focus states, concise stateful
+command feedback and 150-300ms motion. Rejected rules are marketing landing
+sections, cyber typography as product default, raw color replacement, parallax
+and any layout that hides STOP/status/repair.
+
+Aceternity reference evidence: `shadcn list @aceternity --offset 0/100/200`
+confirmed 276 items. Focused views succeeded for `@aceternity/stateful-button`,
+`@aceternity/bento-grid`, `@aceternity/tabs`, `@aceternity/floating-dock`,
+`@aceternity/sticky-banner` and `@aceternity/resizable-navbar`; views for
+`@aceternity/dynamic-island` and `@aceternity/uptime-status-illustration`
+required registry authorization and are therefore recorded only as list-level
+reference names, not source evidence. Adopted principles are compact status
+capsules, stateful button feedback, Bento hierarchy and sticky but not bulky
+status projection. Adapted principles become Vue/CSS grid and intent buttons.
+Rejected parts are React/Tailwind/Motion/Radix code, hover-only dock labels,
+scroll-hide status bars, fixed `minWidth:800px`, marketing nav behavior,
+terminal blocks, marquees, shaders and any login/landing components.
+
+One-step horizon: convert diagnostic sampling from raw millisecond buttons to
+intent policies and tighten the tablet global strip without hiding STOP,
+device, output, safety, model, chain or command-record state. Rollback is an
+inverse patch or the `8c79c5b` checkpoint; no destructive rollback.
+
+Ten-step horizon: if this works, later Settings and Workspace surfaces can use
+the same pattern: user intent first, numeric protocol translation second. If it
+does not, future modules will keep cycling between too many buttons and hidden
+expert drawers.
+
+Hundred-step horizon: desktop, mobile and embedded clients need a portable
+status/repair grammar that remains compact while preserving safety truth.
+Keeping equal-weight raw status tiles would not scale to more devices,
+providers, models and permissions.
+
+Counterfactual: the preferred design could be wrong if compacting the strip
+hides contextual repair or if intent labels make diagnostics feel less precise.
+The mitigation is to keep every critical status button visible in the strip,
+keep the exact `ms` value as secondary diagnostic translation, and keep
+diagnostic policy controls inside `高级诊断` rather than ordinary task surfaces.
+
+Planned falsification tests: static contracts must reject the old raw
+`v-for="preset in [250, 500, 1000, 2000]"` sampling buttons and require
+intent-labeled sampling policies. CSS/static tests must require the tablet
+global strip to use a compact one-row projection and preserve `链路`/`记录` as
+visible actions above phone widths. Browser verification must measure `768px`
+global strip height and continue checking text fit, phone compactness and first
+timeline lane visibility. Visual acceptance remains focused `mock-tested`, not
+final real-user approval.
+
+## 2026-08-11 Global Object-First Rule Reflection
+
+Base commit and rollback point: `8c79c5b` (`checkpoint: compact waveform pool
+and global UI audit`). Current branch is `GDDZ`. The worktree already contains
+uncommitted UI and documentation changes from the active design round; this
+reflection slice does not touch physical transport, scheduler output, secrets,
+credentials or the untracked `tmp/` directory.
+
+### Before Action
+
+User correction: the problem is not only that one XiaoNian surface looks bad;
+the deeper failure class is that the agent can still flatten rich user objects
+into implementation rows, call the wrong thing by the wrong noun, collapse
+controls into count-only summaries, expand into huge detached boards, and wait
+for the user to identify the next sibling case. This must be repaired in
+global rules and reusable templates, not only in the current Vue component.
+
+Latest-commit risk review: `8c79c5b` and the inherited follow-up work improved
+the compact waveform pool and adjacent UI contracts, but a future agent could
+still reproduce the same mistake in another project because the global files
+did not yet explicitly say that complex workspaces must preserve parent
+objects, child capabilities, multiple instances, variants/generations,
+current-value controls and adapter boundaries. A production UI test can catch
+one surface; it does not teach the next project unless the rule is global.
+
+Baseline evidence: `node /Users/apple/.agent/verify-entrypoints.js` passed.
+Read `/Users/apple/.agent/DEVELOPMENT.md`, `/Users/apple/.codex/AGENTS.md`,
+`/Users/apple/AGENTS.md`, `/Users/apple/Desktop/通用项目长期优化与高质量交付总则.md`,
+project `AGENTS.md`, the GDDZ complete requirements charter, managed ledger,
+quality ledger and verification matrix.
+
+One-step horizon: persist the missing object-first and collapsed-control rules
+in global and project documents without editing production output paths.
+Rollback is an inverse patch to the documentation files; no destructive
+rollback is used.
+
+Ten-step horizon: later XiaoNian UI slices should begin from object hierarchy
+and capability matrices rather than adding more detached buttons or hiding
+controls. The same principle should prevent other projects from repeating
+the "support page became product", "source module became navigation" and
+"collapsed state lost recognition" traps.
+
+Hundred-step horizon: reusable agent behavior must survive across repositories,
+modalities, devices and collaborators. If the rule remains project-only, a
+future migration, hardware integration, data tool or design-system experiment
+can repeat the same failure under a different name.
+
+Counterfactual: a very strict object-first rule could over-constrain small
+utilities. Mitigation: the rule applies when a surface has parent/child
+capabilities, multiple instances, variants, providers, safety gates or repeated
+workflow stages; simple single-object forms can stay simple as long as they do
+not delete capability, misname objects or split state across pages.
+
+### Result And Evidence
+
+`implemented`: `/Users/apple/.agent/DEVELOPMENT.md` now states that complex
+workspaces must preserve the user's object model, use correct user nouns,
+build capability matrices before simplifying, treat capability deletion as a
+regression, keep collapsed controls useful, and make expanded controls grow in
+place rather than become detached management boards.
+
+`implemented`: `/Users/apple/.codex/AGENTS.md`, `/Users/apple/AGENTS.md` and
+`/Users/apple/Desktop/通用项目长期优化与高质量交付总则.md` now carry the same
+cross-project object-first, collapsed-control and current-value-control rules
+so a future Active or project setup does not depend on this chat history.
+
+`implemented`: project `AGENTS.md`, the GDDZ requirements charter, managed
+ledger and verification matrix now restate the XiaoNian-specific consequence:
+device instances are parent modules, channels/typed endpoints are child lanes,
+waveform/material wording is reserved for clips/recordings/imported files, and
+failure to keep device/channel/material/current-value/loop/blocker state in one
+task context is an information-architecture defect.
+
+### Hostile Review
+
+This reflection improves process durability, not the final product surface.
+The current visible one-page workspace, global strip, diagnostic sampling
+policy, pet presentation, native packaged matrix, low-resource evidence,
+real-user acceptance and hardware readback remain `blocked` until production
+components and current browser/Electron evidence prove them. Quality dimension
+assessment: functionality `unchanged` for runtime behavior; safety
+`unchanged`; evidence integrity `improved` through durable rule persistence;
+installation `unchanged`; compatibility `unchanged`; UX `improved` as process
+guard only; performance `unchanged`; maintainability `improved`; observability
+`improved`; security `unchanged`.
+
+## 2026-08-11 Waveform Space-Budget And Inspector Round
+
+Base commit and rollback point: `8c79c5b` (`checkpoint: compact waveform pool
+and global UI audit`). Current branch is `GDDZ`. The worktree contains inherited
+uncommitted UI/documentation changes from the active waveform redesign round;
+`tmp/` remains untracked and outside this slice. This round does not authorize
+or touch physical-device output, transports, secrets or schedulers.
+
+### Before Action
+
+User correction: the `波形池` still wastes space and the right-side layout has
+poor utilization. The defect class is broader than card size. The false
+assumption is that a pool can use responsive `1fr` cards and a right sticky
+column can host selected-track editing, device-family management, global rhythm
+controls, compile preview and compatibility summaries at equal priority. That
+turns the right side into a second workbench and squeezes the actual waveform
+timeline; when few cards exist the pool stretches into empty blocks, and when
+many cards exist the primary visualization still receives too little space.
+
+Latest-commit risk review: `8c79c5b` added a compact mini-card pool and global
+UI audit, but the current in-progress CSS still uses
+`.scene-project__material-mini-rail { repeat(auto-fill, minmax(118px, 1fr)) }`
+and `.scene-project__board-shell { minmax(0, 1.32fr) minmax(320px, 0.46fr) }`.
+Those rules can pass text-fit checks while failing the user's space-budget
+intent because stretched mini cards and a 320px right rail are not measured as
+workflow regressions.
+
+Baseline evidence: `node /Users/apple/.agent/verify-entrypoints.js` passed.
+Read `/Users/apple/.agent/DEVELOPMENT.md`, project `AGENTS.md`,
+`docs/plan/product-roadmap.md`, the GDDZ requirements charter, managed ledger,
+verification matrix, `ui-ux-pro-max` `SKILL.md`, `references/pro-rules.md` and
+`references/quick-reference.md`. `ui-ux-pro-max` design-system query
+`device control waveform editor dense dashboard visible status compact
+inspector` selected data-dense dashboard, visible status, content priority,
+progressive disclosure, direct chart/timeline labeling and compact inspector
+principles. Rejected rules are marketing landing structure, cyber palette,
+full technical monospace typography, decorative motion, raw framework imports,
+oversized Bento cards and any density mode that hides capability.
+
+One-step horizon: tighten the production workspace CSS and, if necessary,
+template structure so the material pool behaves like a fixed-size visible
+filmstrip/grid and the right side becomes a compact selected-object inspector
+instead of a full management column. Rollback is an inverse patch or the
+`8c79c5b` checkpoint; no destructive rollback.
+
+Ten-step horizon: the same space-budget grammar must later apply to role cards,
+pet card geometry, settings/device diagnostics and Tavern compatibility so
+support state projects into the task without becoming another page or wide
+right-side terminal.
+
+Hundred-step horizon: multi-brand device families, generated waveforms,
+imported/favorited materials, undo/history and cross-platform shells will add
+more objects. If the pool and inspector do not get explicit fixed budgets now,
+future features will keep cycling between oversized cards, hidden drawers and
+feature deletion.
+
+Counterfactual: making the pool denser could become too cramped or make touch
+targets fail on phones. Mitigation is to keep 44px mobile targets, fixed
+mini-card bounds only above phone widths, in-place expansion, and browser
+measurements for card width/height, main-canvas share, sidecar width and first
+viewport visibility.
+
+Planned falsification tests: update static layout contracts to reject `1fr`
+stretched material mini cards and the old `320px` sticky management sidecar;
+add browser geometry checks for mini-card max width, expanded-in-place pool,
+timeline/main-column dominance at desktop widths, compact right inspector
+budget, and continued 320/375 first-lane visibility. Focused evidence can be
+`mock-tested`; final product taste, packaged/native, low-end, real-user and
+hardware evidence remain `blocked`.
+
+### Result And Evidence
+
+`implemented`: `SceneProjectPanel.vue` raises the collapsed `波形池` visible
+mini-card limit from five to eight so default state can show more real waveform
+objects before expansion. No device, scheduler, transport or physical output
+path was changed.
+
+`implemented`: `workspace.css` changes the material pool from stretched
+`auto-fill + 1fr` blocks to fixed `104-118px` mini cards with in-card vertical
+title/action/metadata stacking, wider source-adapter budget, and phone-specific
+44px targets. The right rail is narrowed to `clamp(240px, 19vw, 280px)` and
+its children are compacted so it reads as a selected-track inspector instead
+of a full management column. Device-family, rhythm, preview and compatibility
+sections remain reachable but use lower visual weight.
+
+`mock-tested`: `node --test tests/frontend/layout-contract.test.mjs` passed 31
+tests after adding contracts that reject stretched material mini cards, the old
+320px sidecar, too-narrow source-adapter parent budget and stale mobile lane
+ordering expectations. The first run intentionally failed on an old mobile
+lane-row expectation; the test was updated to protect the current object-first
+phone order.
+
+`mock-tested`: `npm run build` passed. `npm run verify:waveform-workspace:browser`
+passed the production-browser matrix at `320/375/768/1024/1440/1920`, light
+and dark themes, `library/dglab/ycy`, continuous `320..1920` resize, 125% zoom,
+keyboard order, JSON intake, CUNZHI fail-closed, candidate generation blocked,
+device-bus/channel visualization and transparent project templates. The
+browser verifier caught and fixed two real layout defects during the round:
+1024px mini-card title clipping caused by putting title and action chip on one
+line, and 1440px source-adapter label clipping caused by a 132px parent source
+cell.
+
+Screenshots for this focused evidence are under
+`output/playwright/waveform-workspace/`, including `1440-light-library.png` and
+`1024-light-library.png`. Visual review found the main timeline now dominates
+the desktop surface and the right side behaves more like an inspector, while
+still not claiming final "眼前一亮" product acceptance.
+
+### Hostile Review
+
+This round repairs a concrete space-budget defect class, not the entire
+waveform product. Remaining `blocked` items are persistent imported/generated/
+favorited material records, richer waveform thumbnails and preview behavior,
+multi-clip copy/undo/history, deeper direct timeline editing, packaged/native
+matrix, low-resource evidence, real-user taste approval and any physical
+readback. The right-side content is denser and less dominant, but device-family
+management and global rhythm controls are still present in the same rail as a
+transitional compromise; a later information-architecture slice may move them
+into a better task-local ribbon if user review still finds the rail heavy.
+
+Quality dimension assessment: functionality `improved` for visible collapsed
+pool capacity and source buttons; safety `unchanged` because the slice remains
+output-free; evidence integrity `improved` through real geometry checks and
+failure-driven repairs; installation `unchanged`; compatibility `unchanged`;
+UX `improved` for space use while final taste remains `blocked`; performance
+`unknown` beyond browser matrix; maintainability `improved` through explicit
+CSS/test budgets; observability `improved` through screenshot evidence;
+security `unchanged`.
+
+## 2026-08-11 App Store Pink Fira Candidate Correction
+
+Base commit and rollback point: `8c79c5b` (`checkpoint: compact waveform pool
+and global UI audit`). Current branch is `GDDZ`. The worktree already contains
+inherited UI/documentation changes; untracked `tmp/` remains outside this
+slice. This correction changes durable rules and preview evidence only; it does
+not touch physical output, transport, scheduler, secrets or runtime control.
+
+### Before Action
+
+User challenged the earlier framing that App Store Landing, pink dark theme and
+Fira technical typography were simply "not allowed" before any visual effect was
+shown. The false assumption is that a raw design-system recommendation with
+some bad words such as marketing hero, purple/cyber skin or marquee should be
+rejected as a whole. That repeats the same conservative-design defect: useful
+visual energy is discarded instead of being tested and translated into the real
+workspace.
+
+Baseline evidence: `node /Users/apple/.agent/verify-entrypoints.js` passed.
+Reread `ui-ux-pro-max` `SKILL.md`, `references/pro-rules.md`, project
+`AGENTS.md`, current durable UI rules, managed ledger and verification matrix.
+`ui-ux-pro-max` design-system query `desktop companion control app app store
+landing pink dark fira technical dashboard` with variance `8`, motion `6` and
+density `8` returned App Store Style Landing plus `Fira Code / Fira Sans`, while
+also returning Kinetic Brutalism, purple/pink palette and marquee-like effects.
+Selected rules: real screenshot framing, strong focal composition, dense
+dashboard budget, Fira for precise readouts, dark contrast and 150-300ms
+stateful motion. Rejected rules: marketing download funnel, infinite marquee,
+global purple/cyber replacement, all-monospace body UI, decorative parallax
+and any hero that pushes STOP/status/workflow depth below the fold.
+
+One-step horizon: record this as a candidate visual direction and show the
+existing output-free sample rather than changing production CSS immediately.
+Rollback is an inverse documentation patch or deleting the output-free preview
+artifact; no destructive rollback is used.
+
+Ten-step horizon: if the user likes parts of the sample, later production UI
+work should salvage only those parts into `SceneProjectPanel.vue`, the native
+shell, global judgment strip or pet surfaces with current browser/Electron
+evidence. If the sample is disliked, the durable record still prevents
+blanket-rejection behavior by requiring a better sample before final refusal.
+
+Hundred-step horizon: XiaoNian needs a repeatable taste pipeline where bold
+visual directions are sampled, decomposed and tied to tasks. Without this,
+future agents will either paste a component gallery or overcorrect into bland
+conservative UI.
+
+Counterfactual: the candidate may still feel too much like a landing page. The
+mitigation is to keep it output-free and classify it as design-direction
+evidence only, not product acceptance.
+
+### Result And Evidence
+
+`implemented`: project rules and the GDDZ requirements charter now state that
+App Store Landing, pink/dark theme and Fira technical typography are candidates,
+not automatic approvals or bans. The salvage rule allows screenshot-style task
+focus, pink dark ambience and Fira readouts while rejecting marketing hero copy,
+infinite marquee, global purple/cyber skin, all-monospace body UI and
+decorative parallax.
+
+`implemented`: managed ledger and verification matrix now reference the
+output-free preview:
+`/Users/apple/projects/xiaonian-client/output/design-previews/xiaonian-app-store-pink-fira-preview.html`
+and
+`/Users/apple/projects/xiaonian-client/output/design-previews/xiaonian-app-store-pink-fira-preview.png`.
+
+`implemented`: follow-up user-facing workbench translation sample created at
+`/Users/apple/.codex/visualizations/2026/08/07/019fdda0-09ef-7821-ac0a-04426619831e/xiaonian-app-store-pink-fira-workbench.html`
+with screenshot evidence at
+`/Users/apple/.codex/visualizations/2026/08/07/019fdda0-09ef-7821-ac0a-04426619831e/xiaonian-app-store-pink-fira-workbench.png`.
+This sample keeps the App Store-like focus but replaces the previous
+marketing-empty hero tendency with XiaoNian dialogue and repair projection,
+global judgment, compact waveform pool, multi-device timeline tracks, selected
+track current-value controls and protocol translation. It uses pink dark as
+atmosphere/selection and Fira Code/Fira Sans only for data/readout roles.
+
+Follow-up invocation evidence: reread `ui-ux-pro-max/SKILL.md`,
+`references/quick-reference.md`, `references/pro-rules.md` and the visualization
+skill. Ran `ui-ux-pro-max` searches
+`desktop companion waveform workbench app store landing pink dark fira`
+(`--design-system --variance 8 --motion 5 --density 8`), `dark mode pink
+contrast app typography` (`--domain color`), `dashboard timeline direct
+manipulation current value controls` (`--domain ux`), `desktop app vue
+accessibility animation responsive` (`--stack vue`), `gesture drag resize
+timeline controls` (`--domain ux`), `dark mode typography tabular figures data
+dashboard` (`--domain typography`) and `app store landing screenshots carousel
+ratings` (`--domain landing`). The design-system output again mixed useful App
+Store/Fira/density ideas with rejected kinetic/cyber/marquee pieces; the sample
+therefore adopts screenshot framing, dense dashboard budget, visible status,
+dark-pink contrast and Fira data roles while rejecting download CTAs, marquee,
+all-monospace UI and decorative parallax.
+
+Focused output-free visual check: rendered the fragment with the bundled
+visualize render script and used Chromium at `1440x1000` against the fragment
+itself. The check returned `horizontalOverflow:false`, `text:true` for
+`小念对话仍在首屏`, `firstTrackVisible:true`, `stripVisible:true` and
+`workbenchVisible:true`. This is still not production visual acceptance because
+it is not the current Vue/Electron runtime.
+
+### Hostile Review
+
+This is not a production UI acceptance. It does not prove the real workspace is
+beautiful, usable, packaged, low-resource, real-user accepted or hardware safe.
+It only corrects the decision process and provides a visual sample for user
+review. Quality dimensions: functionality `unchanged`; safety `unchanged`;
+evidence integrity `improved` through explicit preview provenance; installation
+`unchanged`; compatibility `unchanged`; UX `improved` as decision hygiene only;
+performance `unchanged`; maintainability `improved`; observability `improved`;
+security `unchanged`.
+
+## 2026-08-11 Whole Workspace Integration Review
+
+Base commit and rollback point: `8c79c5b` (`checkpoint: compact waveform pool
+and global UI audit`). Current branch is `GDDZ`; inherited worktree contains
+uncommitted UI/documentation changes and untracked `tmp/`, which remains
+outside this documentation slice. No physical-device output, transport,
+scheduler, credential or secret path is touched.
+
+### Before Action
+
+User review: the current XiaoNian workspace feels increasingly confusing:
+responsibilities overlap, button logic is inconsistent, wording is awkward,
+expansion menus are not intuitive, visualization is weak, and controls occupy
+large space without producing a clean one-page flow. The user liked the pink
+App Store/Fira image because it looked tidy and integrated, but explicitly
+rejected interpreting that as surface-level feature reduction. The desired
+direction is complete capability with stronger integration.
+
+False assumption: incremental fixes to individual cards, labels, drawers and
+text-fit checks can converge to a mature product while the underlying
+information architecture remains duplicated. Correct assumption: if the whole
+surface reads as patched scaffolding, the next milestone must merge owners and
+redesign the composition before further pixel edits.
+
+UI skill evidence for this review: reread `ui-ux-pro-max/SKILL.md`,
+`quick-reference.md` and `pro-rules.md`. Ran design-system query `desktop app
+information architecture overlapping responsibilities workflow integration
+clean dense` with variance `7`, motion `3`, density `8`; useful returned
+principles are Swiss/grid hierarchy, clean dense layout, clear imagery and
+clutter avoidance, while App Store landing download CTA, blue corporate skin,
+Cinzel/Josefin luxury typography and scroll reveal are rejected for production.
+Ran UX query `overloaded navigation duplicate responsibilities contextual
+status repair progressive disclosure`; useful principles are visible status,
+loading/submit feedback, predictable back, active state, keyboard order and
+avoiding nav-heavy friction.
+
+One-step horizon: persist the user's rejection as an acceptance constraint so
+the next implementation does not keep polishing the same clutter. Rollback is
+an inverse documentation patch.
+
+Ten-step horizon: the next production slice should start with an ownership map
+that collapses duplicate surfaces before applying the pink/Fira visual
+language. If it only swaps colors/fonts, it will preserve the same confusing
+object model.
+
+Hundred-step horizon: without this reset, every later capability (more YCY
+devices, more DG-Lab/CUNZHI tracks, role memory, story, sensors and voice) will
+compound the same overlap and eventually make the client unmaintainable.
+
+Counterfactual: an aggressive integration reset could accidentally hide
+advanced capability. Mitigation: the rule explicitly forbids feature deletion;
+collapsed state must keep concrete previews/current values, and any moved
+capability needs a source-of-truth owner plus a contextual projection.
+
+### Result And Evidence
+
+`implemented`: project `AGENTS.md`, the GDDZ requirements charter,
+`docs/design/xiaonian-waveform-workbench-design-system.md` and the managed
+ledger now record that the current real workspace is not accepted as an
+overall experience, even if focused layout checks pass. They also record that
+the pink App Store/Fira sample is an approved integration direction only when
+it preserves complete capability and binds to real Vue/Electron surfaces.
+
+`implemented`: the managed ledger now changes the next coherent milestone to
+`Whole Workspace Integration Reset`: audit and merge duplicate responsibilities
+across Workspace, Settings, global strip, pet projection and Tavern handoff;
+create a production-surface salvage map from the liked pink sample; then
+implement one small Vue/Electron slice that proves a cleaner integrated
+composition without deleting capability.
+
+### Hostile Review
+
+This is documentation and process evidence only. It does not make the current
+visible product cleaner, and it does not replace production browser/Electron
+evidence. The real workspace remains `blocked` for overall user acceptance,
+packaged/native proof, low-resource proof and hardware readback. Quality
+dimensions: functionality `unchanged`; safety `unchanged`; evidence integrity
+`improved` by recording the negative user review; installation `unchanged`;
+compatibility `unchanged`; UX `improved` only as a future acceptance guard;
+performance `unchanged`; maintainability `improved`; observability `improved`;
+security `unchanged`.

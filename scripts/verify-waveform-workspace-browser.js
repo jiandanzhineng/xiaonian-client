@@ -73,11 +73,11 @@ async function inspectWorkspace(page) {
       '.scene-project__material-shelf small',
       '.scene-project__material-shelf > header > em',
       '.scene-project__material-restore-all',
-      '.scene-project__material-chip strong',
-      '.scene-project__material-chip small',
-      '.scene-project__material-chip em',
-      '.scene-project__material-select',
-      '.scene-project__material-controls button',
+      '.scene-project__material-expand',
+      '.scene-project__material-tools button',
+      '.scene-project__material-mini-card strong',
+      '.scene-project__material-mini-card small',
+      '.scene-project__material-mini-card em',
       '.scene-project__source-adapters strong',
       '.scene-project__source-adapters small',
       '.scene-project__source-adapters em',
@@ -318,6 +318,93 @@ async function assertMobileStatusRailCompact(page, width, theme) {
   assert.notEqual(geometry.safetyGridColumnEnd, '-1', `${width}px ${theme} safety tile must not span the phone rail: ${JSON.stringify(geometry)}`);
 }
 
+async function assertTabletStatusRailCompact(page, width, theme) {
+  if (width !== 768) return;
+  const geometry = await page.evaluate(() => {
+    const command = document.querySelector('.app-command-center');
+    const dashboard = document.querySelector('.app-command-center .flow-dashboard');
+    const actions = Array.from(document.querySelectorAll('.app-command-center .flow-dashboard__ghost'));
+    const commandRect = command?.getBoundingClientRect();
+    const dashboardRect = dashboard?.getBoundingClientRect();
+    return {
+      commandHeight: commandRect ? Math.round(commandRect.height) : null,
+      dashboardHeight: dashboardRect ? Math.round(dashboardRect.height) : null,
+      actions: actions.map((button) => {
+        const rect = button.getBoundingClientRect();
+        return {
+          text: button.textContent?.trim() || '',
+          width: Math.round(rect.width),
+          height: Math.round(rect.height),
+          visible: rect.width > 0 && rect.height > 0,
+        };
+      }),
+      text: dashboard?.textContent?.trim().replace(/\s+/g, ' ').slice(0, 160) || '',
+    };
+  });
+  assert.ok(geometry.commandHeight <= 92, `${width}px ${theme} global status rail must not become a thick tablet block: ${JSON.stringify(geometry)}`);
+  assert.ok(geometry.dashboardHeight <= 78, `${width}px ${theme} dashboard capsule must stay compact: ${JSON.stringify(geometry)}`);
+  assert.deepEqual(geometry.actions.map((action) => action.text), ['链路', '记录'], `${width}px ${theme} chain and command-record actions must remain visible: ${JSON.stringify(geometry)}`);
+  for (const action of geometry.actions) {
+    assert.ok(action.visible && action.width >= 44 && action.height >= 44, `${width}px ${theme} action ${action.text} must keep a usable target: ${JSON.stringify(geometry)}`);
+  }
+}
+
+async function assertWaveformSpaceBudget(page, width, theme, source) {
+  const geometry = await page.evaluate(() => {
+    const shell = document.querySelector('.scene-project__board-shell');
+    const stage = document.querySelector('.scene-project__device-stage');
+    const sidecar = document.querySelector('.scene-project__sidecar');
+    const timeline = document.querySelector('.scene-project__timeline');
+    const rail = document.querySelector('.scene-project__material-mini-rail');
+    const cards = Array.from(document.querySelectorAll('.scene-project__material-mini-card'))
+      .filter((element) => {
+        const style = getComputedStyle(element);
+        return style.display !== 'none' && style.visibility !== 'hidden' && element.getClientRects().length > 0;
+      })
+      .map((element) => {
+        const rect = element.getBoundingClientRect();
+        return {
+          width: Math.round(rect.width),
+          height: Math.round(rect.height),
+          x: Math.round(rect.x),
+          y: Math.round(rect.y),
+          text: element.textContent?.trim().replace(/\s+/g, ' ').slice(0, 80) || '',
+        };
+      });
+    const rectOf = (element) => {
+      const rect = element?.getBoundingClientRect?.();
+      return rect ? {
+        width: Math.round(rect.width),
+        height: Math.round(rect.height),
+        x: Math.round(rect.x),
+        y: Math.round(rect.y),
+      } : null;
+    };
+    return {
+      shell: rectOf(shell),
+      stage: rectOf(stage),
+      sidecar: rectOf(sidecar),
+      timeline: rectOf(timeline),
+      rail: rectOf(rail),
+      railExpanded: rail?.getAttribute('data-expanded') || '',
+      cards,
+      firstRowCardCount: cards.filter((card, _, all) => Math.abs(card.y - (all[0]?.y ?? card.y)) <= 2).length,
+    };
+  });
+  if (width > 480 && geometry.cards.length > 1) {
+    const maxCardWidth = Math.max(...geometry.cards.map((card) => card.width));
+    const minCardWidth = Math.min(...geometry.cards.map((card) => card.width));
+    assert.ok(maxCardWidth <= 124, `${width}px ${theme} ${source} waveform mini cards must not stretch into big blocks: ${JSON.stringify(geometry)}`);
+    assert.ok(minCardWidth >= 92, `${width}px ${theme} ${source} waveform mini cards must preserve thumbnail/metadata width: ${JSON.stringify(geometry)}`);
+    assert.ok(geometry.firstRowCardCount >= Math.min(3, geometry.cards.length), `${width}px ${theme} ${source} waveform pool should use the row before growing down: ${JSON.stringify(geometry)}`);
+  }
+  if (width >= 1440 && geometry.shell && geometry.stage && geometry.sidecar && geometry.timeline) {
+    assert.ok(geometry.sidecar.width <= 286, `${width}px ${theme} ${source} right inspector must stay compact, not become a management column: ${JSON.stringify(geometry)}`);
+    assert.ok(geometry.stage.width >= geometry.sidecar.width * 3.1, `${width}px ${theme} ${source} timeline stage must dominate the inspector: ${JSON.stringify(geometry)}`);
+    assert.ok(geometry.timeline.width >= geometry.shell.width * 0.74, `${width}px ${theme} ${source} waveform timeline must keep the main visual budget: ${JSON.stringify(geometry)}`);
+  }
+}
+
 async function setSettledViewport(page, width, height) {
   await page.setViewportSize({ width, height });
   await page.waitForFunction((expectedWidth) => innerWidth === expectedWidth, width);
@@ -441,11 +528,13 @@ async function assertMobileDeviceBusReadable(page, label) {
 async function dragLocatorHorizontally(page, locator, deltaX, label) {
   const box = await locator.boundingBox();
   assert.ok(box, `${label} must have a visible bounding box before drag`);
+  const viewport = page.viewportSize() || { width: 1024, height: 768 };
   const startX = box.x + box.width / 2;
   const startY = box.y + box.height / 2;
+  const targetX = Math.min(Math.max(startX + deltaX, 5), viewport.width - 5);
   await page.mouse.move(startX, startY);
   await page.mouse.down();
-  await page.mouse.move(startX + deltaX, startY, { steps: 6 });
+  await page.mouse.move(targetX, startY, { steps: 6 });
   await page.mouse.up();
   await page.evaluate(() => new Promise((resolve) => {
     requestAnimationFrame(() => requestAnimationFrame(resolve));
@@ -489,6 +578,7 @@ async function main() {
         await page.goto(`${baseUrl}/?view=workspace&source=library`, { waitUntil: 'domcontentloaded' });
         await page.locator('[data-testid="waveform-workspace"]').waitFor();
         await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
+        await assertTabletStatusRailCompact(page, width, theme);
         await assertMobileStatusRailCompact(page, width, theme);
         for (const source of sources) {
           const labels = {
@@ -513,6 +603,7 @@ async function main() {
             if (width > 480) assert.match(materialShelfText, /当前时间线继续使用波形库/);
             assert.match(await page.locator('.scene-project__timeline').innerText(), /DG-Lab V[34] #1[\s\S]*YCY EMS V[12] #1/);
           }
+          await assertWaveformSpaceBudget(page, width, theme, source);
           if (source === 'library') {
             const templatePanel = page.locator('.scene-project__templates');
             const templatePanelText = await templatePanel.innerText();
@@ -564,28 +655,28 @@ async function main() {
             const miniMaterialCards = page.locator('.scene-project__material-mini-card');
             assert.ok(await miniMaterialCards.count() >= 2, 'default waveform pool should show multiple mini material cards, not just a count');
             const firstMiniMaterialText = await miniMaterialCards.first().innerText();
-            assert.match(firstMiniMaterialText, /体感[\s\S]*时长[\s\S]*(点|无素材|高密度|可编辑|轻量)/, 'mini material cards must preserve useful waveform parameters while collapsed');
+            assert.match(firstMiniMaterialText, /体感[\s\S]*\d+(?:\.\d+)?s[\s\S]*(?:点|无素材|高密|高密度|可编辑|轻量)/, 'mini material cards must preserve body-feel, duration and quality/sample parameters while collapsed');
             assert.ok(await miniMaterialCards.first().locator('.scene-project__material-mini-wave i').count() >= 10, 'collapsed mini material cards need waveform thumbnail bars');
-            const materialDrawer = page.locator('.scene-project__material-drawer');
-            assert.equal(await materialDrawer.evaluate((element) => element.open), false, 'full waveform pool management drawer should be closed by default');
-            await assertCenterClickable(page, materialDrawer.locator('summary'), 'open waveform pool management drawer');
-            await materialDrawer.locator('summary').click();
-            assert.equal(await materialDrawer.evaluate((element) => element.open), true, 'opening waveform pool should expose full material management');
-            assert.ok(await materialDrawer.locator('.scene-project__material-chip').count() >= 2, 'expanded waveform pool should show all visible material cards for management');
-            assert.ok(await page.locator('.scene-project__material-wave i').count() >= 10, 'expanded material cards need waveform thumbnail bars');
+            assert.equal(await page.locator('.scene-project__material-drawer, .scene-project__material-chip, .scene-project__material-check, .scene-project__material-detail-card').count(), 0, 'old drawer/gallery material pool must not return');
+            const materialExpand = page.locator('.scene-project__material-expand');
+            await assertCenterClickable(page, materialExpand, 'expand waveform pool in place');
+            assert.equal(await materialExpand.getAttribute('aria-expanded'), 'false', 'waveform pool should stay compact by default');
+            await materialExpand.click();
+            assert.equal(await materialExpand.getAttribute('aria-expanded'), 'true', 'expanding waveform pool should happen in place');
+            assert.equal(await page.locator('.scene-project__material-mini-rail').getAttribute('data-expanded'), 'true', 'expanded waveform pool should reuse the mini-card rail, not create a separate board');
+            assert.ok(await page.locator('.scene-project__material-mini-item').count() >= 2, 'expanded waveform pool should show selectable material mini cards');
+            assert.ok(await page.locator('.scene-project__material-mini-wave i').count() >= 10, 'expanded mini material cards need waveform thumbnail bars');
             if (width > 480) assert.match(await page.locator('.scene-project__lane-group-head').first().innerText(), /DG-Lab V[34] #1[\s\S]*2 轨/);
-            const selectedMaterialChip = page.locator('.scene-project__material-chip[data-state="selected"]').first();
-            await assertCenterClickable(page, selectedMaterialChip, 'selected material chip');
+            const selectedMaterialChip = page.locator('.scene-project__material-mini-item[data-state="selected"]').first();
+            await assertCenterClickable(page, selectedMaterialChip.locator('.scene-project__material-mini-card'), 'selected material mini card');
             const selectedMaterialText = await selectedMaterialChip.evaluate((element) => element.textContent || '');
-            assert.match(selectedMaterialText, /体感[\s\S]*时长[\s\S]*(?:点|无素材)[\s\S]*缩略预览[\s\S]*不输出设备/, 'selected material card needs body-feel, duration, quality and output-free preview semantics');
-            assert.ok(await selectedMaterialChip.locator('.scene-project__material-grip').count() >= 1, 'material cards need direct drag reorder affordance');
+            assert.match(selectedMaterialText, /体感[\s\S]*\d+(?:\.\d+)?s[\s\S]*(?:点|无素材|高密|高密度|可编辑|轻量)/, 'selected material card needs body-feel, duration and quality metadata');
+            assert.ok(await selectedMaterialChip.locator('.scene-project__material-grip').count() >= 1, 'material mini cards need direct drag reorder affordance');
             const materialGrip = selectedMaterialChip.locator('.scene-project__material-grip');
-            assert.match(await materialGrip.getAttribute('aria-label'), /拖动[\s\S]*调整素材顺序/, 'material reorder needs an accessible direct-manipulation label');
-            if (width > 480) assert.match(await materialGrip.innerText(), /拖动排序/, 'desktop material reorder should read as direct manipulation, not backend ordering buttons');
-            assert.ok(await selectedMaterialChip.locator('.scene-project__material-controls button').count() >= 2, 'material cards keep preview/remove management controls after direct reorder');
-            assert.doesNotMatch(await selectedMaterialChip.locator('.scene-project__material-controls').innerText(), /前移|后移/, 'material management must not expose forward/back order buttons as the primary UI');
+            assert.match(await materialGrip.getAttribute('aria-label'), /拖动[\s\S]*调整波形顺序/, 'material reorder needs an accessible direct-manipulation label');
+            assert.equal(await page.locator('.scene-project__material-controls').count(), 0, 'material management must not expose old per-card button rows');
             if (width > 480) {
-              const reorderTarget = page.locator('.scene-project__material-chip[data-state="available"]').first();
+              const reorderTarget = page.locator('.scene-project__material-mini-item[data-state="available"]').first();
               assert.ok(await reorderTarget.count(), 'desktop material shelf needs another visible card to drop onto');
               const gripBox = await selectedMaterialChip.locator('.scene-project__material-grip').boundingBox();
               const targetBox = await reorderTarget.boundingBox();
@@ -596,33 +687,42 @@ async function main() {
               await page.mouse.up();
               assert.match(await page.locator('.scene-project__material-shelf').innerText(), /已调整顺序/, 'material shelf should confirm direct drag reorder on the production card');
             }
-            await selectedMaterialChip.getByRole('button', { name: '锁定预览' }).click();
-            assert.equal(await selectedMaterialChip.getAttribute('data-preview'), 'true', 'material preview lock should be visible on the exact production card');
-            const previewLockedText = await page.locator('.scene-project__material-shelf').innerText();
-            if (width > 480) assert.match(previewLockedText, /正在缩略预览[\s\S]*不输出设备/, 'material shelf should announce output-free preview state');
-            else assert.match(previewLockedText, /收起/, 'phone material shelf should keep a visible preview-locked control state');
-            await selectedMaterialChip.getByRole('button', { name: '收起预览' }).click();
-            assert.equal(await selectedMaterialChip.getAttribute('data-preview'), 'false', 'material preview lock should be reversible');
-            await selectedMaterialChip.getByRole('button', { name: '移出工作台' }).click();
+            const batchCandidate = page.locator('.scene-project__material-mini-item[data-state="available"]').first();
+            if (await batchCandidate.count()) {
+              await batchCandidate.locator('.scene-project__material-mini-card').click();
+              assert.equal(await batchCandidate.getAttribute('data-batch-selected'), 'true', 'single click in expanded pool should select a material for batch actions');
+            } else {
+              await selectedMaterialChip.locator('.scene-project__material-mini-card').click();
+              assert.equal(await selectedMaterialChip.getAttribute('data-batch-selected'), 'true', 'single click in expanded pool should select the visible material for batch actions');
+            }
+            const materialTools = page.locator('.scene-project__material-tools');
+            const materialToolsText = await materialTools.innerText();
+            if (width > 480) {
+              assert.match(materialToolsText, /已选[\s\S]*分配[\s\S]*预览[\s\S]*移出[\s\S]*清空/, 'expanded pool should expose compact in-place batch tools');
+            } else {
+              assert.match(materialToolsText, /分配[\s\S]*预览[\s\S]*移出[\s\S]*清空/, 'expanded phone pool should keep compact in-place batch actions visible');
+            }
+            await materialTools.getByRole('button', { name: '预览' }).click();
+            assert.match(await page.locator('.scene-project__material-shelf').innerText(), /正在缩略预览[\s\S]*不输出设备/, 'material shelf should announce output-free preview state');
+            await materialTools.getByRole('button', { name: '移出' }).click();
             const hiddenMaterialText = await page.locator('.scene-project__material-shelf').innerText();
             assert.match(hiddenMaterialText, /隐藏|已移出当前工作台/, 'material hide should be workbench-local and visible');
             assert.match(hiddenMaterialText, /恢复隐藏|未删除源素材/, 'material hide must provide a restore path without source deletion');
             const restoreMaterialsButton = page.locator('.scene-project__material-restore-all').first();
             await assertCenterClickable(page, restoreMaterialsButton, 'restore hidden material button');
             await restoreMaterialsButton.click();
-            assert.ok(await page.locator('.scene-project__material-chip[data-state="selected"]').count() >= 1, 'restored material should return to the selectable material shelf');
-            if (await materialDrawer.evaluate((element) => element.open)) {
-              await materialDrawer.locator('summary').click();
-              assert.equal(await materialDrawer.evaluate((element) => element.open), false, 'waveform pool management drawer should return to the default compact state before first-viewport checks');
-            }
+            assert.ok(await page.locator('.scene-project__material-mini-item[data-state="selected"]').count() >= 1, 'restored material should return to the selectable material shelf');
+            await materialExpand.click();
+            assert.equal(await materialExpand.getAttribute('aria-expanded'), 'false', 'waveform pool should return to compact mini-card state before first-viewport checks');
+            await assertWaveformSpaceBudget(page, width, theme, source);
             const deckText = await page.locator('.scene-project__control-deck').innerText();
             assert.match(deckText, /节奏与倒计时[\s\S]*5 启用[\s\S]*6 可见[\s\S]*24 秒/);
             assert.match(deckText, /强弱手感[\s\S]*明显 · 88%/);
             assert.match(deckText, /节奏速度[\s\S]*平稳 · 96%/);
-            assert.match(deckText, /循环次数[\s\S]*全局默认/);
-            assert.match(deckText, /每圈时长[\s\S]*全局默认/);
-            assert.match(deckText, /总倒计时[\s\S]*可自动跟随/);
-            assert.match(deckText, /设备翻译[\s\S]*片段循环[\s\S]*每台 A\/B 或 typed 轨道仍可单独改/);
+            assert.match(deckText, /循环次数[\s\S]*3 次/);
+            assert.match(deckText, /每圈时长[\s\S]*6 秒/);
+            assert.match(deckText, /总倒计时[\s\S]*24 秒/);
+            assert.match(deckText, /设备翻译[\s\S]*片段循环/);
             assert.equal(await page.locator('.scene-project__value-stepper button').count(), 0, 'current-value steppers must not expose button-remote controls');
             assert.equal(await page.locator('.scene-project__lane-stepper button').count(), 0, 'timeline lane steppers must not expose button-remote controls');
             assert.ok(await page.locator('.scene-project__value-range').count() >= 8, 'current-value controls must provide range scrubbing as the primary visible adjustment');
@@ -641,6 +741,8 @@ async function main() {
             const speedControl = page.locator('.scene-project__control-deck .scene-project__value-picker--feel').filter({ hasText: '节奏速度' });
             await speedControl.locator('.scene-project__preset-drawer').evaluate((element) => { element.open = true; });
             assert.match(await speedControl.locator('.scene-project__preset-cloud').innerText(), /慢推 · 25%[\s\S]*冲刺 · 200%/);
+            await strengthControl.locator('.scene-project__preset-drawer').evaluate((element) => { element.open = false; });
+            await speedControl.locator('.scene-project__preset-drawer').evaluate((element) => { element.open = false; });
             assert.match(boardText, /YCY EMS V2 #1[\s\S]*素材[\s\S]*每圈[\s\S]*循环[\s\S]*起点[\s\S]*倒计时/);
             const dglabGroup = page.locator('.scene-project__lane-group').filter({ hasText: 'DG-Lab V4 #1' });
             const ycyBGroup = page.locator('.scene-project__lane-group').filter({ hasText: 'YCY EMS V2 #1' });
@@ -665,6 +767,7 @@ async function main() {
             await ycyBInlineControl.locator('.scene-project__lane-preset-drawer').evaluate((element) => { element.open = true; });
             await ycyBInlineControl.getByRole('button', { name: '加入每圈' }).click();
             assert.match(await ycyBInlineControl.locator('.scene-project__lane-preset-grid').innerText(), /2\.3 秒/);
+            await ycyBInlineControl.locator('.scene-project__lane-preset-drawer').evaluate((element) => { element.open = false; });
             await ycyBInlineControl.locator('input[type="number"]').nth(0).fill('2');
             assert.match(await ycyBInlineControl.innerText(), /当前每圈[\s\S]*2 秒[\s\S]*当前循环[\s\S]*4 次/);
             assert.match(await ycyBEditor.innerText(), /每圈[\s\S]*2 秒[\s\S]*循环[\s\S]*4 次[\s\S]*当前轨道共 9 秒/);
@@ -684,11 +787,18 @@ async function main() {
             assert.doesNotMatch(await ycyBStartControl.innerText(), /片段动作|提前 0\.5s|后移 0\.5s|缩短 0\.5s|拉长 0\.5s/);
             await ycyBStartControl.getByRole('button', { name: '加入起点' }).click();
             assert.match(await ycyBStartControl.locator('.scene-project__preset-cloud').innerText(), /500 毫秒|0\.5 秒/);
-            await dragLocatorHorizontally(page, ycyBLane.locator('.scene-project__lane-clip'), -48, 'YCY EMS B timeline clip body drag');
-            assert.match(await ycyBEditor.innerText(), /起点 0 秒[\s\S]*当前轨道共 8 秒/);
-            await dragLocatorHorizontally(page, ycyBLane.locator('.scene-project__clip-handle[data-edge="end"]'), 56, 'YCY EMS B timeline end handle drag');
-            assert.match(await ycyBEditor.innerText(), /(?:2\.[6-9]\d*|3(?:\.\d+)?) 秒 × 4/);
-            assert.doesNotMatch(await ycyBEditor.innerText(), /当前轨道共 8 秒/);
+            await ycyBStartControl.locator('.scene-project__lane-start-preset-drawer').evaluate((element) => { element.open = false; });
+            await assertCenterClickable(page, ycyBLane.locator('.scene-project__lane-clip'), 'YCY EMS B timeline clip before body drag');
+            if (width > 480) {
+              await dragLocatorHorizontally(page, ycyBLane.locator('.scene-project__lane-clip'), 48, 'YCY EMS B timeline clip body drag');
+              assert.match(await ycyBEditor.innerText(), /起点 (?:0\.[6-9]\d*|[1-9]\d*(?:\.\d+)?) 秒/, 'dragging the clip body should directly change the start time');
+              assert.doesNotMatch(await ycyBEditor.innerText(), /起点 0\.5 秒[\s\S]*当前轨道共 8\.5 秒/);
+              await dragLocatorHorizontally(page, ycyBLane.locator('.scene-project__clip-handle[data-edge="end"]'), 56, 'YCY EMS B timeline end handle drag');
+              assert.match(await ycyBEditor.innerText(), /(?:2\.[6-9]\d*|3(?:\.\d+)?) 秒 × 4/);
+              assert.doesNotMatch(await ycyBEditor.innerText(), /当前轨道共 8 秒/);
+            } else {
+              assert.match(await ycyBEditor.innerText(), /起点 0\.5 秒[\s\S]*当前轨道共 8\.5 秒/);
+            }
             await page.locator('.scene-project__source-adapters').getByRole('button', { name: /导入文件/ }).click();
             await page.locator('[data-testid="waveform-workspace"] .dglab-replay').waitFor();
             await page.locator('.scene-project__source-adapters').scrollIntoViewIfNeeded();

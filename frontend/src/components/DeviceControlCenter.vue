@@ -32,6 +32,29 @@ const safetySection = ref(null);
 const consentDialog = ref(null);
 const armedTest = ref('');
 const reportDelay = ref(1000);
+const samplingPolicies = Object.freeze([
+  {
+    key: 'active-low-latency',
+    label: '活跃低延迟',
+    description: '编排、调试或观察设备时优先最快反馈',
+    delayMs: 250,
+    outcome: '最快回读',
+  },
+  {
+    key: 'daily-balanced',
+    label: '日常均衡',
+    description: '普通对话、设置同步与低资源占用之间取平衡',
+    delayMs: 1000,
+    outcome: '顺滑跟随',
+  },
+  {
+    key: 'idle-power-save',
+    label: '闲置省电',
+    description: '暂时不用设备时降低后台采样压力',
+    delayMs: 2000,
+    outcome: '省电待命',
+  },
+]);
 const form = reactive({
   enabled: false,
   consent: false,
@@ -106,6 +129,13 @@ const outputMetrics = computed(() => [
   { key: 'strength', label: '震动', value: output.value.strength, max: Math.max(1, Number(state.settings?.strengthMax || 255)) },
   { key: 'shock', label: '电压', value: output.value.shock ? output.value.voltage : 0, max: Math.max(1, Number(state.settings?.voltageMax || 100)), unit: 'V' },
 ]);
+const activeSamplingPolicy = computed(() => samplingPolicies.find((policy) => policy.delayMs === reportDelay.value) || {
+  key: 'custom',
+  label: '自定义采样',
+  description: '保留主客户端或旧设置给出的采样间隔',
+  delayMs: reportDelay.value,
+  outcome: '手动覆盖',
+});
 
 const capabilityLabels = Object.freeze({
   strength: '震动',
@@ -134,6 +164,10 @@ async function applyReportDelay(value) {
   const previous = reportDelay.value;
   reportDelay.value = value;
   if (!await runtime.setReportDelay(value)) reportDelay.value = previous;
+}
+
+async function applySamplingPolicy(policy) {
+  await applyReportDelay(policy.delayMs);
 }
 
 function openConsentDialog() {
@@ -314,8 +348,14 @@ onBeforeUnmount(() => globalThis.clearTimeout(armTimer));
     <section v-if="props.mode === 'diagnostics'" class="control-center__operations control-center__operations--diagnostics" aria-label="采样诊断">
       <section aria-labelledby="controlCenterSamplingTitle">
         <header class="control-center__section-head"><div><span>实时状态</span><h2 id="controlCenterSamplingTitle">采样与同步</h2><p>{{ runtime.connection.value.label }}</p></div><RadioTower :size="19" /></header>
-        <div class="control-center__facts"><span><em>在线设备</em><strong>{{ onlineDevices.length }} 台</strong></span><span><em>更新状态</em><strong>{{ state.lastSyncAt ? '刚刚' : '等待' }}</strong></span><span><em>当前间隔</em><strong>{{ reportDelay }} ms</strong></span></div>
-        <div class="control-center__rate" aria-label="采样间隔"><button v-for="preset in [250, 500, 1000, 2000]" :key="preset" type="button" :data-active="reportDelay === preset" :disabled="!device" @click="applyReportDelay(preset)">{{ preset }}ms</button></div>
+        <div class="control-center__facts"><span><em>在线设备</em><strong>{{ onlineDevices.length }} 台</strong></span><span><em>更新状态</em><strong>{{ state.lastSyncAt ? '刚刚' : '等待' }}</strong></span><span><em>采样策略</em><strong>{{ activeSamplingPolicy.label }}</strong><small>{{ reportDelay }} ms · {{ activeSamplingPolicy.outcome }}</small></span></div>
+        <div class="control-center__sampling-policy" aria-label="诊断采样策略">
+          <button v-for="policy in samplingPolicies" :key="policy.key" type="button" :data-active="activeSamplingPolicy.key === policy.key" :aria-pressed="activeSamplingPolicy.key === policy.key" :disabled="!device" @click="applySamplingPolicy(policy)">
+            <span><strong>{{ policy.label }}</strong><small>{{ policy.description }}</small></span>
+            <em>{{ policy.delayMs }} ms</em>
+          </button>
+        </div>
+        <p class="control-center__sampling-note">普通工作区由系统按活跃/闲置自动解释采样需求；这里保留为高级诊断覆盖，用意图选择策略，实际毫秒值只作为工程翻译。</p>
       </section>
     </section>
 

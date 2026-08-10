@@ -35,6 +35,32 @@ hidden expert-only controls, default engineering-number forms and conservative
 component sampling. Current evidence: `implemented` for this ledger/rule
 synchronization; `blocked` for final visible UI acceptance.
 
+2026-08-11 reflection correction: repeated user review that "I have to point
+out every problem" is now recorded as a process-defect class, not a tone issue
+and not a single screenshot defect. Future UI rounds must start with a
+defect-class card covering false assumption, sibling surfaces, space budget,
+interaction semantics, current evidence, blocked siblings and falsification
+tests. The required first sibling map is cold-start conversation, Workspace
+waveform/scene project, material/file intake, global judgment strip, Settings
+device/control/model/diagnostics, pet compact/expanded state and Tavern
+compatibility. The global rules, project rules, requirements charter and
+desktop universal rules now include this gate. Evidence level:
+`implemented` for durable rule synchronization; visible product acceptance
+remains `blocked` until the next UI slice proves the behavior in current
+browser/Electron evidence.
+
+2026-08-11 global-rule reflection addendum: the cross-project global standard,
+both global AGENTS entry files, the desktop universal rule document and the
+XiaoNian project rules now explicitly prohibit flattening complex workspaces
+into implementation rows, misnaming devices or connections as materials,
+turning collapsed controls into count-only summaries, using giant drawers/card
+grids as expansion, or reducing official capability to make a surface look
+simple. The durable rule is now object-first: parent device/account/scene
+objects, child capabilities, concrete current values, source adapters and
+capability matrices must be visible in the workflow. Evidence level:
+`implemented` for rule persistence; visible one-page workspace acceptance and
+hardware-capable execution remain `blocked`.
+
 2026-08-10 Signal Loom design-system correction: the `ui-ux-pro-max` design
 system output must be filtered, not blanket-rejected. The raw Bento/cyber/
 parallax/newsletter suggestions are now triaged into adopted, adapted and
@@ -44,7 +70,7 @@ visual preview under the current Codex visualization directory. A follow-up
 sample now exists at
 `/Users/apple/.codex/visualizations/2026/08/07/019fdda0-09ef-7821-ac0a-04426619831e/xiaonian-signal-loom-filtered-preview.html`
 to show the filtered result instead of only describing it. Adopted
-principles are task-bearing hero focus, timeline/progress spine, bento
+ principles are task-bearing hero focus, timeline/progress spine, bento
 parent-child device modules, input focus, stateful command feedback, material
 intake friendliness, active capsules, low-cost signal ambience and visible
 drag/resize affordances. Rejected principles remain direct React/Tailwind/
@@ -52,6 +78,42 @@ Motion imports, newsletter flows, all-monospace sci-fi HUD, global purple
 cyber palette, infinite marquee, decorative parallax, hover-only discovery and
 raw protocol-number primary forms. Evidence level: `implemented` design
 direction only; production UI acceptance remains `blocked`.
+
+2026-08-11 App Store/Pink/Fira candidate correction: the user challenged the
+earlier tendency to reject App Store Landing, pink dark theme and Fira
+technical typography before seeing their effect. A new output-free preview
+exists at
+`/Users/apple/projects/xiaonian-client/output/design-previews/xiaonian-app-store-pink-fira-preview.html`
+with screenshot
+`/Users/apple/projects/xiaonian-client/output/design-previews/xiaonian-app-store-pink-fira-preview.png`.
+This direction is recorded as a candidate, not a product acceptance. Adoptable
+principles are real-screenshot/task-bearing focus, deep pink dark ambience,
+warm selected states, dense one-page timeline framing and Fira Code/Fira Sans
+for numeric/telemetry/timeline readouts. Rejected principles are marketing
+download-page copy, infinite marquee, all-monospace body UI, global purple/
+cyber skin, decorative parallax and any hero that hides STOP/status/workflow
+depth. Evidence level: `implemented` preview and rule correction only; current
+production UI acceptance remains `blocked`.
+Follow-up workbench translation sample:
+`/Users/apple/.codex/visualizations/2026/08/07/019fdda0-09ef-7821-ac0a-04426619831e/xiaonian-app-store-pink-fira-workbench.html`
+with screenshot
+`/Users/apple/.codex/visualizations/2026/08/07/019fdda0-09ef-7821-ac0a-04426619831e/xiaonian-app-store-pink-fira-workbench.png`.
+This sample keeps the candidate visual energy while showing global judgment,
+compact waveform pool, multi-device tracks, selected-track current values and
+XiaoNian dialogue/repair projection in the same first-screen composition. It
+is still output-free design-direction evidence, not production Vue/Electron
+acceptance.
+2026-08-11 whole-workbench user review: the current real workspace is rejected
+as increasingly confusing, responsibility-overlapped and difficult to operate.
+This supersedes any temptation to keep polishing isolated cards, labels or
+menus as if the product were close. The accepted lesson from the pink
+App Store/Fira sample is clean integration: full capability compressed into
+one legible composition with global judgment, XiaoNian dialogue/repair,
+materials, concrete device instances, channels, timeline, selected-track
+current values and blockers in context. It is not a request for fewer features,
+marketing hero copy, a shallow screenshot page, or another huge card pile. Next
+production work must start with an ownership/duplication purge before visual
+styling.
 
 2026-08-10 sample-salvage correction: the later standalone Signal Loom sample
 was not accepted as a product direction because it behaved like a parallel
@@ -1244,3 +1306,30 @@ Updated: 2026-08-09.
   UI input, intent, model first-token, tool generation, main-client dispatch,
   device readback, auto-stop timing, low-end benchmarks, fresh install and
   hardware latency are still unaccepted until each has its own evidence.
+
+## Current Round: Global Strip And Sampling Policy
+
+Live objective: continue the global UI/IA audit by fixing the next two durable
+design debts that do not require hardware output: tablet-width global
+advanced-judgment density and raw diagnostic sampling buttons.
+
+2026-08-11 user review update: this round's focused strip/sampling work is not
+enough to continue as an acceptance path. The next coherent milestone becomes
+`Whole Workspace Integration Reset`: audit and merge duplicate responsibilities
+across Workspace, Settings, global strip, pet projection and Tavern handoff;
+convert the liked pink sample into a production-surface salvage map; then make
+one small Vue/Electron slice that proves a cleaner integrated composition
+without deleting capability.
+
+Unfinished carried into this round: global strip must stay compact at `768px`
+without hiding STOP/status/repair; diagnostics should express sampling as user
+intent and keep `ms` as translation evidence; source adapter panels must not
+regrow into duplicate studios; final one-page workbench acceptance, packaged
+native evidence, low-resource evidence, real-user evidence and hardware
+readback remain `blocked`.
+
+Planned evidence: update `DeviceControlCenter.vue`, `native-desktop.css`,
+focused static layout contracts and browser verification; run focused frontend
+tests, production build, waveform browser matrix and `git diff --check`; record
+results back into this ledger, the quality ledger and verification matrix
+before checkpointing.

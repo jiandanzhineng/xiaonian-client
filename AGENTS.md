@@ -128,6 +128,18 @@ not anchored to `SceneProjectPanel.vue`, the native shell or another current
 production surface with current-browser evidence, visual acceptance is blocked
 even when the sample looks polished.
 
+Raw visual labels such as App Store landing, pink/dark theme, Fira technical
+typography, cyber palette or kinetic motion are candidates, not automatic
+approvals or automatic bans. Do not reject the whole direction before showing a
+small output-free sample when the effect is hard to judge in words. The
+salvage rule for XiaoNian is specific: App Store landing may contribute real
+screenshot framing and strong task-bearing focus; pink/dark may contribute
+emotional light, accent gradients and selected-state warmth; Fira Code/Fira
+Sans may serve numeric values, telemetry, timeline chips and technical
+readouts. Reject marketing-only hero copy, infinite marquee, global purple/
+cyber skin, all-monospace body text, decorative parallax, download-page
+funnels and anything that displaces STOP/status/workflow depth.
+
 2026-08-10 user correction is binding: these UI/library requirements must not
 remain conversation-only. Each later UI round must update the closest
 requirements, managed ledger and verification matrix when the user's critique
@@ -138,6 +150,51 @@ repair actions are manipulated in context. It is not acceptable to reduce
 official capability to a few simplified gears, spread every device/channel as a
 separate row, hide necessary controls behind an expert layer, or claim
 Aceternity was "used" when the result remains conservative scaffolding.
+
+2026-08-11 whole-workbench review is binding: the current production workspace
+is user-rejected as globally confusing, responsibility-overlapped and hard to
+use. Do not treat focused layout/test improvements as product acceptance while
+the overall experience still feels like patched-together controls, repeated
+owners, oversized cards, weak visualization, awkward copy, scattered buttons
+or detached expansion menus. The pink App Store/Fira sample is liked as a
+clean integration direction, not as permission to reduce capability or build a
+marketing shell. Future production UI slices must first merge duplicate
+responsibilities, define the single user task and object hierarchy, then
+translate complete capability into one polished composition with status,
+dialogue, materials, devices, channels, timeline, inspector and repair in
+context.
+
+2026-08-11 reflection hardening is binding: when the user points out several
+examples from the same UI defect class, the next round must first record a
+defect-class card in the ledger, then audit sibling surfaces before changing
+pixels. Required sibling set for XiaoNian UI is: cold-start conversation,
+Workspace waveform/scene project, material/file intake, global judgment strip,
+Settings device/control/model/diagnostics, global pet compact/expanded states
+and SillyTavern compatibility. The record must name the false assumption,
+space budget affected, interaction semantic violated, surfaces checked,
+blocked siblings and falsification test. A patch that fixes only the latest
+screenshot while leaving the same pattern nearby is not an accepted round.
+
+Every XiaoNian operational surface needs a viewport space budget before visual
+acceptance. At `320`, `375`, `768`, `1024`, `1440` and `1920` widths, the
+current task, safety/STOP path, status/repair projection and at least one real
+work object must remain visible without hidden horizontal scroll, count-only
+summaries, oversized buttons/cards, duplicate source panels or detached
+management boards. Collapsed material, preset, device or channel controls must
+retain concrete current values, thumbnails, labels, units, blockers or preview
+metadata. Expansion must grow in place and reveal operations without moving
+the user away from the timeline/device context.
+
+XiaoNian workspace hierarchy must show concrete user objects, not implementation
+rows. A concrete device instance is a parent module; A/B channels, cup motors,
+enema pumps, CUNZHI01 electrical/vibration/pressure/game-state endpoints and
+other typed capabilities are child lanes or controls inside that module. Adding
+a device is never called adding a material. Waveform/material language is
+reserved for waveform clips, recordings, generated patterns and imported files.
+If a UI change cannot keep device, channel, material, current values, loop/time
+and blocker state visible in one task context, the issue is an information-
+architecture defect rather than a reason to create another page, drawer or
+giant card grid.
 
 Organize complete user tasks, not source modules or pages. Each capability has
 one authoritative editor; other surfaces may project the same state, perform a

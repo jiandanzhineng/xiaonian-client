@@ -542,12 +542,11 @@ async function main() {
     const workspaceText = await waveformWorkspace.innerText();
     assert.match(workspaceText, /波形工作台/);
     assert.match(workspaceText, /波形库/);
-    assert.match(workspaceText, /音频 \/ 录制/);
     assert.match(workspaceText, /导入文件/);
+    assert.match(workspaceText, /录制动作/);
     assert.match(workspaceText, /设备/);
-    assert.match(workspaceText, /控制/);
-    assert.match(workspaceText, /安全/);
-    assert.match(workspaceText, /模型/);
+    assert.match(workspaceText, /设备联动/);
+    assert.match(workspaceText, /编排检查/);
     assert.equal(await waveformWorkspace.locator('.wave-studio').count(), 1);
     assert.equal(await waveformWorkspace.locator('.ycy-replay').count(), 0);
     assert.deepEqual(await inspectTextFit(mainPage, [
@@ -566,7 +565,7 @@ async function main() {
     ]), []);
     await captureMain(mainPage, `main-waveform-library-${initialTheme}-${mainViewport.width}x${mainViewport.height}.png`);
 
-    await waveformWorkspace.getByRole('button', { name: /音频 \/ 录制/ }).click();
+    await waveformWorkspace.getByRole('button', { name: /录制动作/ }).click();
     await waveformWorkspace.locator('.ycy-audio').waitFor();
     assert.equal(await waveformWorkspace.locator('.wave-studio').count(), 0);
     assert.equal(await waveformWorkspace.locator('.ycy-replay:not(.dglab-replay)').count(), 1);
@@ -633,6 +632,11 @@ async function main() {
     assert.match(diagnosticsText, /感应输入/);
     assert.match(diagnosticsText, /设备输出/);
     assert.match(diagnosticsText, /采样与同步/);
+    assert.match(diagnosticsText, /活跃低延迟/);
+    assert.match(diagnosticsText, /日常均衡/);
+    assert.match(diagnosticsText, /闲置省电/);
+    assert.match(diagnosticsText, /工程翻译/);
+    assert.doesNotMatch(diagnosticsText, /250ms|500ms|1000ms|2000ms/);
     assert.match(diagnosticsText, /最近控制记录/);
     assert.match(diagnosticsText, /控制目标只在“设备与控制”中修改/);
     assert.doesNotMatch(diagnosticsText, /设备控制总开关|安全确认|短时通道测试/);
@@ -663,7 +667,11 @@ async function main() {
       '.control-center__meters label',
       '.control-center__section-head h2',
       '.control-center__facts strong',
-      '.control-center__rate button',
+      '.control-center__facts small',
+      '.control-center__sampling-policy strong',
+      '.control-center__sampling-policy small',
+      '.control-center__sampling-policy em',
+      '.control-center__sampling-note',
       '.control-center__history summary strong',
     ]), []);
     assert.equal(await mainPage.locator('.app-header__stop').isVisible(), true);
@@ -908,8 +916,9 @@ async function main() {
     await petPage.getByRole('tab', { name: '联动' }).click();
     await petPage.getByRole('button', { name: '导入文件', exact: true }).click();
     await mainPage.bringToFront();
-    await mainPage.locator('[data-testid="waveform-workspace"] .dglab-replay').waitFor();
+    await mainPage.locator('[data-testid="waveform-workspace"] .waveform-workspace__editor[data-source="dglab"]').waitFor();
     assert.equal(await mainPage.locator('[data-testid="desktop-shell"]').getAttribute('data-view'), 'workspace');
+    assert.match(await mainPage.locator('[data-testid="waveform-workspace"] .waveform-workspace__source-panel > summary').innerText(), /导入文件/);
     assert.equal(await mainPage.locator('[data-testid="waveform-workspace"] .dglab-replay').count(), 1);
     process.stderr.write('[native-desktop] pet-to-main exact waveform deep link verified\n');
 
