@@ -97,6 +97,7 @@ async function inspectWorkspace(page) {
       '.scene-project__lane-group-head strong',
       '.scene-project__lane-group-head small',
       '.scene-project__lane-group-head em',
+      '.scene-project__lane-group-channels em',
       '.scene-project__device-bus-track-label',
       '.scene-project__device-bus-track-value',
       '.scene-project__device-bus-track-context em',
@@ -121,7 +122,7 @@ async function inspectWorkspace(page) {
       '.scene-project__lane-preset-grid > section > strong',
       '.scene-project__lane-clip strong',
       '.scene-project__lane-clip em',
-      '.scene-project__lane-actions button',
+      '.scene-project__lane-position-control button',
       '.scene-project__ruler i',
       '.scene-project__blocked-lane em',
       '.scene-project__sync > header strong',
@@ -377,8 +378,12 @@ async function assertSiblingChannelTilesShareDeviceDeck(page, groupLocator, labe
   assert.ok(Math.abs(aBox.x - bBox.x) >= Math.min(aBox.width, bBox.width) * 0.6, `${label} A/B channels should be side-by-side rather than one column: ${JSON.stringify({ aBox, bBox })}`);
   const headBox = await groupLocator.locator('.scene-project__lane-group-head').boundingBox();
   const workbenchBox = await groupLocator.locator('.scene-project__device-workbench').boundingBox();
-  assert.ok(headBox?.width > 120 && workbenchBox?.width > 320, `${label} needs a device identity rail plus channel workbench: ${JSON.stringify({ headBox, workbenchBox })}`);
-  assert.ok(workbenchBox.x > headBox.x + headBox.width * 0.7, `${label} workbench should sit beside the device identity rail on desktop: ${JSON.stringify({ headBox, workbenchBox })}`);
+  assert.ok(headBox?.width > 320 && workbenchBox?.width > 320, `${label} needs a full-width device score header plus channel workbench: ${JSON.stringify({ headBox, workbenchBox })}`);
+  assert.ok(workbenchBox.y > headBox.y + headBox.height * 0.55, `${label} workbench should sit below the device score header, not beside a heavy identity rail: ${JSON.stringify({ headBox, workbenchBox })}`);
+  assert.ok(Math.abs(workbenchBox.x - headBox.x) <= 12, `${label} device score header and workbench should share the same parent width: ${JSON.stringify({ headBox, workbenchBox })}`);
+  const headChannels = groupLocator.locator('.scene-project__lane-group-channels em');
+  assert.ok(await headChannels.count() >= 2, `${label} device score header needs per-channel summary chips`);
+  assert.match(await headChannels.first().innerText(), /(?:A 通道|B 通道|待证据)[\s\S]*(?:秒|s|待证据)/, `${label} device score header should expose channel identity and current value`);
   const deckBox = await groupLocator.locator('.scene-project__channel-deck').boundingBox();
   assert.ok(deckBox?.width > 240 && deckBox.height >= Math.max(aBox.height, bBox.height), `${label} channel deck should visibly contain channel cards: ${JSON.stringify({ deckBox, aBox, bBox })}`);
   assert.ok(await aLane.locator('.scene-project__lane-current').count() >= 1, `${label} A channel card needs its own current-value chip`);
@@ -562,10 +567,13 @@ async function main() {
             assert.match(await ycyBLane.innerText(), /B 通道[\s\S]*游戏短拍/);
             await assertCenterClickable(page, ycyBLane.locator('.scene-project__lane-clip'), 'YCY EMS B timeline clip');
             assert.equal(await ycyBLane.locator('.scene-project__clip-handle').count(), 2, 'selected timeline clip needs start and end handles');
-            assert.match(await ycyBLane.innerText(), /提前[\s\S]*后移[\s\S]*缩短[\s\S]*拉长/);
-            await ycyBLane.getByRole('button', { name: '后移' }).click();
+            const ycyBStartControl = ycyBLane.locator('.scene-project__lane-position-control');
+            assert.match(await ycyBStartControl.innerText(), /当前起点[\s\S]*0 秒[\s\S]*片段动作/);
+            await ycyBStartControl.locator('input[type="number"]').fill('0.5');
             assert.match(await ycyBEditor.innerText(), /起点 0\.5 秒/);
-            await ycyBLane.getByRole('button', { name: '拉长' }).click();
+            await ycyBStartControl.locator('.scene-project__lane-action-drawer').evaluate((element) => { element.open = true; });
+            assert.match(await ycyBStartControl.innerText(), /提前 0\.5s[\s\S]*后移 0\.5s[\s\S]*缩短 0\.5s[\s\S]*拉长 0\.5s/);
+            await ycyBStartControl.getByRole('button', { name: '拉长 0.5s' }).click();
             assert.match(await ycyBEditor.innerText(), /2\.5 秒 × 4[\s\S]*当前轨道共 10\.5 秒/);
             await dragLocatorHorizontally(page, ycyBLane.locator('.scene-project__lane-clip'), -48, 'YCY EMS B timeline clip body drag');
             assert.match(await ycyBEditor.innerText(), /起点 0 秒[\s\S]*当前轨道共 10 秒/);

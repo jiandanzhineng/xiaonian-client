@@ -163,6 +163,31 @@ synchronization; `blocked` for final visible UI acceptance.
   recordings and future generated/favorited clips. Full add/remove/sort/delete
   material management remains a separate P0 slice, not something proved by a
   visible count.
+  2026-08-10 design-reference update: the workbench target is explicitly an
+  NLE-like professional surface that lets beginners naturally advance without a
+  separate beginner/pro mode. Presets and热门玩法 must become transparent
+  engineering templates that can fill the real timeline, not black-box buttons;
+  material cards need waveform thumbnails, body-feel tags and output-free
+  hold/hover preview; default complexity appears by probability and context,
+  while adding clips/devices, selecting a segment, dragging below a track or
+  double-clicking a value reveals the next tools on the same canvas. The next
+  material/workbench slices must prove at least one preset-template fill,
+  same-source body-feel and professional parameter translation, and no naked
+  shortcut strips replacing direct current-value controls.
+  The newest device-scoreboard repair is now `mock-tested`: each concrete
+  device group no longer uses the previous heavy left identity rail. It now
+  has one top device score header with per-channel current-value chips, then a
+  below-workbench `设备时间窗` and integrated child-channel deck. Browser checks
+  reject the old side-rail geometry while preserving clickable time-window
+  tracks, direct current-value inputs, preset drawers and desktop A/B
+  side-by-side independence. The direct-start follow-up is also `mock-tested`:
+  selected clips now expose a direct `当前起点` input/stepper, auxiliary timing
+  actions live inside `片段动作`, and phone material intake uses a compact
+  `summary/rail/sources` shelf so the `320px` first viewport shows the first
+  DG-Lab A/B channel cards without hiding source adapters or STOP. This
+  improves the multi-device hierarchy and first-screen reach, but does not
+  close the user's "眼前一亮/一页丝滑控制" acceptance: richer material management
+  plus multi-clip waveform editing remain P0.
   Remaining accepted-editor work is still P0: one combined material/file intake
   that can be manipulated as sortable clips, multi-clip waveform drawing/
   copying, left-handle browser negative proof, undo/history, richer device

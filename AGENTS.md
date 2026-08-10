@@ -152,6 +152,18 @@ UI wording is not implementation evidence: cross-brand execution stays blocked
 until schema, compiler, scheduler, readback, drift, disconnect and final-zero
 contracts have executable virtual-device proof.
 
+The waveform workspace uses NLE-style composition as a product method, not as
+a music-app skin. Keep one canvas, one project model and one parameter truth:
+do not create separate beginner/pro modes or simplified/professional files.
+Presets and popular plays should become transparent templates that can fill
+the real timeline with clips, channels, loops, starts, countdown and device
+bindings; they are learning material as well as quick start. Material cards
+should evolve toward waveform thumbnails, body-feel tags and output-free
+hold/hover preview. Complexity appears from user action: adding clips/devices,
+selecting segments, dragging below a track or asking for exact values reveals
+more tools in context. Body-feel controls and engineering parameters are two
+views of the same state and must stay bidirectionally linked.
+
 Use controls by semantics: switches for persistent binary state, buttons for
 commands, radio/segments for modes, checkboxes for independent selections and
 non-interactive presentation for status. Safety consent is a versioned review,

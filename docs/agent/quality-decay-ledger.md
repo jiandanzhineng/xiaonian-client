@@ -1,5 +1,288 @@
 # Quality Decay Ledger
 
+## 2026-08-10 Direct Start Control And Material Source Repair Follow-up
+
+Base commit and rollback point: `27a1fa5` (`checkpoint: enforce direct channel
+value controls`). Worktree at round start already contains the uncommitted
+device-scoreboard UI slice plus documentation updates; unrelated untracked
+`tmp/` remains untouched. Scope is the visible Workspace waveform/scene UI,
+focused static/browser verification and durable planning records. No physical
+output, scheduler, watchdog, independent main-client transport, BLE, MQTT,
+firmware, credential or physical device binding is changed; hardware evidence
+remains `blocked`.
+
+### Before Action
+
+User correction: the outer value-control grammar also applies to the selected
+clip timing shortcuts. The visible surface must show the current value and
+allow direct typing plus micro-adjustment; expansion is only the secondary
+option library. The currently exposed `提前 / 后移 / 缩短 / 拉长` buttons are
+useful as fast alternatives, but if they sit naked on the card they become
+another small fixed-gear strip and repeat the same defect class as earlier
+one-second preset buttons. The selected clip therefore needs an outer current
+start-time control, while quick actions and start presets move into one
+secondary drawer.
+
+Second correction: the multi-device/time-window visualization still feels too
+card-like, and phone screenshots show the material source buttons squeezed into
+small overlapping bubbles. The next slice should not add another page or hide
+capability; it should make the same surface more legible by turning source
+adapters into a full-width material-source row on mobile and making the device
+time window read like one shared score band rather than unrelated tiny cards.
+
+`ui-ux-pro-max` invocation evidence for this round: reread `SKILL.md`,
+`references/quick-reference.md` and `references/pro-rules.md`; ran UX query
+`direct manipulation timeline current value controls multi device dashboard`;
+ran Vue stack query `desktop productivity tool timeline control panel vue`.
+Selected rules: visible labels, semantic number inputs, active state clarity,
+progress/timeline feedback, no horizontal scroll as primary workflow, focus
+states, tap target size, progressive disclosure and direct manipulation
+alternatives. Rejected weak matches: static deep-linking advice unrelated to
+this local component, generic Pinia migration, marketing timeline patterns,
+hover-only effects, density-only compression and raw protocol-number forms.
+
+Aceternity evidence for this round: rechecked the official Labs/components
+reference and carried forward only transferable principles relevant to this
+Vue/Electron surface: timeline/progress spine, active capsules, input/focus
+affordance, stateful feedback, draggable/direct manipulation and focus-card
+hierarchy. Rejected direct React/Tailwind/Motion imports and any decorative
+component-gallery effect that would hide the current value, source material,
+start, loop, countdown or blocker.
+
+Planned falsification tests: static contracts must fail if naked clip quick
+buttons return outside the drawer, if `trackStartMs` preset helpers accidentally
+save duration instead of start, if lane cards lose direct current duration/loop
+inputs, if the start-time value cannot be typed without opening a drawer, if
+mobile source adapters remain squeezed in a narrow column, if device time
+window tracks lose material/start/loop/current-value context, or if old
+channel-map/table patterns return. Browser verification must prove direct
+typing, preset add/remove, clickable time-window tracks, desktop A/B
+side-by-side decks, mobile device/time-window/first-channel visibility and no
+critical clipping across the focused width/theme/zoom matrix.
+
+### During Action
+
+Current turn refresh: read the user's new NLE reference text and confirmed it
+matches the durable product rule already written into `AGENTS.md` and the
+GDDZ requirements charter: one canvas, no beginner/pro split, transparent
+presets, material thumbnails/preview, contextual complexity, and body-feel/
+professional-parameter linkage. Reread `ui-ux-pro-max` plus quick/pro rules,
+ran `NLE timeline waveform workspace progressive disclosure current value
+controls multi device channels`, `desktop creative tool timeline canvas dense
+professional playful` with design dials, and the Vue responsive stack query.
+Selected rules were mobile-first content priority, no horizontal scroll as a
+primary workflow, visible current values, semantic inputs, focus states,
+progress/timeline feedback, 44px touch targets and reduced-motion safety.
+Rejected kinetic-brutalist skinning, purple palette defaults, decorative
+marquees/parallax, hover-only controls, raw protocol-number forms and direct
+React/Tailwind/Motion component imports.
+
+The first browser rerun reproduced a phone-only regression: at `320px` light
+library state, the visible scroller bottom before the mobile STOP bar was
+`750px`, while the first real channel lane started at `768px`; the timeline was
+visible, but the actual lane had `0px` visible height. Root cause was not the
+new start control itself, but the phone material shelf using three vertical
+rows before the ruler and device score. The fix keeps all semantics and source
+buttons, but compresses only the material shelf into a two-row grid:
+`summary + current material` on the first row and full-width
+`waveform/file/recording` source adapters on the second row. This recovers the
+first channel lane without hiding the device bus, channel card, current-value
+controls, source choices or STOP/status.
+
+Updated `layout-contract.test.mjs` so the static guard now requires the new
+`summary/rail/sources` grid-area structure instead of the previous all-vertical
+mobile material shelf. This is a semantic contract change: the new test rejects
+regressing to squeezed source bubbles or losing the compact current-material
+row, rather than forcing the old `border-right: 0` rule.
+
+### Result And Evidence
+
+- `implemented`: selected timeline clips expose a direct `当前起点` value control
+  with typing and `+/-0.25s` adjustment; `提前/后移/缩短/拉长` now live inside the
+  `片段动作` drawer with start presets.
+- `implemented`: phone material shelf uses a compact two-row
+  `summary/rail/sources` structure; source adapters remain a full-width
+  three-entry row, not hidden or reduced.
+- `mock-tested`: `node --test tests/frontend/layout-contract.test.mjs` passed
+  and now rejects old naked lane action buttons plus the previous mobile
+  material-shelf contract.
+- `mock-tested`: `node --test tests/frontend/waveformProjectDraft.test.mjs`
+  passed, preserving the output-free `xiaonian.scene-project.v2` draft model.
+- `implemented`: `npm run build` rebuilt the current Vue/CSS bundle.
+- `mock-tested`: `npm run verify:waveform-workspace:browser` passed the
+  production-browser matrix for `320/375/768/1024/1440/1920`, light/dark,
+  `library/dglab/ycy`, continuous `320..1920`, `125%` zoom, keyboard order,
+  direct start input, preset drawers, JSON intake, CUNZHI fail-closed,
+  candidate blocked state, top device score header, clickable time-window
+  tracks, desktop A/B side-by-side decks, phone device/time-window/first-channel
+  visibility and output-free virtual preview.
+- `implemented`: inspected regenerated screenshots
+  `output/playwright/waveform-workspace/320-light-library.png`,
+  `320-light-library-editor.png` and `1440-light-library.png`; the first phone
+  viewport now shows the first DG-Lab A/B channel card while retaining the
+  material source row and mobile STOP bar.
+- `implemented`: `git diff --check` passed.
+
+### Hostile Review
+
+This fixes the specific first-viewport failure without deleting controls, but
+it is still focused UI evidence rather than product acceptance. The phone view
+now exposes the first channel card, yet the larger user concern remains:
+material intake, transparent preset templates, waveform thumbnails, output-free
+hold preview, richer multi-clip timeline drawing, undo/history, generation
+management, calibration/readback/drift recovery, packaged native evidence,
+low-end performance and real-user acceptance are still unfinished. No hardware
+transport, scheduler, watchdog, BLE, MQTT, firmware, credentials or physical
+device binding changed; hardware evidence remains `blocked`.
+
+Quality dimension assessment: functionality `improved` for direct clip-start
+editing and phone first-viewport usability; safety `unchanged` because all
+changed flows remain output-free preview; evidence integrity `improved` through
+static/browser guards that caught and then proved the mobile failure; installation
+`unchanged`; compatibility `unchanged`; UX `improved` for the focused slice but
+final visual acceptance remains `blocked`; performance `unknown` beyond the
+focused browser matrix; maintainability `improved` through explicit
+`summary/rail/sources` and start-control contracts; observability `unchanged`;
+security `unchanged`.
+
+## 2026-08-10 Device Scoreboard Visualization Follow-up
+
+Base commit and rollback point: `27a1fa5` (`checkpoint: enforce direct channel
+value controls`). Worktree at round start contains only unrelated untracked
+`tmp/`, which remains untouched. Scope is the visible Workspace waveform/scene
+UI, focused static/browser verification and durable planning records. No
+physical output, scheduler, watchdog, independent main-client transport, BLE,
+MQTT, firmware, credential or physical device binding is changed; hardware
+evidence remains `blocked`.
+
+### Before Action
+
+User correction: the outer current-value grammar is now accepted as the
+direction, but the multi-device/channel visualization still does not feel
+natural enough. The screenshot shows a heavy device identity rail, repeated
+mini-card metadata, and phone layouts where material, device, time-window and
+channel layers compete for the first viewport. This can pass geometry tests
+while still feeling like a generated card pile. The next slice must keep direct
+value input intact while making one concrete device read as a unified
+multi-track instrument: device identity, shared time window, child channels,
+current values, materials, start, loop, countdown and blockers should feel
+connected, not stacked as unrelated rows or forms.
+
+False assumption removed: a left identity rail plus a right channel deck is
+enough to prove parent/child hierarchy. Corrected assumption: hierarchy must be
+visible through one device module, one shared score/timeline area and child
+tracks that share the same visual parent. The right editor remains a detailed
+focus panel, but the user should understand each device's active tracks from
+the device module itself.
+
+`ui-ux-pro-max` invocation evidence for this round: reread `SKILL.md`,
+`references/quick-reference.md` and `references/pro-rules.md`; ran UX query
+`multi track device workbench parent child timeline direct manipulation current
+value mobile first`; ran product query `audio editor timeline tracks channel
+mixer direct manipulation`; ran chart query `timeline tracks direct
+manipulation multi channel visualization`. Selected rules: mobile-first content
+priority, active state clarity, visible progress/timeline feedback, no
+horizontal-scroll primary workflow, semantic number inputs, focus states,
+parent/child grouping, direct manipulation alternatives and readable current
+values. Rejected rules or matches: Sankey/radar visualizations, marketing
+hero/gallery patterns, hover-only effects, mobile-hostile flow diagrams,
+density-only compression and any raw protocol-number default surface.
+
+Aceternity evidence for this round: registry breadth was checked with
+`design:aceternity:list` at offsets `0`, `100` and `200`, confirming 276
+available items. Searches for `timeline`, `bento`, `input`, `stateful` and
+`draggable` returned relevant families. Viewed `@aceternity/timeline`,
+`@aceternity/bento-grid`, `@aceternity/input`,
+`@aceternity/stateful-button` and `@aceternity/draggable-card`. Adopted
+transferable principles: one progress spine, parent/child bento containment,
+clear input focus glow, stateful command feedback and visible drag/resize
+affordances. Rejected direct React/Tailwind/Motion imports, scroll-marketing
+timeline, decorative shader/terminal/globe/pricing/testimonial components,
+gesture-only draggable stacks and effects that obscure task ownership.
+
+Planned falsification tests: static contracts must fail if the device module
+returns to a left identity rail plus right card pile, if channel cards lose
+direct current-value controls, if the shared device time window loses
+material/start/loop/current-value context, if the old duplicate channel-map
+layer returns, or if mobile hides the channel meaning to pass first-viewport
+checks. Browser verification must prove top device header plus below workbench,
+desktop A/B siblings side-by-side inside one deck, visible direct values,
+clickable time-window tracks, mobile device/time-window/first-channel
+visibility, no clipping across width/theme/zoom, and output-free virtual
+preview integrity. Visual acceptance remains `blocked` until the user reviews
+the actual surface.
+
+### During Action
+
+Changed each concrete device group from a left identity rail plus right card
+stack into a single full-width device score module. The device header now sits
+above the workbench and carries device identity, shared window duration,
+enabled/blocked counts and per-channel current-value chips. The shared
+`设备时间窗` remains operable, but its track buttons now read more like compact
+score lanes: channel/current value on one side, material/start/loop/countdown
+context on the other, and a timing rail below them.
+
+Reworked the channel deck from separate rounded cards toward one continuous
+child-track board. A/B or typed endpoints still have independent cards,
+current-value chips, direct inputs, micro-adjust buttons, preset drawers,
+timeline canvas, clip handles and quick timing buttons, but their borders and
+backgrounds now share one device deck instead of looking like unrelated
+forms. Static and browser tests were updated to reject the old side-rail
+geometry and require the top device score header plus below workbench.
+
+Visual inspection of regenerated screenshots shows the desktop hierarchy is
+clearer and less table-like. The phone screenshot still exposes only the top
+of the first channel card in the initial viewport, so the broader one-page
+"丝滑控制" target remains unfinished rather than accepted. No hardware,
+scheduler, transport, credential, independent-main-client, firmware, BLE or
+MQTT code was touched.
+
+### Result And Evidence
+
+- `implemented`: device groups now use a top `scene-project__lane-group-head`
+  score header with `scene-project__lane-group-channels` summary chips, rather
+  than a heavy left identity rail.
+- `implemented`: `设备时间窗` tracks use a compact score-lane layout with
+  current value, material, start, loop, countdown and timing rail in one
+  button.
+- `implemented`: channel cards remain directly editable but sit in one
+  integrated child-track deck instead of separate rounded card piles.
+- `mock-tested`: `node --test tests/frontend/layout-contract.test.mjs` passed
+  and now rejects the old left-rail CSS geometry while preserving direct
+  current-value controls and no-channel-map contracts.
+- `mock-tested`: `node --test tests/frontend/waveformProjectDraft.test.mjs`
+  passed, preserving output-free scene v2 behavior.
+- `implemented`: `npm run build` completed successfully.
+- `mock-tested`: `npm run verify:waveform-workspace:browser` passed the
+  production-browser matrix for `320/375/768/1024/1440/1920`, light/dark,
+  `library/dglab/ycy`, continuous `320..1920`, `125%` zoom, keyboard order,
+  top device score header, clickable time-window tracks, desktop A/B
+  side-by-side decks, phone device/time-window/first-channel visibility,
+  JSON intake, CUNZHI fail-closed, candidate blocked state and output-free
+  virtual preview. Screenshots were regenerated under
+  `output/playwright/waveform-workspace/`.
+
+### Hostile Review
+
+This is a structural improvement, not final UI acceptance. The desktop view now
+reads more like a device score with child tracks, but the mobile first viewport
+still needs a stronger solution so users can reach direct controls without
+feeling that material, device and channel layers are fighting for space. The
+surface also still lacks the true combined material manager, multi-clip
+waveform drawing/copy/undo/history, richer device generation management,
+sensor-threshold capture, stale-preview recovery, virtual readback/drift/
+disconnect recovery, packaged/native/low-resource evidence and real-user
+acceptance.
+
+Quality dimension assessment: functionality `improved` for multi-device
+hierarchy and same-surface context; safety `unchanged` because the workflow
+remains output-free preview only; evidence integrity `improved` because static
+and browser tests now reject the old side-rail geometry; installation
+`unchanged`; compatibility `unchanged`; UX `improved` on desktop structure but
+final visual acceptance remains `blocked`; performance `unknown` beyond
+focused browser inspection; maintainability `improved` through explicit score
+header/channel deck contracts; observability `unchanged`; security `unchanged`.
+
 ## 2026-08-10 Current-Value Grammar And Device Channel Visualization Follow-up
 
 Base commit and rollback point: `1cb92e2` (`checkpoint: shape device channel

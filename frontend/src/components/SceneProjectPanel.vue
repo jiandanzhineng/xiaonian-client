@@ -1281,6 +1281,11 @@ function timelineRowDurationSeconds(row) {
   return secondsInputValue(trackCellValue(cell, 'durationMs'));
 }
 
+function timelineRowStartSeconds(row) {
+  const cell = timelineRowCell(row);
+  return secondsInputValue(trackCellValue(cell, 'startMs'));
+}
+
 function timelineRowLoopCount(row) {
   const cell = timelineRowCell(row);
   return cell?.editable && !cell.blocked ? trackCellValue(cell, 'loopCount') : 0;
@@ -1292,28 +1297,40 @@ function updateTimelineRowDurationSeconds(row, seconds) {
   updateTrackCellSeconds(cell, 'durationMs', seconds, MIN_TIMELINE_CLIP_MS, MAX_TIMELINE_LOOP_MS);
 }
 
+function updateTimelineRowStartSeconds(row, seconds) {
+  const cell = timelineRowCell(row);
+  if (!cell?.editable || cell.blocked) return;
+  updateTrackCellSeconds(cell, 'startMs', seconds, 0, 3_600_000);
+}
+
 function updateTimelineRowLoopCount(row, value) {
   const cell = timelineRowCell(row);
   if (!cell?.editable || cell.blocked) return;
   updateTrackCellLoopCount(cell, value);
 }
 
+function timelineRowPresetField(kind) {
+  if (kind === 'trackLoopCount') return 'loopCount';
+  if (kind === 'trackStartMs') return 'startMs';
+  return 'durationMs';
+}
+
 function addTimelineRowPreset(row, kind) {
   const cell = timelineRowCell(row);
   if (!cell?.editable || cell.blocked) return;
-  addPresetValue(kind, trackCellValue(cell, kind === 'trackLoopCount' ? 'loopCount' : 'durationMs'));
+  addPresetValue(kind, trackCellValue(cell, timelineRowPresetField(kind)));
 }
 
 function removeTimelineRowPreset(row, kind) {
   const cell = timelineRowCell(row);
   if (!cell?.editable || cell.blocked) return;
-  removePresetValue(kind, trackCellValue(cell, kind === 'trackLoopCount' ? 'loopCount' : 'durationMs'));
+  removePresetValue(kind, trackCellValue(cell, timelineRowPresetField(kind)));
 }
 
 function timelineRowPresetVisible(row, kind) {
   const cell = timelineRowCell(row);
   if (!cell?.editable || cell.blocked) return false;
-  return isPresetVisible(kind, trackCellValue(cell, kind === 'trackLoopCount' ? 'loopCount' : 'durationMs'));
+  return isPresetVisible(kind, trackCellValue(cell, timelineRowPresetField(kind)));
 }
 
 function clampTimelineMs(value, min, max) {
@@ -1760,6 +1777,9 @@ defineExpose({ mappingLabel });
                       <strong>{{ group.windowLabel }}</strong>
                       <small>{{ group.activeCount }} 启用 · {{ group.rows.length }} 轨{{ group.blockedCount > 0 ? ` · ${group.blockedCount} 阻断` : '' }}</small>
                     </span>
+                    <span class="scene-project__lane-group-channels" aria-label="设备通道摘要">
+                      <em v-for="badge in group.badges" :key="`head-${badge.key}`" :data-kind="badge.kind" :data-selected="selectedTrack?.cell?.key === badge.cellKey">{{ badge.label }} · {{ badge.value }}</em>
+                    </span>
                   </header>
                   <div class="scene-project__device-workbench" :aria-label="`${group.label} 设备通道工作台`">
                     <div class="scene-project__device-bus" aria-label="设备时间窗与通道选择">
@@ -1852,12 +1872,32 @@ defineExpose({ mappingLabel });
                             </button>
                             <i v-if="previewRun" class="scene-project__playhead" :style="{ left: `${previewProgress * 100}%` }" aria-hidden="true"></i>
                           </div>
-                          <div v-if="row.clip && selectedTrack?.cell?.key === row.cellKey" class="scene-project__lane-actions" aria-label="时间线快速调整" @click.stop>
-                            <button type="button" @click="adjustTimelineCell(row, 'startMs', -500)">提前</button>
-                            <button type="button" @click="adjustTimelineCell(row, 'startMs', 500)">后移</button>
-                            <button type="button" @click="adjustTimelineCell(row, 'durationMs', -500)">缩短</button>
-                            <button type="button" @click="adjustTimelineCell(row, 'durationMs', 500)">拉长</button>
-                          </div>
+                          <section v-if="row.clip && selectedTrack?.cell?.key === row.cellKey" class="scene-project__lane-position-control" aria-label="片段起点当前值控件" @click.stop @keydown.stop>
+                            <header>
+                              <span><em>当前起点</em><strong>{{ timelineRowStartValue(row) }}</strong><small>外层直接改；动作档只在展开库里。</small></span>
+                              <div class="scene-project__lane-stepper">
+                                <button type="button" @click="adjustTimelineCell(row, 'startMs', -250)">-0.25s</button>
+                                <label><span>秒</span><input type="number" inputmode="decimal" min="0" max="3600" step="0.25" :value="timelineRowStartSeconds(row)" @input="updateTimelineRowStartSeconds(row, $event.target.value)" /></label>
+                                <button type="button" @click="adjustTimelineCell(row, 'startMs', 250)">+0.25s</button>
+                              </div>
+                            </header>
+                            <details class="scene-project__lane-preset-drawer scene-project__lane-action-drawer">
+                              <summary><span>片段动作</span><em>提前、后移、缩短、拉长是辅助档</em><ChevronDown :size="14" /></summary>
+                              <div class="scene-project__lane-preset-tools scene-project__lane-preset-tools--quad">
+                                <button type="button" @click="adjustTimelineCell(row, 'startMs', -500)">提前 0.5s</button>
+                                <button type="button" @click="adjustTimelineCell(row, 'startMs', 500)">后移 0.5s</button>
+                                <button type="button" @click="adjustTimelineCell(row, 'durationMs', -500)">缩短 0.5s</button>
+                                <button type="button" @click="adjustTimelineCell(row, 'durationMs', 500)">拉长 0.5s</button>
+                              </div>
+                              <div class="scene-project__lane-preset-tools">
+                                <button type="button" @click="addTimelineRowPreset(row, 'trackStartMs')">加入起点</button>
+                                <button type="button" :disabled="!timelineRowPresetVisible(row, 'trackStartMs')" @click="removeTimelineRowPreset(row, 'trackStartMs')">删除起点</button>
+                              </div>
+                              <div class="scene-project__preset-cloud">
+                                <button v-for="offset in trackStartChoices" :key="`lane-start-${row.key}-${offset}`" type="button" :data-active="Number(trackCellValue(timelineRowCell(row), 'startMs')) === offset" @click="updateTrackCell(timelineRowCell(row), 'startMs', offset)">{{ formatDuration(offset) }}</button>
+                              </div>
+                            </details>
+                          </section>
                         </article>
                       </div>
                     </section>
