@@ -1,5 +1,213 @@
 # Quality Decay Ledger
 
+## 2026-08-10 Waveform Intuition Regression Correction
+
+Base commit and rollback point: `7527ec3` (`checkpoint: add direct timeline
+clip manipulation`). Inherited dirty work from the material-pool coherence
+round is intentionally preserved; untracked `tmp/` is unrelated and untouched.
+Scope remains visible Workspace UI, static contracts, browser verification and
+durable documentation only. No hardware output, transport, watchdog, BLE, MQTT,
+firmware, device registry, physical scheduler, credentials or independent
+control-panel runtime is changed; physical evidence remains `blocked`.
+
+### Before Action
+
+User defect report: the workspace is becoming less intuitive even after
+geometry checks pass. Screenshots confirm the browser gate can be green while
+the visible result still feels like a generated card pile: the top command hero,
+material shelf, device rows, selected-track editor and side status compete for
+attention; on mobile, the first viewport only shows the beginning of the
+timeline, and any claimed horizontal/hidden affordance is not user-visible.
+
+False assumption removed in this round: a channel row per device is acceptable
+as long as it is visually grouped. Corrected assumption: the time surface should
+read like one operational bench, where each concrete device is a parent lane
+and its A/B or typed capability tracks sit inside that device lane without
+repeating the same table-like left labels. The first viewport must prioritize
+current task, material, playable timeline, selected track and safe preview over
+secondary rack, compatibility and calibration cards.
+
+`ui-ux-pro-max` invocation evidence for this correction: reread `SKILL.md`,
+`quick-reference.md` and `pro-rules.md`; ran design-system query `desktop
+companion waveform scene multi device natural control playful glass` with
+`--variance 8 --motion 7 --density 6`, UX query `one page operational workspace
+direct manipulation timeline device control`, and Vue stack query `Vue
+responsive dashboard interaction layout`. Selected rules: direct manipulation
+with visible fallback buttons, active state, touch targets, no hidden horizontal
+gesture as primary workflow, content priority on mobile, no density-only
+compression, no marketing hero, and visible error/blocked repair near the
+action. Rejected results: app-store landing structure, decorative parallax,
+generic bento as card pile, raw numeric forms, and any split between simple
+view and hidden expert editor.
+
+Aceternity evidence for this correction: `shadcn list @aceternity` returned 276
+items, and offsets `0`, `100` and `200` were inspected. Relevant families
+selected as principles: `timeline` for parent/child progression, `file-upload`
+and `folder-with-files` for material objects, `tabs` and `navbar-pill` for
+active capsules, `focus-cards` for selected-track emphasis,
+`stateful-button`/`loader` for preview state, `draggable-card(s)` for visible
+drag handles plus fallback buttons, and `background-lines`/`noise-background`
+for subtle workspace ambience. Rejected: testimonial, pricing, globe,
+terminal, marketing hero, hover-only cards, token-gated examples and direct
+React/Tailwind/Motion imports.
+
+Planned falsification tests: static contracts must fail if the device timeline
+does not contain an explicit parent-lane stack, or if the old row-only mental
+model is reintroduced. Browser verification must continue proving source
+switches preserve the current material/timeline/editor, selected timeline clips
+remain center-clickable and draggable, and mobile first viewport still exposes
+a timeline lane without relying on a hidden horizontal scroll. Visual
+acceptance remains `blocked` until the user approves the direction; focused
+green tests are only `mock-tested`.
+
+One-step horizon: reduce visual competition and compress parent device lanes
+without deleting any channel capability. Ten-step horizon: this lane model must
+support multi-clip drawing, undo/history, per-channel material assignment,
+device add/remove, stale-preview recovery and virtual readback without another
+control center. Hundred-step horizon: the same visual grammar must survive
+DG-Lab, YCY/Yokonex, CUNZHI01 and future devices, desktop/mobile/pet/Tavern
+projections, licensing boundaries and physical readback gates. Counterfactual:
+if parent-lane compaction hides channel agency, revert to fuller per-channel
+labels but keep them in the same device lane rather than rebuilding a table or
+brand page.
+
+### Result And Evidence
+
+- `implemented`: `SceneProjectPanel.vue` now renders each concrete device as a
+  parent timeline lane with A/B or typed capability child lanes inside a
+  `.scene-project__lane-stack`. The semantic command summary keeps mobile
+  safety visible as `只预演` without spending a separate full-width pill row.
+- `implemented`: `workspace.css` uses explicit device/track label width
+  variables, fixed timeline-canvas height and responsive overrides so selected
+  quick actions do not overlap draggable clips and mid-width labels keep
+  readable dimensions.
+- `mock-tested`: `node --test tests/frontend/layout-contract.test.mjs
+  tests/frontend/waveformProjectDraft.test.mjs` passed 48 tests after the new
+  parent-lane contract and mobile summary contract were added.
+- `implemented`: `npm run build` completed successfully after the UI changes.
+- `mock-tested`: `npm run verify:waveform-workspace:browser` passed with
+  six required widths, light/dark themes, `library/dglab/ycy` sources,
+  continuous `320..1920` resize, `1.25` zoom, keyboard order, source-preserving
+  material/timeline behavior, virtual preview checks and screenshots under
+  `output/playwright/waveform-workspace/`.
+- `mock-tested`: the browser verifier first failed on a real selected-clip
+  center-hit interception and then on continuous `520px` label clipping. Both
+  were fixed before the passing run, so the final evidence is not a false green
+  caused by weakening checks.
+
+### Hostile Review
+
+The change improves the timeline's information architecture but does not make
+the workspace visually accepted. It reduces repeated device rows, preserves
+independent channel agency and keeps mobile safety visible, but the surrounding
+surface still has conservative card weight and the old source-specific editors
+remain below the workbench. The next UI risk is that adding multi-clip editing,
+device generation controls and richer sensor tracks could re-expand the card
+pile unless those capabilities are carried by direct manipulation, inline track
+affordances and one material intake model.
+
+| Dimension | State | Evidence |
+| --- | --- | --- |
+| Functionality | improved | Parent lanes preserve all existing tracks while reducing repeated timeline labels |
+| Safety | unchanged | No physical output path or scheduler behavior changed; UI still states output-free preview |
+| Evidence integrity | improved | Static, build and browser checks caught and fixed two real visual/interaction defects |
+| Installation | unchanged | No packaged or fresh-install run was performed |
+| Compatibility | unchanged | Vue/Electron frontend only; no backend route, protocol or source adapter contract changed |
+| UX | improved | Device/channel timeline is less table-like and mobile safety summary uses less first-viewport space |
+| Performance | unchanged | CSS-only layout changes; no new dependency or animation loop |
+| Maintainability | improved | Parent-lane stack gives a clearer contract for future multi-clip/device expansion |
+| Observability | unchanged | No logging or telemetry changes |
+| Security | unchanged | No credentials, endpoints, physical identifiers or external routes changed |
+
+### Residual And Rollback
+
+Visual acceptance remains `blocked` pending user review and deeper work:
+combined material/file intake, true multi-clip drawing/copying, undo/history,
+device generation management, richer per-device/per-channel assignment,
+sensor-threshold capture, stale-preview recovery, virtual readback/drift/
+disconnect recovery, packaged/native/low-end evidence and real-user acceptance.
+Physical hardware evidence remains `blocked` because no device output was
+authorized. Roll back this correction to `7527ec3` plus the previous inherited
+material-pool draft if the parent-lane model proves less usable in review.
+
+## 2026-08-10 Waveform Material Pool Coherence Round
+
+Base commit and rollback point: `7527ec3` (`checkpoint: add direct timeline
+clip manipulation`). The worktree is clean except untracked `tmp/`, which is
+not part of this round and remains untouched. Scope is limited to the visible
+Workspace material/timeline UI, static/browser verification and durable
+documentation. No hardware output, physical binding, scheduler, watchdog,
+transport, BLE, MQTT, firmware, pairing, credential, replay endpoint or
+independent-main-client behavior is changed; physical evidence remains
+`blocked`.
+
+### Before Action
+
+User defect report: the interface still feels less intuitive after the latest
+rounds. The current implementation has real clip drag/resize, but the workspace
+still reads as several source-shaped tools stitched together: a source dock
+switches `波形库 / 导入文件 / 录制动作`, each source opens its old studio below,
+and the timeline consumes only the current source. This preserves too much of
+the implementation/source shape, so Pulse, file import, YCY recording and the
+generic library still feel like peer products instead of materials feeding one
+scene.
+
+Latest-commit decay risk: `7527ec3` improved timeline direct manipulation, but
+it can still pass browser geometry checks while leaving the user workflow
+fragmented. False assumption removed in this round: a renamed source tab is
+enough to make materials unified. Correct model: material intake must be a
+persistent shelf/pool near the timeline, with visible material objects that can
+be selected and assigned without changing the user's place in the scene.
+
+`ui-ux-pro-max` invocation for this round: reread `SKILL.md`, reread
+`quick-reference.md` and `pro-rules.md`; ran design-system query `desktop
+companion waveform device control material pool one page timeline` with
+`--variance 8 --motion 6 --density 7`; the tool suggested bento/app-store
+patterns, but the landing-page pattern and pink/dark palette were rejected as
+marketing/product mismatch. Ran UX query `material intake sortable clips
+timeline direct manipulation contextual controls`, which returned zero results,
+then retried broader UX query `direct manipulation keyboard gesture feedback
+touch controls`. Selected rules: keyboard navigation, visible focus, 44px touch
+targets, 8px spacing, no horizontal swipe as the primary interaction, direct
+manipulation with non-gesture alternatives, source switching that preserves
+task context, and responsive truth for labels/controls. Rejected rules/patterns:
+data-dense tables, density-only compression, hover-only effects, marketing
+hero, decorative animation, raw engineering numeric forms as the primary
+surface, and any imported React/Tailwind/Motion component code.
+
+Aceternity evidence this round: `npx shadcn list @aceternity` returned 276
+items; offsets `0`, `100` and `200` were inspected. Viewed `timeline`,
+`file-upload`, `draggable-card`, `tabs`, `bento-grid`, `focus-cards`,
+`stateful-button`, `background-lines`, `loader` and
+`features-section-demo-3`. `expandable-card-on-click` and
+`hero-section-with-tabs` were token-gated and rejected as unavailable. Adopted:
+material upload as a visible object shelf, active capsules with state
+continuity, selected-card/focus emphasis, bento only as hierarchy reduction,
+stateful preview feedback, drag affordance language with keyboard alternatives,
+and subtle line ambience only where it reinforces timeline work. Rejected:
+component-gallery decoration, hover-only blur, draggable physics without
+fallback, infinite loaders/backgrounds, cobe/globe marketing blocks, testimonial
+or hero blocks and framework dependencies.
+
+Planned falsification tests: static contracts must fail if the visible
+Workspace lacks a material shelf, selected material chips, source-to-material
+adapters, or if the old source tabs are the only material model. Browser
+verification must fail if a material chip cannot be center-clicked, if selecting
+`导入文件` or `录制动作` loses the currently selected track/timeline editor, if
+the current timeline/editor cannot show the selected material, or if the new
+material shelf clips at required widths/zoom. Existing drag/resize and virtual
+preview checks must continue to pass.
+
+One-step horizon: add a persistent material shelf above the timeline and make
+material chips select/assign to the current track without moving the user to a
+different page. Ten-step horizon: this shelf becomes sortable multi-clip intake,
+file import landing, recording capture, undo/history and stale-preview recovery
+without creating another editor. Hundred-step horizon: the material model must
+survive DG-Lab, YCY/Yokonex, CUNZHI01 and future adapters as one canonical
+scene asset layer. Counterfactual: if a visible material shelf adds clutter, the
+fallback is not to hide it behind an expert drawer but to merge it with the
+timeline ruler or selected-track overlay while preserving one-step assignment.
+
 ## 2026-08-10 Waveform Direct Timeline Affordance Round
 
 Base commit and rollback point: `b2c12c3` (`checkpoint: correct mobile waveform

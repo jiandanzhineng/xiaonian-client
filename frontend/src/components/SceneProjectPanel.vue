@@ -79,12 +79,33 @@ const linked = reactive({
   cunzhiMotion: { enabled: false, valuePercent: 30, durationMs: 1000 },
 });
 const trackCellOverrides = reactive({});
+const selectedTrackBySource = reactive({});
 const selectedTrackKey = ref('');
 const timelineDrag = ref(null);
 const MIN_TIMELINE_CLIP_MS = 500;
 const MAX_TIMELINE_LOOP_MS = 60_000;
 
-const electricalSource = computed(() => props.source !== 'ycy');
+function selectedWaveformForMaterialContext() {
+  const rows = Array.isArray(state.waveforms) ? state.waveforms : [];
+  return rows.find((waveform) => waveform?.id === state.selectedWaveformId) || rows[0] || null;
+}
+
+function sourceHasOwnTimelineMaterial(source) {
+  if (source === 'library') return true;
+  if (source === 'dglab') {
+    return Boolean(state.dglabReplayImport?.pulse)
+      || selectedWaveformForMaterialContext()?.playback?.sourceFormat === 'dungeonlab-pulse';
+  }
+  if (source === 'ycy') {
+    const recording = state.ycyReplayImport?.recording;
+    return Boolean(recording && (Array.isArray(recording.events) || Array.isArray(recording.steps)));
+  }
+  return false;
+}
+
+const timelineSource = computed(() => (sourceHasOwnTimelineMaterial(props.source) ? props.source : 'library'));
+const sourceIsIntakeOnly = computed(() => props.source !== timelineSource.value);
+const electricalSource = computed(() => timelineSource.value !== 'ycy');
 const electricalProfiles = computed(() => {
   if (!electricalSource.value) return [];
   return [
@@ -100,7 +121,7 @@ const linkedForProject = computed(() => ({
 }));
 const draftState = computed(() => {
   try {
-    const project = buildWorkspaceWaveformProject({ source: props.source, state, engineering, linked: linkedForProject.value });
+    const project = buildWorkspaceWaveformProject({ source: timelineSource.value, state, engineering, linked: linkedForProject.value });
     const bindings = buildWorkspaceBindings({
       project,
       electricalTargets: electricalProfiles.value,
@@ -115,7 +136,7 @@ const sceneSlots = computed(() => {
   const rows = [];
   for (const card of fleetCards) {
     for (const profile of card.profiles) {
-      const count = profile.profileId === 'ycy.cup.v1' && props.source === 'ycy' && state.ycyReplayImport
+      const count = profile.profileId === 'ycy.cup.v1' && timelineSource.value === 'ycy' && state.ycyReplayImport
         ? Math.max(1, profileCount(card.key, profile.profileId))
         : profileCount(card.key, profile.profileId);
       for (let index = 1; index <= count; index += 1) {
@@ -301,7 +322,7 @@ const speedPresets = Object.freeze([
 const sourceFallbackLabels = Object.freeze({
   library: '波形库',
   dglab: '导入文件',
-  ycy: '音频录制',
+  ycy: '录制动作',
 });
 const sourceChoices = Object.freeze([
   { key: 'library', label: '波形库', detail: '生成 / 收藏 / 反馈' },
@@ -540,7 +561,7 @@ function indexedSlots(key, role, profileId, count, labelFactory, fields = {}) {
 }
 
 const displaySlots = computed(() => {
-  const cupCount = props.source === 'ycy' && state.ycyReplayImport
+  const cupCount = timelineSource.value === 'ycy' && state.ycyReplayImport
     ? Math.max(1, profileCount('cup', 'ycy.cup.v1'))
     : profileCount('cup', 'ycy.cup.v1');
   const slotRows = [];
@@ -671,9 +692,14 @@ function trackCellTone(cell) {
 function materialLabelForCell(cell) {
   if (cell.kind === 'sensor') return '输入状态';
   if (cell.blocked) return '待证据';
+  if (Array.isArray(cell.materialOptions)) {
+    const selected = cell.materialOptions.find((item) => item.value === trackCellValue(cell, 'materialId'));
+    if (selected?.label) return selected.label;
+  }
+  if (cell.material) return cell.material;
   if (cell.materialLabel) return cell.materialLabel;
-  if (props.source === 'dglab') return '导入波形';
-  if (props.source === 'ycy') return '动作录制';
+  if (timelineSource.value === 'dglab') return '导入波形';
+  if (timelineSource.value === 'ycy') return '动作录制';
   return '当前波形';
 }
 
@@ -817,7 +843,36 @@ const selectedTrack = computed(() => {
 });
 const activeEditableTrackCount = computed(() => boardTrackItems.value.filter(({ cell }) => cell.editable && !cell.blocked && trackCellValue(cell, 'enabled')).length);
 const blockedTrackCount = computed(() => boardTrackItems.value.filter(({ cell }) => cell.blocked).length);
-const currentMaterialLabel = computed(() => materialOptions.value.find((item) => item.selected)?.label || materialOptions.value[0]?.label || sourceFallbackLabels[props.source] || '素材池');
+const selectedTrackMaterialId = computed(() => {
+  if (selectedTrack.value?.cell?.editable && !selectedTrack.value.cell.blocked) {
+    return trackCellValue(selectedTrack.value.cell, 'materialId');
+  }
+  return selectedMaterialId.value;
+});
+const materialShelfItems = computed(() => {
+  const options = materialOptions.value;
+  if (options.length === 0) {
+    return [{
+      value: 'pending',
+      label: sourceFallbackLabels[timelineSource.value] || sourceFallbackLabels[props.source] || '等待素材',
+      detail: draftState.value.error || '从任一来源补一份素材后，它会留在这里并可分配到轨道。',
+      selected: true,
+      disabled: true,
+    }];
+  }
+  return options.map((item, index) => ({
+    ...item,
+    detail: materialShelfDetail(item, index),
+    selected: selectedTrackMaterialId.value === item.value || (!selectedTrackMaterialId.value && item.selected === true),
+    disabled: false,
+  }));
+});
+const currentMaterialLabel = computed(() => materialShelfItems.value.find((item) => item.selected)?.label || materialOptions.value[0]?.label || sourceFallbackLabels[timelineSource.value] || '素材池');
+const materialShelfHint = computed(() => {
+  if (!sourceIsIntakeOnly.value) return '波形、文件和录制都作为片段进入同一条时间线；点素材即可换到当前轨。';
+  return `${sourceFallbackLabels[props.source]}入口已打开；当前时间线继续使用${sourceFallbackLabels[timelineSource.value]}，加入后再替换素材。`;
+});
+const materialShelfStatus = computed(() => (sourceIsIntakeOnly.value ? `${sourceFallbackLabels[props.source]}入口` : currentMaterialLabel.value));
 const selectedTrackHeadline = computed(() => {
   if (!selectedTrack.value) return '等待轨道';
   return `${selectedTrack.value.row.label} · ${selectedTrack.value.cell.label}`;
@@ -832,17 +887,53 @@ const selectedTrackMeta = computed(() => {
 const previewActionDisabled = computed(() => state.sceneProjectPreviewBusy || (previewRun.value?.status !== 'running' && !sceneDraft.value.scene));
 
 watch(boardTrackItems, (items) => {
-  if (items.length === 0) {
-    selectedTrackKey.value = '';
+  if (items.length === 0) return;
+  const rememberedKey = selectedTrackBySource[timelineSource.value];
+  if (rememberedKey && items.some((item) => item.cell.key === rememberedKey)) {
+    selectedTrackKey.value = rememberedKey;
     return;
   }
   if (!items.some((item) => item.cell.key === selectedTrackKey.value)) {
     selectedTrackKey.value = (items.find((item) => item.cell.editable) || items[0]).cell.key;
   }
 }, { immediate: true });
+watch(selectedTrackKey, (key) => {
+  if (key) selectedTrackBySource[timelineSource.value] = key;
+});
 
 function selectTrackCell(cell) {
   selectedTrackKey.value = cell.key;
+}
+
+function materialShelfDetail(item, index) {
+  if (timelineSource.value === 'library') return `片段 ${index + 1}`;
+  if (timelineSource.value === 'dglab') return 'Pulse 片段';
+  if (timelineSource.value === 'ycy') return '录制片段';
+  return item.detail || '可分配到当前轨道';
+}
+
+function materialChipState(item) {
+  if (item.disabled) return 'empty';
+  if (item.selected) return 'selected';
+  return 'available';
+}
+
+function materialChipActionLabel(item) {
+  if (item.disabled) return '补素材';
+  if (item.selected) return '当前轨道';
+  if (selectedTrack.value?.cell?.editable && !selectedTrack.value.cell.blocked) return '分配';
+  return '可用';
+}
+
+function selectShelfMaterial(item) {
+  if (item.disabled) {
+    emit('request-materials', props.source);
+    return;
+  }
+  const cell = selectedTrack.value?.cell;
+  if (!cell?.editable || cell.blocked) return;
+  if (!cell.materialOptions.some((option) => option.value === item.value)) return;
+  updateTrackCell(cell, 'materialId', item.value);
 }
 
 function rowHasSelectedTrack(row) {
@@ -876,7 +967,7 @@ function trackCellTimingLine(cell) {
 
 function trackCellCompactTimingLine(cell) {
   if (!cell.editable || cell.blocked) return trackCellStateLabel(cell);
-  return `${formatCompactDuration(trackCellValue(cell, 'durationMs'))} × ${trackCellValue(cell, 'loopCount')} · ${formatCompactDuration(trackCellTotalMs(cell))}`;
+  return `${formatCompactDuration(trackCellValue(cell, 'durationMs'))}×${trackCellValue(cell, 'loopCount')} ${formatCompactDuration(trackCellTotalMs(cell))}`;
 }
 
 function trackCellStartLine(cell) {
@@ -905,8 +996,8 @@ function timelineClipForCell(cellKey, projectDuration) {
   const width = Math.max(8, Math.min(100 - left, (activeMs / totalMs) * 100));
   return {
     style: { left: `${left}%`, width: `${width}%` },
-    label: `${formatCompactDuration(durationMs)} × ${loopCount}`,
-    detail: `${formatCompactDuration(startMs)} 起 · ${formatCompactDuration(activeMs)} 长`,
+    label: materialLabelForCell(cell),
+    detail: `${formatCompactDuration(durationMs)} × ${loopCount} · ${formatCompactDuration(startMs)} 起`,
     ariaLabel: `${cell.slotLabel} ${cell.label} 时间线片段，起点 ${formatDuration(startMs)}，每圈 ${formatDuration(durationMs)}，循环 ${loopCount} 次`,
   };
 }
@@ -1114,6 +1205,8 @@ const timelineRows = computed(() => {
         cellKey,
         label: slot.label,
         detail: `${roleLabels[slot.role] || slot.role} · 待证据`,
+        trackLabel: '待证据',
+        trackMeta: roleLabels[slot.role] || slot.role,
         kind: 'blocked',
         clip: null,
         points: '',
@@ -1127,11 +1220,14 @@ const timelineRows = computed(() => {
     for (const track of tracks) {
       const displayChannel = slot.channelOverride || track.channel;
       const cellKey = timelineCellKey(slot, track, displayChannel);
+      const roleLabel = roleLabels[slot.role] || slot.role;
       rows.push({
         key: `${slot.key}:${track.id}:${displayChannel || 'unit'}`,
         cellKey,
         label: slot.label,
-        detail: `${roleLabels[slot.role] || slot.role}${displayChannel ? ` · ${displayChannel}` : ''}`,
+        detail: `${roleLabel}${displayChannel ? ` · ${displayChannel}` : ''}`,
+        trackLabel: displayChannel ? `${displayChannel} 通道` : roleLabel,
+        trackMeta: roleLabel,
         kind: track.kind,
         clip: timelineClipForCell(cellKey, projectDuration),
         points: track.kind === 'electrical' ? electricalPoints(track, project.durationMs) : '',
@@ -1140,6 +1236,41 @@ const timelineRows = computed(() => {
     }
   }
   return rows;
+});
+const timelineGroups = computed(() => {
+  const groups = [];
+  const byLabel = new Map();
+  for (const row of timelineRows.value) {
+    if (!byLabel.has(row.label)) {
+      const group = {
+        key: row.label,
+        label: row.label,
+        detail: row.blockedReason ? '待证据候选' : '同一设备实例的轨道一起调整',
+        channels: [],
+        rows: [],
+      };
+      byLabel.set(row.label, group);
+      groups.push(group);
+    }
+    const group = byLabel.get(row.label);
+    group.rows.push(row);
+    if (row.trackLabel && !group.channels.includes(row.trackLabel)) {
+      group.channels.push(row.trackLabel);
+    }
+  }
+  for (const group of groups) {
+    if (group.rows.some((row) => row.blockedReason)) {
+      group.detail = '待证据候选，不会启动设备';
+    } else {
+      const firstMeta = group.rows.find((row) => row.trackMeta)?.trackMeta || '轨道';
+      const channelText = group.channels.length > 1
+        ? group.channels.map((item) => item.replace(' 通道', '')).join('/')
+        : (group.channels[0] || firstMeta).replace(' 通道', '');
+      group.detail = `${group.rows.length} 轨 · ${channelText} 独立`;
+    }
+    delete group.channels;
+  }
+  return groups;
 });
 const timelineMarks = computed(() => [0, 0.25, 0.5, 0.75, 1].map((position) => ({
   position,
@@ -1178,7 +1309,7 @@ async function toggleVirtualPreview() {
 }
 
 watch(
-  [() => props.source, engineering, targets, linked, fleet, trackCellOverrides],
+  [() => timelineSource.value, engineering, targets, linked, fleet, trackCellOverrides],
   () => {
     localError.value = '';
     runtime.clearWaveformProjectPreview();
@@ -1218,6 +1349,7 @@ defineExpose({ mappingLabel });
           <em>设备</em><strong>{{ activeSlotCount }} 实例</strong>
           <em>轨道</em><strong>{{ activeEditableTrackCount }} 启用</strong>
           <em>倒计时</em><strong>{{ totalCountdownLabel() }}</strong>
+          <em>安全</em><strong>只预演</strong>
         </span>
         <div class="scene-project__transport-pills" aria-label="当前素材、设备与预演状态">
           <span><em>素材</em><strong>{{ currentMaterialLabel }}</strong></span>
@@ -1238,48 +1370,61 @@ defineExpose({ mappingLabel });
         </div>
       </section>
 
-      <div class="scene-project__source-dock" aria-label="素材池与当前来源">
-        <span><PackageOpen :size="16" /><strong>{{ currentMaterialLabel }}</strong><small>波形库、文件和录制都进入同一素材池</small></span>
-        <nav class="scene-project__source-tabs" aria-label="向当前时间线加入素材">
-          <button v-for="item in sourceChoices" :key="item.key" type="button" :data-active="source === item.key" :aria-pressed="source === item.key" @click="emit('request-materials', item.key)">
-            <strong>{{ item.label }}</strong><small>{{ item.detail }}</small>
-          </button>
-        </nav>
-      </div>
-
       <section class="scene-project__board" aria-labelledby="trackBoardTitle">
         <header><GitMerge :size="17" /><div><strong id="trackBoardTitle">设备联动</strong><span>点时间线或设备轨道即可改素材、循环、起点和倒计时。</span></div></header>
-        <div v-if="trackMatrixRows.length" class="scene-project__board-shell">
+        <div class="scene-project__board-shell">
           <div class="scene-project__device-stage">
             <section class="scene-project__timeline" aria-labelledby="timelineTitle">
               <header><Layers3 :size="17" /><div><strong id="timelineTitle">可视时间线</strong><span>{{ mappingLabel }}</span></div><button v-if="!timelineRows.length" type="button" @click="emit('request-materials', source)">打开素材区</button></header>
+              <section class="scene-project__material-shelf" aria-label="统一素材池">
+                <header>
+                  <span><PackageOpen :size="16" /><strong>素材</strong><small>{{ materialShelfHint }}</small></span>
+                  <em>{{ materialShelfStatus }}</em>
+                </header>
+                <div class="scene-project__material-rail" role="list" aria-label="可分配素材">
+                  <button v-for="item in materialShelfItems" :key="item.value" type="button" class="scene-project__material-chip" :data-state="materialChipState(item)" :aria-pressed="item.selected && !item.disabled" @click="selectShelfMaterial(item)">
+                    <span><strong>{{ item.label }}</strong><small>{{ item.detail }}</small></span>
+                    <em>{{ materialChipActionLabel(item) }}</em>
+                  </button>
+                </div>
+                <nav class="scene-project__source-adapters" aria-label="补充素材来源">
+                  <button v-for="item in sourceChoices" :key="item.key" type="button" :data-active="source === item.key" :aria-current="source === item.key ? 'true' : undefined" @click="emit('request-materials', item.key)">
+                    <strong>{{ item.label }}</strong><small>{{ item.detail }}</small><em>{{ source === item.key ? '当前' : '添加' }}</em>
+                  </button>
+                </nav>
+              </section>
               <div v-if="timelineRows.length" class="scene-project__ruler" aria-hidden="true">
                 <span></span><i v-for="mark in timelineMarks" :key="mark.position" :style="{ '--timeline-position': mark.position }">{{ mark.label }}</i>
               </div>
               <div v-if="timelineRows.length" class="scene-project__lanes">
-                <article v-for="row in timelineRows" :key="row.key" class="scene-project__lane" :data-kind="row.kind" :data-selected="selectedTrack?.cell?.key === row.cellKey" :data-clickable="row.cellKey ? 'true' : 'false'" @click="selectTimelineRow(row)">
-                  <header><component :is="row.kind === 'electrical' ? Waves : Activity" :size="15" /><span><strong>{{ row.label }}</strong><small>{{ row.detail }}</small></span></header>
-                  <div class="scene-project__lane-canvas">
-                    <svg v-if="row.kind === 'electrical'" viewBox="0 0 1000 80" preserveAspectRatio="none" role="img" :aria-label="`${row.label}强弱曲线`">
-                      <line v-for="y in [15, 42, 69]" :key="y" x1="0" :y1="y" x2="1000" :y2="y" />
-                      <polyline :points="row.points" />
-                    </svg>
-                    <span v-else-if="row.kind === 'blocked'" class="scene-project__blocked-lane"><em>{{ row.blockedReason }}</em></span>
-                    <template v-else>
-                      <span v-for="block in row.blocks" :key="block.key" :style="{ left: block.left, width: block.width }"><em>{{ block.label }}</em></span>
-                    </template>
-                    <button v-if="row.clip" type="button" class="scene-project__lane-clip" :style="row.clip.style" :aria-label="row.clip.ariaLabel" @pointerdown.stop="beginTimelineClipInteraction(row, 'move', $event)" @click.stop="selectTimelineRow(row)">
-                      <span class="scene-project__clip-handle" data-edge="start" aria-hidden="true" @pointerdown.stop="beginTimelineClipInteraction(row, 'resize-start', $event)"></span>
-                      <span class="scene-project__clip-content"><strong>{{ row.clip.label }}</strong><em>{{ row.clip.detail }}</em></span>
-                      <span class="scene-project__clip-handle" data-edge="end" aria-hidden="true" @pointerdown.stop="beginTimelineClipInteraction(row, 'resize-end', $event)"></span>
-                    </button>
-                    <i v-if="previewRun" class="scene-project__playhead" :style="{ left: `${previewProgress * 100}%` }" aria-hidden="true"></i>
-                  </div>
-                  <div v-if="row.clip && selectedTrack?.cell?.key === row.cellKey" class="scene-project__lane-actions" aria-label="时间线快速调整" @click.stop>
-                    <button type="button" @click="adjustTimelineCell(row, 'startMs', -500)">提前</button>
-                    <button type="button" @click="adjustTimelineCell(row, 'startMs', 500)">后移</button>
-                    <button type="button" @click="adjustTimelineCell(row, 'durationMs', -500)">缩短</button>
-                    <button type="button" @click="adjustTimelineCell(row, 'durationMs', 500)">拉长</button>
+                <article v-for="group in timelineGroups" :key="group.key" class="scene-project__lane-group">
+                  <header class="scene-project__lane-group-head"><span><strong>{{ group.label }}</strong><small>{{ group.detail }}</small></span><em>{{ group.rows.length }} 轨</em></header>
+                  <div class="scene-project__lane-stack">
+                    <article v-for="row in group.rows" :key="row.key" class="scene-project__lane" :data-kind="row.kind" :data-selected="selectedTrack?.cell?.key === row.cellKey" :data-clickable="row.cellKey ? 'true' : 'false'" :role="row.cellKey ? 'button' : undefined" :tabindex="row.cellKey ? 0 : undefined" @click="selectTimelineRow(row)" @keydown.enter.prevent="selectTimelineRow(row)" @keydown.space.prevent="selectTimelineRow(row)">
+                      <header><component :is="row.kind === 'electrical' ? Waves : Activity" :size="15" /><span><strong>{{ row.trackLabel || row.detail }}</strong><small>{{ row.trackMeta || row.label }}</small></span></header>
+                      <div class="scene-project__lane-canvas">
+                        <svg v-if="row.kind === 'electrical'" viewBox="0 0 1000 80" preserveAspectRatio="none" role="img" :aria-label="`${row.label}强弱曲线`">
+                          <line v-for="y in [15, 42, 69]" :key="y" x1="0" :y1="y" x2="1000" :y2="y" />
+                          <polyline :points="row.points" />
+                        </svg>
+                        <span v-else-if="row.kind === 'blocked'" class="scene-project__blocked-lane"><em>{{ row.blockedReason }}</em></span>
+                        <template v-else>
+                          <span v-for="block in row.blocks" :key="block.key" :style="{ left: block.left, width: block.width }"><em>{{ block.label }}</em></span>
+                        </template>
+                        <button v-if="row.clip" type="button" class="scene-project__lane-clip" :style="row.clip.style" :aria-label="row.clip.ariaLabel" @pointerdown.stop="beginTimelineClipInteraction(row, 'move', $event)" @click.stop="selectTimelineRow(row)">
+                          <span class="scene-project__clip-handle" data-edge="start" aria-hidden="true" @pointerdown.stop="beginTimelineClipInteraction(row, 'resize-start', $event)"></span>
+                          <span class="scene-project__clip-content"><strong>{{ row.clip.label }}</strong><em>{{ row.clip.detail }}</em></span>
+                          <span class="scene-project__clip-handle" data-edge="end" aria-hidden="true" @pointerdown.stop="beginTimelineClipInteraction(row, 'resize-end', $event)"></span>
+                        </button>
+                        <i v-if="previewRun" class="scene-project__playhead" :style="{ left: `${previewProgress * 100}%` }" aria-hidden="true"></i>
+                      </div>
+                      <div v-if="row.clip && selectedTrack?.cell?.key === row.cellKey" class="scene-project__lane-actions" aria-label="时间线快速调整" @click.stop>
+                        <button type="button" @click="adjustTimelineCell(row, 'startMs', -500)">提前</button>
+                        <button type="button" @click="adjustTimelineCell(row, 'startMs', 500)">后移</button>
+                        <button type="button" @click="adjustTimelineCell(row, 'durationMs', -500)">缩短</button>
+                        <button type="button" @click="adjustTimelineCell(row, 'durationMs', 500)">拉长</button>
+                      </div>
+                    </article>
                   </div>
                 </article>
               </div>
@@ -1306,10 +1451,10 @@ defineExpose({ mappingLabel });
               </article>
             </div>
 
-            <div v-if="source === 'ycy'" class="scene-project__recording-target"><Waves :size="18" /><span><strong>YCY 飞机杯录制</strong><small>当前录制会自动占用一个飞机杯设备实例</small></span></div>
+            <div v-if="timelineSource === 'ycy'" class="scene-project__recording-target"><Waves :size="18" /><span><strong>YCY 飞机杯录制</strong><small>当前录制会自动占用一个飞机杯设备实例</small></span></div>
 
             <div class="scene-project__device-grid scene-project__device-grid--linked">
-              <article v-if="source !== 'ycy' && profileCount('cup', 'ycy.cup.v1') > 0" class="scene-project__device-editor" data-enabled="true">
+              <article v-if="timelineSource !== 'ycy' && profileCount('cup', 'ycy.cup.v1') > 0" class="scene-project__device-editor" data-enabled="true">
                 <header><div><strong>YCY 飞机杯动作</strong><small>{{ countText(profileCount('cup', 'ycy.cup.v1')) }} · A/B/C 电机轨</small></div></header>
                 <div class="scene-project__device-body">
                   <fieldset><legend>动作感觉</legend><div class="scene-project__segments"><button v-for="preset in cupPresets" :key="preset.key" type="button" :data-active="cupPresetActive(preset)" @click="applyCupPreset(preset)">{{ preset.label }}</button></div></fieldset>
@@ -1536,8 +1681,7 @@ defineExpose({ mappingLabel });
             </details>
           </aside>
         </div>
-        <div v-else class="scene-project__board-empty"><PackageOpen :size="18" /><span>加入素材和设备后，这里会按具体设备实例展开设备联动。</span></div>
-      </section>
+        </section>
 
     </section>
 

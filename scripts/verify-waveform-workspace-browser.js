@@ -69,10 +69,15 @@ async function inspectWorkspace(page) {
       '.scene-project__transport-pills em',
       '.scene-project__transport-pills strong',
       '.scene-project__transport-actions button',
-      '.scene-project__source-dock strong',
-      '.scene-project__source-dock small',
-      '.scene-project__source-tabs strong',
-      '.scene-project__source-tabs small',
+      '.scene-project__material-shelf strong',
+      '.scene-project__material-shelf small',
+      '.scene-project__material-shelf > header > em',
+      '.scene-project__material-chip strong',
+      '.scene-project__material-chip small',
+      '.scene-project__material-chip em',
+      '.scene-project__source-adapters strong',
+      '.scene-project__source-adapters small',
+      '.scene-project__source-adapters em',
       '.scene-project__quick strong',
       '.scene-project__quick em',
       '.scene-project__segments button',
@@ -89,6 +94,9 @@ async function inspectWorkspace(page) {
       '.scene-project__generation-row small',
       '.scene-project__generation-row > em',
       '.scene-project__fleet-controls label > span',
+      '.scene-project__lane-group-head strong',
+      '.scene-project__lane-group-head small',
+      '.scene-project__lane-group-head em',
       '.scene-project__lane > header strong',
       '.scene-project__lane > header small',
       '.scene-project__lane-clip strong',
@@ -208,7 +216,7 @@ async function inspectWorkspace(page) {
 }
 
 async function assertKeyboardOrder(page) {
-  const sourceButtons = page.locator('.scene-project__source-tabs button');
+  const sourceButtons = page.locator('.scene-project__source-adapters button');
   await sourceButtons.first().focus();
   await page.keyboard.press('Tab');
   assert.equal(await sourceButtons.nth(1).evaluate((element) => element === document.activeElement), true, 'source keyboard order is broken');
@@ -372,12 +380,22 @@ async function main() {
             dglab: /导入文件/,
             ycy: /录制动作/,
           };
-          await page.locator('.scene-project__source-tabs').getByRole('button', { name: labels[source] }).click();
+          await page.locator('.scene-project__source-adapters').getByRole('button', { name: labels[source] }).click();
           const editorSelector = source === 'library' ? '.wave-studio' : source === 'ycy' ? '.ycy-replay:not(.dglab-replay)' : '.dglab-replay';
           await page.locator(`[data-testid="waveform-workspace"] ${editorSelector}`).waitFor();
           if (source === 'dglab') {
             assert.equal(await page.locator('.dglab-replay__engineering').getAttribute('open'), null, 'file engineering detail must start collapsed');
             assert.match(await page.locator('.dglab-replay__preview').innerText(), /还没有选择文件[\s\S]*等待素材/);
+            const materialShelfText = await page.locator('.scene-project__material-shelf').innerText();
+            assert.match(materialShelfText, /导入文件入口/);
+            if (width > 480) assert.match(materialShelfText, /当前时间线继续使用波形库/);
+            assert.match(await page.locator('.scene-project__timeline').innerText(), /DG-Lab V[34] #1[\s\S]*YCY EMS V[12] #1/);
+          }
+          if (source === 'ycy') {
+            const materialShelfText = await page.locator('.scene-project__material-shelf').innerText();
+            assert.match(materialShelfText, /录制动作入口/);
+            if (width > 480) assert.match(materialShelfText, /当前时间线继续使用波形库/);
+            assert.match(await page.locator('.scene-project__timeline').innerText(), /DG-Lab V[34] #1[\s\S]*YCY EMS V[12] #1/);
           }
           if (source === 'library') {
             const compileButton = page.getByRole('button', { name: '检查类型兼容性' });
@@ -398,6 +416,13 @@ async function main() {
             const boardText = await page.locator('.scene-project__board').innerText();
             assert.match(boardText, /设备联动[\s\S]*DG-Lab V4 #1[\s\S]*A 通道[\s\S]*B 通道/);
             assert.doesNotMatch(boardText, /联动编队|设备编队/);
+            const materialShelfText = await page.locator('.scene-project__material-shelf').innerText();
+            assert.match(materialShelfText, /素材[\s\S]*(游戏短拍|导入文件|录制动作)/);
+            assert.match(materialShelfText, /当前轨道|分配/);
+            assert.match(materialShelfText, /波形库[\s\S]*导入文件[\s\S]*录制动作/);
+            assert.match(await page.locator('.scene-project__lane-group-head').first().innerText(), /DG-Lab V[34] #1[\s\S]*2 轨/);
+            const selectedMaterialChip = page.locator('.scene-project__material-chip[data-state="selected"]').first();
+            await assertCenterClickable(page, selectedMaterialChip, 'selected material chip');
             const deckText = await page.locator('.scene-project__control-deck').innerText();
             assert.match(deckText, /节奏与倒计时[\s\S]*强弱手感[\s\S]*轻触[\s\S]*峰值/);
             assert.match(deckText, /节奏速度[\s\S]*慢推[\s\S]*冲刺/);
@@ -412,8 +437,9 @@ async function main() {
             await ycyBEditor.locator('.scene-project__edit-group').filter({ hasText: '每圈' }).getByRole('button', { name: '2 秒' }).click();
             await ycyBEditor.locator('.scene-project__edit-group').filter({ hasText: '循环' }).getByRole('button', { name: '4 次' }).click();
             assert.match(await ycyBEditor.innerText(), /每圈[\s\S]*2 秒[\s\S]*循环[\s\S]*4 次[\s\S]*当前轨道共 8 秒/);
-            assert.match(await ycyBChip.innerText(), /2s × 4[\s\S]*8s/);
-            const ycyBLane = page.locator('.scene-project__lane[data-selected="true"]').filter({ hasText: 'YCY EMS V2 #1' }).filter({ hasText: 'B' });
+            assert.match(await ycyBChip.innerText(), /2s×4[\s\S]*8s/);
+            const ycyBGroup = page.locator('.scene-project__lane-group').filter({ hasText: 'YCY EMS V2 #1' });
+            const ycyBLane = ycyBGroup.locator('.scene-project__lane[data-selected="true"]').filter({ hasText: 'B 通道' });
             await assertCenterClickable(page, ycyBLane.locator('.scene-project__lane-clip'), 'YCY EMS B timeline clip');
             assert.equal(await ycyBLane.locator('.scene-project__clip-handle').count(), 2, 'selected timeline clip needs start and end handles');
             assert.match(await ycyBLane.innerText(), /提前[\s\S]*后移[\s\S]*缩短[\s\S]*拉长/);
@@ -426,6 +452,12 @@ async function main() {
             await dragLocatorHorizontally(page, ycyBLane.locator('.scene-project__clip-handle[data-edge="end"]'), 56, 'YCY EMS B timeline end handle drag');
             assert.match(await ycyBEditor.innerText(), /(?:2\.[6-9]|3(?:\.\d)?) 秒 × 4/);
             assert.doesNotMatch(await ycyBEditor.innerText(), /当前轨道共 10 秒/);
+            await page.locator('.scene-project__source-adapters').getByRole('button', { name: /导入文件/ }).click();
+            await page.locator('[data-testid="waveform-workspace"] .dglab-replay').waitFor();
+            await page.locator('.scene-project__source-adapters').scrollIntoViewIfNeeded();
+            await page.locator('.scene-project__source-adapters').getByRole('button', { name: /波形库/ }).click();
+            await page.locator('.scene-project__track-editor').filter({ hasText: 'YCY EMS V2 #1' }).filter({ hasText: 'B 通道' }).waitFor();
+            assert.match(await page.locator('.scene-project__track-editor').innerText(), /YCY EMS V2 #1[\s\S]*B 通道/);
             const startButton = page.getByRole('button', { name: '开始预演' });
             await assertCenterClickable(page, startButton, 'virtual preview start');
             await startButton.click();
@@ -480,13 +512,13 @@ async function main() {
     await setSettledViewport(page, effectiveZoomViewport.width, effectiveZoomViewport.height);
     for (const source of sources) {
       const index = sources.indexOf(source);
-      await page.locator('.scene-project__source-tabs button').nth(index).click();
+      await page.locator('.scene-project__source-adapters button').nth(index).click();
       assert.deepEqual(await inspectWorkspace(page), [], `125% zoom ${source}`);
     }
 
     await setSettledViewport(page, 1024, 960);
     await page.goto(`${baseUrl}/?view=workspace&source=dglab`, { waitUntil: 'domcontentloaded' });
-    await page.locator('.scene-project__source-tabs').getByRole('button', { name: /导入文件/ }).click();
+    await page.locator('.scene-project__source-adapters').getByRole('button', { name: /导入文件/ }).click();
     await page.locator('[data-testid="waveform-workspace"] .dglab-replay').waitFor();
     const jsonFile = {
       name: 'shared-waveform.json',

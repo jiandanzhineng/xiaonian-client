@@ -104,8 +104,17 @@ synchronization; `blocked` for final visible UI acceptance.
   to change the track start time, the right handle can resize per-loop duration,
   and the existing quick buttons remain keyboard/click alternatives while all
   changes synchronize to the same selected-track editor. This is a real
-  interaction improvement, not final acceptance; the screenshots still show
-  conservative card weight below the timeline.
+  interaction improvement, not final acceptance. The newest intuition
+  regression correction is `mock-tested`: the visible timeline now treats each
+  concrete device as a parent lane and A/B or typed capabilities as child lanes
+  inside that device, so the workbench no longer spends an extra full row
+  repeating device identity before every channel. Mobile keeps the safety state
+  in the semantic command summary instead of a separate full-width pill, and
+  browser verification caught and fixed both a selected-clip click interception
+  and mid-width `520px` label clipping. This reduces table feel and first-
+  viewport friction, but it still is not final visual acceptance; screenshots
+  remain more conservative than the user's desired "眼前一亮" one-page control
+  surface.
   Remaining accepted-editor work is still P0: one combined material/file intake
   that can be manipulated as sortable clips, multi-clip waveform drawing/
   copying, left-handle browser negative proof, undo/history, richer device
