@@ -1619,21 +1619,25 @@ defineExpose({ mappingLabel });
               <div v-if="timelineRows.length" class="scene-project__lanes">
                 <article v-for="group in timelineGroups" :key="group.key" class="scene-project__lane-group" :data-active="rowHasSelectedTrack(group) ? 'true' : 'false'">
                   <header class="scene-project__lane-group-head">
-                    <span><strong>{{ group.label }}</strong><small>{{ group.detail }}</small></span>
+                    <span class="scene-project__lane-group-title"><strong>{{ group.label }}</strong><small>{{ group.detail }}</small></span>
+                    <div class="scene-project__device-bus" aria-label="设备总线与通道选择">
+                      <div class="scene-project__device-bus-head">
+                        <span>设备总线</span><strong>{{ group.windowLabel }}</strong><em>{{ group.rows.length }} 轨</em>
+                      </div>
+                      <div class="scene-project__device-bus-lanes">
+                        <button v-for="badge in group.badges" :key="`bus-${badge.key}`" type="button" class="scene-project__device-bus-track" :data-kind="badge.kind" :data-selected="selectedTrack?.cell?.key === badge.cellKey" :disabled="!badge.cellKey" @click="selectTimelineRow(badge.row)">
+                          <span class="scene-project__device-bus-track-label">{{ badge.label }}</span>
+                          <span class="scene-project__device-bus-line" aria-hidden="true">
+                            <i :style="badge.style"></i>
+                          </span>
+                          <small>{{ badge.meta }}</small>
+                        </button>
+                      </div>
+                    </div>
                     <div class="scene-project__lane-group-summary" aria-label="设备轨道摘要">
                       <span><em>窗口</em><strong>{{ group.windowLabel }}</strong></span>
                       <span><em>启用</em><strong>{{ group.activeCount }} 条</strong></span>
                       <span v-if="group.blockedCount > 0" data-tone="warn"><em>阻断</em><strong>{{ group.blockedCount }} 处</strong></span>
-                    </div>
-                    <div class="scene-project__channel-map" aria-label="设备通道快捷选择">
-                      <button v-for="badge in group.badges" :key="badge.key" type="button" :data-kind="badge.kind" :data-selected="selectedTrack?.cell?.key === badge.cellKey" :disabled="!badge.cellKey" @click="selectTimelineRow(badge.row)">
-                        <span class="scene-project__channel-map-label">{{ badge.label }}</span>
-                        <span class="scene-project__channel-map-track" aria-hidden="true">
-                          <i :style="badge.style"></i>
-                        </span>
-                        <small>{{ badge.meta }}</small>
-                      </button>
-                      <em>{{ group.rows.length }} 轨</em>
                     </div>
                   </header>
                   <div class="scene-project__lane-stack">

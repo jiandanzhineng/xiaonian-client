@@ -97,10 +97,11 @@ async function inspectWorkspace(page) {
       '.scene-project__lane-group-head strong',
       '.scene-project__lane-group-head small',
       '.scene-project__lane-group-head em',
+      '.scene-project__device-bus-track-label',
+      '.scene-project__device-bus-line',
+      '.scene-project__device-bus-track small',
       '.scene-project__lane-group-summary em',
       '.scene-project__lane-group-summary strong',
-      '.scene-project__channel-map button',
-      '.scene-project__channel-map em',
       '.scene-project__lane > header strong',
       '.scene-project__lane > header small',
       '.scene-project__lane-clip strong',
@@ -198,6 +199,7 @@ async function inspectWorkspace(page) {
     for (const button of root.querySelectorAll('button')) {
       const style = getComputedStyle(button);
       if (style.display === 'none' || style.visibility === 'hidden' || button.closest('details:not([open])')) continue;
+      if (!button.getClientRects().length) continue;
       const rect = button.getBoundingClientRect();
       if (rect.right <= viewport.left || rect.left >= viewport.right) {
         failures.push(`${button.textContent.trim().slice(0, 50)}: button is off-screen`);
@@ -358,11 +360,23 @@ async function assertSiblingChannelTilesShareDeviceRow(groupLocator, label) {
   assert.ok(bBox, `${label} B channel tile must be visible`);
   assert.ok(Math.abs(aBox.y - bBox.y) <= 18, `${label} A/B channels should share one device row on desktop: ${JSON.stringify({ aBox, bBox })}`);
   assert.ok(Math.abs(aBox.x - bBox.x) >= Math.min(aBox.width, bBox.width) * 0.6, `${label} A/B channels should be side-by-side rather than one column: ${JSON.stringify({ aBox, bBox })}`);
-  const channelButtons = groupLocator.locator('.scene-project__channel-map button');
-  assert.ok(await channelButtons.count() >= 2, `${label} device header needs channel map buttons`);
-  const firstMapTrack = channelButtons.first().locator('.scene-project__channel-map-track');
-  const mapBox = await firstMapTrack.boundingBox();
-  assert.ok(mapBox?.width > 20 && mapBox.height >= 3, `${label} channel map needs a visible mini timeline: ${JSON.stringify(mapBox)}`);
+  const busBox = await groupLocator.locator('.scene-project__device-bus').boundingBox();
+  assert.ok(busBox?.width > 180 && busBox.height >= 48, `${label} device bus should be a visible shared time window control: ${JSON.stringify(busBox)}`);
+  const busButtons = groupLocator.locator('.scene-project__device-bus-track');
+  assert.ok(await busButtons.count() >= 2, `${label} device bus needs per-channel track buttons`);
+  const firstBusTrack = busButtons.first().locator('.scene-project__device-bus-line');
+  const busTrackBox = await firstBusTrack.boundingBox();
+  assert.ok(busTrackBox?.width > 20 && busTrackBox.height >= 8, `${label} device bus track needs a visible timing rail: ${JSON.stringify(busTrackBox)}`);
+  assert.equal(await groupLocator.locator('.scene-project__channel-map').count(), 0, `${label} old duplicate channel shortcut layer must not return`);
+}
+
+async function assertMobileDeviceBusReadable(page, label) {
+  const groupLocator = page.locator('.scene-project__lane-group').filter({ hasText: label }).first();
+  const busBox = await groupLocator.locator('.scene-project__device-bus').boundingBox();
+  assert.ok(busBox?.width > 120 && busBox.height >= 44, `${label} phone device bus should remain visible: ${JSON.stringify(busBox)}`);
+  assert.ok(await groupLocator.locator('.scene-project__device-bus-track').count() >= 2, `${label} phone device bus should retain per-channel controls`);
+  assert.ok(await groupLocator.locator('.scene-project__device-bus-line > i').count() >= 2, `${label} phone device bus should retain per-channel timing rails`);
+  assert.equal(await groupLocator.locator('.scene-project__channel-map').count(), 0, `${label} phone must not rely on the old duplicate channel shortcut layer`);
 }
 
 async function dragLocatorHorizontally(page, locator, deltaX, label) {
@@ -445,7 +459,8 @@ async function main() {
             assert.doesNotMatch(boardText, /联动编队|设备编队/);
             assert.equal(await page.locator('.scene-project__device-board, .scene-project__device-card, .scene-project__track-chip, .scene-project__device-library').count(), 0, 'old duplicate device board/library must not return');
             const firstGroupHeadText = await page.locator('.scene-project__lane-group-head').first().innerText();
-            assert.match(firstGroupHeadText, /窗口[\s\S]*8 秒[\s\S]*启用[\s\S]*2 条/);
+            if (width > 480) assert.match(firstGroupHeadText, /窗口[\s\S]*8 秒[\s\S]*启用[\s\S]*2 条/);
+            else assert.match(firstGroupHeadText, /DG-Lab V[34] #1/);
             const deviceDockText = await page.locator('.scene-project__device-dock').innerText();
             assert.match(deviceDockText, /设备[\s\S]*三设备联动[\s\S]*DG-Lab 电击主机[\s\S]*YCY 电击主机/);
             await assertCenterClickable(page, page.getByLabel(/增加YCY 电击主机 YCY EMS V2 数量/), 'device dock YCY EMS add');
@@ -453,7 +468,7 @@ async function main() {
             assert.match(materialShelfText, /素材[\s\S]*(游戏短拍|导入文件|录制动作)/);
             assert.match(materialShelfText, /当前轨道|分配/);
             assert.match(materialShelfText, /波形库[\s\S]*导入文件[\s\S]*录制动作/);
-            assert.match(await page.locator('.scene-project__lane-group-head').first().innerText(), /DG-Lab V[34] #1[\s\S]*2 轨/);
+            if (width > 480) assert.match(await page.locator('.scene-project__lane-group-head').first().innerText(), /DG-Lab V[34] #1[\s\S]*2 轨/);
             const selectedMaterialChip = page.locator('.scene-project__material-chip[data-state="selected"]').first();
             await assertCenterClickable(page, selectedMaterialChip, 'selected material chip');
             const deckText = await page.locator('.scene-project__control-deck').innerText();
@@ -477,8 +492,16 @@ async function main() {
             await speedControl.locator('.scene-project__preset-drawer').evaluate((element) => { element.open = true; });
             assert.match(await speedControl.locator('.scene-project__preset-cloud').innerText(), /慢推 · 25%[\s\S]*冲刺 · 200%/);
             assert.match(boardText, /YCY EMS V2 #1[\s\S]*素材[\s\S]*每圈[\s\S]*循环[\s\S]*起点[\s\S]*倒计时/);
+            const dglabGroup = page.locator('.scene-project__lane-group').filter({ hasText: 'DG-Lab V4 #1' });
             const ycyBGroup = page.locator('.scene-project__lane-group').filter({ hasText: 'YCY EMS V2 #1' });
-            if (width >= 1024) await assertSiblingChannelTilesShareDeviceRow(ycyBGroup, `${width}px ${theme} YCY EMS V2 #1`);
+            if (width >= 1024) {
+              await assertSiblingChannelTilesShareDeviceRow(dglabGroup, `${width}px ${theme} DG-Lab V4 #1`);
+              await assertSiblingChannelTilesShareDeviceRow(ycyBGroup, `${width}px ${theme} YCY EMS V2 #1`);
+            }
+            if (width <= 375) {
+              await assertMobileDeviceBusReadable(page, 'DG-Lab V4 #1');
+              await assertMobileDeviceBusReadable(page, 'YCY EMS V2 #1');
+            }
             const ycyBLane = ycyBGroup.locator('.scene-project__lane').filter({ hasText: 'B 通道' });
             await assertCenterClickable(page, ycyBLane, 'YCY EMS B timeline lane');
             await ycyBLane.click();
@@ -646,6 +669,7 @@ async function main() {
       jsonFileIntake: true,
       cunzhiFailClosedMutationControl: true,
       candidateGenerationBlocked: true,
+      deviceBusChannelVisualization: true,
       screenshots: fs.readdirSync(outputRoot).sort(),
     }, null, 2)}\n`);
   } finally {

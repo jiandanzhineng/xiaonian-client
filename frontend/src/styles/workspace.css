@@ -328,8 +328,8 @@
   min-width: 0;
   min-height: 58px;
   display: grid;
-  grid-template-columns: minmax(124px, 0.78fr) auto minmax(220px, 1.22fr);
-  align-items: center;
+  grid-template-columns: minmax(120px, 0.46fr) minmax(230px, 0.72fr) minmax(170px, 1fr);
+  align-items: stretch;
   gap: 10px;
   padding: 10px 12px;
   border-bottom: 1px solid color-mix(in srgb, var(--xn-text) 8%, transparent);
@@ -338,26 +338,159 @@
     linear-gradient(135deg, color-mix(in srgb, var(--xn-green) 13%, transparent), transparent 66%),
     color-mix(in srgb, var(--xn-stage) 48%, transparent);
 }
-.scene-project__lane-group-head > span { min-width: 0; display: grid; gap: 2px; }
+.scene-project__lane-group-title,
+.scene-project__device-bus {
+  min-width: 0;
+  display: grid;
+  align-content: center;
+}
+.scene-project__lane-group-title { gap: 2px; }
 .scene-project__lane-group-head strong { overflow: hidden; color: var(--xn-text); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .scene-project__lane-group-head small { overflow: hidden; color: var(--xn-muted); font-size: 9px; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
 .scene-project__lane-group-head em { min-height: 26px; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border-radius: 999px; color: var(--xn-teal); background: color-mix(in srgb, var(--xn-green) 9%, transparent); font-size: 9px; font-style: normal; font-weight: 760; white-space: nowrap; }
+.scene-project__device-bus {
+  gap: 5px;
+  padding: 0;
+}
+.scene-project__device-bus-head {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px;
+}
+.scene-project__device-bus-head span {
+  color: var(--xn-muted);
+  font-size: 8px;
+  font-weight: 760;
+  white-space: nowrap;
+}
+.scene-project__device-bus-head strong {
+  justify-self: start;
+  max-width: 100%;
+  color: var(--xn-text);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.scene-project__device-bus-head em {
+  min-height: 18px;
+  padding-inline: 7px;
+  color: var(--xn-teal);
+  font-size: 8px;
+}
+.scene-project__device-bus-lanes {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  gap: 5px;
+}
+.scene-project__device-bus-track {
+  min-width: 0;
+  min-height: 38px;
+  display: grid;
+  grid-template-columns: minmax(42px, 0.42fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 5px 7px;
+  padding: 5px 7px;
+  border: 1px solid color-mix(in srgb, var(--xn-text) 9%, transparent);
+  border-radius: 13px;
+  color: var(--xn-muted);
+  text-align: left;
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--xn-text) 3%, transparent), transparent 64%),
+    color-mix(in srgb, var(--xn-stage) 70%, transparent);
+  cursor: pointer;
+}
+.scene-project__device-bus-track:disabled {
+  cursor: not-allowed;
+  opacity: 0.78;
+}
+.scene-project__device-bus-track-label,
+.scene-project__device-bus-track small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.scene-project__device-bus-track-label {
+  color: var(--xn-text);
+  font-size: 9px;
+  font-weight: 780;
+}
+.scene-project__device-bus-track small {
+  grid-column: 1 / -1;
+  color: color-mix(in srgb, var(--xn-muted) 84%, transparent);
+  font-size: 7px;
+  font-weight: 650;
+  line-height: 1.1;
+}
+.scene-project__device-bus-line {
+  position: relative;
+  min-width: 0;
+  height: 12px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--xn-teal) 13%, transparent);
+  border-radius: 999px;
+  background:
+    linear-gradient(to right, color-mix(in srgb, var(--xn-text) 7%, transparent) 1px, transparent 1px),
+    color-mix(in srgb, var(--xn-stage) 72%, transparent);
+  background-size: 25% 100%, auto;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 24%, transparent);
+}
+.scene-project__device-bus-line > i {
+  position: absolute;
+  inset-block: 2px;
+  min-width: 10px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--xn-green) 88%, var(--xn-stage)), color-mix(in srgb, var(--xn-teal) 86%, var(--xn-stage)));
+  box-shadow: 0 0 12px color-mix(in srgb, var(--xn-green) 20%, transparent);
+}
+.scene-project__device-bus-track[data-kind='actuator'] .scene-project__device-bus-line > i {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--xn-teal) 68%, var(--xn-stage)), color-mix(in srgb, var(--xn-green) 64%, var(--xn-stage)));
+}
+.scene-project__device-bus-track[data-kind='blocked'] {
+  color: #8a5200;
+  border-color: color-mix(in srgb, var(--xn-amber) 24%, transparent);
+  background: color-mix(in srgb, var(--xn-amber) 7%, var(--xn-stage));
+}
+.scene-project__device-bus-track[data-kind='blocked'] .scene-project__device-bus-line > i {
+  background: color-mix(in srgb, var(--xn-amber) 70%, var(--xn-stage));
+  box-shadow: 0 0 10px color-mix(in srgb, var(--xn-amber) 20%, transparent);
+}
+.scene-project__device-bus-track[data-selected='true'] {
+  color: var(--xn-text);
+  border-color: color-mix(in srgb, var(--xn-green) 50%, transparent);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--xn-green) 13%, var(--xn-stage)), color-mix(in srgb, var(--xn-stage) 76%, transparent));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--xn-green) 15%, transparent), 0 8px 18px color-mix(in srgb, var(--xn-green) 10%, transparent);
+}
+.scene-project__device-bus-track[data-selected='true'] .scene-project__device-bus-line > i {
+  outline: 2px solid color-mix(in srgb, #fff 62%, var(--xn-green));
+  outline-offset: -1px;
+}
+.scene-project__device-bus-track:hover,
+.scene-project__device-bus-track:focus-visible {
+  outline: 0;
+  border-color: color-mix(in srgb, var(--xn-green) 42%, transparent);
+  background: color-mix(in srgb, var(--xn-green) 9%, var(--xn-stage));
+}
 .scene-project__lane-group-summary {
   min-width: 0;
   display: inline-grid;
   grid-auto-flow: column;
-  grid-auto-columns: minmax(64px, auto);
+  grid-auto-columns: minmax(72px, 1fr);
   align-items: center;
-  justify-content: center;
+  justify-content: stretch;
   gap: 5px;
 }
 .scene-project__lane-group-summary > span {
   min-width: 0;
-  min-height: 34px;
-  display: grid;
-  align-content: center;
-  gap: 1px;
-  padding: 4px 8px;
+  min-inline-size: 72px;
+  min-height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 2px 8px;
   border: 1px solid color-mix(in srgb, var(--xn-teal) 12%, transparent);
   border-radius: 12px;
   background: color-mix(in srgb, var(--xn-stage) 58%, transparent);
@@ -375,6 +508,7 @@
   border-radius: 0;
   background: transparent;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .scene-project__lane-group-summary em {
   color: var(--xn-muted);
@@ -385,106 +519,22 @@
   font-size: 10px;
   font-variant-numeric: tabular-nums;
 }
-.scene-project__channel-map {
+.scene-project__lane-stack {
   min-width: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-}
-.scene-project__channel-map button,
-.scene-project__channel-map em {
-  min-height: 34px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0 8px;
-  border-radius: 999px;
-  font-size: 9px;
-  font-style: normal;
-  font-weight: 760;
-  white-space: nowrap;
-}
-.scene-project__channel-map button {
-  min-width: 86px;
   display: grid;
-  align-content: center;
-  justify-items: stretch;
-  gap: 3px;
-  padding-block: 5px;
-  border: 1px solid color-mix(in srgb, var(--xn-text) 9%, transparent);
-  color: var(--xn-muted);
-  text-align: left;
-  background: color-mix(in srgb, var(--xn-stage) 68%, transparent);
-  cursor: pointer;
-}
-.scene-project__channel-map button small {
+  grid-template-columns: repeat(auto-fit, minmax(252px, 1fr));
+  gap: 7px;
+  margin: 8px;
+  padding: 7px;
   overflow: hidden;
-  color: color-mix(in srgb, var(--xn-muted) 84%, transparent);
-  font-size: 7px;
-  font-weight: 650;
-  line-height: 1.1;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  border: 1px solid color-mix(in srgb, var(--xn-text) 6%, transparent);
+  border-radius: 16px;
+  background:
+    linear-gradient(to right, color-mix(in srgb, var(--xn-text) 4%, transparent) 1px, transparent 1px),
+    color-mix(in srgb, var(--xn-stage) 42%, transparent);
+  background-size: 25% 100%, auto;
 }
-.scene-project__channel-map-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.scene-project__channel-map-track {
-  position: relative;
-  width: 100%;
-  height: 4px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--xn-text) 9%, transparent);
-}
-.scene-project__channel-map-track > i {
-  position: absolute;
-  inset-block: 0;
-  min-width: 8px;
-  border-radius: inherit;
-  background: linear-gradient(90deg, var(--xn-green), var(--xn-teal));
-  box-shadow: 0 0 10px color-mix(in srgb, var(--xn-green) 20%, transparent);
-}
-.scene-project__channel-map button[data-kind='electrical'] {
-  color: var(--xn-teal);
-  border-color: color-mix(in srgb, var(--xn-green) 22%, transparent);
-  background: color-mix(in srgb, var(--xn-green) 8%, var(--xn-stage));
-}
-.scene-project__channel-map button[data-kind='actuator'] small {
-  overflow: visible;
-  line-height: 1.2;
-  text-overflow: clip;
-  overflow-wrap: anywhere;
-  white-space: normal;
-}
-.scene-project__channel-map button[data-kind='blocked'] {
-  color: #8a5200;
-  border-color: color-mix(in srgb, var(--xn-amber) 24%, transparent);
-  background: color-mix(in srgb, var(--xn-amber) 7%, var(--xn-stage));
-}
-.scene-project__channel-map button[data-kind='blocked'] small {
-  overflow: visible;
-  line-height: 1.2;
-  text-overflow: clip;
-  overflow-wrap: anywhere;
-  white-space: normal;
-}
-.scene-project__channel-map button[data-kind='blocked'] .scene-project__channel-map-track > i {
-  background: color-mix(in srgb, var(--xn-amber) 68%, var(--xn-stage));
-}
-.scene-project__channel-map button[data-selected='true'] {
-  color: var(--xn-text);
-  border-color: color-mix(in srgb, var(--xn-green) 48%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--xn-green) 14%, transparent), 0 6px 14px color-mix(in srgb, var(--xn-green) 10%, transparent);
-}
-.scene-project__channel-map button:focus-visible {
-  outline: 2px solid var(--xn-green);
-  outline-offset: 2px;
-}
-.scene-project__lane-stack { min-width: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(244px, 1fr)); padding: 8px; gap: 8px; }
-.scene-project__lane { min-width: 0; min-height: 112px; display: grid; grid-template-rows: auto minmax(58px, 1fr); overflow: hidden; border: 1px solid color-mix(in srgb, var(--xn-text) 6%, transparent); border-radius: 14px; background: color-mix(in srgb, var(--xn-stage) 54%, transparent); }
+.scene-project__lane { min-width: 0; min-height: 104px; display: grid; grid-template-rows: auto minmax(58px, 1fr); overflow: hidden; border: 1px solid color-mix(in srgb, var(--xn-text) 6%, transparent); border-radius: 13px; background: color-mix(in srgb, var(--xn-stage) 62%, transparent); }
 .scene-project__lane-stack .scene-project__lane:last-child { border-bottom: 1px solid color-mix(in srgb, var(--xn-text) 6%, transparent); }
 .scene-project__lane[data-clickable='true'] { cursor: pointer; transition: background 160ms ease, box-shadow 160ms ease; }
 .scene-project__lane[data-clickable='true']:hover,
@@ -1302,24 +1352,37 @@
   .scene-project__preview-grid > span:last-child { border-bottom: 0; }
   .scene-project__fleet-controls { grid-template-columns: 44px minmax(0, 1fr) 44px; }
   .scene-project__empty { min-height: 164px; flex-direction: column; align-items: flex-start; padding: 18px 0; }
-  .scene-project__timeline { --track-label-width: 54px; gap: 8px; padding: 10px 0; border-radius: 16px; }
+  .scene-project__timeline { --track-label-width: 54px; gap: 5px; padding: 7px 0; border-radius: 16px; }
   .scene-project__timeline > header:has(> button) { grid-template-columns: 20px minmax(0, 1fr) auto; }
   .scene-project__timeline > header span { display: block; font-size: 9px; }
-  .scene-project__ruler { height: 20px; }
-  .scene-project__lane-group-head { min-height: 34px; grid-template-columns: 1fr; align-items: stretch; gap: 3px; padding: 4px 7px; }
+  .scene-project__ruler { height: 16px; }
+  .scene-project__lane-group-head { min-height: 32px; grid-template-columns: 1fr; align-items: stretch; gap: 3px; padding: 4px 7px; }
   .scene-project__lane-group-head strong { font-size: 10px; }
   .scene-project__lane-group-head small { display: none; }
   .scene-project__lane-group-head em { min-height: 20px; font-size: 8px; }
-  .scene-project__lane-group-summary { grid-auto-columns: minmax(0, 1fr); justify-content: stretch; }
+  .scene-project__device-bus { gap: 4px; }
+  .scene-project__device-bus-head { grid-template-columns: auto minmax(0, 1fr) auto; gap: 5px; }
+  .scene-project__device-bus-head span { display: none; }
+  .scene-project__device-bus-head strong { font-size: 9px; }
+  .scene-project__device-bus-head em { display: none; }
+  .scene-project__device-bus-lanes { grid-template-columns: 1fr; gap: 2px; }
+  .scene-project__device-bus-track {
+    min-height: 23px;
+    grid-template-columns: minmax(38px, 0.34fr) minmax(0, 1fr);
+    gap: 2px 5px;
+    padding: 2px 5px;
+    border-radius: 9px;
+  }
+  .scene-project__device-bus-track-label { font-size: 8px; }
+  .scene-project__device-bus-track small { display: none; }
+  .scene-project__device-bus-line { height: 7px; }
+  .scene-project__device-bus-line > i { inset-block: 1px; min-width: 8px; }
+  .scene-project__lane-group-summary { display: none; }
   .scene-project__lane-group-summary > span { min-height: 20px; display: flex; align-items: center; gap: 4px; padding: 1px 6px; }
   .scene-project__lane-group-summary em { font-size: 7px; }
   .scene-project__lane-group-summary strong { font-size: 9px; }
-  .scene-project__channel-map button,
-  .scene-project__channel-map em { min-height: 22px; padding-inline: 6px; font-size: 8px; }
-  .scene-project__channel-map button { min-width: 50px; display: inline-flex; gap: 2px; padding-block: 2px; }
-  .scene-project__channel-map button small { display: none; }
-  .scene-project__channel-map-track { display: none; }
-  .scene-project__lane { min-height: 52px; }
+  .scene-project__lane-stack { grid-template-columns: 1fr; gap: 5px; margin: 5px; padding: 5px; }
+  .scene-project__lane { min-height: 58px; }
   .scene-project__lane-canvas { min-height: 52px; }
   .scene-project__lane > header { grid-template-columns: 1fr; gap: 2px; padding-inline: 5px; }
   .scene-project__lane > header > svg,

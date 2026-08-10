@@ -1,5 +1,134 @@
 # Quality Decay Ledger
 
+## 2026-08-10 Device Bus Channel Visualization Follow-up
+
+Base commit and rollback point: `cd2882a` (`checkpoint: refine direct value
+controls`). The worktree is otherwise clean except unrelated untracked `tmp/`,
+which remains untouched. Scope is the visible Workspace multi-device/channel
+visualization, focused static/browser verification and durable documentation.
+No physical output, real device identity, transport, watchdog, scheduler,
+firmware, credential, BLE, MQTT or independent main-client code is changed;
+hardware evidence remains `blocked`.
+
+### Before Action
+
+User correction: the current-value control grammar is correct only when the
+outer surface itself shows and edits the current value; expansion is solely the
+preset grade library. The remaining concern is that multi-device/channel
+visualization still does not feel quite right. Current screenshots show a
+better parent device grouping, but the visible shape still reads as a device
+header plus a passive bus, summary pills, duplicate channel shortcut buttons
+and repeated channel cards. The bus must become an operable device-film
+selector instead of decoration.
+
+False assumptions removed: passing "no table" contracts and making A/B tiles
+side-by-side is enough to make the surface natural. Corrected assumption: each
+concrete device needs one visible bus/time window first, then local channel
+tracks inside that bus. Channel independence must remain complete, but the user
+should perceive one device module before reading A/B or typed endpoints.
+
+`ui-ux-pro-max` invocation evidence for this round: reread `SKILL.md`,
+`references/quick-reference.md` and `references/pro-rules.md`; ran design
+system query `desktop companion waveform multi-device direct value preset
+device bus track editor`; ran UX query `direct manipulation numeric input
+presets progressive disclosure status feedback`; ran product query `multi
+device channel timeline bento dashboard no table`; ran Vue stack query `Vue
+dashboard timeline input accessibility performance`.
+Selected rules: Smart Home/IoT dashboard and status-page real-time monitoring
+patterns, bento grouping for parent/child hierarchy, timeline/status near the
+action, visible labels, semantic buttons, input affordance, no hidden
+horizontal primary workflow, focus states and mobile-first responsive truth.
+Rejected rules and generated suggestions: marketing single-column hero,
+newsletter/showcase CTA structure, purple/pink cyber palette, decorative
+parallax, density-only compression, hover-only controls and raw protocol-number
+forms as the primary workflow.
+
+Aceternity evidence for this round: `npx shadcn list @aceternity` inspected
+registry offsets `0`, `100` and `200`; `view` inspected
+`@aceternity/timeline`, `@aceternity/bento-grid`,
+`@aceternity/stateful-button`, `@aceternity/focus-cards` and
+`@aceternity/background-lines`. Adopted transferable principles: timeline spine
+with filled progress rails, bento parent/child hierarchy, stateful visual
+feedback, selected-focus emphasis and subtle line ambience that supports the
+workbench. Rejected direct React/Tailwind/Motion imports, scroll-driven
+marketing timeline, hover-only focus cards, infinite background animation,
+testimonial/pricing/globe/terminal items and any component-gallery decoration.
+
+Planned falsification tests: static contracts must fail if the operable device
+bus is missing, if the old duplicate `scene-project__channel-map` shortcut
+layer returns, if phone widths lose the visible device-bus tracks and first
+real channel lane, or if lane cards become an isolated device board. Browser
+verification must prove each DG-Lab/YCY EMS group has visible per-channel bus
+track controls, desktop A/B siblings remain independent and side-by-side,
+phone widths keep bus plus first real lane above STOP, and A/B editing is still
+center-clickable. Visual acceptance remains `blocked` until the user confirms
+it feels like a natural one-page workbench rather than a prettier generated
+scaffold.
+
+### During Action
+
+Replaced the passive shared line plus separate `scene-project__channel-map`
+buttons with an operable `scene-project__device-bus` film. Each bus track is a
+real button containing the channel name, timing rail and current clip summary;
+selecting a bus track selects the same authoritative lane/editor. The group
+summary remains a compact secondary readout on desktop, while phone widths keep
+the device name, bus tracks and first actual lane without the duplicate
+shortcut layer.
+
+Browser verification exposed two useful hazards and both were repaired. First,
+the initial phone layout pushed the first real lane fully below the STOP bar.
+Second, the first compression only exposed eight pixels of the lane, which was
+still not a meaningful first-viewport signal. The mobile timeline spacing,
+ruler height and bus-track density were tightened without hiding the bus or
+relaxing the test. No hardware, scheduler, transport or credential code was
+touched.
+
+### Result And Evidence
+
+- `implemented`: each device group now contains operable
+  `.scene-project__device-bus-track` buttons with visible per-channel timing
+  rails, followed by local editable channel tracks.
+- `implemented`: the old duplicate `.scene-project__channel-map` layer is
+  removed and guarded against return by static and browser contracts.
+- `implemented`: phone widths preserve the device bus and first actual channel
+  lane instead of repeating or hiding channel shortcuts in the first viewport.
+- `mock-tested`: `node --test tests/frontend/layout-contract.test.mjs` passed
+  31 tests and now rejects missing operable device-bus structure or return of
+  the old channel-map/card/matrix/device-board patterns.
+- `mock-tested`: `node --test tests/frontend/waveformProjectDraft.test.mjs`
+  passed 17 tests, preserving the output-free scene v2 model.
+- `implemented`: `npm run build` completed successfully.
+- `mock-tested`: `npm run verify:waveform-workspace:browser` passed the
+  production-browser matrix for `320/375/768/1024/1440/1920`, light/dark,
+  `library/dglab/ycy`, continuous `320..1920`, `1.25` zoom, keyboard order,
+  direct value/preset edits, desktop operable device-bus and A/B side-by-side
+  checks, phone device-bus/first-lane checks, old channel-map absence, CUNZHI
+  fail-closed, candidate blocked state, virtual preview start/stop and
+  regenerated screenshots under
+  `output/playwright/waveform-workspace/`.
+
+### Hostile Review
+
+The visible workbench is more coherent, but still not final user acceptance.
+Desktop now reads more like a parent device module whose bus is also a channel
+selector, while phone shows a meaningful first real lane after the bus instead
+of a false sliver or duplicate shortcut row. This is honest `mock-tested`
+improvement, not award-level UI completion.
+Remaining high-value work is combined material/file intake, multi-clip drawing
+and copy, richer per-channel waveform assignment, undo/history, stale-preview
+recovery, virtual readback/drift/disconnect, packaged/native/low-resource
+evidence, real-user review and physical-device readback after explicit
+authorization.
+
+Quality dimension assessment: functionality `improved` for device/channel
+legibility and bus selection; safety `unchanged` because preview remains
+output-free; evidence integrity `improved` through stricter visible-geometry
+and old-layer negative checks; installation `unchanged`; compatibility
+`unchanged`; UX `improved` but final acceptance `blocked`; performance
+`unknown` beyond focused browser matrix; maintainability `improved` by making
+the device bus the single header-level channel selector; observability
+`unchanged`; security `unchanged`.
+
 ## 2026-08-10 Value Control And Device Channel Visualization Follow-up
 
 Base commit and rollback point: `c582d8e` (`checkpoint: refine waveform
