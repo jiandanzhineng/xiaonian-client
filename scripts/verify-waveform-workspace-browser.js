@@ -91,6 +91,9 @@ async function inspectWorkspace(page) {
       '.scene-project__fleet-controls label > span',
       '.scene-project__lane > header strong',
       '.scene-project__lane > header small',
+      '.scene-project__lane-clip strong',
+      '.scene-project__lane-clip em',
+      '.scene-project__lane-actions button',
       '.scene-project__ruler i',
       '.scene-project__blocked-lane em',
       '.scene-project__sync > header strong',
@@ -327,6 +330,20 @@ async function assertCenterClickable(page, locator, label) {
   assert.equal(result.ok, true, `${label} center is intercepted at ${result.x},${result.y} by ${result.topLabel}; geometry=${JSON.stringify(result)}`);
 }
 
+async function dragLocatorHorizontally(page, locator, deltaX, label) {
+  const box = await locator.boundingBox();
+  assert.ok(box, `${label} must have a visible bounding box before drag`);
+  const startX = box.x + box.width / 2;
+  const startY = box.y + box.height / 2;
+  await page.mouse.move(startX, startY);
+  await page.mouse.down();
+  await page.mouse.move(startX + deltaX, startY, { steps: 6 });
+  await page.mouse.up();
+  await page.evaluate(() => new Promise((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(resolve));
+  }));
+}
+
 async function main() {
   fs.rmSync(outputRoot, { recursive: true, force: true });
   fs.mkdirSync(outputRoot, { recursive: true });
@@ -395,7 +412,20 @@ async function main() {
             await ycyBEditor.locator('.scene-project__edit-group').filter({ hasText: '每圈' }).getByRole('button', { name: '2 秒' }).click();
             await ycyBEditor.locator('.scene-project__edit-group').filter({ hasText: '循环' }).getByRole('button', { name: '4 次' }).click();
             assert.match(await ycyBEditor.innerText(), /每圈[\s\S]*2 秒[\s\S]*循环[\s\S]*4 次[\s\S]*当前轨道共 8 秒/);
-            assert.match(await ycyBChip.innerText(), /2 秒 × 4[\s\S]*共 8 秒/);
+            assert.match(await ycyBChip.innerText(), /2s × 4[\s\S]*8s/);
+            const ycyBLane = page.locator('.scene-project__lane[data-selected="true"]').filter({ hasText: 'YCY EMS V2 #1' }).filter({ hasText: 'B' });
+            await assertCenterClickable(page, ycyBLane.locator('.scene-project__lane-clip'), 'YCY EMS B timeline clip');
+            assert.equal(await ycyBLane.locator('.scene-project__clip-handle').count(), 2, 'selected timeline clip needs start and end handles');
+            assert.match(await ycyBLane.innerText(), /提前[\s\S]*后移[\s\S]*缩短[\s\S]*拉长/);
+            await ycyBLane.getByRole('button', { name: '后移' }).click();
+            assert.match(await ycyBEditor.innerText(), /起点 500 毫秒/);
+            await ycyBLane.getByRole('button', { name: '拉长' }).click();
+            assert.match(await ycyBEditor.innerText(), /2\.5 秒 × 4[\s\S]*当前轨道共 10\.5 秒/);
+            await dragLocatorHorizontally(page, ycyBLane.locator('.scene-project__lane-clip'), -48, 'YCY EMS B timeline clip body drag');
+            assert.match(await ycyBEditor.innerText(), /起点 0 毫秒[\s\S]*当前轨道共 10 秒/);
+            await dragLocatorHorizontally(page, ycyBLane.locator('.scene-project__clip-handle[data-edge="end"]'), 56, 'YCY EMS B timeline end handle drag');
+            assert.match(await ycyBEditor.innerText(), /(?:2\.[6-9]|3(?:\.\d)?) 秒 × 4/);
+            assert.doesNotMatch(await ycyBEditor.innerText(), /当前轨道共 10 秒/);
             const startButton = page.getByRole('button', { name: '开始预演' });
             await assertCenterClickable(page, startButton, 'virtual preview start');
             await startButton.click();

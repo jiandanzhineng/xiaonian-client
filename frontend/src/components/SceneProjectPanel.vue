@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import {
   Activity,
   Ban,
@@ -80,6 +80,9 @@ const linked = reactive({
 });
 const trackCellOverrides = reactive({});
 const selectedTrackKey = ref('');
+const timelineDrag = ref(null);
+const MIN_TIMELINE_CLIP_MS = 500;
+const MAX_TIMELINE_LOOP_MS = 60_000;
 
 const electricalSource = computed(() => props.source !== 'ycy');
 const electricalProfiles = computed(() => {
@@ -151,6 +154,14 @@ const previewProgress = computed(() => {
 });
 const previewRemainingMs = computed(() => Math.max(0, (Number(previewRun.value?.totalDurationMs) || 0) - (Number(previewRun.value?.logicalNowMs) || 0)));
 const previewTargets = computed(() => (Array.isArray(previewRun.value?.outputTargets) ? previewRun.value.outputTargets : []).slice(0, 12));
+const timelineProjectDuration = computed(() => {
+  const project = draftState.value.project;
+  return Math.max(
+    Number(sceneDraft.value.summary?.countdownMs) || 0,
+    Number(project?.durationMs) || 0,
+    1,
+  );
+});
 const summary = computed(() => {
   const value = sceneEngineeringSummary(draftState.value.project || { timing: engineering });
   if (!electricalSource.value || value.frequencyHz) return value;
@@ -230,6 +241,17 @@ function formatDuration(value) {
   }
   if (milliseconds >= 1000) return `${(milliseconds / 1000).toFixed(milliseconds % 1000 ? 1 : 0)} 秒`;
   return `${Math.round(milliseconds)} 毫秒`;
+}
+
+function formatCompactDuration(value) {
+  const milliseconds = Number(value) || 0;
+  if (milliseconds >= 60_000) {
+    const minutes = Math.floor(milliseconds / 60_000);
+    const seconds = Math.round((milliseconds % 60_000) / 1000);
+    return seconds ? `${minutes}m${seconds}s` : `${minutes}m`;
+  }
+  if (milliseconds >= 1000) return `${(milliseconds / 1000).toFixed(milliseconds % 1000 ? 1 : 0)}s`;
+  return `${Math.round(milliseconds)}ms`;
 }
 
 function strengthLabel(value) {
@@ -852,6 +874,11 @@ function trackCellTimingLine(cell) {
   return `${formatDuration(trackCellValue(cell, 'durationMs'))} × ${trackCellValue(cell, 'loopCount')} · 共 ${formatDuration(trackCellTotalMs(cell))}`;
 }
 
+function trackCellCompactTimingLine(cell) {
+  if (!cell.editable || cell.blocked) return trackCellStateLabel(cell);
+  return `${formatCompactDuration(trackCellValue(cell, 'durationMs'))} × ${trackCellValue(cell, 'loopCount')} · ${formatCompactDuration(trackCellTotalMs(cell))}`;
+}
+
 function trackCellStartLine(cell) {
   if (!cell.editable || cell.blocked) return trackCellKindLabel(cell);
   return `起点 ${formatDuration(trackCellValue(cell, 'startMs'))}`;
@@ -860,6 +887,136 @@ function trackCellStartLine(cell) {
 function trackCellTotalMs(cell) {
   return (Number(trackCellValue(cell, 'startMs')) || 0)
     + (Number(trackCellValue(cell, 'durationMs')) || 0) * (Number(trackCellValue(cell, 'loopCount')) || 1);
+}
+
+function trackCellByKey(key) {
+  return boardTrackItems.value.find((item) => item.cell.key === key)?.cell || null;
+}
+
+function timelineClipForCell(cellKey, projectDuration) {
+  const cell = trackCellByKey(cellKey);
+  if (!cell?.editable || cell.blocked) return null;
+  const startMs = Math.max(0, Number(trackCellValue(cell, 'startMs')) || 0);
+  const durationMs = Math.max(1, Number(trackCellValue(cell, 'durationMs')) || 1);
+  const loopCount = Math.max(1, Number(trackCellValue(cell, 'loopCount')) || 1);
+  const activeMs = durationMs * loopCount;
+  const totalMs = Math.max(1, Number(projectDuration) || 0, startMs + activeMs);
+  const left = Math.min(94, Math.max(0, (startMs / totalMs) * 100));
+  const width = Math.max(8, Math.min(100 - left, (activeMs / totalMs) * 100));
+  return {
+    style: { left: `${left}%`, width: `${width}%` },
+    label: `${formatCompactDuration(durationMs)} × ${loopCount}`,
+    detail: `${formatCompactDuration(startMs)} 起 · ${formatCompactDuration(activeMs)} 长`,
+    ariaLabel: `${cell.slotLabel} ${cell.label} 时间线片段，起点 ${formatDuration(startMs)}，每圈 ${formatDuration(durationMs)}，循环 ${loopCount} 次`,
+  };
+}
+
+function adjustTimelineCell(row, field, delta) {
+  const cell = trackCellByKey(row?.cellKey);
+  if (!cell?.editable || cell.blocked) return;
+  if (field === 'startMs') {
+    updateTrackCell(cell, field, Math.max(0, Number(trackCellValue(cell, field)) + delta));
+    return;
+  }
+  if (field === 'durationMs') {
+    updateTrackCell(cell, field, Math.min(60_000, Math.max(500, Number(trackCellValue(cell, field)) + delta)));
+    return;
+  }
+  if (field === 'loopCount') {
+    updateTrackCell(cell, field, Math.min(32, Math.max(1, Number(trackCellValue(cell, field)) + delta)));
+  }
+}
+
+function clampTimelineMs(value, min, max) {
+  return Math.min(max, Math.max(min, Math.round(Number(value) || 0)));
+}
+
+function snapTimelineMs(value, totalMs) {
+  const step = totalMs > 30_000 ? 500 : 100;
+  return Math.round((Number(value) || 0) / step) * step;
+}
+
+function cleanupTimelineDrag() {
+  if (typeof window === 'undefined') return;
+  window.removeEventListener('pointermove', handleTimelinePointerMove);
+  window.removeEventListener('pointerup', endTimelinePointerDrag);
+  window.removeEventListener('pointercancel', endTimelinePointerDrag);
+}
+
+function beginTimelineClipInteraction(row, mode, event) {
+  const cell = trackCellByKey(row?.cellKey);
+  if (!cell?.editable || cell.blocked || event?.button > 0) return;
+  selectTimelineRow(row);
+  const canvas = event.currentTarget?.closest?.('.scene-project__lane-canvas');
+  const rect = canvas?.getBoundingClientRect?.();
+  if (!rect?.width) return;
+  const startMs = Math.max(0, Number(trackCellValue(cell, 'startMs')) || 0);
+  const durationMs = Math.max(MIN_TIMELINE_CLIP_MS, Number(trackCellValue(cell, 'durationMs')) || MIN_TIMELINE_CLIP_MS);
+  const loopCount = Math.max(1, Number(trackCellValue(cell, 'loopCount')) || 1);
+  const activeMs = durationMs * loopCount;
+  timelineDrag.value = {
+    pointerId: event.pointerId,
+    cellKey: cell.key,
+    mode,
+    startX: event.clientX,
+    canvasWidth: rect.width,
+    totalMs: Math.max(timelineProjectDuration.value, startMs + activeMs, activeMs, 1),
+    startMs,
+    durationMs,
+    loopCount,
+    activeMs,
+    lastStartMs: startMs,
+    lastDurationMs: durationMs,
+  };
+  event.currentTarget?.setPointerCapture?.(event.pointerId);
+  if (typeof window !== 'undefined') {
+    cleanupTimelineDrag();
+    window.addEventListener('pointermove', handleTimelinePointerMove);
+    window.addEventListener('pointerup', endTimelinePointerDrag, { once: true });
+    window.addEventListener('pointercancel', endTimelinePointerDrag, { once: true });
+  }
+  event.preventDefault();
+}
+
+function handleTimelinePointerMove(event) {
+  const drag = timelineDrag.value;
+  if (!drag || (drag.pointerId !== undefined && event.pointerId !== drag.pointerId)) return;
+  const cell = trackCellByKey(drag.cellKey);
+  if (!cell?.editable || cell.blocked) {
+    endTimelinePointerDrag();
+    return;
+  }
+  const deltaMs = snapTimelineMs(((event.clientX - drag.startX) / drag.canvasWidth) * drag.totalMs, drag.totalMs);
+  const minActiveMs = MIN_TIMELINE_CLIP_MS * drag.loopCount;
+  const maxActiveMs = MAX_TIMELINE_LOOP_MS * drag.loopCount;
+  let nextStartMs = drag.startMs;
+  let nextDurationMs = drag.durationMs;
+
+  if (drag.mode === 'move') {
+    const maxStartMs = Math.max(0, Math.max(drag.totalMs, drag.startMs + drag.activeMs) - drag.activeMs);
+    nextStartMs = clampTimelineMs(snapTimelineMs(drag.startMs + deltaMs, drag.totalMs), 0, maxStartMs);
+  } else if (drag.mode === 'resize-start') {
+    const fixedEndMs = drag.startMs + drag.activeMs;
+    nextStartMs = clampTimelineMs(snapTimelineMs(drag.startMs + deltaMs, drag.totalMs), 0, fixedEndMs - minActiveMs);
+    nextDurationMs = clampTimelineMs((fixedEndMs - nextStartMs) / drag.loopCount, MIN_TIMELINE_CLIP_MS, MAX_TIMELINE_LOOP_MS);
+  } else if (drag.mode === 'resize-end') {
+    const nextActiveMs = clampTimelineMs(snapTimelineMs(drag.activeMs + deltaMs, drag.totalMs), minActiveMs, maxActiveMs);
+    nextDurationMs = clampTimelineMs(nextActiveMs / drag.loopCount, MIN_TIMELINE_CLIP_MS, MAX_TIMELINE_LOOP_MS);
+  }
+
+  if (nextStartMs !== drag.lastStartMs) {
+    updateTrackCell(cell, 'startMs', nextStartMs);
+    drag.lastStartMs = nextStartMs;
+  }
+  if (nextDurationMs !== drag.lastDurationMs) {
+    updateTrackCell(cell, 'durationMs', nextDurationMs);
+    drag.lastDurationMs = nextDurationMs;
+  }
+}
+
+function endTimelinePointerDrag() {
+  cleanupTimelineDrag();
+  timelineDrag.value = null;
 }
 
 function matchingSceneSlot(displaySlot) {
@@ -948,14 +1105,17 @@ const timelineRows = computed(() => {
   const project = draftState.value.project;
   if (!project) return [];
   const rows = [];
+  const projectDuration = timelineProjectDuration.value;
   for (const slot of displaySlots.value) {
     if (slot.blocked) {
+      const cellKey = timelineCellKey(slot);
       rows.push({
         key: `${slot.key}:blocked`,
-        cellKey: timelineCellKey(slot),
+        cellKey,
         label: slot.label,
         detail: `${roleLabels[slot.role] || slot.role} · 待证据`,
         kind: 'blocked',
+        clip: null,
         points: '',
         blocks: [],
         blockedReason: slot.blockedReason || '该代际只进入计划候选，等待官方或第一方证据。',
@@ -966,12 +1126,14 @@ const timelineRows = computed(() => {
     const tracks = slot.singleElectricalLane ? sourceTracks.slice(0, 1) : sourceTracks;
     for (const track of tracks) {
       const displayChannel = slot.channelOverride || track.channel;
+      const cellKey = timelineCellKey(slot, track, displayChannel);
       rows.push({
         key: `${slot.key}:${track.id}:${displayChannel || 'unit'}`,
-        cellKey: timelineCellKey(slot, track, displayChannel),
+        cellKey,
         label: slot.label,
         detail: `${roleLabels[slot.role] || slot.role}${displayChannel ? ` · ${displayChannel}` : ''}`,
         kind: track.kind,
+        clip: timelineClipForCell(cellKey, projectDuration),
         points: track.kind === 'electrical' ? electricalPoints(track, project.durationMs) : '',
         blocks: track.kind === 'actuator' ? actuatorBlocks(track, project.durationMs) : [],
       });
@@ -1029,12 +1191,15 @@ watch(() => linked.enema.pump, (pump) => {
 onMounted(() => {
   if (!state.waveformProjectProfilesLoaded) void runtime.loadWaveformProjectProfiles();
 });
+onUnmounted(() => {
+  endTimelinePointerDrag();
+});
 
 defineExpose({ mappingLabel });
 </script>
 
 <template>
-  <section class="scene-project" data-testid="scene-project-panel">
+  <section class="scene-project" data-testid="scene-project-panel" :data-timeline-dragging="timelineDrag ? 'true' : 'false'">
     <section class="scene-project__surface" aria-labelledby="sceneProjectCommandTitle">
       <section class="scene-project__transport" aria-label="当前编排、状态与预演控制">
         <div class="scene-project__hero-title">
@@ -1092,7 +1257,7 @@ defineExpose({ mappingLabel });
                 <span></span><i v-for="mark in timelineMarks" :key="mark.position" :style="{ '--timeline-position': mark.position }">{{ mark.label }}</i>
               </div>
               <div v-if="timelineRows.length" class="scene-project__lanes">
-                <article v-for="row in timelineRows" :key="row.key" class="scene-project__lane" :data-kind="row.kind" :data-selected="selectedTrack?.cell?.key === row.cellKey" :data-clickable="row.cellKey ? 'true' : 'false'" :tabindex="row.cellKey ? 0 : undefined" :role="row.cellKey ? 'button' : undefined" @click="selectTimelineRow(row)" @keydown.enter.prevent="selectTimelineRow(row)" @keydown.space.prevent="selectTimelineRow(row)">
+                <article v-for="row in timelineRows" :key="row.key" class="scene-project__lane" :data-kind="row.kind" :data-selected="selectedTrack?.cell?.key === row.cellKey" :data-clickable="row.cellKey ? 'true' : 'false'" @click="selectTimelineRow(row)">
                   <header><component :is="row.kind === 'electrical' ? Waves : Activity" :size="15" /><span><strong>{{ row.label }}</strong><small>{{ row.detail }}</small></span></header>
                   <div class="scene-project__lane-canvas">
                     <svg v-if="row.kind === 'electrical'" viewBox="0 0 1000 80" preserveAspectRatio="none" role="img" :aria-label="`${row.label}强弱曲线`">
@@ -1103,7 +1268,18 @@ defineExpose({ mappingLabel });
                     <template v-else>
                       <span v-for="block in row.blocks" :key="block.key" :style="{ left: block.left, width: block.width }"><em>{{ block.label }}</em></span>
                     </template>
+                    <button v-if="row.clip" type="button" class="scene-project__lane-clip" :style="row.clip.style" :aria-label="row.clip.ariaLabel" @pointerdown.stop="beginTimelineClipInteraction(row, 'move', $event)" @click.stop="selectTimelineRow(row)">
+                      <span class="scene-project__clip-handle" data-edge="start" aria-hidden="true" @pointerdown.stop="beginTimelineClipInteraction(row, 'resize-start', $event)"></span>
+                      <span class="scene-project__clip-content"><strong>{{ row.clip.label }}</strong><em>{{ row.clip.detail }}</em></span>
+                      <span class="scene-project__clip-handle" data-edge="end" aria-hidden="true" @pointerdown.stop="beginTimelineClipInteraction(row, 'resize-end', $event)"></span>
+                    </button>
                     <i v-if="previewRun" class="scene-project__playhead" :style="{ left: `${previewProgress * 100}%` }" aria-hidden="true"></i>
+                  </div>
+                  <div v-if="row.clip && selectedTrack?.cell?.key === row.cellKey" class="scene-project__lane-actions" aria-label="时间线快速调整" @click.stop>
+                    <button type="button" @click="adjustTimelineCell(row, 'startMs', -500)">提前</button>
+                    <button type="button" @click="adjustTimelineCell(row, 'startMs', 500)">后移</button>
+                    <button type="button" @click="adjustTimelineCell(row, 'durationMs', -500)">缩短</button>
+                    <button type="button" @click="adjustTimelineCell(row, 'durationMs', 500)">拉长</button>
                   </div>
                 </article>
               </div>
@@ -1124,7 +1300,7 @@ defineExpose({ mappingLabel });
                     <span class="scene-project__track-chip-head"><strong>{{ cell.label }}</strong><em>{{ trackCellKindLabel(cell) }}</em></span>
                     <span>{{ trackCellSummaryLine(cell) }}</span>
                     <span class="scene-project__track-wave" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-                    <small><em>{{ trackCellStateLabel(cell) }}</em><b>{{ trackCellTimingLine(cell) }}</b></small>
+                    <small><em>{{ trackCellStateLabel(cell) }}</em><b>{{ trackCellCompactTimingLine(cell) }}</b></small>
                   </button>
                 </div>
               </article>

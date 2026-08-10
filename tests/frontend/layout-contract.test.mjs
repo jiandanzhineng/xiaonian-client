@@ -642,7 +642,19 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(sceneProject, /class="scene-project__lane"/);
   assert.match(sceneProject, /selectTimelineRow\(row\)/);
   assert.match(sceneProject, /:data-clickable="row\.cellKey \? 'true' : 'false'"/);
-  assert.match(sceneProject, /@keydown\.enter\.prevent="selectTimelineRow\(row\)"/);
+  assert.match(sceneProject, /timelineClipForCell/);
+  assert.match(sceneProject, /beginTimelineClipInteraction/);
+  assert.match(sceneProject, /handleTimelinePointerMove/);
+  assert.match(sceneProject, /class="scene-project__lane-clip"/);
+  assert.match(sceneProject, /@pointerdown\.stop="beginTimelineClipInteraction\(row, 'move', \$event\)"/);
+  assert.match(sceneProject, /beginTimelineClipInteraction\(row, 'resize-start', \$event\)/);
+  assert.match(sceneProject, /beginTimelineClipInteraction\(row, 'resize-end', \$event\)/);
+  assert.match(sceneProject, /class="scene-project__clip-handle" data-edge="start"/);
+  assert.match(sceneProject, /class="scene-project__clip-handle" data-edge="end"/);
+  assert.match(sceneProject, /class="scene-project__lane-actions"/);
+  assert.match(sceneProject, /adjustTimelineCell\(row, 'startMs', -500\)/);
+  assert.match(sceneProject, /adjustTimelineCell\(row, 'durationMs', 500\)/);
+  for (const label of ['提前', '后移', '缩短', '拉长']) assert.match(sceneProject, new RegExp(label));
   assert.match(sceneProject, /class="scene-project__board"/);
   assert.match(sceneProject, /class="scene-project__device-board"/);
   assert.match(sceneProject, /class="scene-project__device-card"/);
@@ -651,6 +663,7 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(sceneProject, /class="scene-project__track-editor-stack"/);
   assert.match(sceneProject, /class="scene-project__option-pills"/);
   assert.match(sceneProject, /class="scene-project__track-total"/);
+  assert.match(sceneProject, /trackCellCompactTimingLine/);
   assert.match(sceneProject, /scene-project__state-button/);
   assert.match(sceneProject, /data-state="running"/);
   assert.match(sceneProject, /previewRun\?\.status === 'running' \? 'running' : \(sceneDraft\.scene \? 'ready' : 'disabled'\)/);
@@ -706,6 +719,12 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(css, /\.scene-project__track-chip::after/);
   assert.match(css, /\.scene-project__track-chip\[data-selected='true'\]::after/);
   assert.match(css, /\.scene-project__lane\[data-selected='true'\]/);
+  assert.match(css, /\.scene-project__lane-clip/);
+  assert.match(css, /\.scene-project__clip-handle/);
+  assert.match(css, /\.scene-project\[data-timeline-dragging='true'\]/);
+  assert.match(css, /\.scene-project__clip-handle\s*\{[^}]*cursor:\s*ew-resize/s);
+  assert.match(css, /\.scene-project__lane-clip\s*\{[^}]*touch-action:\s*none/s);
+  assert.match(css, /\.scene-project__lane-actions/);
   assert.match(css, /\.scene-project__track-editor/);
   assert.match(css, /\.scene-project__state-button/);
   assert.match(css, /scenePreviewStateSweep/);
@@ -722,6 +741,7 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(css, /max-width:\s*900px[\s\S]*\.scene-project__board-shell\s*\{[^}]*grid-template-columns:\s*1fr/);
   assert.match(css, /max-width:\s*480px[\s\S]*\.scene-project__source-tabs\s*\{[^}]*grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/);
   assert.match(css, /max-width:\s*480px[\s\S]*\.scene-project__transport-actions\s*\{[^}]*grid-template-columns:\s*1fr 1fr/);
+  assert.match(css, /prefers-reduced-motion: reduce[\s\S]*scene-project__lane-clip/);
 });
 
 test('third-party bridge subview preserves legacy fields while delegating every real-device action', () => {

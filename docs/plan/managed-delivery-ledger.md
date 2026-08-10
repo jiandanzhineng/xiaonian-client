@@ -99,13 +99,19 @@ synchronization; `blocked` for final visible UI acceptance.
   compact, the mobile model state uses a deliberate short label, the workbench
   title/current-track context is visible again, and a semantic summary line
   carries material, device count, enabled tracks and countdown without four
-  tiny pills.
-  The editor still lacks drag handles, undo/history, stale-preview recovery and
-  sensor threshold capture. Remaining accepted-editor work is still P0: one
-  combined material/file intake that can be manipulated as clips, direct
-  waveform/timeline drag/resize, undo/history, richer device generation
-  management, sensor-threshold capture,
-  stale-preview/recovery and real-user acceptance.
+  tiny pills. The next direct-affordance slice is now also `mock-tested`: the
+  selected timeline clip has visible start/end handles, its body can be dragged
+  to change the track start time, the right handle can resize per-loop duration,
+  and the existing quick buttons remain keyboard/click alternatives while all
+  changes synchronize to the same selected-track editor. This is a real
+  interaction improvement, not final acceptance; the screenshots still show
+  conservative card weight below the timeline.
+  Remaining accepted-editor work is still P0: one combined material/file intake
+  that can be manipulated as sortable clips, multi-clip waveform drawing/
+  copying, left-handle browser negative proof, undo/history, richer device
+  generation management, sensor-threshold capture, stale-preview/recovery,
+  virtual readback/drift/reconnect recovery, packaged/native/low-resource
+  evidence and real-user acceptance.
 
 - P0: finish real independent-main-client and hardware acceptance for safe
   shutdown. `xiaonian.stop-all.v1` plus the bounded historical first-party
@@ -270,21 +276,23 @@ synchronization; `blocked` for final visible UI acceptance.
   `设备轨道矩阵` class/surface. The current visible workbench is being corrected
   from `联动编队` to `设备联动`, with a same-surface hand-feel/timing deck, device
   cards, selectable track chips, one current-track editor and live device
-  translation. The 2026-08-10 intuition-regression correction further replaces
-  squeezed one-line context cards with two-line state plus repair, changes
-  device tracks from single-column rows to auto-fit in-device channel panels,
-  lets explanatory chip/body copy wrap, and stacks the command bar below
-  `1100px` so `320/768/1024/1440` status values and the `840px` continuous
-  resize path no longer clip. Focused layout tests reject visible
-  `scene-project__matrix*` classes, guard the channel auto-fit and command/status
-  breakpoints, focused draft tests still prove concrete YCY EMS B edits affect
-  only that channel, and the browser matrix center-hit-tests the YCY EMS B chip
-  plus virtual preview start/stop buttons.
+  translation. The 2026-08-10 intuition-regression corrections further keep the
+  phone global judgment rail compact, preserve visible title/current-track
+  semantics, keep the first concrete lane in the phone first viewport, and add
+  a real direct timeline affordance: the selected clip has start/end handles,
+  body dragging changes start time, right-handle dragging changes duration, and
+  same-lane buttons remain as keyboard/click alternatives. Focused layout tests
+  reject visible `scene-project__matrix*` classes, guard the channel auto-fit
+  and command/status breakpoints, focused draft tests still prove concrete YCY
+  EMS B edits affect only that channel, and the browser matrix center-hit-tests
+  the YCY EMS B chip/clip plus virtual preview start/stop buttons while also
+  dragging the clip and right handle.
 - `blocked`: v1 compiler migration, undo/history, packaged activation,
   independent main-client binding and physical hardware remain unproved. The
-  accepted visible workflow still needs direct timeline editing, combined
-  material/file intake, mobile compression, virtual readback/drift/reconnect
-  recovery, full native/package UI evidence and real-user acceptance.
+  accepted visible workflow still needs combined material/file intake, full
+  multi-clip timeline drawing/drag/resize/copy, undo/history, virtual readback/
+  drift/reconnect recovery, full native/package UI evidence and real-user
+  acceptance.
 - `mock-tested`: one canonical waveform project now feeds logical DG-Lab,
   YCY EMS and CUNZHI01 electrical profiles plus typed YCY cup, YCY enema and
   CUNZHI01 M-channel roles. The workspace exposes frequency, period, pulse

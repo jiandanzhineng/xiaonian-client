@@ -1,5 +1,141 @@
 # Quality Decay Ledger
 
+## 2026-08-10 Waveform Direct Timeline Affordance Round
+
+Base commit and rollback point: `b2c12c3` (`checkpoint: correct mobile waveform
+intuition regression`). The worktree is clean except untracked `tmp/`, which is
+not part of this round and remains untouched. Scope is limited to the visible
+Workspace waveform/device-linking UI, browser/static verification and durable
+documentation. No hardware output, physical binding, scheduler, watchdog,
+transport, BLE, MQTT, firmware, pairing, credential, replay endpoint or
+independent-main-client behavior is changed; physical evidence remains
+`blocked`.
+
+### Before Action
+
+User defect report: the visible surface still feels less intuitive even after
+several rounds. The current implementation has a same-page workbench, but the
+user job is still broken into many regions: current status hero, material dock,
+timeline, device cards, selected-track side editor, global rhythm deck, preview,
+compatibility and device shelf. This creates the same "generated card pile"
+feeling even though the old matrix and control center have been removed.
+
+Latest-commit decay risk: `b2c12c3` correctly fixed a phone semantic regression,
+but it still optimized mainly for text visibility and first-viewport geometry.
+The browser verifier can prove clipping and lane visibility, but it cannot yet
+falsify whether the timeline itself feels like a directly adjustable object.
+That is the false assumption for this round: a clickable row plus a distant
+side editor is not enough direct manipulation.
+
+`ui-ux-pro-max` invocation for this round: reread `SKILL.md`, reread
+`quick-reference.md` and `pro-rules.md`; ran design-system query `desktop
+companion waveform device control one page direct manipulation timeline` with
+`--variance 8 --motion 6 --density 7`; ran UX query `timeline direct
+manipulation drag handles keyboard alternatives contextual controls`; ran style
+query `bento dashboard control cockpit workflow direct manipulation`; ran Vue
+stack query `Vue accessible dynamic controls responsive timeline keyboard`.
+Selected rules: direct manipulation must have visible handles plus keyboard or
+button alternatives; touch/click targets must remain reachable; no horizontal
+swipe as the primary interaction; no hiding required capability behind an
+expert layer; stateful buttons must show the current operation; focus order and
+labels must remain semantic. Rejected rules/patterns: generated minimal landing
+page output, raw data-dense dashboard tables, hover-only focus behavior,
+decorative animation as proof of polish, density-only compression and any
+React/Tailwind/Motion code import.
+
+Aceternity evidence this round: registry list still exposes 276 items; offsets
+0, 100 and 200 were inspected. `search` with appended keywords fails in the
+current shadcn CLI by treating the keyword as another registry namespace, so the
+fallback was direct `view` of relevant families. Viewed `timeline`,
+`bento-grid`, `tabs`, `file-upload`, `stateful-button`, `draggable-card`,
+`focus-cards`, `background-lines`, `floating-dock` and `loader`. Adopted:
+timeline progress as the task-bearing object, bento hierarchy only where it
+reduces decision cost, active capsules for source/material selection, file
+intake as one material shelf, stateful preview action, focus emphasis for the
+selected track, visible drag/resize affordance language translated into
+buttons/handles, and subtle line ambience only behind work. Rejected:
+React/Radix/Motion dependencies, hover-only dock/focus interactions, draggable
+physics without keyboard fallback, animated background loops, token-gated or
+marketing-only blocks and component-gallery decoration.
+
+Planned falsification tests: static contracts must fail if timeline clips lack
+visible start/end handles, same-surface adjustment controls or keyboard/click
+alternatives. Browser verification must fail if a selected timeline lane cannot
+be center-clicked, if its handles are missing, if "后移/拉长" adjustments do
+not update the selected-track editor, if the new controls clip at required
+widths/zoom, or if mobile first-viewport status/timeline evidence regresses.
+
+One-step horizon: add visible timeline clip handles and small same-lane nudge
+controls that edit the same selected track state already used by the side
+editor. Ten-step horizon: this becomes the bridge to real drag/resize,
+undo/history, clip material ordering, stale-preview recovery and sensor
+threshold capture without inventing another page. Hundred-step horizon: the
+timeline must remain the standard scene editor across DG-Lab, YCY/Yokonex,
+CUNZHI01 and future devices; low-level protocol units remain translation
+evidence, not the default user surface. Counterfactual: if visible handles add
+too much local clutter, the fallback is not to hide them in an expert drawer but
+to make a selected-track overlay or popover that preserves directness and
+keyboard access.
+
+### Completed In This Round
+
+- `implemented`: timeline clips now have visible start/end handles plus a real
+  pointer interaction path. Dragging the clip body moves the selected track
+  start time; dragging the right handle changes the per-loop duration; dragging
+  the left handle keeps the end fixed and changes start/duration together. The
+  existing `提前`、`后移`、`缩短`、`拉长` buttons remain visible keyboard/click
+  alternatives and update the same track edit state.
+- `implemented`: drag listeners are cleaned up on pointer end, cancel and
+  component unmount; the root exposes `data-timeline-dragging` so the UI can
+  suppress accidental text selection and show the correct grabbing cursor.
+- `implemented`: the board gives the timeline slightly more desktop width and
+  reduces the visual weight of device/track cards so the time axis reads more
+  like the primary task object instead of one more card in a generated stack.
+- `mock-tested`: `node --test tests/frontend/layout-contract.test.mjs
+  tests/frontend/waveformProjectDraft.test.mjs` passed 48 tests. Static
+  contracts now fail if the clip body/handles, pointer modes, dragging state or
+  button alternatives disappear.
+- `mock-tested`: `npm run build` passed.
+- `mock-tested`: `npm run verify:waveform-workspace:browser` passed
+  `320/375/768/1024/1440/1920`, light/dark themes, `library/dglab/ycy`
+  sources, continuous `320..1920` resize, 125% zoom, keyboard source order,
+  plan-only compilation, JSON intake, CUNZHI fail-closed mutation control and
+  candidate-generation blocked state. The verifier now really drags YCY EMS V2
+  B's clip body from `500ms` back to `0ms`, then drags the end handle to expand
+  per-loop duration beyond `2.5s`.
+- `mock-tested`: refreshed screenshots were inspected at
+  `output/playwright/waveform-workspace/1024-light-library.png`,
+  `1440-dark-library.png`, `320-light-library.png` and
+  `375-dark-library-editor.png`. They show a more honest timeline object with
+  visible clip handles, but not final user acceptance.
+
+### After Action Review
+
+First-time user: improved because a visible timeline clip is no longer a fake
+affordance; it can be moved and resized directly without opening raw numeric
+fields. Daily operator: improved because B-channel timing changes are visible
+on the timeline and synchronized to the editor and preview draft. Designer:
+improved but still `blocked`; the stage still has conservative card weight
+below the main axis and does not yet deliver the requested "眼前一亮" one-page
+composition. Maintainer/future integrator: improved because the drag path uses
+the existing track edit store rather than adding another waveform editor.
+
+Remaining `blocked`: one combined draggable/sortable material/file intake,
+true multi-clip drawing/copying, left-handle browser negative proof, undo/
+history, stale-preview recovery, sensor threshold capture, richer device
+generation management, virtual readback/drift/reconnect recovery, packaged
+native visual matrix, low-resource proof, real-user acceptance, independent
+main-client binding and all physical output/readback evidence.
+
+Quality dimensions: functionality `improved` for timeline direct manipulation;
+safety `unchanged` with no physical output path touched; evidence integrity
+`improved` through static and browser drag/resize checks; installation
+`unchanged`; compatibility `improved` for browser widths/zoom only; UX
+`improved but blocked`; performance `unchanged`; maintainability `improved`
+because the interaction reuses one track-edit owner; observability `improved`
+through refreshed screenshots and concrete drag assertions; security
+`unchanged`.
+
 ## 2026-08-10 Waveform Intuition Regression Correction Round
 
 Base commit and rollback point: `0ef45b8` (`checkpoint: improve waveform
