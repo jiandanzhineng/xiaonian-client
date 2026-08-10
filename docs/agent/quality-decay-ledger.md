@@ -1,5 +1,116 @@
 # Quality Decay Ledger
 
+## 2026-08-10 Signal Loom Design System Proposal
+
+Base commit and rollback point: `6051a21` (`checkpoint: refine waveform
+workbench mobile flow`). Worktree at round start already contains the
+uncommitted transparent-template waveform workspace slice from the active GDDZ
+round plus unrelated untracked `tmp/`, which remains untouched. Scope is design
+system documentation and an output-free visual preview only. No production
+device output, scheduler, watchdog, independent main-client transport, BLE,
+MQTT, firmware, credential or physical-device binding is changed; hardware
+evidence remains `blocked`.
+
+### Before Action
+
+User correction: `ui-ux-pro-max` design-system output should not be rejected
+as a whole simply because parts of it are mismatched. The right process is to
+show a concrete XiaoNian-specific proposal, preserve useful high-energy
+effects where they improve the task, and explicitly separate adopted, adapted
+and rejected ideas. This is also a persistence defect: the design decision must
+exist in durable project files, not only in chat.
+
+`ui-ux-pro-max` invocation evidence: reread `SKILL.md`; refreshed the design
+system query `desktop companion waveform multi device channel visualization
+direct value one page workbench` with variance `8`, motion `6`, density `7`;
+ran UX query `multi device channel timeline direct manipulation current value
+presets no table mobile first`; reread quick/pro UI rules in the immediately
+preceding UI round. Selected rules: mobile-first priority, progress indicators,
+active state clarity, visible labels, semantic numeric input/inputmode,
+state near the action, no horizontal scroll as a primary workflow, reduced
+motion, focus states and task-bearing hero allowance. Raw recommendations
+adapted rather than copied: Bento grids, content-first hierarchy, parallax
+motion, cyber/purple accents and tabular technical typography. Rejected:
+newsletter/email flows, marketing hero structure, all-monospace sci-fi HUD,
+global purple/gold cyber palette, infinite marquee, decorative parallax,
+hover-only discovery and raw protocol-number primary forms.
+
+Aceternity evidence: registry list still returned `276` items with breadth
+checks at offsets `0`, `100` and `200`. Corrected a failed command-path
+assumption: `npm run design:aceternity:search -- timeline` is invalid because
+the CLI needs `-q`; the invalid runs are recorded as tool-noise, not evidence.
+Valid searches with `-q` found `timeline` (`16` items), `bento` (`32`),
+`input` (`28`), `stateful` (`7`), `file` (`28`), `tabs` (`43`),
+`background` (`40`) and `draggable` (`8`). Adopted transferable principles:
+timeline/progress spine, bento parent-child modules, input focus affordance,
+stateful command feedback, friendly material/file intake, active capsules,
+low-cost background/noise/line ambience and visible drag/resize affordances.
+Rejected direct React/Tailwind/Motion imports, component-gallery layouts,
+marketing blocks, hover-only gestures, GPU-heavy shader defaults and effects
+that hide STOP, current value, device/channel identity or blockers.
+
+Follow-up invocation evidence for the user's explicit objection to blanket
+rejection: `node /Users/apple/.agent/verify-entrypoints.js` passed; reread
+`ui-ux-pro-max` and project `AGENTS.md`; reran design-system query
+`desktop companion waveform workbench one-page operational natural direct
+manipulation multi device channel` with variance `8`, motion `5`, density `7`;
+ran UX query `transparent presets current value controls NLE timeline
+multi-device channels beginner friendly`; reread `quick-reference.md` and
+`pro-rules.md`; searched Aceternity `bento`, `hero` and `resizable`; viewed
+`@aceternity/bento-grid`, `@aceternity/hero-highlight`,
+`@aceternity/stateful-button` and `@aceternity/file-upload`. Selected:
+functional hero focus, Bento parent-child hierarchy, direct input/current-value
+clarity, stateful command feedback, file-intake friendliness, progress/status
+visibility, touch target minimum, reduced motion and no horizontal-scroll
+primary workflow. Rejected: direct React/Tailwind/Motion import, marketing-only
+single CTA, default purple cyber skin, infinite marquee, decorative parallax,
+hover-only discovery and feature-reducing simplification.
+
+### Result And Evidence
+
+- `implemented`: added
+  `docs/design/xiaonian-waveform-workbench-design-system.md` with the
+  XiaoNian-specific Signal Loom proposal, raw suggestion triage, tokens,
+  component grammar, Aceternity adoption/rejection table and acceptance gates.
+- `implemented`: added
+  `design-system/xiaonian-waveform-workbench/MASTER.md` as the reusable
+  persisted design-system source for future UI rounds.
+- `implemented`: added the output-free in-conversation visual preview fragment
+  at `/Users/apple/.codex/visualizations/2026/08/07/019fdda0-09ef-7821-ac0a-04426619831e/xiaonian-signal-loom-design-system.html`.
+- `implemented`: added the clearer follow-up preview fragment
+  `/Users/apple/.codex/visualizations/2026/08/07/019fdda0-09ef-7821-ac0a-04426619831e/xiaonian-signal-loom-filtered-preview.html`,
+  explicitly showing filtered adoption instead of blanket rejection.
+- `implemented`: updated the Signal Loom project docs to require
+  `adopt / adapt / reject` triage plus an output-free visual sample when the
+  user needs to judge an effect before production implementation.
+- `implemented`: `python3 .../skills/visualize/scripts/render.py` rendered the
+  preview fragment to `/tmp/xiaonian-signal-loom-design-system-standalone.html`
+  (`54,120` bytes).
+- `implemented`: `rg -n '\\\"|\\n|TODO|FIXME'` found no escaped-literal or
+  placeholder issues in the new design-system files/preview fragment.
+- `implemented`: `git diff --check` passed for the repository working diff.
+
+### Hostile Review
+
+This resolves the communication/design-persistence defect, not the final
+Workspace UI. The preview intentionally shows a stronger functional hero,
+transparent templates, device score header, device time-window lanes,
+channel-track cards and current-value controls, but it is a proposal artifact:
+it does not prove the production Vue surface, Electron shell, responsive
+matrix, low-end performance, real-user acceptance or physical hardware
+binding. The next implementation slice must translate only the accepted
+Signal Loom principles into `SceneProjectPanel.vue`/`workspace.css`, keep
+Aceternity as reference input rather than dependency, and run focused browser
+evidence before claiming more than `implemented`.
+
+Quality dimension assessment: functionality `unchanged` in production UI;
+safety `unchanged`; evidence integrity `improved` because a vague design
+preference is now traceable to files and search evidence; installation
+`unchanged`; compatibility `unchanged`; UX `improved` as a design direction
+but production acceptance remains `blocked`; performance `unknown`; maintainability
+`improved` through a persisted design source; observability `unchanged`;
+security `unchanged`.
+
 ## 2026-08-10 Direct Start Control And Material Source Repair Follow-up
 
 Base commit and rollback point: `27a1fa5` (`checkpoint: enforce direct channel
@@ -11557,3 +11668,144 @@ Provisioning and third-party real-device bridges still require main-client
 interfaces. A new Windows artifact must pass the fresh-install gate before
 release, and no physical-device claim is made. Roll back this round to
 `12568ba`.
+
+## 2026-08-10 Transparent Waveform Template Round
+
+Base commit and rollback point: `6051a21` (`checkpoint: refine waveform
+workbench mobile flow`). Current branch is `GDDZ`; inherited worktree state is
+clean except untracked `tmp/`, which is ignored for this UI slice.
+
+### Before Action
+
+User-provided reference text reframes waveform presets as NLE-style transparent
+engineering templates, not black-box play buttons and not a separate beginner
+mode. The current workbench already has concrete device/time-window/channel
+cards, direct current-value controls and per-track overrides, but
+`arrangementPresets` still only changes device quantities. That silently
+preserves the old false assumption that a "preset" is merely a device grouping
+instead of a full timeline lesson containing device bindings, materials, starts,
+loop durations, loop counts, countdown ownership and the selected editing
+focus.
+
+Baseline evidence for this round: `node /Users/apple/.agent/verify-entrypoints.js`
+passed; `node --test tests/frontend/waveformProjectDraft.test.mjs` passed 17
+tests; `node --test tests/frontend/layout-contract.test.mjs` passed 31 tests.
+No hardware output is authorized or attempted.
+
+Design invocation evidence: `ui-ux-pro-max` `SKILL.md`,
+`references/quick-reference.md` and `references/pro-rules.md` were reread in
+this round. Queries run: `desktop creative waveform timeline device workspace
+glass direct manipulation` with design dials variance 8, motion 7, density 7;
+`direct manipulation progressive disclosure current value timeline empty state
+touch keyboard` in UX; and `computed v-for class binding accessible buttons
+forms` for Vue. Selected rules are direct manipulation, progressive disclosure
+without separate beginner/pro files, active state, helpful empty/template
+states, visible focus, keyboard reachability, 44px touch targets, input labels
+and Vue `computed` for derived state. Rejected rules are marketing-only single
+CTA hero, hover-only primary disclosure, decorative animation, horizontal
+gesture dependence, and raw professional parameters as the default surface.
+
+Aceternity reference evidence: `npm run design:aceternity:list` showed 276
+registry items. This round inspected `@aceternity/timeline`, `bento-grid`,
+`file-upload`, `focus-cards`, `stateful-button` and `draggable-card`; prior
+local evidence also notes an initial `shadcn search` invocation failed because
+the query needed `-q`, and `empty-state-with-cards` was unauthorized. Adopted
+principles are a task-bearing timeline/progress spine, bento-like density and
+weight, material intake as a real shelf/drop zone concept, focus-card hierarchy
+without hover-only dependence, stateful action feedback, and direct
+drag/resize affordance with keyboard/button alternatives. Rejected are
+React/Next/Tailwind/Motion imports, hover-only focus cards, 3D decorative
+dragging, physics glare, component-gallery decoration and any control-center or
+terminal-shaped duplication.
+
+One-step horizon: add a small set of transparent project templates into the
+existing waveform workbench, apply them to the authoritative `engineering`,
+`fleet`, `linked`, `targets` and `trackCellOverrides` state, and prove the
+generated `scene-project.v2` draft changes real concrete channel tracks.
+Rollback is `git reset` forbidden; recover by reverting this checkpoint commit
+or applying an inverse patch from `6051a21`.
+
+Ten-step horizon: these templates become the bridge to combined material/file
+intake, waveform thumbnails, output-free hold preview, undo/history, project
+sharing, Tavern editor retirement and later physical binding. The risk is
+creating yet another preset shelf that looks polished but bypasses the real
+timeline or hides capability loss.
+
+Hundred-step horizon: if templates become a separate schema or simplified file,
+future cross-brand projects, migrations, user learning, marketplace sharing and
+hardware safety evidence will fork. Keep one project truth source and treat
+templates as state-writing examples, not a second product.
+
+Counterfactual: if applying a template proves too aggressive and surprises
+users by changing many fields at once, the design needs a preview/undo layer.
+For this slice the mitigation is to keep templates output-free, visible,
+descriptive, editable immediately after application and covered by tests that
+inspect the resulting tracks rather than trusting labels.
+
+Planned falsification tests: unit-level scene tests must prove a template-like
+track edit alters DG-Lab and YCY EMS A/B channels independently without device
+identifiers; layout contracts must reject device-only presets and require
+transparent template wording/classes; browser verification must click a
+template and observe changed material, countdown, selected track and virtual
+preview state. Responsive visual acceptance remains blocked until the browser
+matrix is rerun on the current production bundle.
+
+### Result And Evidence
+
+- `implemented`: replaced device-only `arrangementPresets` with transparent
+  `projectTemplates` that write real fleet, engineering, linked device, target
+  and per-track override state.
+- `implemented`: `三设备错峰`, `灌肠 + 双主机` and `杯体 + 电击` now carry learning
+  copy, waveform thumbnails, affected track chips, engineering defaults,
+  concrete edits and selected-track focus.
+- `implemented`: CUNZHI01 vibration uses the `M` channel label in visible
+  timeline/template output instead of being confused with electrical `A/B`.
+- `implemented`: the mobile timeline orders material shelf, ruler and first
+  concrete lanes before the template shelf, keeping transparent templates
+  available without pushing the first real channel below the STOP bar.
+- `implemented`: mid-width CSS now stacks linked device editor bodies below
+  `820px` and gives the safety-mode pill enough width, fixing the browser-
+  found `520px` CUNZHI `+0.25s` off-screen and `640px` `不会启动设备` clipping
+  regressions.
+- `mock-tested`: `node --test tests/frontend/layout-contract.test.mjs` passed
+  31 tests and rejects old device-only arrangement classes/patterns.
+- `mock-tested`: `node --test tests/frontend/waveformProjectDraft.test.mjs`
+  passed 18 tests, including transparent template edits becoming concrete
+  DG-Lab, YCY EMS and CUNZHI tracks without physical identifiers.
+- `implemented`: `npm run build` passed after the CSS/test updates.
+- `mock-tested`: `npm run verify:waveform-workspace:browser` passed the
+  production-browser matrix for `320/375/768/1024/1440/1920`, light/dark,
+  `library/dglab/ycy`, continuous `320..1920`, `125%` zoom, keyboard order,
+  transparent template application, JSON intake, CUNZHI fail-closed, candidate
+  blocked state, output-free virtual preview start/stop and screenshot capture.
+- `implemented`: `git diff --check` passed.
+
+### Hostile Review
+
+The first browser run caught a template-induced `320px` first-lane regression:
+the template shelf pushed the first concrete channel below the mobile STOP bar.
+The fix did not remove templates; it changed narrow-screen order so the first
+real lane has priority. The second browser run caught a stale expectation:
+DG-Lab V4 #1 has a `19.5 秒` window after the template because B starts at
+`1.5s` and loops `3s x6`; the test was corrected to the real state. Later
+continuous-resize passes caught `520px` CUNZHI stepper overflow and `640px`
+safety-mode clipping, both fixed with targeted responsive CSS rather than
+loosening the checker.
+
+This is still focused UI/workflow evidence, not final product acceptance.
+Templates are state-writing examples, but they do not yet provide preview,
+undo, versioning, sharing, migration, waveform thumbnails with real data,
+output-free hold preview, sortable material management, richer multi-clip
+editing, drift/readback recovery, packaged native evidence, low-end
+performance, real-user acceptance or physical hardware binding. No hardware
+output was authorized or touched; hardware evidence remains `blocked`.
+
+Quality dimension assessment: functionality `improved` for transparent
+template fill and same-source editing; safety `unchanged` because all flows are
+output-free preview; evidence integrity `improved` because static, model and
+browser tests now falsify stale labels, stale counts, mobile first-viewport
+regressions and responsive clipping; installation `unchanged`; compatibility
+`unchanged`; UX `improved` for this slice but final user acceptance remains
+`blocked`; performance `unknown` beyond browser matrix and CSS-only responsive
+checks; maintainability `improved` by removing device-only preset drift;
+observability `improved` through browser evidence output; security `unchanged`.

@@ -159,8 +159,14 @@ async function inspectWorkspace(page) {
       '.scene-project__track-total',
       '.scene-project__track-blocker',
       '.scene-project__track-readonly',
-      '.scene-project__arrangements button strong',
-      '.scene-project__arrangements button small',
+      '.scene-project__templates > header strong',
+      '.scene-project__templates > header small',
+      '.scene-project__templates > header > em',
+      '.scene-project__template-card strong',
+      '.scene-project__template-card small',
+      '.scene-project__template-kicker',
+      '.scene-project__template-chips em',
+      '.scene-project__template-lesson',
       '.scene-project__preview > header strong',
       '.scene-project__preview > header span',
       '.scene-project__preview > header button',
@@ -489,6 +495,22 @@ async function main() {
             assert.match(await page.locator('.scene-project__timeline').innerText(), /DG-Lab V[34] #1[\s\S]*YCY EMS V[12] #1/);
           }
           if (source === 'library') {
+            const templatePanel = page.locator('.scene-project__templates');
+            const templatePanelText = await templatePanel.innerText();
+            assert.match(templatePanelText, /推荐工程[\s\S]*可拆开学习[\s\S]*三设备错峰/);
+            if (width > 480) assert.match(templatePanelText, /不是黑盒播放/);
+            const triDeviceTemplate = templatePanel.getByRole('button', { name: /三设备错峰/ });
+            await assertCenterClickable(page, triDeviceTemplate, 'transparent waveform project template');
+            await triDeviceTemplate.click();
+            assert.equal(await triDeviceTemplate.getAttribute('data-active'), 'true', `${width}px ${theme} template card should show active state`);
+            const templatedCommandText = await page.locator('.scene-project__transport').innerText();
+            assert.match(templatedCommandText, /正在编辑[\s\S]*YCY EMS V2 #1 · B 通道/);
+            assert.match(templatedCommandText, /素材[\s\S]*游戏短拍[\s\S]*设备[\s\S]*3 实例[\s\S]*轨道[\s\S]*5 启用[\s\S]*倒计时[\s\S]*24 秒/);
+            const templatedTimelineText = await page.locator('.scene-project__timeline').innerText();
+            assert.match(templatedTimelineText, /DG-Lab V4 #1[\s\S]*A 通道[\s\S]*B 通道/);
+            assert.match(templatedTimelineText, /YCY EMS V2 #1[\s\S]*A 通道[\s\S]*B 通道/);
+            assert.match(templatedTimelineText, /CUNZHI01 #1[\s\S]*M 通道/);
+            assert.match(templatedTimelineText, /B 通道[\s\S]*(?:2s|2 秒) × 5[\s\S]*起/);
             const compileButton = page.getByRole('button', { name: '检查类型兼容性' });
             assert.equal(await compileButton.isEnabled(), true, `${width}px ${theme} library compile should be available`);
             await compileButton.click();
@@ -501,18 +523,19 @@ async function main() {
             assert.match(syncText, /兼容检查[\s\S]*设备实例[\s\S]*输出轨道/);
             assert.match(syncText, /DG-Lab V4 #1[\s\S]*电刺激 A \/ 电刺激 B/);
             const commandText = await page.locator('.scene-project__transport').innerText();
-            assert.match(commandText, /正在编辑[\s\S]*DG-Lab V4 #1 · A 通道/);
-            assert.match(commandText, /素材[\s\S]*游戏短拍[\s\S]*设备[\s\S]*2 实例[\s\S]*轨道[\s\S]*4 启用[\s\S]*倒计时/);
+            assert.match(commandText, /正在编辑[\s\S]*YCY EMS V2 #1 · B 通道/);
+            assert.match(commandText, /素材[\s\S]*游戏短拍[\s\S]*设备[\s\S]*3 实例[\s\S]*轨道[\s\S]*5 启用[\s\S]*倒计时[\s\S]*24 秒/);
             assert.match(commandText, /开始预演[\s\S]*换素材/);
             const boardText = await page.locator('.scene-project__board').innerText();
-            assert.match(boardText, /设备联动[\s\S]*DG-Lab V4 #1[\s\S]*A 通道[\s\S]*B 通道/);
+            assert.match(boardText, /设备联动[\s\S]*DG-Lab V4 #1[\s\S]*A 通道[\s\S]*B 通道[\s\S]*YCY EMS V2 #1[\s\S]*CUNZHI01 #1/);
             assert.doesNotMatch(boardText, /联动编队|设备编队/);
             assert.equal(await page.locator('.scene-project__device-board, .scene-project__device-card, .scene-project__track-chip, .scene-project__device-library').count(), 0, 'old duplicate device board/library must not return');
             const firstGroupHeadText = await page.locator('.scene-project__lane-group-head').first().innerText();
-            if (width > 480) assert.match(firstGroupHeadText, /8 秒[\s\S]*2 启用[\s\S]*2 轨/);
+            if (width > 480) assert.match(firstGroupHeadText, /19\.5 秒[\s\S]*2 启用[\s\S]*2 轨/);
             else assert.match(firstGroupHeadText, /DG-Lab V[34] #1/);
             const deviceDockText = await page.locator('.scene-project__device-dock').innerText();
-            assert.match(deviceDockText, /设备[\s\S]*三设备联动[\s\S]*DG-Lab 电击主机[\s\S]*YCY 电击主机/);
+            assert.match(deviceDockText, /设备[\s\S]*DG-Lab 电击主机[\s\S]*YCY 电击主机/);
+            assert.doesNotMatch(deviceDockText, /三设备错峰|热门工程|推荐工程/);
             await assertCenterClickable(page, page.getByLabel(/增加YCY 电击主机 YCY EMS V2 数量/), 'device dock YCY EMS add');
             const materialShelfText = await page.locator('.scene-project__material-shelf').innerText();
             assert.match(materialShelfText, /素材[\s\S]*(游戏短拍|导入文件|录制动作)/);
@@ -522,8 +545,9 @@ async function main() {
             const selectedMaterialChip = page.locator('.scene-project__material-chip[data-state="selected"]').first();
             await assertCenterClickable(page, selectedMaterialChip, 'selected material chip');
             const deckText = await page.locator('.scene-project__control-deck').innerText();
-            assert.match(deckText, /节奏与倒计时[\s\S]*强弱手感[\s\S]*明显 · 100%/);
-            assert.match(deckText, /节奏速度[\s\S]*平稳 · 100%/);
+            assert.match(deckText, /节奏与倒计时[\s\S]*5 启用[\s\S]*6 可见[\s\S]*24 秒/);
+            assert.match(deckText, /强弱手感[\s\S]*明显 · 88%/);
+            assert.match(deckText, /节奏速度[\s\S]*平稳 · 96%/);
             assert.match(deckText, /循环次数[\s\S]*全局默认/);
             assert.match(deckText, /每圈时长[\s\S]*全局默认/);
             assert.match(deckText, /总倒计时[\s\S]*可自动跟随/);
@@ -563,12 +587,12 @@ async function main() {
             assert.match(await ycyBInlineControl.locator('.scene-project__lane-preset-grid').innerText(), /2\.3 秒/);
             await ycyBInlineControl.locator('input[type="number"]').nth(0).fill('2');
             assert.match(await ycyBInlineControl.innerText(), /当前每圈[\s\S]*2 秒[\s\S]*当前循环[\s\S]*4 次/);
-            assert.match(await ycyBEditor.innerText(), /每圈[\s\S]*2 秒[\s\S]*循环[\s\S]*4 次[\s\S]*当前轨道共 8 秒/);
+            assert.match(await ycyBEditor.innerText(), /每圈[\s\S]*2 秒[\s\S]*循环[\s\S]*4 次[\s\S]*当前轨道共 9 秒/);
             assert.match(await ycyBLane.innerText(), /B 通道[\s\S]*游戏短拍/);
             await assertCenterClickable(page, ycyBLane.locator('.scene-project__lane-clip'), 'YCY EMS B timeline clip');
             assert.equal(await ycyBLane.locator('.scene-project__clip-handle').count(), 2, 'selected timeline clip needs start and end handles');
             const ycyBStartControl = ycyBLane.locator('.scene-project__lane-position-control');
-            assert.match(await ycyBStartControl.innerText(), /当前起点[\s\S]*0 秒[\s\S]*片段动作/);
+            assert.match(await ycyBStartControl.innerText(), /当前起点[\s\S]*1 秒[\s\S]*片段动作/);
             await ycyBStartControl.locator('input[type="number"]').fill('0.5');
             assert.match(await ycyBEditor.innerText(), /起点 0\.5 秒/);
             await ycyBStartControl.locator('.scene-project__lane-action-drawer').evaluate((element) => { element.open = true; });
@@ -720,6 +744,7 @@ async function main() {
       cunzhiFailClosedMutationControl: true,
       candidateGenerationBlocked: true,
       deviceBusChannelVisualization: true,
+      transparentProjectTemplates: true,
       screenshots: fs.readdirSync(outputRoot).sort(),
     }, null, 2)}\n`);
   } finally {

@@ -610,15 +610,15 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.ok(sceneProject.indexOf('class="scene-project__transport"') < sceneProject.indexOf('class="scene-project__board"'));
   assert.ok(sceneProject.indexOf('class="scene-project__board"') < sceneProject.indexOf('class="scene-project__timeline"'));
   assert.ok(sceneProject.indexOf('class="scene-project__timeline"') < sceneProject.indexOf('class="scene-project__material-shelf"'));
-  assert.ok(sceneProject.indexOf('class="scene-project__material-shelf"') < sceneProject.indexOf('class="scene-project__ruler"'));
+  assert.ok(sceneProject.indexOf('class="scene-project__material-shelf"') < sceneProject.indexOf('class="scene-project__templates"'));
+  assert.ok(sceneProject.indexOf('class="scene-project__templates"') < sceneProject.indexOf('class="scene-project__ruler"'));
   assert.ok(sceneProject.indexOf('class="scene-project__ruler"') < sceneProject.indexOf('class="scene-project__lanes"'));
   assert.ok(sceneProject.indexOf('class="scene-project__lane-group-head"') < sceneProject.indexOf('class="scene-project__lane-stack"'));
   assert.ok(sceneProject.indexOf('class="scene-project__lanes"') < sceneProject.indexOf('class="scene-project__track-editor"'));
   assert.ok(sceneProject.indexOf('class="scene-project__track-editor"') < sceneProject.indexOf('class="scene-project__device-dock scene-project__device-dock--sidecar"'));
   assert.ok(sceneProject.indexOf('class="scene-project__device-dock scene-project__device-dock--sidecar"') < sceneProject.indexOf('class="scene-project__quick scene-project__control-deck"'));
   assert.ok(sceneProject.indexOf('class="scene-project__preview"') < sceneProject.indexOf('class="scene-project__compatibility scene-project__sync"'));
-  assert.ok(sceneProject.indexOf('class="scene-project__device-dock scene-project__device-dock--sidecar"') < sceneProject.indexOf('class="scene-project__arrangements scene-project__arrangements--dock"'));
-  assert.ok(sceneProject.indexOf('class="scene-project__arrangements scene-project__arrangements--dock"') < sceneProject.indexOf('class="scene-project__fleet scene-project__fleet--dock"'));
+  assert.ok(sceneProject.indexOf('class="scene-project__device-dock scene-project__device-dock--sidecar"') < sceneProject.indexOf('class="scene-project__fleet scene-project__fleet--dock"'));
   assert.doesNotMatch(sceneProject, /联动编队|设备编队|同步预演草稿|手感时间盘|当前操作|开始虚拟预演|设备槽/);
   assert.doesNotMatch(sceneProject, /专业设置/);
   assert.match(sceneProject, /channelOptions = Object\.freeze/);
@@ -629,13 +629,18 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(sceneProject, /countdownPresets = Object\.freeze/);
   assert.match(sceneProject, /loopDurationMs: 8000/);
   assert.match(sceneProject, /totalDurationMs: 0/);
-  for (const label of ['三设备联动', '灌肠 \\+ 双主机', '杯体 \\+ 电击', '轻触', '轻柔', '舒适', '起伏', '明显', '推进', '强烈', '峰值', '慢推', '舒缓', '呼吸', '平稳', '跟拍', '紧凑', '追赶', '快速', '冲刺', '15 秒', '45 秒', '2 分', '5 分', '10 分', '动作感觉', '持续多久', '注入', '排出', '泵体校准', 'DG-Lab V4', 'DG-Lab V3', 'YCY EMS V2', 'YCY EMS V1', '二代候选', '三代候选', '待证据', '一代不显示流速/水温/充气']) {
+  for (const label of ['三设备错峰', '热门工程', '推荐工程', '透明工程模板', '可拆开学习', '不是黑盒播放', '灌肠 \\+ 双主机', '杯体 \\+ 电击', '轻触', '轻柔', '舒适', '起伏', '明显', '推进', '强烈', '峰值', '慢推', '舒缓', '呼吸', '平稳', '跟拍', '紧凑', '追赶', '快速', '冲刺', '15 秒', '45 秒', '2 分', '5 分', '10 分', '动作感觉', '持续多久', '注入', '排出', '泵体校准', 'DG-Lab V4', 'DG-Lab V3', 'YCY EMS V2', 'YCY EMS V1', '二代候选', '三代候选', '待证据', '一代不显示流速/水温/充气']) {
     assert.match(sceneProject, new RegExp(label));
   }
   for (const label of ['素材', '每圈', '循环', '起点', '倒计时', '计入', '独立', '当前轨道共']) {
     assert.match(sceneProject, new RegExp(label));
   }
-  assert.match(sceneProject, /arrangementPresets = Object\.freeze/);
+  assert.match(sceneProject, /projectTemplates = Object\.freeze/);
+  assert.match(sceneProject, /edits:\s*\[/);
+  assert.match(sceneProject, /trackCellOverrides\[templateTrackEditKey\(track\)\]/);
+  assert.match(sceneProject, /activeTemplateKey\.value = template\.key/);
+  assert.match(sceneProject, /selectedTrackKey\.value = selected/);
+  assert.doesNotMatch(sceneProject, /arrangementPresets = Object\.freeze|applyArrangementPreset\(preset\)/);
   assert.match(sceneProject, /sourceFallbackLabels = Object\.freeze/);
   assert.match(sceneProject, /timelineSource = computed/);
   assert.match(sceneProject, /sourceIsIntakeOnly = computed/);
@@ -654,7 +659,7 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(sceneProject, /class="scene-project__hero-title"/);
   assert.doesNotMatch(sceneProject, /class="scene-project__material-dock"|marketing-only hero|空壳 hero/);
   assert.match(sceneProject, /toggleVirtualPreview/);
-  assert.match(sceneProject, /applyArrangementPreset\(preset\)/);
+  assert.match(sceneProject, /applyProjectTemplate\(template\)/);
   assert.match(sceneProject, /materialOptions = computed/);
   assert.match(sceneProject, /sceneTrackEditKey/);
   assert.match(sceneProject, /trackCellOverrides/);
@@ -678,6 +683,7 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(sceneProject, /class="scene-project__device-bus-track-context"/);
   assert.match(sceneProject, /badge\.material/);
   assert.match(sceneProject, /badge\.start/);
+  assert.match(sceneProject, /track\.role === 'cunzhi\.motion'[\s\S]*\? 'M'/);
   assert.match(sceneProject, /badge\.loop/);
   assert.match(sceneProject, /badge\.countdown/);
   assert.match(sceneProject, /class="scene-project__device-bus-line"/);
@@ -810,7 +816,9 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.doesNotMatch(sceneProject, /class="scene-project__matrix(?:\s|"|-)/);
   assert.doesNotMatch(sceneProject, /class="scene-project__matrix-cell"/);
   assert.doesNotMatch(sceneProject, /class="scene-project__matrix-fields"/);
-  assert.match(sceneProject, /class="scene-project__arrangements scene-project__arrangements--dock"/);
+  assert.match(sceneProject, /class="scene-project__templates"/);
+  assert.match(sceneProject, /class="scene-project__template-card"/);
+  assert.doesNotMatch(sceneProject, /class="scene-project__arrangements/);
   assert.match(sceneProject, /class="scene-project__fleet scene-project__fleet--dock"/);
   assert.match(sceneProject, /class="scene-project__fleet-card"/);
   assert.match(sceneProject, /class="scene-project__generation-row"/);
@@ -868,7 +876,10 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(css, /\.scene-project__board/);
   assert.match(css, /\.scene-project__device-dock/);
   assert.match(css, /\.scene-project__fleet--dock/);
-  assert.match(css, /\.scene-project__arrangements--dock/);
+  assert.match(css, /\.scene-project__templates/);
+  assert.match(css, /\.scene-project__template-grid/);
+  assert.match(css, /\.scene-project__template-card/);
+  assert.doesNotMatch(css, /\.scene-project__arrangements/);
   assert.doesNotMatch(css, /\.scene-project__device-card/);
   assert.doesNotMatch(css, /\.scene-project__track-chip/);
   assert.doesNotMatch(css, /\.scene-project__track-chips/);
@@ -933,7 +944,7 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(css, /scenePreviewSpin/);
   assert.match(css, /prefers-reduced-motion: reduce[\s\S]*scene-project__state-button/);
   assert.doesNotMatch(css, /\.scene-project__matrix/);
-  assert.match(css, /\.scene-project__arrangements/);
+  assert.match(css, /max-width:\s*480px[\s\S]*\.scene-project__template-grid\s*\{[^}]*grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/s);
   assert.match(css, /\.scene-project__sync/);
   assert.match(css, /\.scene-project__sync-grid/);
   assert.match(css, /\.scene-project__sync-slots/);

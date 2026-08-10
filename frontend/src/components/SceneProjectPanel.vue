@@ -465,11 +465,26 @@ const fleetCards = Object.freeze([
     ],
   },
 ]);
-const arrangementPresets = Object.freeze([
+const projectTemplates = Object.freeze([
   {
-    key: 'dg-ycy-cunzhi',
-    label: '三设备联动',
-    detail: 'DG-Lab #1 + YCY EMS #1 + CUNZHI01 #1',
+    key: 'tri-device-stagger',
+    label: '三设备错峰',
+    kicker: '热门工程',
+    detail: 'DG-Lab 铺底，YCY EMS 延后回应，CUNZHI01 只走独立震动轨。',
+    lesson: '观察 A/B 如何错峰，再把 B 轨拖长或改成别的素材。',
+    waveform: [18, 74, 32, 88, 42, 64, 26, 78],
+    chips: ['DG A/B', 'YCY A/B', 'CUNZHI M'],
+    engineering: {
+      strengthPercent: 88,
+      speedPercent: 96,
+      channels: { A: true, B: true },
+      frequencyHz: 32,
+      pulseWidthUs: 55,
+      loopDurationMs: 6000,
+      loopCount: 3,
+      totalDurationMs: 24_000,
+      tempoBpm: 96,
+    },
     fleet: {
       dglab: { 'dglab.coyote.v4': 1, 'dglab.coyote.v3': 0 },
       ycyEms: { 'ycy.ems.v2': 1, 'ycy.ems.v1': 0 },
@@ -477,11 +492,40 @@ const arrangementPresets = Object.freeze([
       cup: { 'ycy.cup.v1': 0, 'ycy.cup.v2.candidate': 0, 'ycy.cup.v3.candidate': 0 },
       enema: { 'ycy.enema.v1': 0, 'ycy.enema.v2.candidate': 0 },
     },
+    targets: { allowCunzhiEnvelope: false },
+    linked: {
+      cup: { A: 40, B: 20, C: 0, durationMs: 1000 },
+      enema: { pump: 'peristaltic', state: 'forward', durationMs: 1000 },
+      cunzhiMotion: { enabled: true, valuePercent: 36, durationMs: 1500 },
+    },
+    edits: [
+      { family: 'dglab', profileId: 'dglab.coyote.v4', endpointId: 'electrical.pulse', channel: 'A', startMs: 0, durationMs: 6000, loopCount: 3, countdownIncluded: true },
+      { family: 'dglab', profileId: 'dglab.coyote.v4', endpointId: 'electrical.pulse', channel: 'B', startMs: 1500, durationMs: 3000, loopCount: 6, countdownIncluded: true },
+      { family: 'ycyEms', profileId: 'ycy.ems.v2', endpointId: 'electrical.pulse', channel: 'A', startMs: 0, durationMs: 4000, loopCount: 4, countdownIncluded: true },
+      { family: 'ycyEms', profileId: 'ycy.ems.v2', endpointId: 'electrical.pulse', channel: 'B', startMs: 1000, durationMs: 2000, loopCount: 5, countdownIncluded: false },
+      { family: 'cunzhi', profileId: 'cunzhi01.first-party', endpointId: 'vibration.power', channel: 'M', startMs: 3000, durationMs: 1500, loopCount: 6, countdownIncluded: false },
+    ],
+    selected: { family: 'ycyEms', profileId: 'ycy.ems.v2', endpointId: 'electrical.pulse', channel: 'B' },
   },
   {
     key: 'enema-dual-host',
     label: '灌肠 + 双主机',
-    detail: '一代灌肠机 + DG-Lab + YCY EMS',
+    kicker: '工程模板',
+    detail: '一代泵体只显示已证明能力，同时保留 DG-Lab 与 YCY EMS 双主机。',
+    lesson: '泵体轨、A/B 波形轨共用一条倒计时，但每条轨仍可独立循环。',
+    waveform: [20, 40, 66, 36, 72, 42, 58, 28],
+    chips: ['DG A/B', 'YCY A/B', '泵体'],
+    engineering: {
+      strengthPercent: 72,
+      speedPercent: 84,
+      channels: { A: true, B: true },
+      frequencyHz: 24,
+      pulseWidthUs: 50,
+      loopDurationMs: 5000,
+      loopCount: 4,
+      totalDurationMs: 30_000,
+      tempoBpm: 88,
+    },
     fleet: {
       dglab: { 'dglab.coyote.v4': 1, 'dglab.coyote.v3': 0 },
       ycyEms: { 'ycy.ems.v2': 1, 'ycy.ems.v1': 0 },
@@ -489,11 +533,40 @@ const arrangementPresets = Object.freeze([
       cup: { 'ycy.cup.v1': 0, 'ycy.cup.v2.candidate': 0, 'ycy.cup.v3.candidate': 0 },
       enema: { 'ycy.enema.v1': 1, 'ycy.enema.v2.candidate': 0 },
     },
+    targets: { allowCunzhiEnvelope: false },
+    linked: {
+      cup: { A: 40, B: 20, C: 0, durationMs: 1000 },
+      enema: { pump: 'peristaltic', state: 'forward', durationMs: 4000 },
+      cunzhiMotion: { enabled: false, valuePercent: 30, durationMs: 1000 },
+    },
+    edits: [
+      { family: 'dglab', profileId: 'dglab.coyote.v4', endpointId: 'electrical.pulse', channel: 'A', startMs: 0, durationMs: 5000, loopCount: 4, countdownIncluded: true },
+      { family: 'dglab', profileId: 'dglab.coyote.v4', endpointId: 'electrical.pulse', channel: 'B', startMs: 2500, durationMs: 2500, loopCount: 5, countdownIncluded: true },
+      { family: 'ycyEms', profileId: 'ycy.ems.v2', endpointId: 'electrical.pulse', channel: 'A', startMs: 1000, durationMs: 4500, loopCount: 4, countdownIncluded: true },
+      { family: 'ycyEms', profileId: 'ycy.ems.v2', endpointId: 'electrical.pulse', channel: 'B', startMs: 0, durationMs: 3000, loopCount: 6, countdownIncluded: false },
+      { family: 'enema', profileId: 'ycy.enema.v1', endpointId: 'pump.peristaltic', channel: null, startMs: 4000, durationMs: 4000, loopCount: 3, countdownIncluded: true },
+    ],
+    selected: { family: 'enema', profileId: 'ycy.enema.v1', endpointId: 'pump.peristaltic', channel: null },
   },
   {
     key: 'cup-with-ems',
     label: '杯体 + 电击',
-    detail: '飞机杯一代 + YCY EMS，可再加 DG-Lab',
+    kicker: '学习模板',
+    detail: '飞机杯一代保留 A/B/C 中性电机名，和 YCY EMS A/B 轨同步。',
+    lesson: '先看电机轨和电刺激轨如何共享时间，再替换某一条轨道素材。',
+    waveform: [12, 38, 76, 44, 82, 52, 70, 24],
+    chips: ['YCY EMS', '杯 A/B/C', '可再加 DG'],
+    engineering: {
+      strengthPercent: 64,
+      speedPercent: 110,
+      channels: { A: true, B: true },
+      frequencyHz: 28,
+      pulseWidthUs: 45,
+      loopDurationMs: 4500,
+      loopCount: 4,
+      totalDurationMs: 20_000,
+      tempoBpm: 118,
+    },
     fleet: {
       dglab: { 'dglab.coyote.v4': 0, 'dglab.coyote.v3': 0 },
       ycyEms: { 'ycy.ems.v2': 1, 'ycy.ems.v1': 0 },
@@ -501,8 +574,23 @@ const arrangementPresets = Object.freeze([
       cup: { 'ycy.cup.v1': 1, 'ycy.cup.v2.candidate': 0, 'ycy.cup.v3.candidate': 0 },
       enema: { 'ycy.enema.v1': 0, 'ycy.enema.v2.candidate': 0 },
     },
+    targets: { allowCunzhiEnvelope: false },
+    linked: {
+      cup: { A: 58, B: 28, C: 44, durationMs: 2500 },
+      enema: { pump: 'peristaltic', state: 'forward', durationMs: 1000 },
+      cunzhiMotion: { enabled: false, valuePercent: 30, durationMs: 1000 },
+    },
+    edits: [
+      { family: 'ycyEms', profileId: 'ycy.ems.v2', endpointId: 'electrical.pulse', channel: 'A', startMs: 0, durationMs: 4500, loopCount: 4, countdownIncluded: true },
+      { family: 'ycyEms', profileId: 'ycy.ems.v2', endpointId: 'electrical.pulse', channel: 'B', startMs: 750, durationMs: 3000, loopCount: 5, countdownIncluded: true },
+      { family: 'cup', profileId: 'ycy.cup.v1', endpointId: 'cup.motor.speed', channel: 'A', startMs: 0, durationMs: 2500, loopCount: 6, countdownIncluded: true },
+      { family: 'cup', profileId: 'ycy.cup.v1', endpointId: 'cup.motor.speed', channel: 'B', startMs: 1000, durationMs: 2000, loopCount: 5, countdownIncluded: false },
+      { family: 'cup', profileId: 'ycy.cup.v1', endpointId: 'cup.motor.speed', channel: 'C', startMs: 500, durationMs: 3500, loopCount: 4, countdownIncluded: true },
+    ],
+    selected: { family: 'cup', profileId: 'ycy.cup.v1', endpointId: 'cup.motor.speed', channel: 'A' },
   },
 ]);
+const activeTemplateKey = ref('');
 
 function fleetCard(key) {
   return fleetCards.find((card) => card.key === key);
@@ -541,8 +629,8 @@ function changeProfileCount(key, profileId, delta) {
   clampProfileCount(key, profileId, profileCount(key, profileId) + delta);
 }
 
-function applyArrangementPreset(preset) {
-  for (const [family, profiles] of Object.entries(preset.fleet || {})) {
+function applyFleetPreset(fleetPreset) {
+  for (const [family, profiles] of Object.entries(fleetPreset || {})) {
     for (const [profileId, count] of Object.entries(profiles)) {
       if (fleet[family] && Object.hasOwn(fleet[family], profileId)) {
         fleet[family][profileId] = count;
@@ -550,6 +638,70 @@ function applyArrangementPreset(preset) {
       }
     }
   }
+}
+
+function slotIdForTemplateTrack(track) {
+  const index = Math.max(1, Math.round(Number(track.index) || 1));
+  return `${track.family}-${String(track.profileId || '').replaceAll('.', '-')}-${index}`;
+}
+
+function templateTrackEditKey(track) {
+  return sceneTrackEditKey(slotIdForTemplateTrack(track), track.endpointId, track.channel || null);
+}
+
+function resetTrackOverrides() {
+  for (const key of Object.keys(trackCellOverrides)) delete trackCellOverrides[key];
+}
+
+function applyTemplateEngineering(template) {
+  for (const [key, value] of Object.entries(template.engineering || {})) {
+    if (key === 'channels') {
+      engineering.channels = { A: value?.A === true, B: value?.B === true };
+    } else if (Object.hasOwn(engineering, key)) {
+      engineering[key] = value;
+    }
+  }
+}
+
+function applyTemplateLinked(template) {
+  for (const [group, values] of Object.entries(template.linked || {})) {
+    if (linked[group]) Object.assign(linked[group], values);
+  }
+}
+
+function rememberTemplatePresetValues(template) {
+  for (const edit of template.edits || []) {
+    addPresetValue('trackDurationMs', edit.durationMs);
+    addPresetValue('trackStartMs', edit.startMs || 0);
+    addPresetValue('trackLoopCount', edit.loopCount || 1);
+  }
+  if (template.engineering?.totalDurationMs !== undefined) addPresetValue('countdownMs', template.engineering.totalDurationMs);
+  if (template.engineering?.strengthPercent !== undefined) addPresetValue('strengthPercent', template.engineering.strengthPercent);
+  if (template.engineering?.speedPercent !== undefined) addPresetValue('speedPercent', template.engineering.speedPercent);
+}
+
+function applyProjectTemplate(template) {
+  applyFleetPreset(template.fleet);
+  applyTemplateEngineering(template);
+  applyTemplateLinked(template);
+  targets.allowCunzhiEnvelope = template.targets?.allowCunzhiEnvelope === true;
+  resetTrackOverrides();
+  for (const track of template.edits || []) {
+    trackCellOverrides[templateTrackEditKey(track)] = {
+      enabled: track.enabled !== false,
+      materialId: track.materialId || selectedMaterialId.value,
+      startMs: track.startMs || 0,
+      durationMs: track.durationMs || engineering.loopDurationMs,
+      loopCount: track.loopCount || engineering.loopCount,
+      countdownIncluded: track.countdownIncluded !== false,
+    };
+  }
+  rememberTemplatePresetValues(template);
+  activeTemplateKey.value = template.key;
+  const selected = template.selected ? templateTrackEditKey(template.selected) : '';
+  const selectedKey = selected || templateTrackEditKey((template.edits || [])[0] || {});
+  if (selectedKey) selectedTrackBySource[timelineSource.value] = selectedKey;
+  selectedTrackKey.value = selectedKey;
 }
 
 function countText(count) {
@@ -1546,7 +1698,9 @@ const timelineRows = computed(() => {
       ].filter(Boolean)
       : sourceTracks;
     for (const track of tracks) {
-      const displayChannel = slot.channelOverride || track.channel;
+      const displayChannel = slot.profileId === 'cunzhi01.first-party' && track.role === 'cunzhi.motion'
+        ? 'M'
+        : (slot.channelOverride || track.channel);
       const cellKey = timelineCellKey(slot, track, displayChannel);
       const roleLabel = roleLabels[slot.role] || slot.role;
       rows.push({
@@ -1764,6 +1918,26 @@ defineExpose({ mappingLabel });
                     <strong>{{ item.label }}</strong><small>{{ item.detail }}</small><em>{{ source === item.key ? '当前' : '添加' }}</em>
                   </button>
                 </nav>
+              </section>
+              <section class="scene-project__templates" aria-labelledby="projectTemplateTitle">
+                <header>
+                  <span><Layers3 :size="16" /><strong id="projectTemplateTitle">推荐工程</strong><small>点一下会填入真实时间线；不是黑盒播放。</small></span>
+                  <em>可拆开学习</em>
+                </header>
+                <div class="scene-project__template-grid" role="list" aria-label="透明工程模板">
+                  <button v-for="template in projectTemplates" :key="template.key" type="button" class="scene-project__template-card" :data-active="activeTemplateKey === template.key" :aria-pressed="activeTemplateKey === template.key" @click="applyProjectTemplate(template)">
+                    <span class="scene-project__template-kicker">{{ template.kicker }}</span>
+                    <strong>{{ template.label }}</strong>
+                    <small>{{ template.detail }}</small>
+                    <span class="scene-project__template-wave" aria-hidden="true">
+                      <i v-for="(height, index) in template.waveform" :key="`${template.key}-wave-${index}`" :style="{ height: `${height}%` }"></i>
+                    </span>
+                    <span class="scene-project__template-chips" aria-label="模板会写入的轨道">
+                      <em v-for="chip in template.chips" :key="`${template.key}-${chip}`">{{ chip }}</em>
+                    </span>
+                    <span class="scene-project__template-lesson">{{ template.lesson }}</span>
+                  </button>
+                </div>
               </section>
               <div v-if="timelineRows.length" class="scene-project__ruler" aria-hidden="true">
                 <span></span><i v-for="mark in timelineMarks" :key="mark.position" :style="{ '--timeline-position': mark.position }">{{ mark.label }}</i>
@@ -2133,11 +2307,6 @@ defineExpose({ mappingLabel });
                 <span><strong id="deviceDockTitle">设备</strong><small>数量和代际会立即重排时间线；候选代际只进入预览，不会执行。</small></span>
                 <em>{{ activeSlotCount }} 实例</em>
               </header>
-              <div class="scene-project__arrangements scene-project__arrangements--dock" aria-label="常用设备组合">
-                <button v-for="preset in arrangementPresets" :key="preset.key" type="button" @click="applyArrangementPreset(preset)">
-                  <strong>{{ preset.label }}</strong><small>{{ preset.detail }}</small>
-                </button>
-              </div>
               <div class="scene-project__fleet scene-project__fleet--dock" aria-label="设备数量与代际">
                 <article v-for="item in fleetCards" :key="item.key" class="scene-project__fleet-card" :data-active="familyCount(item.key) > 0">
                   <header>
@@ -2165,7 +2334,7 @@ defineExpose({ mappingLabel });
             <section class="scene-project__quick scene-project__control-deck" aria-label="节奏、循环与倒计时">
               <header class="scene-project__deck-head">
                 <div><strong>节奏与倒计时</strong><span>先铺全局手感；点选轨道后仍可单独覆盖。</span></div>
-                <em>{{ timelineRows.length }} 条轨道 · {{ formatDuration(summary.durationMs) }}</em>
+                <em>{{ activeEditableTrackCount }} 启用 · {{ timelineRows.length }} 可见 · {{ formatDuration(summary.durationMs) }}</em>
               </header>
               <div class="scene-project__feeling-rails">
                 <section class="scene-project__value-picker scene-project__value-picker--feel">

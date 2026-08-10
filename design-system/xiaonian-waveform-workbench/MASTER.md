@@ -1,0 +1,105 @@
+# XiaoNian Waveform Workbench Design System: Signal Loom
+
+Status: proposal, 2026-08-10. This master file is the reusable design-system
+source for the GDDZ waveform workbench. It filters `ui-ux-pro-max` and
+Aceternity references through XiaoNian's Vue/Electron product constraints.
+
+## Design Intent
+
+Signal Loom means one canvas where XiaoNian weaves waveform materials, concrete
+device instances, channels, clips, loops, countdown, blockers and repair into a
+single operational surface. It is bold enough to feel designed, but every visual
+effect must improve task ownership, direct manipulation or state legibility.
+
+Do not copy React, Tailwind, Radix or Motion component code from Aceternity into
+production. Translate principles into semantic Vue, accessible HTML and project
+CSS.
+
+## Adopt, Adapt, Reject
+
+Adopt Bento hierarchy, timeline/progress spines, focus cards, direct input focus
+affordance, stateful command feedback, file intake friendliness, visible drag
+and resize boundaries, subtle signal-line ambience and functional hero focus.
+
+Adapt purple/cyber/kinetic suggestions into sparse accents only. `--loom-signal`
+and `--loom-current` are the default interaction colors; `--loom-experiment`
+is reserved for candidates or optional skins. Use tabular figures for timers and
+units, not an all-monospace HUD.
+
+Reject newsletter/email flows, marketing-only hero blocks, infinite marquees,
+scroll parallax as a core interaction, hover-only discovery, GPU-heavy shaders,
+raw protocol forms as the default workflow, card piles, table-like device rows,
+feature-reduced simple/expert splits and hidden required controls.
+
+Rejected words do not reject the whole design-source result. If a future
+recommendation contains both mismatched skin and useful interaction structure,
+split it into `adopt / adapt / reject` and create an output-free visual sample
+when the effect is hard to judge in prose. Purple cyber, marketing hero and
+marquee are rejected as default production patterns, but their transferable
+ideas can become candidate accents, functional hero focus or stateful timeline
+motion when they serve STOP/status/device/channel/material/loop/countdown
+legibility.
+
+## Tokens
+
+| Token | Light | Dark | Purpose |
+| --- | --- | --- | --- |
+| `--loom-bg` | `#F5F1E8` | `#101512` | App background |
+| `--loom-stage` | `#FFF9ED` | `#17201B` | Main workbench stage |
+| `--loom-panel` | `#FFFFFF` | `#1B2720` | Device/module surface |
+| `--loom-ink` | `#17211B` | `#F2F7EE` | Primary text |
+| `--loom-muted` | `#66756C` | `#9EADA3` | Secondary text |
+| `--loom-signal` | `#2FD07F` | `#44E093` | Primary action/playhead |
+| `--loom-current` | `#0EA5A4` | `#36D1C4` | Current value/channel |
+| `--loom-warm` | `#E9A93F` | `#F3C15A` | Template/learning highlight |
+| `--loom-risk` | `#D94A4A` | `#FF6B64` | STOP/risk/blocker |
+| `--loom-experiment` | `#7B61FF` | `#9A85FF` | Candidate/optional accent |
+
+Typography: expressive rounded Chinese display face for key headings when
+available; readable Chinese sans for body; tabular figures for timers, units
+and track rulers. Do not use a full cyber mono UI.
+
+Radius: workbench `28px`, device module `22px`, channel card `16px`, controls
+`12px` or capsule. Elevation has three levels: stage, active module, selected
+track glow.
+
+Motion: 150-300ms, transform/opacity only, cause-effect only, interruptible and
+disabled under reduced motion. Signal motion expresses playhead, selected track,
+import progress or command state; it is not decoration.
+
+## Component Rules
+
+Functional hero carries current scene, device group, total countdown, STOP,
+safety/model/device status, next action and XiaoNian context. It is not a
+marketing headline.
+
+Unified material intake owns default waveforms, imported files, recordings and
+future generated/favorited clips. Cards show waveform thumbnail, body-feel tags,
+source, duration and output-free hold/hover preview.
+
+Transparent templates write real timeline data. They must reveal device
+bindings, channel assignment, starts, loop duration, loop count, countdown and
+learning note. They are never black-box play buttons.
+
+Device module starts with a device score header, then shared device time window,
+then local channel deck. Each channel/typed endpoint is independently editable
+and shows material, current value, start, loop, countdown and blocker in place.
+
+Current-value controls expose value, unit, direct input and micro-adjust outside
+the drawer. The drawer is only a preset library where users select, add or
+remove common grades.
+
+Professional parameters are same-surface translation and calibration evidence.
+Body-feel controls and engineering values are two views of one state, not two
+files or two modes.
+
+Blockers explain cause, affected channel, safe fallback and repair path. A
+disabled state without a reason is not accepted.
+
+## Acceptance Gate
+
+A UI slice using this system remains blocked if it looks like a backend
+terminal, top-level control center, plugin HUD, raw numeric table, row per
+device/channel, feature-reduced preset remote, hidden expert drawer or generic
+card pile. Browser/Electron evidence must cover the project matrix before any
+visual acceptance claim.

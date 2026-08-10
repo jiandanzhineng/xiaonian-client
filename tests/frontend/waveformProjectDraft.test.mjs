@@ -268,6 +268,74 @@ test('track matrix edits alter only the concrete device channel they target', ()
   assert.doesNotMatch(JSON.stringify(scene), /deviceId|targetId|clientId|bluetoothAddress|bleAddress|apiKey|token/i);
 });
 
+test('transparent template edits become concrete DG-Lab, YCY EMS and CUNZHI tracks', () => {
+  const project = buildWorkspaceWaveformProject({
+    source: 'library',
+    state: {
+      waveforms: [
+        { id: 'wave-1', name: '游戏短拍', samples: [0, 50, 0] },
+        { id: 'wave-2', name: '错峰片段', samples: [0, 90, 20, 0] },
+      ],
+      selectedWaveformId: 'wave-1',
+    },
+    engineering: {
+      ...engineering,
+      channels: { A: true, B: true },
+      strengthPercent: 88,
+      speedPercent: 96,
+      loopDurationMs: 6000,
+      loopCount: 3,
+      totalDurationMs: 24_000,
+    },
+    linked: {
+      cunzhiMotion: { enabled: true, valuePercent: 36, durationMs: 1500 },
+    },
+  });
+  const trackEdits = {
+    [sceneTrackEditKey('dglab-dglab-coyote-v4-1', 'electrical.pulse', 'A')]: { startMs: 0, durationMs: 6000, loopCount: 3, countdownIncluded: true },
+    [sceneTrackEditKey('dglab-dglab-coyote-v4-1', 'electrical.pulse', 'B')]: { materialId: 'wave-2', startMs: 1500, durationMs: 3000, loopCount: 6, countdownIncluded: true },
+    [sceneTrackEditKey('ycyEms-ycy-ems-v2-1', 'electrical.pulse', 'A')]: { startMs: 0, durationMs: 4000, loopCount: 4, countdownIncluded: true },
+    [sceneTrackEditKey('ycyEms-ycy-ems-v2-1', 'electrical.pulse', 'B')]: { materialId: 'wave-2', startMs: 1000, durationMs: 2000, loopCount: 5, countdownIncluded: false },
+    [sceneTrackEditKey('cunzhi-cunzhi01-first-party-1', 'vibration.power', 'M')]: { startMs: 3000, durationMs: 1500, loopCount: 6, countdownIncluded: false },
+  };
+
+  const scene = buildWorkspaceSceneProjectV2({
+    project,
+    slots: [
+      { id: 'dglab-dglab-coyote-v4-1', label: 'DG-Lab V4 #1', profileId: 'dglab.coyote.v4', role: 'electrical-host', instanceIndex: 1 },
+      { id: 'ycyEms-ycy-ems-v2-1', label: 'YCY EMS V2 #1', profileId: 'ycy.ems.v2', role: 'electrical-host', instanceIndex: 1 },
+      { id: 'cunzhi-cunzhi01-first-party-1', label: 'CUNZHI01 #1', profileId: 'cunzhi01.v1', role: 'hybrid', instanceIndex: 1 },
+    ],
+    trackEdits,
+  });
+  const normalized = normalizeSceneProjectV2(scene);
+  const dgA = normalized.tracks.find((track) => track.slotId === 'dglab-dglab-coyote-v4-1' && track.channel === 'A');
+  const dgB = normalized.tracks.find((track) => track.slotId === 'dglab-dglab-coyote-v4-1' && track.channel === 'B');
+  const ycyA = normalized.tracks.find((track) => track.slotId === 'ycyems-ycy-ems-v2-1' && track.channel === 'A');
+  const ycyB = normalized.tracks.find((track) => track.slotId === 'ycyems-ycy-ems-v2-1' && track.channel === 'B');
+  const cunzhiM = normalized.tracks.find((track) => track.slotId === 'cunzhi-cunzhi01-first-party-1' && track.endpointId === 'vibration.power');
+
+  assert.equal(normalized.totalDurationMs, 24_000);
+  assert.equal(normalized.outputTargets.some((target) => target.slotId === 'cunzhi-cunzhi01-first-party-1' && target.endpointId === 'electrical.envelope'), false);
+  assert.equal(dgA.clips[0].durationMs, 6000);
+  assert.equal(dgA.clips[0].loopCount, 3);
+  assert.equal(dgB.clips[0].startMs, 1500);
+  assert.equal(dgB.clips[0].durationMs, 3000);
+  assert.equal(dgB.clips[0].points[1].valuePercent, 79.2);
+  assert.equal(ycyA.clips[0].durationMs, 4000);
+  assert.equal(ycyA.clips[0].loopCount, 4);
+  assert.equal(ycyB.required, false);
+  assert.equal(ycyB.clips[0].startMs, 1000);
+  assert.equal(ycyB.clips[0].durationMs, 2000);
+  assert.equal(ycyB.clips[0].loopCount, 5);
+  assert.deepEqual(ycyB.clips[0].points.map((point) => point.valuePercent), [0, 79.2, 17.6, 0]);
+  assert.equal(cunzhiM.clips[0].startMs, 3000);
+  assert.equal(cunzhiM.clips[0].durationMs, 1500);
+  assert.equal(cunzhiM.clips[0].loopCount, 6);
+  assert.equal(cunzhiM.required, false);
+  assert.doesNotMatch(JSON.stringify(scene), /deviceId|targetId|clientId|bluetoothAddress|bleAddress|apiKey|token/i);
+});
+
 test('scene v2 draft refuses to pretend CUNZHI01 can receive frequency-sensitive output without lossy preview', () => {
   const project = buildWorkspaceWaveformProject({
     source: 'library',

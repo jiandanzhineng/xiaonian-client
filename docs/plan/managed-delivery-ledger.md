@@ -35,6 +35,24 @@ hidden expert-only controls, default engineering-number forms and conservative
 component sampling. Current evidence: `implemented` for this ledger/rule
 synchronization; `blocked` for final visible UI acceptance.
 
+2026-08-10 Signal Loom design-system correction: the `ui-ux-pro-max` design
+system output must be filtered, not blanket-rejected. The raw Bento/cyber/
+parallax/newsletter suggestions are now triaged into adopted, adapted and
+rejected rules in `docs/design/xiaonian-waveform-workbench-design-system.md`
+and `design-system/xiaonian-waveform-workbench/MASTER.md`, with an output-free
+visual preview under the current Codex visualization directory. A follow-up
+sample now exists at
+`/Users/apple/.codex/visualizations/2026/08/07/019fdda0-09ef-7821-ac0a-04426619831e/xiaonian-signal-loom-filtered-preview.html`
+to show the filtered result instead of only describing it. Adopted
+principles are task-bearing hero focus, timeline/progress spine, bento
+parent-child device modules, input focus, stateful command feedback, material
+intake friendliness, active capsules, low-cost signal ambience and visible
+drag/resize affordances. Rejected principles remain direct React/Tailwind/
+Motion imports, newsletter flows, all-monospace sci-fi HUD, global purple
+cyber palette, infinite marquee, decorative parallax, hover-only discovery and
+raw protocol-number primary forms. Evidence level: `implemented` design
+direction only; production UI acceptance remains `blocked`.
+
 ### Unfinished
 
 - P0: rebuild the unified waveform workspace around `xiaonian.scene-project.v2`
@@ -188,12 +206,25 @@ synchronization; `blocked` for final visible UI acceptance.
   improves the multi-device hierarchy and first-screen reach, but does not
   close the user's "眼前一亮/一页丝滑控制" acceptance: richer material management
   plus multi-clip waveform editing remain P0.
+  The transparent-template slice is now `mock-tested`: `推荐工程` cards no
+  longer only change device counts. `三设备错峰`, `灌肠 + 双主机` and
+  `杯体 + 电击` write real `fleet`, `engineering`, `linked`, `targets` and
+  per-track override state, select the generated editing track and produce a
+  backend-schema-valid output-free `scene-project.v2` draft. Browser evidence
+  clicks `三设备错峰`, observes three concrete devices, five enabled tracks,
+  YCY EMS B selection, CUNZHI `M` visibility and virtual preview/final-zero
+  behavior across the width/theme/source matrix. The mobile CSS orders
+  templates after the first real lanes at narrow widths so transparent
+  templates stay available without pushing the first channel below the STOP
+  bar; continuous resize also caught and fixed a `520px` CUNZHI stepper
+  off-screen regression and a `640px` safety-mode clipping regression.
   Remaining accepted-editor work is still P0: one combined material/file intake
-  that can be manipulated as sortable clips, multi-clip waveform drawing/
-  copying, left-handle browser negative proof, undo/history, richer device
-  generation management, sensor-threshold capture, stale-preview/recovery,
-  virtual readback/drift/reconnect recovery, packaged/native/low-resource
-  evidence and real-user acceptance.
+  that can be manipulated as sortable clips, waveform thumbnails/body-feel
+  tags/output-free hold preview, multi-clip waveform drawing/copying,
+  template preview/undo/share/migration, left-handle browser negative proof,
+  undo/history, richer device generation management, sensor-threshold capture,
+  stale-preview/recovery, virtual readback/drift/reconnect recovery,
+  packaged/native/low-resource evidence and real-user acceptance.
 
 - P0: finish real independent-main-client and hardware acceptance for safe
   shutdown. `xiaonian.stop-all.v1` plus the bounded historical first-party

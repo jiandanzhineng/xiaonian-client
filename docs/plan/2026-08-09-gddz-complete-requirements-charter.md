@@ -541,6 +541,12 @@ Aceternity Labs 作为 shadcn registry、Codex MCP 和本仓开发工具链接�
 如果候选会重建控制中心、品牌页、插件 HUD、后台终端、重复波形工作台、hover-only
 操作、精密手势或隐藏高级状态，必须拒绝。
 
+不得因某个原始建议含有“紫色赛博、营销 hero、跑马灯、视差”等不适配词语而全盘
+否定整个设计系统结果。正确流程是先拆成采用、改写、拒绝三层：把层次、焦点、状态
+反馈、直接输入、素材入口、空间连续性等可用部分转译成小念任务语言；把默认皮肤、
+营销叙事和无意义循环动效拒绝出生产。若效果无法靠文字判断，应先做 output-free
+可视化样张或小原型给用户看，再决定是否进入正式 Vue/Electron 实现。
+
 用户对“全部用上”的要求解释为：每个 UI round 必须系统性扫描组件库的相关类别和
 全部可用列表页，从时间线、bento/布局、tabs/胶囊、dock/快捷锚点、file upload/素材
 入口、focus cards、stateful buttons、draggable/resizable、background/noise/lines、
