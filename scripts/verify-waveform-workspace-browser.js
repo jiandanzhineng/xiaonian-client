@@ -551,7 +551,24 @@ async function main() {
             await assertCenterClickable(page, selectedMaterialChip, 'selected material chip');
             const selectedMaterialText = await selectedMaterialChip.evaluate((element) => element.textContent || '');
             assert.match(selectedMaterialText, /体感[\s\S]*时长[\s\S]*(?:点|无素材)[\s\S]*缩略预览[\s\S]*不输出设备/, 'selected material card needs body-feel, duration, quality and output-free preview semantics');
-            assert.ok(await selectedMaterialChip.locator('.scene-project__material-controls button').count() >= 4, 'material cards need visible order/preview/remove management controls');
+            assert.ok(await selectedMaterialChip.locator('.scene-project__material-grip').count() >= 1, 'material cards need direct drag reorder affordance');
+            const materialGrip = selectedMaterialChip.locator('.scene-project__material-grip');
+            assert.match(await materialGrip.getAttribute('aria-label'), /拖动[\s\S]*调整素材顺序/, 'material reorder needs an accessible direct-manipulation label');
+            if (width > 480) assert.match(await materialGrip.innerText(), /拖动排序/, 'desktop material reorder should read as direct manipulation, not backend ordering buttons');
+            assert.ok(await selectedMaterialChip.locator('.scene-project__material-controls button').count() >= 2, 'material cards keep preview/remove management controls after direct reorder');
+            assert.doesNotMatch(await selectedMaterialChip.locator('.scene-project__material-controls').innerText(), /前移|后移/, 'material management must not expose forward/back order buttons as the primary UI');
+            if (width > 480) {
+              const reorderTarget = page.locator('.scene-project__material-chip[data-state="available"]').first();
+              assert.ok(await reorderTarget.count(), 'desktop material shelf needs another visible card to drop onto');
+              const gripBox = await selectedMaterialChip.locator('.scene-project__material-grip').boundingBox();
+              const targetBox = await reorderTarget.boundingBox();
+              assert.ok(gripBox && targetBox, 'material drag reorder needs visible source grip and target card');
+              await page.mouse.move(gripBox.x + gripBox.width / 2, gripBox.y + gripBox.height / 2);
+              await page.mouse.down();
+              await page.mouse.move(targetBox.x + targetBox.width / 2, targetBox.y + targetBox.height / 2, { steps: 6 });
+              await page.mouse.up();
+              assert.match(await page.locator('.scene-project__material-shelf').innerText(), /已调整顺序/, 'material shelf should confirm direct drag reorder on the production card');
+            }
             await selectedMaterialChip.getByRole('button', { name: '锁定预览' }).click();
             assert.equal(await selectedMaterialChip.getAttribute('data-preview'), 'true', 'material preview lock should be visible on the exact production card');
             const previewLockedText = await page.locator('.scene-project__material-shelf').innerText();

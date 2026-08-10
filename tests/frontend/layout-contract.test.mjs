@@ -577,12 +577,24 @@ test('one native waveform workspace owns material intake without duplicating the
   assert.match(sceneProject, /materialQualityLabel/);
   assert.match(sceneProject, /materialPreviewHint/);
   assert.match(sceneProject, /materialChipAriaLabel/);
-  assert.match(sceneProject, /moveShelfMaterial\(item, -1\)/);
-  assert.match(sceneProject, /moveShelfMaterial\(item, 1\)/);
+  assert.match(sceneProject, /class="scene-project__material-grip"/);
+  assert.match(sceneProject, /拖动排序/);
+  assert.match(sceneProject, /reorderShelfMaterial/);
+  assert.match(sceneProject, /startMaterialPointerReorder/);
+  assert.match(sceneProject, /handleMaterialReorderKeydown/);
+  assert.match(sceneProject, /dropShelfMaterial\(\$event, item\)/);
   assert.match(sceneProject, /hideShelfMaterial\(item\)/);
   assert.match(sceneProject, /restoreHiddenMaterials/);
   assert.match(sceneProject, /toggleMaterialPreview\(item\)/);
+  assert.match(sceneProject, /拖动中 · 放到目标素材即可重排/);
+  assert.match(sceneProject, /已调整顺序/);
+  assert.match(sceneProject, /Alt\+ArrowLeft Alt\+ArrowRight Alt\+ArrowUp Alt\+ArrowDown/);
   assert.doesNotMatch(sceneProject, /replacementId|firstVisibleMaterialIdExcluding/);
+  const materialControlsTemplate = sceneProject.slice(
+    sceneProject.indexOf('class="scene-project__material-controls"'),
+    sceneProject.indexOf('<nav class="scene-project__source-adapters"'),
+  );
+  assert.doesNotMatch(materialControlsTemplate, />前移<|>后移</);
   assert.match(sceneProject, /class="scene-project__material-wave"/);
   assert.match(sceneProject, /class="scene-project__material-tags"/);
   assert.match(sceneProject, /class="scene-project__material-preview"/);
@@ -682,6 +694,9 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(sceneProject, /materialWorkbench\.order/);
   assert.match(sceneProject, /materialWorkbench\.hiddenIds/);
   assert.match(sceneProject, /materialWorkbench\.previewId/);
+  assert.match(sceneProject, /materialWorkbench\.dragId/);
+  assert.match(sceneProject, /materialWorkbench\.dropId/);
+  assert.match(sceneProject, /materialWorkbench\.lastMovedId/);
   assert.match(sceneProject, /selectedTrackBySource/);
   assert.match(sceneProject, /selectShelfMaterial\(item\)/);
   assert.match(sceneProject, /materialChipActionLabel/);
@@ -899,6 +914,8 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(css, /\.scene-project__material-shelf/);
   assert.match(css, /\.scene-project__material-rail/);
   assert.match(css, /\.scene-project__material-chip/);
+  assert.match(css, /\.scene-project__material-grip/);
+  assert.match(css, /\.scene-project__material-grip-dots/);
   assert.match(css, /\.scene-project__material-select/);
   assert.match(css, /\.scene-project__material-wave/);
   assert.match(css, /\.scene-project__material-tags/);
@@ -906,9 +923,14 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(css, /\.scene-project__material-action/);
   assert.match(css, /\.scene-project__material-controls/);
   assert.match(css, /\.scene-project__material-restore-all/);
+  assert.match(css, /\.scene-project__material-chip\[data-dragging='true'\]/);
+  assert.match(css, /\.scene-project__material-chip\[data-drop-target='true'\]/);
+  assert.match(css, /\.scene-project__material-chip\[data-last-moved='true'\]/);
+  assert.match(css, /\.scene-project__material-controls\s*\{[^}]*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)/s);
   assert.match(css, /\.scene-project__material-select\s*\{[^}]*grid-template-columns:\s*52px minmax\(0, 1fr\) auto/s);
   assert.match(css, /max-width:\s*480px[\s\S]*\.scene-project__material-select\s*\{[^}]*grid-template-columns:\s*38px minmax\(0, 1fr\) auto/s);
   assert.match(css, /max-width:\s*480px[\s\S]*\.scene-project__material-chip:not\(\[data-state='selected'\]\):not\(\[data-state='empty'\]\):not\(\[data-state='restore'\]\)/s);
+  assert.match(css, /max-width:\s*480px[\s\S]*\.scene-project__material-grip\s*\{[^}]*position:\s*absolute/s);
   assert.match(css, /\.scene-project__source-adapters/);
   assert.doesNotMatch(css, /\.scene-project__source-dock/);
   assert.doesNotMatch(css, /\.scene-project__source-tabs/);

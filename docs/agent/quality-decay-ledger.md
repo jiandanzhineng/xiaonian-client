@@ -1,5 +1,141 @@
 # Quality Decay Ledger
 
+## 2026-08-10 Material Direct Reorder Slice
+
+Base commit and rollback point: `5169291` (`checkpoint: add material workbench
+management`). Worktree at round start is clean except unrelated untracked
+`tmp/`, which is not touched. Scope is the production waveform workspace
+material shelf in `SceneProjectPanel.vue`, focused CSS, static contracts,
+browser verification and durable planning records. No backend scheduler,
+watchdog, independent main-client transport, BLE, MQTT, firmware, credentials,
+real device binding or physical output is changed; hardware evidence remains
+`blocked`.
+
+### Before Action
+
+User correction: visible `前移` / `后移` buttons make material ordering feel like
+backend data maintenance instead of a natural waveform workbench. The false
+assumption in the previous checkpoint was that adding order buttons made
+material management sufficiently usable. It did not: the main interaction
+should be direct spatial reorder, with keyboard or assistive alternatives as
+fallback only. This slice replaces the primary order controls with a visible
+drag/reorder affordance on the real material card, stateful drop feedback and
+keyboard-accessible movement, while preserving preview, hide, restore and the
+mobile first-lane guard.
+
+Invocation evidence: `node /Users/apple/.agent/verify-entrypoints.js` passed;
+reread `/Users/apple/.agent/DEVELOPMENT.md`, project `AGENTS.md`, product
+roadmap, requirements charter, long-term action plan, verification matrix,
+managed ledger, this ledger, `ui-ux-pro-max` `SKILL.md`,
+`quick-reference.md`, `pro-rules.md`,
+`docs/design/xiaonian-waveform-workbench-design-system.md` and
+`design-system/xiaonian-waveform-workbench/MASTER.md`. Ran `ui-ux-pro-max`
+searches for `desktop waveform material shelf drag reorder direct manipulation
+keyboard accessible touch`, design-system query `desktop companion waveform
+workbench material cards direct manipulation one page operational` with
+variance `8`, motion `6`, density `7`, and Vue stack query `vue drag reorder
+material cards keyboard focus responsive reduced motion`. Selected rules:
+keyboard access for all functionality, touch targets and spacing, visible
+ARIA labels, focus states, no hover-only discovery, direct manipulation,
+150-300ms cause-effect state feedback, reduced motion and rendered-output
+testing. Rejected raw recommendations: pricing/newsletter patterns, Roboto as
+a hard product font, marketing CTA structure, hover-only focus-card blur,
+inertial fling physics, direct React/Tailwind/Motion/dropzone imports and
+purple/cyber defaults.
+
+Aceternity evidence: current registry list returned `276` items at offsets
+`0`, `100` and `200`. Searches found draggable (`8`), timeline (`16`) and
+focus-card (`20`) families; viewed `@aceternity/draggable-card`,
+`@aceternity/focus-cards`, `@aceternity/timeline`,
+`@aceternity/stateful-button` and `@aceternity/file-upload`. Adopted only
+transferable principles: visible drag boundary, real-time selected/drop
+feedback, focus-card emphasis for the active material, timeline continuity,
+stateful command feedback and friendly intake language. Rejected direct
+component code, fling-card physics, hover-only blur, scroll-story timelines,
+infinite loaders and any effect that hides STOP/status/blockers/repair or
+turns the shelf into a component-gallery sample.
+
+Planned falsification tests: static contracts must fail if material cards
+return to user-facing `前移` / `后移` order buttons, if they lack a visible drag
+handle, if drag/drop state is missing, if keyboard movement has no handler, if
+Aceternity React/Tailwind/Motion/dropzone code is imported, or if hide/restore
+mutates source materials. Browser verification must prove the exact production
+shelf exposes a direct drag/reorder affordance, can reorder two visible
+material cards, reports the changed order in the same shelf, still supports
+preview lock, hide and restore, and still passes the width/theme/source/
+continuous-resize/zoom/keyboard and mobile first-viewport checks.
+
+### Result And Evidence
+
+- `implemented`: `SceneProjectPanel.vue` replaces the visible `前移` / `后移`
+  material order buttons with a production `scene-project__material-grip`
+  drag/reorder affordance on each sortable material card. The card itself still
+  assigns material to the selected track; preview lock, hide and restore remain
+  separate actions.
+- `implemented`: material shelf state now tracks `dragId`, `dropId` and
+  `lastMovedId`, announces `拖动中 · 放到目标素材即可重排`, highlights drop
+  targets, confirms `已调整顺序`, and clears transient ordering feedback when the
+  user switches to intake-only sources such as `导入文件` or `录制动作`.
+- `implemented`: keyboard and assistive fallback uses `Alt+ArrowLeft`,
+  `Alt+ArrowRight`, `Alt+ArrowUp` and `Alt+ArrowDown` on the material card or
+  grip. This preserves access without presenting forward/back buttons as the
+  primary UI.
+- `implemented`: `workspace.css` adds visible grip dots, drag/drop/last-moved
+  states and compact phone affordances while keeping the mobile first-viewport
+  guard.
+- `mock-tested`: `node --test tests/frontend/layout-contract.test.mjs` passed
+  with static guards for direct reorder affordance, drag/drop state, keyboard
+  movement, no material-control `前移` / `后移` labels, no incompatible Aceternity
+  runtime imports and no source-material deletion pattern.
+- `mock-tested`: `node --test tests/frontend/waveformProjectDraft.test.mjs`
+  passed, preserving the output-free `xiaonian.scene-project.v2` draft model.
+- `implemented`: `npm run build` passed after the final UI/source-state fixes.
+- `mock-tested`: `npm run verify:waveform-workspace:browser` passed for
+  `320/375/768/1024/1440/1920`, light/dark, `library/dglab/ycy`, continuous
+  resize, 125% zoom, keyboard order, direct material drag reorder, preview
+  lock, hide, restore, JSON intake, CUNZHI fail-closed, candidate blocking,
+  transparent templates and output-free virtual preview. During this round the
+  browser verifier exposed three useful problems before the final pass: phone
+  grip text was hidden and needed an accessible-label assertion instead of a
+  desktop-only text assumption; a stale `frontend/dist` run could falsely
+  replay a 320px first-lane failure until the build was refreshed; and
+  `lastMovedId` polluted `导入文件` / `录制动作` source status until transient
+  reorder feedback was cleared on source switch and intake status was given
+  priority.
+- `implemented`: visually inspected
+  `output/playwright/waveform-workspace/1024-light-library.png`,
+  `output/playwright/waveform-workspace/320-light-library.png` and
+  `output/playwright/waveform-workspace/768-dark-library.png`. Desktop shows
+  sortable material cards with grip strips and no `前移` / `后移` order buttons;
+  phone keeps the selected material shelf, source adapters, first device and
+  A/B channel cards above the STOP bar. This is visual sanity evidence, not
+  final user acceptance.
+- `implemented`: `git diff --check` passed.
+
+### Hostile Review
+
+This is the right direction for the specific defect class, but it is still not
+the final "one-page silky" waveform editor. Reorder state is workbench-local
+and not yet a persistent imported/generated/favorited material library. Mobile
+keeps only the currently relevant compact card visible to preserve first-lane
+reach, so full phone material management still needs a later dedicated flow
+that does not reintroduce horizontal hidden scrolling or push real tracks below
+STOP. The drag operation has mouse/pointer and keyboard evidence in the focused
+browser matrix, but packaged/native, low-resource, real-user and physical
+device evidence remain `blocked`. Multi-clip drawing/copying, true output-free
+hold/hover preview, undo/history, template share/migration and persistent
+material records remain P0.
+
+Quality dimension assessment: functionality `improved` for direct material
+reorder and non-primary keyboard movement; safety `unchanged` because the
+feature remains output-free and touches no scheduler; evidence integrity
+`improved` because browser checks caught stale-artifact and source-state
+contamination; installation `unchanged`; compatibility `unchanged`; UX
+`improved` for the reported button-pattern defect while final product
+acceptance remains `blocked`; performance `unknown` beyond focused browser
+checks; maintainability `improved` through localized reorder state and tests;
+observability `unchanged`; security `unchanged`.
+
 ## 2026-08-10 Material Workbench Management Slice
 
 Base commit and rollback point: `a61af4b` (`checkpoint: salvage waveform

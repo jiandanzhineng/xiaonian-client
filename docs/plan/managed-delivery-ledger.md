@@ -246,12 +246,20 @@ visible Workspace acceptance remains `blocked`.
   material-pool salvage step, not accepted one-page workbench completion.
   The follow-up material workbench management slice is also `mock-tested`: the
   production shelf now adds a workbench-local management layer for material
-  ordering, preview lock, move earlier/later, hide from current workbench and
-  restore hidden materials without mutating `state.waveforms` or changing an
-  already assigned timeline track. Browser evidence deliberately clicked
-  preview, hide and restore across the production matrix; it first caught and
-  fixed three meaningful regressions: hidden material replacing the active
-  track, phone first-lane loss at `320px`, and clipped phone action labels.
+  ordering, preview lock, hide from current workbench and restore hidden
+  materials without mutating `state.waveforms` or changing an already assigned
+  timeline track. The next direct-reorder correction is now `mock-tested`:
+  user-facing `前移` / `后移` order buttons are removed from the material card
+  controls, each sortable card owns a visible drag/reorder grip, drop targets
+  highlight with `放到这里`, the shelf confirms `已调整顺序`, and `Alt` plus
+  direction keys provide accessibility fallback without making button nudges
+  the primary UI. Browser evidence deliberately dragged a production material
+  card and also clicked preview, hide and restore across the production matrix;
+  it first caught and fixed meaningful regressions: hidden material replacing
+  the active track, phone first-lane loss at `320px`, clipped phone action
+  labels, phone grip text needing accessible-label validation rather than
+  desktop-only text, stale dist reuse during visual evidence, and reordered
+  shelf status leaking into `导入文件` / `录制动作` source states.
   Remaining accepted-editor work is still P0: one combined material/file intake
   with persistent imported/generated/favorited material records, true
   hold/hover preview behavior beyond preview lock, multi-clip waveform

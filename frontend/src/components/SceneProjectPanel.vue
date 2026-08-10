@@ -369,6 +369,9 @@ const materialWorkbench = reactive({
   order: [],
   hiddenIds: [],
   previewId: '',
+  dragId: '',
+  dropId: '',
+  lastMovedId: '',
 });
 const countdownPresets = Object.freeze([
   { value: 0, label: '自动' },
@@ -993,7 +996,15 @@ watch(sourceMaterialOptions, (items) => {
   materialWorkbench.order = materialWorkbench.order.filter((id) => validIds.has(id));
   materialWorkbench.hiddenIds = materialWorkbench.hiddenIds.filter((id) => validIds.has(id));
   if (materialWorkbench.previewId && !validIds.has(materialWorkbench.previewId)) materialWorkbench.previewId = '';
+  if (materialWorkbench.dragId && !validIds.has(materialWorkbench.dragId)) materialWorkbench.dragId = '';
+  if (materialWorkbench.dropId && !validIds.has(materialWorkbench.dropId)) materialWorkbench.dropId = '';
+  if (materialWorkbench.lastMovedId && !validIds.has(materialWorkbench.lastMovedId)) materialWorkbench.lastMovedId = '';
 }, { immediate: true });
+
+watch(() => props.source, () => {
+  materialWorkbench.lastMovedId = '';
+  clearMaterialDragState();
+});
 
 function normalizedMaterialOrderIds() {
   const sourceIds = sourceMaterialOptions.value.map((item) => item.value);
@@ -1269,12 +1280,17 @@ const materialShelfItems = computed(() => {
 });
 const currentMaterialLabel = computed(() => materialShelfItems.value.find((item) => item.selected)?.label || materialOptions.value[0]?.label || sourceFallbackLabels[timelineSource.value] || '素材池');
 const materialShelfHint = computed(() => {
+  if (materialWorkbench.dragId) return '拖动素材卡到目标位置即可重排；松手后仍只改变当前工作台顺序。';
   if (previewingMaterial.value) return `正在缩略预览 ${previewingMaterial.value.label}，只看波形和体感，不输出设备。`;
-  if (!sourceIsIntakeOnly.value) return '波形、文件和录制都作为片段进入同一条时间线；点素材即可换到当前轨。';
+  if (!sourceIsIntakeOnly.value) return '波形、文件和录制都作为片段进入同一条时间线；拖动重排，点素材换到当前轨。';
   return `${sourceFallbackLabels[props.source]}入口已打开；当前时间线继续使用${sourceFallbackLabels[timelineSource.value]}，加入后再替换素材。`;
 });
 const materialShelfStatus = computed(() => {
   const base = sourceIsIntakeOnly.value ? sourceStatusLabels[props.source] || '素材入口' : currentMaterialLabel.value;
+  if (materialWorkbench.dragId) return '拖动中 · 放到目标素材即可重排';
+  if (sourceIsIntakeOnly.value) return base;
+  const moved = orderedSourceMaterialOptions.value.find((item) => item.value === materialWorkbench.lastMovedId);
+  if (moved) return `${moved.label} · 已调整顺序`;
   if (sourceMaterialCount.value === 0) return base;
   if (hiddenMaterialCount.value > 0) return `${base} · ${materialOptions.value.length}/${sourceMaterialCount.value} 可见 · ${hiddenMaterialCount.value} 隐藏`;
   return `${base} · ${materialOptions.value.length} 个`;
@@ -1425,7 +1441,8 @@ function materialChipActionLabel(item) {
 
 function materialChipAriaLabel(item) {
   if (item.restoreAll) return `${item.label}，${item.detail}，${materialChipActionLabel(item)}`;
-  return `${item.label}，${item.sourceLabel || '素材'}，${item.bodyLabel || '体感待定'}，${item.durationLabel || '时长待定'}，${item.previewHint || '缩略预览不输出设备'}，${materialChipActionLabel(item)}`;
+  const reorderHint = canReorderShelfMaterial(item) ? '拖动可调整顺序，Alt 加方向键也可以移动，' : '';
+  return `${item.label}，${item.sourceLabel || '素材'}，${item.bodyLabel || '体感待定'}，${item.durationLabel || '时长待定'}，${item.previewHint || '缩略预览不输出设备'}，${reorderHint}${materialChipActionLabel(item)}`;
 }
 
 function selectShelfMaterial(item) {
@@ -1443,8 +1460,12 @@ function selectShelfMaterial(item) {
   updateTrackCell(cell, 'materialId', item.value);
 }
 
+function canReorderShelfMaterial(item) {
+  return !item.disabled && !item.restoreAll && materialOptions.value.length > 1;
+}
+
 function canMoveShelfMaterial(item, direction) {
-  if (item.disabled || item.restoreAll) return false;
+  if (!canReorderShelfMaterial(item)) return false;
   const values = materialOptions.value.map((entry) => entry.value);
   const index = values.indexOf(item.value);
   if (index < 0) return false;
@@ -1460,6 +1481,106 @@ function moveShelfMaterial(item, direction) {
   const targetIndex = nextOrder.indexOf(targetId);
   nextOrder.splice(direction < 0 ? targetIndex : targetIndex + 1, 0, item.value);
   materialWorkbench.order = nextOrder;
+  materialWorkbench.lastMovedId = item.value;
+}
+
+function reorderShelfMaterial(dragId, targetId) {
+  if (!dragId || !targetId || dragId === targetId) return false;
+  const visibleIds = materialOptions.value.map((entry) => entry.value);
+  const fromIndex = visibleIds.indexOf(dragId);
+  const targetIndex = visibleIds.indexOf(targetId);
+  if (fromIndex < 0 || targetIndex < 0) return false;
+  const nextOrder = normalizedMaterialOrderIds().filter((id) => id !== dragId);
+  nextOrder.splice(Math.min(targetIndex, nextOrder.length), 0, dragId);
+  materialWorkbench.order = nextOrder;
+  materialWorkbench.lastMovedId = dragId;
+  return true;
+}
+
+function clearMaterialDragState() {
+  materialWorkbench.dragId = '';
+  materialWorkbench.dropId = '';
+}
+
+function materialDragging(item) {
+  return canReorderShelfMaterial(item) && materialWorkbench.dragId === item.value;
+}
+
+function materialDropTarget(item) {
+  return canReorderShelfMaterial(item) && materialWorkbench.dropId === item.value && materialWorkbench.dragId !== item.value;
+}
+
+function materialLastMoved(item) {
+  return !materialWorkbench.dragId && canReorderShelfMaterial(item) && materialWorkbench.lastMovedId === item.value;
+}
+
+function startMaterialDrag(event, item) {
+  if (!canReorderShelfMaterial(item)) return;
+  materialWorkbench.dragId = item.value;
+  materialWorkbench.dropId = item.value;
+  event.dataTransfer?.setData('text/plain', item.value);
+  if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
+}
+
+function enterMaterialDrop(item) {
+  if (!materialWorkbench.dragId || !canReorderShelfMaterial(item)) return;
+  materialWorkbench.dropId = item.value;
+}
+
+function dropShelfMaterial(event, item) {
+  if (!materialWorkbench.dragId) return;
+  const dragId = event.dataTransfer?.getData('text/plain') || materialWorkbench.dragId;
+  reorderShelfMaterial(dragId, item.value);
+  clearMaterialDragState();
+}
+
+function finishMaterialDrag() {
+  clearMaterialDragState();
+}
+
+function startMaterialPointerReorder(event, item) {
+  if (!canReorderShelfMaterial(item)) return;
+  if (event.button !== undefined && event.button !== 0) return;
+  materialWorkbench.dragId = item.value;
+  materialWorkbench.dropId = item.value;
+  event.currentTarget?.setPointerCapture?.(event.pointerId);
+  event.preventDefault();
+}
+
+function moveMaterialPointerReorder(event) {
+  if (!materialWorkbench.dragId || typeof document === 'undefined') return;
+  const element = document.elementFromPoint(event.clientX, event.clientY);
+  const chip = element?.closest?.('.scene-project__material-chip');
+  const targetId = chip?.dataset?.materialId;
+  if (!targetId) return;
+  const target = materialOptions.value.find((item) => item.value === targetId);
+  if (target) enterMaterialDrop(target);
+}
+
+function finishMaterialPointerReorder(event) {
+  if (!materialWorkbench.dragId) return;
+  if (materialWorkbench.dropId && materialWorkbench.dropId !== materialWorkbench.dragId) {
+    reorderShelfMaterial(materialWorkbench.dragId, materialWorkbench.dropId);
+  }
+  event.currentTarget?.releasePointerCapture?.(event.pointerId);
+  clearMaterialDragState();
+}
+
+function cancelMaterialPointerReorder(event) {
+  event.currentTarget?.releasePointerCapture?.(event.pointerId);
+  clearMaterialDragState();
+}
+
+function handleMaterialReorderKeydown(event, item) {
+  if (!event.altKey || !canReorderShelfMaterial(item)) return;
+  if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+    event.preventDefault();
+    moveShelfMaterial(item, -1);
+  }
+  if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+    event.preventDefault();
+    moveShelfMaterial(item, 1);
+  }
 }
 
 function hideShelfMaterial(item) {
@@ -2104,8 +2225,41 @@ defineExpose({ mappingLabel });
                   <button v-if="hiddenMaterialCount > 0" type="button" class="scene-project__material-restore-all" @click="restoreHiddenMaterials">恢复隐藏</button>
                 </header>
                 <div class="scene-project__material-rail" role="list" aria-label="可分配素材">
-                  <article v-for="item in materialShelfItems" :key="item.value" class="scene-project__material-chip" :data-state="materialChipState(item)" :data-preview="materialPreviewing(item) ? 'true' : 'false'" role="listitem">
-                    <button type="button" class="scene-project__material-select" :aria-pressed="item.selected && !item.disabled" :aria-label="materialChipAriaLabel(item)" :title="item.previewHint" @click="selectShelfMaterial(item)">
+                  <article
+                    v-for="item in materialShelfItems"
+                    :key="item.value"
+                    class="scene-project__material-chip"
+                    :data-material-id="item.value"
+                    :data-state="materialChipState(item)"
+                    :data-preview="materialPreviewing(item) ? 'true' : 'false'"
+                    :data-dragging="materialDragging(item) ? 'true' : 'false'"
+                    :data-drop-target="materialDropTarget(item) ? 'true' : 'false'"
+                    :data-last-moved="materialLastMoved(item) ? 'true' : 'false'"
+                    :draggable="canReorderShelfMaterial(item)"
+                    :aria-grabbed="materialDragging(item) ? 'true' : 'false'"
+                    role="listitem"
+                    @dragstart="startMaterialDrag($event, item)"
+                    @dragenter.prevent="enterMaterialDrop(item)"
+                    @dragover.prevent="enterMaterialDrop(item)"
+                    @drop.prevent="dropShelfMaterial($event, item)"
+                    @dragend="finishMaterialDrag"
+                  >
+                    <button
+                      v-if="canReorderShelfMaterial(item)"
+                      type="button"
+                      class="scene-project__material-grip"
+                      :aria-label="`拖动 ${item.label} 调整素材顺序，Alt 加方向键也可以移动`"
+                      aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown"
+                      @pointerdown="startMaterialPointerReorder($event, item)"
+                      @pointermove="moveMaterialPointerReorder"
+                      @pointerup="finishMaterialPointerReorder"
+                      @pointercancel="cancelMaterialPointerReorder"
+                      @keydown="handleMaterialReorderKeydown($event, item)"
+                    >
+                      <span class="scene-project__material-grip-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+                      <em>拖动排序</em>
+                    </button>
+                    <button type="button" class="scene-project__material-select" :aria-pressed="item.selected && !item.disabled" :aria-keyshortcuts="canReorderShelfMaterial(item) ? 'Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown' : undefined" :aria-label="materialChipAriaLabel(item)" :title="item.previewHint" @click="selectShelfMaterial(item)" @keydown="handleMaterialReorderKeydown($event, item)">
                       <span class="scene-project__material-wave" aria-hidden="true">
                         <i v-for="(height, index) in item.waveformBars" :key="`${item.value}-bar-${index}`" :style="{ height: `${height}%` }"></i>
                       </span>
@@ -2117,8 +2271,6 @@ defineExpose({ mappingLabel });
                       <em class="scene-project__material-action">{{ materialChipActionLabel(item) }}</em>
                     </button>
                     <div v-if="!item.disabled && !item.restoreAll" class="scene-project__material-controls" aria-label="素材工作台管理">
-                      <button type="button" :disabled="!canMoveShelfMaterial(item, -1)" @click="moveShelfMaterial(item, -1)">前移</button>
-                      <button type="button" :disabled="!canMoveShelfMaterial(item, 1)" @click="moveShelfMaterial(item, 1)">后移</button>
                       <button type="button" :data-active="materialPreviewing(item)" :aria-label="materialPreviewing(item) ? '收起预览' : '锁定预览'" @click="toggleMaterialPreview(item)">{{ materialPreviewing(item) ? '收起' : '预览' }}</button>
                       <button type="button" aria-label="移出工作台" @click="hideShelfMaterial(item)">移出</button>
                     </div>

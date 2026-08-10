@@ -130,11 +130,24 @@ evidence or real-user acceptance.
 2026-08-10 `mock-tested`: the second production adoption slice turns the
 material shelf into a workbench-local management layer. Material cards now keep
 their source data read-only while the workbench can reorder visible cards,
-lock an output-free preview state, move a card earlier/later, hide it from the
-current workbench and restore hidden materials. Hiding a material does not
+lock an output-free preview state, hide it from the current workbench and
+restore hidden materials. Hiding a material does not
 delete `state.waveforms` and no longer rewrites already assigned timeline
 tracks. The focused browser matrix caught and fixed hidden-material replacement,
 `320px` first-lane loss and phone action-label clipping before passing. This
 still does not complete persistent material-library management, true hold
 preview playback/animation, multi-clip editing, packaged/native evidence or
 real-user acceptance.
+
+2026-08-10 `mock-tested`: the third production adoption slice corrects the
+material ordering interaction. User-facing forward/back order buttons are no
+longer the primary material UI; sortable cards use a visible drag/reorder grip,
+drop-target highlight, `already adjusted` shelf feedback and `Alt` plus
+direction-key fallback for keyboard access. The implementation stays in
+production Vue/CSS and does not import Aceternity React/Tailwind/Motion code.
+The focused browser matrix proves direct desktop drag reorder, phone
+accessibility labels, source-state reset after reorder, preview lock, hide,
+restore, mobile first-lane visibility, 125% zoom and all required widths/themes.
+This remains a workbench-local reorder layer, not persistent library
+management, final hold preview, full multi-clip editing or real-user
+acceptance.
