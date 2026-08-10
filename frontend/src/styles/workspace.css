@@ -311,7 +311,8 @@
   position: relative;
   min-width: 0;
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(132px, 0.18fr) minmax(0, 1fr);
+  align-items: stretch;
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--xn-text) 8%, transparent);
   border-radius: 18px;
@@ -326,16 +327,17 @@
 }
 .scene-project__lane-group-head {
   min-width: 0;
-  min-height: 58px;
+  min-height: 100%;
   display: grid;
-  grid-template-columns: minmax(124px, 0.28fr) minmax(0, 1fr);
-  align-items: stretch;
-  gap: 10px;
-  padding: 10px 12px;
-  border-bottom: 1px solid color-mix(in srgb, var(--xn-text) 8%, transparent);
+  grid-template-columns: 1fr;
+  align-content: start;
+  gap: 12px;
+  padding: 12px;
+  border-right: 1px solid color-mix(in srgb, var(--xn-text) 8%, transparent);
   color: var(--xn-teal);
   background:
-    linear-gradient(135deg, color-mix(in srgb, var(--xn-green) 13%, transparent), transparent 66%),
+    radial-gradient(circle at 12% 10%, color-mix(in srgb, var(--xn-green) 18%, transparent), transparent 42%),
+    linear-gradient(180deg, color-mix(in srgb, var(--xn-green) 13%, transparent), transparent 66%),
     color-mix(in srgb, var(--xn-stage) 48%, transparent);
 }
 .scene-project__lane-group-title,
@@ -344,15 +346,58 @@
   display: grid;
   align-content: center;
 }
-.scene-project__lane-group-title { gap: 2px; }
+.scene-project__lane-group-title { align-content: start; gap: 4px; }
 .scene-project__lane-group-head strong { overflow: hidden; color: var(--xn-text); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .scene-project__lane-group-head small { overflow: hidden; color: var(--xn-muted); font-size: 9px; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
 .scene-project__lane-group-head em { min-height: 26px; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border-radius: 999px; color: var(--xn-teal); background: color-mix(in srgb, var(--xn-green) 9%, transparent); font-size: 9px; font-style: normal; font-weight: 760; white-space: nowrap; }
+.scene-project__lane-group-status {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+  padding: 9px;
+  border: 1px solid color-mix(in srgb, var(--xn-green) 14%, transparent);
+  border-radius: 14px;
+  background:
+    linear-gradient(135deg, color-mix(in srgb, #fff 18%, transparent), transparent),
+    color-mix(in srgb, var(--xn-stage) 62%, transparent);
+}
+.scene-project__lane-group-status em,
+.scene-project__lane-group-status strong,
+.scene-project__lane-group-status small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.scene-project__lane-group-status em {
+  min-height: auto;
+  justify-content: start;
+  padding: 0;
+  color: var(--xn-muted);
+  background: transparent;
+  font-size: 8px;
+}
+.scene-project__lane-group-status strong {
+  color: var(--xn-text);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.scene-project__lane-group-status small {
+  color: var(--xn-muted);
+  font-size: 8px;
+}
+.scene-project__device-workbench {
+  min-width: 0;
+  display: grid;
+  align-content: stretch;
+  gap: 0;
+  padding: 8px 8px 8px 0;
+}
 .scene-project__device-bus {
   gap: 5px;
   padding: 7px;
   border: 1px solid color-mix(in srgb, var(--xn-teal) 13%, transparent);
-  border-radius: 16px;
+  border-radius: 16px 16px 0 0;
   background:
     linear-gradient(135deg, color-mix(in srgb, var(--xn-green) 9%, transparent), transparent 62%),
     color-mix(in srgb, var(--xn-stage) 66%, transparent);
@@ -491,13 +536,9 @@
   border-color: color-mix(in srgb, var(--xn-green) 42%, transparent);
   background: color-mix(in srgb, var(--xn-green) 9%, var(--xn-stage));
 }
-.scene-project__lane-stack {
+.scene-project__channel-deck {
   min-width: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(252px, 1fr));
-  gap: 6px;
-  margin: 0 8px 8px;
-  padding: 8px;
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--xn-text) 6%, transparent);
   border-top: 0;
@@ -508,18 +549,73 @@
     color-mix(in srgb, var(--xn-stage) 42%, transparent);
   background-size: 25% 100%, auto;
 }
-.scene-project__lane { min-width: 0; min-height: 92px; display: grid; grid-template-columns: minmax(72px, 0.26fr) minmax(0, 1fr); grid-template-rows: minmax(62px, 1fr) auto; overflow: hidden; border: 1px solid color-mix(in srgb, var(--xn-text) 6%, transparent); border-radius: 13px; background: color-mix(in srgb, var(--xn-stage) 58%, transparent); }
+.scene-project__channel-deck-head {
+  min-width: 0;
+  min-height: 30px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 5px 9px;
+  border-bottom: 1px solid color-mix(in srgb, var(--xn-text) 6%, transparent);
+}
+.scene-project__channel-deck-head span,
+.scene-project__channel-deck-head strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.scene-project__channel-deck-head span {
+  color: var(--xn-muted);
+  font-size: 8px;
+  font-weight: 760;
+}
+.scene-project__channel-deck-head strong {
+  color: var(--xn-text);
+  font-size: 9px;
+}
+.scene-project__lane-stack {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(188px, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 8px;
+  overflow: hidden;
+}
+.scene-project__lane { min-width: 0; min-height: 116px; display: grid; grid-template-columns: 1fr; grid-template-rows: auto minmax(66px, 1fr) auto; overflow: hidden; border: 1px solid color-mix(in srgb, var(--xn-text) 6%, transparent); border-radius: 13px; background: color-mix(in srgb, var(--xn-stage) 58%, transparent); }
 .scene-project__lane-stack .scene-project__lane:last-child { border-bottom: 1px solid color-mix(in srgb, var(--xn-text) 6%, transparent); }
 .scene-project__lane[data-clickable='true'] { cursor: pointer; transition: background 160ms ease, box-shadow 160ms ease; }
 .scene-project__lane[data-clickable='true']:hover,
 .scene-project__lane[data-clickable='true']:focus-visible { outline: 0; background: color-mix(in srgb, var(--xn-teal) 5%, transparent); box-shadow: inset 3px 0 0 color-mix(in srgb, var(--xn-teal) 46%, transparent); }
 .scene-project__lane[data-selected='true'] { border-color: color-mix(in srgb, var(--xn-green) 52%, transparent); background: linear-gradient(90deg, color-mix(in srgb, var(--xn-green) 10%, var(--xn-stage)), transparent 62%); box-shadow: inset 3px 0 0 var(--xn-green), 0 10px 24px color-mix(in srgb, var(--xn-green) 10%, transparent); }
-.scene-project__lane > header { min-width: 0; min-height: 100%; display: grid; grid-template-columns: 16px minmax(0, 1fr); align-content: center; align-items: center; gap: 5px; padding: 7px 8px; border-right: 1px solid color-mix(in srgb, var(--xn-text) 8%, transparent); color: var(--xn-teal); background: linear-gradient(180deg, color-mix(in srgb, var(--xn-green) 8%, transparent), color-mix(in srgb, var(--xn-stage) 72%, transparent)); }
+.scene-project__lane > header { min-width: 0; min-height: 36px; display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-content: center; align-items: center; gap: 6px; padding: 7px 8px; border-bottom: 1px solid color-mix(in srgb, var(--xn-text) 8%, transparent); color: var(--xn-teal); background: linear-gradient(90deg, color-mix(in srgb, var(--xn-green) 8%, transparent), color-mix(in srgb, var(--xn-stage) 72%, transparent)); }
 .scene-project__lane > header > svg { display: block; }
 .scene-project__lane > header > span { min-width: 0; display: grid; gap: 2px; }
 .scene-project__lane > header strong { overflow: hidden; color: var(--xn-text); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
 .scene-project__lane > header small { overflow: hidden; color: var(--xn-muted); font-size: 8px; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
-.scene-project__lane-canvas { position: relative; min-width: 0; min-height: 62px; overflow: hidden; background-image: linear-gradient(to right, color-mix(in srgb, var(--xn-text) 6%, transparent) 1px, transparent 1px); background-size: 25% 100%; }
+.scene-project__lane-current {
+  min-width: max-content;
+  max-width: 92px;
+  min-height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 7px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--xn-green) 18%, transparent);
+  border-radius: 999px;
+  color: var(--xn-teal);
+  background: color-mix(in srgb, var(--xn-green) 9%, var(--xn-stage));
+  font-size: 8px;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  font-weight: 820;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.scene-project__lane-canvas { position: relative; min-width: 0; min-height: 66px; overflow: hidden; background-image: linear-gradient(to right, color-mix(in srgb, var(--xn-text) 6%, transparent) 1px, transparent 1px); background-size: 25% 100%; }
 .scene-project__lane-canvas svg { width: 100%; height: 100%; display: block; }
 .scene-project__lane-canvas svg line { stroke: color-mix(in srgb, var(--xn-text) 7%, transparent); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .scene-project__lane-canvas svg polyline { fill: none; stroke: var(--xn-green); stroke-width: 2.2; vector-effect: non-scaling-stroke; }
@@ -1217,6 +1313,7 @@
   .scene-project__timeline { --track-label-width: 68px; }
   .scene-project__lane-group { grid-template-columns: 1fr; }
   .scene-project__lane-group-head { grid-template-columns: 1fr; align-items: stretch; border-right: 0; border-bottom: 1px solid color-mix(in srgb, var(--xn-text) 8%, transparent); }
+  .scene-project__device-workbench { padding: 0; }
   .scene-project__lane > header { padding-right: 8px; }
   .scene-project__timeline > header > button { display: none; }
   .scene-project__arrangements { grid-template-columns: 1fr; }
@@ -1358,6 +1455,8 @@
   .scene-project__lane-group-head strong { font-size: 10px; }
   .scene-project__lane-group-head small { display: none; }
   .scene-project__lane-group-head em { min-height: 20px; font-size: 8px; }
+  .scene-project__lane-group-status { display: none; }
+  .scene-project__device-workbench { padding: 0 5px 5px; }
   .scene-project__device-bus { gap: 5px; padding: 5px; border-radius: 12px; }
   .scene-project__device-bus-head { grid-template-columns: auto minmax(0, 1fr) auto; gap: 5px; }
   .scene-project__device-bus-head span { display: none; }
@@ -1376,13 +1475,16 @@
   .scene-project__device-bus-track small { display: none; }
   .scene-project__device-bus-line { height: 8px; }
   .scene-project__device-bus-line > i { inset-block: 1px; min-width: 8px; }
-  .scene-project__lane-stack { grid-template-columns: 1fr; gap: 5px; margin: 0 5px 5px; padding: 5px; }
-  .scene-project__lane { min-height: 58px; grid-template-columns: minmax(48px, 0.24fr) minmax(0, 1fr); }
-  .scene-project__lane-canvas { min-height: 52px; }
-  .scene-project__lane > header { grid-template-columns: 1fr; gap: 2px; padding-inline: 5px; border-right: 1px solid color-mix(in srgb, var(--xn-text) 8%, transparent); border-bottom: 0; }
+  .scene-project__channel-deck { border-radius: 0 0 12px 12px; }
+  .scene-project__channel-deck-head { display: none; }
+  .scene-project__lane-stack { grid-template-columns: 1fr; gap: 5px; margin: 0; padding: 5px; }
+  .scene-project__lane { min-height: 76px; grid-template-columns: 1fr; grid-template-rows: auto minmax(48px, 1fr) auto; }
+  .scene-project__lane-canvas { min-height: 48px; }
+  .scene-project__lane > header { min-height: 26px; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; padding: 4px 5px; border-right: 0; border-bottom: 1px solid color-mix(in srgb, var(--xn-text) 8%, transparent); }
   .scene-project__lane > header > svg,
   .scene-project__lane > header small { display: none; }
   .scene-project__lane > header strong { font-size: 8px; }
+  .scene-project__lane-current { max-width: 78px; min-height: 19px; padding-inline: 5px; font-size: 7px; }
   .scene-project__lane-clip { top: 7px; min-width: 76px; height: 34px; grid-template-columns: 7px minmax(0, 1fr) 7px; gap: 4px; padding-inline: 5px; }
   .scene-project__clip-handle { width: 7px; height: 22px; }
   .scene-project__clip-content strong { font-size: 9px; }

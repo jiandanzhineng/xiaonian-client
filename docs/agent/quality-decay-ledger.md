@@ -1,5 +1,145 @@
 # Quality Decay Ledger
 
+## 2026-08-10 Device Module Channel Deck Follow-up
+
+Base commit and rollback point: `e11b7a8` (`checkpoint: refine current value
+time window`). Worktree at round start contains only unrelated untracked
+`tmp/`, which remains untouched. Scope is the visible Workspace waveform/scene
+UI, focused static/browser verification and durable planning records. No
+physical output, scheduler, watchdog, independent main-client transport, BLE,
+MQTT, firmware, credential or physical device binding is changed; hardware
+evidence remains `blocked`.
+
+### Before Action
+
+User correction: the value-control grammar is now explicit. The outer control
+is the current value editor: visible number, direct input and micro-adjust are
+available without expansion. Expansion is only the preset library for selecting,
+adding and deleting common grades. The remaining user concern is the multi-
+device channel visualization: it still risks reading as "device header plus
+channel rows" instead of a natural device module. A concrete device should feel
+like one physical control surface with a shared time window and a local channel
+deck; A/B or typed endpoints remain independent, but they must be perceived as
+children of the same device rather than detached table rows.
+
+False assumptions removed: if device groups have borders and A/B channels are
+side-by-side, the UI is automatically intuitive. Corrected assumption: the
+parent device must own the visual frame, the shared `设备时间窗` must sit in the
+same workbench as the channel deck, and each channel card must carry its own
+current value and timeline without looking like a spreadsheet row. Mobile may
+stack channel cards, but must not rely on hidden horizontal sliding or a barely
+visible first lane.
+
+`ui-ux-pro-max` invocation evidence for this round: reread `SKILL.md`,
+`references/quick-reference.md` and `references/pro-rules.md`; ran design-
+system query `desktop companion waveform multi device channel visualization
+direct value one page workbench` with `--variance 8 --motion 6 --density 7`;
+ran UX query `multi device channel timeline direct manipulation no table
+mobile first`; ran Vue stack query `Vue dashboard timeline accessible input
+performance`. Selected rules: mobile-first content priority, no horizontal
+scroll as a primary workflow, visible labels and input affordance, semantic
+buttons, focus states, direct manipulation with visible alternatives, bento
+parent/child hierarchy, timeline/status near the action, touch target minimums
+and reduced-motion safety. Rejected generated suggestions: newsletter/content-
+first pattern, purple cyber palette, decorative parallax, marketing hero,
+hover-only effects, density-only compression and raw protocol-number forms as
+the default workflow.
+
+Aceternity evidence for this round: registry breadth was checked at offsets
+`0`, `100` and `200` and still returns 276 items. The first combined search
+`timeline bento draggable input stateful button` returned 0 and was rejected as
+non-evidence; separate searches for `timeline`, `bento`, `draggable`, `input`
+and `stateful` returned relevant families. Viewed `@aceternity/timeline`,
+`@aceternity/bento-grid`, `@aceternity/input`,
+`@aceternity/stateful-button` and `@aceternity/draggable-card`. Adopted
+transferable principles: progress spine, parent/child bento grouping, explicit
+input affordance, selected-state feedback and visible drag/resize boundaries.
+Rejected direct React/Tailwind/Motion imports, scroll-driven marketing
+timeline, hover-only card behavior, gesture-only card stacks, testimonials,
+pricing, globe, terminal and decorative shader components.
+
+Planned falsification tests: static contracts must fail if the device workbench
+wrapper is missing, if the channel deck collapses back to the old table-like
+left-row layout, if channel cards lack visible current-value chips, or if the
+old duplicate `scene-project__channel-map` layer returns. Browser verification
+must prove each DG-Lab/YCY EMS group has one visible device workbench, the
+shared time window remains clickable, desktop A/B siblings remain side-by-side
+inside the channel deck, mobile widths still show device identity, time-window
+controls and the first real channel card above STOP, and no changed labels clip
+under continuous resize or 125% zoom. Visual acceptance remains `blocked` until
+the user reviews the actual surface.
+
+### During Action
+
+Moved each timeline group from a header-plus-lane-list shape into a concrete
+device module: the left rail now owns device identity and a compact current-
+device status, while a new `.scene-project__device-workbench` owns the
+operable `设备时间窗` and the local `.scene-project__channel-deck`. Each channel
+card now carries a `.scene-project__lane-current` chip so A/B or typed tracks
+show their current value inside the card, not only in the shared time-window
+overview or the side editor. The channel card layout changed from a left label
+column to a top label strip plus timeline canvas, reducing spreadsheet/row
+read without removing independent channel editing.
+
+The first browser matrix attempt exposed a real regression at `1024px`: DG-Lab
+A/B channels stacked vertically inside the new device workbench, which would
+recreate the user's "one row per channel" objection. The fix reduced the
+channel-card minimum width from `252px` to `188px` and narrowed the device
+identity rail from `150px` to `132px`, while keeping text-fit checks, center
+hit-tests and mobile first-viewport checks intact. A visual pass then found the
+identity rail status was floating at the bottom and creating empty-card feel;
+it now aligns near the device title instead of using `space-between`.
+
+No hardware, scheduler, transport, credential, independent-main-client,
+firmware, BLE or MQTT code was touched.
+
+### Result And Evidence
+
+- `implemented`: each concrete device group has a dedicated
+  `.scene-project__device-workbench` containing its shared `设备时间窗` and local
+  `.scene-project__channel-deck`.
+- `implemented`: channel cards now use a top header with a visible
+  `.scene-project__lane-current` value chip instead of a table-like left-row
+  label column.
+- `implemented`: desktop channel cards have a lower minimum width so DG-Lab
+  and YCY EMS A/B siblings remain side-by-side at `1024px`.
+- `mock-tested`: `node --test tests/frontend/layout-contract.test.mjs` passed
+  31 tests and now rejects missing device workbench/channel deck/current-value
+  chips or return of the old table-like grid contract.
+- `mock-tested`: `node --test tests/frontend/waveformProjectDraft.test.mjs`
+  passed 17 tests, preserving output-free scene v2 model behavior.
+- `implemented`: `npm run build` completed successfully after the final CSS
+  change.
+- `mock-tested`: `npm run verify:waveform-workspace:browser` passed the
+  production-browser matrix for `320/375/768/1024/1440/1920`, light/dark,
+  `library/dglab/ycy`, continuous `320..1920`, `1.25` zoom, keyboard order,
+  direct current-value typing/presets, device workbench geometry, clickable
+  time-window tracks, desktop A/B side-by-side channel decks, phone
+  device/time-window/first-channel visibility, JSON intake, CUNZHI fail-
+  closed, candidate blocked state, virtual preview start/stop and regenerated
+  screenshots under `output/playwright/waveform-workspace/`.
+
+### Hostile Review
+
+This is a meaningful UI-structure repair, not final product acceptance. The
+surface now reads more like concrete devices with local channel decks, and the
+test suite caught an actual 1024px single-column regression before it could be
+called accepted. However the broader waveform workbench is still a transitional
+slice: combined material/file intake, richer multi-clip waveform editing,
+copy/undo/history, deeper generation management, sensor-threshold capture,
+stale-preview recovery, virtual readback/drift/disconnect, packaged/native/
+low-resource evidence and real-user review remain P0/P1. Physical-device
+readback remains `blocked` until explicitly authorized.
+
+Quality dimension assessment: functionality `improved` for channel ownership
+and current-value visibility; safety `unchanged` because the preview remains
+output-free; evidence integrity `improved` because browser verification caught
+and fixed a real desktop regression; installation `unchanged`; compatibility
+`unchanged`; UX `improved` but final visual acceptance remains `blocked`;
+performance `unknown` beyond focused browser matrix; maintainability
+`improved` through explicit device workbench/channel deck semantics;
+observability `unchanged`; security `unchanged`.
+
 ## 2026-08-10 Current-Value Control And Device Map Intuition Follow-up
 
 Base commit and rollback point: `2ac3b6d` (`checkpoint: make device bus

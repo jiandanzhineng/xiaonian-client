@@ -101,8 +101,11 @@ async function inspectWorkspace(page) {
       '.scene-project__device-bus-track-value',
       '.scene-project__device-bus-line',
       '.scene-project__device-bus-track small',
+      '.scene-project__channel-deck-head span',
+      '.scene-project__channel-deck-head strong',
       '.scene-project__lane > header strong',
       '.scene-project__lane > header small',
+      '.scene-project__lane-current',
       '.scene-project__lane-clip strong',
       '.scene-project__lane-clip em',
       '.scene-project__lane-actions button',
@@ -351,14 +354,22 @@ async function assertCenterClickable(page, locator, label) {
   assert.equal(result.ok, true, `${label} center is intercepted at ${result.x},${result.y} by ${result.topLabel}; geometry=${JSON.stringify(result)}`);
 }
 
-async function assertSiblingChannelTilesShareDeviceRow(page, groupLocator, label) {
+async function assertSiblingChannelTilesShareDeviceDeck(page, groupLocator, label) {
   const aLane = groupLocator.locator('.scene-project__lane').filter({ hasText: 'A 通道' }).first();
   const bLane = groupLocator.locator('.scene-project__lane').filter({ hasText: 'B 通道' }).first();
   const [aBox, bBox] = await Promise.all([aLane.boundingBox(), bLane.boundingBox()]);
   assert.ok(aBox, `${label} A channel tile must be visible`);
   assert.ok(bBox, `${label} B channel tile must be visible`);
-  assert.ok(Math.abs(aBox.y - bBox.y) <= 18, `${label} A/B channels should share one device row on desktop: ${JSON.stringify({ aBox, bBox })}`);
+  assert.ok(Math.abs(aBox.y - bBox.y) <= 18, `${label} A/B channels should share one device channel deck on desktop: ${JSON.stringify({ aBox, bBox })}`);
   assert.ok(Math.abs(aBox.x - bBox.x) >= Math.min(aBox.width, bBox.width) * 0.6, `${label} A/B channels should be side-by-side rather than one column: ${JSON.stringify({ aBox, bBox })}`);
+  const headBox = await groupLocator.locator('.scene-project__lane-group-head').boundingBox();
+  const workbenchBox = await groupLocator.locator('.scene-project__device-workbench').boundingBox();
+  assert.ok(headBox?.width > 120 && workbenchBox?.width > 320, `${label} needs a device identity rail plus channel workbench: ${JSON.stringify({ headBox, workbenchBox })}`);
+  assert.ok(workbenchBox.x > headBox.x + headBox.width * 0.7, `${label} workbench should sit beside the device identity rail on desktop: ${JSON.stringify({ headBox, workbenchBox })}`);
+  const deckBox = await groupLocator.locator('.scene-project__channel-deck').boundingBox();
+  assert.ok(deckBox?.width > 240 && deckBox.height >= Math.max(aBox.height, bBox.height), `${label} channel deck should visibly contain channel cards: ${JSON.stringify({ deckBox, aBox, bBox })}`);
+  assert.ok(await aLane.locator('.scene-project__lane-current').count() >= 1, `${label} A channel card needs its own current-value chip`);
+  assert.ok(await bLane.locator('.scene-project__lane-current').count() >= 1, `${label} B channel card needs its own current-value chip`);
   const busBox = await groupLocator.locator('.scene-project__device-bus').boundingBox();
   assert.ok(busBox?.width > 180 && busBox.height >= 48, `${label} device bus should be a visible shared time window control: ${JSON.stringify(busBox)}`);
   const busButtons = groupLocator.locator('.scene-project__device-bus-track');
@@ -377,9 +388,12 @@ async function assertMobileDeviceBusReadable(page, label) {
   const groupLocator = page.locator('.scene-project__lane-group').filter({ hasText: label }).first();
   const busBox = await groupLocator.locator('.scene-project__device-bus').boundingBox();
   assert.ok(busBox?.width > 120 && busBox.height >= 44, `${label} phone device bus should remain visible: ${JSON.stringify(busBox)}`);
+  assert.ok(await groupLocator.locator('.scene-project__device-workbench').count() === 1, `${label} phone should keep one device workbench wrapper`);
+  assert.ok(await groupLocator.locator('.scene-project__channel-deck').count() === 1, `${label} phone should keep one channel deck`);
   assert.ok(await groupLocator.locator('.scene-project__device-bus-track').count() >= 2, `${label} phone device bus should retain per-channel controls`);
   assert.ok(await groupLocator.locator('.scene-project__device-bus-line > i').count() >= 2, `${label} phone device bus should retain per-channel timing rails`);
   assert.ok(await groupLocator.locator('.scene-project__device-bus-track-value').count() >= 2, `${label} phone device bus should retain visible current values`);
+  assert.ok(await groupLocator.locator('.scene-project__lane-current').count() >= 1, `${label} phone first channel card should keep a current-value chip`);
   await assertCenterClickable(page, groupLocator.locator('.scene-project__device-bus-track').first(), `${label} phone device bus first track`);
   assert.equal(await groupLocator.locator('.scene-project__channel-map').count(), 0, `${label} phone must not rely on the old duplicate channel shortcut layer`);
 }
@@ -464,7 +478,7 @@ async function main() {
             assert.doesNotMatch(boardText, /联动编队|设备编队/);
             assert.equal(await page.locator('.scene-project__device-board, .scene-project__device-card, .scene-project__track-chip, .scene-project__device-library').count(), 0, 'old duplicate device board/library must not return');
             const firstGroupHeadText = await page.locator('.scene-project__lane-group-head').first().innerText();
-            if (width > 480) assert.match(firstGroupHeadText, /8 秒同步窗[\s\S]*2条启用/);
+            if (width > 480) assert.match(firstGroupHeadText, /8 秒[\s\S]*2 启用[\s\S]*2 轨/);
             else assert.match(firstGroupHeadText, /DG-Lab V[34] #1/);
             const deviceDockText = await page.locator('.scene-project__device-dock').innerText();
             assert.match(deviceDockText, /设备[\s\S]*三设备联动[\s\S]*DG-Lab 电击主机[\s\S]*YCY 电击主机/);
@@ -499,8 +513,8 @@ async function main() {
             const dglabGroup = page.locator('.scene-project__lane-group').filter({ hasText: 'DG-Lab V4 #1' });
             const ycyBGroup = page.locator('.scene-project__lane-group').filter({ hasText: 'YCY EMS V2 #1' });
             if (width >= 1024) {
-              await assertSiblingChannelTilesShareDeviceRow(page, dglabGroup, `${width}px ${theme} DG-Lab V4 #1`);
-              await assertSiblingChannelTilesShareDeviceRow(page, ycyBGroup, `${width}px ${theme} YCY EMS V2 #1`);
+              await assertSiblingChannelTilesShareDeviceDeck(page, dglabGroup, `${width}px ${theme} DG-Lab V4 #1`);
+              await assertSiblingChannelTilesShareDeviceDeck(page, ycyBGroup, `${width}px ${theme} YCY EMS V2 #1`);
             }
             if (width <= 375) {
               await assertMobileDeviceBusReadable(page, 'DG-Lab V4 #1');

@@ -242,11 +242,13 @@ firmware or device registry.
   proven motor A/B/C tracks, every YCY enema exposes only proven pump/pressure/
   battery semantics for its generation, and CUNZHI01 keeps electrical envelope,
   vibration, kegel pressure, tiptoe pressure and game-mode state separate. The
-  current focused UI evidence makes each concrete device's shared time-window
-  bus an operable per-channel selector and removes the duplicate channel
-  shortcut layer; this is a direction gate for the workbench, not a final
-  acceptance substitute. This evidence is not physical dispatch, real readback,
-  mature Workspace acceptance or hardware evidence.
+  current focused UI evidence makes each concrete device's shared `设备时间窗`
+  an operable per-channel selector, removes the duplicate channel shortcut
+  layer, and introduces a device identity rail plus local channel deck where
+  each channel card owns its current-value chip and timeline canvas instead of
+  reverting to a table-like row. This is a direction gate for the workbench,
+  not a final acceptance substitute. This evidence is not physical dispatch,
+  real readback, mature Workspace acceptance or hardware evidence.
 - Development evidence must belong to the visible runtime. Each launcher now
   owns a per-launch UUID-marked Vite response, treats Electron single-instance
   conflict as an explicit nonzero failure and retries SIGINT/SIGTERM through

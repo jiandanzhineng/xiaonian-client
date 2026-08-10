@@ -141,6 +141,18 @@ synchronization; `blocked` for final visible UI acceptance.
   current-value controls so `2.95 秒`, `2.95`, `-0.25s` and `+0.25s` stay
   visible together. This is still a conservative transition, not final
   "眼前一亮" product acceptance.
+  The device-module channel-deck follow-up is now `mock-tested`: each concrete
+  device group has a left identity rail and a right
+  `.scene-project__device-workbench` that contains the operable `设备时间窗` plus a local
+  `.scene-project__channel-deck`; each channel card has its own current-value
+  chip and top label instead of the previous table-like left label column. The
+  first browser run caught a real `1024px` regression where DG-Lab A/B stacked
+  vertically; the final layout narrows the device rail and channel-card minimum
+  width so DG-Lab and YCY EMS A/B siblings remain side-by-side at desktop
+  widths while phone widths still show the device name, time-window controls
+  and first real channel card above STOP. This improves the device/channel
+  mental model but remains blocked for final user taste, richer waveform
+  editing and hardware evidence.
   Remaining accepted-editor work is still P0: one combined material/file intake
   that can be manipulated as sortable clips, multi-clip waveform drawing/
   copying, left-handle browser negative proof, undo/history, richer device

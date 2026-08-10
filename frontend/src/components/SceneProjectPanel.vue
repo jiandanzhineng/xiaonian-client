@@ -1175,6 +1175,11 @@ function trackCellBusValue(cell) {
   return `${formatControlCompactDuration(trackCellValue(cell, 'durationMs'))} × ${trackCellValue(cell, 'loopCount')}`;
 }
 
+function timelineRowCurrentValue(row) {
+  if (!row?.cellKey || row.blockedReason) return '待证据';
+  return trackCellBusValue(trackCellByKey(row.cellKey));
+}
+
 function trackCellStartLine(cell) {
   if (!cell.editable || cell.blocked) return trackCellKindLabel(cell);
   return `起点 ${formatControlDuration(trackCellValue(cell, 'startMs'))}`;
@@ -1646,6 +1651,13 @@ defineExpose({ mappingLabel });
                 <article v-for="group in timelineGroups" :key="group.key" class="scene-project__lane-group" :data-active="rowHasSelectedTrack(group) ? 'true' : 'false'">
                   <header class="scene-project__lane-group-head">
                     <span class="scene-project__lane-group-title"><strong>{{ group.label }}</strong><small>{{ group.detail }}</small></span>
+                    <span class="scene-project__lane-group-status">
+                      <em>当前设备</em>
+                      <strong>{{ group.windowLabel }}</strong>
+                      <small>{{ group.activeCount }} 启用 · {{ group.rows.length }} 轨{{ group.blockedCount > 0 ? ` · ${group.blockedCount} 阻断` : '' }}</small>
+                    </span>
+                  </header>
+                  <div class="scene-project__device-workbench" :aria-label="`${group.label} 设备通道工作台`">
                     <div class="scene-project__device-bus" aria-label="设备时间窗与通道选择">
                       <div class="scene-project__device-bus-head">
                         <span>设备时间窗</span><strong>{{ group.statusLine }}</strong><em>{{ group.rows.length }} 轨</em>
@@ -1661,33 +1673,38 @@ defineExpose({ mappingLabel });
                         </button>
                       </div>
                     </div>
-                  </header>
-                  <div class="scene-project__lane-stack">
-                    <article v-for="row in group.rows" :key="row.key" class="scene-project__lane" :data-kind="row.kind" :data-selected="selectedTrack?.cell?.key === row.cellKey" :data-clickable="row.cellKey ? 'true' : 'false'" :role="row.cellKey ? 'button' : undefined" :tabindex="row.cellKey ? 0 : undefined" @click="selectTimelineRow(row)" @keydown.enter.prevent="selectTimelineRow(row)" @keydown.space.prevent="selectTimelineRow(row)">
-                      <header><component :is="row.kind === 'electrical' ? Waves : Activity" :size="15" /><span><strong>{{ row.trackLabel || row.detail }}</strong><small>{{ row.trackMeta || row.label }}</small></span></header>
-                      <div class="scene-project__lane-canvas">
-                        <svg v-if="row.kind === 'electrical'" viewBox="0 0 1000 80" preserveAspectRatio="none" role="img" :aria-label="`${row.label}强弱曲线`">
-                          <line v-for="y in [15, 42, 69]" :key="y" x1="0" :y1="y" x2="1000" :y2="y" />
-                          <polyline :points="row.points" />
-                        </svg>
-                        <span v-else-if="row.kind === 'blocked'" class="scene-project__blocked-lane"><em>{{ row.blockedReason }}</em></span>
-                        <template v-else>
-                          <span v-for="block in row.blocks" :key="block.key" :style="{ left: block.left, width: block.width }"><em>{{ block.label }}</em></span>
-                        </template>
-                        <button v-if="row.clip" type="button" class="scene-project__lane-clip" :style="row.clip.style" :aria-label="row.clip.ariaLabel" @pointerdown.stop="beginTimelineClipInteraction(row, 'move', $event)" @click.stop="selectTimelineRow(row)">
-                          <span class="scene-project__clip-handle" data-edge="start" aria-hidden="true" @pointerdown.stop="beginTimelineClipInteraction(row, 'resize-start', $event)"></span>
-                          <span class="scene-project__clip-content"><strong>{{ row.clip.label }}</strong><em>{{ row.clip.detail }}</em></span>
-                          <span class="scene-project__clip-handle" data-edge="end" aria-hidden="true" @pointerdown.stop="beginTimelineClipInteraction(row, 'resize-end', $event)"></span>
-                        </button>
-                        <i v-if="previewRun" class="scene-project__playhead" :style="{ left: `${previewProgress * 100}%` }" aria-hidden="true"></i>
+                    <section class="scene-project__channel-deck" aria-label="设备通道轨道">
+                      <header class="scene-project__channel-deck-head">
+                        <span>通道轨道</span><strong>{{ group.detail }}</strong>
+                      </header>
+                      <div class="scene-project__lane-stack">
+                        <article v-for="row in group.rows" :key="row.key" class="scene-project__lane" :data-kind="row.kind" :data-selected="selectedTrack?.cell?.key === row.cellKey" :data-clickable="row.cellKey ? 'true' : 'false'" :role="row.cellKey ? 'button' : undefined" :tabindex="row.cellKey ? 0 : undefined" @click="selectTimelineRow(row)" @keydown.enter.prevent="selectTimelineRow(row)" @keydown.space.prevent="selectTimelineRow(row)">
+                          <header><component :is="row.kind === 'electrical' ? Waves : Activity" :size="15" /><span><strong>{{ row.trackLabel || row.detail }}</strong><small>{{ row.trackMeta || row.label }}</small></span><em class="scene-project__lane-current">{{ timelineRowCurrentValue(row) }}</em></header>
+                          <div class="scene-project__lane-canvas">
+                            <svg v-if="row.kind === 'electrical'" viewBox="0 0 1000 80" preserveAspectRatio="none" role="img" :aria-label="`${row.label}强弱曲线`">
+                              <line v-for="y in [15, 42, 69]" :key="y" x1="0" :y1="y" x2="1000" :y2="y" />
+                              <polyline :points="row.points" />
+                            </svg>
+                            <span v-else-if="row.kind === 'blocked'" class="scene-project__blocked-lane"><em>{{ row.blockedReason }}</em></span>
+                            <template v-else>
+                              <span v-for="block in row.blocks" :key="block.key" :style="{ left: block.left, width: block.width }"><em>{{ block.label }}</em></span>
+                            </template>
+                            <button v-if="row.clip" type="button" class="scene-project__lane-clip" :style="row.clip.style" :aria-label="row.clip.ariaLabel" @pointerdown.stop="beginTimelineClipInteraction(row, 'move', $event)" @click.stop="selectTimelineRow(row)">
+                              <span class="scene-project__clip-handle" data-edge="start" aria-hidden="true" @pointerdown.stop="beginTimelineClipInteraction(row, 'resize-start', $event)"></span>
+                              <span class="scene-project__clip-content"><strong>{{ row.clip.label }}</strong><em>{{ row.clip.detail }}</em></span>
+                              <span class="scene-project__clip-handle" data-edge="end" aria-hidden="true" @pointerdown.stop="beginTimelineClipInteraction(row, 'resize-end', $event)"></span>
+                            </button>
+                            <i v-if="previewRun" class="scene-project__playhead" :style="{ left: `${previewProgress * 100}%` }" aria-hidden="true"></i>
+                          </div>
+                          <div v-if="row.clip && selectedTrack?.cell?.key === row.cellKey" class="scene-project__lane-actions" aria-label="时间线快速调整" @click.stop>
+                            <button type="button" @click="adjustTimelineCell(row, 'startMs', -500)">提前</button>
+                            <button type="button" @click="adjustTimelineCell(row, 'startMs', 500)">后移</button>
+                            <button type="button" @click="adjustTimelineCell(row, 'durationMs', -500)">缩短</button>
+                            <button type="button" @click="adjustTimelineCell(row, 'durationMs', 500)">拉长</button>
+                          </div>
+                        </article>
                       </div>
-                      <div v-if="row.clip && selectedTrack?.cell?.key === row.cellKey" class="scene-project__lane-actions" aria-label="时间线快速调整" @click.stop>
-                        <button type="button" @click="adjustTimelineCell(row, 'startMs', -500)">提前</button>
-                        <button type="button" @click="adjustTimelineCell(row, 'startMs', 500)">后移</button>
-                        <button type="button" @click="adjustTimelineCell(row, 'durationMs', -500)">缩短</button>
-                        <button type="button" @click="adjustTimelineCell(row, 'durationMs', 500)">拉长</button>
-                      </div>
-                    </article>
+                    </section>
                   </div>
                 </article>
               </div>
