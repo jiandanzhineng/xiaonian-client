@@ -296,8 +296,8 @@ function speedLabel(value) {
 }
 
 const durationPresets = Object.freeze([500, 1000, 2000, 4000]);
-const trackLoopDurationPresets = Object.freeze([500, 1000, 2000, 4000, 8000, 16000]);
-const startOffsetPresets = Object.freeze([0, 500, 1000, 2000, 4000, 8000]);
+const trackLoopDurationPresets = Object.freeze([250, 500, 750, 1000, 1500, 2000, 3000, 4000, 6000, 8000, 12_000, 16_000, 24_000, 30_000, 60_000]);
+const startOffsetPresets = Object.freeze([0, 250, 500, 750, 1000, 1500, 2000, 3000, 4000, 6000, 8000, 12_000, 16_000, 30_000, 60_000]);
 const strengthPresets = Object.freeze([
   { value: 15, label: '轻触' },
   { value: 35, label: '轻柔' },
@@ -324,6 +324,11 @@ const sourceFallbackLabels = Object.freeze({
   dglab: '导入文件',
   ycy: '录制动作',
 });
+const sourceStatusLabels = Object.freeze({
+  library: '波形库',
+  dglab: '导入入口',
+  ycy: '录制入口',
+});
 const sourceChoices = Object.freeze([
   { key: 'library', label: '波形库', detail: '生成 / 收藏 / 反馈' },
   { key: 'dglab', label: '导入文件', detail: 'Pulse / JSON' },
@@ -338,24 +343,48 @@ const loopCountOptions = Object.freeze([
   { value: 2, label: '2 次' },
   { value: 3, label: '3 次' },
   { value: 4, label: '4 次' },
+  { value: 5, label: '5 次' },
   { value: 6, label: '6 次' },
   { value: 8, label: '8 次' },
+  { value: 10, label: '10 次' },
   { value: 12, label: '12 次' },
   { value: 16, label: '16 次' },
+  { value: 24, label: '24 次' },
   { value: 32, label: '32 次' },
+  { value: 48, label: '48 次' },
+  { value: 64, label: '64 次' },
 ]);
-const loopDurationPresets = Object.freeze([500, 1000, 2000, 4000, 8000, 12000, 16000, 30000, 60000]);
+const loopDurationPresets = Object.freeze([250, 500, 750, 1000, 1500, 2000, 3000, 4000, 6000, 8000, 12_000, 16_000, 24_000, 30_000, 45_000, 60_000, 90_000, 120_000, 180_000]);
 const countdownPresets = Object.freeze([
   { value: 0, label: '自动' },
+  { value: 5_000, label: '5 秒' },
+  { value: 10_000, label: '10 秒' },
   { value: 15_000, label: '15 秒' },
   { value: 30_000, label: '30 秒' },
   { value: 45_000, label: '45 秒' },
   { value: 60_000, label: '1 分' },
+  { value: 90_000, label: '1.5 分' },
   { value: 120_000, label: '2 分' },
   { value: 180_000, label: '3 分' },
   { value: 300_000, label: '5 分' },
   { value: 600_000, label: '10 分' },
+  { value: 900_000, label: '15 分' },
+  { value: 1_800_000, label: '30 分' },
 ]);
+const customPresetValues = reactive({
+  trackDurationMs: [],
+  trackStartMs: [],
+  trackLoopCount: [],
+  globalDurationMs: [],
+  countdownMs: [],
+});
+const hiddenPresetValues = reactive({
+  trackDurationMs: [],
+  trackStartMs: [],
+  trackLoopCount: [],
+  globalDurationMs: [],
+  countdownMs: [],
+});
 const cupPresets = Object.freeze([
   { key: 'gentle', label: '轻柔', values: [28, 18, 10] },
   { key: 'balanced', label: '均衡', values: [48, 36, 24] },
@@ -518,6 +547,104 @@ function countText(count) {
 
 function totalCountdownLabel() {
   return engineering.totalDurationMs ? formatDuration(engineering.totalDurationMs) : '跟随时间线';
+}
+
+function secondsInputValue(milliseconds) {
+  const seconds = (Number(milliseconds) || 0) / 1000;
+  return Math.round(seconds * 100) / 100;
+}
+
+function millisecondsFromSeconds(value, fallback = 0) {
+  const seconds = Number(value);
+  if (!Number.isFinite(seconds)) return fallback;
+  return Math.round(seconds * 1000);
+}
+
+function clampMilliseconds(value, min, max) {
+  return Math.min(max, Math.max(min, Math.round(Number(value) || 0)));
+}
+
+function updateTrackCellSeconds(cell, field, seconds, minMs = 0, maxMs = 3_600_000) {
+  updateTrackCell(cell, field, clampMilliseconds(millisecondsFromSeconds(seconds, trackCellValue(cell, field)), minMs, maxMs));
+}
+
+function adjustTrackCellMilliseconds(cell, field, delta, minMs = 0, maxMs = 3_600_000) {
+  updateTrackCell(cell, field, clampMilliseconds(Number(trackCellValue(cell, field)) + delta, minMs, maxMs));
+}
+
+function updateTrackCellLoopCount(cell, value) {
+  updateTrackCell(cell, 'loopCount', Math.min(512, Math.max(1, Math.round(Number(value) || 1))));
+}
+
+function adjustTrackCellLoopCount(cell, delta) {
+  updateTrackCellLoopCount(cell, Number(trackCellValue(cell, 'loopCount')) + delta);
+}
+
+function updateEngineeringSeconds(field, seconds, minMs = 0, maxMs = 3_600_000) {
+  engineering[field] = clampMilliseconds(millisecondsFromSeconds(seconds, engineering[field]), minMs, maxMs);
+}
+
+function adjustEngineeringMilliseconds(field, delta, minMs = 0, maxMs = 3_600_000) {
+  engineering[field] = clampMilliseconds(Number(engineering[field]) + delta, minMs, maxMs);
+}
+
+function updateEngineeringCount(field, value) {
+  engineering[field] = Math.min(512, Math.max(1, Math.round(Number(value) || 1)));
+}
+
+function adjustEngineeringCount(field, delta) {
+  updateEngineeringCount(field, Number(engineering[field]) + delta);
+}
+
+function presetBaseValues(kind) {
+  if (kind === 'trackDurationMs') return trackLoopDurationPresets;
+  if (kind === 'trackStartMs') return startOffsetPresets;
+  if (kind === 'trackLoopCount') return loopCountOptions.map((item) => item.value);
+  if (kind === 'globalDurationMs') return loopDurationPresets;
+  if (kind === 'countdownMs') return countdownPresets.map((item) => item.value);
+  return [];
+}
+
+function normalizePresetValue(kind, value) {
+  if (kind === 'trackLoopCount') return Math.min(512, Math.max(1, Math.round(Number(value) || 1)));
+  const min = kind === 'trackDurationMs' ? MIN_TIMELINE_CLIP_MS : 0;
+  const max = kind === 'trackDurationMs' ? MAX_TIMELINE_LOOP_MS : 3_600_000;
+  return clampMilliseconds(value, min, max);
+}
+
+function presetValues(kind) {
+  const hidden = new Set(hiddenPresetValues[kind] || []);
+  return [...new Set([...presetBaseValues(kind), ...(customPresetValues[kind] || [])])]
+    .map((value) => normalizePresetValue(kind, value))
+    .filter((value) => !hidden.has(value))
+    .sort((left, right) => left - right)
+    .slice(0, 48);
+}
+
+function isPresetVisible(kind, value) {
+  return presetValues(kind).includes(normalizePresetValue(kind, value));
+}
+
+function addPresetValue(kind, value) {
+  const normalized = normalizePresetValue(kind, value);
+  const hidden = hiddenPresetValues[kind] || [];
+  const hiddenIndex = hidden.indexOf(normalized);
+  if (hiddenIndex >= 0) hidden.splice(hiddenIndex, 1);
+  const base = presetBaseValues(kind);
+  const custom = customPresetValues[kind] || [];
+  if (!base.includes(normalized) && !custom.includes(normalized)) custom.push(normalized);
+}
+
+function removePresetValue(kind, value) {
+  const normalized = normalizePresetValue(kind, value);
+  const custom = customPresetValues[kind] || [];
+  const customIndex = custom.indexOf(normalized);
+  if (customIndex >= 0) {
+    custom.splice(customIndex, 1);
+    return;
+  }
+  const hidden = hiddenPresetValues[kind] || [];
+  if (presetBaseValues(kind).includes(normalized) && !hidden.includes(normalized)) hidden.push(normalized);
 }
 
 function previewStatusLabel(run) {
@@ -872,7 +999,16 @@ const materialShelfHint = computed(() => {
   if (!sourceIsIntakeOnly.value) return '波形、文件和录制都作为片段进入同一条时间线；点素材即可换到当前轨。';
   return `${sourceFallbackLabels[props.source]}入口已打开；当前时间线继续使用${sourceFallbackLabels[timelineSource.value]}，加入后再替换素材。`;
 });
-const materialShelfStatus = computed(() => (sourceIsIntakeOnly.value ? `${sourceFallbackLabels[props.source]}入口` : currentMaterialLabel.value));
+const materialShelfStatus = computed(() => {
+  const count = materialOptions.value.length;
+  const base = sourceIsIntakeOnly.value ? sourceStatusLabels[props.source] || '素材入口' : currentMaterialLabel.value;
+  return count ? `${base} · ${count} 个` : base;
+});
+const trackDurationChoices = computed(() => presetValues('trackDurationMs'));
+const trackStartChoices = computed(() => presetValues('trackStartMs'));
+const globalDurationChoices = computed(() => presetValues('globalDurationMs'));
+const loopCountChoices = computed(() => presetValues('trackLoopCount').map((value) => ({ value, label: value === 1 ? '一次' : `${value} 次` })));
+const countdownChoices = computed(() => presetValues('countdownMs').map((value) => ({ value, label: value ? formatDuration(value) : '自动' })));
 const selectedTrackHeadline = computed(() => {
   if (!selectedTrack.value) return '等待轨道';
   return `${selectedTrack.value.row.label} · ${selectedTrack.value.cell.label}`;
@@ -900,10 +1036,6 @@ watch(boardTrackItems, (items) => {
 watch(selectedTrackKey, (key) => {
   if (key) selectedTrackBySource[timelineSource.value] = key;
 });
-
-function selectTrackCell(cell) {
-  selectedTrackKey.value = cell.key;
-}
 
 function materialShelfDetail(item, index) {
   if (timelineSource.value === 'library') return `片段 ${index + 1}`;
@@ -937,6 +1069,9 @@ function selectShelfMaterial(item) {
 }
 
 function rowHasSelectedTrack(row) {
+  if (Array.isArray(row?.rows)) {
+    return row.rows.some((item) => item.cellKey === selectedTrack.value?.cell?.key);
+  }
   return row.cells.some((cell) => cell.key === selectedTrack.value?.cell?.key);
 }
 
@@ -963,11 +1098,6 @@ function trackCellSummaryLine(cell) {
 function trackCellTimingLine(cell) {
   if (!cell.editable || cell.blocked) return trackCellStateLabel(cell);
   return `${formatDuration(trackCellValue(cell, 'durationMs'))} × ${trackCellValue(cell, 'loopCount')} · 共 ${formatDuration(trackCellTotalMs(cell))}`;
-}
-
-function trackCellCompactTimingLine(cell) {
-  if (!cell.editable || cell.blocked) return trackCellStateLabel(cell);
-  return `${formatCompactDuration(trackCellValue(cell, 'durationMs'))}×${trackCellValue(cell, 'loopCount')} ${formatCompactDuration(trackCellTotalMs(cell))}`;
 }
 
 function trackCellStartLine(cell) {
@@ -1259,8 +1389,16 @@ const timelineGroups = computed(() => {
     }
   }
   for (const group of groups) {
+    group.badges = group.rows.map((row) => ({
+      key: row.key,
+      cellKey: row.cellKey,
+      label: row.trackLabel || row.detail,
+      kind: row.kind,
+      blocked: row.kind === 'blocked',
+      row,
+    }));
     if (group.rows.some((row) => row.blockedReason)) {
-      group.detail = '待证据候选，不会启动设备';
+      group.detail = '待证据候选';
     } else {
       const firstMeta = group.rows.find((row) => row.trackMeta)?.trackMeta || '轨道';
       const channelText = group.channels.length > 1
@@ -1371,7 +1509,7 @@ defineExpose({ mappingLabel });
       </section>
 
       <section class="scene-project__board" aria-labelledby="trackBoardTitle">
-        <header><GitMerge :size="17" /><div><strong id="trackBoardTitle">设备联动</strong><span>点时间线或设备轨道即可改素材、循环、起点和倒计时。</span></div></header>
+        <header><GitMerge :size="17" /><div><strong id="trackBoardTitle">设备联动</strong><span>先确定设备，再在同一张时间线里分配素材、循环、起点和倒计时。</span></div></header>
         <div class="scene-project__board-shell">
           <div class="scene-project__device-stage">
             <section class="scene-project__timeline" aria-labelledby="timelineTitle">
@@ -1397,8 +1535,16 @@ defineExpose({ mappingLabel });
                 <span></span><i v-for="mark in timelineMarks" :key="mark.position" :style="{ '--timeline-position': mark.position }">{{ mark.label }}</i>
               </div>
               <div v-if="timelineRows.length" class="scene-project__lanes">
-                <article v-for="group in timelineGroups" :key="group.key" class="scene-project__lane-group">
-                  <header class="scene-project__lane-group-head"><span><strong>{{ group.label }}</strong><small>{{ group.detail }}</small></span><em>{{ group.rows.length }} 轨</em></header>
+                <article v-for="group in timelineGroups" :key="group.key" class="scene-project__lane-group" :data-active="rowHasSelectedTrack(group) ? 'true' : 'false'">
+                  <header class="scene-project__lane-group-head">
+                    <span><strong>{{ group.label }}</strong><small>{{ group.detail }}</small></span>
+                    <div class="scene-project__channel-map" aria-label="设备通道快捷选择">
+                      <button v-for="badge in group.badges" :key="badge.key" type="button" :data-kind="badge.kind" :data-selected="selectedTrack?.cell?.key === badge.cellKey" :disabled="!badge.cellKey" @click="selectTimelineRow(badge.row)">
+                        {{ badge.label }}
+                      </button>
+                      <em>{{ group.rows.length }} 轨</em>
+                    </div>
+                  </header>
                   <div class="scene-project__lane-stack">
                     <article v-for="row in group.rows" :key="row.key" class="scene-project__lane" :data-kind="row.kind" :data-selected="selectedTrack?.cell?.key === row.cellKey" :data-clickable="row.cellKey ? 'true' : 'false'" :role="row.cellKey ? 'button' : undefined" :tabindex="row.cellKey ? 0 : undefined" @click="selectTimelineRow(row)" @keydown.enter.prevent="selectTimelineRow(row)" @keydown.space.prevent="selectTimelineRow(row)">
                       <header><component :is="row.kind === 'electrical' ? Waves : Activity" :size="15" /><span><strong>{{ row.trackLabel || row.detail }}</strong><small>{{ row.trackMeta || row.label }}</small></span></header>
@@ -1434,23 +1580,6 @@ defineExpose({ mappingLabel });
               </div>
             </section>
 
-            <div class="scene-project__device-board" role="list" aria-label="设备联动">
-              <article v-for="row in trackMatrixRows" :key="row.key" class="scene-project__device-card" :data-focus="rowHasSelectedTrack(row)" role="listitem">
-                <header>
-                  <div><strong>{{ row.label }}</strong><small>{{ profileLabels[row.profileId] || row.profileId }}</small></div>
-                  <span>{{ row.cells.length }} 条轨道</span>
-                </header>
-                <div class="scene-project__track-chips">
-                  <button v-for="cell in row.cells" :key="cell.key" type="button" class="scene-project__track-chip" :data-tone="trackCellTone(cell)" :data-selected="selectedTrack?.cell?.key === cell.key" :aria-pressed="selectedTrack?.cell?.key === cell.key" @click="selectTrackCell(cell)">
-                    <span class="scene-project__track-chip-head"><strong>{{ cell.label }}</strong><em>{{ trackCellKindLabel(cell) }}</em></span>
-                    <span>{{ trackCellSummaryLine(cell) }}</span>
-                    <span class="scene-project__track-wave" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-                    <small><em>{{ trackCellStateLabel(cell) }}</em><b>{{ trackCellCompactTimingLine(cell) }}</b></small>
-                  </button>
-                </div>
-              </article>
-            </div>
-
             <div v-if="timelineSource === 'ycy'" class="scene-project__recording-target"><Waves :size="18" /><span><strong>YCY 飞机杯录制</strong><small>当前录制会自动占用一个飞机杯设备实例</small></span></div>
 
             <div class="scene-project__device-grid scene-project__device-grid--linked">
@@ -1481,7 +1610,7 @@ defineExpose({ mappingLabel });
             </div>
           </div>
 
-          <aside class="scene-project__sidecar" aria-label="轨道编辑、节奏调音和设备货架">
+          <aside class="scene-project__sidecar" aria-label="轨道编辑、节奏调音和预演">
             <section v-if="selectedTrack" class="scene-project__track-editor" :data-tone="trackCellTone(selectedTrack.cell)" aria-live="polite">
               <header>
                 <span>{{ selectedTrack.row.label }}</span>
@@ -1502,24 +1631,66 @@ defineExpose({ mappingLabel });
                       <button v-for="material in selectedTrack.cell.materialOptions" :key="material.value" type="button" :data-active="trackCellValue(selectedTrack.cell, 'materialId') === material.value" @click="updateTrackCell(selectedTrack.cell, 'materialId', material.value)">{{ material.label }}</button>
                     </div>
                   </fieldset>
-                  <fieldset class="scene-project__edit-group">
-                    <legend>每圈</legend>
-                    <div class="scene-project__option-pills">
-                      <button v-for="duration in trackLoopDurationPresets" :key="duration" type="button" :data-active="Number(trackCellValue(selectedTrack.cell, 'durationMs')) === duration" @click="updateTrackCell(selectedTrack.cell, 'durationMs', duration)">{{ formatDuration(duration) }}</button>
-                    </div>
-                  </fieldset>
-                  <fieldset class="scene-project__edit-group">
-                    <legend>循环</legend>
-                    <div class="scene-project__option-pills">
-                      <button v-for="count in loopCountOptions" :key="count.value" type="button" :data-active="Number(trackCellValue(selectedTrack.cell, 'loopCount')) === count.value" @click="updateTrackCell(selectedTrack.cell, 'loopCount', count.value)">{{ count.label }}</button>
-                    </div>
-                  </fieldset>
-                  <fieldset class="scene-project__edit-group">
-                    <legend>起点</legend>
-                    <div class="scene-project__option-pills">
-                      <button v-for="offset in startOffsetPresets" :key="offset" type="button" :data-active="Number(trackCellValue(selectedTrack.cell, 'startMs')) === offset" @click="updateTrackCell(selectedTrack.cell, 'startMs', offset)">{{ formatDuration(offset) }}</button>
-                    </div>
-                  </fieldset>
+                  <section class="scene-project__value-picker">
+                    <header>
+                      <span><em>每圈</em><strong>{{ formatDuration(trackCellValue(selectedTrack.cell, 'durationMs')) }}</strong><small>外层直接微调；档位只放进展开库。</small></span>
+                      <div class="scene-project__value-stepper">
+                        <button type="button" @click="adjustTrackCellMilliseconds(selectedTrack.cell, 'durationMs', -250, MIN_TIMELINE_CLIP_MS, MAX_TIMELINE_LOOP_MS)">-0.25s</button>
+                        <label><span>秒</span><input type="number" inputmode="decimal" min="0.5" max="60" step="0.25" :value="secondsInputValue(trackCellValue(selectedTrack.cell, 'durationMs'))" @change="updateTrackCellSeconds(selectedTrack.cell, 'durationMs', $event.target.value, MIN_TIMELINE_CLIP_MS, MAX_TIMELINE_LOOP_MS)" /></label>
+                        <button type="button" @click="adjustTrackCellMilliseconds(selectedTrack.cell, 'durationMs', 250, MIN_TIMELINE_CLIP_MS, MAX_TIMELINE_LOOP_MS)">+0.25s</button>
+                      </div>
+                    </header>
+                    <details class="scene-project__preset-drawer">
+                      <summary><span>档位</span><em>把当前每圈加入或移出常用档</em><ChevronDown :size="14" /></summary>
+                      <div class="scene-project__preset-tools">
+                        <button type="button" @click="addPresetValue('trackDurationMs', trackCellValue(selectedTrack.cell, 'durationMs'))">加入当前</button>
+                        <button type="button" :disabled="!isPresetVisible('trackDurationMs', trackCellValue(selectedTrack.cell, 'durationMs'))" @click="removePresetValue('trackDurationMs', trackCellValue(selectedTrack.cell, 'durationMs'))">删除当前档位</button>
+                      </div>
+                      <div class="scene-project__preset-cloud">
+                        <button v-for="duration in trackDurationChoices" :key="duration" type="button" :data-active="Number(trackCellValue(selectedTrack.cell, 'durationMs')) === duration" @click="updateTrackCell(selectedTrack.cell, 'durationMs', duration)">{{ formatDuration(duration) }}</button>
+                      </div>
+                    </details>
+                  </section>
+                  <section class="scene-project__value-picker">
+                    <header>
+                      <span><em>循环</em><strong>{{ trackCellValue(selectedTrack.cell, 'loopCount') }} 次</strong><small>直接填次数；展开只管理常用档。</small></span>
+                      <div class="scene-project__value-stepper">
+                        <button type="button" @click="adjustTrackCellLoopCount(selectedTrack.cell, -1)">-1</button>
+                        <label><span>次</span><input type="number" inputmode="numeric" min="1" max="512" step="1" :value="trackCellValue(selectedTrack.cell, 'loopCount')" @change="updateTrackCellLoopCount(selectedTrack.cell, $event.target.value)" /></label>
+                        <button type="button" @click="adjustTrackCellLoopCount(selectedTrack.cell, 1)">+1</button>
+                      </div>
+                    </header>
+                    <details class="scene-project__preset-drawer">
+                      <summary><span>档位</span><em>把当前循环加入或移出常用档</em><ChevronDown :size="14" /></summary>
+                      <div class="scene-project__preset-tools">
+                        <button type="button" @click="addPresetValue('trackLoopCount', trackCellValue(selectedTrack.cell, 'loopCount'))">加入当前</button>
+                        <button type="button" :disabled="!isPresetVisible('trackLoopCount', trackCellValue(selectedTrack.cell, 'loopCount'))" @click="removePresetValue('trackLoopCount', trackCellValue(selectedTrack.cell, 'loopCount'))">删除当前档位</button>
+                      </div>
+                      <div class="scene-project__preset-cloud">
+                        <button v-for="count in loopCountChoices" :key="count.value" type="button" :data-active="Number(trackCellValue(selectedTrack.cell, 'loopCount')) === count.value" @click="updateTrackCellLoopCount(selectedTrack.cell, count.value)">{{ count.label }}</button>
+                      </div>
+                    </details>
+                  </section>
+                  <section class="scene-project__value-picker">
+                    <header>
+                      <span><em>起点</em><strong>{{ formatDuration(trackCellValue(selectedTrack.cell, 'startMs')) }}</strong><small>拖片段更快，也可直接输入。</small></span>
+                      <div class="scene-project__value-stepper">
+                        <button type="button" @click="adjustTrackCellMilliseconds(selectedTrack.cell, 'startMs', -250, 0, 3_600_000)">-0.25s</button>
+                        <label><span>秒</span><input type="number" inputmode="decimal" min="0" max="3600" step="0.25" :value="secondsInputValue(trackCellValue(selectedTrack.cell, 'startMs'))" @change="updateTrackCellSeconds(selectedTrack.cell, 'startMs', $event.target.value, 0, 3_600_000)" /></label>
+                        <button type="button" @click="adjustTrackCellMilliseconds(selectedTrack.cell, 'startMs', 250, 0, 3_600_000)">+0.25s</button>
+                      </div>
+                    </header>
+                    <details class="scene-project__preset-drawer">
+                      <summary><span>档位</span><em>把当前起点加入或移出常用档</em><ChevronDown :size="14" /></summary>
+                      <div class="scene-project__preset-tools">
+                        <button type="button" @click="addPresetValue('trackStartMs', trackCellValue(selectedTrack.cell, 'startMs'))">加入当前</button>
+                        <button type="button" :disabled="!isPresetVisible('trackStartMs', trackCellValue(selectedTrack.cell, 'startMs'))" @click="removePresetValue('trackStartMs', trackCellValue(selectedTrack.cell, 'startMs'))">删除当前档位</button>
+                      </div>
+                      <div class="scene-project__preset-cloud">
+                        <button v-for="offset in trackStartChoices" :key="offset" type="button" :data-active="Number(trackCellValue(selectedTrack.cell, 'startMs')) === offset" @click="updateTrackCell(selectedTrack.cell, 'startMs', offset)">{{ formatDuration(offset) }}</button>
+                      </div>
+                    </details>
+                  </section>
                 </div>
                 <label class="scene-project__editor-countdown">
                   <span><strong>倒计时</strong><small>决定这个轨道是否拉长整场同步预演</small></span>
@@ -1528,6 +1699,40 @@ defineExpose({ mappingLabel });
                 </label>
                 <small class="scene-project__track-total">当前轨道共 {{ formatDuration(trackCellTotalMs(selectedTrack.cell)) }}</small>
               </template>
+            </section>
+
+            <section class="scene-project__device-dock scene-project__device-dock--sidecar" aria-labelledby="deviceDockTitle">
+              <header>
+                <span><strong id="deviceDockTitle">设备</strong><small>数量和代际会立即重排时间线；候选代际只进入预览，不会执行。</small></span>
+                <em>{{ activeSlotCount }} 实例</em>
+              </header>
+              <div class="scene-project__arrangements scene-project__arrangements--dock" aria-label="常用设备组合">
+                <button v-for="preset in arrangementPresets" :key="preset.key" type="button" @click="applyArrangementPreset(preset)">
+                  <strong>{{ preset.label }}</strong><small>{{ preset.detail }}</small>
+                </button>
+              </div>
+              <div class="scene-project__fleet scene-project__fleet--dock" aria-label="设备数量与代际">
+                <article v-for="item in fleetCards" :key="item.key" class="scene-project__fleet-card" :data-active="familyCount(item.key) > 0">
+                  <header>
+                    <div><strong>{{ item.label }}</strong><small>{{ item.detail }}</small></div>
+                    <span>{{ countText(familyCount(item.key)) }}</span>
+                  </header>
+                  <div class="scene-project__generation-list">
+                    <section v-for="profile in item.profiles" :key="profile.profileId" class="scene-project__generation-row" :data-blocked="profile.blocked === true" :data-active="profileCount(item.key, profile.profileId) > 0">
+                      <button type="button" class="scene-project__generation-main" :disabled="familyCount(item.key) >= fleetLimits[item.key].max || profileCount(item.key, profile.profileId) >= fleetLimits[item.key].perProfileMax" @click="changeProfileCount(item.key, profile.profileId, 1)">
+                        <strong>{{ profile.label }}</strong>
+                        <small>{{ profile.detail }}</small>
+                      </button>
+                      <em>{{ profile.badge }}</em>
+                      <div class="scene-project__fleet-controls">
+                        <button type="button" :disabled="profileCount(item.key, profile.profileId) <= fleetLimits[item.key].min" :aria-label="`减少${item.label} ${profile.label} 数量`" @click="changeProfileCount(item.key, profile.profileId, -1)"><Minus :size="14" /></button>
+                        <strong aria-live="polite" :aria-label="`${item.label} ${profile.label} 当前数量 ${profileCount(item.key, profile.profileId)} 台`">{{ profileCount(item.key, profile.profileId) }}</strong>
+                        <button type="button" :disabled="familyCount(item.key) >= fleetLimits[item.key].max || profileCount(item.key, profile.profileId) >= fleetLimits[item.key].perProfileMax" :aria-label="`增加${item.label} ${profile.label} 数量`" @click="changeProfileCount(item.key, profile.profileId, 1)"><Plus :size="14" /></button>
+                      </div>
+                    </section>
+                  </div>
+                </article>
+              </div>
             </section>
 
             <section class="scene-project__quick scene-project__control-deck" aria-label="节奏、循环与倒计时">
@@ -1558,24 +1763,66 @@ defineExpose({ mappingLabel });
                     <button v-for="channel in channelOptions" :key="channel.key" type="button" :data-active="engineering.channels[channel.key]" :aria-pressed="engineering.channels[channel.key]" @click="toggleElectricalChannel(channel.key)">{{ channel.label }}</button>
                   </div>
                 </fieldset>
-                <fieldset v-if="electricalSource">
-                  <legend>循环次数</legend>
-                  <div class="scene-project__segments scene-project__segments--wrap">
-                    <button v-for="count in loopCountOptions" :key="count.value" type="button" :data-active="engineering.loopCount === count.value" @click="engineering.loopCount = count.value">{{ count.label }}</button>
-                  </div>
-                </fieldset>
-                <fieldset v-if="electricalSource">
-                  <legend>每圈时长</legend>
-                  <div class="scene-project__segments scene-project__segments--wrap">
-                    <button v-for="duration in loopDurationPresets" :key="duration" type="button" :data-active="engineering.loopDurationMs === duration" @click="engineering.loopDurationMs = duration">{{ formatDuration(duration) }}</button>
-                  </div>
-                </fieldset>
-                <fieldset>
-                  <legend>总倒计时</legend>
-                  <div class="scene-project__segments scene-project__segments--wrap">
-                    <button v-for="preset in countdownPresets" :key="preset.value" type="button" :data-active="engineering.totalDurationMs === preset.value" @click="engineering.totalDurationMs = preset.value">{{ preset.label }}</button>
-                  </div>
-                </fieldset>
+                <section v-if="electricalSource" class="scene-project__value-picker">
+                  <header>
+                    <span><em>循环次数</em><strong>{{ engineering.loopCount }} 次</strong><small>全局默认；单轨可覆盖。</small></span>
+                    <div class="scene-project__value-stepper">
+                      <button type="button" @click="adjustEngineeringCount('loopCount', -1)">-1</button>
+                      <label><span>次</span><input type="number" inputmode="numeric" min="1" max="512" step="1" :value="engineering.loopCount" @change="updateEngineeringCount('loopCount', $event.target.value)" /></label>
+                      <button type="button" @click="adjustEngineeringCount('loopCount', 1)">+1</button>
+                    </div>
+                  </header>
+                  <details class="scene-project__preset-drawer">
+                    <summary><span>档位</span><em>把当前循环加入或移出常用档</em><ChevronDown :size="14" /></summary>
+                    <div class="scene-project__preset-tools">
+                      <button type="button" @click="addPresetValue('trackLoopCount', engineering.loopCount)">加入当前</button>
+                      <button type="button" :disabled="!isPresetVisible('trackLoopCount', engineering.loopCount)" @click="removePresetValue('trackLoopCount', engineering.loopCount)">删除当前档位</button>
+                    </div>
+                    <div class="scene-project__preset-cloud">
+                      <button v-for="count in loopCountChoices" :key="count.value" type="button" :data-active="engineering.loopCount === count.value" @click="updateEngineeringCount('loopCount', count.value)">{{ count.label }}</button>
+                    </div>
+                  </details>
+                </section>
+                <section v-if="electricalSource" class="scene-project__value-picker">
+                  <header>
+                    <span><em>每圈时长</em><strong>{{ formatDuration(engineering.loopDurationMs) }}</strong><small>全局默认；单轨可覆盖。</small></span>
+                    <div class="scene-project__value-stepper">
+                      <button type="button" @click="adjustEngineeringMilliseconds('loopDurationMs', -250, 50, 3_600_000)">-0.25s</button>
+                      <label><span>秒</span><input type="number" inputmode="decimal" min="0.05" max="3600" step="0.25" :value="secondsInputValue(engineering.loopDurationMs)" @change="updateEngineeringSeconds('loopDurationMs', $event.target.value, 50, 3_600_000)" /></label>
+                      <button type="button" @click="adjustEngineeringMilliseconds('loopDurationMs', 250, 50, 3_600_000)">+0.25s</button>
+                    </div>
+                  </header>
+                  <details class="scene-project__preset-drawer">
+                    <summary><span>档位</span><em>把当前每圈加入或移出常用档</em><ChevronDown :size="14" /></summary>
+                    <div class="scene-project__preset-tools">
+                      <button type="button" @click="addPresetValue('globalDurationMs', engineering.loopDurationMs)">加入当前</button>
+                      <button type="button" :disabled="!isPresetVisible('globalDurationMs', engineering.loopDurationMs)" @click="removePresetValue('globalDurationMs', engineering.loopDurationMs)">删除当前档位</button>
+                    </div>
+                    <div class="scene-project__preset-cloud">
+                      <button v-for="duration in globalDurationChoices" :key="duration" type="button" :data-active="engineering.loopDurationMs === duration" @click="engineering.loopDurationMs = duration">{{ formatDuration(duration) }}</button>
+                    </div>
+                  </details>
+                </section>
+                <section class="scene-project__value-picker">
+                  <header>
+                    <span><em>总倒计时</em><strong>{{ totalCountdownLabel() }}</strong><small>可自动跟随，也可直接设定。</small></span>
+                    <div class="scene-project__value-stepper">
+                      <button type="button" @click="adjustEngineeringMilliseconds('totalDurationMs', -5000, 0, 3_600_000)">-5s</button>
+                      <label><span>秒</span><input type="number" inputmode="decimal" min="0" max="3600" step="1" :value="secondsInputValue(engineering.totalDurationMs)" @change="updateEngineeringSeconds('totalDurationMs', $event.target.value, 0, 3_600_000)" /></label>
+                      <button type="button" @click="adjustEngineeringMilliseconds('totalDurationMs', 5000, 0, 3_600_000)">+5s</button>
+                    </div>
+                  </header>
+                  <details class="scene-project__preset-drawer">
+                    <summary><span>档位</span><em>把当前倒计时加入或移出常用档</em><ChevronDown :size="14" /></summary>
+                    <div class="scene-project__preset-tools">
+                      <button type="button" @click="addPresetValue('countdownMs', engineering.totalDurationMs)">加入当前</button>
+                      <button type="button" :disabled="!isPresetVisible('countdownMs', engineering.totalDurationMs)" @click="removePresetValue('countdownMs', engineering.totalDurationMs)">删除当前档位</button>
+                    </div>
+                    <div class="scene-project__preset-cloud">
+                      <button v-for="preset in countdownChoices" :key="preset.value" type="button" :data-active="engineering.totalDurationMs === preset.value" @click="engineering.totalDurationMs = preset.value">{{ preset.label }}</button>
+                    </div>
+                  </details>
+                </section>
               </div>
               <aside class="scene-project__translation-strip" aria-label="设备翻译">
                 <span><em>设备翻译</em><strong>{{ summary.frequencyHz || '—' }} Hz · {{ summary.periodMs ? summary.periodMs.toFixed(1) : '—' }} ms</strong><small>系统把手感换算到目标主机能力</small></span>
@@ -1649,36 +1896,6 @@ defineExpose({ mappingLabel });
               </section>
             </section>
 
-            <details class="scene-project__device-library" aria-labelledby="deviceLibraryTitle">
-              <summary><span><strong id="deviceLibraryTitle">设备货架</strong><small>添加、减少和切换代际后，左侧轨道立即重排。</small></span><ChevronDown :size="15" /></summary>
-              <div class="scene-project__arrangements" aria-label="常用设备组合">
-                <button v-for="preset in arrangementPresets" :key="preset.key" type="button" @click="applyArrangementPreset(preset)">
-                  <strong>{{ preset.label }}</strong><small>{{ preset.detail }}</small>
-                </button>
-              </div>
-              <div class="scene-project__fleet" aria-label="设备数量与代际">
-                <article v-for="item in fleetCards" :key="item.key" class="scene-project__fleet-card" :data-active="familyCount(item.key) > 0">
-                  <header>
-                    <div><strong>{{ item.label }}</strong><small>{{ item.detail }}</small></div>
-                    <span>{{ countText(familyCount(item.key)) }}</span>
-                  </header>
-                  <div class="scene-project__generation-list">
-                    <section v-for="profile in item.profiles" :key="profile.profileId" class="scene-project__generation-row" :data-blocked="profile.blocked === true" :data-active="profileCount(item.key, profile.profileId) > 0">
-                      <button type="button" class="scene-project__generation-main" :disabled="familyCount(item.key) >= fleetLimits[item.key].max || profileCount(item.key, profile.profileId) >= fleetLimits[item.key].perProfileMax" @click="changeProfileCount(item.key, profile.profileId, 1)">
-                        <strong>{{ profile.label }}</strong>
-                        <small>{{ profile.detail }}</small>
-                      </button>
-                      <em>{{ profile.badge }}</em>
-                      <div class="scene-project__fleet-controls">
-                        <button type="button" :disabled="profileCount(item.key, profile.profileId) <= fleetLimits[item.key].min" :aria-label="`减少${item.label} ${profile.label} 数量`" @click="changeProfileCount(item.key, profile.profileId, -1)"><Minus :size="14" /></button>
-                        <strong aria-live="polite" :aria-label="`${item.label} ${profile.label} 当前数量 ${profileCount(item.key, profile.profileId)} 台`">{{ profileCount(item.key, profile.profileId) }}</strong>
-                        <button type="button" :disabled="familyCount(item.key) >= fleetLimits[item.key].max || profileCount(item.key, profile.profileId) >= fleetLimits[item.key].perProfileMax" :aria-label="`增加${item.label} ${profile.label} 数量`" @click="changeProfileCount(item.key, profile.profileId, 1)"><Plus :size="14" /></button>
-                      </div>
-                    </section>
-                  </div>
-                </article>
-              </div>
-            </details>
           </aside>
         </div>
         </section>

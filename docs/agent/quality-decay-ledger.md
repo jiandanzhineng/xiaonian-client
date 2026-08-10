@@ -1,5 +1,96 @@
 # Quality Decay Ledger
 
+## 2026-08-10 Waveform Workbench Intuition Reset
+
+Base commit and rollback point: `ab14137` (`checkpoint: preserve blocked
+waveform workspace review`). The previous UI iteration is preserved as a
+recoverable blocked checkpoint, not accepted visual evidence. Untracked `tmp/`
+contains unrelated research artifacts and remains untouched. Scope is limited
+to the visible Workspace wave/scene UI, focused browser/static verification and
+durable documentation. No physical output, device runtime, watchdog, scheduler,
+transport, BLE, MQTT, firmware, credential or independent main-client code is
+changed; hardware evidence remains `blocked`.
+
+### Before Action
+
+User defect report: the surface is getting worse and less intuitive. The real
+root cause is not clipping anymore; it is product structure. The current
+visible surface still duplicates the same device/channel truth in the visual
+timeline, a separate device-card board, a selected-track editor, a quick deck,
+compatibility summaries and a hidden device shelf. That makes the user read a
+generated engineering cockpit instead of operating one natural workbench.
+
+False assumption removed: making every channel independently editable means it
+must appear as a repeated row or card. Corrected assumption: independent A/B
+and typed tracks must remain complete, but they should live inside one concrete
+device module with local track ribbons, one selected inspector and visible
+fallback controls. Device quantity and generation choices should be visible as
+a compact dock near the action, not buried in a late hidden shelf or duplicated
+as another device board.
+
+`ui-ux-pro-max` invocation evidence: reread `SKILL.md`,
+`references/quick-reference.md` and `references/pro-rules.md`; ran design
+system query `desktop companion waveform scene workspace direct manipulation
+multi device` with variance `8`, motion `6` and density `6`; ran UX query
+`direct manipulation timeline tracks visible status progressive disclosure no
+horizontal swipe`; ran Vue stack query `Vue desktop dashboard timeline drag
+accessible performance`. Selected rules: no horizontal-scroll or hidden swipe
+as a primary workflow, visible status/feedback near the action, visible labels,
+focus states, touch-size fallback controls, reduced-motion support, and
+responsive truth for every label and unit. Rejected: marketing single-column
+hero as product structure, hover-only focus effects, decorative parallax, raw
+professional number grids as the default workflow and density-only compression.
+
+Aceternity evidence: live registry list returned 276 items at offsets `0`,
+`100` and `200`; searches covered `timeline`, `bento` and `file upload`;
+`view` inspected `timeline`, `bento-grid`, `floating-dock`, `file-upload`,
+`stateful-button`, `draggable-card`, `tabs`, `focus-cards`,
+`background-lines` and `loader`. `empty-state-with-cards` and
+`hero-with-chat-input` were visible in the list but blocked by registry
+authorization, so they were not used as implementation evidence. Adopted as
+transferable principles: timeline as the task spine, bento as a parent/child
+grid hierarchy rather than repeated cards, material/file objects as visible
+chips, dock as compact nearby device access without stealing the workflow,
+selected focus emphasis, stateful preview feedback, direct manipulation with
+visible handles, and subtle line ambience. Rejected: direct
+React/Tailwind/Radix/Motion imports, hover-only card blur, random physics,
+full-screen marketing backgrounds, terminal/globe/testimonial components,
+paid/unauthorized blocks, and component-gallery decoration.
+
+Planned falsification tests: static contracts must fail if the duplicate
+`.scene-project__device-board`, `.scene-project__device-card`,
+`.scene-project__track-chip` or `.scene-project__device-library` return, if
+device/generation controls are only available in a hidden shelf, if mobile
+hides inactive device families to fake simplicity, or if timeline lanes keep
+the old table structure. Browser verification must select and edit YCY EMS B
+through the timeline itself, prove material/source switching preserves the
+selected track, prove device dock controls are center-clickable, prove CUNZHI01
+can be added from the visible dock, and keep required
+width/theme/continuous-resize/zoom checks green. Visual acceptance remains
+`blocked` until user review confirms the direction.
+
+### During Action
+
+Removed the obsolete device-card/track-chip board and hidden device-library
+path from the verification contract, removed their dead helper functions, and
+made tests reject their return. Updated the device dock to behave as a visible
+device layer near the timeline rather than a late hidden shelf: common
+arrangements remain visible, all device families remain reachable on mobile,
+and fleet cards use a less table-like adaptive grid. Updated the browser
+verifier so YCY EMS B is selected, edited, dragged and resized directly through
+the timeline lane rather than through the deleted device-chip board.
+
+One-step horizon: remove one duplicate layer and make the timeline/device dock
+feel like the primary workbench without deleting capability. Ten-step horizon:
+the new shape must support multi-clip editing, undo/history, material sorting,
+per-channel assignment, generation add/remove, preview stale recovery and
+virtual readback without reintroducing control islands. Hundred-step horizon:
+the same grammar must survive DG-Lab, YCY/Yokonex, CUNZHI01, future device
+families, desktop/mobile/pet/Tavern projections, licensing boundaries and
+physical readback gates. Counterfactual: if compact device modules obscure A/B
+agency, keep richer labels inside each device module rather than rebuilding a
+separate row table or control page.
+
 ## 2026-08-10 Waveform Intuition Regression Correction
 
 Base commit and rollback point: `7527ec3` (`checkpoint: add direct timeline

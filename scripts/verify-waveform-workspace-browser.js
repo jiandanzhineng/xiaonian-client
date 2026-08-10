@@ -97,6 +97,8 @@ async function inspectWorkspace(page) {
       '.scene-project__lane-group-head strong',
       '.scene-project__lane-group-head small',
       '.scene-project__lane-group-head em',
+      '.scene-project__channel-map button',
+      '.scene-project__channel-map em',
       '.scene-project__lane > header strong',
       '.scene-project__lane > header small',
       '.scene-project__lane-clip strong',
@@ -113,13 +115,8 @@ async function inspectWorkspace(page) {
       '.scene-project__sync > p',
       '.scene-project__board > header strong',
       '.scene-project__board > header span',
-      '.scene-project__device-card strong',
-      '.scene-project__device-card small',
-      '.scene-project__device-card > header > span',
-      '.scene-project__track-chip strong',
-      '.scene-project__track-chip > span:not(.scene-project__track-chip-head)',
-      '.scene-project__track-chip small em',
-      '.scene-project__track-chip small b',
+      '.scene-project__device-dock > header strong',
+      '.scene-project__device-dock > header small',
       '.scene-project__track-editor > header span',
       '.scene-project__track-editor > header strong',
       '.scene-project__track-editor > header small',
@@ -127,6 +124,16 @@ async function inspectWorkspace(page) {
       '.scene-project__editor-switch small',
       '.scene-project__edit-group legend',
       '.scene-project__option-pills button',
+      '.scene-project__value-picker > header em',
+      '.scene-project__value-picker > header strong',
+      '.scene-project__value-picker > header small',
+      '.scene-project__value-stepper button',
+      '.scene-project__value-stepper label > span',
+      '.scene-project__value-stepper input',
+      '.scene-project__preset-drawer summary span',
+      '.scene-project__preset-drawer summary em',
+      '.scene-project__preset-tools button',
+      '.scene-project__preset-cloud button',
       '.scene-project__editor-countdown strong',
       '.scene-project__editor-countdown small',
       '.scene-project__editor-countdown em',
@@ -387,13 +394,13 @@ async function main() {
             assert.equal(await page.locator('.dglab-replay__engineering').getAttribute('open'), null, 'file engineering detail must start collapsed');
             assert.match(await page.locator('.dglab-replay__preview').innerText(), /还没有选择文件[\s\S]*等待素材/);
             const materialShelfText = await page.locator('.scene-project__material-shelf').innerText();
-            assert.match(materialShelfText, /导入文件入口/);
+            assert.match(materialShelfText, /导入入口/);
             if (width > 480) assert.match(materialShelfText, /当前时间线继续使用波形库/);
             assert.match(await page.locator('.scene-project__timeline').innerText(), /DG-Lab V[34] #1[\s\S]*YCY EMS V[12] #1/);
           }
           if (source === 'ycy') {
             const materialShelfText = await page.locator('.scene-project__material-shelf').innerText();
-            assert.match(materialShelfText, /录制动作入口/);
+            assert.match(materialShelfText, /录制入口/);
             if (width > 480) assert.match(materialShelfText, /当前时间线继续使用波形库/);
             assert.match(await page.locator('.scene-project__timeline').innerText(), /DG-Lab V[34] #1[\s\S]*YCY EMS V[12] #1/);
           }
@@ -416,6 +423,10 @@ async function main() {
             const boardText = await page.locator('.scene-project__board').innerText();
             assert.match(boardText, /设备联动[\s\S]*DG-Lab V4 #1[\s\S]*A 通道[\s\S]*B 通道/);
             assert.doesNotMatch(boardText, /联动编队|设备编队/);
+            assert.equal(await page.locator('.scene-project__device-board, .scene-project__device-card, .scene-project__track-chip, .scene-project__device-library').count(), 0, 'old duplicate device board/library must not return');
+            const deviceDockText = await page.locator('.scene-project__device-dock').innerText();
+            assert.match(deviceDockText, /设备[\s\S]*三设备联动[\s\S]*DG-Lab 电击主机[\s\S]*YCY 电击主机/);
+            await assertCenterClickable(page, page.getByLabel(/增加YCY 电击主机 YCY EMS V2 数量/), 'device dock YCY EMS add');
             const materialShelfText = await page.locator('.scene-project__material-shelf').innerText();
             assert.match(materialShelfText, /素材[\s\S]*(游戏短拍|导入文件|录制动作)/);
             assert.match(materialShelfText, /当前轨道|分配/);
@@ -426,20 +437,27 @@ async function main() {
             const deckText = await page.locator('.scene-project__control-deck').innerText();
             assert.match(deckText, /节奏与倒计时[\s\S]*强弱手感[\s\S]*轻触[\s\S]*峰值/);
             assert.match(deckText, /节奏速度[\s\S]*慢推[\s\S]*冲刺/);
-            assert.match(deckText, /循环次数[\s\S]*12 次[\s\S]*32 次/);
-            assert.match(deckText, /总倒计时[\s\S]*15 秒[\s\S]*10 分/);
+            assert.match(deckText, /循环次数[\s\S]*全局默认/);
+            assert.match(deckText, /每圈时长[\s\S]*全局默认/);
+            assert.match(deckText, /总倒计时[\s\S]*可自动跟随/);
             assert.match(deckText, /设备翻译[\s\S]*片段循环[\s\S]*每台 A\/B 或 typed 轨道仍可单独改/);
             assert.match(boardText, /YCY EMS V2 #1[\s\S]*素材[\s\S]*每圈[\s\S]*循环[\s\S]*起点[\s\S]*倒计时/);
-            const ycyBChip = page.locator('.scene-project__device-card').filter({ hasText: 'YCY EMS V2 #1' }).locator('.scene-project__track-chip').filter({ hasText: 'B 通道' });
-            await assertCenterClickable(page, ycyBChip, 'YCY EMS B track chip');
-            await ycyBChip.click();
-            const ycyBEditor = page.locator('.scene-project__track-editor').filter({ hasText: 'YCY EMS V2 #1' }).filter({ hasText: 'B 通道' });
-            await ycyBEditor.locator('.scene-project__edit-group').filter({ hasText: '每圈' }).getByRole('button', { name: '2 秒' }).click();
-            await ycyBEditor.locator('.scene-project__edit-group').filter({ hasText: '循环' }).getByRole('button', { name: '4 次' }).click();
-            assert.match(await ycyBEditor.innerText(), /每圈[\s\S]*2 秒[\s\S]*循环[\s\S]*4 次[\s\S]*当前轨道共 8 秒/);
-            assert.match(await ycyBChip.innerText(), /2s×4[\s\S]*8s/);
             const ycyBGroup = page.locator('.scene-project__lane-group').filter({ hasText: 'YCY EMS V2 #1' });
-            const ycyBLane = ycyBGroup.locator('.scene-project__lane[data-selected="true"]').filter({ hasText: 'B 通道' });
+            const ycyBLane = ycyBGroup.locator('.scene-project__lane').filter({ hasText: 'B 通道' });
+            await assertCenterClickable(page, ycyBLane, 'YCY EMS B timeline lane');
+            await ycyBLane.click();
+            const ycyBEditor = page.locator('.scene-project__track-editor').filter({ hasText: 'YCY EMS V2 #1' }).filter({ hasText: 'B 通道' });
+            const ycyBDurationControl = ycyBEditor.locator('.scene-project__value-picker').filter({ hasText: '每圈' });
+            const ycyBLoopControl = ycyBEditor.locator('.scene-project__value-picker').filter({ hasText: '循环' });
+            await ycyBDurationControl.locator('input[type="number"]').fill('2');
+            await ycyBDurationControl.locator('input[type="number"]').dispatchEvent('change');
+            await ycyBLoopControl.locator('input[type="number"]').fill('4');
+            await ycyBLoopControl.locator('input[type="number"]').dispatchEvent('change');
+            await ycyBDurationControl.locator('.scene-project__preset-drawer').evaluate((element) => { element.open = true; });
+            await ycyBDurationControl.getByRole('button', { name: '加入当前' }).click();
+            assert.match(await ycyBDurationControl.innerText(), /删除当前档位/);
+            assert.match(await ycyBEditor.innerText(), /每圈[\s\S]*2 秒[\s\S]*循环[\s\S]*4 次[\s\S]*当前轨道共 8 秒/);
+            assert.match(await ycyBLane.innerText(), /B 通道[\s\S]*游戏短拍/);
             await assertCenterClickable(page, ycyBLane.locator('.scene-project__lane-clip'), 'YCY EMS B timeline clip');
             assert.equal(await ycyBLane.locator('.scene-project__clip-handle').count(), 2, 'selected timeline clip needs start and end handles');
             assert.match(await ycyBLane.innerText(), /提前[\s\S]*后移[\s\S]*缩短[\s\S]*拉长/);
@@ -535,7 +553,7 @@ async function main() {
     await setSettledViewport(page, 1024, 960);
     await page.goto(`${baseUrl}/?view=workspace&source=library`, { waitUntil: 'domcontentloaded' });
     await page.locator('[data-testid="scene-project-panel"]').waitFor();
-    await page.locator('.scene-project__device-library').evaluate((element) => { element.open = true; });
+    await page.locator('.scene-project__device-dock').scrollIntoViewIfNeeded();
     await page.getByLabel(/增加CUNZHI01 一代 数量/).click();
     await page.getByRole('button', { name: '检查类型兼容性' }).click();
     await page.locator('.scene-project__result[data-tone="blocked"]').waitFor();
