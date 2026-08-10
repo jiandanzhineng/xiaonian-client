@@ -165,6 +165,14 @@ firmware or device registry.
   user-reported defect class across conversation, devices, control, settings,
   waveform/Pulse/YCY replay, pet, Tavern compatibility and empty/error/offline/
   permission states. Only then choose the smallest implementation slice.
+- Every later desktop UI slice starts from an actual-use script, not a feature
+  list or component gallery: what the user is trying to do, what state they must
+  trust, which concrete object they manipulate, how preview/stop/undo/repair
+  works, and which detail remains contextual. The visible product target is
+  flagship-case quality: beautiful, useful and intuitive together. "Apple-like"
+  means priority, trust, direct manipulation, restrained feedback, coherent
+  motion and smooth target-hardware performance, not copying Apple's skin.
+  Documentation, builds and one screenshot cannot close this bar.
 - UI polish is not a separate decorative pass. Every later desktop UI slice
   must first invoke `ui-ux-pro-max`, then mine the installed component/reference
   library broadly enough to avoid stale, conservative layouts: timeline/progress,
@@ -229,6 +237,12 @@ firmware or device registry.
   button steppers are not accepted as the primary way to move, resize or tune
   values; drawers may contain only preset-library commands and other discrete
   actions.
+  Professional creator tools such as Premiere Pro, Final Cut Pro and GarageBand
+  are object-model references only: source pool, timeline canvas, tracks,
+  clips, playhead/preview, selected-object inspector and routing/translation.
+  XiaoNian must not imitate their skin, and must not regress into a browser-like
+  full-page dump, giant waveform gallery, row-per-device/channel matrix,
+  duplicate studio or detached control page.
   YCY EMS v2 auxiliary motor/step/IMU capabilities, YCY cup
   A/B/C motor capabilities and CUNZHI01 kegel-pressure/tiptoe-pressure/game-
   mode status must stay typed instead of being collapsed into one electrical
@@ -248,11 +262,11 @@ firmware or device registry.
   proven motor A/B/C tracks, every YCY enema exposes only proven pump/pressure/
   battery semantics for its generation, and CUNZHI01 keeps electrical envelope,
   vibration, kegel pressure, tiptoe pressure and game-mode state separate. The
-  current focused UI evidence makes each concrete device's shared `设备时间窗`
-  an operable per-channel selector, removes the duplicate channel shortcut
-  layer, and introduces a device identity rail plus local channel deck where
-  each channel card owns its current-value chip and timeline canvas instead of
-  reverting to a table-like row. The newest focused slice makes the default
+  current focused UI evidence makes each concrete device's score header and
+  NLE-style capability lane stack the visible owner of channel identity,
+  current values, inline metadata and timeline canvases, while the old device
+  identity rail, duplicate channel shortcut layer and local channel deck are
+  rejected as retired transition structures. The newest focused slice makes the default
   `波形池` a compact mini-card rail with thumbnail/body-feel/duration/quality
   metadata and keeps reorder/preview/hide/restore in an explicit expansion;
   it also retires `Pulse/JSON` native wording, renames DG-Lab file intake and

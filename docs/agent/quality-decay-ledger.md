@@ -13305,3 +13305,282 @@ dimensions: functionality `unchanged`; safety `unchanged`; evidence integrity
 compatibility `unchanged`; UX `improved` only as a future acceptance guard;
 performance `unchanged`; maintainability `improved`; observability `improved`;
 security `unchanged`.
+
+## 2026-08-11 Whole Workspace Command Hero Reset
+
+Base commit and rollback point: `3949d6f` (`checkpoint: blocked workspace IA
+reset baseline`). Current branch is `GDDZ`; only untracked `tmp/` exists and is
+left outside this slice. No physical-device output, transport, scheduler,
+credential, secret or real hardware path is touched.
+
+### Before Action
+
+User review escalated from individual spacing/copy defects to a whole-surface
+rejection: the current workbench feels like responsibilities, buttons, text,
+menus and visualizations have been patched together. The liked pink App
+Store/Fira sample is accepted as a clean integration direction, but not as
+permission to remove capability, add marketing copy or merely reskin the same
+structure.
+
+False assumption: a top `scene-project__transport` row with duplicated pills
+and detached action buttons can be fixed by shrinking, renaming or hiding
+pieces. Stronger assumption for this round: the first visible workbench region
+must be a task-bearing XiaoNian command hero that merges dialogue/repair,
+current track, material, device count, countdown, blockers and output-free
+preview into one focal owner before the material pool and timeline begin.
+
+Baseline evidence: `node /Users/apple/.agent/verify-entrypoints.js` passed and
+`node --test tests/frontend/layout-contract.test.mjs` passed before editing.
+Reread `/Users/apple/.agent/DEVELOPMENT.md`, project `AGENTS.md`, roadmap,
+requirements charter, verification matrix, managed ledger,
+`ui-ux-pro-max/SKILL.md`, `quick-reference.md`, `pro-rules.md`,
+`docs/design/xiaonian-waveform-workbench-design-system.md` and
+`docs/design/aceternity-labs-integration.md`.
+
+`ui-ux-pro-max` evidence this round: design-system query `desktop AI companion
+hardware waveform control dense elegant pink clean Fira` with variance `8`,
+motion `5`, density `8`; UX query `timeline direct manipulation dense dashboard
+visible status contextual repair`; color query `dark pink app dashboard
+contrast fira data typography`; Vue stack query `desktop app vue responsive
+accessibility motion`. Selected rules are visible status, semantic buttons,
+focus states, current content first, single primary CTA, no horizontal scroll,
+4/8 spacing rhythm, tabular figures for timers, reduced-motion-safe subtle
+motion and no hover-only critical action. Rejected rules are marketing CTA,
+global purple/cyber skin, all-monospace body UI, infinite marquee and
+decorative-only parallax.
+
+Aceternity evidence this round: `npm run design:aceternity:list -- --offset
+0/100/200` covered all 276 registry entries. Viewed `@aceternity/timeline`,
+`@aceternity/bento-grid`, `@aceternity/stateful-button`,
+`@aceternity/focus-cards`, `@aceternity/background-lines`,
+`@aceternity/file-upload`, `@aceternity/tabs`, `@aceternity/floating-dock`,
+`@aceternity/draggable-card` and `@aceternity/loader`. Adopted principles:
+timeline spine, bento parent/child hierarchy, stateful command feedback,
+selected-object focus, compact source/material intake, active capsules, quick
+anchors and low-cost signal ambience. Rejected production code/imports:
+React/Tailwind/Radix/Motion dependencies, hover-only discovery, infinite motion,
+pixel-precision physics, terminal/ascii components, marketing heroes, marquee
+and giant upload/gallery boards.
+
+Sibling surfaces audited for this defect class: cold-start conversation remains
+the shell default; Workspace is the production target for this slice; material
+intake is inside `SceneProjectPanel.vue`; global advanced judgment remains in
+`DesktopShell.vue`; Settings remains the persistent authority for device/model/
+diagnostics; pet and Tavern are projections/compatibility and are not edited in
+this slice. Blocked siblings: Settings sampling policy and global strip tablet
+density still need their own production slices.
+
+One-step horizon: replace the old top transport row and its tests with a
+command hero contract, keeping preview start/stop output-free. Rollback is
+reverting this commit; no destructive rollback is used.
+
+Ten-step horizon: once the hero owns top-level task context, later slices can
+move duplicated sidecar/device controls into selected-object inspection and
+make source adapters less page-like without losing state.
+
+Hundred-step horizon: if the first region remains a duplicate summary strip,
+adding more YCY/DG-Lab/CUNZHI devices, story, sensors and voice will multiply
+the same confusion across platforms and make the workbench unmaintainable.
+
+Counterfactual: a hero could become another decorative marketing block. The
+guard is to require XiaoNian dialogue/repair, concrete counts, current track,
+material, countdown, blocker and output-free command evidence in the production
+component, and to reject old `transport-pills`.
+
+Planned falsification tests: update static layout contracts to require
+`scene-project__command-hero`, XiaoNian projection and absence of
+`scene-project__transport-pills`; update the browser verifier to assert the
+new command hero, compact material pool, first timeline group and output-free
+preview command remain visible.
+
+### Result And Evidence
+
+`implemented`: `SceneProjectPanel.vue` replaces the old transport/pill strip
+with a task-bearing command hero that keeps XiaoNian's contextual judgment,
+selected track, waveform, device count, enabled-track count, countdown, blocker
+state and output-free `检查编排` action in one focal region. The old
+`scene-project__transport` / `scene-project__transport-pills` contract is now
+rejected by static and browser checks.
+
+`implemented`: the production timeline contract now treats each concrete device
+group as one score header plus one `.scene-project__lane-stack--nle`. A/B or
+typed capabilities expose current-value chips, material/start/loop/countdown
+metadata, timeline canvas, clip body and two resize handles in the lane itself.
+Retired transition structures such as `.scene-project__device-workbench`,
+`.scene-project__device-bus`, `.scene-project__channel-deck`,
+`.scene-project__lane-current-controls` and
+`.scene-project__lane-position-control` are rejected as current UI.
+
+`implemented`: `scripts/verify-waveform-workspace-browser.js` now opens the
+real device sidecar before CUNZHI01 and YCY cup专项 add-device checks. The
+first rerun failed because those checks still tried to click hidden
+`<details>` content after the device editor moved into a sidecar; the repair
+keeps the strict visible/clickable user path instead of using a forced click or
+weakening the interaction assertion.
+
+Current-round `ui-ux-pro-max` refresh: reran design-system query
+`Apple-like creator tool waveform timeline direct manipulation dense desktop
+Vue` with variance `7`, motion `5`, density `8`; UX query
+`creator tool timeline direct manipulation current value controls dense
+workspace responsive`; Vue stack query `Vue interactive editor timeline drag
+resize performance responsive`; and reread `quick-reference.md` plus
+`pro-rules.md`. Adopted: no horizontal scroll, mobile-first width proof, 44px
+touch targets, focus/keyboard reachability, direct manipulation first,
+current-state feedback, 150-300ms cause-effect motion and tabular figures for
+timers. Rejected from the raw result: single-column marketing CTA, large
+whitespace landing structure, Inter as a hard default, all-purpose pink skin
+and hiding complete capability to look simple.
+
+Current-round Aceternity refresh: scanned all `276` registry items through
+`shadcn list @aceternity` offsets `0`, `120` and `240`; searched timeline,
+draggable, stateful button, bento, file upload and background-line families;
+viewed `@aceternity/timeline`, `@aceternity/draggable-card`,
+`@aceternity/file-upload`, `@aceternity/bento-grid`,
+`@aceternity/stateful-button` and `@aceternity/background-lines`. Adopted:
+timeline/progress spine, parent-child bento hierarchy, friendly file/material
+intake, selected-object focus, stateful command feedback, visible drag/resize
+affordance and low-cost signal ambience. Rejected: React/Tailwind/Radix/Motion
+imports, dropzone dependency, fling-card physics, scroll-story timelines,
+infinite/randomized background animation, marketing upload boards and any
+effect that hides STOP/status/blockers/repair.
+
+`mock-tested`: `node --check scripts/verify-waveform-workspace-browser.js`
+passed.
+
+`implemented`: `npm run build` passed for the current worktree production
+frontend.
+
+`mock-tested`: `node --test tests/frontend/layout-contract.test.mjs` passed
+31/31 static layout contracts.
+
+`mock-tested`: `npm run verify:waveform-workspace:browser` passed after the
+sidecar-aware verifier repair. The run covered `320/375/768/1024/1440/1920`,
+light/dark, `library/dglab/ycy`, continuous resize `320..1920` step `40`, 125%
+zoom at effective `819x720`, keyboard order, JSON file intake, CUNZHI
+fail-closed mutation control, candidate generation blocking, NLE device/channel
+visualization, transparent templates and output-free plan-only compilation.
+
+`implemented`: `git diff --check` passed. `rg` confirms retired workbench/bus/
+deck/current-control selectors appear only in historical ledger text or
+negative static/browser assertions, not as current production classes.
+
+### Hostile Review
+
+This slice improves evidence honesty and the top workbench object model, but it
+does not complete the user's "眼前一亮 / 一页丝滑控制" acceptance. The sidecar
+still owns selected-object editing, material records are still workbench-local,
+multi-clip drawing/copying, undo/history, persistent generated/favorited
+materials, global strip tablet density, diagnostic sampling policy, packaged/
+native, low-resource, real-user and hardware evidence remain `blocked`.
+Quality dimensions: functionality `improved` for focused command context and
+sidecar-aware browser verification; safety `unchanged` because all actions stay
+output-free; evidence integrity `improved` because a stale hidden-panel click
+failure was preserved, diagnosed and repaired without weakening visibility
+checks; installation `unchanged`; compatibility `unchanged`; UX `improved` for
+the command hero/NLE lane slice while final acceptance is still `blocked`;
+performance `unknown` beyond production build and browser matrix;
+maintainability `improved` through retired selector contracts and a reusable
+sidecar verifier helper; observability `improved`; security `unchanged`.
+
+## 2026-08-11 Actual-Use-First Flagship UX Rule Persistence
+
+Base commit and rollback point: `3949d6f` (`checkpoint: blocked workspace IA
+reset baseline`). Current branch is `GDDZ`; inherited worktree already contains
+uncommitted workspace UI/test/documentation changes and untracked `tmp/`, which
+remain outside this documentation-only persistence slice. No physical-device
+output, transport, scheduler, credential, secret or real hardware path is
+touched.
+
+### Before Action
+
+User correction: "实际用户使用体验需求出发" and "好看好用符合直觉性，苹果。打造这个
+头牌案例级的软件" must be written into durable documents and global rules, not
+left as chat memory. The user also compared the desired workbench logic to PR,
+Final Cut Pro and GarageBand, meaning mature creator-tool object relations
+rather than visual copying.
+
+False assumption: existing "object-first" and "NLE-style" rules were sufficient.
+They did not yet force each UI round to start from a real user session, nor did
+they define flagship-case/Apple-like quality as a testable blend of beauty,
+usability, priority, trust, direct manipulation and smoothness. Correct
+assumption: a visible surface can be feature-rich and visually styled while
+still failing if the user cannot naturally complete the core task, must cross
+pages for state, or must decode engineering terminology.
+
+UI skill evidence this sub-round: reread `ui-ux-pro-max/SKILL.md`,
+`quick-reference.md` and `pro-rules.md` earlier in the round. Additional
+queries: `professional creator timeline workspace direct manipulation
+inspector density` and `direct manipulation` returned no UX database matches,
+so the rule is explicitly derived from project/user requirements plus general
+defaults rather than a database hit. Broader queries `responsive layout visual
+hierarchy progressive disclosure` and `timeline data density controls feedback`
+returned relevant checks for horizontal scroll, visual hierarchy, content
+jumping, active/hover/confirmation feedback, loading states and avoiding
+single-row-only actions. A design-system query for `desktop productivity
+creative tool timeline inspector dense workspace` returned dense dashboard/
+interactive-demo guidance but also marketing/hover pieces that remain rejected.
+Continuation evidence for the roadmap/action-plan sync: `flagship app
+intuitive direct manipulation feedback visual hierarchy` returned rules for
+visible interactive feedback, heading/type hierarchy, confirmation/success
+feedback and loading states; `creative tool dense timeline inspector workspace`
+returned dense/soft UI guidance, focus-visible, AA/AAA contrast and pink/dark
+candidate atoms; Vue stack search returned semantic elements and dynamic ARIA
+requirements. Adopted: feedback, hierarchy, dense workspace discipline,
+semantic Vue and state-synced ARIA. Rejected: marketing CTA, hover-only as a
+critical path, all-purpose pink skin and any design-system output that replaces
+the current production workflow with a showcase page.
+
+One-step horizon: persist the new gate across global and project facts before
+more UI work so the next implementation cannot claim acceptance from spacing
+or test tweaks. Rollback is an inverse documentation patch.
+
+Ten-step horizon: the next production slice must write a user session and
+object map first, then collapse duplicate owners before applying a visual
+language. Otherwise source pool, routing, inspector and settings will keep
+regrowing as separate boards.
+
+Hundred-step horizon: if "flagship" is not operationalized now, later YCY,
+DG-Lab, CUNZHI01, story, voice, sensor and pet capabilities will accumulate as
+polished but disconnected panels, making the client harder to maintain and
+harder for ordinary users to trust.
+
+Counterfactual: a strict flagship/Apple-like rule could be misread as copying
+Apple chrome or hiding complexity. Mitigation: the rule explicitly says this is
+about priority, default path, state trust, direct manipulation, feedback,
+coherent motion and performance, while preserving complete capability at the
+point of action.
+
+### Result And Evidence
+
+`implemented`: `/Users/apple/.agent/DEVELOPMENT.md`, `/Users/apple/.codex/AGENTS.md`,
+`/Users/apple/AGENTS.md` and
+`/Users/apple/Desktop/通用项目长期优化与高质量交付总则.md` now require actual-use-first
+session mapping, mature creator-tool object models for dense workspaces and
+flagship/reference-quality UX that is beautiful, useful and intuitive together.
+
+`implemented`: project `AGENTS.md`, the GDDZ requirements charter,
+`docs/plan/product-roadmap.md`,
+`docs/plan/2026-08-08-gddz-long-term-action-plan.md`,
+`docs/design/xiaonian-waveform-workbench-design-system.md`,
+`design-system/xiaonian-waveform-workbench/MASTER.md` and the managed ledger
+now state that XiaoNian aims for a flagship-case product, that "Apple-like"
+means priority/feel/trust rather than skin copying, and that PR/Final Cut Pro/
+GarageBand are object-model references for source pool, timeline, tracks,
+clips, playhead, inspector and routing.
+
+Planned falsification tests for the next production slice: require a checked-in
+user-session/object-map note before UI edits; update static/browser contracts
+to reject browser-like full-page dumps, giant material galleries, row-per-field
+device/channel matrices, duplicate route/control editors, vanished timelines,
+count-only collapsed controls and inspector/settings responsibility drift.
+
+### Hostile Review
+
+This slice improves durable process memory only. It does not make the current
+visible Workspace beautiful, intuitive or accepted, and it does not replace
+current browser/Electron screenshots, user approval, packaged/native proof,
+low-resource proof or hardware readback. Quality dimensions: functionality
+`unchanged`; safety `unchanged`; evidence integrity `improved`; installation
+`unchanged`; compatibility `unchanged`; UX `improved` as an acceptance guard
+only; performance `unchanged`; maintainability `improved`; observability
+`improved`; security `unchanged`.

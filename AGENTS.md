@@ -175,6 +175,28 @@ space budget affected, interaction semantic violated, surfaces checked,
 blocked siblings and falsification test. A patch that fixes only the latest
 screenshot while leaving the same pattern nearby is not an accepted round.
 
+2026-08-11 actual-use-first hardening is binding: XiaoNian UI work must begin
+from the user's lived session, not from a list of features, device brands,
+source repositories, protocol fields or attractive components. Before changing
+the Workspace, Settings, global strip or pet surfaces, write the shortest
+realistic task script: what the user wants to do now, what state they must
+trust, which concrete object they manipulate, how they preview, stop, undo or
+repair, and which supporting detail stays contextual instead of becoming a
+page. If the default view exposes many buttons but the user cannot naturally
+complete a one-page task, must flip pages to remember model/device/safety
+state, or must read engineering terms before acting, the round remains
+blocked even when build and browser checks pass.
+
+The product bar is flagship-case quality: beautiful, useful and intuitive
+together. "Apple-like" is interpreted as disciplined priority, low-explanation
+default paths, trustworthy state, direct manipulation, refined but restrained
+feedback, coherent motion and smooth performance on target hardware, not as a
+request to copy Apple's visual skin. XiaoNian UI acceptance is blocked by any
+AI-scaffold feel: oversized empty hero, card piles, ambiguous controls,
+engineering jargon as primary copy, unclear stop/recovery, hidden next action,
+decorative effects without task causality or one-off screenshots that do not
+survive real interaction.
+
 Every XiaoNian operational surface needs a viewport space budget before visual
 acceptance. At `320`, `375`, `768`, `1024`, `1440` and `1920` widths, the
 current task, safety/STOP path, status/repair projection and at least one real
@@ -234,6 +256,18 @@ hold/hover preview. Complexity appears from user action: adding clips/devices,
 selecting segments, dragging below a track or asking for exact values reveals
 more tools in context. Body-feel controls and engineering parameters are two
 views of the same state and must stay bidirectionally linked.
+
+Professional creator tools such as Premiere Pro, Final Cut Pro and GarageBand
+are accepted references for XiaoNian's object model, not for visual copying.
+`波形库` and source adapters supply waveform assets without swallowing the
+workspace. The central timeline owns time, clips, loop spans, playhead and
+countdown. Concrete device instances own child tracks according to their real
+capabilities. The inspector edits only the selected device, channel, clip or
+template and mirrors the timeline's source of truth. Device routing translates
+the project into DG-Lab, YCY/Yokonex and CUNZHI01 capability contracts; it is
+not a second control page. Any design that turns the workbench into a
+browser-like dump, full-page material board, row-per-device/channel matrix,
+duplicate waveform studio or giant detached drawer is an IA regression.
 
 Use controls by semantics: switches for persistent binary state, buttons for
 commands, radio/segments for modes, checkboxes for independent selections and

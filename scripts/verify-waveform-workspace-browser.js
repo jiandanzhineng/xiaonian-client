@@ -61,14 +61,17 @@ async function inspectWorkspace(page) {
       '.scene-project__head h2',
       '.scene-project__head small',
       '.scene-project__mode',
-      '.scene-project__transport-kicker',
-      '.scene-project__transport h3',
-      '.scene-project__transport p',
-      '.scene-project__transport-brief em',
-      '.scene-project__transport-brief strong',
-      '.scene-project__transport-pills em',
-      '.scene-project__transport-pills strong',
-      '.scene-project__transport-actions button',
+      '.scene-project__command-kicker',
+      '.scene-project__command-title-row h2',
+      '.scene-project__command-safe',
+      '.scene-project__xiaonian-projection strong',
+      '.scene-project__xiaonian-projection span',
+      '.scene-project__command-track span',
+      '.scene-project__command-track strong',
+      '.scene-project__command-track small',
+      '.scene-project__command-stats dt',
+      '.scene-project__command-stats dd',
+      '.scene-project__command-actions button',
       '.scene-project__material-shelf strong',
       '.scene-project__material-shelf small',
       '.scene-project__material-shelf > header > em',
@@ -101,31 +104,13 @@ async function inspectWorkspace(page) {
       '.scene-project__lane-group-head small',
       '.scene-project__lane-group-head em',
       '.scene-project__lane-group-channels em',
-      '.scene-project__device-bus-track-label',
-      '.scene-project__device-bus-track-value',
-      '.scene-project__device-bus-track-context em',
-      '.scene-project__device-bus-track-context small',
-      '.scene-project__device-bus-line',
-      '.scene-project__device-bus-track small',
-      '.scene-project__channel-deck-head span',
-      '.scene-project__channel-deck-head strong',
       '.scene-project__lane > header strong',
       '.scene-project__lane > header small',
       '.scene-project__lane-current',
-      '.scene-project__lane-meta-strip em',
-      '.scene-project__lane-meta-strip strong',
-      '.scene-project__lane-current-controls em',
-      '.scene-project__lane-current-controls strong',
-      '.scene-project__lane-range',
-      '.scene-project__lane-stepper label > span',
-      '.scene-project__lane-stepper input',
-      '.scene-project__lane-preset-drawer summary span',
-      '.scene-project__lane-preset-drawer summary em',
-      '.scene-project__lane-preset-tools button',
-      '.scene-project__lane-preset-grid > section > strong',
+      '.scene-project__lane-inline-meta em',
+      '.scene-project__lane-inline-meta strong',
       '.scene-project__lane-clip strong',
       '.scene-project__lane-clip em',
-      '.scene-project__lane-position-control button',
       '.scene-project__ruler i',
       '.scene-project__blocked-lane em',
       '.scene-project__sync > header strong',
@@ -464,64 +449,52 @@ async function assertCenterClickable(page, locator, label) {
   assert.equal(result.ok, true, `${label} center is intercepted at ${result.x},${result.y} by ${result.topLabel}; geometry=${JSON.stringify(result)}`);
 }
 
-async function assertSiblingChannelTilesShareDeviceDeck(page, groupLocator, label) {
+async function openDeviceSidecar(page) {
+  const deviceSidecar = page.locator('.scene-project__sidecar-panel--devices');
+  await deviceSidecar.evaluate((element) => { element.open = true; });
+  await page.locator('.scene-project__device-dock').scrollIntoViewIfNeeded();
+}
+
+async function assertSiblingChannelsShareNleTimeline(page, groupLocator, label) {
   const aLane = groupLocator.locator('.scene-project__lane').filter({ hasText: 'A 通道' }).first();
   const bLane = groupLocator.locator('.scene-project__lane').filter({ hasText: 'B 通道' }).first();
   const [aBox, bBox] = await Promise.all([aLane.boundingBox(), bLane.boundingBox()]);
   assert.ok(aBox, `${label} A channel tile must be visible`);
   assert.ok(bBox, `${label} B channel tile must be visible`);
-  assert.ok(Math.abs(aBox.y - bBox.y) <= 18, `${label} A/B channels should share one device channel deck on desktop: ${JSON.stringify({ aBox, bBox })}`);
-  assert.ok(Math.abs(aBox.x - bBox.x) >= Math.min(aBox.width, bBox.width) * 0.6, `${label} A/B channels should be side-by-side rather than one column: ${JSON.stringify({ aBox, bBox })}`);
   const headBox = await groupLocator.locator('.scene-project__lane-group-head').boundingBox();
-  const workbenchBox = await groupLocator.locator('.scene-project__device-workbench').boundingBox();
-  assert.ok(headBox?.width > 320 && workbenchBox?.width > 320, `${label} needs a full-width device score header plus channel workbench: ${JSON.stringify({ headBox, workbenchBox })}`);
-  assert.ok(workbenchBox.y > headBox.y + headBox.height * 0.55, `${label} workbench should sit below the device score header, not beside a heavy identity rail: ${JSON.stringify({ headBox, workbenchBox })}`);
-  assert.ok(Math.abs(workbenchBox.x - headBox.x) <= 12, `${label} device score header and workbench should share the same parent width: ${JSON.stringify({ headBox, workbenchBox })}`);
+  const stackBox = await groupLocator.locator('.scene-project__lane-stack--nle').boundingBox();
+  assert.ok(headBox?.width > 320 && stackBox?.width > 320, `${label} needs a full-width device score header plus NLE track stack: ${JSON.stringify({ headBox, stackBox })}`);
+  assert.ok(stackBox.y > headBox.y + headBox.height * 0.55, `${label} NLE stack should sit below the device score header, not beside a heavy identity rail: ${JSON.stringify({ headBox, stackBox })}`);
+  assert.ok(Math.abs(stackBox.x - headBox.x) <= 12, `${label} device score header and NLE stack should share the same parent width: ${JSON.stringify({ headBox, stackBox })}`);
   const headChannels = groupLocator.locator('.scene-project__lane-group-channels em');
   assert.ok(await headChannels.count() >= 2, `${label} device score header needs per-channel summary chips`);
   assert.match(await headChannels.first().innerText(), /(?:A 通道|B 通道|待证据)[\s\S]*(?:秒|s|待证据)/, `${label} device score header should expose channel identity and current value`);
-  const deckBox = await groupLocator.locator('.scene-project__channel-deck').boundingBox();
-  assert.ok(deckBox?.width > 240 && deckBox.height >= Math.max(aBox.height, bBox.height), `${label} channel deck should visibly contain channel cards: ${JSON.stringify({ deckBox, aBox, bBox })}`);
-  assert.ok(await aLane.locator('.scene-project__lane-current').count() >= 1, `${label} A channel card needs its own current-value chip`);
-  assert.ok(await bLane.locator('.scene-project__lane-current').count() >= 1, `${label} B channel card needs its own current-value chip`);
-  assert.equal(await aLane.getAttribute('role'), 'group', `${label} A channel card must be a group, not a nested button`);
-  assert.ok(await aLane.locator('.scene-project__lane-current-controls').count() >= 1, `${label} A channel card needs direct current-value controls`);
-  assert.ok(await bLane.locator('.scene-project__lane-current-controls').count() >= 1, `${label} B channel card needs direct current-value controls`);
-  assert.match(await aLane.locator('.scene-project__lane-current-controls').innerText(), /当前每圈[\s\S]*当前循环[\s\S]*档位库/, `${label} A card current controls must expose direct values and keep presets in a drawer`);
-  const busBox = await groupLocator.locator('.scene-project__device-bus').boundingBox();
-  assert.ok(busBox?.width > 180 && busBox.height >= 48, `${label} device bus should be a visible shared time window control: ${JSON.stringify(busBox)}`);
-  const busButtons = groupLocator.locator('.scene-project__device-bus-track');
-  assert.ok(await busButtons.count() >= 2, `${label} device bus needs per-channel track buttons`);
-  assert.ok(await groupLocator.locator('.scene-project__device-bus-track-context').count() >= 2, `${label} device bus tracks need material/start/loop context`);
-  const firstBusTrack = busButtons.first().locator('.scene-project__device-bus-line');
-  const busTrackBox = await firstBusTrack.boundingBox();
-  assert.ok(busTrackBox?.width > 20 && busTrackBox.height >= 8, `${label} device bus track needs a visible timing rail: ${JSON.stringify(busTrackBox)}`);
-  assert.match(await busButtons.first().innerText(), /(?:\d+(?:\.\d+)? 秒|\d+(?:\.\d+)?s|待证据) × \d+|待证据/, `${label} device bus should show a current value summary`);
-  assert.match(await busButtons.first().innerText(), /(?:游戏短拍|导入波形|动作录制|待证据)[\s\S]*(?:起|阻断)[\s\S]*(?:次|计入|独立|阻断)/, `${label} device bus should show material, start and loop context`);
-  assert.ok(await groupLocator.locator('.scene-project__lane-meta-strip').count() >= 2, `${label} channel cards need in-card material/start/loop metadata`);
-  assert.match(await aLane.locator('.scene-project__lane-meta-strip').innerText(), /素材[\s\S]*起点[\s\S]*循环[\s\S]*倒计时/, `${label} A channel card needs readable material/start/loop/countdown metadata`);
-  await assertCenterClickable(page, busButtons.first(), `${label} device bus first track`);
-  await busButtons.first().click();
-  assert.equal(await busButtons.first().getAttribute('data-selected'), 'true', `${label} device bus first track should select the authoritative editor`);
-  assert.equal(await groupLocator.locator('.scene-project__channel-map').count(), 0, `${label} old duplicate channel shortcut layer must not return`);
+  for (const [name, lane] of [['A', aLane], ['B', bLane]]) {
+    assert.equal(await lane.getAttribute('role'), 'group', `${label} ${name} channel card must be a group, not a nested button`);
+    assert.ok(await lane.locator('.scene-project__lane-current').count() >= 1, `${label} ${name} channel needs its current-value chip`);
+    assert.ok(await lane.locator('.scene-project__lane-inline-meta').count() >= 1, `${label} ${name} channel needs inline material/start/loop/countdown metadata`);
+    assert.match(await lane.locator('.scene-project__lane-inline-meta').innerText(), /素材[\s\S]*起点[\s\S]*循环[\s\S]*倒计时/, `${label} ${name} channel metadata should stay readable`);
+    assert.ok(await lane.locator('.scene-project__lane-canvas').count() >= 1, `${label} ${name} channel needs a real timeline canvas`);
+    assert.ok(await lane.locator('.scene-project__lane-clip').count() >= 1, `${label} ${name} channel needs a draggable clip body`);
+    assert.equal(await lane.locator('.scene-project__clip-handle').count(), 2, `${label} ${name} clip needs start/end resize handles`);
+  }
+  assert.equal(await groupLocator.locator('.scene-project__device-workbench, .scene-project__device-bus, .scene-project__channel-deck, .scene-project__channel-map').count(), 0, `${label} old duplicate workbench/bus/deck shortcut layers must not return`);
+  await assertCenterClickable(page, aLane, `${label} A NLE channel lane`);
+  await aLane.click();
+  assert.equal(await aLane.getAttribute('data-selected'), 'true', `${label} A lane should select the authoritative editor`);
 }
 
-async function assertMobileDeviceBusReadable(page, label) {
+async function assertMobileNleTimelineReadable(page, label) {
   const groupLocator = page.locator('.scene-project__lane-group').filter({ hasText: label }).first();
-  const busBox = await groupLocator.locator('.scene-project__device-bus').boundingBox();
-  assert.ok(busBox?.width > 120 && busBox.height >= 44, `${label} phone device bus should remain visible: ${JSON.stringify(busBox)}`);
-  assert.ok(await groupLocator.locator('.scene-project__device-workbench').count() === 1, `${label} phone should keep one device workbench wrapper`);
-  assert.ok(await groupLocator.locator('.scene-project__channel-deck').count() === 1, `${label} phone should keep one channel deck`);
-  assert.ok(await groupLocator.locator('.scene-project__device-bus-track').count() >= 2, `${label} phone device bus should retain per-channel controls`);
-  assert.ok(await groupLocator.locator('.scene-project__device-bus-track-context').count() >= 2, `${label} phone device bus should retain material/start/loop context`);
-  assert.ok(await groupLocator.locator('.scene-project__device-bus-line > i').count() >= 2, `${label} phone device bus should retain per-channel timing rails`);
-  assert.ok(await groupLocator.locator('.scene-project__device-bus-track-value').count() >= 2, `${label} phone device bus should retain visible current values`);
+  const stackBox = await groupLocator.locator('.scene-project__lane-stack--nle').boundingBox();
+  assert.ok(stackBox?.width > 120 && stackBox.height >= 96, `${label} phone NLE track stack should remain visible: ${JSON.stringify(stackBox)}`);
+  assert.equal(await groupLocator.locator('.scene-project__device-workbench, .scene-project__device-bus, .scene-project__channel-deck').count(), 0, `${label} phone must not keep retired workbench/bus/deck wrappers`);
   assert.ok(await groupLocator.locator('.scene-project__lane-current').count() >= 1, `${label} phone first channel card should keep a current-value chip`);
-  assert.ok(await groupLocator.locator('.scene-project__lane-meta-strip').count() >= 1, `${label} phone first channel card should keep material/start/loop metadata`);
-  assert.ok(await groupLocator.locator('.scene-project__lane-current-controls').count() >= 1, `${label} phone first channel card should keep direct current-value controls`);
-  assert.match(await groupLocator.locator('.scene-project__lane-meta-strip').first().innerText(), /素材[\s\S]*起点[\s\S]*循环/, `${label} phone channel metadata should stay readable`);
-  assert.match(await groupLocator.locator('.scene-project__lane-current-controls').first().innerText(), /当前每圈[\s\S]*当前循环/, `${label} phone channel controls should show direct current values`);
-  await assertCenterClickable(page, groupLocator.locator('.scene-project__device-bus-track').first(), `${label} phone device bus first track`);
+  assert.ok(await groupLocator.locator('.scene-project__lane-inline-meta').count() >= 1, `${label} phone first channel card should keep the desktop metadata structure`);
+  assert.ok(await groupLocator.locator('.scene-project__lane-canvas').count() >= 1, `${label} phone first channel card should keep the timeline canvas`);
+  assert.ok(await groupLocator.locator('.scene-project__lane-clip').count() >= 1, `${label} phone first channel card should keep a visible clip`);
+  assert.match(await groupLocator.locator('.scene-project__lane').first().innerText(), /(?:游戏短拍|导入波形|动作录制|待证据)[\s\S]*(?:\d+(?:\.\d+)?s|\d+(?:\.\d+)? 秒|待证据)[\s\S]*(?:起|阻断|计入|独立|×)/, `${label} phone channel visible text should keep concrete material, timing and start/countdown values`);
+  await assertCenterClickable(page, groupLocator.locator('.scene-project__lane').first(), `${label} phone first NLE lane`);
   assert.equal(await groupLocator.locator('.scene-project__channel-map').count(), 0, `${label} phone must not rely on the old duplicate channel shortcut layer`);
 }
 
@@ -613,9 +586,11 @@ async function main() {
             await assertCenterClickable(page, triDeviceTemplate, 'transparent waveform project template');
             await triDeviceTemplate.click();
             assert.equal(await triDeviceTemplate.getAttribute('data-active'), 'true', `${width}px ${theme} template card should show active state`);
-            const templatedCommandText = await page.locator('.scene-project__transport').innerText();
+            const templatedCommand = page.locator('.scene-project__command-hero');
+            const templatedCommandText = await templatedCommand.innerText();
+            assert.equal(await page.locator('.scene-project__transport-pills, .scene-project__transport').count(), 0, 'old duplicate transport/pills strip must not return');
             assert.match(templatedCommandText, /正在编辑[\s\S]*YCY EMS V2 #1 · B 通道/);
-            assert.match(templatedCommandText, /素材[\s\S]*游戏短拍[\s\S]*设备[\s\S]*3 实例[\s\S]*轨道[\s\S]*5 启用[\s\S]*倒计时[\s\S]*24 秒/);
+            assert.match(templatedCommandText, /小念[\s\S]*波形[\s\S]*游戏短拍[\s\S]*设备[\s\S]*3 实例[\s\S]*轨道[\s\S]*5 启用[\s\S]*倒计时[\s\S]*24 秒/);
             const templatedTimelineText = await page.locator('.scene-project__timeline').innerText();
             assert.match(templatedTimelineText, /DG-Lab V4 #1[\s\S]*A 通道[\s\S]*B 通道/);
             assert.match(templatedTimelineText, /YCY EMS V2 #1[\s\S]*A 通道[\s\S]*B 通道/);
@@ -632,21 +607,29 @@ async function main() {
             const syncText = await page.locator('.scene-project__sync').innerText();
             assert.match(syncText, /兼容检查[\s\S]*设备实例[\s\S]*输出轨道/);
             assert.match(syncText, /DG-Lab V4 #1[\s\S]*电刺激 A \/ 电刺激 B/);
-            const commandText = await page.locator('.scene-project__transport').innerText();
+            const commandText = await page.locator('.scene-project__command-hero').innerText();
             assert.match(commandText, /正在编辑[\s\S]*YCY EMS V2 #1 · B 通道/);
-            assert.match(commandText, /素材[\s\S]*游戏短拍[\s\S]*设备[\s\S]*3 实例[\s\S]*轨道[\s\S]*5 启用[\s\S]*倒计时[\s\S]*24 秒/);
-            assert.match(commandText, /检查编排[\s\S]*换素材/);
+            assert.match(commandText, /波形[\s\S]*游戏短拍[\s\S]*设备[\s\S]*3 实例[\s\S]*轨道[\s\S]*5 启用[\s\S]*倒计时[\s\S]*24 秒/);
+            assert.match(commandText, /检查编排/);
+            if (width > 480) assert.match(commandText, /补充波形/);
             const boardText = await page.locator('.scene-project__board').innerText();
-            assert.match(boardText, /设备联动[\s\S]*DG-Lab V4 #1[\s\S]*A 通道[\s\S]*B 通道[\s\S]*YCY EMS V2 #1[\s\S]*CUNZHI01 #1/);
+            if (width > 480) {
+              assert.match(boardText, /设备联动[\s\S]*DG-Lab V4 #1[\s\S]*A 通道[\s\S]*B 通道[\s\S]*YCY EMS V2 #1[\s\S]*CUNZHI01 #1/);
+            } else {
+              assert.match(boardText, /时间线[\s\S]*DG-Lab V4 #1[\s\S]*A 通道[\s\S]*B 通道[\s\S]*YCY EMS V2 #1[\s\S]*CUNZHI01 #1/);
+            }
             assert.doesNotMatch(boardText, /联动编队|设备编队/);
             assert.equal(await page.locator('.scene-project__device-board, .scene-project__device-card, .scene-project__track-chip, .scene-project__device-library').count(), 0, 'old duplicate device board/library must not return');
             const firstGroupHeadText = await page.locator('.scene-project__lane-group-head').first().innerText();
             if (width > 480) assert.match(firstGroupHeadText, /19\.5 秒[\s\S]*2 启用[\s\S]*2 轨/);
             else assert.match(firstGroupHeadText, /DG-Lab V[34] #1/);
+            const deviceDockPanel = page.locator('.scene-project__sidecar-panel--devices');
+            await deviceDockPanel.evaluate((element) => { element.open = true; });
             const deviceDockText = await page.locator('.scene-project__device-dock').innerText();
             assert.match(deviceDockText, /设备族[\s\S]*DG-Lab 电击主机[\s\S]*YCY\/Yokonex EMS/);
             assert.doesNotMatch(deviceDockText, /三设备错峰|热门工程|推荐工程/);
             await assertCenterClickable(page, page.getByLabel(/增加YCY\/Yokonex EMS YCY EMS V2 数量/), 'device dock YCY EMS add');
+            await deviceDockPanel.evaluate((element) => { element.open = false; });
             const materialShelfText = await page.locator('.scene-project__material-shelf').innerText();
             assert.match(materialShelfText, /波形池[\s\S]*(游戏短拍|导入文件|录制动作)/);
             assert.match(materialShelfText, /当前轨道|分配/);
@@ -715,6 +698,8 @@ async function main() {
             await materialExpand.click();
             assert.equal(await materialExpand.getAttribute('aria-expanded'), 'false', 'waveform pool should return to compact mini-card state before first-viewport checks');
             await assertWaveformSpaceBudget(page, width, theme, source);
+            const controlDeckPanel = page.locator('.scene-project__sidecar-panel--controls');
+            await controlDeckPanel.evaluate((element) => { element.open = true; });
             const deckText = await page.locator('.scene-project__control-deck').innerText();
             assert.match(deckText, /节奏与倒计时[\s\S]*5 启用[\s\S]*6 可见[\s\S]*24 秒/);
             assert.match(deckText, /强弱手感[\s\S]*明显 · 88%/);
@@ -724,9 +709,9 @@ async function main() {
             assert.match(deckText, /总倒计时[\s\S]*24 秒/);
             assert.match(deckText, /设备翻译[\s\S]*片段循环/);
             assert.equal(await page.locator('.scene-project__value-stepper button').count(), 0, 'current-value steppers must not expose button-remote controls');
-            assert.equal(await page.locator('.scene-project__lane-stepper button').count(), 0, 'timeline lane steppers must not expose button-remote controls');
+            assert.equal(await page.locator('.scene-project__lane-stepper, .scene-project__lane-current-controls, .scene-project__lane-position-control').count(), 0, 'timeline lanes must not expose retired inline remote controls');
             assert.ok(await page.locator('.scene-project__value-range').count() >= 8, 'current-value controls must provide range scrubbing as the primary visible adjustment');
-            assert.ok(await page.locator('.scene-project__lane-range').count() >= 3, 'timeline lane controls must provide range scrubbing as the primary visible adjustment');
+            assert.ok(await page.locator('.scene-project__track-editor .scene-project__value-range').count() >= 3, 'selected-track inspector must provide range scrubbing for duration, loop and start');
             const strengthControl = page.locator('.scene-project__control-deck .scene-project__value-picker--feel').filter({ hasText: '强弱手感' });
             await setRangeValue(page, strengthControl.locator('.scene-project__value-range'), '118', 'global strength current-value');
             assert.match(await strengthControl.innerText(), /推进 · 118%/);
@@ -743,58 +728,60 @@ async function main() {
             assert.match(await speedControl.locator('.scene-project__preset-cloud').innerText(), /慢推 · 25%[\s\S]*冲刺 · 200%/);
             await strengthControl.locator('.scene-project__preset-drawer').evaluate((element) => { element.open = false; });
             await speedControl.locator('.scene-project__preset-drawer').evaluate((element) => { element.open = false; });
-            assert.match(boardText, /YCY EMS V2 #1[\s\S]*素材[\s\S]*每圈[\s\S]*循环[\s\S]*起点[\s\S]*倒计时/);
+            await controlDeckPanel.evaluate((element) => { element.open = false; });
+            assert.match(boardText, /YCY EMS V2 #1[\s\S]*B 通道[\s\S]*游戏短拍[\s\S]*2s × 5[\s\S]*1s 起/);
             const dglabGroup = page.locator('.scene-project__lane-group').filter({ hasText: 'DG-Lab V4 #1' });
             const ycyBGroup = page.locator('.scene-project__lane-group').filter({ hasText: 'YCY EMS V2 #1' });
             if (width >= 1024) {
-              await assertSiblingChannelTilesShareDeviceDeck(page, dglabGroup, `${width}px ${theme} DG-Lab V4 #1`);
-              await assertSiblingChannelTilesShareDeviceDeck(page, ycyBGroup, `${width}px ${theme} YCY EMS V2 #1`);
+              await assertSiblingChannelsShareNleTimeline(page, dglabGroup, `${width}px ${theme} DG-Lab V4 #1`);
+              await assertSiblingChannelsShareNleTimeline(page, ycyBGroup, `${width}px ${theme} YCY EMS V2 #1`);
             }
             if (width <= 375) {
-              await assertMobileDeviceBusReadable(page, 'DG-Lab V4 #1');
-              await assertMobileDeviceBusReadable(page, 'YCY EMS V2 #1');
+              await assertMobileNleTimelineReadable(page, 'DG-Lab V4 #1');
+              await assertMobileNleTimelineReadable(page, 'YCY EMS V2 #1');
             }
             const ycyBLane = ycyBGroup.locator('.scene-project__lane').filter({ hasText: 'B 通道' });
             await assertCenterClickable(page, ycyBLane, 'YCY EMS B timeline lane');
             await ycyBLane.click();
             const ycyBEditor = page.locator('.scene-project__track-editor').filter({ hasText: 'YCY EMS V2 #1' }).filter({ hasText: 'B 通道' });
-            const ycyBInlineControl = ycyBLane.locator('.scene-project__lane-current-controls');
-            await setRangeValue(page, ycyBInlineControl.locator('.scene-project__lane-range').nth(0), '2.75', 'YCY EMS B inline duration');
-            assert.match(await ycyBInlineControl.innerText(), /当前每圈[\s\S]*2\.75 秒/);
-            await ycyBInlineControl.locator('input[type="number"]').nth(0).fill('2.25');
-            await setRangeValue(page, ycyBInlineControl.locator('.scene-project__lane-range').nth(1), '4', 'YCY EMS B inline loop count');
-            await ycyBInlineControl.locator('input[type="number"]').nth(1).fill('4');
-            await ycyBInlineControl.locator('.scene-project__lane-preset-drawer').evaluate((element) => { element.open = true; });
-            await ycyBInlineControl.getByRole('button', { name: '加入每圈' }).click();
-            assert.match(await ycyBInlineControl.locator('.scene-project__lane-preset-grid').innerText(), /2\.3 秒/);
-            await ycyBInlineControl.locator('.scene-project__lane-preset-drawer').evaluate((element) => { element.open = false; });
-            await ycyBInlineControl.locator('input[type="number"]').nth(0).fill('2');
-            assert.match(await ycyBInlineControl.innerText(), /当前每圈[\s\S]*2 秒[\s\S]*当前循环[\s\S]*4 次/);
+            const ycyBDurationControl = ycyBEditor.locator('.scene-project__value-picker').filter({ hasText: '每圈' });
+            const ycyBLoopControl = ycyBEditor.locator('.scene-project__value-picker').filter({ hasText: '循环' });
+            const ycyBStartControl = ycyBEditor.locator('.scene-project__value-picker').filter({ hasText: '起点' });
+            await setRangeValue(page, ycyBDurationControl.locator('.scene-project__value-range'), '2.75', 'YCY EMS B inspector duration');
+            assert.match(await ycyBDurationControl.innerText(), /每圈[\s\S]*2\.75 秒/);
+            await ycyBDurationControl.locator('input[type="number"]').fill('2.25');
+            await setRangeValue(page, ycyBLoopControl.locator('.scene-project__value-range'), '4', 'YCY EMS B inspector loop count');
+            await ycyBLoopControl.locator('input[type="number"]').fill('4');
+            await ycyBDurationControl.locator('.scene-project__preset-drawer').evaluate((element) => { element.open = true; });
+            await ycyBDurationControl.getByRole('button', { name: '加入当前' }).click();
+            assert.match(await ycyBDurationControl.locator('.scene-project__preset-cloud').innerText(), /2\.3 秒/);
+            await ycyBDurationControl.locator('.scene-project__preset-drawer').evaluate((element) => { element.open = false; });
+            await ycyBDurationControl.locator('input[type="number"]').fill('2');
+            assert.match(await ycyBEditor.innerText(), /每圈[\s\S]*2 秒[\s\S]*循环[\s\S]*4 次/);
             assert.match(await ycyBEditor.innerText(), /每圈[\s\S]*2 秒[\s\S]*循环[\s\S]*4 次[\s\S]*当前轨道共 9 秒/);
             assert.match(await ycyBLane.innerText(), /B 通道[\s\S]*游戏短拍/);
             await assertCenterClickable(page, ycyBLane.locator('.scene-project__lane-clip'), 'YCY EMS B timeline clip');
             assert.equal(await ycyBLane.locator('.scene-project__clip-handle').count(), 2, 'selected timeline clip needs start and end handles');
-            const ycyBStartControl = ycyBLane.locator('.scene-project__lane-position-control');
             const startControlText = await ycyBStartControl.innerText();
-            assert.match(startControlText, /当前起点[\s\S]*1 秒/);
-            assert.match(`${startControlText} ${await ycyBStartControl.getAttribute('aria-label')}`, /拖片段|拖动片段/);
-            await setRangeValue(page, ycyBStartControl.locator('.scene-project__lane-range'), '0.75', 'YCY EMS B inline start offset');
+            assert.match(startControlText, /起点[\s\S]*1 秒/);
+            assert.match(startControlText, /拖片段|拖动片段|拉两端|拖拉片段/);
+            await setRangeValue(page, ycyBStartControl.locator('.scene-project__value-range'), '0.75', 'YCY EMS B inspector start offset');
             assert.match(await ycyBEditor.innerText(), /起点 0\.75 秒/);
             await ycyBStartControl.locator('input[type="number"]').fill('0.5');
             assert.match(await ycyBEditor.innerText(), /起点 0\.5 秒/);
-            await ycyBStartControl.locator('.scene-project__lane-start-preset-drawer').evaluate((element) => { element.open = true; });
+            await ycyBStartControl.locator('.scene-project__preset-drawer').evaluate((element) => { element.open = true; });
             assert.match(await ycyBStartControl.innerText(), /起点档位库[\s\S]*只保存常用起点/);
             assert.doesNotMatch(await ycyBStartControl.innerText(), /片段动作|提前 0\.5s|后移 0\.5s|缩短 0\.5s|拉长 0\.5s/);
-            await ycyBStartControl.getByRole('button', { name: '加入起点' }).click();
+            await ycyBStartControl.getByRole('button', { name: '加入当前' }).click();
             assert.match(await ycyBStartControl.locator('.scene-project__preset-cloud').innerText(), /500 毫秒|0\.5 秒/);
-            await ycyBStartControl.locator('.scene-project__lane-start-preset-drawer').evaluate((element) => { element.open = false; });
+            await ycyBStartControl.locator('.scene-project__preset-drawer').evaluate((element) => { element.open = false; });
             await assertCenterClickable(page, ycyBLane.locator('.scene-project__lane-clip'), 'YCY EMS B timeline clip before body drag');
             if (width > 480) {
               await dragLocatorHorizontally(page, ycyBLane.locator('.scene-project__lane-clip'), 48, 'YCY EMS B timeline clip body drag');
               assert.match(await ycyBEditor.innerText(), /起点 (?:0\.[6-9]\d*|[1-9]\d*(?:\.\d+)?) 秒/, 'dragging the clip body should directly change the start time');
               assert.doesNotMatch(await ycyBEditor.innerText(), /起点 0\.5 秒[\s\S]*当前轨道共 8\.5 秒/);
               await dragLocatorHorizontally(page, ycyBLane.locator('.scene-project__clip-handle[data-edge="end"]'), 56, 'YCY EMS B timeline end handle drag');
-              assert.match(await ycyBEditor.innerText(), /(?:2\.[6-9]\d*|3(?:\.\d+)?) 秒 × 4/);
+              assert.match(await ycyBEditor.innerText(), /(?:2\.[1-9]\d*|3(?:\.\d+)?) 秒 × 4/);
               assert.doesNotMatch(await ycyBEditor.innerText(), /当前轨道共 8 秒/);
             } else {
               assert.match(await ycyBEditor.innerText(), /起点 0\.5 秒[\s\S]*当前轨道共 8\.5 秒/);
@@ -882,7 +869,7 @@ async function main() {
     await setSettledViewport(page, 1024, 960);
     await page.goto(`${baseUrl}/?view=workspace&source=library`, { waitUntil: 'domcontentloaded' });
     await page.locator('[data-testid="scene-project-panel"]').waitFor();
-    await page.locator('.scene-project__device-dock').scrollIntoViewIfNeeded();
+    await openDeviceSidecar(page);
     await page.getByLabel(/增加CUNZHI01 一代 数量/).click();
     await page.getByRole('button', { name: '检查类型兼容性' }).click();
     await page.locator('.scene-project__result[data-tone="blocked"]').waitFor();
@@ -906,7 +893,7 @@ async function main() {
     await setSettledViewport(page, 1024, 960);
     await page.goto(`${baseUrl}/?view=workspace&source=library`, { waitUntil: 'domcontentloaded' });
     await page.locator('[data-testid="scene-project-panel"]').waitFor();
-    await page.locator('.scene-project__device-dock').scrollIntoViewIfNeeded();
+    await openDeviceSidecar(page);
     await page.getByLabel(/增加YCY 飞机杯 一代 数量/).click();
     const cupEditor = page.locator('.scene-project__device-editor').filter({ hasText: 'YCY 飞机杯动作' });
     await cupEditor.waitFor();

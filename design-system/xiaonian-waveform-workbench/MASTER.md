@@ -11,6 +11,14 @@ device instances, channels, clips, loops, countdown, blockers and repair into a
 single operational surface. It is bold enough to feel designed, but every visual
 effect must improve task ownership, direct manipulation or state legibility.
 
+The target is flagship-case product quality: beautiful, useful and intuitive at
+the same time. "Apple-like" means disciplined priority, low-explanation default
+paths, trustworthy state, direct manipulation, refined feedback, coherent
+motion and smooth performance on target hardware; it does not mean copying an
+Apple visual skin. A polished screenshot is not enough if the real workflow
+still needs explanation, exposes internal jargon, hides the next action or
+makes stop/recovery hard to trust.
+
 Do not copy React, Tailwind, Radix or Motion component code from Aceternity into
 production. Translate principles into semantic Vue, accessible HTML and project
 CSS.
@@ -78,6 +86,19 @@ import progress or command state; it is not decoration.
 
 ## Component Rules
 
+Start each production slice from the actual user session before choosing
+components: current goal, trusted state, directly manipulated object, preview,
+stop, undo, repair and contextual details. If the user must cross pages to
+remember prerequisites or decode protocol/provider terms, the IA has failed
+even if all controls render.
+
+Use professional creator tools only as an object-model reference. The material
+library supplies waveform assets; the central timeline owns time, clips, loop
+spans, playhead and countdown; device instances own child capability tracks;
+the inspector edits only the selected object; routing/protocol translation maps
+the project to external devices. Do not turn the workbench into a browser-like
+dump, giant gallery, row matrix, duplicate studio or detached control page.
+
 Functional hero carries current scene, device group, total countdown, STOP,
 safety/model/device status, next action and XiaoNian context. It is not a
 marketing headline.
@@ -90,9 +111,10 @@ Transparent templates write real timeline data. They must reveal device
 bindings, channel assignment, starts, loop duration, loop count, countdown and
 learning note. They are never black-box play buttons.
 
-Device module starts with a device score header, then shared device time window,
-then local channel deck. Each channel/typed endpoint is independently editable
-and shows material, current value, start, loop, countdown and blocker in place.
+Device module starts with a device score header, then one NLE-style capability
+lane stack. Each channel/typed endpoint is independently editable and shows
+material, current value, start, loop, countdown and blocker in place while the
+sidecar inspector edits only the selected lane.
 
 Current-value controls expose value, unit, direct input and micro-adjust outside
 the drawer. The drawer is only a preset library where users select, add or
@@ -110,10 +132,12 @@ disabled state without a reason is not accepted.
 A UI slice using this system remains blocked if it looks like a backend
 terminal, top-level control center, plugin HUD, raw numeric table, row per
 device/channel, feature-reduced preset remote, hidden expert drawer or generic
-card pile. It also remains blocked if it implements a polished mockup outside
-the real XiaoNian shell or Workspace instead of improving the current
-production surface. Browser/Electron evidence must cover the project matrix
-before any visual acceptance claim.
+card pile. It also remains blocked if it is attractive but not intuitive:
+default paths need explanation, current state is not trusted, stop/recovery is
+unclear, motion has no task causality, or the primary object disappears behind
+large cards/drawers. Polished mockups outside the real XiaoNian shell or
+Workspace are exploration only. Browser/Electron evidence must cover the
+project matrix before any visual acceptance claim.
 
 ## Production Adoption Log
 
@@ -189,3 +213,18 @@ browser matrix covers required widths/themes/sources, continuous resize,
 persistent material records, true hold/hover preview, multi-clip editing,
 global strip density, diagnostic sampling policy, packaged/native and real-user
 evidence remain blocked.
+
+2026-08-11 `mock-tested`: the seventh production adoption slice replaces the
+old transport/pill summary with a task-bearing XiaoNian command hero and moves
+the device/channel visualization to the current NLE lane contract. The hero
+keeps XiaoNian judgment, selected track, waveform, device count, enabled-track
+count, countdown, blocker state and output-free `检查编排` in one focal region.
+Each concrete device group now verifies as a score header plus one
+`.scene-project__lane-stack--nle`; A/B or typed capabilities keep current-value
+chips, material/start/loop/countdown metadata, timeline canvas, clip body and
+resize handles in the lane. Browser evidence first caught a verifier drift
+where CUNZHI01 and YCY cup add-device checks clicked hidden device sidecar
+content; the verifier now opens the real sidecar before those checks instead of
+forcing invisible controls. This stabilizes the focused browser matrix but does
+not complete one-page user acceptance, richer material records, multi-clip
+editing, packaged/native evidence, low-resource proof or real-user acceptance.

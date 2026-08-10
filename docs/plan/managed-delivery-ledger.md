@@ -115,6 +115,19 @@ marketing hero copy, a shallow screenshot page, or another huge card pile. Next
 production work must start with an ownership/duplication purge before visual
 styling.
 
+2026-08-11 actual-use-first and flagship-quality correction: the user clarified
+that XiaoNian must be beautiful, useful and intuitive together, close to an
+Apple-level priority/feel standard, and strong enough to serve as a flagship
+case-study product. This is now durable in global rules, project rules, the
+GDDZ requirements charter, product roadmap, long-term action plan, Signal Loom
+docs and the design-system master. The gate is not aesthetic imitation: it
+requires a real user-session script before UI edits, complete capability at the
+point of action, a PR/Final Cut Pro/GarageBand-like creator-tool object model
+for dense timeline work, and a space-budget proof that the default surface lets
+a user naturally act without cross-page state lookup or engineering jargon.
+Evidence level: `implemented` for rule persistence; visible product acceptance
+remains `blocked`.
+
 2026-08-10 sample-salvage correction: the later standalone Signal Loom sample
 was not accepted as a product direction because it behaved like a parallel
 concept poster/fake workbench instead of the current XiaoNian client. The
@@ -249,18 +262,12 @@ Final one-page visual acceptance remains `blocked`.
   current-value controls so `2.95 秒`, `2.95`, `-0.25s` and `+0.25s` stay
   visible together. This is still a conservative transition, not final
   "眼前一亮" product acceptance.
-  The device-module channel-deck follow-up is now `mock-tested`: each concrete
-  device group has a left identity rail and a right
-  `.scene-project__device-workbench` that contains the operable `设备时间窗` plus a local
-  `.scene-project__channel-deck`; each channel card has its own current-value
-  chip and top label instead of the previous table-like left label column. The
-  first browser run caught a real `1024px` regression where DG-Lab A/B stacked
-  vertically; the final layout narrows the device rail and channel-card minimum
-  width so DG-Lab and YCY EMS A/B siblings remain side-by-side at desktop
-  widths while phone widths still show the device name, time-window controls
-  and first real channel card above STOP. This improves the device/channel
-  mental model but remains blocked for final user taste, richer waveform
-  editing and hardware evidence.
+  Historical transition note, now superseded: an earlier device-module slice
+  tried to introduce `.scene-project__device-workbench` and
+  `.scene-project__channel-deck` as a bridge away from table-like rows. That
+  proved too easy to misread as another local card/deck system, so current
+  acceptance treats those classes as retired and verifies the NLE lane stack
+  plus selected-object inspector instead.
   Current follow-up requirement: a `设备时间窗` track is not accepted if it only
   shows a line and a compressed value. Each time-window track and each channel
   card must show the same current value, material, start point, loop and
@@ -282,20 +289,19 @@ Final one-page visual acceptance remains `blocked`.
   material/workbench slices must prove at least one preset-template fill,
   same-source body-feel and professional parameter translation, and no naked
   shortcut strips replacing direct current-value controls.
-  The newest device-scoreboard repair is now `mock-tested`: each concrete
-  device group no longer uses the previous heavy left identity rail. It now
-  has one top device score header with per-channel current-value chips, then a
-  below-workbench `设备时间窗` and integrated child-channel deck. Browser checks
-  reject the old side-rail geometry while preserving clickable time-window
-  tracks, direct current-value inputs, preset drawers and desktop A/B
-  side-by-side independence. The direct-start follow-up is also `mock-tested`:
-  selected clips now expose a direct `当前起点` input/stepper, auxiliary timing
-  presets live inside `起点档位库`, and phone material intake uses a compact
-  `summary/rail/sources` shelf so the `320px` first viewport shows the first
-  DG-Lab A/B channel cards without hiding source adapters or STOP. This
-  improves the multi-device hierarchy and first-screen reach, but does not
-  close the user's "眼前一亮/一页丝滑控制" acceptance: richer material management
-  plus multi-clip waveform editing remain P0.
+  The newest device-scoreboard repair has been superseded by the NLE-lane
+  reset: each concrete device group now keeps one top device score header and
+  one `.scene-project__lane-stack--nle` where A/B or typed capabilities are
+  timeline lanes with current-value chips, inline material/start/loop/countdown
+  metadata, clip bodies and handles. Browser/static checks now reject the old
+  side rail, `.scene-project__device-workbench`, `.scene-project__device-bus`,
+  `.scene-project__channel-deck`, `.scene-project__lane-current-controls` and
+  `.scene-project__lane-position-control` as retired transition structures.
+  The selected-object sidecar owns duration, loop and start current-value
+  controls; `起点档位库` remains only a preset library. This improves the
+  object model and evidence honesty, but does not close the user's
+  "眼前一亮/一页丝滑控制" acceptance: richer material management plus multi-clip
+  waveform editing and an actually beautiful production composition remain P0.
   The transparent-template slice is now `mock-tested`: `推荐工程` cards no
   longer only change device counts. `三设备错峰`, `灌肠 + 双主机` and
   `杯体 + 电击` write real `fleet`, `engineering`, `linked`, `targets` and
@@ -1321,12 +1327,37 @@ convert the liked pink sample into a production-surface salvage map; then make
 one small Vue/Electron slice that proves a cleaner integrated composition
 without deleting capability.
 
+2026-08-11 latest milestone refinement: before the next Vue/CSS slice, write
+the concrete user session and object map for the primary workbench: source
+pool, timeline canvas, concrete device instances, capability tracks, clips,
+playhead/preview, selected-object inspector, output routing/protocol
+translation, global stop/state and repair. Use this map to delete duplicate
+owners before styling. The target visual/interaction bar is flagship-case,
+not "barely passes": intuitive default path, compact functional density,
+direct manipulation, trustworthy stop/recovery, polished feedback and no
+AI-scaffold feel.
+
 Unfinished carried into this round: global strip must stay compact at `768px`
 without hiding STOP/status/repair; diagnostics should express sampling as user
 intent and keep `ms` as translation evidence; source adapter panels must not
 regrow into duplicate studios; final one-page workbench acceptance, packaged
 native evidence, low-resource evidence, real-user evidence and hardware
 readback remain `blocked`.
+
+2026-08-11 focused command-hero/NLE evidence update: the current production
+workspace browser matrix is again `mock-tested` after a verifier-state repair.
+The first rerun failed because two专项 checks still clicked hidden device
+sidecar content after the device family editor moved into `<details>`. The
+script now opens the real sidecar before CUNZHI01 and YCY cup add-device
+checks, preserving strict visible/clickable assertions rather than forcing
+hidden controls. Current evidence covers build, 31 layout contracts, continuous
+`320..1920` resize, all required widths/themes/sources, 125% zoom, keyboard
+order, JSON intake, CUNZHI fail-closed, candidate blocking, NLE lane stack and
+output-free compilation. This stabilizes the current slice but does not change
+the remaining P0 acceptance: richer one-page composition, persistent material
+records, multi-clip timeline editing, global strip density, diagnostic sampling
+policy, packaged/native, low-resource, real-user and hardware evidence remain
+`blocked`.
 
 Planned evidence: update `DeviceControlCenter.vue`, `native-desktop.css`,
 focused static layout contracts and browser verification; run focused frontend

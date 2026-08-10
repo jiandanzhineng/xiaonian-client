@@ -1359,7 +1359,7 @@ const materialShelfHint = computed(() => {
   if (previewingMaterial.value) return `正在缩略预览 ${previewingMaterial.value.label}，只看波形和体感，不输出设备。`;
   if (materialWorkbench.expanded) return selectedBatchMaterialCount.value ? `已选 ${selectedBatchMaterialCount.value} 张，单击小卡可取消。` : '单击小卡多选；再分配、预览或移出。';
   if (!sourceIsIntakeOnly.value) return '波形池只分配到电刺激轨；杯体、灌肠和震动使用各自 typed 动作曲线。';
-  return `${sourceFallbackLabels[props.source]}入口已打开；当前时间线继续使用${sourceFallbackLabels[timelineSource.value]}，加入后再替换素材。`;
+  return `${sourceFallbackLabels[props.source]}入口已打开；当前时间线继续使用${sourceFallbackLabels[timelineSource.value]}，加入后再分配波形。`;
 });
 const materialShelfStatus = computed(() => {
   const base = sourceIsIntakeOnly.value ? sourceStatusLabels[props.source] || '素材入口' : currentMaterialLabel.value;
@@ -1398,6 +1398,14 @@ const selectedTrackMeta = computed(() => {
   if (cell.blocked) return cell.detail || '等待证据后启用';
   if (!cell.editable) return cell.detail || '输入状态会参与闭环判断';
   return `${trackCellTimingLine(cell)} · ${trackCellStartLine(cell)}`;
+});
+const commandHeroMessage = computed(() => {
+  if (previewRun.value?.status === 'running') return '输出-free预演中，播放头推进，停止后虚拟归零。';
+  if (state.sceneProjectPreviewBusy) return '检查兼容、阻断与最终归零，不启动硬件。';
+  if (blockedTrackCount.value > 0) return `${blockedTrackCount.value} 条轨道待证据，先看阻断点再预演。`;
+  if (sourceIsIntakeOnly.value) return `${sourceStatusLabels[props.source] || '素材入口'}已打开，加入后回到同一时间线。`;
+  if (selectedTrack.value?.cell?.editable) return '可直接调当前值、拖片段、换波形或检查编排。';
+  return '先选设备轨道；判断、阻断和修复都在这里。';
 });
 const previewActionDisabled = computed(() => state.sceneProjectPreviewBusy || (previewRun.value?.status !== 'running' && !sceneDraft.value.scene));
 
@@ -2311,41 +2319,38 @@ defineExpose({ mappingLabel });
 <template>
   <section class="scene-project" data-testid="scene-project-panel" :data-timeline-dragging="timelineDrag ? 'true' : 'false'">
     <section class="scene-project__surface" aria-labelledby="sceneProjectCommandTitle">
-      <section class="scene-project__transport" aria-label="当前编排、状态与输出-free检查">
-        <div class="scene-project__hero-title">
-          <span>当前联动</span>
-          <div>
+      <section class="scene-project__command-hero" aria-label="小念任务指挥区与输出-free检查">
+        <div class="scene-project__command-focus">
+          <div class="scene-project__command-title-row">
+            <span class="scene-project__command-kicker">小念工作台</span>
             <h2 id="sceneProjectCommandTitle">波形工作台</h2>
-            <p>素材、设备、轨道、循环和输出-free检查都在这一张台面上完成。</p>
+            <span class="scene-project__command-safe"><ShieldCheck :size="14" /> 输出-free</span>
           </div>
+          <p class="scene-project__xiaonian-projection" aria-label="小念当前判断">
+            <strong>小念</strong>
+            <span>{{ commandHeroMessage }}</span>
+          </p>
         </div>
-        <div class="scene-project__transport-main">
-          <span class="scene-project__transport-kicker">正在编辑</span>
-          <div><h3>{{ selectedTrackHeadline }}</h3><p>{{ selectedTrackMeta }}</p></div>
+        <div class="scene-project__command-track" aria-label="当前轨道">
+          <span>正在编辑</span>
+          <strong>{{ selectedTrackHeadline }}</strong>
+          <small>{{ selectedTrackMeta }}</small>
         </div>
-        <span class="scene-project__transport-brief" aria-label="当前工作台摘要">
-          <em>素材</em><strong>{{ currentMaterialLabel }}</strong>
-          <em>设备</em><strong>{{ activeSlotCount }} 实例</strong>
-          <em>轨道</em><strong>{{ activeEditableTrackCount }} 启用</strong>
-          <em>倒计时</em><strong>{{ totalCountdownLabel() }}</strong>
-          <em>安全</em><strong>输出-free</strong>
-        </span>
-        <div class="scene-project__transport-pills" aria-label="当前素材、设备与编排检查状态">
-          <span><em>素材</em><strong>{{ currentMaterialLabel }}</strong></span>
-          <span><em>设备</em><strong>{{ activeSlotCount }} 实例</strong></span>
-          <span><em>轨道</em><strong>{{ activeEditableTrackCount }} 启用</strong></span>
-          <span><em>倒计时</em><strong>{{ totalCountdownLabel() }}</strong></span>
-          <span v-if="blockedTrackCount > 0" data-tone="warn"><em>阻断</em><strong>{{ blockedTrackCount }} 处</strong></span>
-          <span class="scene-project__mode"><ShieldCheck :size="14" /><strong>不启动硬件</strong></span>
-        </div>
-        <div class="scene-project__transport-actions">
+        <dl class="scene-project__command-stats" aria-label="当前波形、设备、轨道和倒计时">
+          <div><dt>波形</dt><dd>{{ currentMaterialLabel }}</dd></div>
+          <div><dt>设备</dt><dd>{{ activeSlotCount }} 实例</dd></div>
+          <div><dt>轨道</dt><dd>{{ activeEditableTrackCount }} 启用</dd></div>
+          <div><dt>倒计时</dt><dd>{{ totalCountdownLabel() }}</dd></div>
+          <div :data-tone="blockedTrackCount > 0 ? 'warn' : 'safe'"><dt>{{ blockedTrackCount > 0 ? '阻断' : '检查' }}</dt><dd>{{ blockedTrackCount > 0 ? `${blockedTrackCount} 处` : '可预演' }}</dd></div>
+        </dl>
+        <div class="scene-project__command-actions">
           <button type="button" class="native-button native-button--primary scene-project__state-button" :data-state="state.sceneProjectPreviewBusy ? 'busy' : (previewRun?.status === 'running' ? 'running' : (sceneDraft.scene ? 'ready' : 'disabled'))" :aria-busy="state.sceneProjectPreviewBusy ? 'true' : 'false'" :disabled="previewActionDisabled" @click="toggleVirtualPreview">
             <LoaderCircle v-if="state.sceneProjectPreviewBusy" :size="14" class="spinning" />
             <Square v-else-if="previewRun?.status === 'running'" :size="14" />
             <Play v-else :size="14" />
             {{ previewRun?.status === 'running' ? '停止检查' : (state.sceneProjectPreviewBusy ? '检查中' : '检查编排') }}
           </button>
-          <button type="button" class="scene-project__transport-secondary" @click="emit('request-materials', source)">换素材</button>
+          <button type="button" class="scene-project__command-secondary" @click="emit('request-materials', source)">补充波形</button>
         </div>
       </section>
 
@@ -2354,8 +2359,8 @@ defineExpose({ mappingLabel });
         <div class="scene-project__board-shell">
           <div class="scene-project__device-stage">
             <section class="scene-project__timeline" aria-labelledby="timelineTitle">
-              <header><Layers3 :size="17" /><div><strong id="timelineTitle">可视时间线</strong><span>{{ mappingLabel }}</span></div><button v-if="!timelineRows.length" type="button" @click="emit('request-materials', source)">打开素材区</button></header>
-              <section class="scene-project__material-shelf" aria-label="统一素材池">
+              <header><Layers3 :size="17" /><div><strong id="timelineTitle">时间线</strong><span>{{ mappingLabel }}</span></div><button v-if="!timelineRows.length" type="button" @click="emit('request-materials', source)">打开素材区</button></header>
+              <section class="scene-project__material-shelf" :data-expanded="materialWorkbench.expanded || selectedBatchMaterialCount ? 'true' : 'false'" aria-label="统一素材池">
                 <header>
                   <span><PackageOpen :size="16" /><strong>波形池</strong><small>{{ materialShelfHint }}</small></span>
                   <em class="scene-project__material-status">{{ materialShelfStatus }}</em>
@@ -2435,6 +2440,59 @@ defineExpose({ mappingLabel });
                   </button>
                 </nav>
               </section>
+              <div v-if="timelineRows.length" class="scene-project__ruler" aria-hidden="true">
+                <span></span><i v-for="mark in timelineMarks" :key="mark.position" :style="{ '--timeline-position': mark.position }">{{ mark.label }}</i>
+              </div>
+              <div v-if="timelineRows.length" class="scene-project__lanes" aria-label="设备时间窗与通道选择">
+                <article v-for="group in timelineGroups" :key="group.key" class="scene-project__lane-group" :data-active="rowHasSelectedTrack(group) ? 'true' : 'false'">
+                  <header class="scene-project__lane-group-head">
+                    <span class="scene-project__lane-group-title"><strong>{{ group.label }}</strong><small>{{ group.detail }}</small></span>
+                    <span class="scene-project__lane-group-status">
+                      <em>设备时间窗</em>
+                      <strong>{{ group.windowLabel }}</strong>
+                      <small>{{ group.activeCount }} 启用 · {{ group.rows.length }} 轨{{ group.blockedCount > 0 ? ` · ${group.blockedCount} 阻断` : '' }}</small>
+                    </span>
+                    <span class="scene-project__lane-group-channels" aria-label="设备通道摘要">
+                      <em v-for="badge in group.badges" :key="`head-${badge.key}`" :data-kind="badge.kind" :data-selected="selectedTrack?.cell?.key === badge.cellKey">{{ badge.label }} · {{ badge.value }}</em>
+                    </span>
+                  </header>
+                  <div class="scene-project__lane-stack scene-project__lane-stack--nle" :aria-label="`${group.label} 轨道时间线`">
+                    <article v-for="row in group.rows" :key="row.key" class="scene-project__lane" :data-kind="row.kind" :data-selected="selectedTrack?.cell?.key === row.cellKey" :data-clickable="row.cellKey ? 'true' : 'false'" :role="row.cellKey ? 'group' : undefined" :aria-label="row.cellKey ? `${row.label} ${row.trackLabel || row.detail} 轨道，点击选择后在右侧检查器编辑` : undefined" :tabindex="row.cellKey ? 0 : undefined" @click="selectTimelineRow(row)" @keydown.enter.prevent="selectTimelineRow(row)" @keydown.space.prevent="selectTimelineRow(row)">
+                      <header>
+                        <component :is="row.kind === 'electrical' ? Waves : Activity" :size="15" />
+                        <span><strong>{{ row.trackLabel || row.detail }}</strong><small>{{ row.trackMeta || row.label }}</small></span>
+                        <em class="scene-project__lane-current">{{ timelineRowCurrentValue(row) }}</em>
+                        <span class="scene-project__lane-inline-meta" aria-label="轨道素材、起点、循环与倒计时">
+                          <small><em>素材</em><strong>{{ timelineRowMaterial(row) }}</strong></small>
+                          <small><em>起点</em><strong>{{ timelineRowStartValue(row) }}</strong></small>
+                          <small><em>循环</em><strong>{{ timelineRowLoopValue(row) }}</strong></small>
+                          <small><em>倒计时</em><strong>{{ timelineRowCountdownValue(row) }}</strong></small>
+                        </span>
+                      </header>
+                      <div class="scene-project__lane-canvas">
+                        <svg v-if="row.kind === 'electrical'" viewBox="0 0 1000 80" preserveAspectRatio="none" role="img" :aria-label="`${row.label}强弱曲线`">
+                          <line v-for="y in [15, 42, 69]" :key="y" x1="0" :y1="y" x2="1000" :y2="y" />
+                          <polyline :points="row.points" />
+                        </svg>
+                        <span v-else-if="row.kind === 'blocked'" class="scene-project__blocked-lane"><em>{{ row.blockedReason }}</em></span>
+                        <template v-else>
+                          <span v-for="block in row.blocks" :key="block.key" :style="{ left: block.left, width: block.width }"><em>{{ block.label }}</em></span>
+                        </template>
+                        <button v-if="row.clip" type="button" class="scene-project__lane-clip" :style="row.clip.style" :aria-label="row.clip.ariaLabel" @pointerdown.stop="beginTimelineClipInteraction(row, 'move', $event)" @click.stop="selectTimelineRow(row)">
+                          <span class="scene-project__clip-handle" data-edge="start" aria-hidden="true" @pointerdown.stop="beginTimelineClipInteraction(row, 'resize-start', $event)"></span>
+                          <span class="scene-project__clip-content"><strong>{{ row.clip.label }}</strong><em>{{ row.clip.detail }}</em></span>
+                          <span class="scene-project__clip-handle" data-edge="end" aria-hidden="true" @pointerdown.stop="beginTimelineClipInteraction(row, 'resize-end', $event)"></span>
+                        </button>
+                        <i v-if="previewRun" class="scene-project__playhead" :style="{ left: `${previewProgress * 100}%` }" aria-hidden="true"></i>
+                      </div>
+                    </article>
+                  </div>
+                </article>
+              </div>
+              <div v-else class="scene-project__empty">
+                <Waves :size="22" />
+                <div><strong>先加入一份素材</strong><span>{{ draftState.error || '从下方打开波形库、导入文件或加入录制。' }}</span></div>
+              </div>
               <section class="scene-project__templates" aria-labelledby="projectTemplateTitle">
                 <header>
                   <span><Layers3 :size="16" /><strong id="projectTemplateTitle">推荐工程</strong><small>点一下会填入真实时间线；不是黑盒播放。</small></span>
@@ -2455,140 +2513,6 @@ defineExpose({ mappingLabel });
                   </button>
                 </div>
               </section>
-              <div v-if="timelineRows.length" class="scene-project__ruler" aria-hidden="true">
-                <span></span><i v-for="mark in timelineMarks" :key="mark.position" :style="{ '--timeline-position': mark.position }">{{ mark.label }}</i>
-              </div>
-              <div v-if="timelineRows.length" class="scene-project__lanes">
-                <article v-for="group in timelineGroups" :key="group.key" class="scene-project__lane-group" :data-active="rowHasSelectedTrack(group) ? 'true' : 'false'">
-                  <header class="scene-project__lane-group-head">
-                    <span class="scene-project__lane-group-title"><strong>{{ group.label }}</strong><small>{{ group.detail }}</small></span>
-                    <span class="scene-project__lane-group-status">
-                      <em>当前设备</em>
-                      <strong>{{ group.windowLabel }}</strong>
-                      <small>{{ group.activeCount }} 启用 · {{ group.rows.length }} 轨{{ group.blockedCount > 0 ? ` · ${group.blockedCount} 阻断` : '' }}</small>
-                    </span>
-                    <span class="scene-project__lane-group-channels" aria-label="设备通道摘要">
-                      <em v-for="badge in group.badges" :key="`head-${badge.key}`" :data-kind="badge.kind" :data-selected="selectedTrack?.cell?.key === badge.cellKey">{{ badge.label }} · {{ badge.value }}</em>
-                    </span>
-                  </header>
-                  <div class="scene-project__device-workbench" :aria-label="`${group.label} 设备通道工作台`">
-                    <div class="scene-project__device-bus" aria-label="设备时间窗与通道选择">
-                      <div class="scene-project__device-bus-head">
-                        <span>设备时间窗</span><strong>{{ group.statusLine }}</strong><em>{{ group.rows.length }} 轨</em>
-                      </div>
-                      <div class="scene-project__device-bus-lanes">
-                        <button v-for="badge in group.badges" :key="`bus-${badge.key}`" type="button" class="scene-project__device-bus-track" :data-kind="badge.kind" :data-selected="selectedTrack?.cell?.key === badge.cellKey" :aria-pressed="selectedTrack?.cell?.key === badge.cellKey" :aria-label="`${group.label} ${badge.label}，当前 ${badge.value}，${badge.meta}`" :disabled="!badge.cellKey" @click="selectTimelineRow(badge.row)">
-                          <span class="scene-project__device-bus-track-main">
-                            <span class="scene-project__device-bus-track-label">{{ badge.label }}</span>
-                            <strong class="scene-project__device-bus-track-value">{{ badge.value }}</strong>
-                          </span>
-                          <span class="scene-project__device-bus-track-context">
-                            <em>{{ badge.material }}</em>
-                            <small>{{ badge.start }} 起 · {{ badge.loop }} · {{ badge.countdown }}</small>
-                          </span>
-                          <span class="scene-project__device-bus-line" aria-hidden="true">
-                            <i :style="badge.style"></i>
-                          </span>
-                        </button>
-                      </div>
-                    </div>
-                    <section class="scene-project__channel-deck" aria-label="设备通道轨道">
-                      <header class="scene-project__channel-deck-head">
-                        <span>通道轨道</span><strong>{{ group.detail }}</strong>
-                      </header>
-                      <div class="scene-project__lane-stack">
-                        <article v-for="row in group.rows" :key="row.key" class="scene-project__lane" :data-kind="row.kind" :data-selected="selectedTrack?.cell?.key === row.cellKey" :data-clickable="row.cellKey ? 'true' : 'false'" :role="row.cellKey ? 'group' : undefined" :aria-label="row.cellKey ? `${row.label} ${row.trackLabel || row.detail} 通道卡片，点击空白处选择轨道` : undefined" :tabindex="row.cellKey ? 0 : undefined" @click="selectTimelineRow(row)" @keydown.enter.prevent="selectTimelineRow(row)" @keydown.space.prevent="selectTimelineRow(row)">
-                          <header><component :is="row.kind === 'electrical' ? Waves : Activity" :size="15" /><span><strong>{{ row.trackLabel || row.detail }}</strong><small>{{ row.trackMeta || row.label }}</small></span><em class="scene-project__lane-current">{{ timelineRowCurrentValue(row) }}</em></header>
-                          <div class="scene-project__lane-meta-strip" aria-label="轨道素材、起点、循环与倒计时">
-                            <span><em>素材</em><strong>{{ timelineRowMaterial(row) }}</strong></span>
-                            <span><em>起点</em><strong>{{ timelineRowStartValue(row) }}</strong></span>
-                            <span><em>循环</em><strong>{{ timelineRowLoopValue(row) }}</strong></span>
-                            <span><em>倒计时</em><strong>{{ timelineRowCountdownValue(row) }}</strong></span>
-                          </div>
-                          <div v-if="timelineRowEditable(row)" class="scene-project__lane-current-controls" :aria-label="`${row.label} ${row.trackLabel || row.detail} 当前值控件`" @pointerdown.stop="selectTimelineRow(row)" @focusin="selectTimelineRow(row)" @click.stop @keydown.stop>
-                            <div class="scene-project__lane-value-control">
-                              <span><em>当前每圈</em><strong>{{ formatControlDuration(trackCellValue(timelineRowCell(row), 'durationMs')) }}</strong></span>
-                              <div class="scene-project__lane-stepper">
-                                <input class="scene-project__lane-range" type="range" min="0.5" max="60" step="0.25" :value="timelineRowDurationSeconds(row)" aria-label="拖动调整当前每圈时长" @input="updateTimelineRowDurationSeconds(row, $event.target.value)" />
-                                <label><span>秒</span><input type="number" inputmode="decimal" min="0.5" max="60" step="0.25" :value="timelineRowDurationSeconds(row)" @input="updateTimelineRowDurationSeconds(row, $event.target.value)" /></label>
-                              </div>
-                            </div>
-                            <div class="scene-project__lane-value-control">
-                              <span><em>当前循环</em><strong>{{ timelineRowLoopCount(row) }} 次</strong></span>
-                              <div class="scene-project__lane-stepper">
-                                <input class="scene-project__lane-range" type="range" min="1" max="512" step="1" :value="timelineRowLoopCount(row)" aria-label="拖动调整当前循环次数" @input="updateTimelineRowLoopCount(row, $event.target.value)" />
-                                <label><span>次</span><input type="number" inputmode="numeric" min="1" max="512" step="1" :value="timelineRowLoopCount(row)" @input="updateTimelineRowLoopCount(row, $event.target.value)" /></label>
-                              </div>
-                            </div>
-                            <details class="scene-project__lane-preset-drawer">
-                              <summary><span>档位库</span><em>只管理当前卡片的常用档</em><ChevronDown :size="14" /></summary>
-                              <div class="scene-project__lane-preset-tools">
-                                <button type="button" @click="addTimelineRowPreset(row, 'trackDurationMs')">加入每圈</button>
-                                <button type="button" :disabled="!timelineRowPresetVisible(row, 'trackDurationMs')" @click="removeTimelineRowPreset(row, 'trackDurationMs')">删除每圈</button>
-                                <button type="button" @click="addTimelineRowPreset(row, 'trackLoopCount')">加入循环</button>
-                                <button type="button" :disabled="!timelineRowPresetVisible(row, 'trackLoopCount')" @click="removeTimelineRowPreset(row, 'trackLoopCount')">删除循环</button>
-                              </div>
-                              <div class="scene-project__lane-preset-grid" aria-label="当前卡片档位">
-                                <section>
-                                  <strong>每圈</strong>
-                                  <div class="scene-project__preset-cloud">
-                                    <button v-for="duration in trackDurationChoices" :key="`lane-duration-${row.key}-${duration}`" type="button" :data-active="Number(trackCellValue(timelineRowCell(row), 'durationMs')) === duration" @click="updateTrackCell(timelineRowCell(row), 'durationMs', duration)">{{ formatDuration(duration) }}</button>
-                                  </div>
-                                </section>
-                                <section>
-                                  <strong>循环</strong>
-                                  <div class="scene-project__preset-cloud">
-                                    <button v-for="count in loopCountChoices" :key="`lane-loop-${row.key}-${count.value}`" type="button" :data-active="Number(trackCellValue(timelineRowCell(row), 'loopCount')) === count.value" @click="updateTimelineRowLoopCount(row, count.value)">{{ count.label }}</button>
-                                  </div>
-                                </section>
-                              </div>
-                            </details>
-                          </div>
-                          <div class="scene-project__lane-canvas">
-                            <svg v-if="row.kind === 'electrical'" viewBox="0 0 1000 80" preserveAspectRatio="none" role="img" :aria-label="`${row.label}强弱曲线`">
-                              <line v-for="y in [15, 42, 69]" :key="y" x1="0" :y1="y" x2="1000" :y2="y" />
-                              <polyline :points="row.points" />
-                            </svg>
-                            <span v-else-if="row.kind === 'blocked'" class="scene-project__blocked-lane"><em>{{ row.blockedReason }}</em></span>
-                            <template v-else>
-                              <span v-for="block in row.blocks" :key="block.key" :style="{ left: block.left, width: block.width }"><em>{{ block.label }}</em></span>
-                            </template>
-                            <button v-if="row.clip" type="button" class="scene-project__lane-clip" :style="row.clip.style" :aria-label="row.clip.ariaLabel" @pointerdown.stop="beginTimelineClipInteraction(row, 'move', $event)" @click.stop="selectTimelineRow(row)">
-                              <span class="scene-project__clip-handle" data-edge="start" aria-hidden="true" @pointerdown.stop="beginTimelineClipInteraction(row, 'resize-start', $event)"></span>
-                              <span class="scene-project__clip-content"><strong>{{ row.clip.label }}</strong><em>{{ row.clip.detail }}</em></span>
-                              <span class="scene-project__clip-handle" data-edge="end" aria-hidden="true" @pointerdown.stop="beginTimelineClipInteraction(row, 'resize-end', $event)"></span>
-                            </button>
-                            <i v-if="previewRun" class="scene-project__playhead" :style="{ left: `${previewProgress * 100}%` }" aria-hidden="true"></i>
-                          </div>
-                          <section v-if="row.clip && selectedTrack?.cell?.key === row.cellKey" class="scene-project__lane-position-control" aria-label="片段起点当前值控件，拖动片段或手柄可视调整" @click.stop @keydown.stop>
-                            <header>
-                              <span><em>当前起点</em><strong>{{ timelineRowStartValue(row) }}</strong><small>拖片段改起点，拉两端改长度；这里可直接输入。</small></span>
-                              <div class="scene-project__lane-stepper">
-                                <input class="scene-project__lane-range" type="range" min="0" :max="timelineRowStartRangeSeconds(row)" step="0.25" :value="timelineRowStartSeconds(row)" aria-label="拖动调整片段起点" @input="updateTimelineRowStartSeconds(row, $event.target.value)" />
-                                <label><span>秒</span><input type="number" inputmode="decimal" min="0" max="3600" step="0.25" :value="timelineRowStartSeconds(row)" @input="updateTimelineRowStartSeconds(row, $event.target.value)" /></label>
-                              </div>
-                            </header>
-                            <details class="scene-project__lane-preset-drawer scene-project__lane-start-preset-drawer">
-                              <summary><span>起点档位库</span><em>只保存常用起点，不替代拖拉片段</em><ChevronDown :size="14" /></summary>
-                              <div class="scene-project__lane-preset-tools">
-                                <button type="button" @click="addTimelineRowPreset(row, 'trackStartMs')">加入起点</button>
-                                <button type="button" :disabled="!timelineRowPresetVisible(row, 'trackStartMs')" @click="removeTimelineRowPreset(row, 'trackStartMs')">删除起点</button>
-                              </div>
-                              <div class="scene-project__preset-cloud">
-                                <button v-for="offset in trackStartChoices" :key="`lane-start-${row.key}-${offset}`" type="button" :data-active="Number(trackCellValue(timelineRowCell(row), 'startMs')) === offset" @click="updateTrackCell(timelineRowCell(row), 'startMs', offset)">{{ formatDuration(offset) }}</button>
-                              </div>
-                            </details>
-                          </section>
-                        </article>
-                      </div>
-                    </section>
-                  </div>
-                </article>
-              </div>
-              <div v-else class="scene-project__empty">
-                <Waves :size="22" />
-                <div><strong>先加入一份素材</strong><span>{{ draftState.error || '从下方打开波形库、导入文件或加入录制。' }}</span></div>
-              </div>
             </section>
 
             <div v-if="timelineSource === 'ycy'" class="scene-project__recording-target"><Waves :size="18" /><span><strong>YCY 飞机杯录制</strong><small>当前录制会自动占用一个飞机杯设备实例</small></span></div>
@@ -2774,14 +2698,14 @@ defineExpose({ mappingLabel });
                   </section>
                   <section class="scene-project__value-picker">
                     <header>
-                      <span><em>起点</em><strong>{{ formatControlDuration(trackCellValue(selectedTrack.cell, 'startMs')) }}</strong><small>拖片段更快，也可直接输入。</small></span>
+                      <span><em>起点</em><strong>{{ formatControlDuration(trackCellValue(selectedTrack.cell, 'startMs')) }}</strong><small>拖片段改起点，拉两端改长度。</small></span>
                       <div class="scene-project__value-stepper">
                         <input class="scene-project__value-range" type="range" min="0" :max="trackCellStartRangeSeconds(selectedTrack.cell)" step="0.25" :value="secondsInputValue(trackCellValue(selectedTrack.cell, 'startMs'))" aria-label="拖动调整选中轨道起点" @input="updateTrackCellSeconds(selectedTrack.cell, 'startMs', $event.target.value, 0, 3_600_000)" />
                         <label><span>秒</span><input type="number" inputmode="decimal" min="0" max="3600" step="0.25" :value="secondsInputValue(trackCellValue(selectedTrack.cell, 'startMs'))" @input="updateTrackCellSeconds(selectedTrack.cell, 'startMs', $event.target.value, 0, 3_600_000)" /></label>
                       </div>
                     </header>
                     <details class="scene-project__preset-drawer">
-                      <summary><span>档位库</span><em>把当前起点加入或移出常用档</em><ChevronDown :size="14" /></summary>
+                      <summary><span>起点档位库</span><em>只保存常用起点，不替代拖拉片段</em><ChevronDown :size="14" /></summary>
                       <div class="scene-project__preset-tools">
                         <button type="button" @click="addPresetValue('trackStartMs', trackCellValue(selectedTrack.cell, 'startMs'))">加入当前</button>
                         <button type="button" :disabled="!isPresetVisible('trackStartMs', trackCellValue(selectedTrack.cell, 'startMs'))" @click="removePresetValue('trackStartMs', trackCellValue(selectedTrack.cell, 'startMs'))">删除当前档位</button>
@@ -2801,35 +2725,46 @@ defineExpose({ mappingLabel });
               </template>
             </section>
 
-            <section class="scene-project__device-dock scene-project__device-dock--sidecar" aria-labelledby="deviceDockTitle">
-              <header>
-                <span><strong id="deviceDockTitle">设备族</strong><small>品牌、品类、实例、通道分四层；每个品类可添加多台，CUNZHI01 是独立品牌。</small></span>
-                <em>{{ activeSlotCount }} 实例</em>
-              </header>
-              <div class="scene-project__fleet scene-project__fleet--dock" aria-label="设备数量与代际">
-                <article v-for="item in fleetCards" :key="item.key" class="scene-project__fleet-card" :data-active="familyCount(item.key) > 0">
-                  <header>
-                    <div><strong>{{ item.label }}</strong><small>{{ item.detail }}</small></div>
-                    <span>{{ countText(familyCount(item.key)) }}</span>
-                  </header>
-                  <div class="scene-project__generation-list">
-                    <section v-for="profile in item.profiles" :key="profile.profileId" class="scene-project__generation-row" :data-blocked="profile.blocked === true" :data-active="profileCount(item.key, profile.profileId) > 0">
-                      <button type="button" class="scene-project__generation-main" :disabled="familyCount(item.key) >= fleetLimits[item.key].max || profileCount(item.key, profile.profileId) >= fleetLimits[item.key].perProfileMax" @click="changeProfileCount(item.key, profile.profileId, 1)">
-                        <strong>{{ profile.label }}</strong>
-                        <small>{{ profile.detail }}</small>
-                      </button>
-                      <em>{{ profile.badge }}</em>
-                      <div class="scene-project__fleet-controls">
-                        <button type="button" :disabled="profileCount(item.key, profile.profileId) <= fleetLimits[item.key].min" :aria-label="`减少${item.label} ${profile.label} 数量`" @click="changeProfileCount(item.key, profile.profileId, -1)"><Minus :size="14" /></button>
-                        <strong aria-live="polite" :aria-label="`${item.label} ${profile.label} 当前数量 ${profileCount(item.key, profile.profileId)} 台`">{{ profileCount(item.key, profile.profileId) }}</strong>
-                        <button type="button" :disabled="familyCount(item.key) >= fleetLimits[item.key].max || profileCount(item.key, profile.profileId) >= fleetLimits[item.key].perProfileMax" :aria-label="`增加${item.label} ${profile.label} 数量`" @click="changeProfileCount(item.key, profile.profileId, 1)"><Plus :size="14" /></button>
-                      </div>
-                    </section>
-                  </div>
-                </article>
-              </div>
-            </section>
+            <details class="scene-project__sidecar-panel scene-project__sidecar-panel--devices">
+              <summary>
+                <span><strong id="deviceDockTitle">设备族</strong><small>{{ activeSlotCount }} 实例 · {{ activeEditableTrackCount }} 启用轨道 · {{ blockedTrackCount }} 阻断</small></span>
+                <ChevronDown :size="15" />
+              </summary>
+              <section class="scene-project__device-dock scene-project__device-dock--sidecar" aria-labelledby="deviceDockTitle">
+                <header>
+                  <span><strong>设备族</strong><small>品牌、品类、实例、通道分四层；每个品类可添加多台，CUNZHI01 是独立品牌。</small></span>
+                  <em>{{ activeSlotCount }} 实例</em>
+                </header>
+                <div class="scene-project__fleet scene-project__fleet--dock" aria-label="设备数量与代际">
+                  <article v-for="item in fleetCards" :key="item.key" class="scene-project__fleet-card" :data-active="familyCount(item.key) > 0">
+                    <header>
+                      <div><strong>{{ item.label }}</strong><small>{{ item.detail }}</small></div>
+                      <span>{{ countText(familyCount(item.key)) }}</span>
+                    </header>
+                    <div class="scene-project__generation-list">
+                      <section v-for="profile in item.profiles" :key="profile.profileId" class="scene-project__generation-row" :data-blocked="profile.blocked === true" :data-active="profileCount(item.key, profile.profileId) > 0">
+                        <button type="button" class="scene-project__generation-main" :disabled="familyCount(item.key) >= fleetLimits[item.key].max || profileCount(item.key, profile.profileId) >= fleetLimits[item.key].perProfileMax" @click="changeProfileCount(item.key, profile.profileId, 1)">
+                          <strong>{{ profile.label }}</strong>
+                          <small>{{ profile.detail }}</small>
+                        </button>
+                        <em>{{ profile.badge }}</em>
+                        <div class="scene-project__fleet-controls">
+                          <button type="button" :disabled="profileCount(item.key, profile.profileId) <= fleetLimits[item.key].min" :aria-label="`减少${item.label} ${profile.label} 数量`" @click="changeProfileCount(item.key, profile.profileId, -1)"><Minus :size="14" /></button>
+                          <strong aria-live="polite" :aria-label="`${item.label} ${profile.label} 当前数量 ${profileCount(item.key, profile.profileId)} 台`">{{ profileCount(item.key, profile.profileId) }}</strong>
+                          <button type="button" :disabled="familyCount(item.key) >= fleetLimits[item.key].max || profileCount(item.key, profile.profileId) >= fleetLimits[item.key].perProfileMax" :aria-label="`增加${item.label} ${profile.label} 数量`" @click="changeProfileCount(item.key, profile.profileId, 1)"><Plus :size="14" /></button>
+                        </div>
+                      </section>
+                    </div>
+                  </article>
+                </div>
+              </section>
+            </details>
 
+            <details class="scene-project__sidecar-panel scene-project__sidecar-panel--controls">
+              <summary>
+                <span><strong>节奏与倒计时</strong><small>强弱 {{ engineering.strengthPercent }}% · 速度 {{ engineering.speedPercent }}% · {{ totalCountdownLabel() }}</small></span>
+                <ChevronDown :size="15" />
+              </summary>
             <section class="scene-project__quick scene-project__control-deck" aria-label="节奏、循环与倒计时">
               <header class="scene-project__deck-head">
                 <div><strong>节奏与倒计时</strong><span>先铺全局手感；点选轨道后仍可单独覆盖。</span></div>
@@ -2946,6 +2881,7 @@ defineExpose({ mappingLabel });
                 <span><em>总倒计时</em><strong>{{ totalCountdownLabel() }}</strong><small>可被单个轨道拉长或独立计时</small></span>
               </aside>
             </section>
+            </details>
 
             <section class="scene-project__preview" :data-status="previewRun?.status || 'idle'" aria-labelledby="scenePreviewTitle">
               <header>
