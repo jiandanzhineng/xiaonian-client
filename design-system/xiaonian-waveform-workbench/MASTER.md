@@ -228,3 +228,18 @@ content; the verifier now opens the real sidecar before those checks instead of
 forcing invisible controls. This stabilizes the focused browser matrix but does
 not complete one-page user acceptance, richer material records, multi-clip
 editing, packaged/native evidence, low-resource proof or real-user acceptance.
+
+2026-08-11 `mock-tested`: the eighth production adoption slice makes expanded
+`波形池` multi-select truthful. The visible batch command is now `铺到轨道`,
+with a current in-place hint showing how many selected waveform cards can be
+laid onto editable electrical tracks. The assignment plan starts at the
+selected track, prefers sibling A/B tracks inside the same concrete device, and
+then falls back to other compatible electrical lanes; typed cup, enema,
+vibration and sensor lanes are not rewritten by waveform batch assignment. The
+same compact pool reports `已铺 N 轨` after execution and stays in-place for
+preview, hide and restore. Browser evidence covers all required widths,
+themes, sources, continuous resize, 125% zoom, keyboard order and output-free
+plan-only compilation. This removes a fake multi-select interaction but does
+not complete persistent materials, real hold preview, undo/history, full
+multi-clip editing, packaged/native proof, low-resource proof or real-user
+acceptance.

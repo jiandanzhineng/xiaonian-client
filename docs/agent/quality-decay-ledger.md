@@ -13584,3 +13584,154 @@ low-resource proof or hardware readback. Quality dimensions: functionality
 `unchanged`; compatibility `unchanged`; UX `improved` as an acceptance guard
 only; performance `unchanged`; maintainability `improved`; observability
 `improved`; security `unchanged`.
+
+## 2026-08-11 Waveform Pool Multi-Select Track-Laying Slice
+
+Base commit and rollback point: `7d91108` (`checkpoint: command hero nle
+workspace evidence`) on branch `GDDZ`. Worktree before this slice is clean
+except untracked `tmp/`, which is not touched. No physical hardware, output
+scheduler, transport, credential, authorization token or real-device route is
+authorized or edited in this slice.
+
+### Before Action
+
+Actual-use script: the user is in the waveform workbench, looking at one
+device group such as DG-Lab or YCY EMS. They select two or more compact
+waveform cards and expect one Apple-like direct action: lay those waveforms
+onto the current device's visible A/B or sibling electrical tracks in order,
+starting with the selected track, without opening a giant gallery, copying the
+old one-row matrix, or forcing single-card repetition. After the action, the
+user should see concrete state change in the lane text and a compact status
+confirmation in the same `波形池` rail.
+
+False assumption being corrected: prior rounds made the compact pool visually
+multi-selectable, but `assignSelectedShelfMaterial()` still selected only the
+first chosen card and routed it through the single-track path. That created a
+"fake multi-select" interaction that looked rich but behaved like a single
+button, exactly the kind of AI-scaffold feeling the user keeps rejecting.
+
+User-object model for this slice: waveform cards are source materials; a
+concrete device instance owns child electrical channels; the timeline lane is
+the authoritative target; the inspector mirrors whichever lane remains
+selected. Multi-select assignment is output-free state editing only, not
+playback and not physical output.
+
+`ui-ux-pro-max` invocation evidence: reread `SKILL.md`, `quick-reference.md`
+and `pro-rules.md`. Ran design-system query `Apple-like flagship desktop AI
+companion waveform timeline direct manipulation dense Vue` with variance `7`,
+motion `5`, density `8`; UX query `creator tool timeline direct manipulation
+current value controls dense workspace responsive`; and Vue stack query
+`Vue interactive editor timeline drag resize accessibility performance
+responsive`. Adopted: visible current state, semantic buttons, active state,
+no horizontal scroll, breakpoint testing, mobile touch targets, 150-300ms
+cause-effect feedback, semantic Vue buttons and dynamic ARIA. Rejected from the
+raw result: personalization landing/marketing CTA, global AI purple as default
+skin, all-monospace body UI, and motion that decorates rather than explaining
+assignment causality.
+
+Aceternity evidence: `npm run design:aceternity:list -- --offset 0/100/200`
+listed all `276` registry items. The invalid search command is recorded as a
+failure and not used as evidence. Viewed `@aceternity/timeline`,
+`@aceternity/draggable-card`, `@aceternity/stateful-button`,
+`@aceternity/bento-grid`, `@aceternity/file-upload`, `@aceternity/focus-cards`,
+`@aceternity/tabs` and `@aceternity/background-lines`. Adopted: timeline spine,
+parent-child bento hierarchy, visible direct manipulation, stateful command
+feedback, in-place file/material intake, selected-object focus and active
+capsules. Rejected: React/Tailwind/Radix/Motion/dropzone imports, hover-only
+focus cards, fling physics, giant upload boards, infinite/randomized background
+lines, marketing hero blocks, terminal/ascii families and any component-gallery
+surface.
+
+Sibling audit for this defect class: Workspace material intake is the edited
+surface; Workspace lane stack is the adjacent proof surface because it must
+show the assignment; selected-track inspector remains a mirror and must not
+become a second material editor; global strip, Settings, pet and Tavern are not
+edited because this is output-free project-state editing. Blocked siblings
+remain global strip tablet density, persistent material records, real
+hold/hover preview, undo/history and packaged/native evidence.
+
+One-step horizon: replace single-first-card batch assignment with a track
+laying plan that chooses current track, same-device siblings and fallback
+editable electrical tracks in order. Rollback is reverting this commit.
+
+Ten-step horizon: once the material pool has truthful multi-select behavior,
+later slices can add persistent favorites, generated materials, undo/history
+and per-device routing without rebuilding yet another material board.
+
+Hundred-step horizon: if multi-select remains fake now, every later YCY,
+DG-Lab and CUNZHI01 source adapter will inherit a prettier but dishonest
+control, forcing users back into manual per-channel clicking as device counts
+grow.
+
+Counterfactual: automatic distribution could surprise users by changing
+unrelated tracks. Guard: the algorithm prefers the currently selected device
+group first, only uses tracks that can accept the selected waveform material,
+reports how many tracks will be touched, and remains output-free.
+
+Baseline evidence: `node /Users/apple/.agent/verify-entrypoints.js` passed and
+`node --test tests/frontend/layout-contract.test.mjs` passed 31/31 before
+editing.
+
+Planned falsification tests: static contracts must require an assignment plan,
+`materialBatchAssignmentHint`, `lastAssignedSummary` and the visible `铺到轨道`
+command while rejecting the old abstract `分配` action as the primary batch
+button. Browser verification must select more than one mini-card, execute the
+batch action, assert the compact pool reports `已铺`, and assert the visible
+lane group now contains the additional selected waveform label rather than
+only proving one card can be clicked.
+
+### Result And Evidence
+
+`implemented`: `SceneProjectPanel.vue` now treats expanded `波形池` multi-select
+as a real track-laying operation. `selectedBatchMaterials`,
+`materialBatchAssignmentPlan` and `materialBatchAssignmentHint` compute which
+selected waveform cards can be laid onto editable electrical tracks. The plan
+starts from the currently selected track, prioritizes same-device sibling
+tracks such as A/B, then falls back to other editable electrical tracks that
+can accept the material. Typed cup, enema, vibration and sensor lanes are not
+silently rewritten by waveform assignment.
+
+`implemented`: the primary batch command is now `铺到轨道` rather than the
+abstract `分配`. The compact tool row tells the user how many selected waveform
+cards can be laid onto how many tracks, and after execution the same `波形池`
+status reports `已铺 N 轨` with the first target lane. This keeps the action
+in place without adding a giant gallery, detached drawer or row matrix.
+
+`mock-tested`: `node --test tests/frontend/layout-contract.test.mjs` passed
+31/31 after static contracts were updated to require the assignment plan,
+visible `铺到轨道` action, last-assignment status and track-acceptance helpers.
+
+`mock-tested`: `node --check scripts/verify-waveform-workspace-browser.js`
+passed.
+
+`implemented`: `npm run build` passed for the current production frontend.
+
+`mock-tested`: `npm run verify:waveform-workspace:browser` passed. The run
+covered `320/375/768/1024/1440/1920`, light/dark, `library/dglab/ycy`,
+continuous resize `320..1920` step `40`, 125% zoom at effective
+`819x720`, keyboard order, JSON intake, CUNZHI fail-closed mutation control,
+candidate generation blocking, NLE device/channel visualization, transparent
+templates, output-free plan-only compilation and the new multi-select
+`铺到轨道` flow. The first browser run caught a stale assertion that assumed
+YCY B must always keep the original `游戏短拍` label after the new batch edit;
+the verifier now checks the actual batch-lay evidence and keeps later lane
+editing assertions independent of the old fixed material name.
+
+`implemented`: `git diff --check` passed after code, test and documentation
+updates.
+
+### Hostile Review
+
+This slice fixes a concrete dishonest interaction class, but it is still only
+focused workspace evidence. It does not complete persistent imported/generated/
+favorited materials, true hold/hover preview, undo/history, full multi-clip
+timeline editing, global strip density, diagnostic sampling policy, packaged
+native evidence, low-resource performance, real-user approval or physical
+readback. Quality dimensions: functionality `improved` for multi-select
+material assignment; safety `unchanged` because all edited state is output-free
+and no transport path changed; evidence integrity `improved` because the
+browser verifier now proves the new state change and removed a stale fixed
+material assumption; installation `unchanged`; compatibility `unchanged`; UX
+`improved` for the material-pool slice while final one-page acceptance remains
+`blocked`; performance `unknown` beyond build and browser matrix;
+maintainability `improved`; observability `improved`; security `unchanged`.

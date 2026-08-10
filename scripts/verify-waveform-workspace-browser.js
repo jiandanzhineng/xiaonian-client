@@ -12,6 +12,10 @@ const outputRoot = path.join(__dirname, '..', 'output', 'playwright', 'waveform-
 const widths = [320, 375, 768, 1024, 1440, 1920];
 const sources = ['library', 'dglab', 'ycy'];
 
+function escapeRegExp(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 async function launchCurrentWorktreeBackend() {
   if (baseUrl) return null;
   const frontendDir = path.join(__dirname, '..', 'frontend', 'dist');
@@ -632,7 +636,7 @@ async function main() {
             await deviceDockPanel.evaluate((element) => { element.open = false; });
             const materialShelfText = await page.locator('.scene-project__material-shelf').innerText();
             assert.match(materialShelfText, /波形池[\s\S]*(游戏短拍|导入文件|录制动作)/);
-            assert.match(materialShelfText, /当前轨道|分配/);
+            assert.match(materialShelfText, /当前轨道|铺到轨道|可铺/);
             assert.match(materialShelfText, /波形库[\s\S]*导入文件[\s\S]*录制动作/);
             assert.equal(await page.locator('.scene-project__material-dock, .sample-gallery, .concept-poster, .standalone-sample').count(), 0, 'material salvage must not create standalone gallery/sample surfaces');
             const miniMaterialCards = page.locator('.scene-project__material-mini-card');
@@ -681,10 +685,24 @@ async function main() {
             const materialTools = page.locator('.scene-project__material-tools');
             const materialToolsText = await materialTools.innerText();
             if (width > 480) {
-              assert.match(materialToolsText, /已选[\s\S]*分配[\s\S]*预览[\s\S]*移出[\s\S]*清空/, 'expanded pool should expose compact in-place batch tools');
+              assert.match(materialToolsText, /已选[\s\S]*可铺[\s\S]*铺到轨道[\s\S]*预览[\s\S]*移出[\s\S]*清空/, 'expanded pool should expose compact in-place batch tools');
             } else {
-              assert.match(materialToolsText, /分配[\s\S]*预览[\s\S]*移出[\s\S]*清空/, 'expanded phone pool should keep compact in-place batch actions visible');
+              assert.match(materialToolsText, /铺到轨道[\s\S]*预览[\s\S]*移出[\s\S]*清空/, 'expanded phone pool should keep compact in-place batch actions visible');
             }
+            const selectedBatchLabels = (await page.locator('.scene-project__material-mini-item[data-batch-selected="true"] .scene-project__material-mini-copy strong').allTextContents()).map((text) => text.trim()).filter(Boolean);
+            const layTracksButton = materialTools.getByRole('button', { name: '铺到轨道' });
+            await assertCenterClickable(page, layTracksButton, 'lay selected waveforms onto visible tracks');
+            await layTracksButton.click();
+            const afterLayText = await page.locator('.scene-project__material-shelf').innerText();
+            assert.match(afterLayText, /已铺\s+\d+\s+轨/, 'multi-select assignment should report concrete track laying, not a vague single-card selection');
+            if (selectedBatchLabels.length > 1) {
+              const activeLaneText = await page.locator('.scene-project__lane-group[data-active="true"]').innerText();
+              assert.match(activeLaneText, new RegExp(escapeRegExp(selectedBatchLabels[1])), 'second selected material should become visible on a sibling/fallback lane after batch laying');
+            }
+            const postLayCandidate = page.locator('.scene-project__material-mini-item[data-state="selected"], .scene-project__material-mini-item[data-state="available"]').first();
+            await assertCenterClickable(page, postLayCandidate.locator('.scene-project__material-mini-card'), 'post-lay material mini card');
+            await postLayCandidate.locator('.scene-project__material-mini-card').click();
+            assert.equal(await postLayCandidate.getAttribute('data-batch-selected'), 'true', 'expanded pool should allow selecting again after laying materials');
             await materialTools.getByRole('button', { name: '预览' }).click();
             assert.match(await page.locator('.scene-project__material-shelf').innerText(), /正在缩略预览[\s\S]*不输出设备/, 'material shelf should announce output-free preview state');
             await materialTools.getByRole('button', { name: '移出' }).click();
@@ -759,7 +777,8 @@ async function main() {
             await ycyBDurationControl.locator('input[type="number"]').fill('2');
             assert.match(await ycyBEditor.innerText(), /每圈[\s\S]*2 秒[\s\S]*循环[\s\S]*4 次/);
             assert.match(await ycyBEditor.innerText(), /每圈[\s\S]*2 秒[\s\S]*循环[\s\S]*4 次[\s\S]*当前轨道共 9 秒/);
-            assert.match(await ycyBLane.innerText(), /B 通道[\s\S]*游戏短拍/);
+            const ycyBLaneText = await ycyBLane.innerText();
+            assert.match(ycyBLaneText, /B 通道[\s\S]*(?:2s|2 秒)/);
             await assertCenterClickable(page, ycyBLane.locator('.scene-project__lane-clip'), 'YCY EMS B timeline clip');
             assert.equal(await ycyBLane.locator('.scene-project__clip-handle').count(), 2, 'selected timeline clip needs start and end handles');
             const startControlText = await ycyBStartControl.innerText();

@@ -375,6 +375,7 @@ const materialWorkbench = reactive({
   dragId: '',
   dropId: '',
   lastMovedId: '',
+  lastAssignedSummary: '',
 });
 const countdownPresets = Object.freeze([
   { value: 0, label: '自动' },
@@ -1039,6 +1040,7 @@ watch(sourceMaterialOptions, (items) => {
 
 watch(() => props.source, () => {
   materialWorkbench.lastMovedId = '';
+  materialWorkbench.lastAssignedSummary = '';
   materialWorkbench.selectedIds = [];
   materialWorkbench.expanded = false;
   clearMaterialDragState();
@@ -1060,7 +1062,6 @@ const materialOptions = computed(() => orderedSourceMaterialOptions.value.filter
 const sourceMaterialCount = computed(() => sourceMaterialOptions.value.length);
 const hiddenMaterialCount = computed(() => materialWorkbench.hiddenIds.length);
 const previewingMaterial = computed(() => orderedSourceMaterialOptions.value.find((item) => item.value === materialWorkbench.previewId) || null);
-const selectedBatchMaterialCount = computed(() => materialWorkbench.selectedIds.length);
 
 const selectedMaterialId = computed(() => {
   const rows = materialOptions.value;
@@ -1335,6 +1336,20 @@ const materialShelfItems = computed(() => {
     disabled: false,
   }));
 });
+const selectedBatchMaterials = computed(() => {
+  const selectedIds = new Set(materialWorkbench.selectedIds);
+  return materialShelfItems.value.filter((item) => selectedIds.has(item.value) && !item.disabled && !item.restoreAll);
+});
+const selectedBatchMaterialCount = computed(() => selectedBatchMaterials.value.length);
+const materialBatchAssignmentPlan = computed(() => buildMaterialAssignmentPlan(selectedBatchMaterials.value));
+const materialBatchAssignmentHint = computed(() => {
+  if (!selectedBatchMaterialCount.value) return '单击小卡多选；按当前设备通道顺序铺开。';
+  const plan = materialBatchAssignmentPlan.value;
+  if (!plan.length) return '当前没有可接收波形的电刺激轨。';
+  const firstTarget = materialAssignmentTargetName(plan[0].target);
+  const remaining = selectedBatchMaterialCount.value - plan.length;
+  return `可铺 ${plan.length}/${selectedBatchMaterialCount.value} 轨 · 先 ${firstTarget}${remaining > 0 ? ` · ${remaining} 张待选` : ''}`;
+});
 const materialDisplayItems = computed(() => {
   const items = materialShelfItems.value;
   if (materialWorkbench.expanded || items.length <= COLLAPSED_MATERIAL_CARD_LIMIT) return items;
@@ -1357,7 +1372,7 @@ const currentMaterialLabel = computed(() => materialShelfItems.value.find((item)
 const materialShelfHint = computed(() => {
   if (materialWorkbench.dragId) return '拖动素材卡到目标位置即可重排；松手后仍只改变当前工作台顺序。';
   if (previewingMaterial.value) return `正在缩略预览 ${previewingMaterial.value.label}，只看波形和体感，不输出设备。`;
-  if (materialWorkbench.expanded) return selectedBatchMaterialCount.value ? `已选 ${selectedBatchMaterialCount.value} 张，单击小卡可取消。` : '单击小卡多选；再分配、预览或移出。';
+  if (materialWorkbench.expanded) return selectedBatchMaterialCount.value ? materialBatchAssignmentHint.value : '单击小卡多选；再铺到当前设备轨道、预览或移出。';
   if (!sourceIsIntakeOnly.value) return '波形池只分配到电刺激轨；杯体、灌肠和震动使用各自 typed 动作曲线。';
   return `${sourceFallbackLabels[props.source]}入口已打开；当前时间线继续使用${sourceFallbackLabels[timelineSource.value]}，加入后再分配波形。`;
 });
@@ -1366,7 +1381,8 @@ const materialShelfStatus = computed(() => {
   if (materialWorkbench.dragId) return '拖动中 · 放到目标素材即可重排';
   if (previewingMaterial.value) return `正在缩略预览 ${previewingMaterial.value.label} · 不输出设备`;
   const moved = orderedSourceMaterialOptions.value.find((item) => item.value === materialWorkbench.lastMovedId);
-  if (selectedBatchMaterialCount.value) return `已选 ${selectedBatchMaterialCount.value}`;
+  if (selectedBatchMaterialCount.value) return `已选 ${selectedBatchMaterialCount.value} · 可铺 ${materialBatchAssignmentPlan.value.length} 轨`;
+  if (materialWorkbench.lastAssignedSummary) return materialWorkbench.lastAssignedSummary;
   if (moved) return `${moved.label} · 已调整顺序`;
   if (materialWorkbench.expanded) return '多选模式';
   if (sourceIsIntakeOnly.value) return base;
@@ -1556,6 +1572,7 @@ function materialChipAriaLabel(item) {
 }
 
 function selectShelfMaterial(item) {
+  materialWorkbench.lastAssignedSummary = '';
   if (item.restoreAll) {
     restoreHiddenMaterials();
     return;
@@ -1581,6 +1598,7 @@ function materialSelectedForBatch(item) {
 
 function toggleMaterialBatchSelection(item, checked = !materialSelectedForBatch(item)) {
   if (item.disabled || item.restoreAll) return;
+  materialWorkbench.lastAssignedSummary = '';
   if (checked) {
     if (!materialWorkbench.selectedIds.includes(item.value)) materialWorkbench.selectedIds.push(item.value);
     return;
@@ -1589,6 +1607,7 @@ function toggleMaterialBatchSelection(item, checked = !materialSelectedForBatch(
 }
 
 function clearMaterialBatchSelection() {
+  materialWorkbench.lastAssignedSummary = '';
   materialWorkbench.selectedIds = [];
 }
 
@@ -1600,10 +1619,55 @@ function activateShelfMaterial(item) {
   selectShelfMaterial(item);
 }
 
+function trackAcceptsMaterial(cell, material) {
+  if (!cell?.editable || cell.blocked) return false;
+  if (cell.kind !== 'electrical') return false;
+  return Array.isArray(cell.materialOptions) && cell.materialOptions.some((option) => option.value === material.value);
+}
+
+function materialAssignmentTargetName(target) {
+  if (!target) return '可用轨道';
+  return `${target.row.label} ${target.cell.label}`.trim();
+}
+
+function orderedMaterialTargetsFor(material) {
+  const targets = boardTrackItems.value.filter(({ cell }) => trackAcceptsMaterial(cell, material));
+  if (!targets.length) return [];
+  const current = selectedTrack.value;
+  const currentRowKey = current?.row?.key;
+  const sameDeviceTargets = currentRowKey ? targets.filter((item) => item.row.key === currentRowKey) : [];
+  const selectedIndex = sameDeviceTargets.findIndex((item) => item.cell.key === current?.cell?.key);
+  const sameDeviceOrdered = selectedIndex >= 0
+    ? [...sameDeviceTargets.slice(selectedIndex), ...sameDeviceTargets.slice(0, selectedIndex)]
+    : sameDeviceTargets;
+  const sameDeviceKeys = new Set(sameDeviceOrdered.map((item) => item.cell.key));
+  return [
+    ...sameDeviceOrdered,
+    ...targets.filter((item) => !sameDeviceKeys.has(item.cell.key)),
+  ];
+}
+
+function buildMaterialAssignmentPlan(materials) {
+  const usedTrackKeys = new Set();
+  const plan = [];
+  for (const material of materials) {
+    const target = orderedMaterialTargetsFor(material).find((item) => !usedTrackKeys.has(item.cell.key));
+    if (!target) continue;
+    usedTrackKeys.add(target.cell.key);
+    plan.push({ material, target });
+  }
+  return plan;
+}
+
 function assignSelectedShelfMaterial() {
-  const first = materialShelfItems.value.find((item) => materialSelectedForBatch(item));
-  if (!first) return;
-  selectShelfMaterial(first);
+  const plan = materialBatchAssignmentPlan.value;
+  if (!plan.length) return;
+  for (const { material, target } of plan) updateTrackCell(target.cell, 'materialId', material.value);
+  selectedTrackKey.value = plan[0].target.cell.key;
+  const firstTarget = materialAssignmentTargetName(plan[0].target);
+  materialWorkbench.lastAssignedSummary = `已铺 ${plan.length} 轨 · ${firstTarget}${plan.length > 1 ? ' 等' : ''}`;
+  const assignedIds = new Set(plan.map(({ material }) => material.value));
+  materialWorkbench.selectedIds = materialWorkbench.selectedIds.filter((id) => !assignedIds.has(id));
 }
 
 function previewSelectedMaterials() {
@@ -1634,6 +1698,7 @@ function canMoveShelfMaterial(item, direction) {
 
 function moveShelfMaterial(item, direction) {
   if (!canMoveShelfMaterial(item, direction)) return;
+  materialWorkbench.lastAssignedSummary = '';
   const visibleIds = materialOptions.value.map((entry) => entry.value);
   const currentIndex = visibleIds.indexOf(item.value);
   const targetId = visibleIds[currentIndex + direction];
@@ -1646,6 +1711,7 @@ function moveShelfMaterial(item, direction) {
 
 function reorderShelfMaterial(dragId, targetId) {
   if (!dragId || !targetId || dragId === targetId) return false;
+  materialWorkbench.lastAssignedSummary = '';
   const visibleIds = materialOptions.value.map((entry) => entry.value);
   const fromIndex = visibleIds.indexOf(dragId);
   const targetIndex = visibleIds.indexOf(targetId);
@@ -1745,6 +1811,7 @@ function handleMaterialReorderKeydown(event, item) {
 
 function hideShelfMaterial(item) {
   if (item.disabled || item.restoreAll || materialWorkbench.hiddenIds.includes(item.value)) return;
+  materialWorkbench.lastAssignedSummary = '';
   const cell = selectedTrack.value?.cell;
   if (cell?.editable && !cell.blocked && trackCellValue(cell, 'materialId') === item.value) {
     updateTrackCell(cell, 'materialId', item.value);
@@ -1755,6 +1822,7 @@ function hideShelfMaterial(item) {
 }
 
 function restoreHiddenMaterials() {
+  materialWorkbench.lastAssignedSummary = '';
   materialWorkbench.hiddenIds = [];
 }
 
@@ -2370,8 +2438,8 @@ defineExpose({ mappingLabel });
                   </button>
                 </header>
                 <div v-if="materialWorkbench.expanded || selectedBatchMaterialCount" class="scene-project__material-tools" aria-label="波形池多选操作">
-                  <span><strong>{{ selectedBatchMaterialCount ? `已选 ${selectedBatchMaterialCount}` : '多选波形' }}</strong><small>单击小卡选中，再执行动作。</small></span>
-                  <button type="button" :disabled="selectedBatchMaterialCount === 0" @click="assignSelectedShelfMaterial">分配</button>
+                  <span><strong>{{ selectedBatchMaterialCount ? `已选 ${selectedBatchMaterialCount}` : '多选波形' }}</strong><small>{{ materialBatchAssignmentHint }}</small></span>
+                  <button type="button" :disabled="materialBatchAssignmentPlan.length === 0" @click="assignSelectedShelfMaterial">铺到轨道</button>
                   <button type="button" :disabled="selectedBatchMaterialCount === 0" @click="previewSelectedMaterials">预览</button>
                   <button type="button" :disabled="selectedBatchMaterialCount === 0" @click="hideSelectedShelfMaterials">移出</button>
                   <button type="button" :disabled="selectedBatchMaterialCount === 0" @click="clearMaterialBatchSelection">清空</button>

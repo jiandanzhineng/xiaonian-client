@@ -128,6 +128,21 @@ a user naturally act without cross-page state lookup or engineering jargon.
 Evidence level: `implemented` for rule persistence; visible product acceptance
 remains `blocked`.
 
+2026-08-11 waveform-pool multi-select correction: the latest production slice
+fixes the fake-rich interaction where expanded `波形池` allowed selecting
+multiple waveform cards but the batch action only assigned the first one to the
+current track. The visible command is now `铺到轨道`: selected waveforms are
+planned against editable electrical tracks starting at the selected track,
+then same-device sibling A/B tracks, then fallback compatible electrical
+tracks. Typed cup/enema/vibration/sensor lanes are preserved. The compact pool
+shows `可铺 N/M 轨` before action and `已铺 N 轨` after action without opening a
+large gallery or second management board. Evidence level: `mock-tested` by
+static layout contracts, production build and the waveform browser matrix.
+This is a focused interaction repair, not overall workbench acceptance; the
+next product-depth target remains one coherent workbench integration with
+persistent materials, true preview, undo/history, global strip density,
+diagnostic sampling redesign and real-user/native evidence.
+
 2026-08-10 sample-salvage correction: the later standalone Signal Loom sample
 was not accepted as a product direction because it behaved like a parallel
 concept poster/fake workbench instead of the current XiaoNian client. The
