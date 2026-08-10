@@ -2409,23 +2409,17 @@ defineExpose({ mappingLabel });
                             </button>
                             <i v-if="previewRun" class="scene-project__playhead" :style="{ left: `${previewProgress * 100}%` }" aria-hidden="true"></i>
                           </div>
-                          <section v-if="row.clip && selectedTrack?.cell?.key === row.cellKey" class="scene-project__lane-position-control" aria-label="片段起点当前值控件" @click.stop @keydown.stop>
+                          <section v-if="row.clip && selectedTrack?.cell?.key === row.cellKey" class="scene-project__lane-position-control" aria-label="片段起点当前值控件，拖动片段或手柄可视调整" @click.stop @keydown.stop>
                             <header>
-                              <span><em>当前起点</em><strong>{{ timelineRowStartValue(row) }}</strong><small>外层直接改；动作档只在展开库里。</small></span>
+                              <span><em>当前起点</em><strong>{{ timelineRowStartValue(row) }}</strong><small>拖片段改起点，拉两端改长度；这里可直接输入。</small></span>
                               <div class="scene-project__lane-stepper">
                                 <button type="button" @click="adjustTimelineCell(row, 'startMs', -250)">-0.25s</button>
                                 <label><span>秒</span><input type="number" inputmode="decimal" min="0" max="3600" step="0.25" :value="timelineRowStartSeconds(row)" @input="updateTimelineRowStartSeconds(row, $event.target.value)" /></label>
                                 <button type="button" @click="adjustTimelineCell(row, 'startMs', 250)">+0.25s</button>
                               </div>
                             </header>
-                            <details class="scene-project__lane-preset-drawer scene-project__lane-action-drawer">
-                              <summary><span>片段动作</span><em>提前、后移、缩短、拉长是辅助档</em><ChevronDown :size="14" /></summary>
-                              <div class="scene-project__lane-preset-tools scene-project__lane-preset-tools--quad">
-                                <button type="button" @click="adjustTimelineCell(row, 'startMs', -500)">提前 0.5s</button>
-                                <button type="button" @click="adjustTimelineCell(row, 'startMs', 500)">后移 0.5s</button>
-                                <button type="button" @click="adjustTimelineCell(row, 'durationMs', -500)">缩短 0.5s</button>
-                                <button type="button" @click="adjustTimelineCell(row, 'durationMs', 500)">拉长 0.5s</button>
-                              </div>
+                            <details class="scene-project__lane-preset-drawer scene-project__lane-start-preset-drawer">
+                              <summary><span>起点档位库</span><em>只保存常用起点，不替代拖拉片段</em><ChevronDown :size="14" /></summary>
                               <div class="scene-project__lane-preset-tools">
                                 <button type="button" @click="addTimelineRowPreset(row, 'trackStartMs')">加入起点</button>
                                 <button type="button" :disabled="!timelineRowPresetVisible(row, 'trackStartMs')" @click="removeTimelineRowPreset(row, 'trackStartMs')">删除起点</button>

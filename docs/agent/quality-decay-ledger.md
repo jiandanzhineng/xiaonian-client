@@ -618,8 +618,10 @@ row, rather than forcing the old `border-right: 0` rule.
 ### Result And Evidence
 
 - `implemented`: selected timeline clips expose a direct `当前起点` value control
-  with typing and `+/-0.25s` adjustment; `提前/后移/缩短/拉长` now live inside the
-  `片段动作` drawer with start presets.
+  with typing and `+/-0.25s` adjustment. The earlier `片段动作` drawer wording was
+  later superseded by the 2026-08-10 direct-manipulation correction, which
+  rejects visible `提前/后移/缩短/拉长` nudge buttons as the ordinary timeline
+  editing model.
 - `implemented`: phone material shelf uses a compact two-row
   `summary/rail/sources` structure; source adapters remain a full-width
   three-entry row, not hidden or reduced.
@@ -12218,3 +12220,152 @@ regressions and responsive clipping; installation `unchanged`; compatibility
 `blocked`; performance `unknown` beyond browser matrix and CSS-only responsive
 checks; maintainability `improved` by removing device-only preset drift;
 observability `improved` through browser evidence output; security `unchanged`.
+## 2026-08-10 Timeline Direct-Manipulation Correction Round
+
+Base commit and rollback point: `f066dbf` (`checkpoint: add direct material
+reorder`). Current branch is `GDDZ`; inherited worktree is clean except the
+unrelated untracked `tmp/` directory, which is not part of this UI slice.
+
+### Before Action
+
+User review identified another instance of the same UI failure class: a
+timeline/space operation was still exposed as manual forward/backward-style
+buttons. The current production workbench already supports dragging the
+selected clip body to move start time and dragging visible start/end handles to
+resize duration, but the selected clip detail still shows `片段动作` with
+`提前 0.5s`, `后移 0.5s`, `缩短 0.5s` and `拉长 0.5s`. Even though that drawer is
+described as auxiliary, it visually trains the user to operate the timeline by
+button nudging rather than by direct manipulation plus current-value editing.
+
+Latest-commit risk review: `f066dbf` correctly removed `前移`/`后移` from
+material-card ordering and replaced it with direct drag reorder, but its
+adjacent lesson was not generalized to selected timeline clips. The remaining
+clip action drawer can silently recreate the rejected backend/control-panel
+mental model inside the workbench. Tests currently require those button labels,
+so green checks can preserve the defect unless the contract is rewritten.
+
+Baseline evidence for this round: `node /Users/apple/.agent/verify-entrypoints.js`
+passed. `git status --short --branch` reports `## GDDZ` and only `?? tmp/`.
+No hardware output is authorized or attempted; this change remains output-free
+UI/workflow work.
+
+Design invocation evidence: `ui-ux-pro-max` `SKILL.md`,
+`references/quick-reference.md` and `references/pro-rules.md` were reread in
+this round. Queries run: `visual direct manipulation timeline drag reorder
+current-value controls` in UX, `drag keyboard alternative accessibility
+timeline` in UX, `animation accessibility z-index loading` in UX,
+`creative tool timeline waveform direct manipulation dashboard` with design
+dials variance 8, motion 7, density 7, and `vue direct manipulation drag
+keyboard responsive` for the Vue stack. Selected rules are direct manipulation
+as primary interaction, visible focus, keyboard alternatives, no hover-only
+functionality, current page/section state, current-value inputs with labels,
+reduced motion and 150-300ms cause-effect motion. Rejected rules are marketing
+single-CTA hero, decorative parallax/marquee, hover-only disclosure, raw
+professional parameter tables, and button-only nudges as the ordinary timeline
+workflow.
+
+Aceternity reference evidence: `npm run design:aceternity:list -- --offset 0`,
+`--offset 100` and `--offset 200` again showed the 276-item registry breadth.
+Focused references viewed in this round: `@aceternity/draggable-card`,
+`@aceternity/timeline` and `@aceternity/stateful-button`. Adopted principles are
+visible drag affordance, spatial continuity, timeline progress spine and
+stateful feedback. Adapted principles are light signal feedback and focus
+emphasis translated into existing Vue/CSS. Rejected parts are React/Tailwind/
+Motion imports, 3D glare, physics card flicking, scroll-driven marketing
+timeline, infinite loader motion and any component-gallery or hover-only
+interaction.
+
+One-step horizon: remove the visible `片段动作` nudge palette from the selected
+clip detail, rename that area to a true start preset library, keep direct
+typing/micro-adjustment on the outer `当前起点` control, and preserve drag/resize
+handles plus keyboard-accessible inputs. Rollback uses the `f066dbf` checkpoint
+or an inverse patch; destructive rollback is not allowed.
+
+Ten-step horizon: this prevents the next wave of fixes from adding more
+detached buttons for duration, loop, countdown and channel assignment. It also
+keeps future undo/history and multi-clip editing anchored to one visual
+timeline instead of scattered controls.
+
+Hundred-step horizon: if button-nudge UI remains accepted, later brand adapters,
+scene templates, touch devices and packaged native surfaces will inherit a
+non-visual editing model that scales poorly to many devices/channels. Direct
+timeline manipulation must become the durable workbench language, while
+keyboard and exact numeric input stay as accessibility and precision paths.
+
+Counterfactual: some users may still need small deterministic adjustments. The
+preferred design could be wrong if removing all visible nudge affordance makes
+precision editing undiscoverable. Mitigation for this slice is not to remove
+precision editing: the outer current-value controls still support direct typing
+and micro-adjust buttons, and the preset drawer keeps selectable/addable/
+removable start values without presenting move/resize buttons as the mental
+model.
+
+Planned falsification tests: static layout contracts must reject `片段动作`,
+`提前 0.5s`, `后移 0.5s`, `缩短 0.5s` and `拉长 0.5s`; require a start preset
+library instead; and continue requiring visible clip body drag plus start/end
+handles. Browser verification must select a real YCY EMS B clip, edit start by
+direct input, open the start preset library, verify the rejected button labels
+are absent, add/remove the current start preset, and still prove clip body drag
+and end-handle resize update the same selected-track editor. Visual acceptance
+remains focused `mock-tested`, not final real-user acceptance.
+
+### Result And Evidence
+
+- `implemented`: `SceneProjectPanel.vue` removes the selected-clip `片段动作`
+  drawer and its `提前 0.5s` / `后移 0.5s` / `缩短 0.5s` / `拉长 0.5s`
+  button palette from the ordinary timeline workflow.
+- `implemented`: the selected clip detail is now a `片段起点当前值控件` with
+  direct typing, `+/-0.25s` precision adjustment and explicit copy telling the
+  user to drag the clip body for start time and drag the two visible handles for
+  duration.
+- `implemented`: the drawer that remains is renamed to `起点档位库`; it stores,
+  selects and removes common start values only, so it no longer disguises
+  movement and resize as command buttons.
+- `mock-tested`: `node --test tests/frontend/layout-contract.test.mjs` passed
+  31 tests and now rejects the old action drawer class, the four rejected
+  labels and the old fixed quad button grid while requiring the start preset
+  drawer and direct-manipulation wording.
+- `mock-tested`: `node --test tests/frontend/waveformProjectDraft.test.mjs`
+  passed 18 tests, proving the UI wording/contract change did not remove the
+  underlying scene v2, per-device or per-channel draft semantics.
+- `implemented`: `npm run build` passed for the current production frontend.
+- `mock-tested`: `npm run verify:waveform-workspace:browser` passed on the
+  current production bundle for widths `320/375/768/1024/1440/1920`, light and
+  dark themes, `library/dglab/ycy` sources, continuous `320..1920` resize,
+  `125%` zoom, keyboard order, JSON intake, CUNZHI fail-closed control,
+  candidate blocked state, device/channel visualization, transparent project
+  templates and screenshots. It specifically selects a YCY EMS B clip, edits
+  the start by direct input, opens `起点档位库`, verifies the rejected button
+  labels are absent, adds the current start to the preset cloud, then proves
+  clip body drag and end-handle resize update the same selected-track editor.
+- `implemented`: `git diff --check` passed before the ledger closeout and was
+  rerun after this documentation update before checkpoint.
+
+### Hostile Review
+
+The direct-manipulation defect is broader than the exact labels removed here.
+This slice closes the visible selected-clip nudge palette, and earlier focused
+tests already reject material-card `前移` / `后移` order buttons. The remaining
+accepted precision paths are intentionally different: the outer current-value
+input and `+/-0.25s` buttons edit the numeric value in place, while the visual
+track remains the primary model. That tradeoff is acceptable for this slice
+because it preserves keyboard/precision access without teaching users that time
+is mainly edited through detached movement commands.
+
+Residual risk remains: the current workbench still needs richer multi-clip
+drag/resize/copy, undo/history, persistent material records, better
+waveform-thumbnail data, real hold/hover preview, packaged native evidence,
+low-end performance evidence and real-user approval. No physical device output
+was authorized or touched, so all hardware dispatch, readback, drift,
+disconnect and final-zero evidence remains `blocked`.
+
+Quality dimension assessment: functionality `improved` for timeline editing
+because visible clip movement now matches the spatial model; safety
+`unchanged` because this is output-free UI and preview evidence only; evidence
+integrity `improved` because static and browser tests now fail if the rejected
+nudge palette returns; installation `unchanged`; compatibility `unchanged`; UX
+`improved` for this defect class but overall product acceptance remains
+`blocked`; performance `unchanged` beyond the browser matrix; maintainability
+`improved` by removing a duplicate action drawer class and stale quad-grid
+contract; observability `improved` through browser screenshots and explicit
+matrix output; security `unchanged`.

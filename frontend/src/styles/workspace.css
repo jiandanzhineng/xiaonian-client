@@ -1417,16 +1417,10 @@
   color: var(--xn-muted);
   font-size: 7px;
 }
-.scene-project__lane-action-drawer {
+.scene-project__lane-start-preset-drawer {
   border-top-color: color-mix(in srgb, var(--xn-teal) 12%, transparent);
 }
-.scene-project__lane-preset-tools--quad {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-.scene-project__lane-preset-tools--quad button {
-  min-height: 32px;
-}
-.scene-project__lane-action-drawer .scene-project__preset-cloud {
+.scene-project__lane-start-preset-drawer .scene-project__preset-cloud {
   padding: 0 7px 8px;
 }
 .scene-project__lane-position-control button {
@@ -2348,7 +2342,6 @@
   .scene-project__clip-content em { font-size: 7px; }
   .scene-project__lane-position-control > header { grid-template-columns: 1fr; gap: 4px; padding: 5px; }
   .scene-project__lane-position-control > header small { display: none; }
-  .scene-project__lane-preset-tools--quad { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .scene-project__lane-canvas > span { top: 11px; height: 30px; }
   .scene-project__fields,
   .scene-project__profile-fields,

@@ -215,7 +215,7 @@ visible Workspace acceptance remains `blocked`.
   tracks, direct current-value inputs, preset drawers and desktop A/B
   side-by-side independence. The direct-start follow-up is also `mock-tested`:
   selected clips now expose a direct `当前起点` input/stepper, auxiliary timing
-  actions live inside `片段动作`, and phone material intake uses a compact
+  presets live inside `起点档位库`, and phone material intake uses a compact
   `summary/rail/sources` shelf so the `320px` first viewport shows the first
   DG-Lab A/B channel cards without hiding source adapters or STOP. This
   improves the multi-device hierarchy and first-screen reach, but does not
@@ -260,6 +260,16 @@ visible Workspace acceptance remains `blocked`.
   labels, phone grip text needing accessible-label validation rather than
   desktop-only text, stale dist reuse during visual evidence, and reordered
   shelf status leaking into `导入文件` / `录制动作` source states.
+  The latest timeline direct-manipulation correction removes the remaining
+  selected-clip `片段动作` nudge palette. The production UI now treats dragging
+  the clip body and pulling start/end handles as the visible timing model,
+  while `当前起点` remains a direct input/micro-adjust current-value control and
+  the expanded layer is only `起点档位库` for saving/selecting common start
+  values. `提前` / `后移` / `缩短` / `拉长` button groups are now a rejected
+  defect class for ordinary timeline editing; precision remains available
+  through direct input, micro-adjustment, presets and keyboard-accessible
+  controls. This keeps the workbench moving away from button-operated backend
+  scaffolding toward the natural visual editor the user requested.
   Remaining accepted-editor work is still P0: one combined material/file intake
   with persistent imported/generated/favorited material records, true
   hold/hover preview behavior beyond preview lock, multi-clip waveform

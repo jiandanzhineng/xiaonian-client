@@ -151,3 +151,13 @@ restore, mobile first-lane visibility, 125% zoom and all required widths/themes.
 This remains a workbench-local reorder layer, not persistent library
 management, final hold preview, full multi-clip editing or real-user
 acceptance.
+
+2026-08-10 `mock-tested`: the fourth production adoption slice applies the same
+direct-manipulation rule to selected timeline clips. The visible UI no longer
+offers a `片段动作` palette with forward/back/shorten/lengthen buttons. The
+primary model is the clip itself: drag the clip body to change start time and
+drag start/end handles to resize duration. The outer `当前起点` control remains a
+current-value input with micro-adjustment, while the expanded `起点档位库` only
+saves, removes and selects common start values. Future timeline controls should
+treat buttons as commands, precision inputs or accessibility alternatives, not
+as the ordinary way to move objects in time.

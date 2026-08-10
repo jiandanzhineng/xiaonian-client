@@ -199,6 +199,16 @@ for selecting, adding and removing common grades. Do not expose one-off
 duration/strength buttons as the primary workflow, and do not hide useful
 current values behind drawers.
 
+Spatial and timeline editing must be visually direct first. Reordering,
+position, start time, duration, loop span, countdown participation, waveform
+assignment and resize operations should be expressed through draggable cards,
+track canvases, clip bodies, visible handles, current-value inputs and
+accessible keyboard alternatives. Do not expose `前移`/`后移`, `提前`/`后移`,
+`缩短`/`拉长` or similar step buttons as the ordinary user workflow for moving
+objects in space or time. Those operations may exist only as precision,
+keyboard, preset-library or assistive paths after the direct manipulation model
+is visible and tested.
+
 The global pet uses separate compact-orb and expanded-card native geometry.
 Persist orb anchor, orb diameter and card size independently; keep the orb
 reachable across the complete work area and align resize targets with visible
