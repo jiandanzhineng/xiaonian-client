@@ -541,9 +541,13 @@ async function main() {
             assert.match(materialShelfText, /素材[\s\S]*(游戏短拍|导入文件|录制动作)/);
             assert.match(materialShelfText, /当前轨道|分配/);
             assert.match(materialShelfText, /波形库[\s\S]*导入文件[\s\S]*录制动作/);
+            assert.equal(await page.locator('.scene-project__material-dock, .sample-gallery, .concept-poster, .standalone-sample').count(), 0, 'material salvage must not create standalone gallery/sample surfaces');
+            assert.ok(await page.locator('.scene-project__material-wave i').count() >= 10, 'material cards need waveform thumbnail bars');
             if (width > 480) assert.match(await page.locator('.scene-project__lane-group-head').first().innerText(), /DG-Lab V[34] #1[\s\S]*2 轨/);
             const selectedMaterialChip = page.locator('.scene-project__material-chip[data-state="selected"]').first();
             await assertCenterClickable(page, selectedMaterialChip, 'selected material chip');
+            const selectedMaterialText = await selectedMaterialChip.evaluate((element) => element.textContent || '');
+            assert.match(selectedMaterialText, /体感[\s\S]*时长[\s\S]*(?:点|无素材)[\s\S]*缩略预览[\s\S]*不输出设备/, 'selected material card needs body-feel, duration, quality and output-free preview semantics');
             const deckText = await page.locator('.scene-project__control-deck').innerText();
             assert.match(deckText, /节奏与倒计时[\s\S]*5 启用[\s\S]*6 可见[\s\S]*24 秒/);
             assert.match(deckText, /强弱手感[\s\S]*明显 · 88%/);

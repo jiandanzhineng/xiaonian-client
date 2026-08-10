@@ -53,6 +53,21 @@ cyber palette, infinite marquee, decorative parallax, hover-only discovery and
 raw protocol-number primary forms. Evidence level: `implemented` design
 direction only; production UI acceptance remains `blocked`.
 
+2026-08-10 sample-salvage correction: the later standalone Signal Loom sample
+was not accepted as a product direction because it behaved like a parallel
+concept poster/fake workbench instead of the current XiaoNian client. The
+correct lesson is not to discard every idea from it, but to salvage only
+transferable structure and anchor it to real production surfaces. Adoptable
+ideas are material-pool hierarchy, waveform/body-feel material cards,
+current-value controls, stateful feedback, parent device plus child channel
+organization, timeline/progress continuity, drag/resize affordance and
+transparent templates. Rejected are standalone concept pages, fake data,
+component-gallery composition, hero-first marketing, visual effects detached
+from STOP/status/blockers/repair, and any implementation that does not touch a
+current production component such as `SceneProjectPanel.vue` with fresh
+browser/Electron evidence. Evidence level: `implemented` documentation guard;
+visible Workspace acceptance remains `blocked`.
+
 ### Unfinished
 
 - P0: rebuild the unified waveform workspace around `xiaonian.scene-project.v2`
@@ -218,9 +233,20 @@ direction only; production UI acceptance remains `blocked`.
   templates stay available without pushing the first channel below the STOP
   bar; continuous resize also caught and fixed a `520px` CUNZHI stepper
   off-screen regression and a `640px` safety-mode clipping regression.
+  The sample-salvage material-pool slice is now `mock-tested`: the rejected
+  standalone sample contributed only transferable material-card structure, now
+  anchored to the real `SceneProjectPanel.vue` production surface. The unified
+  material shelf derives source label, body-feel label, duration, sample-count
+  quality, ten-bar waveform thumbnail and output-free preview wording from the
+  actual draft project, while preserving current-track assignment and the
+  mobile `summary/rail/sources` first-viewport guard. Browser verification
+  caught and fixed two regressions in the same round: a `320px` first-lane
+  visibility loss and `768px` material title/tag clipping. Final evidence
+  passes the full focused waveform browser matrix, but this is still a
+  material-pool salvage step, not accepted one-page workbench completion.
   Remaining accepted-editor work is still P0: one combined material/file intake
-  that can be manipulated as sortable clips, waveform thumbnails/body-feel
-  tags/output-free hold preview, multi-clip waveform drawing/copying,
+  that can be manipulated as sortable clips, real hold/hover preview behavior,
+  multi-clip waveform drawing/copying,
   template preview/undo/share/migration, left-handle browser negative proof,
   undo/history, richer device generation management, sensor-threshold capture,
   stale-preview/recovery, virtual readback/drift/reconnect recovery,

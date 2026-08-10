@@ -114,6 +114,20 @@ only marketing-only hero blocks that displace STOP/status, hide controls below
 the fold, replace workflow depth with a slogan, or make the client feel like a
 landing page rather than a usable product.
 
+External mockups, visual samples and design-system previews are reference
+inputs, not product surfaces. A failed or rejected sample may still contribute
+useful structure, but only after an explicit salvage pass maps each adopted idea
+to the current XiaoNian client, a real component, a real state contract and a
+real user action. Keep transferable ideas such as material pools, current-value
+controls, timeline/progress feedback, parent-device/child-channel hierarchy,
+drag/resize affordance and status repair. Reject standalone concept posters,
+fake workbenches, component-gallery screens, hero-only showcases and any sample
+that invents parallel data or hides the actual Workspace, STOP, device/channel
+state, blockers, repair paths or source-of-truth editor. If a later UI slice is
+not anchored to `SceneProjectPanel.vue`, the native shell or another current
+production surface with current-browser evidence, visual acceptance is blocked
+even when the sample looks polished.
+
 2026-08-10 user correction is binding: these UI/library requirements must not
 remain conversation-only. Each later UI round must update the closest
 requirements, managed ledger and verification matrix when the user's critique

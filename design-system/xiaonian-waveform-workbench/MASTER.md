@@ -40,6 +40,15 @@ ideas can become candidate accents, functional hero focus or stateful timeline
 motion when they serve STOP/status/device/channel/material/loop/countdown
 legibility.
 
+Rejected samples are also not discarded wholesale. Run a salvage pass before
+moving on: keep material-pool structure, waveform thumbnails, body-feel tags,
+current-value controls, stateful command feedback, timeline/progress spines,
+parent-device/child-channel hierarchy, drag/resize affordance and transparent
+template learning when they can be mapped to the current production client.
+Reject standalone concept posters, fake data workbenches, component galleries
+and any sample that cannot name the current Vue component, state contract,
+user action and browser/Electron evidence it will improve.
+
 ## Tokens
 
 | Token | Light | Dark | Purpose |
@@ -101,5 +110,19 @@ disabled state without a reason is not accepted.
 A UI slice using this system remains blocked if it looks like a backend
 terminal, top-level control center, plugin HUD, raw numeric table, row per
 device/channel, feature-reduced preset remote, hidden expert drawer or generic
-card pile. Browser/Electron evidence must cover the project matrix before any
-visual acceptance claim.
+card pile. It also remains blocked if it implements a polished mockup outside
+the real XiaoNian shell or Workspace instead of improving the current
+production surface. Browser/Electron evidence must cover the project matrix
+before any visual acceptance claim.
+
+## Production Adoption Log
+
+2026-08-10 `mock-tested`: the first sample-salvage slice landed in the real
+`SceneProjectPanel.vue` material shelf. Material cards now show source, waveform
+thumbnail, body-feel, duration, sample-count quality, current-track assignment
+and output-free preview semantics. The implementation stays in Vue/CSS and does
+not import Aceternity React/Tailwind/Motion code. Browser evidence caught and
+fixed a `320px` first-lane visibility regression and `768px` material tag
+clipping before the final matrix passed. This does not complete sortable
+material management, real hold preview, multi-clip editing, packaged/native
+evidence or real-user acceptance.

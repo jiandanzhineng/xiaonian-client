@@ -1,5 +1,125 @@
 # Quality Decay Ledger
 
+## 2026-08-10 Material Pool Salvage Production Slice
+
+Base commit and rollback point: `d2528a6` (`checkpoint: add transparent waveform
+templates`). Worktree at round start already contains uncommitted documentation
+updates for sample-salvage boundaries plus unrelated untracked `tmp/`, which is
+not touched. Scope is the real `SceneProjectPanel.vue` waveform workspace
+material shelf, focused CSS, static contracts and browser verification. No
+physical output, scheduler, watchdog, independent main-client transport, BLE,
+MQTT, firmware, credential or device binding is changed; hardware evidence
+remains `blocked`.
+
+### Before Action
+
+User correction: the rejected standalone sample still had useful pieces. The
+right follow-up is not another mockup and not a blanket rejection; it is a
+production salvage pass that maps transferable ideas onto the current
+XiaoNian client. Adopted ideas for this slice are material-pool hierarchy,
+waveform thumbnails, body-feel tags, current-material assignment, stateful
+feedback and output-free hold/hover preview copy. Rejected ideas are
+standalone concept pages, fake workbenches, marketing hero, direct
+React/Tailwind/Motion imports, hover-only discovery, background shaders and
+anything that hides STOP/status/blockers/repair or pushes the first real track
+below the mobile STOP bar.
+
+Invocation evidence: `node /Users/apple/.agent/verify-entrypoints.js` passed;
+reread `/Users/apple/.agent/DEVELOPMENT.md`, project `AGENTS.md`, roadmap,
+requirements charter, verification matrix, managed ledger, this ledger and
+Signal Loom design docs; reread `ui-ux-pro-max` `SKILL.md`,
+`quick-reference.md` and `pro-rules.md`; ran UI rule searches for
+`material pool waveform thumbnails body feel current value direct manipulation
+desktop workbench`, design-system query `desktop waveform material pool multi
+device channel timeline workbench` with variance `8`, motion `5`, density `7`,
+Vue stack query `vue desktop timeline material cards keyboard focus responsive
+no table`, and chart query `timeline tracks waveform thumbnails multi channel
+direct manipulation`. Selected rules: active state visibility, readable
+contrast, semantic inputs/labels, Vue rendered-output tests, time-series
+visualization as a waveform thumbnail, no horizontal-scroll primary workflow,
+reduced motion and touch/focus targets. Rejected raw search recommendations:
+App Store landing patterns, pink/purple kinetic skin, infinite marquee,
+scroll parallax, haptic-on-every-press, full Roboto/mono HUD and radar/Sankey
+charts.
+
+Aceternity evidence: registry breadth returned `276` items at offsets `0`,
+`100` and `200`; searches found timeline, bento-grid, stateful-button,
+draggable and file-upload families; viewed `@aceternity/timeline`,
+`@aceternity/bento-grid`, `@aceternity/stateful-button`,
+`@aceternity/draggable-card`, `@aceternity/file-upload`,
+`@aceternity/focus-cards` and `@aceternity/background-lines`. Adopted only
+transferable principles: timeline/progress spine, bento parent-child material
+cards, stateful command feedback, friendly file/material intake, focus on the
+selected card and visible drag/resize affordance. Rejected direct React,
+`motion`, Tailwind, hover-only blur, draggable-only gestures and infinite
+animated line backgrounds.
+
+Planned falsification tests: static contracts must fail if material cards lack
+waveform thumbnail/body-feel/source/duration/output-free preview semantics, if
+the shelf becomes a standalone gallery/sample page, if source adapters become
+peer waveform products again, if mobile loses the existing `summary/rail/
+sources` first-viewport guard, or if production code imports incompatible
+Aceternity React/Tailwind/Motion dependencies. Browser verification must prove
+the exact production shelf contains the new metadata while still passing the
+width/theme/source/continuous-resize/zoom/keyboard/workflow checks.
+
+### Result And Evidence
+
+- `implemented`: `SceneProjectPanel.vue` now derives material-card metadata
+  from the real draft project: source label, body-feel label, duration,
+  sample-count quality, ten-bar waveform thumbnail and output-free preview
+  wording. Empty/pending materials keep the same no-output repair path instead
+  of creating a separate gallery.
+- `implemented`: the production material shelf now renders each material as a
+  real card with thumbnail, source, body-feel, duration, quality and current
+  assignment action while preserving click-to-assign behavior for the selected
+  track.
+- `implemented`: `workspace.css` gives the material pool a denser desktop card
+  layout and a compressed phone layout that keeps the existing
+  `summary/rail/sources` first-viewport structure.
+- `mock-tested`: `node --test tests/frontend/layout-contract.test.mjs` passed
+  after adding static guards for waveform bars, body-feel/duration/quality
+  labels, output-free preview semantics and no standalone sample/gallery
+  surface.
+- `mock-tested`: `node --test tests/frontend/waveformProjectDraft.test.mjs`
+  passed, preserving the output-free `xiaonian.scene-project.v2` draft model.
+- `implemented`: `npm run build` passed after the final CSS adjustment.
+- `mock-tested`: `npm run verify:waveform-workspace:browser` first caught a
+  real `320px` regression where the first lane had only `17px` visible height;
+  the mobile card was compressed and the rerun then caught `768px` material
+  title/tag clipping; the final run passed for `320/375/768/1024/1440/1920`,
+  light/dark, `library/dglab/ycy`, continuous `320..1920`, `125%` zoom,
+  keyboard order, transparent templates, JSON intake, CUNZHI fail-closed,
+  candidate blocking, device-bus visualization, material thumbnail metadata
+  and output-free virtual preview.
+- `implemented`: visually inspected
+  `output/playwright/waveform-workspace/768-light-library.png` and
+  `output/playwright/waveform-workspace/320-light-library.png`; desktop shows
+  waveform/body-feel material cards, and phone keeps the selected material plus
+  first DG-Lab A/B channel lanes above the STOP bar.
+- `implemented`: `git diff --check` passed.
+
+### Hostile Review
+
+This is a real production salvage slice, not final visual acceptance. It
+adopts the useful material-pool/card/thumbnails/status parts of the rejected
+sample, but it does not solve sortable material management, true hold preview
+audio/animation, multi-clip waveform drawing/copying, undo/version history,
+template preview/share/migration, low-end performance measurement, packaged
+native evidence, real-user acceptance or any physical hardware binding. The
+browser verifier caught two regressions, which supports evidence integrity but
+also proves the surface remains fragile and must keep visual gates.
+
+Quality dimension assessment: functionality `improved` for material selection
+legibility and current-track assignment; safety `unchanged` because all changed
+flows remain output-free preview; evidence integrity `improved` through static
+and browser gates that caught and then proved two visual defects; installation
+`unchanged`; compatibility `unchanged`; UX `improved` for the focused material
+pool slice but final one-page control acceptance remains `blocked`;
+performance `unknown` beyond current browser checks; maintainability
+`improved` through explicit metadata helpers and selectors; observability
+`unchanged`; security `unchanged`.
+
 ## 2026-08-10 Signal Loom Design System Proposal
 
 Base commit and rollback point: `6051a21` (`checkpoint: refine waveform

@@ -364,6 +364,7 @@ const loopCountOptions = Object.freeze([
   { value: 64, label: '64 次' },
 ]);
 const loopDurationPresets = Object.freeze([250, 500, 750, 1000, 1500, 2000, 3000, 4000, 6000, 8000, 12_000, 16_000, 24_000, 30_000, 45_000, 60_000, 90_000, 120_000, 180_000]);
+const MATERIAL_PREVIEW_BAR_COUNT = 10;
 const countdownPresets = Object.freeze([
   { value: 0, label: '自动' },
   { value: 5_000, label: '5 秒' },
@@ -968,10 +969,17 @@ function enemaActionActive(action) {
 
 const materialOptions = computed(() => {
   const rows = draftState.value.project?.materials?.waveforms || [];
-  return rows.map((item) => ({
+  return rows.map((item, index) => ({
     value: item.id,
     label: item.label || '波形素材',
     selected: item.selected === true,
+    sourceLabel: materialSourceLabel(item),
+    bodyLabel: materialBodyLabel(item),
+    durationLabel: materialDurationLabel(item),
+    qualityLabel: materialQualityLabel(item),
+    previewHint: materialPreviewHint(item),
+    waveformBars: materialPreviewBars(item, index),
+    tracks: Array.isArray(item.tracks) ? item.tracks : [],
   }));
 });
 
@@ -1192,10 +1200,17 @@ const selectedTrackMaterialId = computed(() => {
 const materialShelfItems = computed(() => {
   const options = materialOptions.value;
   if (options.length === 0) {
+    const fallbackLabel = sourceFallbackLabels[timelineSource.value] || sourceFallbackLabels[props.source] || '等待素材';
     return [{
       value: 'pending',
-      label: sourceFallbackLabels[timelineSource.value] || sourceFallbackLabels[props.source] || '等待素材',
+      label: fallbackLabel,
       detail: draftState.value.error || '从任一来源补一份素材后，它会留在这里并可分配到轨道。',
+      sourceLabel: sourceFallbackLabels[props.source] || fallbackLabel,
+      bodyLabel: '体感待生成',
+      durationLabel: '时长待定',
+      qualityLabel: '无素材',
+      previewHint: '补素材后才可缩略预览，不会输出设备。',
+      waveformBars: materialPreviewBars(null, 0),
       selected: true,
       disabled: true,
     }];
@@ -1266,6 +1281,86 @@ function materialShelfDetail(item, index) {
   return item.detail || '可分配到当前轨道';
 }
 
+function materialSourceLabel() {
+  if (timelineSource.value === 'dglab') return 'Pulse 文件';
+  if (timelineSource.value === 'ycy') return '录制动作';
+  return '波形库';
+}
+
+function materialTrackClips(item) {
+  return (Array.isArray(item?.tracks) ? item.tracks : [])
+    .flatMap((track) => (Array.isArray(track?.clips) ? track.clips : []));
+}
+
+function materialSampleValues(item) {
+  const clips = materialTrackClips(item);
+  const values = [];
+  for (const clip of clips) {
+    if (Array.isArray(clip.frames)) {
+      values.push(...clip.frames.map((frame) => Number(frame?.amplitudePercent)).filter(Number.isFinite));
+    }
+    if (Array.isArray(clip.points)) {
+      values.push(...clip.points.map((point) => Number(point?.valuePercent)).filter(Number.isFinite));
+    }
+    if (Array.isArray(clip.events)) {
+      values.push(...clip.events.map((event) => Number(event?.valuePercent)).filter(Number.isFinite));
+    }
+  }
+  return values;
+}
+
+function materialPreviewBars(item, index = 0) {
+  const values = materialSampleValues(item);
+  const fallback = [
+    [22, 48, 74, 36, 68, 44, 82, 30, 58, 70],
+    [30, 54, 38, 76, 42, 86, 50, 62, 34, 72],
+    [18, 40, 66, 82, 46, 72, 28, 60, 78, 36],
+  ][index % 3];
+  if (!values.length) return fallback;
+  return Array.from({ length: MATERIAL_PREVIEW_BAR_COUNT }, (_, bucket) => {
+    const start = Math.floor((bucket * values.length) / MATERIAL_PREVIEW_BAR_COUNT);
+    const end = Math.max(start + 1, Math.floor(((bucket + 1) * values.length) / MATERIAL_PREVIEW_BAR_COUNT));
+    const slice = values.slice(start, end);
+    const average = slice.reduce((sum, value) => sum + value, 0) / slice.length;
+    return Math.max(12, Math.min(96, Math.round(12 + average * 0.84)));
+  });
+}
+
+function materialBodyLabel(item) {
+  const values = materialSampleValues(item);
+  if (!values.length) return `体感 ${strengthLabel(engineering.strengthPercent)}`;
+  const peak = Math.max(...values);
+  const average = values.reduce((sum, value) => sum + value, 0) / values.length;
+  return `体感 ${strengthLabel(peak * 0.55 + average * 0.45)}`;
+}
+
+function materialDurationMs(item) {
+  const totals = materialTrackClips(item).map((clip) => {
+    const startMs = Number(clip?.startMs) || 0;
+    const durationMs = Number(clip?.durationMs) || 0;
+    const loopCount = Number(clip?.loopCount) || 1;
+    return startMs + durationMs * loopCount;
+  });
+  return Math.max(...totals, Number(engineering.loopDurationMs) * Number(engineering.loopCount) || 0);
+}
+
+function materialDurationLabel(item) {
+  return `时长 ${formatCompactDuration(materialDurationMs(item))}`;
+}
+
+function materialQualityLabel(item) {
+  const count = materialSampleValues(item).length;
+  if (!count) return '无素材';
+  if (count >= 48) return `${count} 点 · 高密度`;
+  if (count >= 12) return `${count} 点 · 可编辑`;
+  return `${count} 点 · 轻量`;
+}
+
+function materialPreviewHint(item) {
+  if (!item) return '缩略预览，不输出设备';
+  return '缩略预览 · 不输出设备';
+}
+
 function materialChipState(item) {
   if (item.disabled) return 'empty';
   if (item.selected) return 'selected';
@@ -1277,6 +1372,10 @@ function materialChipActionLabel(item) {
   if (item.selected) return '当前轨道';
   if (selectedTrack.value?.cell?.editable && !selectedTrack.value.cell.blocked) return '分配';
   return '可用';
+}
+
+function materialChipAriaLabel(item) {
+  return `${item.label}，${item.sourceLabel || '素材'}，${item.bodyLabel || '体感待定'}，${item.durationLabel || '时长待定'}，${item.previewHint || '缩略预览不输出设备'}，${materialChipActionLabel(item)}`;
 }
 
 function selectShelfMaterial(item) {
@@ -1908,9 +2007,16 @@ defineExpose({ mappingLabel });
                   <em>{{ materialShelfStatus }}</em>
                 </header>
                 <div class="scene-project__material-rail" role="list" aria-label="可分配素材">
-                  <button v-for="item in materialShelfItems" :key="item.value" type="button" class="scene-project__material-chip" :data-state="materialChipState(item)" :aria-pressed="item.selected && !item.disabled" @click="selectShelfMaterial(item)">
-                    <span><strong>{{ item.label }}</strong><small>{{ item.detail }}</small></span>
-                    <em>{{ materialChipActionLabel(item) }}</em>
+                  <button v-for="item in materialShelfItems" :key="item.value" type="button" class="scene-project__material-chip" :data-state="materialChipState(item)" :aria-pressed="item.selected && !item.disabled" :aria-label="materialChipAriaLabel(item)" :title="item.previewHint" @click="selectShelfMaterial(item)">
+                    <span class="scene-project__material-wave" aria-hidden="true">
+                      <i v-for="(height, index) in item.waveformBars" :key="`${item.value}-bar-${index}`" :style="{ height: `${height}%` }"></i>
+                    </span>
+                    <span class="scene-project__material-copy">
+                      <span class="scene-project__material-title"><strong>{{ item.label }}</strong><small>{{ item.sourceLabel }}</small></span>
+                      <span class="scene-project__material-tags" aria-label="素材标签"><small>{{ item.bodyLabel }}</small><small>{{ item.durationLabel }}</small><small>{{ item.qualityLabel }}</small></span>
+                      <span class="scene-project__material-preview">{{ item.previewHint }}</span>
+                    </span>
+                    <em class="scene-project__material-action">{{ materialChipActionLabel(item) }}</em>
                   </button>
                 </div>
                 <nav class="scene-project__source-adapters" aria-label="补充素材来源">

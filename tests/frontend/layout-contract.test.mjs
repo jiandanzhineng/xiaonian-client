@@ -562,13 +562,25 @@ test('one native waveform workspace owns material intake without duplicating the
   assert.match(sceneProject, /timelineGroups = computed/);
   assert.match(sceneProject, /class="scene-project__material-shelf"/);
   assert.match(sceneProject, /class="scene-project__material-chip"/);
+  assert.match(sceneProject, /MATERIAL_PREVIEW_BAR_COUNT = 10/);
+  assert.match(sceneProject, /materialPreviewBars/);
+  assert.match(sceneProject, /materialBodyLabel/);
+  assert.match(sceneProject, /materialDurationLabel/);
+  assert.match(sceneProject, /materialQualityLabel/);
+  assert.match(sceneProject, /materialPreviewHint/);
+  assert.match(sceneProject, /materialChipAriaLabel/);
+  assert.match(sceneProject, /class="scene-project__material-wave"/);
+  assert.match(sceneProject, /class="scene-project__material-tags"/);
+  assert.match(sceneProject, /class="scene-project__material-preview"/);
   assert.match(sceneProject, /class="scene-project__source-adapters"/);
   assert.match(sceneProject, /class="scene-project__lane-group"/);
   assert.match(sceneProject, /class="scene-project__lane-group-head"/);
   assert.match(sceneProject, /class="scene-project__lane-stack"/);
   assert.match(sceneProject, /aria-label="统一素材池"/);
   assert.match(sceneProject, /波形、文件和录制都作为片段进入同一条时间线/);
+  assert.match(sceneProject, /缩略预览 · 不输出设备/);
   assert.doesNotMatch(sceneProject, /class="scene-project__source-dock"|class="scene-project__source-tabs"/);
+  assert.doesNotMatch(sceneProject, /sample-gallery|concept-poster|standalone-sample/);
   assert.doesNotMatch(workspaceView, /<aside class="waveform-workspace__rail"|contextRows = computed|emit\('navigate', row\.repair, row\.section\)/);
   assert.doesNotMatch(workspaceView, /waveform-workspace__flow|targetFlowLabel|targetFlowActive/);
   assert.match(workspaceView, /runtime\.waveformActivity/);
@@ -651,6 +663,11 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(sceneProject, /selectedTrackBySource/);
   assert.match(sceneProject, /selectShelfMaterial\(item\)/);
   assert.match(sceneProject, /materialChipActionLabel/);
+  assert.match(sceneProject, /materialChipAriaLabel\(item\)/);
+  assert.match(sceneProject, /v-for="\(\s*height,\s*index\s*\) in item\.waveformBars"/);
+  for (const label of ['体感', '时长', '高密度', '可编辑', '缩略预览', '不输出设备']) {
+    assert.match(sceneProject, new RegExp(label));
+  }
   assert.match(sceneProject, /class="scene-project__transport"/);
   assert.match(sceneProject, /class="scene-project__transport-brief"/);
   assert.match(sceneProject, /class="scene-project__transport-pills"/);
@@ -859,6 +876,12 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(css, /\.scene-project__material-shelf/);
   assert.match(css, /\.scene-project__material-rail/);
   assert.match(css, /\.scene-project__material-chip/);
+  assert.match(css, /\.scene-project__material-wave/);
+  assert.match(css, /\.scene-project__material-tags/);
+  assert.match(css, /\.scene-project__material-preview/);
+  assert.match(css, /\.scene-project__material-action/);
+  assert.match(css, /\.scene-project__material-chip\s*\{[^}]*grid-template-columns:\s*52px minmax\(0, 1fr\) auto/s);
+  assert.match(css, /max-width:\s*480px[\s\S]*\.scene-project__material-chip\s*\{[^}]*grid-template-columns:\s*38px minmax\(0, 1fr\) auto/s);
   assert.match(css, /\.scene-project__source-adapters/);
   assert.doesNotMatch(css, /\.scene-project__source-dock/);
   assert.doesNotMatch(css, /\.scene-project__source-tabs/);
