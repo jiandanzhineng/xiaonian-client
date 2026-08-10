@@ -116,7 +116,7 @@ async function inspectWorkspace(page) {
       '.scene-project__lane-meta-strip strong',
       '.scene-project__lane-current-controls em',
       '.scene-project__lane-current-controls strong',
-      '.scene-project__lane-stepper button',
+      '.scene-project__lane-range',
       '.scene-project__lane-stepper label > span',
       '.scene-project__lane-stepper input',
       '.scene-project__lane-preset-drawer summary span',
@@ -149,7 +149,7 @@ async function inspectWorkspace(page) {
       '.scene-project__value-picker > header em',
       '.scene-project__value-picker > header strong',
       '.scene-project__value-picker > header small',
-      '.scene-project__value-stepper button',
+      '.scene-project__value-range',
       '.scene-project__value-stepper label > span',
       '.scene-project__value-stepper input',
       '.scene-project__preset-drawer summary span',
@@ -452,6 +452,22 @@ async function dragLocatorHorizontally(page, locator, deltaX, label) {
   }));
 }
 
+async function setRangeValue(page, locator, value, label) {
+  await locator.waitFor({ state: 'attached' });
+  const actual = await locator.evaluate((element, nextValue) => {
+    if (!(element instanceof HTMLInputElement)) throw new Error('range target must be an input element');
+    if (element.type !== 'range') throw new Error('range target must be input[type=range]');
+    element.value = String(nextValue);
+    element.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertReplacementText', data: String(nextValue) }));
+    element.dispatchEvent(new Event('change', { bubbles: true }));
+    return element.value;
+  }, String(value));
+  assert.equal(actual, String(value), `${label} range should accept ${value}`);
+  await page.evaluate(() => new Promise((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(resolve));
+  }));
+}
+
 async function main() {
   fs.rmSync(outputRoot, { recursive: true, force: true });
   fs.mkdirSync(outputRoot, { recursive: true });
@@ -592,7 +608,13 @@ async function main() {
             assert.match(deckText, /每圈时长[\s\S]*全局默认/);
             assert.match(deckText, /总倒计时[\s\S]*可自动跟随/);
             assert.match(deckText, /设备翻译[\s\S]*片段循环[\s\S]*每台 A\/B 或 typed 轨道仍可单独改/);
+            assert.equal(await page.locator('.scene-project__value-stepper button').count(), 0, 'current-value steppers must not expose button-remote controls');
+            assert.equal(await page.locator('.scene-project__lane-stepper button').count(), 0, 'timeline lane steppers must not expose button-remote controls');
+            assert.ok(await page.locator('.scene-project__value-range').count() >= 8, 'current-value controls must provide range scrubbing as the primary visible adjustment');
+            assert.ok(await page.locator('.scene-project__lane-range').count() >= 3, 'timeline lane controls must provide range scrubbing as the primary visible adjustment');
             const strengthControl = page.locator('.scene-project__control-deck .scene-project__value-picker--feel').filter({ hasText: '强弱手感' });
+            await setRangeValue(page, strengthControl.locator('.scene-project__value-range'), '118', 'global strength current-value');
+            assert.match(await strengthControl.innerText(), /推进 · 118%/);
             await strengthControl.locator('input[type="number"]').fill('123');
             assert.match(await strengthControl.innerText(), /推进 · 123%/);
             await strengthControl.locator('.scene-project__preset-drawer').evaluate((element) => { element.open = true; });
@@ -620,7 +642,10 @@ async function main() {
             await ycyBLane.click();
             const ycyBEditor = page.locator('.scene-project__track-editor').filter({ hasText: 'YCY EMS V2 #1' }).filter({ hasText: 'B 通道' });
             const ycyBInlineControl = ycyBLane.locator('.scene-project__lane-current-controls');
+            await setRangeValue(page, ycyBInlineControl.locator('.scene-project__lane-range').nth(0), '2.75', 'YCY EMS B inline duration');
+            assert.match(await ycyBInlineControl.innerText(), /当前每圈[\s\S]*2\.75 秒/);
             await ycyBInlineControl.locator('input[type="number"]').nth(0).fill('2.25');
+            await setRangeValue(page, ycyBInlineControl.locator('.scene-project__lane-range').nth(1), '4', 'YCY EMS B inline loop count');
             await ycyBInlineControl.locator('input[type="number"]').nth(1).fill('4');
             await ycyBInlineControl.locator('.scene-project__lane-preset-drawer').evaluate((element) => { element.open = true; });
             await ycyBInlineControl.getByRole('button', { name: '加入每圈' }).click();
@@ -635,6 +660,8 @@ async function main() {
             const startControlText = await ycyBStartControl.innerText();
             assert.match(startControlText, /当前起点[\s\S]*1 秒/);
             assert.match(`${startControlText} ${await ycyBStartControl.getAttribute('aria-label')}`, /拖片段|拖动片段/);
+            await setRangeValue(page, ycyBStartControl.locator('.scene-project__lane-range'), '0.75', 'YCY EMS B inline start offset');
+            assert.match(await ycyBEditor.innerText(), /起点 0\.75 秒/);
             await ycyBStartControl.locator('input[type="number"]').fill('0.5');
             assert.match(await ycyBEditor.innerText(), /起点 0\.5 秒/);
             await ycyBStartControl.locator('.scene-project__lane-start-preset-drawer').evaluate((element) => { element.open = true; });
@@ -761,6 +788,8 @@ async function main() {
     const motorValues = cupEditor.locator('.scene-project__motor-values');
     assert.match(await motorValues.innerText(), /A 电机[\s\S]*40%[\s\S]*B 电机[\s\S]*20%[\s\S]*C 电机[\s\S]*0%/);
     const cupAControl = motorValues.locator('.scene-project__value-picker--mini').filter({ hasText: 'A 电机' });
+    await setRangeValue(page, cupAControl.locator('.scene-project__value-range'), '64', 'YCY cup A motor current-value');
+    assert.match(await cupAControl.innerText(), /A 电机[\s\S]*64%/);
     await cupAControl.locator('input[type="number"]').fill('73');
     assert.match(await cupAControl.innerText(), /A 电机[\s\S]*73%/);
     await cupAControl.locator('.scene-project__preset-drawer').evaluate((element) => { element.open = true; });

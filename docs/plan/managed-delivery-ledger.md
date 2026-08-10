@@ -68,6 +68,19 @@ current production component such as `SceneProjectPanel.vue` with fresh
 browser/Electron evidence. Evidence level: `implemented` documentation guard;
 visible Workspace acceptance remains `blocked`.
 
+2026-08-10 scrubbable current-value correction: ordinary time, start, duration,
+loop, strength, speed, countdown and actuator current-value editing must not
+look like a forward/back remote. The accepted grammar for the current workbench
+is direct manipulation first: drag the clip or handle where it is spatial,
+scrub the visible current-value rail where it is continuous, type exact values
+where precision matters, and open the drawer only to manage common presets.
+Command buttons remain valid for preset-library management, device count,
+play/stop, safety and other discrete actions. Current evidence is
+`mock-tested`: the production workspace no longer contains buttons inside
+`.scene-project__value-stepper` or `.scene-project__lane-stepper`; browser
+verification changes values through range controls and exact number inputs.
+Final one-page visual acceptance remains `blocked`.
+
 ### Unfinished
 
 - P0: rebuild the unified waveform workspace around `xiaonian.scene-project.v2`

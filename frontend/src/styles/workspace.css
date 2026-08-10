@@ -1175,25 +1175,23 @@
 .scene-project__lane-stepper {
   min-width: 0;
   display: grid;
-  grid-template-columns: 42px minmax(54px, 1fr) 42px;
-  gap: 3px;
+  grid-template-columns: minmax(86px, 1fr) minmax(54px, 72px);
+  align-items: center;
+  gap: 5px;
   padding: 2px;
   border: 1px solid color-mix(in srgb, var(--xn-teal) 13%, transparent);
   border-radius: 9px;
   background: color-mix(in srgb, var(--xn-stage) 82%, transparent);
 }
-.scene-project__lane-stepper button {
+.scene-project__lane-range,
+.scene-project__value-range {
+  width: 100%;
   min-width: 0;
-  min-height: 30px;
-  padding: 0 3px;
-  border: 1px solid color-mix(in srgb, var(--xn-teal) 18%, transparent);
-  border-radius: 7px;
-  color: var(--xn-teal);
-  background: color-mix(in srgb, var(--xn-teal) 7%, var(--xn-stage));
-  font-size: 8px;
-  font-weight: 780;
-  cursor: pointer;
-  white-space: nowrap;
+  accent-color: var(--xn-green);
+  cursor: ew-resize;
+}
+.scene-project__lane-range {
+  min-height: 28px;
 }
 .scene-project__lane-stepper label {
   min-width: 0;
@@ -1591,12 +1589,8 @@
   padding: 7px 8px;
 }
 .scene-project__value-picker--mini .scene-project__value-stepper {
-  grid-template-columns: 38px minmax(52px, 1fr) 38px;
+  grid-template-columns: minmax(82px, 1fr) minmax(56px, 72px);
   gap: 5px;
-}
-.scene-project__value-picker--mini .scene-project__value-stepper button {
-  min-height: 34px;
-  padding-inline: 5px;
 }
 .scene-project .scene-project__value-picker--mini .scene-project__value-stepper input[type='number'] {
   min-height: 32px;
@@ -1670,9 +1664,9 @@
 .scene-project__value-stepper {
   min-width: 0;
   display: grid;
-  grid-template-columns: 50px minmax(76px, 1fr) 50px;
+  grid-template-columns: minmax(124px, 1fr) minmax(76px, 98px);
   align-items: stretch;
-  gap: 4px;
+  gap: 7px;
   padding: 3px;
   border: 1px solid color-mix(in srgb, var(--xn-green) 18%, transparent);
   border-radius: 14px;
@@ -1681,18 +1675,9 @@
     color-mix(in srgb, var(--xn-stage) 78%, transparent);
   box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 28%, transparent), 0 8px 18px color-mix(in srgb, var(--xn-green) 7%, transparent);
 }
-.scene-project__value-stepper button {
-  min-width: 0;
+.scene-project__value-range {
   min-height: 38px;
-  padding: 0 4px;
-  border: 1px solid color-mix(in srgb, var(--xn-teal) 20%, transparent);
-  border-radius: 10px;
-  color: var(--xn-teal);
-  background: color-mix(in srgb, var(--xn-teal) 8%, var(--xn-stage));
-  font-size: 10px;
-  font-weight: 760;
-  cursor: pointer;
-  white-space: nowrap;
+  padding-inline: 4px;
 }
 .scene-project__value-stepper label {
   position: relative;
@@ -1754,10 +1739,11 @@
   border-color: color-mix(in srgb, var(--xn-green) 36%, transparent);
   background: color-mix(in srgb, var(--xn-green) 13%, var(--xn-stage));
 }
-.scene-project__value-stepper button:hover,
-.scene-project__value-stepper button:focus-visible,
-.scene-project__lane-stepper button:hover,
-.scene-project__lane-stepper button:focus-visible,
+.scene-project__value-range:focus-visible,
+.scene-project__lane-range:focus-visible {
+  outline: 2px solid var(--xn-green);
+  outline-offset: 2px;
+}
 .scene-project__lane-preset-tools button:hover,
 .scene-project__lane-preset-tools button:focus-visible,
 .scene-project__preset-cloud button:hover,
@@ -2010,8 +1996,8 @@
   .scene-project__fleet { grid-template-columns: 1fr; }
   .scene-project__fleet--dock { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .scene-project__segments button,
-  .scene-project__value-stepper button,
-  .scene-project__lane-stepper button,
+  .scene-project__value-range,
+  .scene-project__lane-range,
   .scene-project__lane-preset-tools button,
   .scene-project__material-controls button,
   .scene-project__material-restore-all,
@@ -2331,8 +2317,8 @@
   .scene-project__lane-meta-strip strong { font-size: 7px; }
   .scene-project__lane-current-controls { grid-template-columns: 1fr; gap: 4px; padding: 4px; }
   .scene-project__lane-value-control { gap: 3px; padding: 4px; border-radius: 8px; }
-  .scene-project__lane-stepper { grid-template-columns: 48px minmax(72px, 1fr) 48px; }
-  .scene-project__lane-stepper button { min-height: 34px; font-size: 8px; }
+  .scene-project__lane-stepper { grid-template-columns: minmax(90px, 1fr) minmax(64px, 80px); }
+  .scene-project__lane-range { min-height: 34px; }
   .scene-project .scene-project__lane-stepper input[type='number'] { min-height: 32px; font-size: 12px; }
   .scene-project__lane-preset-drawer > summary { min-height: 36px; }
   .scene-project__lane-preset-tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -2348,7 +2334,7 @@
   .scene-project__profile-summary,
   .scene-project__linked-fields { grid-template-columns: 1fr; }
   .scene-project__value-picker > header { grid-template-columns: 1fr; gap: 7px; }
-  .scene-project__value-stepper { grid-template-columns: 50px minmax(76px, 1fr) 50px; }
+  .scene-project__value-stepper { grid-template-columns: minmax(110px, 1fr) minmax(76px, 96px); }
   .scene-project__value-stepper label { gap: 4px; padding-inline: 6px; }
   .scene-project__value-stepper label > span { padding-left: 4px; }
   .scene-project__value-picker--mini > header { grid-template-columns: 1fr; }

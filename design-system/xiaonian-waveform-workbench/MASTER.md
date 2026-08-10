@@ -161,3 +161,14 @@ current-value input with micro-adjustment, while the expanded `起点档位库` 
 saves, removes and selects common start values. Future timeline controls should
 treat buttons as commands, precision inputs or accessibility alternatives, not
 as the ordinary way to move objects in time.
+
+2026-08-10 `mock-tested`: the fifth production adoption slice generalizes that
+rule from selected clips to ordinary current-value controls. Value and lane
+steppers in the production workspace no longer expose plus/minus remote buttons
+as the main UI. The accepted grammar is visible range scrubbing plus exact
+numeric input, with preset drawers reserved for selecting, saving and removing
+common values. Browser evidence now changes global strength, inline lane
+duration/loop/start and YCY cup motor values through range controls, while
+static contracts reject buttons inside `.scene-project__value-stepper` and
+`.scene-project__lane-stepper`. This does not finish the one-page workbench,
+but it retires the button-operated continuous-value pattern.

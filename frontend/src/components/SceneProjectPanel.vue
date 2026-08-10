@@ -726,6 +726,24 @@ function secondsInputValue(milliseconds) {
   return Math.round(seconds * 100) / 100;
 }
 
+function secondsRangeMax(milliseconds, fallbackMaxMs = MAX_TIMELINE_LOOP_MS, hardMaxMs = 3_600_000) {
+  return secondsInputValue(Math.min(hardMaxMs, Math.max(fallbackMaxMs, Number(milliseconds) || 0)));
+}
+
+function timelineRowStartRangeSeconds(row) {
+  return secondsInputValue(Math.min(
+    3_600_000,
+    Math.max(60_000, timelineProjectDuration.value, timelineRowTotalMs(row)),
+  ));
+}
+
+function trackCellStartRangeSeconds(cell) {
+  return secondsInputValue(Math.min(
+    3_600_000,
+    Math.max(60_000, timelineProjectDuration.value, trackCellTotalMs(cell)),
+  ));
+}
+
 function formatControlDuration(value) {
   const milliseconds = Number(value) || 0;
   if (milliseconds >= 60_000) return formatDuration(milliseconds);
@@ -752,40 +770,20 @@ function updateTrackCellSeconds(cell, field, seconds, minMs = 0, maxMs = 3_600_0
   updateTrackCell(cell, field, clampMilliseconds(millisecondsFromSeconds(seconds, trackCellValue(cell, field)), minMs, maxMs));
 }
 
-function adjustTrackCellMilliseconds(cell, field, delta, minMs = 0, maxMs = 3_600_000) {
-  updateTrackCell(cell, field, clampMilliseconds(Number(trackCellValue(cell, field)) + delta, minMs, maxMs));
-}
-
 function updateTrackCellLoopCount(cell, value) {
   updateTrackCell(cell, 'loopCount', Math.min(512, Math.max(1, Math.round(Number(value) || 1))));
-}
-
-function adjustTrackCellLoopCount(cell, delta) {
-  updateTrackCellLoopCount(cell, Number(trackCellValue(cell, 'loopCount')) + delta);
 }
 
 function updateEngineeringSeconds(field, seconds, minMs = 0, maxMs = 3_600_000) {
   engineering[field] = clampMilliseconds(millisecondsFromSeconds(seconds, engineering[field]), minMs, maxMs);
 }
 
-function adjustEngineeringMilliseconds(field, delta, minMs = 0, maxMs = 3_600_000) {
-  engineering[field] = clampMilliseconds(Number(engineering[field]) + delta, minMs, maxMs);
-}
-
 function updateEngineeringCount(field, value) {
   engineering[field] = Math.min(512, Math.max(1, Math.round(Number(value) || 1)));
 }
 
-function adjustEngineeringCount(field, delta) {
-  updateEngineeringCount(field, Number(engineering[field]) + delta);
-}
-
 function updateEngineeringPercent(field, value, min = 0, max = 200) {
   engineering[field] = Math.min(max, Math.max(min, Math.round(Number(value) || 0)));
-}
-
-function adjustEngineeringPercent(field, delta, min = 0, max = 200) {
-  updateEngineeringPercent(field, Number(engineering[field]) + delta, min, max);
 }
 
 function updateLinkedDurationMs(group, value, minMs = MIN_TIMELINE_CLIP_MS, maxMs = MAX_TIMELINE_LOOP_MS) {
@@ -796,24 +794,12 @@ function updateLinkedDurationSeconds(group, seconds, minMs = MIN_TIMELINE_CLIP_M
   updateLinkedDurationMs(group, millisecondsFromSeconds(seconds, linked[group].durationMs), minMs, maxMs);
 }
 
-function adjustLinkedDurationMilliseconds(group, delta, minMs = MIN_TIMELINE_CLIP_MS, maxMs = MAX_TIMELINE_LOOP_MS) {
-  updateLinkedDurationMs(group, Number(linked[group].durationMs) + delta, minMs, maxMs);
-}
-
 function updateCupChannelPercent(channel, value) {
   linked.cup[channel] = Math.min(100, Math.max(0, Math.round(Number(value) || 0)));
 }
 
-function adjustCupChannelPercent(channel, delta) {
-  updateCupChannelPercent(channel, Number(linked.cup[channel]) + delta);
-}
-
 function updateCunzhiMotionPercent(value) {
   linked.cunzhiMotion.valuePercent = Math.min(100, Math.max(0, Math.round(Number(value) || 0)));
-}
-
-function adjustCunzhiMotionPercent(delta) {
-  updateCunzhiMotionPercent(Number(linked.cunzhiMotion.valuePercent) + delta);
 }
 
 function presetBaseValues(kind) {
@@ -1728,22 +1714,6 @@ function timelineClipForCell(cellKey, projectDuration) {
   };
 }
 
-function adjustTimelineCell(row, field, delta) {
-  const cell = trackCellByKey(row?.cellKey);
-  if (!cell?.editable || cell.blocked) return;
-  if (field === 'startMs') {
-    updateTrackCell(cell, field, Math.max(0, Number(trackCellValue(cell, field)) + delta));
-    return;
-  }
-  if (field === 'durationMs') {
-    updateTrackCell(cell, field, Math.min(60_000, Math.max(500, Number(trackCellValue(cell, field)) + delta)));
-    return;
-  }
-  if (field === 'loopCount') {
-    updateTrackCell(cell, field, Math.min(512, Math.max(1, Number(trackCellValue(cell, field)) + delta)));
-  }
-}
-
 function timelineRowDurationSeconds(row) {
   const cell = timelineRowCell(row);
   return secondsInputValue(trackCellValue(cell, 'durationMs'));
@@ -2356,17 +2326,15 @@ defineExpose({ mappingLabel });
                             <div class="scene-project__lane-value-control">
                               <span><em>当前每圈</em><strong>{{ formatControlDuration(trackCellValue(timelineRowCell(row), 'durationMs')) }}</strong></span>
                               <div class="scene-project__lane-stepper">
-                                <button type="button" @click="adjustTimelineCell(row, 'durationMs', -250)">-0.25s</button>
+                                <input class="scene-project__lane-range" type="range" min="0.5" max="60" step="0.25" :value="timelineRowDurationSeconds(row)" aria-label="拖动调整当前每圈时长" @input="updateTimelineRowDurationSeconds(row, $event.target.value)" />
                                 <label><span>秒</span><input type="number" inputmode="decimal" min="0.5" max="60" step="0.25" :value="timelineRowDurationSeconds(row)" @input="updateTimelineRowDurationSeconds(row, $event.target.value)" /></label>
-                                <button type="button" @click="adjustTimelineCell(row, 'durationMs', 250)">+0.25s</button>
                               </div>
                             </div>
                             <div class="scene-project__lane-value-control">
                               <span><em>当前循环</em><strong>{{ timelineRowLoopCount(row) }} 次</strong></span>
                               <div class="scene-project__lane-stepper">
-                                <button type="button" @click="adjustTimelineCell(row, 'loopCount', -1)">-1</button>
+                                <input class="scene-project__lane-range" type="range" min="1" max="512" step="1" :value="timelineRowLoopCount(row)" aria-label="拖动调整当前循环次数" @input="updateTimelineRowLoopCount(row, $event.target.value)" />
                                 <label><span>次</span><input type="number" inputmode="numeric" min="1" max="512" step="1" :value="timelineRowLoopCount(row)" @input="updateTimelineRowLoopCount(row, $event.target.value)" /></label>
-                                <button type="button" @click="adjustTimelineCell(row, 'loopCount', 1)">+1</button>
                               </div>
                             </div>
                             <details class="scene-project__lane-preset-drawer">
@@ -2413,9 +2381,8 @@ defineExpose({ mappingLabel });
                             <header>
                               <span><em>当前起点</em><strong>{{ timelineRowStartValue(row) }}</strong><small>拖片段改起点，拉两端改长度；这里可直接输入。</small></span>
                               <div class="scene-project__lane-stepper">
-                                <button type="button" @click="adjustTimelineCell(row, 'startMs', -250)">-0.25s</button>
+                                <input class="scene-project__lane-range" type="range" min="0" :max="timelineRowStartRangeSeconds(row)" step="0.25" :value="timelineRowStartSeconds(row)" aria-label="拖动调整片段起点" @input="updateTimelineRowStartSeconds(row, $event.target.value)" />
                                 <label><span>秒</span><input type="number" inputmode="decimal" min="0" max="3600" step="0.25" :value="timelineRowStartSeconds(row)" @input="updateTimelineRowStartSeconds(row, $event.target.value)" /></label>
-                                <button type="button" @click="adjustTimelineCell(row, 'startMs', 250)">+0.25s</button>
                               </div>
                             </header>
                             <details class="scene-project__lane-preset-drawer scene-project__lane-start-preset-drawer">
@@ -2452,9 +2419,8 @@ defineExpose({ mappingLabel });
                     <header>
                       <span><em>持续多久</em><strong>{{ formatControlDuration(linked.cup.durationMs) }}</strong><small>外层直接输入；展开只管理常用档。</small></span>
                       <div class="scene-project__value-stepper">
-                        <button type="button" @click="adjustLinkedDurationMilliseconds('cup', -250)">-0.25s</button>
+                        <input class="scene-project__value-range" type="range" min="0.5" max="60" step="0.25" :value="secondsInputValue(linked.cup.durationMs)" aria-label="拖动调整 YCY 飞机杯持续时间" @input="updateLinkedDurationSeconds('cup', $event.target.value)" />
                         <label><span>秒</span><input type="number" inputmode="decimal" min="0.5" max="60" step="0.25" :value="secondsInputValue(linked.cup.durationMs)" @input="updateLinkedDurationSeconds('cup', $event.target.value)" /></label>
-                        <button type="button" @click="adjustLinkedDurationMilliseconds('cup', 250)">+0.25s</button>
                       </div>
                     </header>
                     <details class="scene-project__preset-drawer">
@@ -2473,9 +2439,8 @@ defineExpose({ mappingLabel });
                       <header>
                         <span><em>{{ channel }} 电机</em><strong>{{ linked.cup[channel] }}%</strong><small>当前值直接改。</small></span>
                         <div class="scene-project__value-stepper">
-                          <button type="button" @click="adjustCupChannelPercent(channel, -5)">-5</button>
+                          <input class="scene-project__value-range" type="range" min="0" max="100" step="1" :value="linked.cup[channel]" :aria-label="`拖动调整 YCY 飞机杯 ${channel} 电机`" @input="updateCupChannelPercent(channel, $event.target.value)" />
                           <label><span>%</span><input type="number" inputmode="numeric" min="0" max="100" step="1" :value="linked.cup[channel]" @input="updateCupChannelPercent(channel, $event.target.value)" /></label>
-                          <button type="button" @click="adjustCupChannelPercent(channel, 5)">+5</button>
                         </div>
                       </header>
                       <details class="scene-project__preset-drawer">
@@ -2500,9 +2465,8 @@ defineExpose({ mappingLabel });
                     <header>
                       <span><em>持续多久</em><strong>{{ formatControlDuration(linked.enema.durationMs) }}</strong><small>外层直接输入；展开只管理常用档。</small></span>
                       <div class="scene-project__value-stepper">
-                        <button type="button" @click="adjustLinkedDurationMilliseconds('enema', -250)">-0.25s</button>
+                        <input class="scene-project__value-range" type="range" min="0.5" max="60" step="0.25" :value="secondsInputValue(linked.enema.durationMs)" aria-label="拖动调整 YCY 灌肠机持续时间" @input="updateLinkedDurationSeconds('enema', $event.target.value)" />
                         <label><span>秒</span><input type="number" inputmode="decimal" min="0.5" max="60" step="0.25" :value="secondsInputValue(linked.enema.durationMs)" @input="updateLinkedDurationSeconds('enema', $event.target.value)" /></label>
-                        <button type="button" @click="adjustLinkedDurationMilliseconds('enema', 250)">+0.25s</button>
                       </div>
                     </header>
                     <details class="scene-project__preset-drawer">
@@ -2526,9 +2490,8 @@ defineExpose({ mappingLabel });
                     <header>
                       <span><em>震动强弱</em><strong>{{ linked.cunzhiMotion.valuePercent }}%</strong><small>当前值直接改；档位只在展开库里维护。</small></span>
                       <div class="scene-project__value-stepper">
-                        <button type="button" @click="adjustCunzhiMotionPercent(-5)">-5</button>
+                        <input class="scene-project__value-range" type="range" min="0" max="100" step="1" :value="linked.cunzhiMotion.valuePercent" aria-label="拖动调整 CUNZHI01 震动强弱" @input="updateCunzhiMotionPercent($event.target.value)" />
                         <label><span>%</span><input type="number" inputmode="numeric" min="0" max="100" step="1" :value="linked.cunzhiMotion.valuePercent" @input="updateCunzhiMotionPercent($event.target.value)" /></label>
-                        <button type="button" @click="adjustCunzhiMotionPercent(5)">+5</button>
                       </div>
                     </header>
                     <details class="scene-project__preset-drawer">
@@ -2546,9 +2509,8 @@ defineExpose({ mappingLabel });
                     <header>
                       <span><em>持续多久</em><strong>{{ formatControlDuration(linked.cunzhiMotion.durationMs) }}</strong><small>外层直接输入；展开只管理常用档。</small></span>
                       <div class="scene-project__value-stepper">
-                        <button type="button" @click="adjustLinkedDurationMilliseconds('cunzhiMotion', -250)">-0.25s</button>
+                        <input class="scene-project__value-range" type="range" min="0.5" max="60" step="0.25" :value="secondsInputValue(linked.cunzhiMotion.durationMs)" aria-label="拖动调整 CUNZHI01 震动持续时间" @input="updateLinkedDurationSeconds('cunzhiMotion', $event.target.value)" />
                         <label><span>秒</span><input type="number" inputmode="decimal" min="0.5" max="60" step="0.25" :value="secondsInputValue(linked.cunzhiMotion.durationMs)" @input="updateLinkedDurationSeconds('cunzhiMotion', $event.target.value)" /></label>
-                        <button type="button" @click="adjustLinkedDurationMilliseconds('cunzhiMotion', 250)">+0.25s</button>
                       </div>
                     </header>
                     <details class="scene-project__preset-drawer">
@@ -2593,9 +2555,8 @@ defineExpose({ mappingLabel });
                     <header>
                       <span><em>每圈</em><strong>{{ formatControlDuration(trackCellValue(selectedTrack.cell, 'durationMs')) }}</strong><small>外层直接微调；档位只放进展开库。</small></span>
                       <div class="scene-project__value-stepper">
-                        <button type="button" @click="adjustTrackCellMilliseconds(selectedTrack.cell, 'durationMs', -250, MIN_TIMELINE_CLIP_MS, MAX_TIMELINE_LOOP_MS)">-0.25s</button>
+                        <input class="scene-project__value-range" type="range" min="0.5" max="60" step="0.25" :value="secondsInputValue(trackCellValue(selectedTrack.cell, 'durationMs'))" aria-label="拖动调整选中轨道每圈时长" @input="updateTrackCellSeconds(selectedTrack.cell, 'durationMs', $event.target.value, MIN_TIMELINE_CLIP_MS, MAX_TIMELINE_LOOP_MS)" />
                         <label><span>秒</span><input type="number" inputmode="decimal" min="0.5" max="60" step="0.25" :value="secondsInputValue(trackCellValue(selectedTrack.cell, 'durationMs'))" @input="updateTrackCellSeconds(selectedTrack.cell, 'durationMs', $event.target.value, MIN_TIMELINE_CLIP_MS, MAX_TIMELINE_LOOP_MS)" /></label>
-                        <button type="button" @click="adjustTrackCellMilliseconds(selectedTrack.cell, 'durationMs', 250, MIN_TIMELINE_CLIP_MS, MAX_TIMELINE_LOOP_MS)">+0.25s</button>
                       </div>
                     </header>
                     <details class="scene-project__preset-drawer">
@@ -2613,9 +2574,8 @@ defineExpose({ mappingLabel });
                     <header>
                       <span><em>循环</em><strong>{{ trackCellValue(selectedTrack.cell, 'loopCount') }} 次</strong><small>直接填次数；展开只管理常用档。</small></span>
                       <div class="scene-project__value-stepper">
-                        <button type="button" @click="adjustTrackCellLoopCount(selectedTrack.cell, -1)">-1</button>
+                        <input class="scene-project__value-range" type="range" min="1" max="512" step="1" :value="trackCellValue(selectedTrack.cell, 'loopCount')" aria-label="拖动调整选中轨道循环次数" @input="updateTrackCellLoopCount(selectedTrack.cell, $event.target.value)" />
                         <label><span>次</span><input type="number" inputmode="numeric" min="1" max="512" step="1" :value="trackCellValue(selectedTrack.cell, 'loopCount')" @input="updateTrackCellLoopCount(selectedTrack.cell, $event.target.value)" /></label>
-                        <button type="button" @click="adjustTrackCellLoopCount(selectedTrack.cell, 1)">+1</button>
                       </div>
                     </header>
                     <details class="scene-project__preset-drawer">
@@ -2633,9 +2593,8 @@ defineExpose({ mappingLabel });
                     <header>
                       <span><em>起点</em><strong>{{ formatControlDuration(trackCellValue(selectedTrack.cell, 'startMs')) }}</strong><small>拖片段更快，也可直接输入。</small></span>
                       <div class="scene-project__value-stepper">
-                        <button type="button" @click="adjustTrackCellMilliseconds(selectedTrack.cell, 'startMs', -250, 0, 3_600_000)">-0.25s</button>
+                        <input class="scene-project__value-range" type="range" min="0" :max="trackCellStartRangeSeconds(selectedTrack.cell)" step="0.25" :value="secondsInputValue(trackCellValue(selectedTrack.cell, 'startMs'))" aria-label="拖动调整选中轨道起点" @input="updateTrackCellSeconds(selectedTrack.cell, 'startMs', $event.target.value, 0, 3_600_000)" />
                         <label><span>秒</span><input type="number" inputmode="decimal" min="0" max="3600" step="0.25" :value="secondsInputValue(trackCellValue(selectedTrack.cell, 'startMs'))" @input="updateTrackCellSeconds(selectedTrack.cell, 'startMs', $event.target.value, 0, 3_600_000)" /></label>
-                        <button type="button" @click="adjustTrackCellMilliseconds(selectedTrack.cell, 'startMs', 250, 0, 3_600_000)">+0.25s</button>
                       </div>
                     </header>
                     <details class="scene-project__preset-drawer">
@@ -2698,14 +2657,10 @@ defineExpose({ mappingLabel });
                   <header>
                     <span><em>强弱手感</em><strong>{{ strengthLabel(engineering.strengthPercent) }} · {{ engineering.strengthPercent }}%</strong><small>滑动粗调，也能直接输入百分比。</small></span>
                     <div class="scene-project__value-stepper">
-                      <button type="button" @click="adjustEngineeringPercent('strengthPercent', -5, 10, 150)">-5</button>
+                      <input class="scene-project__value-range" type="range" min="10" max="150" step="1" :value="engineering.strengthPercent" aria-label="拖动调整强弱手感" @input="updateEngineeringPercent('strengthPercent', $event.target.value, 10, 150)" />
                       <label><span>%</span><input type="number" inputmode="numeric" min="10" max="150" step="1" :value="engineering.strengthPercent" @input="updateEngineeringPercent('strengthPercent', $event.target.value, 10, 150)" /></label>
-                      <button type="button" @click="adjustEngineeringPercent('strengthPercent', 5, 10, 150)">+5</button>
                     </div>
                   </header>
-                  <div class="scene-project__value-panel">
-                    <input v-model.number="engineering.strengthPercent" type="range" min="10" max="150" step="5" aria-label="强弱手感" />
-                  </div>
                   <details class="scene-project__preset-drawer">
                     <summary><span>档位库</span><em>把当前强弱加入或移出常用档</em><ChevronDown :size="14" /></summary>
                     <div class="scene-project__preset-tools">
@@ -2721,14 +2676,10 @@ defineExpose({ mappingLabel });
                   <header>
                     <span><em>节奏速度</em><strong>{{ speedLabel(engineering.speedPercent) }} · {{ engineering.speedPercent }}%</strong><small>滑动粗调，也能直接输入百分比。</small></span>
                     <div class="scene-project__value-stepper">
-                      <button type="button" @click="adjustEngineeringPercent('speedPercent', -5, 25, 200)">-5</button>
+                      <input class="scene-project__value-range" type="range" min="25" max="200" step="1" :value="engineering.speedPercent" aria-label="拖动调整节奏速度" @input="updateEngineeringPercent('speedPercent', $event.target.value, 25, 200)" />
                       <label><span>%</span><input type="number" inputmode="numeric" min="25" max="200" step="1" :value="engineering.speedPercent" @input="updateEngineeringPercent('speedPercent', $event.target.value, 25, 200)" /></label>
-                      <button type="button" @click="adjustEngineeringPercent('speedPercent', 5, 25, 200)">+5</button>
                     </div>
                   </header>
-                  <div class="scene-project__value-panel">
-                    <input v-model.number="engineering.speedPercent" type="range" min="25" max="200" step="5" aria-label="节奏速度" />
-                  </div>
                   <details class="scene-project__preset-drawer">
                     <summary><span>档位库</span><em>把当前速度加入或移出常用档</em><ChevronDown :size="14" /></summary>
                     <div class="scene-project__preset-tools">
@@ -2752,9 +2703,8 @@ defineExpose({ mappingLabel });
                   <header>
                     <span><em>循环次数</em><strong>{{ engineering.loopCount }} 次</strong><small>全局默认；单轨可覆盖。</small></span>
                     <div class="scene-project__value-stepper">
-                      <button type="button" @click="adjustEngineeringCount('loopCount', -1)">-1</button>
+                      <input class="scene-project__value-range" type="range" min="1" max="512" step="1" :value="engineering.loopCount" aria-label="拖动调整全局循环次数" @input="updateEngineeringCount('loopCount', $event.target.value)" />
                       <label><span>次</span><input type="number" inputmode="numeric" min="1" max="512" step="1" :value="engineering.loopCount" @input="updateEngineeringCount('loopCount', $event.target.value)" /></label>
-                      <button type="button" @click="adjustEngineeringCount('loopCount', 1)">+1</button>
                     </div>
                   </header>
                   <details class="scene-project__preset-drawer">
@@ -2772,9 +2722,8 @@ defineExpose({ mappingLabel });
                   <header>
                     <span><em>每圈时长</em><strong>{{ formatControlDuration(engineering.loopDurationMs) }}</strong><small>全局默认；单轨可覆盖。</small></span>
                     <div class="scene-project__value-stepper">
-                      <button type="button" @click="adjustEngineeringMilliseconds('loopDurationMs', -250, 50, 3_600_000)">-0.25s</button>
+                      <input class="scene-project__value-range" type="range" min="0.05" :max="secondsRangeMax(engineering.loopDurationMs, 180_000)" step="0.25" :value="secondsInputValue(engineering.loopDurationMs)" aria-label="拖动调整全局每圈时长" @input="updateEngineeringSeconds('loopDurationMs', $event.target.value, 50, 3_600_000)" />
                       <label><span>秒</span><input type="number" inputmode="decimal" min="0.05" max="3600" step="0.25" :value="secondsInputValue(engineering.loopDurationMs)" @input="updateEngineeringSeconds('loopDurationMs', $event.target.value, 50, 3_600_000)" /></label>
-                      <button type="button" @click="adjustEngineeringMilliseconds('loopDurationMs', 250, 50, 3_600_000)">+0.25s</button>
                     </div>
                   </header>
                   <details class="scene-project__preset-drawer">
@@ -2792,9 +2741,8 @@ defineExpose({ mappingLabel });
                   <header>
                     <span><em>总倒计时</em><strong>{{ totalCountdownLabel() }}</strong><small>可自动跟随，也可直接设定。</small></span>
                     <div class="scene-project__value-stepper">
-                      <button type="button" @click="adjustEngineeringMilliseconds('totalDurationMs', -5000, 0, 3_600_000)">-5s</button>
+                      <input class="scene-project__value-range" type="range" min="0" :max="secondsRangeMax(engineering.totalDurationMs, 1_800_000)" step="1" :value="secondsInputValue(engineering.totalDurationMs)" aria-label="拖动调整总倒计时" @input="updateEngineeringSeconds('totalDurationMs', $event.target.value, 0, 3_600_000)" />
                       <label><span>秒</span><input type="number" inputmode="decimal" min="0" max="3600" step="1" :value="secondsInputValue(engineering.totalDurationMs)" @input="updateEngineeringSeconds('totalDurationMs', $event.target.value, 0, 3_600_000)" /></label>
-                      <button type="button" @click="adjustEngineeringMilliseconds('totalDurationMs', 5000, 0, 3_600_000)">+5s</button>
                     </div>
                   </header>
                   <details class="scene-project__preset-drawer">

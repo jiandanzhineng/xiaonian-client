@@ -223,6 +223,12 @@ firmware or device registry.
   while Hz/ms/us, pulse width, sampling, drift and protocol fields appear as
   same-surface device translation, calibration and evidence. Do not split the
   workspace into "simple" and "expert" places that hide required controls.
+  Spatial, temporal and continuous-value changes use direct clip/handle
+  manipulation, scrubbable current-value rails and exact numeric input as the
+  ordinary workflow. Visible `+/-`, forward/back, shorten/lengthen or similar
+  button steppers are not accepted as the primary way to move, resize or tune
+  values; drawers may contain only preset-library commands and other discrete
+  actions.
   YCY EMS v2 auxiliary motor/step/IMU capabilities, YCY cup
   A/B/C motor capabilities and CUNZHI01 kegel-pressure/tiptoe-pressure/game-
   mode status must stay typed instead of being collapsed into one electrical

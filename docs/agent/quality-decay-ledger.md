@@ -12369,3 +12369,154 @@ nudge palette returns; installation `unchanged`; compatibility `unchanged`; UX
 `improved` by removing a duplicate action drawer class and stale quad-grid
 contract; observability `improved` through browser screenshots and explicit
 matrix output; security `unchanged`.
+
+## 2026-08-10 Scrubbable Current-Value Controls Round
+
+Base commit and rollback point: `71c4303` (`checkpoint: remove timeline nudge
+palette`). Current branch is `GDDZ`; inherited worktree is clean except the
+unrelated untracked `tmp/` directory, which remains outside this slice.
+
+### Before Action
+
+User review identified that removing literal `前移` / `后移` / `片段动作` labels
+was not enough. The production workbench still presents many visible
+`-0.25s` / `+0.25s`, `-5` / `+5`, `-1` / `+1` and `-5s` / `+5s` buttons in
+time, loop, countdown and actuator current-value controls. These buttons are
+technically micro-adjustment paths, but visually they still teach a remote-
+control model for time and space: the user presses forward/back-style buttons
+instead of dragging a visible value, clip, handle or track.
+
+Latest-commit risk review: `71c4303` correctly removed the selected-clip nudge
+palette and preserved direct clip drag/resize plus exact input. Its residual
+risk is that the same mental model survived one layer down inside `value-
+stepper` and `lane-stepper` controls. Existing tests even require button-shaped
+steppers, so a green suite can preserve the UX defect unless the contract is
+changed.
+
+Baseline evidence for this round: `node /Users/apple/.agent/verify-entrypoints.js`
+passed. `git status --short --branch` reports `## GDDZ` and only `?? tmp/`.
+No physical device output is authorized or attempted; this is output-free UI
+and workflow evidence.
+
+Design invocation evidence: `ui-ux-pro-max` `SKILL.md`,
+`references/quick-reference.md` and `references/pro-rules.md` were reread.
+Queries run this round: `direct manipulation timeline drag resize current value
+keyboard alternatives` in UX, `creative waveform scene editor direct
+manipulation workspace` with design dials variance 8 / motion 7 / density 7,
+and `vue drag resize accessible keyboard timeline` for the Vue stack. Selected
+rules are direct manipulation first, visible focus, keyboard alternatives,
+current value labels, no hover-only primary paths, no horizontal gesture
+conflicts, 150-300ms cause-effect motion and reduced-motion support. Rejected
+rules are marketing single-CTA layout, purple/cyber default skin, decorative
+parallax/marquee, hover-only discovery and raw numeric/button panels as the
+ordinary workflow.
+
+Aceternity reference evidence: `@aceternity/timeline`, `@aceternity/draggable-card`
+and `@aceternity/resizable-navbar` were viewed in this round. Adopted
+principles are progress spines, spatial continuity, visible drag affordance
+and sticky/current-state feedback. Adapted principles are signal-line emphasis
+and soft focus treatment translated into Vue/CSS. Rejected parts are React,
+Tailwind, Motion imports, scroll-driven marketing timeline, 3D glare, physics
+flicking, min-width navbar assumptions and hover-only nav state. Two attempted
+`shadcn search @aceternity timeline/drag` invocations failed because the CLI
+interpreted the query as a registry namespace; those failures are recorded as
+tooling evidence, not treated as successful library research.
+
+One-step horizon: replace visible plus/minus stepper buttons in the workbench's
+time/loop/current-value controls with scrubbable value rails (`range`) plus the
+existing direct numeric input. Keep preset drawers as libraries for selecting,
+adding and removing common values. Rollback is the `71c4303` checkpoint or an
+inverse patch; destructive rollback is forbidden.
+
+Ten-step horizon: if this works, future device/channel, material, waveform and
+countdown editing can use one vocabulary: drag the object, scrub the visible
+value rail, type exact numbers, then optionally use a preset library. If this
+is not corrected, later multi-clip, undo/history and cross-brand adapters will
+inherit button piles and the "water more/add flour" cycle.
+
+Hundred-step horizon: mature waveform/scenes, native desktop, touch surfaces,
+assistive keyboard paths and future mobile/embedded clients all need one
+portable interaction grammar. A button-nudge grammar scales poorly to dozens
+of devices and channels; a direct/scrubbable grammar can be adapted to mouse,
+touch, keyboard and accessibility APIs.
+
+Counterfactual: the preferred design could be wrong if removing visible
+micro-adjust buttons makes precision editing less discoverable. The mitigation
+is to keep direct numeric input always visible, keep `step` attributes for
+keyboard arrow adjustment inside the input, keep preset libraries visible on
+demand, and keep clip drag/resize as the primary spatial model. This slice
+does not remove keyboard precision; it removes the button-remote presentation.
+
+Planned falsification tests: static contracts must reject ordinary
+`scene-project__value-stepper` / `scene-project__lane-stepper` buttons and
+require `input type="range"` inside those controls. Browser verification must
+drag or set the range for strength, speed, selected track duration/start,
+inline lane duration/start, loop and countdown, then observe the same state
+summary and selected-track editor update. The old rejected labels remain
+forbidden. Visual acceptance remains focused `mock-tested`, not final real-user
+approval.
+
+### Result And Evidence
+
+- `implemented`: `SceneProjectPanel.vue` removes visible plus/minus button
+  steppers from ordinary current-value controls. Timeline lane duration, loop
+  count and start; selected-track duration, loop and start; global strength,
+  speed, loop, loop duration and countdown; YCY cup duration and A/B/C motors;
+  YCY enema duration; and CUNZHI01 vibration strength/duration now expose a
+  scrubbable `range` plus the always-visible direct numeric input. Preset
+  drawers still contain command buttons for adding/removing/selecting common
+  values, because those are discrete library-management actions rather than
+  spatial/time movement.
+- `implemented`: stale adjustment helpers including `adjustTimelineCell`,
+  `adjustTrackCellMilliseconds`, `adjustTrackCellLoopCount`,
+  `adjustEngineeringMilliseconds`, `adjustEngineeringCount`,
+  `adjustEngineeringPercent`, `adjustLinkedDurationMilliseconds`,
+  `adjustCupChannelPercent` and `adjustCunzhiMotionPercent` were removed so
+  the template cannot silently reintroduce the button-remote model through old
+  functions.
+- `implemented`: `workspace.css` now styles value/lane controls as a two-part
+  scrubbable rail plus numeric-current-value input, keeps visible focus rings
+  on range controls and removes stepper-button styling from those containers.
+- `mock-tested`: `node --test tests/frontend/layout-contract.test.mjs` passed
+  with static contracts requiring `.scene-project__value-range` and
+  `.scene-project__lane-range`, rejecting buttons inside
+  `.scene-project__value-stepper` / `.scene-project__lane-stepper`, rejecting
+  delayed `change`-only submission and preserving preset drawers as libraries.
+- `mock-tested`: `node --test tests/frontend/waveformProjectDraft.test.mjs`
+  passed, preserving the output-free `xiaonian.scene-project.v2` draft model.
+- `implemented`: `npm run build` passed with the current Vue/Electron frontend
+  bundle.
+- `mock-tested`: `npm run verify:waveform-workspace:browser` passed on the
+  current production build for `320/375/768/1024/1440/1920`, light/dark,
+  `library/dglab/ycy`, continuous `320..1920`, 125% zoom, keyboard order,
+  material drag reorder, device bus/channel visualization, direct clip
+  drag/resize, range-driven global strength, inline lane duration/loop/start,
+  YCY cup motor value, direct number editing, preset libraries, JSON intake,
+  CUNZHI fail-closed state, blocked candidate generation and output-free
+  virtual preview. The first two browser reruns caught test expectation drift:
+  the UI correctly preserved exact `2.75 秒` and `0.75 秒` values instead of
+  rounding them to coarser labels, so the verifier was corrected to protect
+  exact current-value display.
+
+### Hostile Review
+
+This fixes the reported defect class for ordinary current-value controls, but
+it is not final acceptance of the whole waveform workbench. Range controls are
+still a transition layer; richer direct timeline drawing, multi-clip
+selection/copy, full material-library persistence, undo/history, native
+packaged evidence, low-resource evidence and real-user review remain
+`blocked`. This slice deliberately leaves command buttons in preset drawers,
+material management, device add/remove, play/stop and safety flows because
+those are discrete actions. If a future surface uses visible plus/minus buttons
+as the primary way to move, resize or tune time/space/continuous values, it
+regresses this acceptance gate.
+
+Quality dimension assessment: functionality `improved` for continuous
+time/value editing without feature reduction; safety `unchanged` because the
+work is output-free UI and uses no device transport; evidence integrity
+`improved` because static and browser tests now fail if button-remote steppers
+return; installation `unchanged`; compatibility `unchanged`; UX `improved` for
+the reported interaction grammar but final product taste remains `blocked`;
+performance `unchanged` beyond production browser checks; maintainability
+`improved` by deleting stale adjustment functions; observability `improved`
+through current-browser screenshots and matrix output; security `unchanged`.
