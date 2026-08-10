@@ -125,17 +125,22 @@ synchronization; `blocked` for final visible UI acceptance.
   clipping, cup-editor grid collapse and short actuator-clip label clipping.
   This improves honesty and directness but remains `blocked` for final visual
   acceptance until the user confirms the one-page control surface feels natural.
-  The device-bus follow-up is also `mock-tested`: each concrete device group
-  now has an operable shared time-window bus before its local A/B or typed
-  channel tracks. The bus itself owns per-channel buttons with labels, timing
-  rails and clip summaries, and the old duplicate `scene-project__channel-map`
-  shortcut layer is removed and guarded against return. Desktop keeps A/B
-  siblings independent and side-by-side; phone widths keep the device name,
-  bus controls and first real channel lane above the mobile STOP bar. Browser
-  verification caught and fixed two meaningful 320px first-viewport failures:
-  first no real lane was visible, then only an eight-pixel sliver was visible.
-  This is still a conservative transition, not final "眼前一亮" product
-  acceptance.
+  The device-time-window follow-up is also `mock-tested`: each concrete
+  device group now has an operable shared `设备时间窗` before its local A/B or
+  typed channel tracks. The time window itself owns per-channel buttons with
+  labels, timing rails, current-value summaries, clip summaries and selected
+  state, and the old duplicate `scene-project__channel-map` shortcut layer is
+  removed and guarded against return. Desktop keeps A/B siblings independent
+  and side-by-side; phone widths keep the device name, time-window controls and
+  first real channel lane above the mobile STOP bar. Browser verification
+  caught and fixed two meaningful 320px first-viewport failures: first no real
+  lane was visible, then only an eight-pixel sliver was visible. The newest
+  current-value correction removes delayed `change`-only numeric submission,
+  keeps editable labels and inputs at the same precision, widens the current
+  number and micro-adjust buttons, and stacks the right-side track editor
+  current-value controls so `2.95 秒`, `2.95`, `-0.25s` and `+0.25s` stay
+  visible together. This is still a conservative transition, not final
+  "眼前一亮" product acceptance.
   Remaining accepted-editor work is still P0: one combined material/file intake
   that can be manipulated as sortable clips, multi-clip waveform drawing/
   copying, left-handle browser negative proof, undo/history, richer device

@@ -1,5 +1,163 @@
 # Quality Decay Ledger
 
+## 2026-08-10 Current-Value Control And Device Map Intuition Follow-up
+
+Base commit and rollback point: `2ac3b6d` (`checkpoint: make device bus
+operable`). Worktree at round start contains only unrelated untracked `tmp/`,
+which remains untouched. Scope is the visible Workspace waveform/scene UI,
+focused static/browser verification and durable planning records. No hardware
+output, scheduler, watchdog, independent main-client transport, BLE, MQTT,
+firmware, credential or physical device binding is changed; hardware evidence
+remains `blocked`.
+
+### Before Action
+
+User correction: the outer layer of every value control is the actual current
+value control. The user must immediately see the current number, step it up or
+down, and type into the value field without expanding anything. The expansion
+layer is only a preset-grade drawer: select common values, add the current
+value as a preset, or remove that preset. This rejects loose `1s/2s/5s` button
+strips as the primary UI and also rejects raw professional numeric boxes as the
+default workflow. The current implementation has the right data contract, but
+its visual language can still read as repeated form blocks rather than one
+confident value control with a secondary preset drawer.
+
+Second user correction: the multi-device channel visualization is still not
+quite mature. The latest operable device bus removes the duplicate channel-map
+layer, but screenshots still risk reading as "device header plus small channel
+tags plus repeated lane cards." The next improvement should make every concrete
+device feel like a physical module with a shared active window and local
+channel map, then let A/B or typed tracks remain independent inside that
+module. Mobile must not pass by compressing the bus to a barely meaningful
+strip or relying on horizontal sliding; desktop must not return to per-device
+or per-channel row tables.
+
+`ui-ux-pro-max` invocation evidence for this round: reread `SKILL.md`,
+`references/quick-reference.md` and `references/pro-rules.md`; ran UX query
+`waveform timeline direct manipulation presets current value device channels`;
+ran design-system query `desktop entertainment tool timeline control workbench
+tactile polished` with variance 8, motion 6 and density 7; ran UX query
+`forms feedback progressive disclosure direct input sliders`; ran Vue stack
+query `vue accessible buttons forms responsive`. Selected rules: visible
+labels, input affordance, semantic number inputs with `inputmode`, direct
+manipulation with keyboard/button fallback, mobile-first priority, no
+horizontal-scroll primary workflow, bento parent/child hierarchy, active state
+near the action and timeline as the task spine. Rejected generated suggestions:
+marketing hero that displaces task ownership, decorative-only parallax,
+hover-only effects, density-only compression, raw engineering forms as the
+primary surface and any color/style recommendation that fights the existing
+XiaoNian glass language.
+
+Aceternity evidence for this round: corrected the CLI usage after
+`npm run design:aceternity:search -- timeline` was rejected because the query
+must use `-q`; `npm run design:aceternity:list` plus `--offset 100` and
+`--offset 200` confirmed 276 registry items; focused searches for `timeline`
+and `bento` returned the relevant candidate families; viewed
+`@aceternity/timeline`, `@aceternity/bento-grid`, `@aceternity/input`,
+`@aceternity/stateful-button` and `@aceternity/draggable-card`. Adopted
+transferable principles: progress spine, parent/child bento modules, explicit
+input affordance, direct manipulation feedback, stateful action feedback and
+visible drag/resize boundaries. Rejected direct React/Tailwind/Radix/Motion
+imports, scroll-driven marketing timeline, hover-only cards, animated shader
+decoration, testimonials/pricing/terminal/navbar/gallery components and any
+effect that hides task ownership.
+
+Planned falsification tests: static contracts must fail if value controls lose
+their outer direct number input/stepper or if preset clouds escape their drawer
+as primary controls; fail if the old `scene-project__channel-map` or a device
+row/table/matrix copy returns; fail if the bus track becomes a passive label
+instead of a real button. Browser verification must prove visible direct value
+input and preset add/remove, bus track center click selects the authoritative
+editor, desktop DG-Lab and YCY EMS A/B channels remain side-by-side and
+independent, 320/375 phone widths keep a meaningful device identity, bus map
+and first real lane above STOP, and no changed labels clip under continuous
+resize or 125% zoom. Visual acceptance remains `blocked` until the user reviews
+the actual surface.
+
+### During Action
+
+Converted value-stepper numeric inputs from delayed `@change` to live `@input`
+updates, then removed the browser verifier's manual `dispatchEvent('change')`
+calls so the test exercises the same immediate typing path a user uses. Added
+`formatControlDuration` and `formatControlCompactDuration` for editable values
+so the outer current-value label, input field, selected-track headline, device
+time-window chip and clip label share the same precision instead of showing
+`3.0 秒` beside a `2.95` input.
+
+Renamed the visible device header from the engineering-flavored `设备总线` to
+`设备时间窗` while preserving the same operable per-channel buttons and timing
+rails. This is a language and information-hierarchy correction, not a new
+device protocol. The track editor's current-value controls were then changed
+from a squeezed two-column label/stepper layout to a stacked label plus full
+stepper, and the stepper columns were widened to keep both the current number
+and `-0.25s/+0.25s` micro-adjust buttons visible.
+
+Browser verification and visual inspection found two non-obvious issues. First,
+the drag-resize path produced honest two-decimal values such as `3.08 秒`, so a
+one-decimal test assertion was stale and was corrected. Second, a screenshot
+showed the input value and right micro-adjust button clipped inside the right
+track editor even though the outer label had been fixed; stacking the track
+editor value header repaired that visual squeeze. No hardware, scheduler,
+transport, credential or independent-main-client code was touched.
+
+### Result And Evidence
+
+- `implemented`: outer value controls now update immediately on input, not on
+  blur/change, and the preset drawer remains the only place for selecting,
+  adding or removing common grade values.
+- `implemented`: editable duration/current-value labels use the same visible
+  precision as the number field, preventing misleading label/input
+  disagreement after direct typing or timeline dragging.
+- `implemented`: `设备总线` visible copy became `设备时间窗`; the same
+  per-channel buttons remain authoritative selectors for the track editor.
+- `implemented`: right-side track-editor value controls now stack their label
+  above a full-width stepper so the current number and both micro-adjust
+  buttons remain visible.
+- `mock-tested`: `node --test tests/frontend/layout-contract.test.mjs` passed
+  31 tests and now rejects change-only value steppers, missing `设备时间窗`
+  copy, and a side-editor value header that squeezes the stepper into two
+  columns.
+- `mock-tested`: `node --test tests/frontend/waveformProjectDraft.test.mjs`
+  passed 17 tests, preserving the output-free scene v2 model and concrete
+  device/channel edits.
+- `implemented`: `npm run build` completed successfully.
+- `mock-tested`: `npm run verify:waveform-workspace:browser` passed the
+  production-browser matrix for `320/375/768/1024/1440/1920`, light/dark,
+  `library/dglab/ycy`, continuous `320..1920`, `1.25` zoom, keyboard order,
+  direct current-value typing without manual change events, preset add/remove,
+  device time-window track selection, JSON intake, CUNZHI fail-closed,
+  candidate blocked state, virtual preview start/stop and regenerated
+  screenshots under `output/playwright/waveform-workspace/`.
+
+### Hostile Review
+
+This is a real interaction correction but not final visual acceptance. The
+outer current-value contract is now stronger: the value is visible, editable,
+step-adjustable and kept in sync with its label without opening the drawer.
+The multi-device visualization is also slightly less engineering-coded because
+the header is now a `设备时间窗`, but the overall workbench still needs a
+larger composition pass before it can honestly be called the "eye-opening"
+one-page control surface the user wants. The current layout remains a
+conservative transition: material intake, device time windows, channel lanes
+and the selected editor are coherent enough for `mock-tested` evidence, but
+not yet final product taste, real-user acceptance, native packaged evidence or
+hardware binding.
+
+Residual P0/P1 work: combined material/file intake, richer per-device/per-
+channel waveform assignment, multi-clip draw/copy/undo/history, device
+generation management, sensor-threshold capture, stale-preview recovery,
+virtual readback/drift/reconnect, packaged/native/low-resource evidence, real
+user review and physical-device readback after explicit authorization.
+
+Quality dimension assessment: functionality `improved` for direct value entry
+and device-time-window selection; safety `unchanged` because the preview is
+still output-free; evidence integrity `improved` by removing synthetic change
+events and adding screenshot-discovered clipping guards; installation
+`unchanged`; compatibility `unchanged`; UX `improved` but final visual
+acceptance remains `blocked`; performance `unknown` beyond the focused browser
+matrix; maintainability `improved` through one value-control grammar;
+observability `unchanged`; security `unchanged`.
+
 ## 2026-08-10 Device Bus Channel Visualization Follow-up
 
 Base commit and rollback point: `cd2882a` (`checkpoint: refine direct value

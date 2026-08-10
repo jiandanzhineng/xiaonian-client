@@ -557,12 +557,24 @@ function countText(count) {
 }
 
 function totalCountdownLabel() {
-  return engineering.totalDurationMs ? formatDuration(engineering.totalDurationMs) : '跟随时间线';
+  return engineering.totalDurationMs ? formatControlDuration(engineering.totalDurationMs) : '跟随时间线';
 }
 
 function secondsInputValue(milliseconds) {
   const seconds = (Number(milliseconds) || 0) / 1000;
   return Math.round(seconds * 100) / 100;
+}
+
+function formatControlDuration(value) {
+  const milliseconds = Number(value) || 0;
+  if (milliseconds >= 60_000) return formatDuration(milliseconds);
+  return `${secondsInputValue(milliseconds)} 秒`;
+}
+
+function formatControlCompactDuration(value) {
+  const milliseconds = Number(value) || 0;
+  if (milliseconds >= 60_000) return formatCompactDuration(milliseconds);
+  return `${secondsInputValue(milliseconds)}s`;
 }
 
 function millisecondsFromSeconds(value, fallback = 0) {
@@ -1155,12 +1167,17 @@ function trackCellSummaryLine(cell) {
 
 function trackCellTimingLine(cell) {
   if (!cell.editable || cell.blocked) return trackCellStateLabel(cell);
-  return `${formatDuration(trackCellValue(cell, 'durationMs'))} × ${trackCellValue(cell, 'loopCount')} · 共 ${formatDuration(trackCellTotalMs(cell))}`;
+  return `${formatControlDuration(trackCellValue(cell, 'durationMs'))} × ${trackCellValue(cell, 'loopCount')} · 共 ${formatControlDuration(trackCellTotalMs(cell))}`;
+}
+
+function trackCellBusValue(cell) {
+  if (!cell?.editable || cell.blocked) return trackCellStateLabel(cell || {});
+  return `${formatControlCompactDuration(trackCellValue(cell, 'durationMs'))} × ${trackCellValue(cell, 'loopCount')}`;
 }
 
 function trackCellStartLine(cell) {
   if (!cell.editable || cell.blocked) return trackCellKindLabel(cell);
-  return `起点 ${formatDuration(trackCellValue(cell, 'startMs'))}`;
+  return `起点 ${formatControlDuration(trackCellValue(cell, 'startMs'))}`;
 }
 
 function trackCellTotalMs(cell) {
@@ -1185,8 +1202,8 @@ function timelineClipForCell(cellKey, projectDuration) {
   return {
     style: { left: `${left}%`, width: `${width}%` },
     label: materialLabelForCell(cell),
-    detail: `${formatCompactDuration(durationMs)} × ${loopCount} · ${formatCompactDuration(startMs)} 起`,
-    ariaLabel: `${cell.slotLabel} ${cell.label} 时间线片段，起点 ${formatDuration(startMs)}，每圈 ${formatDuration(durationMs)}，循环 ${loopCount} 次`,
+    detail: `${formatControlCompactDuration(durationMs)} × ${loopCount} · ${formatControlCompactDuration(startMs)} 起`,
+    ariaLabel: `${cell.slotLabel} ${cell.label} 时间线片段，起点 ${formatControlDuration(startMs)}，每圈 ${formatControlDuration(durationMs)}，循环 ${loopCount} 次`,
   };
 }
 
@@ -1466,16 +1483,6 @@ const timelineGroups = computed(() => {
     });
     const blockedCount = group.rows.filter((row) => row.kind === 'blocked' || row.blockedReason).length;
     const windowMs = Math.max(0, ...group.rows.map((row) => timelineRowTotalMs(row)));
-    group.badges = group.rows.map((row) => ({
-      key: row.key,
-      cellKey: row.cellKey,
-      label: row.trackLabel || row.detail,
-      kind: row.kind,
-      blocked: row.kind === 'blocked',
-      meta: row.clip?.detail || row.blockedReason || row.trackMeta || row.detail,
-      style: row.clip?.style || { left: '0%', width: row.kind === 'blocked' ? '100%' : '0%' },
-      row,
-    }));
     group.activeCount = editableRows.length;
     group.blockedCount = blockedCount;
     group.windowLabel = windowMs ? formatDuration(windowMs) : '待证据';
@@ -1488,6 +1495,25 @@ const timelineGroups = computed(() => {
         : (group.channels[0] || firstMeta).replace(' 通道', '');
       group.detail = `${group.rows.length} 轨 · ${channelText} 独立`;
     }
+    group.statusLine = `${group.windowLabel}同步窗 · ${group.activeCount}条启用${group.blockedCount > 0 ? ` · ${group.blockedCount}处阻断` : ''}`;
+    group.badges = group.rows.map((row) => {
+      const cell = trackCellByKey(row.cellKey);
+      const value = row.blockedReason ? '待证据' : trackCellBusValue(cell);
+      const meta = cell?.editable && !cell.blocked
+        ? `${materialLabelForCell(cell)} · ${trackCellStartLine(cell)}`
+        : (row.blockedReason || row.trackMeta || row.detail);
+      return {
+        key: row.key,
+        cellKey: row.cellKey,
+        label: row.trackLabel || row.detail,
+        value,
+        kind: row.kind,
+        blocked: row.kind === 'blocked',
+        meta,
+        style: row.clip?.style || { left: '0%', width: row.kind === 'blocked' ? '100%' : '0%' },
+        row,
+      };
+    });
     delete group.channels;
   }
   return groups;
@@ -1620,24 +1646,20 @@ defineExpose({ mappingLabel });
                 <article v-for="group in timelineGroups" :key="group.key" class="scene-project__lane-group" :data-active="rowHasSelectedTrack(group) ? 'true' : 'false'">
                   <header class="scene-project__lane-group-head">
                     <span class="scene-project__lane-group-title"><strong>{{ group.label }}</strong><small>{{ group.detail }}</small></span>
-                    <div class="scene-project__device-bus" aria-label="设备总线与通道选择">
+                    <div class="scene-project__device-bus" aria-label="设备时间窗与通道选择">
                       <div class="scene-project__device-bus-head">
-                        <span>设备总线</span><strong>{{ group.windowLabel }}</strong><em>{{ group.rows.length }} 轨</em>
+                        <span>设备时间窗</span><strong>{{ group.statusLine }}</strong><em>{{ group.rows.length }} 轨</em>
                       </div>
                       <div class="scene-project__device-bus-lanes">
-                        <button v-for="badge in group.badges" :key="`bus-${badge.key}`" type="button" class="scene-project__device-bus-track" :data-kind="badge.kind" :data-selected="selectedTrack?.cell?.key === badge.cellKey" :disabled="!badge.cellKey" @click="selectTimelineRow(badge.row)">
+                        <button v-for="badge in group.badges" :key="`bus-${badge.key}`" type="button" class="scene-project__device-bus-track" :data-kind="badge.kind" :data-selected="selectedTrack?.cell?.key === badge.cellKey" :aria-pressed="selectedTrack?.cell?.key === badge.cellKey" :aria-label="`${group.label} ${badge.label}，当前 ${badge.value}，${badge.meta}`" :disabled="!badge.cellKey" @click="selectTimelineRow(badge.row)">
                           <span class="scene-project__device-bus-track-label">{{ badge.label }}</span>
+                          <strong class="scene-project__device-bus-track-value">{{ badge.value }}</strong>
                           <span class="scene-project__device-bus-line" aria-hidden="true">
                             <i :style="badge.style"></i>
                           </span>
                           <small>{{ badge.meta }}</small>
                         </button>
                       </div>
-                    </div>
-                    <div class="scene-project__lane-group-summary" aria-label="设备轨道摘要">
-                      <span><em>窗口</em><strong>{{ group.windowLabel }}</strong></span>
-                      <span><em>启用</em><strong>{{ group.activeCount }} 条</strong></span>
-                      <span v-if="group.blockedCount > 0" data-tone="warn"><em>阻断</em><strong>{{ group.blockedCount }} 处</strong></span>
                     </div>
                   </header>
                   <div class="scene-project__lane-stack">
@@ -1684,15 +1706,15 @@ defineExpose({ mappingLabel });
                   <fieldset><legend>动作感觉</legend><div class="scene-project__segments"><button v-for="preset in cupPresets" :key="preset.key" type="button" :data-active="cupPresetActive(preset)" @click="applyCupPreset(preset)">{{ preset.label }}</button></div></fieldset>
                   <section class="scene-project__value-picker scene-project__value-picker--compact">
                     <header>
-                      <span><em>持续多久</em><strong>{{ formatDuration(linked.cup.durationMs) }}</strong><small>外层直接输入；展开只管理常用档。</small></span>
+                      <span><em>持续多久</em><strong>{{ formatControlDuration(linked.cup.durationMs) }}</strong><small>外层直接输入；展开只管理常用档。</small></span>
                       <div class="scene-project__value-stepper">
                         <button type="button" @click="adjustLinkedDurationMilliseconds('cup', -250)">-0.25s</button>
-                        <label><span>秒</span><input type="number" inputmode="decimal" min="0.5" max="60" step="0.25" :value="secondsInputValue(linked.cup.durationMs)" @change="updateLinkedDurationSeconds('cup', $event.target.value)" /></label>
+                        <label><span>秒</span><input type="number" inputmode="decimal" min="0.5" max="60" step="0.25" :value="secondsInputValue(linked.cup.durationMs)" @input="updateLinkedDurationSeconds('cup', $event.target.value)" /></label>
                         <button type="button" @click="adjustLinkedDurationMilliseconds('cup', 250)">+0.25s</button>
                       </div>
                     </header>
                     <details class="scene-project__preset-drawer">
-                      <summary><span>档位</span><em>把当前持续时间加入或移出常用档</em><ChevronDown :size="14" /></summary>
+                      <summary><span>档位库</span><em>把当前持续时间加入或移出常用档</em><ChevronDown :size="14" /></summary>
                       <div class="scene-project__preset-tools">
                         <button type="button" @click="addPresetValue('trackDurationMs', linked.cup.durationMs)">加入当前</button>
                         <button type="button" :disabled="!isPresetVisible('trackDurationMs', linked.cup.durationMs)" @click="removePresetValue('trackDurationMs', linked.cup.durationMs)">删除当前档位</button>
@@ -1708,12 +1730,12 @@ defineExpose({ mappingLabel });
                         <span><em>{{ channel }} 电机</em><strong>{{ linked.cup[channel] }}%</strong><small>当前值直接改。</small></span>
                         <div class="scene-project__value-stepper">
                           <button type="button" @click="adjustCupChannelPercent(channel, -5)">-5</button>
-                          <label><span>%</span><input type="number" inputmode="numeric" min="0" max="100" step="1" :value="linked.cup[channel]" @change="updateCupChannelPercent(channel, $event.target.value)" /></label>
+                          <label><span>%</span><input type="number" inputmode="numeric" min="0" max="100" step="1" :value="linked.cup[channel]" @input="updateCupChannelPercent(channel, $event.target.value)" /></label>
                           <button type="button" @click="adjustCupChannelPercent(channel, 5)">+5</button>
                         </div>
                       </header>
                       <details class="scene-project__preset-drawer">
-                        <summary><span>档位</span><em>{{ channel }} 当前值的常用档</em><ChevronDown :size="14" /></summary>
+                        <summary><span>档位库</span><em>{{ channel }} 当前值的常用档</em><ChevronDown :size="14" /></summary>
                         <div class="scene-project__preset-tools">
                           <button type="button" @click="addPresetValue('actuatorPercent', linked.cup[channel])">加入当前</button>
                           <button type="button" :disabled="!isPresetVisible('actuatorPercent', linked.cup[channel])" @click="removePresetValue('actuatorPercent', linked.cup[channel])">删除当前档位</button>
@@ -1732,15 +1754,15 @@ defineExpose({ mappingLabel });
                   <fieldset><legend>动作</legend><div class="scene-project__segments"><button type="button" :data-active="enemaActionActive('infuse')" @click="setEnemaAction('infuse')">注入</button><button type="button" :data-active="enemaActionActive('drain')" @click="setEnemaAction('drain')">排出</button></div></fieldset>
                   <section class="scene-project__value-picker scene-project__value-picker--compact">
                     <header>
-                      <span><em>持续多久</em><strong>{{ formatDuration(linked.enema.durationMs) }}</strong><small>外层直接输入；展开只管理常用档。</small></span>
+                      <span><em>持续多久</em><strong>{{ formatControlDuration(linked.enema.durationMs) }}</strong><small>外层直接输入；展开只管理常用档。</small></span>
                       <div class="scene-project__value-stepper">
                         <button type="button" @click="adjustLinkedDurationMilliseconds('enema', -250)">-0.25s</button>
-                        <label><span>秒</span><input type="number" inputmode="decimal" min="0.5" max="60" step="0.25" :value="secondsInputValue(linked.enema.durationMs)" @change="updateLinkedDurationSeconds('enema', $event.target.value)" /></label>
+                        <label><span>秒</span><input type="number" inputmode="decimal" min="0.5" max="60" step="0.25" :value="secondsInputValue(linked.enema.durationMs)" @input="updateLinkedDurationSeconds('enema', $event.target.value)" /></label>
                         <button type="button" @click="adjustLinkedDurationMilliseconds('enema', 250)">+0.25s</button>
                       </div>
                     </header>
                     <details class="scene-project__preset-drawer">
-                      <summary><span>档位</span><em>把当前持续时间加入或移出常用档</em><ChevronDown :size="14" /></summary>
+                      <summary><span>档位库</span><em>把当前持续时间加入或移出常用档</em><ChevronDown :size="14" /></summary>
                       <div class="scene-project__preset-tools">
                         <button type="button" @click="addPresetValue('trackDurationMs', linked.enema.durationMs)">加入当前</button>
                         <button type="button" :disabled="!isPresetVisible('trackDurationMs', linked.enema.durationMs)" @click="removePresetValue('trackDurationMs', linked.enema.durationMs)">删除当前档位</button>
@@ -1761,12 +1783,12 @@ defineExpose({ mappingLabel });
                       <span><em>震动强弱</em><strong>{{ linked.cunzhiMotion.valuePercent }}%</strong><small>当前值直接改；档位只在展开库里维护。</small></span>
                       <div class="scene-project__value-stepper">
                         <button type="button" @click="adjustCunzhiMotionPercent(-5)">-5</button>
-                        <label><span>%</span><input type="number" inputmode="numeric" min="0" max="100" step="1" :value="linked.cunzhiMotion.valuePercent" @change="updateCunzhiMotionPercent($event.target.value)" /></label>
+                        <label><span>%</span><input type="number" inputmode="numeric" min="0" max="100" step="1" :value="linked.cunzhiMotion.valuePercent" @input="updateCunzhiMotionPercent($event.target.value)" /></label>
                         <button type="button" @click="adjustCunzhiMotionPercent(5)">+5</button>
                       </div>
                     </header>
                     <details class="scene-project__preset-drawer">
-                      <summary><span>档位</span><em>把当前强弱加入或移出常用档</em><ChevronDown :size="14" /></summary>
+                      <summary><span>档位库</span><em>把当前强弱加入或移出常用档</em><ChevronDown :size="14" /></summary>
                       <div class="scene-project__preset-tools">
                         <button type="button" @click="addPresetValue('actuatorPercent', linked.cunzhiMotion.valuePercent)">加入当前</button>
                         <button type="button" :disabled="!isPresetVisible('actuatorPercent', linked.cunzhiMotion.valuePercent)" @click="removePresetValue('actuatorPercent', linked.cunzhiMotion.valuePercent)">删除当前档位</button>
@@ -1778,15 +1800,15 @@ defineExpose({ mappingLabel });
                   </section>
                   <section class="scene-project__value-picker scene-project__value-picker--compact">
                     <header>
-                      <span><em>持续多久</em><strong>{{ formatDuration(linked.cunzhiMotion.durationMs) }}</strong><small>外层直接输入；展开只管理常用档。</small></span>
+                      <span><em>持续多久</em><strong>{{ formatControlDuration(linked.cunzhiMotion.durationMs) }}</strong><small>外层直接输入；展开只管理常用档。</small></span>
                       <div class="scene-project__value-stepper">
                         <button type="button" @click="adjustLinkedDurationMilliseconds('cunzhiMotion', -250)">-0.25s</button>
-                        <label><span>秒</span><input type="number" inputmode="decimal" min="0.5" max="60" step="0.25" :value="secondsInputValue(linked.cunzhiMotion.durationMs)" @change="updateLinkedDurationSeconds('cunzhiMotion', $event.target.value)" /></label>
+                        <label><span>秒</span><input type="number" inputmode="decimal" min="0.5" max="60" step="0.25" :value="secondsInputValue(linked.cunzhiMotion.durationMs)" @input="updateLinkedDurationSeconds('cunzhiMotion', $event.target.value)" /></label>
                         <button type="button" @click="adjustLinkedDurationMilliseconds('cunzhiMotion', 250)">+0.25s</button>
                       </div>
                     </header>
                     <details class="scene-project__preset-drawer">
-                      <summary><span>档位</span><em>把当前持续时间加入或移出常用档</em><ChevronDown :size="14" /></summary>
+                      <summary><span>档位库</span><em>把当前持续时间加入或移出常用档</em><ChevronDown :size="14" /></summary>
                       <div class="scene-project__preset-tools">
                         <button type="button" @click="addPresetValue('trackDurationMs', linked.cunzhiMotion.durationMs)">加入当前</button>
                         <button type="button" :disabled="!isPresetVisible('trackDurationMs', linked.cunzhiMotion.durationMs)" @click="removePresetValue('trackDurationMs', linked.cunzhiMotion.durationMs)">删除当前档位</button>
@@ -1825,15 +1847,15 @@ defineExpose({ mappingLabel });
                   </fieldset>
                   <section class="scene-project__value-picker">
                     <header>
-                      <span><em>每圈</em><strong>{{ formatDuration(trackCellValue(selectedTrack.cell, 'durationMs')) }}</strong><small>外层直接微调；档位只放进展开库。</small></span>
+                      <span><em>每圈</em><strong>{{ formatControlDuration(trackCellValue(selectedTrack.cell, 'durationMs')) }}</strong><small>外层直接微调；档位只放进展开库。</small></span>
                       <div class="scene-project__value-stepper">
                         <button type="button" @click="adjustTrackCellMilliseconds(selectedTrack.cell, 'durationMs', -250, MIN_TIMELINE_CLIP_MS, MAX_TIMELINE_LOOP_MS)">-0.25s</button>
-                        <label><span>秒</span><input type="number" inputmode="decimal" min="0.5" max="60" step="0.25" :value="secondsInputValue(trackCellValue(selectedTrack.cell, 'durationMs'))" @change="updateTrackCellSeconds(selectedTrack.cell, 'durationMs', $event.target.value, MIN_TIMELINE_CLIP_MS, MAX_TIMELINE_LOOP_MS)" /></label>
+                        <label><span>秒</span><input type="number" inputmode="decimal" min="0.5" max="60" step="0.25" :value="secondsInputValue(trackCellValue(selectedTrack.cell, 'durationMs'))" @input="updateTrackCellSeconds(selectedTrack.cell, 'durationMs', $event.target.value, MIN_TIMELINE_CLIP_MS, MAX_TIMELINE_LOOP_MS)" /></label>
                         <button type="button" @click="adjustTrackCellMilliseconds(selectedTrack.cell, 'durationMs', 250, MIN_TIMELINE_CLIP_MS, MAX_TIMELINE_LOOP_MS)">+0.25s</button>
                       </div>
                     </header>
                     <details class="scene-project__preset-drawer">
-                      <summary><span>档位</span><em>把当前每圈加入或移出常用档</em><ChevronDown :size="14" /></summary>
+                      <summary><span>档位库</span><em>把当前每圈加入或移出常用档</em><ChevronDown :size="14" /></summary>
                       <div class="scene-project__preset-tools">
                         <button type="button" @click="addPresetValue('trackDurationMs', trackCellValue(selectedTrack.cell, 'durationMs'))">加入当前</button>
                         <button type="button" :disabled="!isPresetVisible('trackDurationMs', trackCellValue(selectedTrack.cell, 'durationMs'))" @click="removePresetValue('trackDurationMs', trackCellValue(selectedTrack.cell, 'durationMs'))">删除当前档位</button>
@@ -1848,12 +1870,12 @@ defineExpose({ mappingLabel });
                       <span><em>循环</em><strong>{{ trackCellValue(selectedTrack.cell, 'loopCount') }} 次</strong><small>直接填次数；展开只管理常用档。</small></span>
                       <div class="scene-project__value-stepper">
                         <button type="button" @click="adjustTrackCellLoopCount(selectedTrack.cell, -1)">-1</button>
-                        <label><span>次</span><input type="number" inputmode="numeric" min="1" max="512" step="1" :value="trackCellValue(selectedTrack.cell, 'loopCount')" @change="updateTrackCellLoopCount(selectedTrack.cell, $event.target.value)" /></label>
+                        <label><span>次</span><input type="number" inputmode="numeric" min="1" max="512" step="1" :value="trackCellValue(selectedTrack.cell, 'loopCount')" @input="updateTrackCellLoopCount(selectedTrack.cell, $event.target.value)" /></label>
                         <button type="button" @click="adjustTrackCellLoopCount(selectedTrack.cell, 1)">+1</button>
                       </div>
                     </header>
                     <details class="scene-project__preset-drawer">
-                      <summary><span>档位</span><em>把当前循环加入或移出常用档</em><ChevronDown :size="14" /></summary>
+                      <summary><span>档位库</span><em>把当前循环加入或移出常用档</em><ChevronDown :size="14" /></summary>
                       <div class="scene-project__preset-tools">
                         <button type="button" @click="addPresetValue('trackLoopCount', trackCellValue(selectedTrack.cell, 'loopCount'))">加入当前</button>
                         <button type="button" :disabled="!isPresetVisible('trackLoopCount', trackCellValue(selectedTrack.cell, 'loopCount'))" @click="removePresetValue('trackLoopCount', trackCellValue(selectedTrack.cell, 'loopCount'))">删除当前档位</button>
@@ -1865,15 +1887,15 @@ defineExpose({ mappingLabel });
                   </section>
                   <section class="scene-project__value-picker">
                     <header>
-                      <span><em>起点</em><strong>{{ formatDuration(trackCellValue(selectedTrack.cell, 'startMs')) }}</strong><small>拖片段更快，也可直接输入。</small></span>
+                      <span><em>起点</em><strong>{{ formatControlDuration(trackCellValue(selectedTrack.cell, 'startMs')) }}</strong><small>拖片段更快，也可直接输入。</small></span>
                       <div class="scene-project__value-stepper">
                         <button type="button" @click="adjustTrackCellMilliseconds(selectedTrack.cell, 'startMs', -250, 0, 3_600_000)">-0.25s</button>
-                        <label><span>秒</span><input type="number" inputmode="decimal" min="0" max="3600" step="0.25" :value="secondsInputValue(trackCellValue(selectedTrack.cell, 'startMs'))" @change="updateTrackCellSeconds(selectedTrack.cell, 'startMs', $event.target.value, 0, 3_600_000)" /></label>
+                        <label><span>秒</span><input type="number" inputmode="decimal" min="0" max="3600" step="0.25" :value="secondsInputValue(trackCellValue(selectedTrack.cell, 'startMs'))" @input="updateTrackCellSeconds(selectedTrack.cell, 'startMs', $event.target.value, 0, 3_600_000)" /></label>
                         <button type="button" @click="adjustTrackCellMilliseconds(selectedTrack.cell, 'startMs', 250, 0, 3_600_000)">+0.25s</button>
                       </div>
                     </header>
                     <details class="scene-project__preset-drawer">
-                      <summary><span>档位</span><em>把当前起点加入或移出常用档</em><ChevronDown :size="14" /></summary>
+                      <summary><span>档位库</span><em>把当前起点加入或移出常用档</em><ChevronDown :size="14" /></summary>
                       <div class="scene-project__preset-tools">
                         <button type="button" @click="addPresetValue('trackStartMs', trackCellValue(selectedTrack.cell, 'startMs'))">加入当前</button>
                         <button type="button" :disabled="!isPresetVisible('trackStartMs', trackCellValue(selectedTrack.cell, 'startMs'))" @click="removePresetValue('trackStartMs', trackCellValue(selectedTrack.cell, 'startMs'))">删除当前档位</button>
@@ -1889,7 +1911,7 @@ defineExpose({ mappingLabel });
                   <input type="checkbox" role="switch" :checked="trackCellValue(selectedTrack.cell, 'countdownIncluded')" :aria-label="`${selectedTrack.row.label} ${selectedTrack.cell.label} 是否计入总倒计时`" @change="updateTrackCell(selectedTrack.cell, 'countdownIncluded', $event.target.checked)" />
                   <em>{{ trackCellValue(selectedTrack.cell, 'countdownIncluded') ? '计入' : '独立' }}</em>
                 </label>
-                <small class="scene-project__track-total">当前轨道共 {{ formatDuration(trackCellTotalMs(selectedTrack.cell)) }}</small>
+                <small class="scene-project__track-total">当前轨道共 {{ formatControlDuration(trackCellTotalMs(selectedTrack.cell)) }}</small>
               </template>
             </section>
 
@@ -1938,7 +1960,7 @@ defineExpose({ mappingLabel });
                     <span><em>强弱手感</em><strong>{{ strengthLabel(engineering.strengthPercent) }} · {{ engineering.strengthPercent }}%</strong><small>滑动粗调，也能直接输入百分比。</small></span>
                     <div class="scene-project__value-stepper">
                       <button type="button" @click="adjustEngineeringPercent('strengthPercent', -5, 10, 150)">-5</button>
-                      <label><span>%</span><input type="number" inputmode="numeric" min="10" max="150" step="1" :value="engineering.strengthPercent" @change="updateEngineeringPercent('strengthPercent', $event.target.value, 10, 150)" /></label>
+                      <label><span>%</span><input type="number" inputmode="numeric" min="10" max="150" step="1" :value="engineering.strengthPercent" @input="updateEngineeringPercent('strengthPercent', $event.target.value, 10, 150)" /></label>
                       <button type="button" @click="adjustEngineeringPercent('strengthPercent', 5, 10, 150)">+5</button>
                     </div>
                   </header>
@@ -1946,7 +1968,7 @@ defineExpose({ mappingLabel });
                     <input v-model.number="engineering.strengthPercent" type="range" min="10" max="150" step="5" aria-label="强弱手感" />
                   </div>
                   <details class="scene-project__preset-drawer">
-                    <summary><span>档位</span><em>把当前强弱加入或移出常用档</em><ChevronDown :size="14" /></summary>
+                    <summary><span>档位库</span><em>把当前强弱加入或移出常用档</em><ChevronDown :size="14" /></summary>
                     <div class="scene-project__preset-tools">
                       <button type="button" @click="addPresetValue('strengthPercent', engineering.strengthPercent)">加入当前</button>
                       <button type="button" :disabled="!isPresetVisible('strengthPercent', engineering.strengthPercent)" @click="removePresetValue('strengthPercent', engineering.strengthPercent)">删除当前档位</button>
@@ -1961,7 +1983,7 @@ defineExpose({ mappingLabel });
                     <span><em>节奏速度</em><strong>{{ speedLabel(engineering.speedPercent) }} · {{ engineering.speedPercent }}%</strong><small>滑动粗调，也能直接输入百分比。</small></span>
                     <div class="scene-project__value-stepper">
                       <button type="button" @click="adjustEngineeringPercent('speedPercent', -5, 25, 200)">-5</button>
-                      <label><span>%</span><input type="number" inputmode="numeric" min="25" max="200" step="1" :value="engineering.speedPercent" @change="updateEngineeringPercent('speedPercent', $event.target.value, 25, 200)" /></label>
+                      <label><span>%</span><input type="number" inputmode="numeric" min="25" max="200" step="1" :value="engineering.speedPercent" @input="updateEngineeringPercent('speedPercent', $event.target.value, 25, 200)" /></label>
                       <button type="button" @click="adjustEngineeringPercent('speedPercent', 5, 25, 200)">+5</button>
                     </div>
                   </header>
@@ -1969,7 +1991,7 @@ defineExpose({ mappingLabel });
                     <input v-model.number="engineering.speedPercent" type="range" min="25" max="200" step="5" aria-label="节奏速度" />
                   </div>
                   <details class="scene-project__preset-drawer">
-                    <summary><span>档位</span><em>把当前速度加入或移出常用档</em><ChevronDown :size="14" /></summary>
+                    <summary><span>档位库</span><em>把当前速度加入或移出常用档</em><ChevronDown :size="14" /></summary>
                     <div class="scene-project__preset-tools">
                       <button type="button" @click="addPresetValue('speedPercent', engineering.speedPercent)">加入当前</button>
                       <button type="button" :disabled="!isPresetVisible('speedPercent', engineering.speedPercent)" @click="removePresetValue('speedPercent', engineering.speedPercent)">删除当前档位</button>
@@ -1992,12 +2014,12 @@ defineExpose({ mappingLabel });
                     <span><em>循环次数</em><strong>{{ engineering.loopCount }} 次</strong><small>全局默认；单轨可覆盖。</small></span>
                     <div class="scene-project__value-stepper">
                       <button type="button" @click="adjustEngineeringCount('loopCount', -1)">-1</button>
-                      <label><span>次</span><input type="number" inputmode="numeric" min="1" max="512" step="1" :value="engineering.loopCount" @change="updateEngineeringCount('loopCount', $event.target.value)" /></label>
+                      <label><span>次</span><input type="number" inputmode="numeric" min="1" max="512" step="1" :value="engineering.loopCount" @input="updateEngineeringCount('loopCount', $event.target.value)" /></label>
                       <button type="button" @click="adjustEngineeringCount('loopCount', 1)">+1</button>
                     </div>
                   </header>
                   <details class="scene-project__preset-drawer">
-                    <summary><span>档位</span><em>把当前循环加入或移出常用档</em><ChevronDown :size="14" /></summary>
+                    <summary><span>档位库</span><em>把当前循环加入或移出常用档</em><ChevronDown :size="14" /></summary>
                     <div class="scene-project__preset-tools">
                       <button type="button" @click="addPresetValue('trackLoopCount', engineering.loopCount)">加入当前</button>
                       <button type="button" :disabled="!isPresetVisible('trackLoopCount', engineering.loopCount)" @click="removePresetValue('trackLoopCount', engineering.loopCount)">删除当前档位</button>
@@ -2009,15 +2031,15 @@ defineExpose({ mappingLabel });
                 </section>
                 <section v-if="electricalSource" class="scene-project__value-picker">
                   <header>
-                    <span><em>每圈时长</em><strong>{{ formatDuration(engineering.loopDurationMs) }}</strong><small>全局默认；单轨可覆盖。</small></span>
+                    <span><em>每圈时长</em><strong>{{ formatControlDuration(engineering.loopDurationMs) }}</strong><small>全局默认；单轨可覆盖。</small></span>
                     <div class="scene-project__value-stepper">
                       <button type="button" @click="adjustEngineeringMilliseconds('loopDurationMs', -250, 50, 3_600_000)">-0.25s</button>
-                      <label><span>秒</span><input type="number" inputmode="decimal" min="0.05" max="3600" step="0.25" :value="secondsInputValue(engineering.loopDurationMs)" @change="updateEngineeringSeconds('loopDurationMs', $event.target.value, 50, 3_600_000)" /></label>
+                      <label><span>秒</span><input type="number" inputmode="decimal" min="0.05" max="3600" step="0.25" :value="secondsInputValue(engineering.loopDurationMs)" @input="updateEngineeringSeconds('loopDurationMs', $event.target.value, 50, 3_600_000)" /></label>
                       <button type="button" @click="adjustEngineeringMilliseconds('loopDurationMs', 250, 50, 3_600_000)">+0.25s</button>
                     </div>
                   </header>
                   <details class="scene-project__preset-drawer">
-                    <summary><span>档位</span><em>把当前每圈加入或移出常用档</em><ChevronDown :size="14" /></summary>
+                    <summary><span>档位库</span><em>把当前每圈加入或移出常用档</em><ChevronDown :size="14" /></summary>
                     <div class="scene-project__preset-tools">
                       <button type="button" @click="addPresetValue('globalDurationMs', engineering.loopDurationMs)">加入当前</button>
                       <button type="button" :disabled="!isPresetVisible('globalDurationMs', engineering.loopDurationMs)" @click="removePresetValue('globalDurationMs', engineering.loopDurationMs)">删除当前档位</button>
@@ -2032,12 +2054,12 @@ defineExpose({ mappingLabel });
                     <span><em>总倒计时</em><strong>{{ totalCountdownLabel() }}</strong><small>可自动跟随，也可直接设定。</small></span>
                     <div class="scene-project__value-stepper">
                       <button type="button" @click="adjustEngineeringMilliseconds('totalDurationMs', -5000, 0, 3_600_000)">-5s</button>
-                      <label><span>秒</span><input type="number" inputmode="decimal" min="0" max="3600" step="1" :value="secondsInputValue(engineering.totalDurationMs)" @change="updateEngineeringSeconds('totalDurationMs', $event.target.value, 0, 3_600_000)" /></label>
+                      <label><span>秒</span><input type="number" inputmode="decimal" min="0" max="3600" step="1" :value="secondsInputValue(engineering.totalDurationMs)" @input="updateEngineeringSeconds('totalDurationMs', $event.target.value, 0, 3_600_000)" /></label>
                       <button type="button" @click="adjustEngineeringMilliseconds('totalDurationMs', 5000, 0, 3_600_000)">+5s</button>
                     </div>
                   </header>
                   <details class="scene-project__preset-drawer">
-                    <summary><span>档位</span><em>把当前倒计时加入或移出常用档</em><ChevronDown :size="14" /></summary>
+                    <summary><span>档位库</span><em>把当前倒计时加入或移出常用档</em><ChevronDown :size="14" /></summary>
                     <div class="scene-project__preset-tools">
                       <button type="button" @click="addPresetValue('countdownMs', engineering.totalDurationMs)">加入当前</button>
                       <button type="button" :disabled="!isPresetVisible('countdownMs', engineering.totalDurationMs)" @click="removePresetValue('countdownMs', engineering.totalDurationMs)">删除当前档位</button>
@@ -2050,7 +2072,7 @@ defineExpose({ mappingLabel });
               </div>
               <aside class="scene-project__translation-strip" aria-label="设备翻译">
                 <span><em>设备翻译</em><strong>{{ summary.frequencyHz || '—' }} Hz · {{ summary.periodMs ? summary.periodMs.toFixed(1) : '—' }} ms</strong><small>系统把手感换算到目标主机能力</small></span>
-                <span><em>片段循环</em><strong>{{ formatDuration(engineering.loopDurationMs) }} × {{ engineering.loopCount }}</strong><small>每台 A/B 或 typed 轨道仍可单独改</small></span>
+                <span><em>片段循环</em><strong>{{ formatControlDuration(engineering.loopDurationMs) }} × {{ engineering.loopCount }}</strong><small>每台 A/B 或 typed 轨道仍可单独改</small></span>
                 <span><em>总倒计时</em><strong>{{ totalCountdownLabel() }}</strong><small>可被单个轨道拉长或独立计时</small></span>
               </aside>
             </section>
