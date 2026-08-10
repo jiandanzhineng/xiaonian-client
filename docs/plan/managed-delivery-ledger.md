@@ -114,7 +114,17 @@ synchronization; `blocked` for final visible UI acceptance.
   and mid-width `520px` label clipping. This reduces table feel and first-
   viewport friction, but it still is not final visual acceptance; screenshots
   remain more conservative than the user's desired "眼前一亮" one-page control
-  surface.
+  surface. The latest value-control follow-up is also `mock-tested`: every
+  current-value control must be readable and directly editable outside its
+  drawer, while expansion only manages selectable/addable/removable presets.
+  YCY cup A/B/C motor percentages now follow that rule as visible mini controls
+  instead of a hidden "A/B/C 当前值" detail, CUNZHI01 no longer duplicates the
+  same motion value in a hidden precision drawer, and each device group header
+  adds a compact window/enabled/blocked summary beside the channel map. The
+  browser matrix caught and fixed 320px first-lane loss, blocked/candidate text
+  clipping, cup-editor grid collapse and short actuator-clip label clipping.
+  This improves honesty and directness but remains `blocked` for final visual
+  acceptance until the user confirms the one-page control surface feels natural.
   Remaining accepted-editor work is still P0: one combined material/file intake
   that can be manipulated as sortable clips, multi-clip waveform drawing/
   copying, left-handle browser negative proof, undo/history, richer device

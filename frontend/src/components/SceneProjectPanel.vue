@@ -295,7 +295,6 @@ function speedLabel(value) {
   return '快速';
 }
 
-const durationPresets = Object.freeze([500, 1000, 2000, 4000]);
 const trackLoopDurationPresets = Object.freeze([250, 500, 750, 1000, 1500, 2000, 3000, 4000, 6000, 8000, 12_000, 16_000, 24_000, 30_000, 60_000]);
 const startOffsetPresets = Object.freeze([0, 250, 500, 750, 1000, 1500, 2000, 3000, 4000, 6000, 8000, 12_000, 16_000, 30_000, 60_000]);
 const strengthPresets = Object.freeze([
@@ -318,6 +317,16 @@ const speedPresets = Object.freeze([
   { value: 150, label: '追赶' },
   { value: 175, label: '快速' },
   { value: 200, label: '冲刺' },
+]);
+const actuatorPercentPresets = Object.freeze([
+  { value: 0, label: '关闭' },
+  { value: 15, label: '轻触' },
+  { value: 25, label: '轻柔' },
+  { value: 40, label: '舒适' },
+  { value: 55, label: '起伏' },
+  { value: 70, label: '明显' },
+  { value: 85, label: '推进' },
+  { value: 100, label: '峰值' },
 ]);
 const sourceFallbackLabels = Object.freeze({
   library: '波形库',
@@ -377,6 +386,9 @@ const customPresetValues = reactive({
   trackLoopCount: [],
   globalDurationMs: [],
   countdownMs: [],
+  strengthPercent: [],
+  speedPercent: [],
+  actuatorPercent: [],
 });
 const hiddenPresetValues = reactive({
   trackDurationMs: [],
@@ -384,17 +396,16 @@ const hiddenPresetValues = reactive({
   trackLoopCount: [],
   globalDurationMs: [],
   countdownMs: [],
+  strengthPercent: [],
+  speedPercent: [],
+  actuatorPercent: [],
 });
 const cupPresets = Object.freeze([
   { key: 'gentle', label: '轻柔', values: [28, 18, 10] },
   { key: 'balanced', label: '均衡', values: [48, 36, 24] },
   { key: 'wave', label: '起伏', values: [62, 26, 46] },
 ]);
-const motionPresets = Object.freeze([
-  { label: '轻柔', value: 25 },
-  { label: '适中', value: 50 },
-  { label: '明显', value: 75 },
-]);
+const cupChannels = Object.freeze(['A', 'B', 'C']);
 const candidateProfiles = new Set([
   'ycy.cup.v2.candidate',
   'ycy.cup.v3.candidate',
@@ -596,17 +607,59 @@ function adjustEngineeringCount(field, delta) {
   updateEngineeringCount(field, Number(engineering[field]) + delta);
 }
 
+function updateEngineeringPercent(field, value, min = 0, max = 200) {
+  engineering[field] = Math.min(max, Math.max(min, Math.round(Number(value) || 0)));
+}
+
+function adjustEngineeringPercent(field, delta, min = 0, max = 200) {
+  updateEngineeringPercent(field, Number(engineering[field]) + delta, min, max);
+}
+
+function updateLinkedDurationMs(group, value, minMs = MIN_TIMELINE_CLIP_MS, maxMs = MAX_TIMELINE_LOOP_MS) {
+  linked[group].durationMs = clampMilliseconds(value, minMs, maxMs);
+}
+
+function updateLinkedDurationSeconds(group, seconds, minMs = MIN_TIMELINE_CLIP_MS, maxMs = MAX_TIMELINE_LOOP_MS) {
+  updateLinkedDurationMs(group, millisecondsFromSeconds(seconds, linked[group].durationMs), minMs, maxMs);
+}
+
+function adjustLinkedDurationMilliseconds(group, delta, minMs = MIN_TIMELINE_CLIP_MS, maxMs = MAX_TIMELINE_LOOP_MS) {
+  updateLinkedDurationMs(group, Number(linked[group].durationMs) + delta, minMs, maxMs);
+}
+
+function updateCupChannelPercent(channel, value) {
+  linked.cup[channel] = Math.min(100, Math.max(0, Math.round(Number(value) || 0)));
+}
+
+function adjustCupChannelPercent(channel, delta) {
+  updateCupChannelPercent(channel, Number(linked.cup[channel]) + delta);
+}
+
+function updateCunzhiMotionPercent(value) {
+  linked.cunzhiMotion.valuePercent = Math.min(100, Math.max(0, Math.round(Number(value) || 0)));
+}
+
+function adjustCunzhiMotionPercent(delta) {
+  updateCunzhiMotionPercent(Number(linked.cunzhiMotion.valuePercent) + delta);
+}
+
 function presetBaseValues(kind) {
   if (kind === 'trackDurationMs') return trackLoopDurationPresets;
   if (kind === 'trackStartMs') return startOffsetPresets;
   if (kind === 'trackLoopCount') return loopCountOptions.map((item) => item.value);
   if (kind === 'globalDurationMs') return loopDurationPresets;
   if (kind === 'countdownMs') return countdownPresets.map((item) => item.value);
+  if (kind === 'strengthPercent') return strengthPresets.map((item) => item.value);
+  if (kind === 'speedPercent') return speedPresets.map((item) => item.value);
+  if (kind === 'actuatorPercent') return actuatorPercentPresets.map((item) => item.value);
   return [];
 }
 
 function normalizePresetValue(kind, value) {
   if (kind === 'trackLoopCount') return Math.min(512, Math.max(1, Math.round(Number(value) || 1)));
+  if (kind === 'strengthPercent') return Math.min(150, Math.max(10, Math.round(Number(value) || 10)));
+  if (kind === 'speedPercent') return Math.min(200, Math.max(25, Math.round(Number(value) || 25)));
+  if (kind === 'actuatorPercent') return Math.min(100, Math.max(0, Math.round(Number(value) || 0)));
   const min = kind === 'trackDurationMs' ? MIN_TIMELINE_CLIP_MS : 0;
   const max = kind === 'trackDurationMs' ? MAX_TIMELINE_LOOP_MS : 3_600_000;
   return clampMilliseconds(value, min, max);
@@ -705,14 +758,10 @@ const displaySlots = computed(() => {
         slotRole: profile.slotRole,
       };
       if (card.key === 'cunzhi') {
-        slotRows.push(...indexedSlots('cunzhi-e', role, profileId, count, (index) => `CUNZHI01 E #${index}`, {
+        slotRows.push(...indexedSlots('cunzhi', role, profileId, count, (index) => `CUNZHI01 #${index}`, {
           ...common,
           channelOverride: 'E',
           singleElectricalLane: true,
-        }));
-        slotRows.push(...indexedSlots('cunzhi-m', 'cunzhi.motion', profileId, count > 0 && linked.cunzhiMotion.enabled ? count : 0, (index) => `CUNZHI01 M #${index}`, {
-          ...common,
-          slotRole: 'hybrid',
         }));
         continue;
       }
@@ -727,7 +776,7 @@ const displaySlots = computed(() => {
     ...slotRows,
   ];
 });
-const activeSlotCount = computed(() => displaySlots.value.length);
+const activeSlotCount = computed(() => sceneSlots.value.length);
 
 function applyCupPreset(preset) {
   [linked.cup.A, linked.cup.B, linked.cup.C] = preset.values;
@@ -1009,6 +1058,15 @@ const trackStartChoices = computed(() => presetValues('trackStartMs'));
 const globalDurationChoices = computed(() => presetValues('globalDurationMs'));
 const loopCountChoices = computed(() => presetValues('trackLoopCount').map((value) => ({ value, label: value === 1 ? '一次' : `${value} 次` })));
 const countdownChoices = computed(() => presetValues('countdownMs').map((value) => ({ value, label: value ? formatDuration(value) : '自动' })));
+function percentPresetLabel(presets, value, fallback) {
+  return presets.find((item) => item.value === value)?.label || fallback(value);
+}
+const strengthPresetChoices = computed(() => presetValues('strengthPercent').map((value) => ({ value, label: `${percentPresetLabel(strengthPresets, value, strengthLabel)} · ${value}%` })));
+const speedPresetChoices = computed(() => presetValues('speedPercent').map((value) => ({ value, label: `${percentPresetLabel(speedPresets, value, speedLabel)} · ${value}%` })));
+const actuatorPercentChoices = computed(() => presetValues('actuatorPercent').map((value) => {
+  const preset = actuatorPercentPresets.find((item) => item.value === value);
+  return { value, label: preset ? `${preset.label} · ${value}%` : `${value}%` };
+}));
 const selectedTrackHeadline = computed(() => {
   if (!selectedTrack.value) return '等待轨道';
   return `${selectedTrack.value.row.label} · ${selectedTrack.value.cell.label}`;
@@ -1256,8 +1314,8 @@ function timelineCellKey(displaySlot, track, displayChannel) {
     return trackCellKey(slot, 'electrical.pulse', displayChannel || track?.channel || 'A');
   }
   if (slot.profileId === 'cunzhi01.v1') {
-    if (displaySlot.singleElectricalLane) return trackCellKey(slot, 'electrical.envelope', 'E');
     if (displaySlot.role === 'cunzhi.motion' || track?.role === 'cunzhi.motion') return trackCellKey(slot, 'vibration.power', 'M');
+    if (displaySlot.singleElectricalLane || track?.role === 'electrical.primary') return trackCellKey(slot, 'electrical.envelope', 'E');
     return '';
   }
   if (slot.profileId === 'ycy.cup.v1') {
@@ -1269,6 +1327,12 @@ function timelineCellKey(displaySlot, track, displayChannel) {
     return trackCellKey(slot, endpointId, null);
   }
   return '';
+}
+
+function timelineRowTotalMs(row) {
+  const cell = trackCellByKey(row?.cellKey);
+  if (!cell?.editable || cell.blocked) return 0;
+  return trackCellTotalMs(cell);
 }
 
 function selectTimelineRow(row) {
@@ -1345,8 +1409,15 @@ const timelineRows = computed(() => {
       });
       continue;
     }
-    const sourceTracks = project.tracks.filter((track) => track.role === slot.role);
-    const tracks = slot.singleElectricalLane ? sourceTracks.slice(0, 1) : sourceTracks;
+    const sourceTracks = slot.profileId === 'cunzhi01.first-party'
+      ? project.tracks.filter((track) => track.role === 'electrical.primary' || track.role === 'cunzhi.motion')
+      : project.tracks.filter((track) => track.role === slot.role);
+    const tracks = slot.singleElectricalLane
+      ? [
+        sourceTracks.find((track) => track.role === 'electrical.primary'),
+        ...sourceTracks.filter((track) => track.role === 'cunzhi.motion'),
+      ].filter(Boolean)
+      : sourceTracks;
     for (const track of tracks) {
       const displayChannel = slot.channelOverride || track.channel;
       const cellKey = timelineCellKey(slot, track, displayChannel);
@@ -1389,14 +1460,25 @@ const timelineGroups = computed(() => {
     }
   }
   for (const group of groups) {
+    const editableRows = group.rows.filter((row) => {
+      const cell = trackCellByKey(row.cellKey);
+      return cell?.editable && !cell.blocked && trackCellValue(cell, 'enabled');
+    });
+    const blockedCount = group.rows.filter((row) => row.kind === 'blocked' || row.blockedReason).length;
+    const windowMs = Math.max(0, ...group.rows.map((row) => timelineRowTotalMs(row)));
     group.badges = group.rows.map((row) => ({
       key: row.key,
       cellKey: row.cellKey,
       label: row.trackLabel || row.detail,
       kind: row.kind,
       blocked: row.kind === 'blocked',
+      meta: row.clip?.detail || row.blockedReason || row.trackMeta || row.detail,
+      style: row.clip?.style || { left: '0%', width: row.kind === 'blocked' ? '100%' : '0%' },
       row,
     }));
+    group.activeCount = editableRows.length;
+    group.blockedCount = blockedCount;
+    group.windowLabel = windowMs ? formatDuration(windowMs) : '待证据';
     if (group.rows.some((row) => row.blockedReason)) {
       group.detail = '待证据候选';
     } else {
@@ -1538,9 +1620,18 @@ defineExpose({ mappingLabel });
                 <article v-for="group in timelineGroups" :key="group.key" class="scene-project__lane-group" :data-active="rowHasSelectedTrack(group) ? 'true' : 'false'">
                   <header class="scene-project__lane-group-head">
                     <span><strong>{{ group.label }}</strong><small>{{ group.detail }}</small></span>
+                    <div class="scene-project__lane-group-summary" aria-label="设备轨道摘要">
+                      <span><em>窗口</em><strong>{{ group.windowLabel }}</strong></span>
+                      <span><em>启用</em><strong>{{ group.activeCount }} 条</strong></span>
+                      <span v-if="group.blockedCount > 0" data-tone="warn"><em>阻断</em><strong>{{ group.blockedCount }} 处</strong></span>
+                    </div>
                     <div class="scene-project__channel-map" aria-label="设备通道快捷选择">
                       <button v-for="badge in group.badges" :key="badge.key" type="button" :data-kind="badge.kind" :data-selected="selectedTrack?.cell?.key === badge.cellKey" :disabled="!badge.cellKey" @click="selectTimelineRow(badge.row)">
-                        {{ badge.label }}
+                        <span class="scene-project__channel-map-label">{{ badge.label }}</span>
+                        <span class="scene-project__channel-map-track" aria-hidden="true">
+                          <i :style="badge.style"></i>
+                        </span>
+                        <small>{{ badge.meta }}</small>
                       </button>
                       <em>{{ group.rows.length }} 轨</em>
                     </div>
@@ -1587,24 +1678,121 @@ defineExpose({ mappingLabel });
                 <header><div><strong>YCY 飞机杯动作</strong><small>{{ countText(profileCount('cup', 'ycy.cup.v1')) }} · A/B/C 电机轨</small></div></header>
                 <div class="scene-project__device-body">
                   <fieldset><legend>动作感觉</legend><div class="scene-project__segments"><button v-for="preset in cupPresets" :key="preset.key" type="button" :data-active="cupPresetActive(preset)" @click="applyCupPreset(preset)">{{ preset.label }}</button></div></fieldset>
-                  <fieldset><legend>持续多久</legend><div class="scene-project__segments"><button v-for="duration in durationPresets" :key="duration" type="button" :data-active="linked.cup.durationMs === duration" @click="linked.cup.durationMs = duration">{{ formatDuration(duration) }}</button></div></fieldset>
-                  <details class="scene-project__device-tuning"><summary><span>精细调节</span><ChevronDown :size="14" /></summary><div class="scene-project__linked-fields"><label v-for="channel in ['A', 'B', 'C']" :key="channel"><span>{{ channel }} 电机</span><span class="scene-project__number"><input v-model.number="linked.cup[channel]" type="number" min="0" max="100" step="1" /><em>%</em></span></label></div></details>
+                  <section class="scene-project__value-picker scene-project__value-picker--compact">
+                    <header>
+                      <span><em>持续多久</em><strong>{{ formatDuration(linked.cup.durationMs) }}</strong><small>外层直接输入；展开只管理常用档。</small></span>
+                      <div class="scene-project__value-stepper">
+                        <button type="button" @click="adjustLinkedDurationMilliseconds('cup', -250)">-0.25s</button>
+                        <label><span>秒</span><input type="number" inputmode="decimal" min="0.5" max="60" step="0.25" :value="secondsInputValue(linked.cup.durationMs)" @change="updateLinkedDurationSeconds('cup', $event.target.value)" /></label>
+                        <button type="button" @click="adjustLinkedDurationMilliseconds('cup', 250)">+0.25s</button>
+                      </div>
+                    </header>
+                    <details class="scene-project__preset-drawer">
+                      <summary><span>档位</span><em>把当前持续时间加入或移出常用档</em><ChevronDown :size="14" /></summary>
+                      <div class="scene-project__preset-tools">
+                        <button type="button" @click="addPresetValue('trackDurationMs', linked.cup.durationMs)">加入当前</button>
+                        <button type="button" :disabled="!isPresetVisible('trackDurationMs', linked.cup.durationMs)" @click="removePresetValue('trackDurationMs', linked.cup.durationMs)">删除当前档位</button>
+                      </div>
+                      <div class="scene-project__preset-cloud">
+                        <button v-for="duration in trackDurationChoices" :key="duration" type="button" :data-active="linked.cup.durationMs === duration" @click="linked.cup.durationMs = duration">{{ formatDuration(duration) }}</button>
+                      </div>
+                    </details>
+                  </section>
+                  <div class="scene-project__motor-values" aria-label="YCY 飞机杯 A/B/C 当前电机值">
+                    <section v-for="channel in cupChannels" :key="channel" class="scene-project__value-picker scene-project__value-picker--mini">
+                      <header>
+                        <span><em>{{ channel }} 电机</em><strong>{{ linked.cup[channel] }}%</strong><small>当前值直接改。</small></span>
+                        <div class="scene-project__value-stepper">
+                          <button type="button" @click="adjustCupChannelPercent(channel, -5)">-5</button>
+                          <label><span>%</span><input type="number" inputmode="numeric" min="0" max="100" step="1" :value="linked.cup[channel]" @change="updateCupChannelPercent(channel, $event.target.value)" /></label>
+                          <button type="button" @click="adjustCupChannelPercent(channel, 5)">+5</button>
+                        </div>
+                      </header>
+                      <details class="scene-project__preset-drawer">
+                        <summary><span>档位</span><em>{{ channel }} 当前值的常用档</em><ChevronDown :size="14" /></summary>
+                        <div class="scene-project__preset-tools">
+                          <button type="button" @click="addPresetValue('actuatorPercent', linked.cup[channel])">加入当前</button>
+                          <button type="button" :disabled="!isPresetVisible('actuatorPercent', linked.cup[channel])" @click="removePresetValue('actuatorPercent', linked.cup[channel])">删除当前档位</button>
+                        </div>
+                        <div class="scene-project__preset-cloud">
+                          <button v-for="preset in actuatorPercentChoices" :key="preset.value" type="button" :data-active="linked.cup[channel] === preset.value" @click="linked.cup[channel] = preset.value">{{ preset.label }}</button>
+                        </div>
+                      </details>
+                    </section>
+                  </div>
                 </div>
               </article>
               <article v-if="profileCount('enema', 'ycy.enema.v1') > 0" class="scene-project__device-editor" data-enabled="true">
                 <header><div><strong>YCY 灌肠机动作</strong><small>{{ countText(profileCount('enema', 'ycy.enema.v1')) }} · 一代不显示流速/水温/充气</small></div></header>
                 <div class="scene-project__device-body">
                   <fieldset><legend>动作</legend><div class="scene-project__segments"><button type="button" :data-active="enemaActionActive('infuse')" @click="setEnemaAction('infuse')">注入</button><button type="button" :data-active="enemaActionActive('drain')" @click="setEnemaAction('drain')">排出</button></div></fieldset>
-                  <fieldset><legend>持续多久</legend><div class="scene-project__segments"><button v-for="duration in durationPresets" :key="duration" type="button" :data-active="linked.enema.durationMs === duration" @click="linked.enema.durationMs = duration">{{ formatDuration(duration) }}</button></div></fieldset>
+                  <section class="scene-project__value-picker scene-project__value-picker--compact">
+                    <header>
+                      <span><em>持续多久</em><strong>{{ formatDuration(linked.enema.durationMs) }}</strong><small>外层直接输入；展开只管理常用档。</small></span>
+                      <div class="scene-project__value-stepper">
+                        <button type="button" @click="adjustLinkedDurationMilliseconds('enema', -250)">-0.25s</button>
+                        <label><span>秒</span><input type="number" inputmode="decimal" min="0.5" max="60" step="0.25" :value="secondsInputValue(linked.enema.durationMs)" @change="updateLinkedDurationSeconds('enema', $event.target.value)" /></label>
+                        <button type="button" @click="adjustLinkedDurationMilliseconds('enema', 250)">+0.25s</button>
+                      </div>
+                    </header>
+                    <details class="scene-project__preset-drawer">
+                      <summary><span>档位</span><em>把当前持续时间加入或移出常用档</em><ChevronDown :size="14" /></summary>
+                      <div class="scene-project__preset-tools">
+                        <button type="button" @click="addPresetValue('trackDurationMs', linked.enema.durationMs)">加入当前</button>
+                        <button type="button" :disabled="!isPresetVisible('trackDurationMs', linked.enema.durationMs)" @click="removePresetValue('trackDurationMs', linked.enema.durationMs)">删除当前档位</button>
+                      </div>
+                      <div class="scene-project__preset-cloud">
+                        <button v-for="duration in trackDurationChoices" :key="duration" type="button" :data-active="linked.enema.durationMs === duration" @click="linked.enema.durationMs = duration">{{ formatDuration(duration) }}</button>
+                      </div>
+                    </details>
+                  </section>
                   <details class="scene-project__device-tuning"><summary><span>泵体校准</span><ChevronDown :size="14" /></summary><div class="scene-project__linked-fields"><label><span>泵体</span><select v-model="linked.enema.pump"><option value="peristaltic">蠕动泵</option><option value="extraction">抽水泵</option></select></label><label><span>方向</span><select v-model="linked.enema.state"><option value="forward">正向</option><option v-if="linked.enema.pump === 'peristaltic'" value="reverse">反向</option><option value="stop">停止</option></select></label></div></details>
                 </div>
               </article>
               <article v-if="familyCount('cunzhi') > 0" class="scene-project__device-editor" :data-enabled="linked.cunzhiMotion.enabled">
                 <header><label><input v-model="linked.cunzhiMotion.enabled" type="checkbox" role="switch" /><span><strong>CUNZHI01 震动轨</strong><small>电输出、压力和踮脚感应保持分离</small></span></label></header>
                 <div v-if="linked.cunzhiMotion.enabled" class="scene-project__device-body">
-                  <fieldset><legend>动作感觉</legend><div class="scene-project__segments"><button v-for="preset in motionPresets" :key="preset.value" type="button" :data-active="linked.cunzhiMotion.valuePercent === preset.value" @click="linked.cunzhiMotion.valuePercent = preset.value">{{ preset.label }}</button></div></fieldset>
-                  <fieldset><legend>持续多久</legend><div class="scene-project__segments"><button v-for="duration in durationPresets" :key="duration" type="button" :data-active="linked.cunzhiMotion.durationMs === duration" @click="linked.cunzhiMotion.durationMs = duration">{{ formatDuration(duration) }}</button></div></fieldset>
-                  <details class="scene-project__device-tuning"><summary><span>精细调节</span><ChevronDown :size="14" /></summary><div class="scene-project__linked-fields"><label><span>相对强度</span><span class="scene-project__number"><input v-model.number="linked.cunzhiMotion.valuePercent" type="number" min="0" max="100" step="1" /><em>%</em></span></label></div></details>
+                  <section class="scene-project__value-picker scene-project__value-picker--compact">
+                    <header>
+                      <span><em>震动强弱</em><strong>{{ linked.cunzhiMotion.valuePercent }}%</strong><small>当前值直接改；档位只在展开库里维护。</small></span>
+                      <div class="scene-project__value-stepper">
+                        <button type="button" @click="adjustCunzhiMotionPercent(-5)">-5</button>
+                        <label><span>%</span><input type="number" inputmode="numeric" min="0" max="100" step="1" :value="linked.cunzhiMotion.valuePercent" @change="updateCunzhiMotionPercent($event.target.value)" /></label>
+                        <button type="button" @click="adjustCunzhiMotionPercent(5)">+5</button>
+                      </div>
+                    </header>
+                    <details class="scene-project__preset-drawer">
+                      <summary><span>档位</span><em>把当前强弱加入或移出常用档</em><ChevronDown :size="14" /></summary>
+                      <div class="scene-project__preset-tools">
+                        <button type="button" @click="addPresetValue('actuatorPercent', linked.cunzhiMotion.valuePercent)">加入当前</button>
+                        <button type="button" :disabled="!isPresetVisible('actuatorPercent', linked.cunzhiMotion.valuePercent)" @click="removePresetValue('actuatorPercent', linked.cunzhiMotion.valuePercent)">删除当前档位</button>
+                      </div>
+                      <div class="scene-project__preset-cloud">
+                        <button v-for="preset in actuatorPercentChoices" :key="preset.value" type="button" :data-active="linked.cunzhiMotion.valuePercent === preset.value" @click="linked.cunzhiMotion.valuePercent = preset.value">{{ preset.label }}</button>
+                      </div>
+                    </details>
+                  </section>
+                  <section class="scene-project__value-picker scene-project__value-picker--compact">
+                    <header>
+                      <span><em>持续多久</em><strong>{{ formatDuration(linked.cunzhiMotion.durationMs) }}</strong><small>外层直接输入；展开只管理常用档。</small></span>
+                      <div class="scene-project__value-stepper">
+                        <button type="button" @click="adjustLinkedDurationMilliseconds('cunzhiMotion', -250)">-0.25s</button>
+                        <label><span>秒</span><input type="number" inputmode="decimal" min="0.5" max="60" step="0.25" :value="secondsInputValue(linked.cunzhiMotion.durationMs)" @change="updateLinkedDurationSeconds('cunzhiMotion', $event.target.value)" /></label>
+                        <button type="button" @click="adjustLinkedDurationMilliseconds('cunzhiMotion', 250)">+0.25s</button>
+                      </div>
+                    </header>
+                    <details class="scene-project__preset-drawer">
+                      <summary><span>档位</span><em>把当前持续时间加入或移出常用档</em><ChevronDown :size="14" /></summary>
+                      <div class="scene-project__preset-tools">
+                        <button type="button" @click="addPresetValue('trackDurationMs', linked.cunzhiMotion.durationMs)">加入当前</button>
+                        <button type="button" :disabled="!isPresetVisible('trackDurationMs', linked.cunzhiMotion.durationMs)" @click="removePresetValue('trackDurationMs', linked.cunzhiMotion.durationMs)">删除当前档位</button>
+                      </div>
+                      <div class="scene-project__preset-cloud">
+                        <button v-for="duration in trackDurationChoices" :key="duration" type="button" :data-active="linked.cunzhiMotion.durationMs === duration" @click="linked.cunzhiMotion.durationMs = duration">{{ formatDuration(duration) }}</button>
+                      </div>
+                    </details>
+                  </section>
+                  <p class="scene-project__device-note">震动当前值已在外层可直接输入；设备翻译与校准里只保留证据、范围和损耗说明。</p>
                 </div>
               </article>
             </div>
@@ -1741,20 +1929,52 @@ defineExpose({ mappingLabel });
                 <em>{{ timelineRows.length }} 条轨道 · {{ formatDuration(summary.durationMs) }}</em>
               </header>
               <div class="scene-project__feeling-rails">
-                <label class="scene-project__rail-control">
-                  <span><strong>强弱手感</strong><em>{{ strengthLabel(engineering.strengthPercent) }} · {{ engineering.strengthPercent }}%</em></span>
-                  <input v-model.number="engineering.strengthPercent" type="range" min="10" max="150" step="5" aria-label="强弱手感" />
-                  <div class="scene-project__preset-strip">
-                    <button v-for="preset in strengthPresets" :key="preset.value" type="button" :data-active="engineering.strengthPercent === preset.value" @click="engineering.strengthPercent = preset.value">{{ preset.label }}</button>
+                <section class="scene-project__value-picker scene-project__value-picker--feel">
+                  <header>
+                    <span><em>强弱手感</em><strong>{{ strengthLabel(engineering.strengthPercent) }} · {{ engineering.strengthPercent }}%</strong><small>滑动粗调，也能直接输入百分比。</small></span>
+                    <div class="scene-project__value-stepper">
+                      <button type="button" @click="adjustEngineeringPercent('strengthPercent', -5, 10, 150)">-5</button>
+                      <label><span>%</span><input type="number" inputmode="numeric" min="10" max="150" step="1" :value="engineering.strengthPercent" @change="updateEngineeringPercent('strengthPercent', $event.target.value, 10, 150)" /></label>
+                      <button type="button" @click="adjustEngineeringPercent('strengthPercent', 5, 10, 150)">+5</button>
+                    </div>
+                  </header>
+                  <div class="scene-project__value-panel">
+                    <input v-model.number="engineering.strengthPercent" type="range" min="10" max="150" step="5" aria-label="强弱手感" />
                   </div>
-                </label>
-                <label class="scene-project__rail-control">
-                  <span><strong>节奏速度</strong><em>{{ speedLabel(engineering.speedPercent) }} · {{ engineering.speedPercent }}%</em></span>
-                  <input v-model.number="engineering.speedPercent" type="range" min="25" max="200" step="5" aria-label="节奏速度" />
-                  <div class="scene-project__preset-strip">
-                    <button v-for="preset in speedPresets" :key="preset.value" type="button" :data-active="engineering.speedPercent === preset.value" @click="engineering.speedPercent = preset.value">{{ preset.label }}</button>
+                  <details class="scene-project__preset-drawer">
+                    <summary><span>档位</span><em>把当前强弱加入或移出常用档</em><ChevronDown :size="14" /></summary>
+                    <div class="scene-project__preset-tools">
+                      <button type="button" @click="addPresetValue('strengthPercent', engineering.strengthPercent)">加入当前</button>
+                      <button type="button" :disabled="!isPresetVisible('strengthPercent', engineering.strengthPercent)" @click="removePresetValue('strengthPercent', engineering.strengthPercent)">删除当前档位</button>
+                    </div>
+                    <div class="scene-project__preset-cloud">
+                      <button v-for="preset in strengthPresetChoices" :key="preset.value" type="button" :data-active="engineering.strengthPercent === preset.value" @click="engineering.strengthPercent = preset.value">{{ preset.label }}</button>
+                    </div>
+                  </details>
+                </section>
+                <section class="scene-project__value-picker scene-project__value-picker--feel">
+                  <header>
+                    <span><em>节奏速度</em><strong>{{ speedLabel(engineering.speedPercent) }} · {{ engineering.speedPercent }}%</strong><small>滑动粗调，也能直接输入百分比。</small></span>
+                    <div class="scene-project__value-stepper">
+                      <button type="button" @click="adjustEngineeringPercent('speedPercent', -5, 25, 200)">-5</button>
+                      <label><span>%</span><input type="number" inputmode="numeric" min="25" max="200" step="1" :value="engineering.speedPercent" @change="updateEngineeringPercent('speedPercent', $event.target.value, 25, 200)" /></label>
+                      <button type="button" @click="adjustEngineeringPercent('speedPercent', 5, 25, 200)">+5</button>
+                    </div>
+                  </header>
+                  <div class="scene-project__value-panel">
+                    <input v-model.number="engineering.speedPercent" type="range" min="25" max="200" step="5" aria-label="节奏速度" />
                   </div>
-                </label>
+                  <details class="scene-project__preset-drawer">
+                    <summary><span>档位</span><em>把当前速度加入或移出常用档</em><ChevronDown :size="14" /></summary>
+                    <div class="scene-project__preset-tools">
+                      <button type="button" @click="addPresetValue('speedPercent', engineering.speedPercent)">加入当前</button>
+                      <button type="button" :disabled="!isPresetVisible('speedPercent', engineering.speedPercent)" @click="removePresetValue('speedPercent', engineering.speedPercent)">删除当前档位</button>
+                    </div>
+                    <div class="scene-project__preset-cloud">
+                      <button v-for="preset in speedPresetChoices" :key="preset.value" type="button" :data-active="engineering.speedPercent === preset.value" @click="engineering.speedPercent = preset.value">{{ preset.label }}</button>
+                    </div>
+                  </details>
+                </section>
               </div>
               <div class="scene-project__timing-grid">
                 <fieldset v-if="electricalSource">

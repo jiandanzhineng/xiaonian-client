@@ -1,5 +1,180 @@
 # Quality Decay Ledger
 
+## 2026-08-10 Value Control And Device Channel Visualization Follow-up
+
+Base commit and rollback point: `c582d8e` (`checkpoint: refine waveform
+workbench channel lanes`). The inherited work was checkpointed after
+`git diff --check` and `node --test tests/frontend/layout-contract.test.mjs`.
+Untracked `tmp/` remains unrelated and untouched. Scope is limited to the
+visible Workspace wave/scene UI, static/browser verification and durable
+documentation. No physical output, device runtime, scheduler, watchdog,
+transport, BLE, MQTT, firmware, device registry, credential or independent
+main-client code is changed; hardware evidence remains `blocked`.
+
+### Before Action
+
+User correction: the outer control must show the current value and allow direct
+stepper/input editing without expansion. Expansion is only the preset-grade
+library where the user selects, adds or removes common values. The same
+semantics must apply consistently across duration, loop, countdown, strength,
+speed, device-linked durations and actuator percentages instead of mixing
+numeric inputs, range-only rails, hidden "current value" details and isolated
+short preset buttons. The user also flagged that the
+multi-device channel visualization is still not quite right: the current
+parent-lane repair reduces repetition but still visually reads too much like
+per-channel rows inside a card.
+
+False assumptions removed: fixed preset strips are enough for beginner UX, and
+showing every channel as a full horizontal row is the clearest way to preserve
+independent channel editing. Corrected assumptions: one value-control grammar
+must teach itself everywhere, and each concrete device should read as one
+device module with A/B or typed channel tiles clustered inside it. Desktop
+wide layouts should show sibling channels side-by-side where possible; mobile
+may stack, but must keep the parent device identity and channel ownership
+visible without hidden horizontal swipes.
+
+`ui-ux-pro-max` invocation evidence for this round: reread `SKILL.md`,
+`references/quick-reference.md` and `references/pro-rules.md`; ran design
+system query `desktop companion waveform scene multi device direct value
+preset control` with `--variance 8 --motion 6 --density 7`; ran UX query
+`direct manipulation numeric input presets progressive disclosure device
+channel visualization`; ran UX query `timeline tracks visible status no
+horizontal scroll mobile priority direct manipulation`; ran Vue stack query
+`Vue dashboard timeline drag accessible performance input latency`. Selected
+rules: visible input labels, real numeric input affordance, inputmode for
+mobile keyboards, focus states, no horizontal-scroll primary workflow, direct
+manipulation plus visible fallback controls, active status near the action,
+mobile-first priority and reduced-motion safety. Rejected rules and generated
+suggestions: newsletter/marketing pattern, purple cyber palette, decorative
+parallax, hover-only effects, density-only compression, and dumping protocol
+numbers as the default workflow.
+
+Aceternity evidence for this round: live registry list still returns 276
+items at offsets `0`, `100` and `200`. Focused searches covered `timeline`,
+`input`, `draggable`, `slider` and `bento`. Adopted transferable principles:
+timeline as the spine, bento as parent/child device grouping, input/label as
+current-value affordance, slider/draggable references as direct manipulation
+with fallback controls, focus/stateful buttons for visible active state and
+subtle background line/noise ambience as hierarchy support. Rejected:
+React/Tailwind/Motion imports, marketing hero blocks, testimonial/pricing/
+globe/terminal components, hover-only card effects, gesture-only swipe stacks
+and component-gallery decoration.
+
+Planned falsification tests: static contracts must fail if strength/speed or
+linked device duration return to range-only/fixed-preset-only controls, if
+value pickers lack preset drawers and add/remove tools, if the desktop channel
+surface stays a single-column row stack, or if the time ruler keeps a left-row
+offset intended for the old table layout. Browser verification must directly
+input and add/remove a value preset, prove strength/speed current values are
+editable outside the drawer, prove YCY cup A/B/C percentages are visible and
+directly editable outside any drawer, prove YCY EMS A/B channels sit
+side-by-side in one device module on desktop widths, and keep the 320/375
+first-viewport, continuous-resize, zoom, source-switch and virtual-preview
+checks green.
+Visual acceptance remains `blocked` until user review confirms the direction.
+
+### During Action
+
+Extended the inherited value-picker work instead of introducing another
+control grammar. Strength, speed, per-track duration, start, loop count, global
+loop duration, total countdown, linked YCY cup/enema duration and CUNZHI01
+motion strength/duration now share the same surface contract: visible current
+value, direct stepper/input editing, and a separate preset drawer with
+add-current and remove-current controls. The old range-only rails and fixed
+duration/motion preset strips remain deleted.
+
+Expanded the channel-visualization fix beyond the literal A/B layout. The
+device header now contains a compact channel mini-timeline for each A/B or typed
+track, so users can see channel ownership and relative clip position before
+reading the detailed lane tiles. Corrected a deeper sibling defect where
+CUNZHI01 was displayed as separate `CUNZHI01 E #1` and `CUNZHI01 M #1` pseudo
+devices; it now remains one concrete `CUNZHI01 #1` module with E electrical and
+M vibration typed tracks under the same device identity. `activeSlotCount` now
+comes from scene device slots rather than display rows, preventing channel
+splits from inflating the device-instance count.
+
+This follow-up corrected two remaining semantic/visual mismatches from the
+user's latest review. YCY cup A/B/C motor percentages are now visible mini
+current-value controls with direct input/stepper editing and their own preset
+drawers; they are no longer hidden behind an "A/B/C 当前值" disclosure. The
+CUNZHI01 motion card no longer repeats a hidden "精细调节" numeric input for the
+same value already shown outside. Each device group header also shows a compact
+window/enabled/blocked summary beside the channel map so users can understand
+the device module before reading every lane. Browser checks exposed four
+implementation hazards during the repair: the new summary initially pushed the
+320px first lane below the mobile STOP bar, candidate blocked text inherited a
+single-line channel-map style, the cup editor inherited a three-column device
+grid that collapsed its preset summary to zero width, and short 1-second
+actuator clips did not have enough readable capsule width. All four were fixed
+without adding a new page, hiding capability or moving controls into an expert
+drawer.
+
+Aceternity follow-up evidence: registry pages at offsets `0`, `100` and `200`
+were inspected; individual searches/views covered `timeline`, `bento-grid`,
+`input`, `draggable-card`, `stateful-button`, `slider`, `label` and
+`folder-with-files`. `folder-with-files` is token-gated and was rejected as
+implementation evidence. Adopted principles were visible timeline spine,
+parent/child bento grouping, explicit input affordance, draggable feedback with
+button fallback and stateful progress feedback. Rejected direct
+React/Tailwind/Motion imports, token-gated examples, hover-only gestures and
+marketing/gallery components.
+
+One-step horizon: make the current workbench less table-like without deleting
+channel independence. Ten-step horizon: the mini-timeline header must survive
+multi-clip drawing, per-channel material assignment, undo/history, device
+generation add/remove and stale-preview recovery without becoming another
+detached editor. Hundred-step horizon: the same device-instance versus
+capability-channel distinction must carry to DG-Lab, YCY/Yokonex, CUNZHI01,
+future devices, desktop/mobile/pet/Tavern projections and hardware-readback
+evidence. Counterfactual: if mini-timelines become too dense, collapse their
+metadata first while preserving the one-device module, not by splitting channels
+back into separate rows or pages.
+
+### Result And Evidence
+
+- `implemented`: `SceneProjectPanel.vue` keeps the preset drawer as the only
+  preset-management layer and adds direct current-value editing to the linked
+  device duration/strength controls inherited from this round, plus visible
+  YCY cup A/B/C current-value controls.
+- `implemented`: each device header renders `.scene-project__channel-map-track`
+  mini-timelines plus window/enabled/blocked summary, and CUNZHI01 is
+  represented as one `CUNZHI01 #n` device module instead of E/M pseudo devices.
+- `mock-tested`: `node --test tests/frontend/layout-contract.test.mjs` passed
+  31 tests and now rejects missing device summaries, missing channel-map mini
+  timelines, hidden cup A/B/C values, old rail/preset strips and CUNZHI01 E/M
+  pseudo-device labels.
+- `mock-tested`: `node --test tests/frontend/waveformProjectDraft.test.mjs`
+  passed 17 tests, preserving the output-free scene v2 draft semantics.
+- `implemented`: `npm run build` completed successfully.
+- `mock-tested`: `npm run verify:waveform-workspace:browser` passed the
+  production-browser matrix for 320/375/768/1024/1440/1920 widths, light/dark
+  themes, library/dglab/ycy sources, continuous 320..1920 resize, 1.25 zoom,
+  keyboard order, JSON file intake, CUNZHI01 fail-closed control, candidate
+  generation blocking, direct strength/speed/YCY cup A/B/C value input,
+  preset add/remove behavior, channel summary and channel mini-timeline
+  visibility.
+  Screenshots were regenerated under `output/playwright/waveform-workspace/`.
+
+### Hostile Review
+
+The change still does not prove final product feel, true user acceptance,
+native packaged behavior, low-resource performance, multi-clip drawing,
+sortable material intake, undo/history, stale-preview recovery, live device
+readback or any physical output. The latest screenshots are more coherent, but
+still conservative compared with the user's "眼前一亮、一页轻松控制" target.
+Raw protocol fields still exist only in the collapsed engineering/calibration
+area and remain acceptable only because they are not the default workflow.
+No secrets, tokens, BLE/MQTT/device runtime or physical identifiers were added.
+
+Quality dimension assessment: functionality `improved` for direct value
+editing and CUNZHI01 device identity; safety `unchanged` because output remains
+preview-only; evidence integrity `improved` through stricter browser/static
+guards; installation `unchanged`; compatibility `improved` for typed
+device/channel modeling; UX `improved` but final acceptance `blocked`;
+performance `unknown` beyond focused browser matrix; maintainability
+`improved` by one control grammar; observability `unchanged`; security
+`unchanged`.
+
 ## 2026-08-10 Waveform Workbench Intuition Reset
 
 Base commit and rollback point: `ab14137` (`checkpoint: preserve blocked

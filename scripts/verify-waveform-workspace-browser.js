@@ -97,6 +97,8 @@ async function inspectWorkspace(page) {
       '.scene-project__lane-group-head strong',
       '.scene-project__lane-group-head small',
       '.scene-project__lane-group-head em',
+      '.scene-project__lane-group-summary em',
+      '.scene-project__lane-group-summary strong',
       '.scene-project__channel-map button',
       '.scene-project__channel-map em',
       '.scene-project__lane > header strong',
@@ -153,6 +155,9 @@ async function inspectWorkspace(page) {
       '.scene-project__device strong',
       '.scene-project__device small',
       '.scene-project__device > em',
+      '.scene-project__motor-values strong',
+      '.scene-project__motor-values small',
+      '.scene-project__device-note',
       '.scene-project__device-editor summary strong',
       '.scene-project__device-editor summary small',
       '.scene-project__advanced summary strong',
@@ -345,6 +350,21 @@ async function assertCenterClickable(page, locator, label) {
   assert.equal(result.ok, true, `${label} center is intercepted at ${result.x},${result.y} by ${result.topLabel}; geometry=${JSON.stringify(result)}`);
 }
 
+async function assertSiblingChannelTilesShareDeviceRow(groupLocator, label) {
+  const aLane = groupLocator.locator('.scene-project__lane').filter({ hasText: 'A 通道' }).first();
+  const bLane = groupLocator.locator('.scene-project__lane').filter({ hasText: 'B 通道' }).first();
+  const [aBox, bBox] = await Promise.all([aLane.boundingBox(), bLane.boundingBox()]);
+  assert.ok(aBox, `${label} A channel tile must be visible`);
+  assert.ok(bBox, `${label} B channel tile must be visible`);
+  assert.ok(Math.abs(aBox.y - bBox.y) <= 18, `${label} A/B channels should share one device row on desktop: ${JSON.stringify({ aBox, bBox })}`);
+  assert.ok(Math.abs(aBox.x - bBox.x) >= Math.min(aBox.width, bBox.width) * 0.6, `${label} A/B channels should be side-by-side rather than one column: ${JSON.stringify({ aBox, bBox })}`);
+  const channelButtons = groupLocator.locator('.scene-project__channel-map button');
+  assert.ok(await channelButtons.count() >= 2, `${label} device header needs channel map buttons`);
+  const firstMapTrack = channelButtons.first().locator('.scene-project__channel-map-track');
+  const mapBox = await firstMapTrack.boundingBox();
+  assert.ok(mapBox?.width > 20 && mapBox.height >= 3, `${label} channel map needs a visible mini timeline: ${JSON.stringify(mapBox)}`);
+}
+
 async function dragLocatorHorizontally(page, locator, deltaX, label) {
   const box = await locator.boundingBox();
   assert.ok(box, `${label} must have a visible bounding box before drag`);
@@ -424,6 +444,8 @@ async function main() {
             assert.match(boardText, /设备联动[\s\S]*DG-Lab V4 #1[\s\S]*A 通道[\s\S]*B 通道/);
             assert.doesNotMatch(boardText, /联动编队|设备编队/);
             assert.equal(await page.locator('.scene-project__device-board, .scene-project__device-card, .scene-project__track-chip, .scene-project__device-library').count(), 0, 'old duplicate device board/library must not return');
+            const firstGroupHeadText = await page.locator('.scene-project__lane-group-head').first().innerText();
+            assert.match(firstGroupHeadText, /窗口[\s\S]*8 秒[\s\S]*启用[\s\S]*2 条/);
             const deviceDockText = await page.locator('.scene-project__device-dock').innerText();
             assert.match(deviceDockText, /设备[\s\S]*三设备联动[\s\S]*DG-Lab 电击主机[\s\S]*YCY 电击主机/);
             await assertCenterClickable(page, page.getByLabel(/增加YCY 电击主机 YCY EMS V2 数量/), 'device dock YCY EMS add');
@@ -435,14 +457,28 @@ async function main() {
             const selectedMaterialChip = page.locator('.scene-project__material-chip[data-state="selected"]').first();
             await assertCenterClickable(page, selectedMaterialChip, 'selected material chip');
             const deckText = await page.locator('.scene-project__control-deck').innerText();
-            assert.match(deckText, /节奏与倒计时[\s\S]*强弱手感[\s\S]*轻触[\s\S]*峰值/);
-            assert.match(deckText, /节奏速度[\s\S]*慢推[\s\S]*冲刺/);
+            assert.match(deckText, /节奏与倒计时[\s\S]*强弱手感[\s\S]*明显 · 100%/);
+            assert.match(deckText, /节奏速度[\s\S]*平稳 · 100%/);
             assert.match(deckText, /循环次数[\s\S]*全局默认/);
             assert.match(deckText, /每圈时长[\s\S]*全局默认/);
             assert.match(deckText, /总倒计时[\s\S]*可自动跟随/);
             assert.match(deckText, /设备翻译[\s\S]*片段循环[\s\S]*每台 A\/B 或 typed 轨道仍可单独改/);
+            const strengthControl = page.locator('.scene-project__control-deck .scene-project__value-picker--feel').filter({ hasText: '强弱手感' });
+            await strengthControl.locator('input[type="number"]').fill('123');
+            await strengthControl.locator('input[type="number"]').dispatchEvent('change');
+            assert.match(await strengthControl.innerText(), /推进 · 123%/);
+            await strengthControl.locator('.scene-project__preset-drawer').evaluate((element) => { element.open = true; });
+            assert.match(await strengthControl.locator('.scene-project__preset-cloud').innerText(), /轻触 · 15%[\s\S]*峰值 · 150%/);
+            await strengthControl.getByRole('button', { name: '加入当前' }).click();
+            assert.match(await strengthControl.locator('.scene-project__preset-cloud').innerText(), /推进 · 123%/);
+            await strengthControl.getByRole('button', { name: '删除当前档位' }).click();
+            assert.doesNotMatch(await strengthControl.locator('.scene-project__preset-cloud').innerText(), /123%/);
+            const speedControl = page.locator('.scene-project__control-deck .scene-project__value-picker--feel').filter({ hasText: '节奏速度' });
+            await speedControl.locator('.scene-project__preset-drawer').evaluate((element) => { element.open = true; });
+            assert.match(await speedControl.locator('.scene-project__preset-cloud').innerText(), /慢推 · 25%[\s\S]*冲刺 · 200%/);
             assert.match(boardText, /YCY EMS V2 #1[\s\S]*素材[\s\S]*每圈[\s\S]*循环[\s\S]*起点[\s\S]*倒计时/);
             const ycyBGroup = page.locator('.scene-project__lane-group').filter({ hasText: 'YCY EMS V2 #1' });
+            if (width >= 1024) await assertSiblingChannelTilesShareDeviceRow(ycyBGroup, `${width}px ${theme} YCY EMS V2 #1`);
             const ycyBLane = ycyBGroup.locator('.scene-project__lane').filter({ hasText: 'B 通道' });
             await assertCenterClickable(page, ycyBLane, 'YCY EMS B timeline lane');
             await ycyBLane.click();
@@ -558,6 +594,9 @@ async function main() {
     await page.getByRole('button', { name: '检查类型兼容性' }).click();
     await page.locator('.scene-project__result[data-tone="blocked"]').waitFor();
     assert.match(await page.locator('.scene-project__result').innerText(), /暂不可用[\s\S]*载波频率与脉宽语义尚未证实/);
+    const cunzhiTimelineText = await page.locator('.scene-project__timeline').innerText();
+    assert.match(cunzhiTimelineText, /CUNZHI01 #1/);
+    assert.doesNotMatch(cunzhiTimelineText, /CUNZHI01 E #1|CUNZHI01 M #1/);
     await page.locator('.scene-project__advanced').evaluate((element) => { element.open = true; });
     await page.locator('.scene-project__lossy input').check();
     await page.getByRole('button', { name: '检查类型兼容性' }).click();
@@ -570,6 +609,28 @@ async function main() {
     assert.match(await page.locator('.scene-project__timeline').innerText(), /二代候选[\s\S]*只进入计划候选/);
     assert.match(await page.locator('.scene-project__sync').innerText(), /待证据[\s\S]*1/);
     assert.deepEqual(await inspectWorkspace(page), [], 'candidate generation stays visible and blocked');
+
+    await setSettledViewport(page, 1024, 960);
+    await page.goto(`${baseUrl}/?view=workspace&source=library`, { waitUntil: 'domcontentloaded' });
+    await page.locator('[data-testid="scene-project-panel"]').waitFor();
+    await page.locator('.scene-project__device-dock').scrollIntoViewIfNeeded();
+    await page.getByLabel(/增加YCY 飞机杯 一代 数量/).click();
+    const cupEditor = page.locator('.scene-project__device-editor').filter({ hasText: 'YCY 飞机杯动作' });
+    await cupEditor.waitFor();
+    const motorValues = cupEditor.locator('.scene-project__motor-values');
+    assert.match(await motorValues.innerText(), /A 电机[\s\S]*40%[\s\S]*B 电机[\s\S]*20%[\s\S]*C 电机[\s\S]*0%/);
+    const cupAControl = motorValues.locator('.scene-project__value-picker--mini').filter({ hasText: 'A 电机' });
+    await cupAControl.locator('input[type="number"]').fill('73');
+    await cupAControl.locator('input[type="number"]').dispatchEvent('change');
+    assert.match(await cupAControl.innerText(), /A 电机[\s\S]*73%/);
+    await cupAControl.locator('.scene-project__preset-drawer').evaluate((element) => { element.open = true; });
+    assert.match(await cupAControl.locator('.scene-project__preset-cloud').innerText(), /轻触 · 15%[\s\S]*峰值 · 100%/);
+    await cupAControl.getByRole('button', { name: '加入当前' }).click();
+    assert.match(await cupAControl.locator('.scene-project__preset-cloud').innerText(), /73%/);
+    await cupAControl.getByRole('button', { name: '删除当前档位' }).click();
+    assert.doesNotMatch(await cupAControl.locator('.scene-project__preset-cloud').innerText(), /73%/);
+    assert.equal(await cupEditor.locator('summary').filter({ hasText: 'A/B/C 当前值' }).count(), 0, 'cup A/B/C values must not hide behind the old tuning drawer');
+    assert.deepEqual(await inspectWorkspace(page), [], 'cup current-value controls stay direct and preset drawer only');
     assert.deepEqual(errors, []);
 
     process.stdout.write(`${JSON.stringify({
