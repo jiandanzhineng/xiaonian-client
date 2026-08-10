@@ -950,7 +950,7 @@ function scenePreviewHarness() {
   let clock = 0;
   const scene = {
     id: 'scene-visible-draft',
-    name: '前端虚拟预演',
+    name: '前端编排检查',
     totalDurationMs: 1000,
   };
   function runPatch(patch = {}) {
@@ -1092,7 +1092,7 @@ test('scene project preview owns the workspace and blocks sibling replay until s
   };
 
   assert.equal(ycy.runtime.waveformActivity.value.kind, 'scene-preview');
-  assert.match(ycy.runtime.waveformOwnershipBlocker('ycy'), /场景虚拟预演中/);
+  assert.match(ycy.runtime.waveformOwnershipBlocker('ycy'), /场景编排检查中/);
   assert.equal(await ycy.runtime.playYcyReplay({ device: ycy.device }), null);
   assert.equal(ycy.played.length, 0);
   assert.match(ycy.runtime.state.notice.message, /请先停止当前会话/);

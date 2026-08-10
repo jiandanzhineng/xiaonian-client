@@ -12520,3 +12520,190 @@ the reported interaction grammar but final product taste remains `blocked`;
 performance `unchanged` beyond production browser checks; maintainability
 `improved` by deleting stale adjustment functions; observability `improved`
 through current-browser screenshots and matrix output; security `unchanged`.
+
+## 2026-08-11 Compact Waveform Pool Default Round
+
+Base commit and rollback point: `8f44fb2` (`checkpoint: replace value nudge
+buttons with scrubbable controls`). Current branch is `GDDZ`; inherited
+worktree is clean except unrelated untracked `tmp/`, which remains outside this
+slice.
+
+### Before Action
+
+User review clarified a new defect in the visible waveform workspace: the
+default material area still behaves like a large management surface, while a
+collapsed summary that only shows a count would be equally wrong. In the user's
+model, "素材" is not a separate product object; it is the waveform pool. Before
+the user explicitly expands it, it should appear as a compact visual strip of
+mini waveform cards, each retaining concrete useful parameters: thumbnail,
+name, source, body-feel, duration/sample quality and current-track assignment.
+Full import/record/preview/reorder/hide/restore management belongs behind an
+intentional expansion, not in the default main canvas.
+
+Latest-commit risk review: `8f44fb2` correctly removed ordinary button-nudge
+value editing, but the screenshot after that commit still shows the waveform
+pool occupying too much task space by default. Existing tests require
+production material cards and can pass even when the default screen gives the
+resource pool too much visual priority. A green browser matrix therefore does
+not prove the user-facing information hierarchy is right.
+
+Baseline evidence for this round: `node /Users/apple/.agent/verify-entrypoints.js`
+passed. `git status --short --branch` reports `## GDDZ` and only `?? tmp/`.
+`npm run build && npm run verify:waveform-workspace:browser` passed before this
+round and regenerated current screenshots, revealing the hierarchy problem.
+No physical device output is authorized or attempted.
+
+Design invocation evidence: `ui-ux-pro-max` `SKILL.md` and
+`references/quick-reference.md` were reread. The query `waveform library
+collapsible resource rail direct manipulation workspace` returned 0 results,
+so it is not treated as evidence. A broader query
+`progressive disclosure cards focus states responsive accessibility` returned
+focus-state, hover/active-state, loading/empty-state and horizontal-scroll
+rules. A design-system query for `desktop tool material library timeline
+workbench dense progressive disclosure` returned a funnel/progressive-
+disclosure direction but also mismatched parallax, pink/purple dark marketing
+and Roboto suggestions. Selected rules are progressive disclosure, visual
+cards, focus states, no horizontal scroll, no hover-only primary path,
+responsive content priority and preserving current values on the visible
+surface. Rejected rules are marketing funnel flow as product IA, parallax,
+purple/pink cyber palette, Roboto reset and large narrative hero displacement.
+
+Aceternity reference evidence: `shadcn list @aceternity --offset 0` confirmed
+276 items; this round viewed `@aceternity/file-upload`,
+`@aceternity/timeline`, `@aceternity/focus-cards`,
+`@aceternity/draggable-card`, `@aceternity/stateful-button`,
+`@aceternity/tabs` and `@aceternity/background-lines`. Adopted principles are
+friendly file intake, compact cards that reveal metadata, active/focused card
+emphasis, timeline continuity, visible drag handles, stateful command feedback
+and subtle signal ambience. Adapted principles are translated into Vue/CSS mini
+waveform cards and an explicit details expansion. Rejected parts are React,
+Tailwind, Motion, Radix, react-dropzone, hover-only reveal, 3D glare, fling
+physics, infinite animated background lines, tab stacking as hidden navigation
+and component-gallery surfaces.
+
+One-step horizon: make the default waveform pool a compact mini-card strip and
+move full material management into a default-closed details layer. Rollback is
+the `8f44fb2` checkpoint or an inverse patch; destructive rollback is
+forbidden.
+
+Ten-step horizon: if this works, imported/generated/favorited records can join
+the same compact strip without taking over the timeline, while full library
+management remains reachable at the point of action. If not corrected, later
+multi-clip editing will keep fighting the waveform pool for primary space.
+
+Hundred-step horizon: future mobile, embedded and native clients need a
+portable way to show many waveforms without creating a management page or
+reducing capability. A mini-card filmstrip can scale across devices; a large
+default management board cannot.
+
+Counterfactual: the preferred design could be wrong if hiding management
+controls makes users think import/record/sort are missing. The mitigation is
+that default mini cards still show concrete parameters and the expansion is a
+visible labeled control (`展开波形池`) next to the cards, with source-adapter
+actions inside the same surface rather than in another page.
+
+Planned falsification tests: static contracts must require the default
+`.scene-project__material-mini-rail`, `.scene-project__material-mini-card` and
+default-closed `.scene-project__material-drawer`; reject a default-open
+material drawer and reject hiding all non-selected mini cards on phone. Browser
+verification must prove multiple mini cards are visible before expansion,
+their text contains body-feel/duration/quality/current-track semantics, the
+expanded drawer then exposes drag reorder, preview lock, hide/restore and
+source adapters, and mobile keeps mini cards plus the first concrete timeline
+lane visible. Visual acceptance remains focused `mock-tested`, not final user
+approval.
+
+### Result And Evidence
+
+- `implemented`: `SceneProjectPanel.vue` changes the default material region
+  from a large management board to a compact `波形池` mini-card strip. Each mini
+  card keeps a waveform thumbnail, title, current assignment action and a short
+  parameter line such as body-feel, duration and sample density. The full card
+  rail, drag reorder, preview lock, hide and restore controls now live inside a
+  default-closed `展开波形池` details layer.
+- `implemented`: the copy now treats DG-Lab Pulse as `导入文件`, YCY as
+  `录制动作`, and the visible side editor changes the generic `素材` legend into
+  track-aware labels such as `电刺激波形`, `杯体动作`, `泵体动作` and `震动曲线`.
+  This prevents YCY cup/enema and CUNZHI non-electrical tracks from pretending
+  to use the same electrical waveform material model.
+- `implemented`: the production template set adds `多主机同台`, modeling two
+  DG-Lab hosts, one YCY EMS, one YCY cup and one CUNZHI01 on one timeline. The
+  text explicitly separates brand, category, instance and channel layers and
+  records CUNZHI01 as an independent brand.
+- `implemented`: `WorkspaceView.vue`, `LinkTab.vue`, `runtime.mjs`,
+  `waveformProjectDraft.mjs`, focused CSS, browser verification and layout/
+  runtime tests were updated so `预演` wording becomes output-free `编排检查`
+  rather than implying real-device rehearsal.
+- `implemented`: mobile waveform-pool controls keep 44px click/touch targets
+  for `展开波形池` and `波形库/导入文件/录制动作` without sacrificing first-lane
+  visibility. A first attempt restored 44px heights but the browser verifier
+  caught `320px light library first timeline lane must be visible`; the final
+  CSS places the drawer summary and source adapters on the same mobile control
+  row instead of shrinking hit targets.
+- `mock-tested`: `node --test tests/frontend/layout-contract.test.mjs` passed
+  31 tests, including static guards for the default mini rail, mini cards,
+  closed drawer, no `Pulse/JSON` source wording, no visible button-operated
+  timeline/value steppers and no old standalone matrix/control-center returns.
+- `mock-tested`: `node --test tests/frontend/waveformProjectDraft.test.mjs`
+  passed 18 tests, preserving the scene v2 schema, typed actuator tracks,
+  concrete channel edits, transparent templates and fail-closed missing-source
+  behavior.
+- `mock-tested`: `node --test tests/frontend/runtime.test.mjs` passed 22 tests,
+  including scene project preview ownership, stale preview cleanup and sibling
+  replay blocking under the renamed `编排检查` flow.
+- `implemented`: `npm run build` passed for the current production bundle, and
+  `git diff --check` passed before documentation closeout.
+- `mock-tested`: `npm run verify:waveform-workspace:browser` passed on the
+  freshly built production bundle for widths `320/375/768/1024/1440/1920`,
+  light/dark themes, `library/dglab/ycy` sources, continuous `320..1920` resize,
+  `125%` zoom, keyboard order, plan-only compilation, JSON intake, CUNZHI
+  fail-closed, candidate generation blocked, device bus/channel visualization,
+  transparent templates, compact mini-card default, expanded material drawer,
+  44px mobile pool/source controls, drag reorder, preview lock, hide/restore
+  and output-free virtual start/stop/final-zero checks.
+- `implemented`: global sibling scan covered `DesktopShell.vue`,
+  `WorkspaceView.vue`, `SettingsView.vue`, `DeviceControlCenter.vue`, `LinkTab`,
+  `WaveformStudio`, `DglabPulseReplayStudio`, `YcyReplayStudio`, project
+  roadmaps, verification matrix and design-system master using `rg` for
+  `控制中心`, `图库`, `Pulse/JSON`, `Pulse 文件`, `片段动作`, `前移`, `后移`,
+  `缩短`, `拉长`, `高级判断` and related wording. The scan found no active
+  top-level control-center route or `图库`/`Pulse/JSON` production label, but
+  it did identify next-round design risks listed below.
+
+### Hostile Review
+
+The compact `波形池` is an improvement, not final visual acceptance. It reduces
+the default management-board weight and keeps useful parameters visible, but it
+does not complete persistent imported/generated/favorited records, true
+hold/hover output-free preview behavior, full multi-clip timeline drawing,
+timeline copy/undo/history, richer per-device/per-channel material assignment,
+native packaged evidence, low-resource evidence, real-user approval or physical
+binding. No hardware output was authorized or touched.
+
+The global scan found adjacent design debt rather than a release blocker for
+this slice. `DeviceControlCenter.vue` is correctly limited to Settings and
+Diagnostics, but its diagnostic sampling still exposes raw millisecond presets
+instead of a user-facing active-low-latency/idle-power strategy. `WorkspaceView`
+still contains source adapter panels for `WaveformStudio`,
+`DglabPulseReplayStudio` and `YcyReplayStudio`; they are acceptable only as
+input adapters and remain a regression risk if they grow back into duplicate
+playback studios. The 768px dark screenshot shows the global advanced-judgment
+strip becoming visually heavy with `链路` and `记录` rows; it needs a later
+global-strip layout audit so status stays available without consuming the task
+canvas. The 320px screenshot is improved but still dense; it proves the current
+slice can keep touch targets and first-lane visibility together, not that the
+mobile workbench is final. The pet, conversation, gameplay, role, voice, screen
+and feedback surfaces were not visually revalidated in this round, so their
+product-depth review remains `blocked`.
+
+Quality dimension assessment: functionality `improved` for waveform-pool
+default hierarchy, track-aware material wording and multi-host template
+coverage; safety `unchanged` because the slice remains output-free and touches
+no scheduler or physical transport; evidence integrity `improved` because
+production-browser verification and sibling scans guard against stale dist and
+source-shaped duplicate labels; installation `unchanged`; compatibility
+`unchanged`; UX `improved` for the specific default-shelf problem while final
+one-page product taste remains `blocked`; performance `unknown` beyond focused
+browser checks; maintainability `improved` through localized CSS/contracts;
+observability `improved` through current screenshots and explicit matrix
+output; security `unchanged`.

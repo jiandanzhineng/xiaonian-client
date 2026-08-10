@@ -199,6 +199,21 @@ for selecting, adding and removing common grades. Do not expose one-off
 duration/strength buttons as the primary workflow, and do not hide useful
 current values behind drawers.
 
+The waveform pool default is a compact visible rail, not a management page and
+not a count-only summary. Default `波形池` cards must retain thumbnail, name,
+current action, body-feel, duration and quality/sample hints; full reorder,
+preview, hide and restore controls belong in an explicit expansion on the same
+surface. Source adapters such as DG-Lab file import and YCY recording remain
+inputs to the same project and must not regrow into duplicate studios.
+
+Diagnostics may expose raw protocol and sampling facts only under advanced
+diagnosis. Ordinary task surfaces should express sampling as intent and state,
+such as active low-latency, idle power saving or temporary diagnostic capture,
+instead of making users choose unexplained millisecond buttons. The global
+advanced-judgment strip must stay compact enough to preserve the current task
+canvas at tablet widths while still showing STOP, safety, device, model, link
+and repair state.
+
 Spatial and timeline editing must be visually direct first. Reordering,
 position, start time, duration, loop span, countdown participation, waveform
 assignment and resize operations should be expressed through draggable cards,

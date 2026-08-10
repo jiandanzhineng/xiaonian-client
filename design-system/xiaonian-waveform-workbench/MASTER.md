@@ -172,3 +172,20 @@ duration/loop/start and YCY cup motor values through range controls, while
 static contracts reject buttons inside `.scene-project__value-stepper` and
 `.scene-project__lane-stepper`. This does not finish the one-page workbench,
 but it retires the button-operated continuous-value pattern.
+
+2026-08-11 `mock-tested`: the sixth production adoption slice corrects the
+default waveform-pool hierarchy. The production `波形池` now opens as compact
+mini waveform cards, not a large management board and not a count-only summary.
+Each default card keeps a thumbnail plus body-feel, duration and sample-density
+metadata, while drag reorder, preview lock, hide and restore remain in an
+explicit default-closed drawer. Mobile keeps the drawer summary and source
+adapter buttons at 44px touch height by placing them on one control row rather
+than shrinking hit targets. The same slice retires `Pulse/JSON` as native
+source copy, treats DG-Lab as `导入文件`, YCY as `录制动作`, and uses track-aware
+material headings for electrical, cup, pump and vibration endpoints. The
+browser matrix covers required widths/themes/sources, continuous resize,
+125% zoom, keyboard order, compact and expanded pool states, and output-free
+`编排检查`. This improves hierarchy but does not close final acceptance:
+persistent material records, true hold/hover preview, multi-clip editing,
+global strip density, diagnostic sampling policy, packaged/native and real-user
+evidence remain blocked.

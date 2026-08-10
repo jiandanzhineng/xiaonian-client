@@ -215,7 +215,7 @@ export function createXiaoNianRuntime({
       const run = state.sceneProjectPreview;
       const currentSeconds = Math.round((Number(run.logicalNowMs) || 0) / 100) / 10;
       const totalSeconds = Math.round((Number(run.totalDurationMs) || 0) / 100) / 10;
-      return { kind: 'scene-preview', label: '场景虚拟预演中', detail: `${currentSeconds}s / ${totalSeconds}s · output-free`, outputActive: false };
+      return { kind: 'scene-preview', label: '场景编排检查中', detail: `${currentSeconds}s / ${totalSeconds}s · output-free`, outputActive: false };
     }
     if (state.playback) return { kind: 'waveform', label: '波形正在播放', detail: '波形库或生成内容占用当前会话', outputActive: true };
     if (state.ycyReplayPlayback) return { kind: 'ycy', label: 'YCY 录制正在回放', detail: 'YCY 事件时间线占用当前会话', outputActive: true };
@@ -1587,10 +1587,10 @@ export function createXiaoNianRuntime({
       });
       const run = applySceneProjectPreviewRun(payload.run || null);
       scheduleSceneProjectPreviewAdvance(run);
-      notify('虚拟预演已开始，不会启动设备', 'good');
+      notify('编排检查已开始，不会启动硬件', 'good');
       return run;
     } catch (error) {
-      state.sceneProjectPreviewError = humanError(error, '场景预演启动失败');
+      state.sceneProjectPreviewError = humanError(error, '场景编排检查启动失败');
       notify(state.sceneProjectPreviewError, 'danger');
       return null;
     } finally {
@@ -1605,11 +1605,11 @@ export function createXiaoNianRuntime({
       const payload = await api.advanceSceneV2Preview(run.runId, logicalAtMs, { leaseId: run.leaseId });
       const nextRun = applySceneProjectPreviewRun(payload.run || null);
       if (!quiet && nextRun?.status !== 'running' && nextRun?.finalZeroAcknowledged === true) {
-        notify('虚拟预演已完成并归零', 'good');
+        notify('编排检查已完成并归零', 'good');
       }
       return nextRun;
     } catch (error) {
-      state.sceneProjectPreviewError = humanError(error, '场景预演推进失败');
+      state.sceneProjectPreviewError = humanError(error, '场景编排检查推进失败');
       clearSceneProjectPreviewTimer();
       if (!quiet) notify(state.sceneProjectPreviewError, 'danger');
       return null;
@@ -1629,10 +1629,10 @@ export function createXiaoNianRuntime({
     try {
       const payload = await api.stopSceneV2Preview(run.runId, reason, { leaseId: run.leaseId });
       applySceneProjectPreviewRun(payload.run || null);
-      if (!quiet) notify('虚拟预演已停止并归零', 'good');
+      if (!quiet) notify('编排检查已停止并归零', 'good');
       return true;
     } catch (error) {
-      state.sceneProjectPreviewError = humanError(error, '场景预演停止失败');
+      state.sceneProjectPreviewError = humanError(error, '场景编排检查停止失败');
       if (!quiet) notify(state.sceneProjectPreviewError, 'danger');
       return false;
     } finally {
@@ -1648,7 +1648,7 @@ export function createXiaoNianRuntime({
       const payload = await api.disconnectSceneV2PreviewSlot(run.runId, slotId, reason, { leaseId: run.leaseId });
       return applySceneProjectPreviewRun(payload.run || null);
     } catch (error) {
-      state.sceneProjectPreviewError = humanError(error, '虚拟设备实例断开预演失败');
+      state.sceneProjectPreviewError = humanError(error, '设备实例断开编排检查失败');
       notify(state.sceneProjectPreviewError, 'danger');
       return null;
     } finally {

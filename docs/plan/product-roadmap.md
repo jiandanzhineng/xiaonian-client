@@ -252,9 +252,18 @@ firmware or device registry.
   an operable per-channel selector, removes the duplicate channel shortcut
   layer, and introduces a device identity rail plus local channel deck where
   each channel card owns its current-value chip and timeline canvas instead of
-  reverting to a table-like row. This is a direction gate for the workbench,
-  not a final acceptance substitute. This evidence is not physical dispatch,
-  real readback, mature Workspace acceptance or hardware evidence.
+  reverting to a table-like row. The newest focused slice makes the default
+  `波形池` a compact mini-card rail with thumbnail/body-feel/duration/quality
+  metadata and keeps reorder/preview/hide/restore in an explicit expansion;
+  it also retires `Pulse/JSON` native wording, renames DG-Lab file intake and
+  YCY recording as adapters, and adds a multi-host template covering two
+  DG-Lab hosts, YCY EMS, YCY cup and CUNZHI01 on one timeline. This is a
+  direction gate for the workbench, not a final acceptance substitute. It also
+  identifies next IA work: keep the global advanced-judgment strip compact at
+  tablet widths, replace raw diagnostic sampling buttons with intent-based
+  policy, and prevent source adapters from regrowing duplicate studios. This
+  evidence is not physical dispatch, real readback, mature Workspace acceptance
+  or hardware evidence.
 - Development evidence must belong to the visible runtime. Each launcher now
   owns a per-launch UUID-marked Vite response, treats Electron single-instance
   conflict as an explicit nonzero failure and retries SIGINT/SIGTERM through

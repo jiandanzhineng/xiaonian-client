@@ -283,6 +283,26 @@ Final one-page visual acceptance remains `blocked`.
   through direct input, micro-adjustment, presets and keyboard-accessible
   controls. This keeps the workbench moving away from button-operated backend
   scaffolding toward the natural visual editor the user requested.
+  The compact waveform-pool default round is now `mock-tested`: the production
+  `波形池` no longer opens as a full management board by default and also does
+  not collapse to a useless count. It shows a compact mini-card strip with
+  waveform thumbnail, name/action, body-feel, duration and sample-density
+  metadata; the full reorder/preview/hide/restore controls stay in the
+  default-closed `展开波形池` layer. Pulse/JSON wording is retired in the native
+  source switcher, DG-Lab is `导入文件`, YCY is `录制动作`, and track editors now
+  name electrical, cup, pump and vibration materials differently instead of
+  forcing every channel into one electrical-waveform mental model. A new
+  `多主机同台` transparent template models two DG-Lab hosts, one YCY EMS, one
+  YCY cup and one CUNZHI01 together, reinforcing brand/category/instance/channel
+  hierarchy and the fact that CUNZHI01 is independent. The final mobile layout
+  also keeps `展开波形池` and source buttons at 44px touch height by placing them
+  on one row; an intermediate attempt failed the 320px first-lane browser gate
+  and was corrected. Focused tests, build and the production browser matrix
+  pass after this change. Screenshot review still marks visual acceptance
+  `blocked`: the 768px global advanced-judgment strip is
+  visually heavy, diagnostic sampling still exposes raw millisecond buttons, and
+  source adapter panels remain regression-prone if they grow back into duplicate
+  studios.
   Remaining accepted-editor work is still P0: one combined material/file intake
   with persistent imported/generated/favorited material records, true
   hold/hover preview behavior beyond preview lock, multi-clip waveform
@@ -309,6 +329,16 @@ Final one-page visual acceptance remains `blocked`.
   conversation workspace, device page, control page, settings, waveform/Pulse/
   YCY replay surfaces, pet compact/expanded surfaces, Tavern HUD compatibility
   and empty/error/offline/permission-denied states.
+- P0: audit the next global layout candidates before adding more waveform
+  polish. Current focused screenshot review found three likely re-layout
+  surfaces: the global advanced-judgment strip becomes too tall around tablet
+  width when `链路` and `记录` wrap into full rows; `设置 / 高级诊断` still exposes
+  raw `250/500/1000/2000ms` sampling buttons instead of an intent-based
+  low-latency/idle-power policy; and `WaveformStudio` / `DglabPulseReplayStudio`
+  / `YcyReplayStudio` must remain source adapters rather than duplicate
+  material, preview, playback and stop studios. The next audit must either
+  redesign these surfaces or explicitly defer them with current-browser
+  evidence and a regression test.
 - P0: compare `main` against current GDDZ for feature depth before changing
   product UI again. Any behavior present in the refactored `main`, first-party
   `st-iot-bridge` or first-party `ycy-controller-public` must be classified as

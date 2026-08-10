@@ -584,7 +584,7 @@ export function buildWorkspaceSceneProjectV2({
     }
   }
 
-  if (tracks.length === 0) throw new TypeError('当前设备联动还没有可预演轨道');
+  if (tracks.length === 0) throw new TypeError('当前设备联动还没有可检查轨道');
   const sceneDurationMs = Math.max(
     integer(project.durationMs, 1000, 50, 3_600_000),
     ...tracks.flatMap((track) => (track.clips || []).map((clip) => (

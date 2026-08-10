@@ -22,8 +22,8 @@ const sourcePanel = ref(null);
 
 const sources = Object.freeze([
   { key: 'library', label: '波形库', shortLabel: '波形库', detail: '选择、生成和反馈', icon: AudioLines, component: WaveformStudio },
-  { key: 'dglab', label: 'Pulse/JSON', shortLabel: '导入文件', detail: 'Pulse 或 JSON 文件', icon: FileInput, component: DglabPulseReplayStudio },
-  { key: 'ycy', label: '音频录制', shortLabel: '音频录制', detail: '实时声音和动作记录', icon: Mic, component: YcyReplayStudio },
+  { key: 'dglab', label: '导入文件', shortLabel: '导入文件', detail: '波形文件适配器', icon: FileInput, component: DglabPulseReplayStudio },
+  { key: 'ycy', label: '录制动作', shortLabel: '录制动作', detail: '实时声音和动作记录', icon: Mic, component: YcyReplayStudio },
 ]);
 const currentSource = computed(() => sources.find((item) => item.key === props.source) || sources[0]);
 const activity = runtime.waveformActivity;

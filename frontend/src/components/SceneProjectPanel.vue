@@ -164,7 +164,7 @@ const sceneDraft = computed(() => {
     });
     return { scene, summary: summarizeWorkspaceSceneProjectV2(scene), error: '' };
   } catch (error) {
-    return { scene: null, summary: null, error: error?.message || '当前组合还不能预演' };
+    return { scene: null, summary: null, error: error?.message || '当前组合还不能做编排检查' };
   }
 });
 const previewRun = computed(() => state.sceneProjectPreview);
@@ -439,8 +439,8 @@ const fleetCards = Object.freeze([
   },
   {
     key: 'ycyEms',
-    label: 'YCY 电击主机',
-    detail: 'EMS V1/V2 均按 A/B 轨道编排',
+    label: 'YCY/Yokonex EMS',
+    detail: '品牌下可添加多台 EMS；杯体/灌肠是另两个品类',
     profiles: [
       { profileId: 'ycy.ems.v2', label: 'YCY EMS V2', badge: '已确认', role: 'electrical.primary', slotRole: 'electrical-host', detail: 'A/B + 反馈/步数/IMU' },
       { profileId: 'ycy.ems.v1', label: 'YCY EMS V1', badge: '已确认', role: 'electrical.primary', slotRole: 'electrical-host', detail: 'A/B 双轨' },
@@ -449,7 +449,7 @@ const fleetCards = Object.freeze([
   {
     key: 'cunzhi',
     label: 'CUNZHI01',
-    detail: '电输出、震动与压力感应分轨显示',
+    detail: '独立品牌；电输出、震动与压力感应分轨显示',
     profiles: [
       { profileId: 'cunzhi01.first-party', label: '一代', badge: '第一方', role: 'electrical.primary', slotRole: 'hybrid', detail: 'E/M/压力分离' },
     ],
@@ -475,6 +475,52 @@ const fleetCards = Object.freeze([
   },
 ]);
 const projectTemplates = Object.freeze([
+  {
+    key: 'dual-dg-ycy-cunzhi',
+    label: '多主机同台',
+    kicker: '一页联动',
+    detail: '两台 DG-Lab、一台 YCY EMS、一台 YCY 飞机杯与 CUNZHI01 同时进入同一时间线。',
+    lesson: '先观察品牌、品类、实例、通道四层关系，再逐条改素材、循环和起点。',
+    waveform: [22, 58, 38, 82, 28, 68, 46, 74],
+    chips: ['DG #1/#2', 'YCY EMS', '杯 A/B/C', 'CUNZHI'],
+    engineering: {
+      strengthPercent: 78,
+      speedPercent: 102,
+      channels: { A: true, B: true },
+      frequencyHz: 30,
+      pulseWidthUs: 52,
+      loopDurationMs: 5000,
+      loopCount: 4,
+      totalDurationMs: 28_000,
+      tempoBpm: 104,
+    },
+    fleet: {
+      dglab: { 'dglab.coyote.v4': 2, 'dglab.coyote.v3': 0 },
+      ycyEms: { 'ycy.ems.v2': 1, 'ycy.ems.v1': 0 },
+      cunzhi: { 'cunzhi01.first-party': 1 },
+      cup: { 'ycy.cup.v1': 1, 'ycy.cup.v2.candidate': 0, 'ycy.cup.v3.candidate': 0 },
+      enema: { 'ycy.enema.v1': 0, 'ycy.enema.v2.candidate': 0 },
+    },
+    targets: { allowCunzhiEnvelope: false },
+    linked: {
+      cup: { A: 52, B: 24, C: 38, durationMs: 2500 },
+      enema: { pump: 'peristaltic', state: 'forward', durationMs: 1000 },
+      cunzhiMotion: { enabled: true, valuePercent: 34, durationMs: 1800 },
+    },
+    edits: [
+      { family: 'dglab', profileId: 'dglab.coyote.v4', index: 1, endpointId: 'electrical.pulse', channel: 'A', startMs: 0, durationMs: 5000, loopCount: 4, countdownIncluded: true },
+      { family: 'dglab', profileId: 'dglab.coyote.v4', index: 1, endpointId: 'electrical.pulse', channel: 'B', startMs: 1250, durationMs: 2500, loopCount: 6, countdownIncluded: true },
+      { family: 'dglab', profileId: 'dglab.coyote.v4', index: 2, endpointId: 'electrical.pulse', channel: 'A', startMs: 500, durationMs: 3500, loopCount: 5, countdownIncluded: true },
+      { family: 'dglab', profileId: 'dglab.coyote.v4', index: 2, endpointId: 'electrical.pulse', channel: 'B', startMs: 2500, durationMs: 3000, loopCount: 4, countdownIncluded: false },
+      { family: 'ycyEms', profileId: 'ycy.ems.v2', endpointId: 'electrical.pulse', channel: 'A', startMs: 750, durationMs: 4000, loopCount: 4, countdownIncluded: true },
+      { family: 'ycyEms', profileId: 'ycy.ems.v2', endpointId: 'electrical.pulse', channel: 'B', startMs: 1750, durationMs: 2500, loopCount: 5, countdownIncluded: false },
+      { family: 'cup', profileId: 'ycy.cup.v1', endpointId: 'cup.motor.speed', channel: 'A', startMs: 0, durationMs: 2500, loopCount: 6, countdownIncluded: true },
+      { family: 'cup', profileId: 'ycy.cup.v1', endpointId: 'cup.motor.speed', channel: 'B', startMs: 1000, durationMs: 2000, loopCount: 5, countdownIncluded: false },
+      { family: 'cup', profileId: 'ycy.cup.v1', endpointId: 'cup.motor.speed', channel: 'C', startMs: 500, durationMs: 3500, loopCount: 4, countdownIncluded: true },
+      { family: 'cunzhi', profileId: 'cunzhi01.first-party', endpointId: 'vibration.power', channel: 'M', startMs: 3000, durationMs: 1800, loopCount: 6, countdownIncluded: false },
+    ],
+    selected: { family: 'dglab', profileId: 'dglab.coyote.v4', index: 2, endpointId: 'electrical.pulse', channel: 'A' },
+  },
   {
     key: 'tri-device-stagger',
     label: '三设备错峰',
@@ -861,7 +907,7 @@ function removePresetValue(kind, value) {
 
 function previewStatusLabel(run) {
   if (!run) return '未开始';
-  if (run.status === 'running') return '预演中';
+  if (run.status === 'running') return '检查中';
   if (run.finalZeroAcknowledged) return '已归零';
   if (run.status === 'stopped') return '已停止';
   if (run.status === 'completed') return '已完成';
@@ -1077,9 +1123,27 @@ function materialLabelForCell(cell) {
   return '当前波形';
 }
 
+function trackCellMaterialHeading(cell) {
+  if (!cell) return '素材';
+  if (cell.kind === 'electrical') return cell.endpointId === 'electrical.envelope' ? '强弱轮廓' : '电刺激波形';
+  if (String(cell.endpointId || '').startsWith('cup.')) return '杯体动作';
+  if (String(cell.endpointId || '').startsWith('pump.')) return '泵体动作';
+  if (cell.endpointId === 'vibration.power') return '震动曲线';
+  if (cell.kind === 'sensor') return '输入状态';
+  return '动作曲线';
+}
+
+function materialOptionLabelForTrack(track) {
+  if (track.kind === 'electrical') return materialLabelForCell({ kind: track.kind });
+  if (track.role === 'cup.primary') return '当前杯体动作';
+  if (track.role === 'enema.primary') return '当前泵体动作';
+  if (track.role === 'cunzhi.motion') return '当前震动';
+  return '当前动作曲线';
+}
+
 function optionsForTrackMaterial(track) {
   if (track.kind !== 'electrical' || orderedSourceMaterialOptions.value.length === 0) {
-    return [{ value: 'current', label: track.kind === 'electrical' ? materialLabelForCell({ kind: track.kind }) : '当前动作' }];
+    return [{ value: 'current', label: materialOptionLabelForTrack(track) }];
   }
   return orderedSourceMaterialOptions.value;
 }
@@ -1268,7 +1332,7 @@ const currentMaterialLabel = computed(() => materialShelfItems.value.find((item)
 const materialShelfHint = computed(() => {
   if (materialWorkbench.dragId) return '拖动素材卡到目标位置即可重排；松手后仍只改变当前工作台顺序。';
   if (previewingMaterial.value) return `正在缩略预览 ${previewingMaterial.value.label}，只看波形和体感，不输出设备。`;
-  if (!sourceIsIntakeOnly.value) return '波形、文件和录制都作为片段进入同一条时间线；拖动重排，点素材换到当前轨。';
+  if (!sourceIsIntakeOnly.value) return '波形池只分配到电刺激轨；杯体、灌肠和震动使用各自 typed 动作曲线。';
   return `${sourceFallbackLabels[props.source]}入口已打开；当前时间线继续使用${sourceFallbackLabels[timelineSource.value]}，加入后再替换素材。`;
 });
 const materialShelfStatus = computed(() => {
@@ -1331,7 +1395,7 @@ function materialShelfDetail(item, index) {
 }
 
 function materialSourceLabel() {
-  if (timelineSource.value === 'dglab') return 'Pulse 文件';
+  if (timelineSource.value === 'dglab') return '导入文件';
   if (timelineSource.value === 'ycy') return '录制动作';
   return '波形库';
 }
@@ -1403,6 +1467,29 @@ function materialQualityLabel(item) {
   if (count >= 48) return `${count} 点 · 高密度`;
   if (count >= 12) return `${count} 点 · 可编辑`;
   return `${count} 点 · 轻量`;
+}
+
+function materialMiniQualityLabel(item) {
+  const count = materialSampleValues(item).length;
+  if (!count) return '无素材';
+  if (count >= 48) return `${count}点高密`;
+  if (count >= 12) return `${count}点`;
+  return `${count}点轻量`;
+}
+
+function materialMiniBodyLabel(item) {
+  return (item.bodyLabel || materialBodyLabel(item))
+    .replace(/\s+/g, '')
+    .replace('轻柔', '柔')
+    .replace('舒适', '舒')
+    .replace('适中', '中')
+    .replace('强烈', '强')
+    .replace('爆发', '爆');
+}
+
+function materialMiniMetaLabel(item) {
+  const duration = (item.durationLabel || materialDurationLabel(item)).replace(/\s+/g, '');
+  return `${materialMiniBodyLabel(item)}/${duration}/${materialMiniQualityLabel(item)}`;
 }
 
 function materialPreviewHint(item) {
@@ -2102,7 +2189,7 @@ async function compilePreview() {
 async function startVirtualPreview() {
   localError.value = '';
   if (!sceneDraft.value.scene) {
-    localError.value = sceneDraft.value.error || '请先生成可预演的设备联动';
+    localError.value = sceneDraft.value.error || '请先生成可检查的设备联动';
     return;
   }
   await runtime.startSceneProjectPreview(sceneDraft.value.scene);
@@ -2144,12 +2231,12 @@ defineExpose({ mappingLabel });
 <template>
   <section class="scene-project" data-testid="scene-project-panel" :data-timeline-dragging="timelineDrag ? 'true' : 'false'">
     <section class="scene-project__surface" aria-labelledby="sceneProjectCommandTitle">
-      <section class="scene-project__transport" aria-label="当前编排、状态与预演控制">
+      <section class="scene-project__transport" aria-label="当前编排、状态与输出-free检查">
         <div class="scene-project__hero-title">
           <span>当前联动</span>
           <div>
             <h2 id="sceneProjectCommandTitle">波形工作台</h2>
-            <p>素材、设备、轨道、循环和预演都在这一张台面上完成。</p>
+            <p>素材、设备、轨道、循环和输出-free检查都在这一张台面上完成。</p>
           </div>
         </div>
         <div class="scene-project__transport-main">
@@ -2161,22 +2248,22 @@ defineExpose({ mappingLabel });
           <em>设备</em><strong>{{ activeSlotCount }} 实例</strong>
           <em>轨道</em><strong>{{ activeEditableTrackCount }} 启用</strong>
           <em>倒计时</em><strong>{{ totalCountdownLabel() }}</strong>
-          <em>安全</em><strong>只预演</strong>
+          <em>安全</em><strong>输出-free</strong>
         </span>
-        <div class="scene-project__transport-pills" aria-label="当前素材、设备与预演状态">
+        <div class="scene-project__transport-pills" aria-label="当前素材、设备与编排检查状态">
           <span><em>素材</em><strong>{{ currentMaterialLabel }}</strong></span>
           <span><em>设备</em><strong>{{ activeSlotCount }} 实例</strong></span>
           <span><em>轨道</em><strong>{{ activeEditableTrackCount }} 启用</strong></span>
           <span><em>倒计时</em><strong>{{ totalCountdownLabel() }}</strong></span>
           <span v-if="blockedTrackCount > 0" data-tone="warn"><em>阻断</em><strong>{{ blockedTrackCount }} 处</strong></span>
-          <span class="scene-project__mode"><ShieldCheck :size="14" /><strong>不会启动设备</strong></span>
+          <span class="scene-project__mode"><ShieldCheck :size="14" /><strong>不启动硬件</strong></span>
         </div>
         <div class="scene-project__transport-actions">
           <button type="button" class="native-button native-button--primary scene-project__state-button" :data-state="state.sceneProjectPreviewBusy ? 'busy' : (previewRun?.status === 'running' ? 'running' : (sceneDraft.scene ? 'ready' : 'disabled'))" :aria-busy="state.sceneProjectPreviewBusy ? 'true' : 'false'" :disabled="previewActionDisabled" @click="toggleVirtualPreview">
             <LoaderCircle v-if="state.sceneProjectPreviewBusy" :size="14" class="spinning" />
             <Square v-else-if="previewRun?.status === 'running'" :size="14" />
             <Play v-else :size="14" />
-            {{ previewRun?.status === 'running' ? '停止预演' : (state.sceneProjectPreviewBusy ? '准备中' : '开始预演') }}
+            {{ previewRun?.status === 'running' ? '停止检查' : (state.sceneProjectPreviewBusy ? '检查中' : '检查编排') }}
           </button>
           <button type="button" class="scene-project__transport-secondary" @click="emit('request-materials', source)">换素材</button>
         </div>
@@ -2190,63 +2277,96 @@ defineExpose({ mappingLabel });
               <header><Layers3 :size="17" /><div><strong id="timelineTitle">可视时间线</strong><span>{{ mappingLabel }}</span></div><button v-if="!timelineRows.length" type="button" @click="emit('request-materials', source)">打开素材区</button></header>
               <section class="scene-project__material-shelf" aria-label="统一素材池">
                 <header>
-                  <span><PackageOpen :size="16" /><strong>素材</strong><small>{{ materialShelfHint }}</small></span>
+                  <span><PackageOpen :size="16" /><strong>波形池</strong><small>{{ materialShelfHint }}</small></span>
                   <em class="scene-project__material-status">{{ materialShelfStatus }}</em>
                   <button v-if="hiddenMaterialCount > 0" type="button" class="scene-project__material-restore-all" @click="restoreHiddenMaterials">恢复隐藏</button>
                 </header>
-                <div class="scene-project__material-rail" role="list" aria-label="可分配素材">
+                <div class="scene-project__material-mini-rail" role="list" aria-label="当前可用波形小卡片">
                   <article
                     v-for="item in materialShelfItems"
-                    :key="item.value"
-                    class="scene-project__material-chip"
-                    :data-material-id="item.value"
-                    :data-state="materialChipState(item)"
-                    :data-preview="materialPreviewing(item) ? 'true' : 'false'"
-                    :data-dragging="materialDragging(item) ? 'true' : 'false'"
-                    :data-drop-target="materialDropTarget(item) ? 'true' : 'false'"
-                    :data-last-moved="materialLastMoved(item) ? 'true' : 'false'"
-                    :draggable="canReorderShelfMaterial(item)"
-                    :aria-grabbed="materialDragging(item) ? 'true' : 'false'"
+                    :key="`mini-${item.value}`"
+                    class="scene-project__material-mini-item"
                     role="listitem"
-                    @dragstart="startMaterialDrag($event, item)"
-                    @dragenter.prevent="enterMaterialDrop(item)"
-                    @dragover.prevent="enterMaterialDrop(item)"
-                    @drop.prevent="dropShelfMaterial($event, item)"
-                    @dragend="finishMaterialDrag"
                   >
                     <button
-                      v-if="canReorderShelfMaterial(item)"
                       type="button"
-                      class="scene-project__material-grip"
-                      :aria-label="`拖动 ${item.label} 调整素材顺序，Alt 加方向键也可以移动`"
-                      aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown"
-                      @pointerdown="startMaterialPointerReorder($event, item)"
-                      @pointermove="moveMaterialPointerReorder"
-                      @pointerup="finishMaterialPointerReorder"
-                      @pointercancel="cancelMaterialPointerReorder"
+                      class="scene-project__material-mini-card"
+                      :data-state="materialChipState(item)"
+                      :data-preview="materialPreviewing(item) ? 'true' : 'false'"
+                      :aria-pressed="item.selected && !item.disabled"
+                      :aria-label="materialChipAriaLabel(item)"
+                      :title="item.previewHint"
+                      @click="selectShelfMaterial(item)"
                       @keydown="handleMaterialReorderKeydown($event, item)"
                     >
-                      <span class="scene-project__material-grip-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
-                      <em>拖动排序</em>
-                    </button>
-                    <button type="button" class="scene-project__material-select" :aria-pressed="item.selected && !item.disabled" :aria-keyshortcuts="canReorderShelfMaterial(item) ? 'Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown' : undefined" :aria-label="materialChipAriaLabel(item)" :title="item.previewHint" @click="selectShelfMaterial(item)" @keydown="handleMaterialReorderKeydown($event, item)">
-                      <span class="scene-project__material-wave" aria-hidden="true">
-                        <i v-for="(height, index) in item.waveformBars" :key="`${item.value}-bar-${index}`" :style="{ height: `${height}%` }"></i>
+                      <span class="scene-project__material-mini-wave" aria-hidden="true">
+                        <i v-for="(height, index) in item.waveformBars" :key="`${item.value}-mini-bar-${index}`" :style="{ height: `${height}%` }"></i>
                       </span>
-                      <span class="scene-project__material-copy">
-                        <span class="scene-project__material-title"><strong>{{ item.label }}</strong><small>{{ item.sourceLabel }}</small></span>
-                        <span class="scene-project__material-tags" aria-label="素材标签"><small>{{ item.bodyLabel }}</small><small>{{ item.durationLabel }}</small><small>{{ item.qualityLabel }}</small></span>
-                        <span class="scene-project__material-preview">{{ materialPreviewing(item) ? '正在缩略预览 · 不输出设备' : item.previewHint }}</span>
+                      <span class="scene-project__material-mini-copy">
+                        <span><strong>{{ item.label }}</strong><em>{{ materialChipActionLabel(item) }}</em></span>
+                        <span class="scene-project__material-mini-meta" aria-label="波形小卡参数">
+                          <small>{{ materialMiniMetaLabel(item) }}</small>
+                        </span>
                       </span>
-                      <em class="scene-project__material-action">{{ materialChipActionLabel(item) }}</em>
                     </button>
-                    <div v-if="!item.disabled && !item.restoreAll" class="scene-project__material-controls" aria-label="素材工作台管理">
-                      <button type="button" :data-active="materialPreviewing(item)" :aria-label="materialPreviewing(item) ? '收起预览' : '锁定预览'" @click="toggleMaterialPreview(item)">{{ materialPreviewing(item) ? '收起' : '预览' }}</button>
-                      <button type="button" aria-label="移出工作台" @click="hideShelfMaterial(item)">移出</button>
-                    </div>
                   </article>
                 </div>
-                <nav class="scene-project__source-adapters" aria-label="补充素材来源">
+                <details class="scene-project__material-drawer">
+                  <summary><span>展开波形池</span><em>预览 / 排序 / 移出</em></summary>
+                  <div class="scene-project__material-rail" role="list" aria-label="可分配波形管理">
+                    <article
+                      v-for="item in materialShelfItems"
+                      :key="item.value"
+                      class="scene-project__material-chip"
+                      :data-material-id="item.value"
+                      :data-state="materialChipState(item)"
+                      :data-preview="materialPreviewing(item) ? 'true' : 'false'"
+                      :data-dragging="materialDragging(item) ? 'true' : 'false'"
+                      :data-drop-target="materialDropTarget(item) ? 'true' : 'false'"
+                      :data-last-moved="materialLastMoved(item) ? 'true' : 'false'"
+                      :draggable="canReorderShelfMaterial(item)"
+                      :aria-grabbed="materialDragging(item) ? 'true' : 'false'"
+                      role="listitem"
+                      @dragstart="startMaterialDrag($event, item)"
+                      @dragenter.prevent="enterMaterialDrop(item)"
+                      @dragover.prevent="enterMaterialDrop(item)"
+                      @drop.prevent="dropShelfMaterial($event, item)"
+                      @dragend="finishMaterialDrag"
+                    >
+                      <button
+                        v-if="canReorderShelfMaterial(item)"
+                        type="button"
+                        class="scene-project__material-grip"
+                        :aria-label="`拖动 ${item.label} 调整素材顺序，Alt 加方向键也可以移动`"
+                        aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown"
+                        @pointerdown="startMaterialPointerReorder($event, item)"
+                        @pointermove="moveMaterialPointerReorder"
+                        @pointerup="finishMaterialPointerReorder"
+                        @pointercancel="cancelMaterialPointerReorder"
+                        @keydown="handleMaterialReorderKeydown($event, item)"
+                      >
+                        <span class="scene-project__material-grip-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+                        <em>拖动排序</em>
+                      </button>
+                      <button type="button" class="scene-project__material-select" :aria-pressed="item.selected && !item.disabled" :aria-keyshortcuts="canReorderShelfMaterial(item) ? 'Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown' : undefined" :aria-label="materialChipAriaLabel(item)" :title="item.previewHint" @click="selectShelfMaterial(item)" @keydown="handleMaterialReorderKeydown($event, item)">
+                        <span class="scene-project__material-wave" aria-hidden="true">
+                          <i v-for="(height, index) in item.waveformBars" :key="`${item.value}-bar-${index}`" :style="{ height: `${height}%` }"></i>
+                        </span>
+                        <span class="scene-project__material-copy">
+                          <span class="scene-project__material-title"><strong>{{ item.label }}</strong><small>{{ item.sourceLabel }}</small></span>
+                          <span class="scene-project__material-tags" aria-label="素材标签"><small>{{ item.bodyLabel }}</small><small>{{ item.durationLabel }}</small><small>{{ item.qualityLabel }}</small></span>
+                          <span class="scene-project__material-preview">{{ materialPreviewing(item) ? '正在缩略预览 · 不输出设备' : item.previewHint }}</span>
+                        </span>
+                        <em class="scene-project__material-action">{{ materialChipActionLabel(item) }}</em>
+                      </button>
+                      <div v-if="!item.disabled && !item.restoreAll" class="scene-project__material-controls" aria-label="素材工作台管理">
+                        <button type="button" :data-active="materialPreviewing(item)" :aria-label="materialPreviewing(item) ? '收起预览' : '锁定预览'" @click="toggleMaterialPreview(item)">{{ materialPreviewing(item) ? '收起' : '预览' }}</button>
+                        <button type="button" aria-label="移出工作台" @click="hideShelfMaterial(item)">移出</button>
+                      </div>
+                    </article>
+                  </div>
+                </details>
+                <nav class="scene-project__source-adapters" aria-label="补充波形来源">
                   <button v-for="item in sourceChoices" :key="item.key" type="button" :data-active="source === item.key" :aria-current="source === item.key ? 'true' : undefined" @click="emit('request-materials', item.key)">
                     <strong>{{ item.label }}</strong><small>{{ item.detail }}</small><em>{{ source === item.key ? '当前' : '添加' }}</em>
                   </button>
@@ -2530,7 +2650,7 @@ defineExpose({ mappingLabel });
             </div>
           </div>
 
-          <aside class="scene-project__sidecar" aria-label="轨道编辑、节奏调音和预演">
+          <aside class="scene-project__sidecar" aria-label="轨道编辑、节奏调音和编排检查">
             <section v-if="selectedTrack" class="scene-project__track-editor" :data-tone="trackCellTone(selectedTrack.cell)" aria-live="polite">
               <header>
                 <span>{{ selectedTrack.row.label }}</span>
@@ -2546,7 +2666,7 @@ defineExpose({ mappingLabel });
                 </label>
                 <div class="scene-project__track-editor-stack">
                   <fieldset class="scene-project__edit-group">
-                    <legend>素材</legend>
+                    <legend>{{ trackCellMaterialHeading(selectedTrack.cell) }}</legend>
                     <div class="scene-project__option-pills">
                       <button v-for="material in selectedTrack.cell.materialOptions" :key="material.value" type="button" :data-active="trackCellValue(selectedTrack.cell, 'materialId') === material.value" @click="updateTrackCell(selectedTrack.cell, 'materialId', material.value)">{{ material.label }}</button>
                     </div>
@@ -2610,7 +2730,7 @@ defineExpose({ mappingLabel });
                   </section>
                 </div>
                 <label class="scene-project__editor-countdown">
-                  <span><strong>倒计时</strong><small>决定这个轨道是否拉长整场同步预演</small></span>
+                  <span><strong>倒计时</strong><small>决定这个轨道是否拉长整场输出-free检查</small></span>
                   <input type="checkbox" role="switch" :checked="trackCellValue(selectedTrack.cell, 'countdownIncluded')" :aria-label="`${selectedTrack.row.label} ${selectedTrack.cell.label} 是否计入总倒计时`" @change="updateTrackCell(selectedTrack.cell, 'countdownIncluded', $event.target.checked)" />
                   <em>{{ trackCellValue(selectedTrack.cell, 'countdownIncluded') ? '计入' : '独立' }}</em>
                 </label>
@@ -2620,7 +2740,7 @@ defineExpose({ mappingLabel });
 
             <section class="scene-project__device-dock scene-project__device-dock--sidecar" aria-labelledby="deviceDockTitle">
               <header>
-                <span><strong id="deviceDockTitle">设备</strong><small>数量和代际会立即重排时间线；候选代际只进入预览，不会执行。</small></span>
+                <span><strong id="deviceDockTitle">设备族</strong><small>品牌、品类、实例、通道分四层；每个品类可添加多台，CUNZHI01 是独立品牌。</small></span>
                 <em>{{ activeSlotCount }} 实例</em>
               </header>
               <div class="scene-project__fleet scene-project__fleet--dock" aria-label="设备数量与代际">
@@ -2766,21 +2886,21 @@ defineExpose({ mappingLabel });
 
             <section class="scene-project__preview" :data-status="previewRun?.status || 'idle'" aria-labelledby="scenePreviewTitle">
               <header>
-                <div><strong id="scenePreviewTitle">预演状态</strong><span>只检查同步和归零，不写入实体设备。</span></div>
+                <div><strong id="scenePreviewTitle">编排检查</strong><span>只检查同步、阻断和归零；真实启动仍需主客户端授权回读。</span></div>
                 <button v-if="previewRun?.status === 'running'" type="button" class="native-button native-button--danger scene-project__state-button" data-state="running" :aria-busy="state.sceneProjectPreviewBusy ? 'true' : 'false'" :disabled="state.sceneProjectPreviewBusy" @click="stopVirtualPreview">
-                  <Square :size="14" />停止预演
+                  <Square :size="14" />停止检查
                 </button>
               </header>
-              <div class="scene-project__preview-meter" role="img" :aria-label="`虚拟预演进度 ${Math.round(previewProgress * 100)}%`">
+              <div class="scene-project__preview-meter" role="img" :aria-label="`输出-free编排检查进度 ${Math.round(previewProgress * 100)}%`">
                 <span :style="{ width: `${previewProgress * 100}%` }"></span>
               </div>
               <div class="scene-project__preview-grid">
                 <span><em>状态</em><strong>{{ previewStatusLabel(previewRun) }}</strong></span>
                 <span><em>当前时间</em><strong>{{ formatDuration(previewRun?.logicalNowMs || 0) }}</strong></span>
                 <span><em>剩余时间</em><strong>{{ formatDuration(previewRemainingMs) }}</strong></span>
-                <span><em>最终归零</em><strong>{{ previewRun?.finalZeroAcknowledged ? '已确认' : '待预演' }}</strong></span>
+                <span><em>最终归零</em><strong>{{ previewRun?.finalZeroAcknowledged ? '已确认' : '待检查' }}</strong></span>
               </div>
-              <div v-if="previewTargets.length" class="scene-project__preview-targets" aria-label="虚拟输出目标状态">
+              <div v-if="previewTargets.length" class="scene-project__preview-targets" aria-label="输出-free目标状态">
                 <span v-for="target in previewTargets" :key="target.targetKey" :data-zero="target.zero === true">
                   <strong>{{ scenePreviewTargetDisplay(sceneDraft.scene, target).label }}</strong><small>{{ scenePreviewTargetDisplay(sceneDraft.scene, target).value }}</small>
                 </span>
@@ -2802,7 +2922,7 @@ defineExpose({ mappingLabel });
                 </span>
                 <span v-if="sceneDraft.summary.slotRows.length > 4"><strong>更多设备实例</strong><small>共 {{ sceneDraft.summary.slotRows.length }} 个</small></span>
               </div>
-              <p v-else><TriangleAlert :size="15" />{{ sceneDraft.error || '等待可预演的设备与轨道' }}</p>
+              <p v-else><TriangleAlert :size="15" />{{ sceneDraft.error || '等待可检查的设备与轨道' }}</p>
               <footer class="scene-project__actions">
                 <span :data-tone="localError || draftState.error || state.waveformProjectError ? 'blocked' : 'idle'" aria-live="polite">
                   <TriangleAlert v-if="localError || draftState.error || state.waveformProjectError" :size="15" />
