@@ -133,7 +133,7 @@
 .scene-project__material-shelf > header {
   min-width: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 6px;
 }
@@ -148,7 +148,8 @@
 .scene-project__material-shelf small { overflow: hidden; color: var(--xn-muted); font-size: 10px; line-height: 1.35; }
 .scene-project__material-shelf > header small { overflow: visible; text-overflow: clip; white-space: normal; }
 .scene-project__material-chip small { text-overflow: ellipsis; white-space: nowrap; }
-.scene-project__material-shelf > header > em {
+.scene-project__material-shelf > header > em,
+.scene-project__material-restore-all {
   width: fit-content;
   min-height: 24px;
   display: inline-flex;
@@ -163,6 +164,12 @@
   font-weight: 760;
   white-space: nowrap;
 }
+.scene-project__material-restore-all {
+  border: 1px solid color-mix(in srgb, var(--xn-teal) 18%, transparent);
+  color: var(--xn-teal);
+  cursor: pointer;
+}
+.scene-project__material-restore-all:focus-visible { outline: 2px solid var(--xn-green); outline-offset: 2px; }
 .scene-project__material-rail {
   min-width: 0;
   display: grid;
@@ -172,22 +179,19 @@
 .scene-project__material-chip {
   position: relative;
   min-width: 0;
-  min-height: 74px;
+  min-height: 112px;
   display: grid;
-  grid-template-columns: 52px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 9px;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: stretch;
+  gap: 0;
+  padding: 0;
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--xn-text) 9%, transparent);
   border-radius: 14px;
   color: var(--xn-muted);
-  text-align: left;
   background:
     linear-gradient(135deg, color-mix(in srgb, var(--xn-text) 3%, transparent), transparent 68%),
     color-mix(in srgb, var(--xn-stage) 64%, transparent);
-  cursor: pointer;
-  touch-action: manipulation;
   transition: border-color 160ms ease, background 160ms ease, transform 160ms ease, box-shadow 160ms ease;
 }
 .scene-project__material-chip::before {
@@ -201,6 +205,22 @@
   opacity: 0.48;
   pointer-events: none;
 }
+.scene-project__material-select {
+  min-width: 0;
+  min-height: 76px;
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 9px;
+  border: 0;
+  color: inherit;
+  text-align: left;
+  background: transparent;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.scene-project__material-select:focus-visible { outline: 2px solid var(--xn-green); outline-offset: -3px; }
 .scene-project__material-wave {
   min-width: 0;
   height: 42px;
@@ -301,14 +321,13 @@
   text-overflow: ellipsis;
 }
 .scene-project__material-chip:hover,
-.scene-project__material-chip:focus-visible {
-  outline: 0;
+.scene-project__material-chip:focus-within {
   border-color: color-mix(in srgb, var(--xn-teal) 40%, transparent);
   background: color-mix(in srgb, var(--xn-teal) 6%, var(--xn-stage));
   transform: translateY(-1px);
 }
 .scene-project__material-chip:hover .scene-project__material-wave i,
-.scene-project__material-chip:focus-visible .scene-project__material-wave i {
+.scene-project__material-chip:focus-within .scene-project__material-wave i {
   background: linear-gradient(180deg, color-mix(in srgb, var(--xn-green) 98%, #fff), color-mix(in srgb, var(--xn-teal) 86%, var(--xn-stage)));
 }
 .scene-project__material-chip[data-state='selected'] {
@@ -317,11 +336,54 @@
   background: linear-gradient(145deg, color-mix(in srgb, var(--xn-green) 14%, var(--xn-stage)), color-mix(in srgb, var(--xn-stage) 80%, transparent));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--xn-green) 11%, transparent), 0 8px 18px color-mix(in srgb, var(--xn-green) 8%, transparent);
 }
+.scene-project__material-chip[data-preview='true'] {
+  border-color: color-mix(in srgb, var(--xn-teal) 56%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--xn-teal) 18%, transparent), 0 10px 22px color-mix(in srgb, var(--xn-teal) 10%, transparent);
+}
 .scene-project__material-chip[data-state='empty'] {
   color: #8a5200;
   border-color: color-mix(in srgb, var(--xn-amber) 30%, transparent);
   background: color-mix(in srgb, var(--xn-amber) 7%, var(--xn-stage));
 }
+.scene-project__material-chip[data-state='restore'] {
+  color: var(--xn-teal);
+  border-style: dashed;
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--xn-teal) 8%, transparent), transparent 72%),
+    color-mix(in srgb, var(--xn-stage) 70%, transparent);
+}
+.scene-project__material-controls {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 0 8px 8px;
+}
+.scene-project__material-controls button {
+  min-width: 0;
+  min-height: 30px;
+  padding: 0 5px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--xn-text) 9%, transparent);
+  border-radius: 8px;
+  color: var(--xn-muted);
+  background: color-mix(in srgb, var(--xn-stage) 70%, transparent);
+  font-size: 8px;
+  font-weight: 760;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.scene-project__material-controls button[data-active='true'] {
+  color: var(--xn-teal);
+  border-color: color-mix(in srgb, var(--xn-teal) 32%, transparent);
+  background: color-mix(in srgb, var(--xn-teal) 9%, var(--xn-stage));
+}
+.scene-project__material-controls button:disabled {
+  cursor: not-allowed;
+  opacity: 0.46;
+}
+.scene-project__material-controls button:focus-visible { outline: 2px solid var(--xn-green); outline-offset: 2px; }
 .scene-project__source-adapters {
   min-width: 0;
   display: grid;
@@ -1879,6 +1941,8 @@
   .scene-project__value-stepper button,
   .scene-project__lane-stepper button,
   .scene-project__lane-preset-tools button,
+  .scene-project__material-controls button,
+  .scene-project__material-restore-all,
   .scene-project__preset-tools button,
   .scene-project__preset-cloud button,
   .scene-project__preset-drawer > summary,
@@ -1944,6 +2008,7 @@
   .scene-project__material-shelf { grid-template-columns: minmax(92px, 0.68fr) minmax(0, 1fr); gap: 5px; padding: 5px 0; border-radius: 0; }
   .scene-project__material-shelf > header {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     align-self: stretch;
     padding: 0 6px;
     border-right: 1px solid color-mix(in srgb, var(--xn-teal) 13%, transparent);
@@ -1957,6 +2022,14 @@
     min-height: 22px;
     overflow: hidden;
     padding-inline: 6px;
+    text-overflow: ellipsis;
+  }
+  .scene-project__material-restore-all {
+    max-width: 88px;
+    min-height: 22px;
+    overflow: hidden;
+    padding-inline: 5px;
+    font-size: 8px;
     text-overflow: ellipsis;
   }
   .scene-project__transport { gap: 7px; padding: 8px 0 8px; border-radius: 12px; }
@@ -2042,6 +2115,7 @@
   }
   .scene-project__material-shelf > header {
     grid-area: summary;
+    grid-template-columns: minmax(0, 1fr);
     min-height: 44px;
     align-content: center;
     gap: 3px;
@@ -2056,16 +2130,22 @@
     font-size: 8px;
   }
   .scene-project__material-rail { grid-area: rail; grid-template-columns: 1fr; }
-  .scene-project__material-chip:not([data-state='selected']):not([data-state='empty']) { display: none; }
+  .scene-project__material-chip:not([data-state='selected']):not([data-state='empty']):not([data-state='restore']) { display: none; }
   .scene-project__material-chip {
+    min-height: 46px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    padding: 0;
+    border-radius: 11px;
+  }
+  .scene-project__material-select {
     min-height: 46px;
     grid-template-columns: 38px minmax(0, 1fr) auto;
     gap: 5px;
-    padding: 4px 6px;
-    border-radius: 11px;
+    padding: 3px 6px 18px;
   }
   .scene-project__material-wave {
-    height: 30px;
+    height: 26px;
     gap: 1px;
     padding: 3px;
     border-radius: 8px;
@@ -2075,7 +2155,22 @@
   .scene-project__material-chip small { display: none; }
   .scene-project__material-preview,
   .scene-project__material-tags { display: none; }
-  .scene-project__material-action { min-height: 22px; padding-inline: 6px; font-size: 8px; }
+  .scene-project__material-action { min-height: 17px; padding-inline: 5px; font-size: 7px; }
+  .scene-project__material-controls {
+    position: absolute;
+    left: 50px;
+    right: 5px;
+    bottom: 3px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 3px;
+    padding: 0;
+  }
+  .scene-project__material-controls button {
+    min-height: 15px;
+    padding-inline: 3px;
+    border-radius: 7px;
+    font-size: 7px;
+  }
   .scene-project__source-adapters { grid-area: sources; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .scene-project__source-adapters button { min-height: 44px; justify-items: center; text-align: center; padding-inline: 6px; border-radius: 11px; }
   .scene-project__source-adapters small,

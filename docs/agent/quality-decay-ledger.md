@@ -1,5 +1,158 @@
 # Quality Decay Ledger
 
+## 2026-08-10 Material Workbench Management Slice
+
+Base commit and rollback point: `a61af4b` (`checkpoint: salvage waveform
+material pool`). Worktree at round start is clean except unrelated untracked
+`tmp/`, which is not touched. Scope is the production waveform workspace
+material shelf in `SceneProjectPanel.vue`, focused CSS, static contracts,
+browser verification and durable planning records. No backend scheduler,
+watchdog, independent main-client transport, BLE, MQTT, firmware, credential,
+real device binding or physical output is changed; hardware evidence remains
+`blocked`.
+
+### Before Action
+
+Latest user correction: the previously rejected outside sample still contains
+borrowable structure. The right implementation is not a new concept page and
+not a blanket rejection; it is a production salvage step that turns the real
+material shelf from display-only cards into a small workbench-local management
+layer. The false assumption in the previous checkpoint was that visible cards
+plus output-free preview copy were enough. They were not: a real workbench
+needs safe local ordering, remove/hide, restore and preview state without
+deleting the user's actual waveform library.
+
+Invocation evidence: `node /Users/apple/.agent/verify-entrypoints.js` passed;
+reread `/Users/apple/.agent/DEVELOPMENT.md`, project `AGENTS.md`, product
+roadmap, requirements charter, verification matrix, managed ledger, this
+ledger, `ui-ux-pro-max` `SKILL.md`, `quick-reference.md`, `pro-rules.md`,
+`docs/design/xiaonian-waveform-workbench-design-system.md` and
+`design-system/xiaonian-waveform-workbench/MASTER.md`. Ran `ui-ux-pro-max`
+searches for `desktop waveform material management sortable cards output-free
+preview direct manipulation`, design-system query `desktop companion waveform
+workbench one-page operational material pool multi device` with variance `8`,
+motion `5`, density `7`, and Vue stack query `vue desktop timeline material
+cards keyboard focus responsive no table`. Selected rules: visible focus,
+semantic controls, no horizontal-scroll primary workflow, rendered-output
+tests, 150-300ms state feedback, reduced motion and state near the action.
+Rejected raw recommendations: App Store landing, Roboto as a hard product
+font, marketing hero, parallax scroll as workflow, global purple/cyber skin
+and generic z-index spectacle.
+
+Aceternity evidence: current registry list returned `276` items at offsets
+`0`, `100` and `200`. Searches found timeline (`16`), draggable (`8`),
+stateful button (`3`), file upload (`5`), bento (`32`), focus cards (`20`)
+and background lines (`5`). Viewed `@aceternity/timeline`,
+`@aceternity/draggable-card`, `@aceternity/stateful-button`,
+`@aceternity/file-upload`, `@aceternity/bento-grid`,
+`@aceternity/focus-cards` and `@aceternity/background-lines`. Adopted only
+transferable principles: progress/spine continuity, parent-child card
+hierarchy, stateful command feedback, friendly intake/status, selected-card
+focus, visible drag/order affordances and low-cost signal ambience. Rejected
+direct React/Tailwind/Motion imports, inertial fling cards, hover-only blur,
+scroll narrative timelines, infinite marquee, animated shader backgrounds and
+any sample that hides STOP/status/blockers/repair or invents parallel state.
+
+Planned falsification tests: static contracts must fail if the material shelf
+lacks workbench-local order/hide/restore/preview state, if hide/delete mutates
+`state.waveforms`, if nested standalone sample/gallery surfaces return, if
+Aceternity React/Tailwind/Motion code is imported, or if controls revert to
+raw source-shaped tabs. Browser verification must prove the exact production
+shelf exposes sortable/manageable material cards, can lock an output-free
+preview state, can hide and restore a material without losing the source
+adapters, and still passes width/theme/source/continuous-resize/zoom/keyboard
+and first-viewport checks.
+
+Follow-up persistence note for the user's "some parts are still borrowable"
+correction: reran `ui-ux-pro-max` design-system query `desktop companion
+waveform scene editor natural direct manipulation bento timeline glass` with
+variance `8`, motion `7`, density `7`; reran UX query `timeline direct
+manipulation drag resize current value control keyboard accessibility`; and
+reran Vue stack query `Vue performance interactive editor drag timeline
+responsive`. The raw result again pushed Bento/hero/cyber-ish energy, but the
+adopted part is only functional focus, hierarchy, direct manipulation,
+visible focus, keyboard reachability, no horizontal-scroll primary workflow,
+state feedback and responsive text integrity. Also reran the Aceternity list at
+offsets `0`, `100` and `200`, confirming `276` registry items, and viewed
+`@aceternity/timeline`, `@aceternity/bento-grid`,
+`@aceternity/file-upload`, `@aceternity/stateful-button`,
+`@aceternity/focus-cards`, `@aceternity/draggable-card`,
+`@aceternity/tabs`, `@aceternity/floating-dock`,
+`@aceternity/background-lines` and `@aceternity/loader`.
+`@aceternity/empty-state-with-cards` was listed but blocked by registry
+authorization, so it is recorded as unavailable evidence rather than silently
+claimed. Additional rejected pieces: Radix/React/dropzone/Motion imports,
+hover-only dock magnification, scroll-story timelines, fling-card physics,
+randomized infinite SVG backgrounds and glitch loaders. Additional salvage:
+current-value controls, active capsules, visible drag/resize boundaries,
+friendly intake, selected-card focus, lightweight loading state and empty-state
+structure for later production translation.
+
+### Result And Evidence
+
+- `implemented`: `SceneProjectPanel.vue` now keeps a workbench-local
+  `materialWorkbench` state for visible order, hidden material ids and the
+  current output-free preview lock. This is local shelf state, not a mutation
+  of the source waveform library.
+- `implemented`: material cards expose management controls for move earlier,
+  move later, preview/close preview and hide from current workbench; hidden
+  materials can be restored through the same shelf without deleting source
+  entries or creating another gallery surface.
+- `implemented`: hiding a material no longer changes the selected track's
+  assigned material. If the assigned material is hidden from the shelf, the
+  timeline/editor keeps the assignment and the hidden material remains
+  recoverable.
+- `implemented`: `workspace.css` adds responsive card, management-control and
+  restore-state styling while preserving the mobile summary/rail/source order.
+- `mock-tested`: `node --test tests/frontend/layout-contract.test.mjs` passed
+  with static guards for workbench-local order/hidden/preview state, visible
+  material controls, restore affordance, no `state.waveforms` deletion pattern,
+  no standalone sample/gallery surface and no incompatible Aceternity runtime
+  imports.
+- `mock-tested`: `node --test tests/frontend/waveformProjectDraft.test.mjs`
+  passed, preserving the output-free `xiaonian.scene-project.v2` draft and
+  compiler contracts.
+- `implemented`: `npm run build` passed for the current production frontend.
+- `mock-tested`: `npm run verify:waveform-workspace:browser` passed after it
+  first caught and the implementation fixed three regressions: hidden material
+  replacing the active timeline material, `320px` first real lane loss below
+  STOP, and clipped phone material action labels. The final run covered
+  `320/375/768/1024/1440/1920`, light/dark, `library/dglab/ycy`, continuous
+  resize, 125% zoom, keyboard order, preview lock, hide, restore, JSON intake,
+  CUNZHI fail-closed, transparent templates and output-free virtual preview.
+- `implemented`: visually inspected
+  `output/playwright/waveform-workspace/320-light-library.png` and
+  `output/playwright/waveform-workspace/1024-light-library.png`. Phone shows
+  the global state strip, workbench title, material shelf, first device and
+  A/B channels from scroll top; desktop shows material management, device
+  linkage and selected-track editing on the same production surface. This is
+  visual sanity evidence only, not user acceptance.
+- `implemented`: `git diff --check` passed after the final documentation
+  synchronization.
+
+### Hostile Review
+
+This is a real production salvage step, not the final "one-page silky"
+workbench. It proves that the rejected outside sample can still contribute
+borrowable structure when anchored to `SceneProjectPanel.vue`, but it does not
+complete persistent material-library storage, true hold/hover preview
+animation, multi-clip drawing/copying, undo/history, template
+preview/share/migration, packaged/native/low-resource evidence, real-user
+acceptance or any physical output/readback. The current shelf can hide and
+restore only within the workbench session, so future persistent imported,
+generated and favorited materials still need a separate data model and
+migration plan.
+
+Quality dimension assessment: functionality `improved` for local material
+ordering, preview lock, hide and restore; safety `unchanged` because the
+feature remains output-free and touches no physical scheduler; evidence
+integrity `improved` because static and browser gates caught meaningful
+regressions; installation `unchanged`; compatibility `unchanged`; UX
+`improved` for material management but final visual/product acceptance remains
+`blocked`; performance `unknown` beyond focused browser checks; maintainability
+`improved` through localized state and selectors; observability `unchanged`;
+security `unchanged`.
+
 ## 2026-08-10 Material Pool Salvage Production Slice
 
 Base commit and rollback point: `d2528a6` (`checkpoint: add transparent waveform

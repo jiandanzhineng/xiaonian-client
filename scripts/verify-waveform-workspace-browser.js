@@ -72,9 +72,12 @@ async function inspectWorkspace(page) {
       '.scene-project__material-shelf strong',
       '.scene-project__material-shelf small',
       '.scene-project__material-shelf > header > em',
+      '.scene-project__material-restore-all',
       '.scene-project__material-chip strong',
       '.scene-project__material-chip small',
       '.scene-project__material-chip em',
+      '.scene-project__material-select',
+      '.scene-project__material-controls button',
       '.scene-project__source-adapters strong',
       '.scene-project__source-adapters small',
       '.scene-project__source-adapters em',
@@ -548,6 +551,22 @@ async function main() {
             await assertCenterClickable(page, selectedMaterialChip, 'selected material chip');
             const selectedMaterialText = await selectedMaterialChip.evaluate((element) => element.textContent || '');
             assert.match(selectedMaterialText, /体感[\s\S]*时长[\s\S]*(?:点|无素材)[\s\S]*缩略预览[\s\S]*不输出设备/, 'selected material card needs body-feel, duration, quality and output-free preview semantics');
+            assert.ok(await selectedMaterialChip.locator('.scene-project__material-controls button').count() >= 4, 'material cards need visible order/preview/remove management controls');
+            await selectedMaterialChip.getByRole('button', { name: '锁定预览' }).click();
+            assert.equal(await selectedMaterialChip.getAttribute('data-preview'), 'true', 'material preview lock should be visible on the exact production card');
+            const previewLockedText = await page.locator('.scene-project__material-shelf').innerText();
+            if (width > 480) assert.match(previewLockedText, /正在缩略预览[\s\S]*不输出设备/, 'material shelf should announce output-free preview state');
+            else assert.match(previewLockedText, /收起/, 'phone material shelf should keep a visible preview-locked control state');
+            await selectedMaterialChip.getByRole('button', { name: '收起预览' }).click();
+            assert.equal(await selectedMaterialChip.getAttribute('data-preview'), 'false', 'material preview lock should be reversible');
+            await selectedMaterialChip.getByRole('button', { name: '移出工作台' }).click();
+            const hiddenMaterialText = await page.locator('.scene-project__material-shelf').innerText();
+            assert.match(hiddenMaterialText, /隐藏|已移出当前工作台/, 'material hide should be workbench-local and visible');
+            assert.match(hiddenMaterialText, /恢复隐藏|未删除源素材/, 'material hide must provide a restore path without source deletion');
+            const restoreMaterialsButton = page.locator('.scene-project__material-restore-all').first();
+            await assertCenterClickable(page, restoreMaterialsButton, 'restore hidden material button');
+            await restoreMaterialsButton.click();
+            assert.ok(await page.locator('.scene-project__material-chip[data-state="selected"]').count() >= 1, 'restored material should return to the selectable material shelf');
             const deckText = await page.locator('.scene-project__control-deck').innerText();
             assert.match(deckText, /节奏与倒计时[\s\S]*5 启用[\s\S]*6 可见[\s\S]*24 秒/);
             assert.match(deckText, /强弱手感[\s\S]*明显 · 88%/);

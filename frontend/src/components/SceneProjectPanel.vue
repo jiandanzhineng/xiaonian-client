@@ -365,6 +365,11 @@ const loopCountOptions = Object.freeze([
 ]);
 const loopDurationPresets = Object.freeze([250, 500, 750, 1000, 1500, 2000, 3000, 4000, 6000, 8000, 12_000, 16_000, 24_000, 30_000, 45_000, 60_000, 90_000, 120_000, 180_000]);
 const MATERIAL_PREVIEW_BAR_COUNT = 10;
+const materialWorkbench = reactive({
+  order: [],
+  hiddenIds: [],
+  previewId: '',
+});
 const countdownPresets = Object.freeze([
   { value: 0, label: '自动' },
   { value: 5_000, label: '5 秒' },
@@ -967,7 +972,7 @@ function enemaActionActive(action) {
     : linked.enema.pump === 'peristaltic' && linked.enema.state === 'forward';
 }
 
-const materialOptions = computed(() => {
+const sourceMaterialOptions = computed(() => {
   const rows = draftState.value.project?.materials?.waveforms || [];
   return rows.map((item, index) => ({
     value: item.id,
@@ -982,6 +987,30 @@ const materialOptions = computed(() => {
     tracks: Array.isArray(item.tracks) ? item.tracks : [],
   }));
 });
+
+watch(sourceMaterialOptions, (items) => {
+  const validIds = new Set(items.map((item) => item.value));
+  materialWorkbench.order = materialWorkbench.order.filter((id) => validIds.has(id));
+  materialWorkbench.hiddenIds = materialWorkbench.hiddenIds.filter((id) => validIds.has(id));
+  if (materialWorkbench.previewId && !validIds.has(materialWorkbench.previewId)) materialWorkbench.previewId = '';
+}, { immediate: true });
+
+function normalizedMaterialOrderIds() {
+  const sourceIds = sourceMaterialOptions.value.map((item) => item.value);
+  const sourceIdSet = new Set(sourceIds);
+  const explicit = materialWorkbench.order.filter((id) => sourceIdSet.has(id));
+  return [...explicit, ...sourceIds.filter((id) => !explicit.includes(id))];
+}
+
+const orderedSourceMaterialOptions = computed(() => {
+  const byId = new Map(sourceMaterialOptions.value.map((item) => [item.value, item]));
+  return normalizedMaterialOrderIds().map((id) => byId.get(id)).filter(Boolean);
+});
+
+const materialOptions = computed(() => orderedSourceMaterialOptions.value.filter((item) => !materialWorkbench.hiddenIds.includes(item.value)));
+const sourceMaterialCount = computed(() => sourceMaterialOptions.value.length);
+const hiddenMaterialCount = computed(() => materialWorkbench.hiddenIds.length);
+const previewingMaterial = computed(() => orderedSourceMaterialOptions.value.find((item) => item.value === materialWorkbench.previewId) || null);
 
 const selectedMaterialId = computed(() => {
   const rows = materialOptions.value;
@@ -1052,10 +1081,10 @@ function materialLabelForCell(cell) {
 }
 
 function optionsForTrackMaterial(track) {
-  if (track.kind !== 'electrical' || materialOptions.value.length === 0) {
+  if (track.kind !== 'electrical' || orderedSourceMaterialOptions.value.length === 0) {
     return [{ value: 'current', label: track.kind === 'electrical' ? materialLabelForCell({ kind: track.kind }) : '当前动作' }];
   }
-  return materialOptions.value;
+  return orderedSourceMaterialOptions.value;
 }
 
 function matrixCellForTrack(slot, track, endpointId, channel = track.channel || null, label = '') {
@@ -1199,6 +1228,22 @@ const selectedTrackMaterialId = computed(() => {
 });
 const materialShelfItems = computed(() => {
   const options = materialOptions.value;
+  if (sourceMaterialCount.value > 0 && options.length === 0) {
+    return [{
+      value: 'restore-hidden',
+      label: '已移出当前工作台',
+      detail: `${hiddenMaterialCount.value} 个素材仍在素材库，点击即可恢复到当前工作台。`,
+      sourceLabel: '本地整理层',
+      bodyLabel: '未删除源素材',
+      durationLabel: '可恢复',
+      qualityLabel: '安全',
+      previewHint: '恢复隐藏素材，不会输出设备。',
+      waveformBars: materialPreviewBars(null, 0),
+      selected: false,
+      disabled: false,
+      restoreAll: true,
+    }];
+  }
   if (options.length === 0) {
     const fallbackLabel = sourceFallbackLabels[timelineSource.value] || sourceFallbackLabels[props.source] || '等待素材';
     return [{
@@ -1224,13 +1269,15 @@ const materialShelfItems = computed(() => {
 });
 const currentMaterialLabel = computed(() => materialShelfItems.value.find((item) => item.selected)?.label || materialOptions.value[0]?.label || sourceFallbackLabels[timelineSource.value] || '素材池');
 const materialShelfHint = computed(() => {
+  if (previewingMaterial.value) return `正在缩略预览 ${previewingMaterial.value.label}，只看波形和体感，不输出设备。`;
   if (!sourceIsIntakeOnly.value) return '波形、文件和录制都作为片段进入同一条时间线；点素材即可换到当前轨。';
   return `${sourceFallbackLabels[props.source]}入口已打开；当前时间线继续使用${sourceFallbackLabels[timelineSource.value]}，加入后再替换素材。`;
 });
 const materialShelfStatus = computed(() => {
-  const count = materialOptions.value.length;
   const base = sourceIsIntakeOnly.value ? sourceStatusLabels[props.source] || '素材入口' : currentMaterialLabel.value;
-  return count ? `${base} · ${count} 个` : base;
+  if (sourceMaterialCount.value === 0) return base;
+  if (hiddenMaterialCount.value > 0) return `${base} · ${materialOptions.value.length}/${sourceMaterialCount.value} 可见 · ${hiddenMaterialCount.value} 隐藏`;
+  return `${base} · ${materialOptions.value.length} 个`;
 });
 const trackDurationChoices = computed(() => presetValues('trackDurationMs'));
 const trackStartChoices = computed(() => presetValues('trackStartMs'));
@@ -1362,12 +1409,14 @@ function materialPreviewHint(item) {
 }
 
 function materialChipState(item) {
+  if (item.restoreAll) return 'restore';
   if (item.disabled) return 'empty';
   if (item.selected) return 'selected';
   return 'available';
 }
 
 function materialChipActionLabel(item) {
+  if (item.restoreAll) return '恢复';
   if (item.disabled) return '补素材';
   if (item.selected) return '当前轨道';
   if (selectedTrack.value?.cell?.editable && !selectedTrack.value.cell.blocked) return '分配';
@@ -1375,10 +1424,15 @@ function materialChipActionLabel(item) {
 }
 
 function materialChipAriaLabel(item) {
+  if (item.restoreAll) return `${item.label}，${item.detail}，${materialChipActionLabel(item)}`;
   return `${item.label}，${item.sourceLabel || '素材'}，${item.bodyLabel || '体感待定'}，${item.durationLabel || '时长待定'}，${item.previewHint || '缩略预览不输出设备'}，${materialChipActionLabel(item)}`;
 }
 
 function selectShelfMaterial(item) {
+  if (item.restoreAll) {
+    restoreHiddenMaterials();
+    return;
+  }
   if (item.disabled) {
     emit('request-materials', props.source);
     return;
@@ -1387,6 +1441,48 @@ function selectShelfMaterial(item) {
   if (!cell?.editable || cell.blocked) return;
   if (!cell.materialOptions.some((option) => option.value === item.value)) return;
   updateTrackCell(cell, 'materialId', item.value);
+}
+
+function canMoveShelfMaterial(item, direction) {
+  if (item.disabled || item.restoreAll) return false;
+  const values = materialOptions.value.map((entry) => entry.value);
+  const index = values.indexOf(item.value);
+  if (index < 0) return false;
+  return direction < 0 ? index > 0 : index < values.length - 1;
+}
+
+function moveShelfMaterial(item, direction) {
+  if (!canMoveShelfMaterial(item, direction)) return;
+  const visibleIds = materialOptions.value.map((entry) => entry.value);
+  const currentIndex = visibleIds.indexOf(item.value);
+  const targetId = visibleIds[currentIndex + direction];
+  const nextOrder = normalizedMaterialOrderIds().filter((id) => id !== item.value);
+  const targetIndex = nextOrder.indexOf(targetId);
+  nextOrder.splice(direction < 0 ? targetIndex : targetIndex + 1, 0, item.value);
+  materialWorkbench.order = nextOrder;
+}
+
+function hideShelfMaterial(item) {
+  if (item.disabled || item.restoreAll || materialWorkbench.hiddenIds.includes(item.value)) return;
+  const cell = selectedTrack.value?.cell;
+  if (cell?.editable && !cell.blocked && trackCellValue(cell, 'materialId') === item.value) {
+    updateTrackCell(cell, 'materialId', item.value);
+  }
+  materialWorkbench.hiddenIds.push(item.value);
+  if (materialWorkbench.previewId === item.value) materialWorkbench.previewId = '';
+}
+
+function restoreHiddenMaterials() {
+  materialWorkbench.hiddenIds = [];
+}
+
+function materialPreviewing(item) {
+  return !item.disabled && !item.restoreAll && materialWorkbench.previewId === item.value;
+}
+
+function toggleMaterialPreview(item) {
+  if (item.disabled || item.restoreAll) return;
+  materialWorkbench.previewId = materialPreviewing(item) ? '' : item.value;
 }
 
 function rowHasSelectedTrack(row) {
@@ -2004,20 +2100,29 @@ defineExpose({ mappingLabel });
               <section class="scene-project__material-shelf" aria-label="统一素材池">
                 <header>
                   <span><PackageOpen :size="16" /><strong>素材</strong><small>{{ materialShelfHint }}</small></span>
-                  <em>{{ materialShelfStatus }}</em>
+                  <em class="scene-project__material-status">{{ materialShelfStatus }}</em>
+                  <button v-if="hiddenMaterialCount > 0" type="button" class="scene-project__material-restore-all" @click="restoreHiddenMaterials">恢复隐藏</button>
                 </header>
                 <div class="scene-project__material-rail" role="list" aria-label="可分配素材">
-                  <button v-for="item in materialShelfItems" :key="item.value" type="button" class="scene-project__material-chip" :data-state="materialChipState(item)" :aria-pressed="item.selected && !item.disabled" :aria-label="materialChipAriaLabel(item)" :title="item.previewHint" @click="selectShelfMaterial(item)">
-                    <span class="scene-project__material-wave" aria-hidden="true">
-                      <i v-for="(height, index) in item.waveformBars" :key="`${item.value}-bar-${index}`" :style="{ height: `${height}%` }"></i>
-                    </span>
-                    <span class="scene-project__material-copy">
-                      <span class="scene-project__material-title"><strong>{{ item.label }}</strong><small>{{ item.sourceLabel }}</small></span>
-                      <span class="scene-project__material-tags" aria-label="素材标签"><small>{{ item.bodyLabel }}</small><small>{{ item.durationLabel }}</small><small>{{ item.qualityLabel }}</small></span>
-                      <span class="scene-project__material-preview">{{ item.previewHint }}</span>
-                    </span>
-                    <em class="scene-project__material-action">{{ materialChipActionLabel(item) }}</em>
-                  </button>
+                  <article v-for="item in materialShelfItems" :key="item.value" class="scene-project__material-chip" :data-state="materialChipState(item)" :data-preview="materialPreviewing(item) ? 'true' : 'false'" role="listitem">
+                    <button type="button" class="scene-project__material-select" :aria-pressed="item.selected && !item.disabled" :aria-label="materialChipAriaLabel(item)" :title="item.previewHint" @click="selectShelfMaterial(item)">
+                      <span class="scene-project__material-wave" aria-hidden="true">
+                        <i v-for="(height, index) in item.waveformBars" :key="`${item.value}-bar-${index}`" :style="{ height: `${height}%` }"></i>
+                      </span>
+                      <span class="scene-project__material-copy">
+                        <span class="scene-project__material-title"><strong>{{ item.label }}</strong><small>{{ item.sourceLabel }}</small></span>
+                        <span class="scene-project__material-tags" aria-label="素材标签"><small>{{ item.bodyLabel }}</small><small>{{ item.durationLabel }}</small><small>{{ item.qualityLabel }}</small></span>
+                        <span class="scene-project__material-preview">{{ materialPreviewing(item) ? '正在缩略预览 · 不输出设备' : item.previewHint }}</span>
+                      </span>
+                      <em class="scene-project__material-action">{{ materialChipActionLabel(item) }}</em>
+                    </button>
+                    <div v-if="!item.disabled && !item.restoreAll" class="scene-project__material-controls" aria-label="素材工作台管理">
+                      <button type="button" :disabled="!canMoveShelfMaterial(item, -1)" @click="moveShelfMaterial(item, -1)">前移</button>
+                      <button type="button" :disabled="!canMoveShelfMaterial(item, 1)" @click="moveShelfMaterial(item, 1)">后移</button>
+                      <button type="button" :data-active="materialPreviewing(item)" :aria-label="materialPreviewing(item) ? '收起预览' : '锁定预览'" @click="toggleMaterialPreview(item)">{{ materialPreviewing(item) ? '收起' : '预览' }}</button>
+                      <button type="button" aria-label="移出工作台" @click="hideShelfMaterial(item)">移出</button>
+                    </div>
+                  </article>
                 </div>
                 <nav class="scene-project__source-adapters" aria-label="补充素材来源">
                   <button v-for="item in sourceChoices" :key="item.key" type="button" :data-active="source === item.key" :aria-current="source === item.key ? 'true' : undefined" @click="emit('request-materials', item.key)">

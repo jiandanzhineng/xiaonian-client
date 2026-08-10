@@ -244,9 +244,18 @@ visible Workspace acceptance remains `blocked`.
   visibility loss and `768px` material title/tag clipping. Final evidence
   passes the full focused waveform browser matrix, but this is still a
   material-pool salvage step, not accepted one-page workbench completion.
+  The follow-up material workbench management slice is also `mock-tested`: the
+  production shelf now adds a workbench-local management layer for material
+  ordering, preview lock, move earlier/later, hide from current workbench and
+  restore hidden materials without mutating `state.waveforms` or changing an
+  already assigned timeline track. Browser evidence deliberately clicked
+  preview, hide and restore across the production matrix; it first caught and
+  fixed three meaningful regressions: hidden material replacing the active
+  track, phone first-lane loss at `320px`, and clipped phone action labels.
   Remaining accepted-editor work is still P0: one combined material/file intake
-  that can be manipulated as sortable clips, real hold/hover preview behavior,
-  multi-clip waveform drawing/copying,
+  with persistent imported/generated/favorited material records, true
+  hold/hover preview behavior beyond preview lock, multi-clip waveform
+  drawing/copying,
   template preview/undo/share/migration, left-handle browser negative proof,
   undo/history, richer device generation management, sensor-threshold capture,
   stale-preview/recovery, virtual readback/drift/reconnect recovery,

@@ -126,3 +126,15 @@ fixed a `320px` first-lane visibility regression and `768px` material tag
 clipping before the final matrix passed. This does not complete sortable
 material management, real hold preview, multi-clip editing, packaged/native
 evidence or real-user acceptance.
+
+2026-08-10 `mock-tested`: the second production adoption slice turns the
+material shelf into a workbench-local management layer. Material cards now keep
+their source data read-only while the workbench can reorder visible cards,
+lock an output-free preview state, move a card earlier/later, hide it from the
+current workbench and restore hidden materials. Hiding a material does not
+delete `state.waveforms` and no longer rewrites already assigned timeline
+tracks. The focused browser matrix caught and fixed hidden-material replacement,
+`320px` first-lane loss and phone action-label clipping before passing. This
+still does not complete persistent material-library management, true hold
+preview playback/animation, multi-clip editing, packaged/native evidence or
+real-user acceptance.
