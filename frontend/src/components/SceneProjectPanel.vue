@@ -211,11 +211,11 @@ const profileLabels = Object.freeze({
   'ycy.ems.v2': 'YCY EMS V2 电击主机',
   'cunzhi01.first-party': 'CUNZHI01 主机',
   'cunzhi01.v1': 'CUNZHI01 主机',
-  'ycy.cup.v1': 'YCY 飞机杯',
-  'ycy.cup.v2.candidate': 'YCY 飞机杯二代候选',
-  'ycy.cup.v3.candidate': 'YCY 飞机杯三代候选',
-  'ycy.enema.v1': 'YCY 灌肠机',
-  'ycy.enema.v2.candidate': 'YCY 灌肠机二代候选',
+  'ycy.cup.v1': 'YCY 飞机杯 V1',
+  'ycy.cup.v2.candidate': 'YCY 飞机杯 V2',
+  'ycy.cup.v3.candidate': 'YCY 飞机杯 V3',
+  'ycy.enema.v1': 'YCY 灌肠机 V1',
+  'ycy.enema.v2.candidate': 'YCY 灌肠机 V2',
 });
 const roleLabels = Object.freeze({
   'electrical.primary': '电刺激',
@@ -345,10 +345,6 @@ const sourceChoices = Object.freeze([
   { key: 'dglab', label: '导入文件', detail: '文件适配' },
   { key: 'ycy', label: '录制动作', detail: '声音记录' },
 ]);
-const channelOptions = Object.freeze([
-  { key: 'A', label: 'A 轨' },
-  { key: 'B', label: 'B 轨' },
-]);
 const loopCountOptions = Object.freeze([
   { value: 1, label: '一次' },
   { value: 2, label: '2 次' },
@@ -414,6 +410,8 @@ const materialWorkbench = reactive({
   selectedIds: [],
   dragId: '',
   dropId: '',
+  timelineDragIds: [],
+  timelineDropTrackKey: '',
   lastMovedId: '',
   lastAssignedSummary: '',
 });
@@ -504,7 +502,7 @@ const fleetCards = Object.freeze([
     label: 'CUNZHI01',
     detail: '独立品牌；电输出、震动与压力感应分轨显示',
     profiles: [
-      { profileId: 'cunzhi01.first-party', label: '一代', badge: '第一方', role: 'electrical.primary', slotRole: 'hybrid', detail: 'E/M/压力分离' },
+      { profileId: 'cunzhi01.first-party', label: 'CUNZHI01 V1', badge: '第一方', role: 'electrical.primary', slotRole: 'hybrid', detail: 'E/M/压力分离' },
     ],
   },
   {
@@ -512,9 +510,9 @@ const fleetCards = Object.freeze([
     label: 'YCY 飞机杯',
     detail: '当前官方证据按 A/B/C 电机中性命名',
     profiles: [
-      { profileId: 'ycy.cup.v1', label: '一代', badge: '官方', role: 'cup.primary', slotRole: 'cup', detail: 'A/B/C 中性电机' },
-      { profileId: 'ycy.cup.v2.candidate', label: '二代候选', badge: '待证据', role: 'cup.primary', slotRole: 'cup', detail: '旋转/吮吸/震动待官方映射', blocked: true },
-      { profileId: 'ycy.cup.v3.candidate', label: '三代候选', badge: '待证据', role: 'cup.primary', slotRole: 'cup', detail: '功能标签待官方映射', blocked: true },
+      { profileId: 'ycy.cup.v1', label: 'YCY 飞机杯 V1', badge: '官方', role: 'cup.primary', slotRole: 'cup', detail: 'A/B/C 中性电机' },
+      { profileId: 'ycy.cup.v2.candidate', label: 'YCY 飞机杯 V2', badge: '映射待核验', role: 'cup.primary', slotRole: 'cup', detail: '同协议三通道可复用，功能名待官方/硬件映射', blocked: true },
+      { profileId: 'ycy.cup.v3.candidate', label: 'YCY 飞机杯 V3', badge: '映射待核验', role: 'cup.primary', slotRole: 'cup', detail: '功能名待官方/硬件映射', blocked: true },
     ],
   },
   {
@@ -522,8 +520,8 @@ const fleetCards = Object.freeze([
     label: 'YCY 灌肠机',
     detail: '一代只有泵体方向与时长，后续功能待证据',
     profiles: [
-      { profileId: 'ycy.enema.v1', label: '一代', badge: '官方', role: 'enema.primary', slotRole: 'enema', detail: '泵体/压力/电量' },
-      { profileId: 'ycy.enema.v2.candidate', label: '二代候选', badge: '待证据', role: 'enema.primary', slotRole: 'enema', detail: '流速/水温/充气待证据', blocked: true },
+      { profileId: 'ycy.enema.v1', label: 'YCY 灌肠机 V1', badge: '官方', role: 'enema.primary', slotRole: 'enema', detail: '泵体/压力/电量' },
+      { profileId: 'ycy.enema.v2.candidate', label: 'YCY 灌肠机 V2', badge: '映射待核验', role: 'enema.primary', slotRole: 'enema', detail: '流速/水温/充气待官方/硬件映射', blocked: true },
     ],
   },
 ]);
@@ -535,7 +533,7 @@ const projectTemplates = Object.freeze([
     detail: '两台 DG-Lab、一台 YCY EMS、一台 YCY 飞机杯与 CUNZHI01 同台。',
     lesson: 'CUNZHI01 保留电输出、震动、压力输入、踮脚输入和玩法状态。',
     waveform: [22, 58, 38, 82, 28, 68, 46, 74],
-    chips: ['DG #1/#2', 'YCY EMS', '杯 A/B/C', 'CUNZHI E/M/感应'],
+    chips: ['DG1/2', 'EMS', '杯ABC', 'C01感应'],
     engineering: {
       strengthPercent: 78,
       speedPercent: 102,
@@ -581,7 +579,7 @@ const projectTemplates = Object.freeze([
     detail: 'DG-Lab 铺底，YCY EMS 延后回应，CUNZHI01 保留输出、感应和状态轨。',
     lesson: 'E 电输出默认等证据，M 震动可编排，压力/踮脚/玩法状态只读入场。',
     waveform: [18, 74, 32, 88, 42, 64, 26, 78],
-    chips: ['DG A/B', 'YCY A/B', 'CUNZHI E/M', '压力/踮脚'],
+    chips: ['DG A/B', 'YCY A/B', 'C01 E/M', '压/踮'],
     engineering: {
       strengthPercent: 88,
       speedPercent: 96,
@@ -663,7 +661,7 @@ const projectTemplates = Object.freeze([
     detail: '飞机杯一代保留 A/B/C 中性电机名，和 YCY EMS A/B 轨同步。',
     lesson: '先看电机轨和电刺激轨如何共享时间，再替换某一条轨道素材。',
     waveform: [12, 38, 76, 44, 82, 52, 70, 24],
-    chips: ['YCY EMS', '杯 A/B/C', '可再加 DG'],
+    chips: ['EMS', '杯ABC', '可加DG'],
     engineering: {
       strengthPercent: 64,
       speedPercent: 110,
@@ -780,6 +778,8 @@ function restoreWorkspaceSnapshot(snapshot) {
     materialWorkbench.lastAssignedSummary = String(materialSnapshot.lastAssignedSummary || '');
     materialWorkbench.previewIntentId = '';
     materialWorkbench.previewIntentSource = '';
+    materialWorkbench.timelineDragIds = [];
+    materialWorkbench.timelineDropTrackKey = '';
     materialWorkbench.dragId = '';
     materialWorkbench.dropId = '';
     activeTemplateKey.value = String(snapshot?.activeTemplateKey || '');
@@ -853,7 +853,7 @@ function trackFieldHistoryLabel(field) {
   if (field === 'countdownIncluded') return '倒计时';
   if (field === 'materialId') return '波形';
   if (field === 'startMs') return '起点';
-  if (field === 'durationMs') return '每圈';
+  if (field === 'durationMs') return '片段';
   if (field === 'loopCount') return '循环';
   return '轨道';
 }
@@ -863,7 +863,7 @@ function engineeringHistoryLabel(field) {
     strengthPercent: '全局强弱',
     speedPercent: '全局速度',
     loopCount: '全局循环',
-    loopDurationMs: '全局每圈',
+    loopDurationMs: '全局片段',
     totalDurationMs: '总倒计时',
     frequencyHz: '脉冲频率',
     pulseWidthUs: '脉冲宽度',
@@ -1210,15 +1210,6 @@ function previewStatusLabel(run) {
   return run.status || '未知';
 }
 
-function toggleElectricalChannel(channel) {
-  const enabled = engineering.channels[channel] === true;
-  const enabledCount = ['A', 'B'].filter((item) => engineering.channels[item] === true).length;
-  if (enabled && enabledCount === 1) return;
-  commitWorkspaceMutation(`${channel} 轨启用`, () => {
-    engineering.channels[channel] = !enabled;
-  }, { coalesceKey: `engineering:channel:${channel}` });
-}
-
 function profileShortLabel(profileId) {
   if (profileId === 'dglab.coyote.v4') return 'V4';
   if (profileId === 'dglab.coyote.v3') return 'V3';
@@ -1229,7 +1220,8 @@ function profileShortLabel(profileId) {
   if (profileId === 'ycy.cup.v3.candidate') return '杯 V3';
   if (profileId === 'ycy.enema.v1') return '灌肠 V1';
   if (profileId === 'ycy.enema.v2.candidate') return '灌肠 V2';
-  return '一代';
+  if (profileId === 'cunzhi01.first-party' || profileId === 'cunzhi01.v1') return 'C01 V1';
+  return 'V1';
 }
 
 function indexedSlots(key, role, profileId, count, labelFactory, fields = {}) {
@@ -1256,12 +1248,12 @@ const displaySlots = computed(() => {
       const labelFactory = (index) => `${profile.label} #${index}`;
       const common = {
         blocked: profile.blocked === true,
-        blockedReason: profile.blocked ? `${profile.detail}，只进入计划候选，不会生成执行轨道。` : '',
+        blockedReason: profile.blocked ? `${profile.detail}；小念暂不生成执行轨道。` : '',
         groupKey: card.key,
         slotRole: profile.slotRole,
       };
       if (card.key === 'cunzhi') {
-        slotRows.push(...indexedSlots('cunzhi', role, profileId, count, (index) => `CUNZHI01 #${index}`, {
+        slotRows.push(...indexedSlots('cunzhi', role, profileId, count, (index) => `CUNZHI01 V1 #${index}`, {
           ...common,
           channelOverride: 'E',
           singleElectricalLane: true,
@@ -1349,6 +1341,7 @@ watch(sourceMaterialOptions, (items) => {
   materialWorkbench.selectedIds = materialWorkbench.selectedIds.filter((id) => validIds.has(id));
   if (materialWorkbench.dragId && !validIds.has(materialWorkbench.dragId)) materialWorkbench.dragId = '';
   if (materialWorkbench.dropId && !validIds.has(materialWorkbench.dropId)) materialWorkbench.dropId = '';
+  materialWorkbench.timelineDragIds = materialWorkbench.timelineDragIds.filter((id) => validIds.has(id));
   if (materialWorkbench.lastMovedId && !validIds.has(materialWorkbench.lastMovedId)) materialWorkbench.lastMovedId = '';
 }, { immediate: true });
 
@@ -1357,6 +1350,8 @@ watch(() => props.source, () => {
   materialWorkbench.lastAssignedSummary = '';
   materialWorkbench.selectedIds = [];
   materialWorkbench.expanded = false;
+  materialWorkbench.timelineDragIds = [];
+  materialWorkbench.timelineDropTrackKey = '';
   clearMaterialNaturalPreview();
   clearMaterialDragState();
 });
@@ -1406,13 +1401,55 @@ function trackCellKey(slot, endpointId, channel = null) {
 }
 
 function trackCellEdit(cell) {
+  if (!cell?.key) return {};
   return trackCellOverrides[cell.key] || {};
+}
+
+function normalizedClipId(value, fallback = 'clip') {
+  return String(value || fallback)
+    .toLowerCase()
+    .replace(/[^a-z0-9._:-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 80) || fallback;
+}
+
+function normalizeTrackClip(cell, clip = {}, index = 0) {
+  return {
+    id: normalizedClipId(clip.id, `${cell.key}-clip-${index + 1}`),
+    materialId: String(clip.materialId || cell.materialId || 'current'),
+    startMs: Math.max(0, Math.round(Number(clip.startMs ?? cell.startMs) || 0)),
+    durationMs: Math.max(MIN_TIMELINE_CLIP_MS, Math.round(Number(clip.durationMs ?? cell.durationMs) || MIN_TIMELINE_CLIP_MS)),
+    loopCount: Math.max(1, Math.min(512, Math.round(Number(clip.loopCount ?? cell.loopCount) || 1))),
+  };
+}
+
+function trackCellClips(cell) {
+  if (!cell?.editable || cell.blocked) return [];
+  const edit = trackCellEdit(cell);
+  if (Array.isArray(edit.clips) && edit.clips.length) {
+    return edit.clips.map((clip, index) => normalizeTrackClip(cell, clip, index));
+  }
+  return [normalizeTrackClip(cell, {
+    id: `${cell.key}:base`,
+    materialId: edit.materialId ?? cell.materialId,
+    startMs: edit.startMs ?? cell.startMs,
+    durationMs: edit.durationMs ?? cell.durationMs,
+    loopCount: edit.loopCount ?? cell.loopCount,
+  })];
+}
+
+function firstTrackCellClip(cell) {
+  return trackCellClips(cell)[0] || null;
 }
 
 function trackCellValue(cell, field) {
   const edit = trackCellEdit(cell);
   if (field === 'enabled') return edit.enabled !== false;
   if (field === 'countdownIncluded') return edit.countdownIncluded !== false;
+  if (['materialId', 'startMs', 'durationMs', 'loopCount'].includes(field)) {
+    const clip = firstTrackCellClip(cell);
+    if (clip && clip[field] !== undefined) return clip[field];
+  }
   return edit[field] ?? cell[field];
 }
 
@@ -1422,7 +1459,19 @@ function updateTrackCell(cell, field, value) {
     const edit = { ...trackCellEdit(cell) };
     if (field === 'enabled') edit.enabled = value === true;
     else if (field === 'countdownIncluded') edit.countdownIncluded = value === true;
-    else if (field === 'materialId') edit.materialId = String(value || cell.materialId || 'current');
+    else if (['materialId', 'startMs', 'durationMs', 'loopCount'].includes(field) && Array.isArray(edit.clips) && edit.clips.length) {
+      const clips = trackCellClips(cell);
+      const first = { ...clips[0] };
+      if (field === 'materialId') first.materialId = String(value || cell.materialId || 'current');
+      else if (field === 'loopCount') first.loopCount = Math.max(1, Math.min(512, Math.round(Number(value) || 1)));
+      else if (field === 'durationMs') first.durationMs = Math.max(MIN_TIMELINE_CLIP_MS, Math.round(Number(value) || MIN_TIMELINE_CLIP_MS));
+      else first[field] = Math.max(0, Math.round(Number(value) || 0));
+      edit.clips = [first, ...clips.slice(1)];
+      edit.materialId = first.materialId;
+      edit.startMs = first.startMs;
+      edit.durationMs = first.durationMs;
+      edit.loopCount = first.loopCount;
+    } else if (field === 'materialId') edit.materialId = String(value || cell.materialId || 'current');
     else edit[field] = Math.round(Number(value) || 0);
     trackCellOverrides[cell.key] = edit;
   }, { coalesceKey: `track:${cell.key}:${field}` });
@@ -1447,6 +1496,11 @@ function materialLabelForCell(cell) {
   if (timelineSource.value === 'dglab') return '导入波形';
   if (timelineSource.value === 'ycy') return '动作录制';
   return '当前波形';
+}
+
+function materialLabelForClip(cell, clip) {
+  if (!clip?.materialId || !Array.isArray(cell?.materialOptions)) return materialLabelForCell(cell);
+  return cell.materialOptions.find((item) => item.value === clip.materialId)?.label || materialLabelForCell(cell);
 }
 
 function trackCellMaterialHeading(cell) {
@@ -1528,7 +1582,7 @@ const trackMatrixRows = computed(() => {
         slotId: slot.id,
         slotLabel: slot.label,
         label: '待证据',
-        detail: '该代际只进入计划候选，不生成执行轨道。',
+        detail: '该设备资料存在，但小念功能映射待核验，不生成执行轨道。',
         kind: 'blocked',
         material: '待证据',
         editable: false,
@@ -1591,6 +1645,7 @@ const matrixTrackEdits = computed(() => {
         ...(edit.durationMs === undefined ? {} : { durationMs: edit.durationMs }),
         ...(edit.loopCount === undefined ? {} : { loopCount: edit.loopCount }),
         ...(edit.countdownIncluded === undefined ? {} : { countdownIncluded: edit.countdownIncluded }),
+        ...(Array.isArray(edit.clips) && edit.clips.length ? { clips: trackCellClips(cell) } : {}),
       };
     }
   }
@@ -1661,12 +1716,12 @@ const selectedBatchMaterials = computed(() => {
 const selectedBatchMaterialCount = computed(() => selectedBatchMaterials.value.length);
 const materialBatchAssignmentPlan = computed(() => buildMaterialAssignmentPlan(selectedBatchMaterials.value));
 const materialBatchAssignmentHint = computed(() => {
-  if (!selectedBatchMaterialCount.value) return '单击小卡多选；按当前设备通道顺序铺开。';
+  if (!selectedBatchMaterialCount.value) return '单击小卡选中；拖到某条时间线即可追加片段。';
   const plan = materialBatchAssignmentPlan.value;
   if (!plan.length) return '当前没有可接收波形的电刺激轨。';
   const firstTarget = materialAssignmentTargetName(plan[0].target);
   const remaining = selectedBatchMaterialCount.value - plan.length;
-  return `可铺 ${plan.length}/${selectedBatchMaterialCount.value} 轨 · 先 ${firstTarget}${remaining > 0 ? ` · ${remaining} 张待选` : ''}`;
+  return `可拖 ${selectedBatchMaterialCount.value} 张 · 建议从 ${firstTarget} 开始${remaining > 0 ? ` · ${remaining} 张需另选轨` : ''}`;
 });
 const materialDisplayItems = computed(() => {
   const items = materialShelfItems.value;
@@ -1689,24 +1744,26 @@ const remainingMaterialCardCount = computed(() => Math.max(0, materialShelfItems
 const currentMaterialLabel = computed(() => materialShelfItems.value.find((item) => item.selected)?.label || materialOptions.value[0]?.label || sourceFallbackLabels[timelineSource.value] || '素材池');
 const materialShelfHint = computed(() => {
   if (materialWorkbench.dragId) return '拖动素材卡到目标位置即可重排；松手后仍只改变当前工作台顺序。';
+  if (materialWorkbench.timelineDragIds.length) return '拖到某条时间线轨道，松手后会在该轨追加片段。';
   if (previewingMaterial.value) return `正在缩略预览 ${previewingMaterial.value.label}，只看波形和体感，不输出设备。`;
-  if (materialWorkbench.expanded) return selectedBatchMaterialCount.value ? materialBatchAssignmentHint.value : '单击小卡多选；再铺到当前设备轨道、预览或移出。';
-  if (!sourceIsIntakeOnly.value) return '波形池只分配到电刺激轨；杯体、灌肠和震动使用各自 typed 动作曲线。';
-  return `${sourceFallbackLabels[props.source]}入口已打开；当前时间线继续使用${sourceFallbackLabels[timelineSource.value]}，加入后再分配波形。`;
+  if (materialWorkbench.expanded) return selectedBatchMaterialCount.value ? materialBatchAssignmentHint.value : '单击小卡选中；拖到时间线追加，预览或移出仍在这里。';
+  if (!sourceIsIntakeOnly.value) return '单击选中，拖到电刺激轨追加片段；杯体、灌肠和震动使用各自动作曲线。';
+  return `${sourceFallbackLabels[props.source]}入口已打开；当前时间线继续使用${sourceFallbackLabels[timelineSource.value]}，加入后再拖到轨道。`;
 });
 const materialShelfStatus = computed(() => {
   const base = sourceIsIntakeOnly.value ? sourceStatusLabels[props.source] || '素材入口' : currentMaterialLabel.value;
   if (materialWorkbench.dragId) return '拖动中 · 放到目标素材即可重排';
+  if (materialWorkbench.timelineDragIds.length) return `拖入轨道 · ${materialWorkbench.timelineDragIds.length} 段`;
   if (materialWorkbench.lastAssignedSummary) return materialWorkbench.lastAssignedSummary;
   const moved = orderedSourceMaterialOptions.value.find((item) => item.value === materialWorkbench.lastMovedId);
-  if (moved) return `${moved.label} · 已调整顺序`;
-  if (previewingMaterial.value) return `正在缩略预览 ${previewingMaterial.value.label} · 不输出设备`;
-  if (selectedBatchMaterialCount.value) return `已选 ${selectedBatchMaterialCount.value} · 可铺 ${materialBatchAssignmentPlan.value.length} 轨`;
-  if (materialWorkbench.expanded) return '多选模式';
+  if (moved) return '已调整顺序';
+  if (previewingMaterial.value) return '预览中 · 不输出';
+  if (selectedBatchMaterialCount.value) return `已选 ${selectedBatchMaterialCount.value} · 拖到轨道`;
+  if (materialWorkbench.expanded) return '展开管理';
   if (sourceIsIntakeOnly.value) return base;
   if (sourceMaterialCount.value === 0) return base;
-  if (hiddenMaterialCount.value > 0) return `${base} · ${materialOptions.value.length}/${sourceMaterialCount.value} 可见 · ${hiddenMaterialCount.value} 隐藏`;
-  return `${base} · ${materialOptions.value.length} 个`;
+  if (hiddenMaterialCount.value > 0) return `${materialOptions.value.length}/${sourceMaterialCount.value} · 隐藏`;
+  return `${materialOptions.value.length} 个 · 可拖`;
 });
 const trackDurationChoices = computed(() => presetValues('trackDurationMs'));
 const trackStartChoices = computed(() => presetValues('trackStartMs'));
@@ -1780,7 +1837,7 @@ const xiaonianWorkspaceRepairIntent = computed(() => {
     return {
       kind: 'add-material',
       label: '加入素材',
-      detail: '素材加入后回到同一时间线，再铺到当前轨道。',
+      detail: '素材加入后回到同一时间线，再拖到当前轨道。',
     };
   }
   return {
@@ -1807,14 +1864,11 @@ const commandHeroProjection = computed(() => {
     };
   }
   if (blockedTrackCount.value > 0) {
-    const blocker = selectedTrack.value?.cell?.blocked
-      ? selectedTrack.value.cell.detail || '该轨道等待官方、第一方或硬件证据。'
-      : '候选代际只进计划，不生成执行轨道。';
     return {
       tone: 'blocked',
       stateLabel: '需要修复',
-      message: `${blockedTrackCount.value} 处轨道待证据，先看阻断点再预演。`,
-      nextAction: `下一步：点阻断轨道查看原因；${blocker}`,
+      message: `${blockedTrackCount.value} 处待证据，先点阻断轨道。`,
+      nextAction: '下一步：看原因再检查；未映射轨道不执行。',
     };
   }
   if (sourceIsIntakeOnly.value) {
@@ -1822,7 +1876,7 @@ const commandHeroProjection = computed(() => {
       tone: 'intake',
       stateLabel: '加入素材',
       message: `${sourceStatusLabels[props.source] || '素材入口'}已打开，素材加入后回到同一时间线。`,
-      nextAction: '下一步：导入或录制后在波形池铺到轨道，不开第二个播放面板。',
+      nextAction: '下一步：导入或录制后拖到目标轨道，不开第二个播放面板。',
     };
   }
   if (selectedTrack.value?.cell?.editable) {
@@ -2117,7 +2171,7 @@ function clearMaterialBatchSelection() {
 }
 
 function activateShelfMaterial(item) {
-  if (materialWorkbench.expanded && !item.disabled && !item.restoreAll) {
+  if (!item.disabled && !item.restoreAll) {
     toggleMaterialBatchSelection(item);
     return;
   }
@@ -2164,16 +2218,169 @@ function buildMaterialAssignmentPlan(materials) {
   return plan;
 }
 
-function assignSelectedShelfMaterial() {
-  const plan = materialBatchAssignmentPlan.value;
-  if (!plan.length) return;
-  commitWorkspaceMutation(`铺 ${plan.length} 条波形`, () => {
-    for (const { material, target } of plan) updateTrackCell(target.cell, 'materialId', material.value);
-    selectedTrackKey.value = plan[0].target.cell.key;
-    const firstTarget = materialAssignmentTargetName(plan[0].target);
-    materialWorkbench.lastAssignedSummary = `已铺 ${plan.length} 轨 · ${firstTarget}${plan.length > 1 ? ' 等' : ''}`;
-    const assignedIds = new Set(plan.map(({ material }) => material.value));
-    materialWorkbench.selectedIds = materialWorkbench.selectedIds.filter((id) => !assignedIds.has(id));
+function materialById(id) {
+  return materialShelfItems.value.find((item) => item.value === id)
+    || orderedSourceMaterialOptions.value.find((item) => item.value === id)
+    || null;
+}
+
+function materialTrackForCell(material, cell) {
+  if (!material || !cell || cell.kind !== 'electrical') return null;
+  return (material.tracks || []).find((track) => (track.channel || 'A') === (cell.channel || 'A'))
+    || (material.tracks || [])[0]
+    || null;
+}
+
+function clipDefaultsFromMaterial(material, cell) {
+  const sourceClip = materialTrackForCell(material, cell)?.clips?.[0];
+  return {
+    durationMs: Math.max(MIN_TIMELINE_CLIP_MS, Number(sourceClip?.durationMs) || Number(trackCellValue(cell, 'durationMs')) || MIN_TIMELINE_CLIP_MS),
+    loopCount: Math.max(1, Math.min(512, Number(sourceClip?.loopCount) || Number(trackCellValue(cell, 'loopCount')) || 1)),
+  };
+}
+
+function clipEndMs(clip) {
+  return (Number(clip?.startMs) || 0) + (Number(clip?.durationMs) || 0) * (Number(clip?.loopCount) || 1);
+}
+
+function nextSafeClipStartMs(existing, desiredStartMs, activeMs) {
+  const sorted = [...existing]
+    .map((clip) => ({ startMs: Number(clip.startMs) || 0, endMs: clipEndMs(clip) }))
+    .sort((left, right) => left.startMs - right.startMs);
+  let startMs = Math.max(0, Math.round(Number(desiredStartMs) || 0));
+  const durationMs = Math.max(1, Math.round(Number(activeMs) || 1));
+  for (const clip of sorted) {
+    const endMs = startMs + durationMs;
+    if (endMs <= clip.startMs || startMs >= clip.endMs) continue;
+    startMs = clip.endMs + 250;
+  }
+  return startMs;
+}
+
+function appendMaterialsToTrackCell(cell, materials, startMs = null) {
+  const accepted = materials.filter((material) => trackAcceptsMaterial(cell, material));
+  if (!accepted.length) return 0;
+  const existing = trackCellClips(cell);
+  const lastEnd = Math.max(0, ...existing.map(clipEndMs));
+  let cursor = startMs === null || startMs === undefined
+    ? lastEnd + (existing.length ? 250 : 0)
+    : Math.max(0, Math.round(Number(startMs) || 0));
+  const planned = [...existing];
+  const added = accepted.map((material, index) => {
+    const defaults = clipDefaultsFromMaterial(material, cell);
+    const activeMs = defaults.durationMs * defaults.loopCount;
+    cursor = nextSafeClipStartMs(planned, cursor, activeMs);
+    const clip = normalizeTrackClip(cell, {
+      id: `${cell.key}:${material.value}:${Date.now().toString(36)}:${index}`,
+      materialId: material.value,
+      startMs: cursor,
+      durationMs: defaults.durationMs,
+      loopCount: defaults.loopCount,
+    }, existing.length + index);
+    planned.push(clip);
+    cursor = clipEndMs(clip) + 250;
+    return clip;
+  });
+  const clips = [...existing, ...added];
+  const edit = { ...trackCellEdit(cell), clips };
+  edit.materialId = clips[0].materialId;
+  edit.startMs = clips[0].startMs;
+  edit.durationMs = clips[0].durationMs;
+  edit.loopCount = clips[0].loopCount;
+  trackCellOverrides[cell.key] = edit;
+  return added.length;
+}
+
+function materialTimelineDragItems(item) {
+  if (item?.disabled || item?.restoreAll) return [];
+  const selectedIds = materialWorkbench.selectedIds.includes(item.value)
+    ? materialWorkbench.selectedIds
+    : [item.value];
+  return selectedIds.map(materialById).filter((entry) => entry && !entry.disabled && !entry.restoreAll);
+}
+
+function startMaterialTimelineDrag(event, item) {
+  const items = materialTimelineDragItems(item);
+  if (!items.length) return;
+  if (!materialWorkbench.selectedIds.includes(item.value)) {
+    materialWorkbench.selectedIds = [item.value];
+  }
+  materialWorkbench.timelineDragIds = items.map((entry) => entry.value);
+  materialWorkbench.timelineDropTrackKey = '';
+  materialWorkbench.dragId = '';
+  materialWorkbench.dropId = '';
+  clearMaterialNaturalPreview();
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = 'copyMove';
+    event.dataTransfer.setData('application/x-xiaonian-materials', materialWorkbench.timelineDragIds.join('|'));
+    event.dataTransfer.setData('text/plain', materialWorkbench.timelineDragIds.join('|'));
+  }
+}
+
+function finishMaterialTimelineDrag() {
+  materialWorkbench.timelineDragIds = [];
+  materialWorkbench.timelineDropTrackKey = '';
+}
+
+function timelineDragMaterialsFromEvent(event) {
+  const encoded = event?.dataTransfer?.getData?.('application/x-xiaonian-materials') || '';
+  const ids = encoded ? encoded.split('|').filter(Boolean) : materialWorkbench.timelineDragIds;
+  return ids.map(materialById).filter(Boolean);
+}
+
+function timelineDropMsFromEvent(row, event) {
+  const canvas = event?.currentTarget;
+  const rect = canvas?.getBoundingClientRect?.();
+  if (!rect?.width) return null;
+  const ratio = Math.min(1, Math.max(0, ((event.clientX || rect.left) - rect.left) / rect.width));
+  return snapTimelineMs(ratio * Math.max(1, timelineProjectDuration.value, timelineRowTotalMs(row)), timelineProjectDuration.value);
+}
+
+function timelineRowDropState(row) {
+  if (!materialWorkbench.timelineDragIds.length) return 'none';
+  if (materialWorkbench.timelineDropTrackKey === row?.cellKey) return 'target';
+  const cell = timelineRowCell(row);
+  const materials = materialWorkbench.timelineDragIds.map(materialById).filter(Boolean);
+  return materials.some((material) => trackAcceptsMaterial(cell, material)) ? 'available' : 'blocked';
+}
+
+function toggleGroupBadgeChannel(badge, event) {
+  event?.stopPropagation?.();
+  const cell = trackCellByKey(badge?.cellKey);
+  if (!cell?.editable || cell.blocked) return;
+  selectedTrackKey.value = cell.key;
+  updateTrackCell(cell, 'enabled', !trackCellValue(cell, 'enabled'));
+}
+
+function profileControlLabel(profile) {
+  return String(profile?.label || profile?.profileId || '设备');
+}
+
+function enterTimelineMaterialDrop(row) {
+  if (!materialWorkbench.timelineDragIds.length) return;
+  materialWorkbench.timelineDropTrackKey = row?.cellKey || '';
+}
+
+function leaveTimelineMaterialDrop(row) {
+  if (materialWorkbench.timelineDropTrackKey === row?.cellKey) materialWorkbench.timelineDropTrackKey = '';
+}
+
+function dropMaterialOnTimeline(row, event) {
+  const cell = timelineRowCell(row);
+  const materials = timelineDragMaterialsFromEvent(event).filter((material) => trackAcceptsMaterial(cell, material));
+  if (!cell?.editable || cell.blocked || !materials.length) {
+    finishMaterialTimelineDrag();
+    return;
+  }
+  const startMs = timelineDropMsFromEvent(row, event);
+  commitWorkspaceMutation(`加入 ${materials.length} 段波形`, () => {
+    const added = appendMaterialsToTrackCell(cell, materials, startMs);
+    selectedTrackKey.value = cell.key;
+    materialWorkbench.lastAssignedSummary = `已加入 ${added} 段`;
+    const addedIds = new Set(materials.map((material) => material.value));
+    materialWorkbench.selectedIds = materialWorkbench.selectedIds.filter((id) => !addedIds.has(id));
+    materialWorkbench.timelineDragIds = [];
+    materialWorkbench.timelineDropTrackKey = '';
   });
 }
 
@@ -2260,6 +2467,7 @@ function startMaterialDrag(event, item) {
   if (!canReorderShelfMaterial(item)) return;
   materialWorkbench.dragId = item.value;
   materialWorkbench.dropId = item.value;
+  event.dataTransfer?.setData('application/x-xiaonian-material-order', item.value);
   event.dataTransfer?.setData('text/plain', item.value);
   if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
 }
@@ -2271,7 +2479,7 @@ function enterMaterialDrop(item) {
 
 function dropShelfMaterial(event, item) {
   if (!materialWorkbench.dragId) return;
-  const dragId = event.dataTransfer?.getData('text/plain') || materialWorkbench.dragId;
+  const dragId = event.dataTransfer?.getData('application/x-xiaonian-material-order') || materialWorkbench.dragId;
   reorderShelfMaterial(dragId, item.value);
   clearMaterialDragState();
 }
@@ -2406,16 +2614,22 @@ function trackCellStateLabel(cell) {
 function trackCellSummaryLine(cell) {
   if (cell.blocked) return cell.detail || '等待官方、第一方或硬件证据';
   if (!cell.editable) return cell.detail || '输入状态，不参与输出轨道';
-  return `${materialLabelForCell(cell)} · ${trackCellValue(cell, 'countdownIncluded') ? '计入倒计时' : '独立计时'}`;
+  const clips = trackCellClips(cell);
+  const material = clips.length > 1 ? `${clips.length} 段波形` : materialLabelForCell(cell);
+  return `${material} · ${trackCellValue(cell, 'countdownIncluded') ? '计入倒计时' : '独立计时'}`;
 }
 
 function trackCellTimingLine(cell) {
   if (!cell.editable || cell.blocked) return trackCellStateLabel(cell);
+  const clips = trackCellClips(cell);
+  if (clips.length > 1) return `${clips.length} 段 · 共 ${formatControlDuration(trackCellTotalMs(cell))}`;
   return `${formatControlDuration(trackCellValue(cell, 'durationMs'))} × ${trackCellValue(cell, 'loopCount')} · 共 ${formatControlDuration(trackCellTotalMs(cell))}`;
 }
 
 function trackCellBusValue(cell) {
   if (!cell?.editable || cell.blocked) return trackCellStateLabel(cell || {});
+  const clips = trackCellClips(cell);
+  if (clips.length > 1) return `${clips.length} 段`;
   return `${formatControlCompactDuration(trackCellValue(cell, 'durationMs'))} × ${trackCellValue(cell, 'loopCount')}`;
 }
 
@@ -2451,6 +2665,8 @@ function timelineRowCurrentValue(row) {
 function timelineRowMaterial(row) {
   const cell = timelineRowCell(row);
   if (!cell || row.blockedReason) return '待证据';
+  const clips = trackCellClips(cell);
+  if (clips.length > 1) return `${clips.length} 段波形`;
   return materialLabelForCell(cell);
 }
 
@@ -2478,6 +2694,12 @@ function trackCellStartLine(cell) {
 }
 
 function trackCellTotalMs(cell) {
+  const clips = trackCellClips(cell);
+  if (clips.length) {
+    return Math.max(0, ...clips.map((clip) => (
+      (Number(clip.startMs) || 0) + (Number(clip.durationMs) || 0) * (Number(clip.loopCount) || 1)
+    )));
+  }
   return (Number(trackCellValue(cell, 'startMs')) || 0)
     + (Number(trackCellValue(cell, 'durationMs')) || 0) * (Number(trackCellValue(cell, 'loopCount')) || 1);
 }
@@ -2486,22 +2708,32 @@ function trackCellByKey(key) {
   return boardTrackItems.value.find((item) => item.cell.key === key)?.cell || null;
 }
 
-function timelineClipForCell(cellKey, projectDuration) {
+function timelineClipsForCell(cellKey, projectDuration) {
   const cell = trackCellByKey(cellKey);
-  if (!cell?.editable || cell.blocked) return null;
-  const startMs = Math.max(0, Number(trackCellValue(cell, 'startMs')) || 0);
-  const durationMs = Math.max(1, Number(trackCellValue(cell, 'durationMs')) || 1);
-  const loopCount = Math.max(1, Number(trackCellValue(cell, 'loopCount')) || 1);
-  const activeMs = durationMs * loopCount;
-  const totalMs = Math.max(1, Number(projectDuration) || 0, startMs + activeMs);
-  const left = Math.min(94, Math.max(0, (startMs / totalMs) * 100));
-  const width = Math.max(8, Math.min(100 - left, (activeMs / totalMs) * 100));
-  return {
-    style: { left: `${left}%`, width: `${width}%` },
-    label: materialLabelForCell(cell),
-    detail: `${formatControlCompactDuration(durationMs)} × ${loopCount} · ${formatControlCompactDuration(startMs)} 起`,
-    ariaLabel: `${cell.slotLabel} ${cell.label} 时间线片段，起点 ${formatControlDuration(startMs)}，每圈 ${formatControlDuration(durationMs)}，循环 ${loopCount} 次`,
-  };
+  if (!cell?.editable || cell.blocked) return [];
+  const clips = trackCellClips(cell);
+  const totalMs = Math.max(
+    1,
+    Number(projectDuration) || 0,
+    ...clips.map((clip) => (Number(clip.startMs) || 0) + (Number(clip.durationMs) || 1) * (Number(clip.loopCount) || 1)),
+  );
+  return clips.map((clip, index) => {
+    const startMs = Math.max(0, Number(clip.startMs) || 0);
+    const durationMs = Math.max(1, Number(clip.durationMs) || 1);
+    const loopCount = Math.max(1, Number(clip.loopCount) || 1);
+    const activeMs = durationMs * loopCount;
+    const left = Math.min(96, Math.max(0, (startMs / totalMs) * 100));
+    const width = Math.max(6, Math.min(100 - left, (activeMs / totalMs) * 100));
+    const material = materialLabelForClip(cell, clip);
+    return {
+      key: clip.id || `${cell.key}-clip-${index + 1}`,
+      index,
+      style: { left: `${left}%`, width: `${width}%`, '--clip-row': `${index % 3}` },
+      label: material,
+      detail: `${formatControlCompactDuration(durationMs)}×${loopCount} @${formatControlCompactDuration(startMs)}`,
+      ariaLabel: `${cell.slotLabel} ${cell.label} 第 ${index + 1} 段，${material}，起点 ${formatControlDuration(startMs)}，片段 ${formatControlDuration(durationMs)}，循环 ${loopCount} 次`,
+    };
+  });
 }
 
 function timelineRowDurationSeconds(row) {
@@ -2577,20 +2809,43 @@ function cleanupTimelineDrag() {
   window.removeEventListener('pointercancel', endTimelinePointerDrag);
 }
 
-function beginTimelineClipInteraction(row, mode, event) {
+function updateTrackClip(cell, clipIndex, fields, label = '片段') {
+  if (!cell?.editable || cell.blocked) return;
+  const index = Math.max(0, Math.round(Number(clipIndex) || 0));
+  commitWorkspaceMutation(`${cell.slotLabel || '轨道'} ${cell.label} ${label}`, () => {
+    const edit = { ...trackCellEdit(cell) };
+    const clips = trackCellClips(cell);
+    const target = { ...(clips[index] || clips[0] || normalizeTrackClip(cell, {}, 0)), ...fields };
+    target.startMs = Math.max(0, Math.round(Number(target.startMs) || 0));
+    target.durationMs = Math.max(MIN_TIMELINE_CLIP_MS, Math.round(Number(target.durationMs) || MIN_TIMELINE_CLIP_MS));
+    target.loopCount = Math.max(1, Math.min(512, Math.round(Number(target.loopCount) || 1)));
+    target.materialId = String(target.materialId || cell.materialId || 'current');
+    clips[index] = normalizeTrackClip(cell, target, index);
+    edit.clips = clips;
+    edit.materialId = clips[0].materialId;
+    edit.startMs = clips[0].startMs;
+    edit.durationMs = clips[0].durationMs;
+    edit.loopCount = clips[0].loopCount;
+    trackCellOverrides[cell.key] = edit;
+  }, { coalesceKey: `track:${cell.key}:clip:${clipIndex}` });
+}
+
+function beginTimelineClipInteraction(row, mode, event, clipIndex = 0) {
   const cell = trackCellByKey(row?.cellKey);
   if (!cell?.editable || cell.blocked || event?.button > 0) return;
   selectTimelineRow(row);
   const canvas = event.currentTarget?.closest?.('.scene-project__lane-canvas');
   const rect = canvas?.getBoundingClientRect?.();
   if (!rect?.width) return;
-  const startMs = Math.max(0, Number(trackCellValue(cell, 'startMs')) || 0);
-  const durationMs = Math.max(MIN_TIMELINE_CLIP_MS, Number(trackCellValue(cell, 'durationMs')) || MIN_TIMELINE_CLIP_MS);
-  const loopCount = Math.max(1, Number(trackCellValue(cell, 'loopCount')) || 1);
+  const clip = trackCellClips(cell)[Math.max(0, Math.round(Number(clipIndex) || 0))] || firstTrackCellClip(cell);
+  const startMs = Math.max(0, Number(clip?.startMs) || 0);
+  const durationMs = Math.max(MIN_TIMELINE_CLIP_MS, Number(clip?.durationMs) || MIN_TIMELINE_CLIP_MS);
+  const loopCount = Math.max(1, Number(clip?.loopCount) || 1);
   const activeMs = durationMs * loopCount;
   timelineDrag.value = {
     pointerId: event.pointerId,
     cellKey: cell.key,
+    clipIndex: Math.max(0, Math.round(Number(clipIndex) || 0)),
     mode,
     startX: event.clientX,
     canvasWidth: rect.width,
@@ -2639,11 +2894,11 @@ function handleTimelinePointerMove(event) {
   }
 
   if (nextStartMs !== drag.lastStartMs) {
-    updateTrackCell(cell, 'startMs', nextStartMs);
+    updateTrackClip(cell, drag.clipIndex, { startMs: nextStartMs }, '移动片段');
     drag.lastStartMs = nextStartMs;
   }
   if (nextDurationMs !== drag.lastDurationMs) {
-    updateTrackCell(cell, 'durationMs', nextDurationMs);
+    updateTrackClip(cell, drag.clipIndex, { durationMs: nextDurationMs }, '调整片段长度');
     drag.lastDurationMs = nextDurationMs;
   }
 }
@@ -2757,10 +3012,11 @@ const timelineRows = computed(() => {
         trackLabel: '待证据',
         trackMeta: roleLabels[slot.role] || slot.role,
         kind: 'blocked',
-        clip: null,
+        endpointId: '',
+        clips: [],
         points: '',
         blocks: [],
-        blockedReason: slot.blockedReason || '该代际只进入计划候选，等待官方或第一方证据。',
+        blockedReason: slot.blockedReason || '该设备资料存在，但小念功能映射待核验。',
       });
       continue;
     }
@@ -2787,7 +3043,8 @@ const timelineRows = computed(() => {
         trackLabel: displayChannel ? `${displayChannel} 通道` : roleLabel,
         trackMeta: roleLabel,
         kind: track.kind,
-        clip: timelineClipForCell(cellKey, projectDuration),
+        endpointId: trackCellByKey(cellKey)?.endpointId || '',
+        clips: timelineClipsForCell(cellKey, projectDuration),
         points: track.kind === 'electrical' ? electricalPoints(track, project.durationMs) : '',
         blocks: track.kind === 'actuator' ? actuatorBlocks(track, project.durationMs) : [],
       });
@@ -2803,7 +3060,7 @@ const timelineGroups = computed(() => {
       const group = {
         key: row.label,
         label: row.label,
-        detail: row.blockedReason ? '待证据候选' : '同一设备实例的轨道一起调整',
+        detail: row.blockedReason ? '映射待核验' : '同一设备实例的轨道一起调整',
         channels: [],
         rows: [],
       };
@@ -2827,7 +3084,7 @@ const timelineGroups = computed(() => {
     group.blockedCount = blockedCount;
     group.windowLabel = windowMs ? formatDuration(windowMs) : '待证据';
     if (group.rows.some((row) => row.blockedReason)) {
-      group.detail = '待证据候选';
+      group.detail = '映射待核验';
     } else {
       const firstMeta = group.rows.find((row) => row.trackMeta)?.trackMeta || '轨道';
       const channelText = group.channels.length > 1
@@ -2839,6 +3096,7 @@ const timelineGroups = computed(() => {
     group.badges = group.rows.map((row) => {
       const cell = trackCellByKey(row.cellKey);
       const value = row.blockedReason ? '待证据' : trackCellBusValue(cell);
+      const enabled = Boolean(cell?.editable && !cell.blocked && trackCellValue(cell, 'enabled'));
       const material = cell?.editable && !cell.blocked
         ? materialLabelForCell(cell)
         : '待证据';
@@ -2864,9 +3122,11 @@ const timelineGroups = computed(() => {
         loop,
         countdown,
         kind: row.kind,
+        enabled,
+        toggleable: Boolean(cell?.editable && !cell.blocked),
         blocked: row.kind === 'blocked',
         meta,
-        style: row.clip?.style || { left: '0%', width: row.kind === 'blocked' ? '100%' : '0%' },
+        style: row.clips?.[0]?.style || { left: '0%', width: row.kind === 'blocked' ? '100%' : '0%' },
         row,
       };
     });
@@ -2876,7 +3136,7 @@ const timelineGroups = computed(() => {
 });
 const timelineMarks = computed(() => [0, 0.25, 0.5, 0.75, 1].map((position) => ({
   position,
-  label: formatDuration((summary.value.durationMs || 0) * position),
+  label: formatDuration(timelineProjectDuration.value * position),
 })));
 
 async function compilePreview() {
@@ -2932,28 +3192,28 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
 </script>
 
 <template>
-  <section class="scene-project" data-testid="scene-project-panel" :data-timeline-dragging="timelineDrag ? 'true' : 'false'">
+  <section class="scene-project" data-testid="scene-project-panel" :data-timeline-dragging="timelineDrag || materialWorkbench.timelineDragIds.length ? 'true' : 'false'">
     <section class="scene-project__surface" aria-labelledby="sceneProjectCommandTitle">
       <section class="scene-project__command-hero" aria-label="小念任务指挥区与不输出设备检查">
         <div class="scene-project__command-focus">
-          <div class="scene-project__command-title-row">
-            <span class="scene-project__command-kicker">小念工作台</span>
-            <h2 id="sceneProjectCommandTitle">波形工作台</h2>
-            <span class="scene-project__command-safe"><ShieldCheck :size="14" /> 不输出设备</span>
-          </div>
-          <aside
-            class="scene-project__xiaonian-projection"
-            :data-tone="commandHeroProjection.tone"
+          <div
+            class="scene-project__command-title-row"
             aria-label="小念当前判断与下一步"
             aria-live="polite"
           >
-            <header>
+            <span class="scene-project__command-kicker">小念正在陪伴</span>
+            <h2 id="sceneProjectCommandTitle">波形工作台</h2>
+            <span class="scene-project__command-safe"><ShieldCheck :size="14" /> 不输出设备</span>
+            <span
+              class="scene-project__xiaonian-projection"
+              :data-tone="commandHeroProjection.tone"
+            >
               <strong>小念</strong>
               <em>{{ commandHeroProjection.stateLabel }}</em>
-            </header>
-            <span class="scene-project__xiaonian-main">{{ commandHeroProjection.message }}</span>
-            <small class="scene-project__xiaonian-next">{{ commandHeroProjection.nextAction }}</small>
-          </aside>
+              <span class="scene-project__xiaonian-main">{{ commandHeroProjection.message }}</span>
+            </span>
+          </div>
+          <small class="scene-project__xiaonian-next">{{ commandHeroProjection.nextAction }}</small>
         </div>
         <div class="scene-project__command-track" aria-label="当前轨道">
           <span>正在编辑</span>
@@ -3002,13 +3262,12 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                   <span><PackageOpen :size="16" /><strong>波形池</strong><small>{{ materialShelfHint }}</small></span>
                   <em class="scene-project__material-status">{{ materialShelfStatus }}</em>
                   <button v-if="hiddenMaterialCount > 0" type="button" class="scene-project__material-restore-all" @click="restoreHiddenMaterials">恢复隐藏</button>
-                  <button type="button" class="scene-project__material-expand" :data-active="materialWorkbench.expanded" :aria-expanded="materialWorkbench.expanded" @click="toggleMaterialPoolExpanded">
-                    {{ materialWorkbench.expanded ? '收起' : (remainingMaterialCardCount ? `更多 ${remainingMaterialCardCount}` : '多选') }}
+                  <button type="button" class="scene-project__material-expand" :data-active="materialWorkbench.expanded" :aria-expanded="materialWorkbench.expanded" aria-label="展开或收起波形池管理" @click="toggleMaterialPoolExpanded">
+                    {{ materialWorkbench.expanded ? '收起' : (remainingMaterialCardCount ? `更多 ${remainingMaterialCardCount}` : '管理') }}
                   </button>
                 </header>
-                <div v-if="materialWorkbench.expanded || selectedBatchMaterialCount" class="scene-project__material-tools" aria-label="波形池多选操作">
-                  <span><strong>{{ selectedBatchMaterialCount ? `已选 ${selectedBatchMaterialCount}` : '多选波形' }}</strong><small>{{ materialBatchAssignmentHint }}</small></span>
-                  <button type="button" :disabled="materialBatchAssignmentPlan.length === 0" @click="assignSelectedShelfMaterial">铺到轨道</button>
+                <div v-if="materialWorkbench.expanded || selectedBatchMaterialCount" class="scene-project__material-tools" aria-label="波形池当前选择操作">
+                  <span><strong>{{ selectedBatchMaterialCount ? `已选 ${selectedBatchMaterialCount}` : '选择波形' }}</strong><small>{{ materialBatchAssignmentHint }}</small></span>
                   <button type="button" :disabled="selectedBatchMaterialCount === 0" @click="previewSelectedMaterials">预览</button>
                   <button type="button" :disabled="selectedBatchMaterialCount === 0" @click="hideSelectedShelfMaterials">移出</button>
                   <button type="button" :disabled="selectedBatchMaterialCount === 0" @click="clearMaterialBatchSelection">清空</button>
@@ -3027,21 +3286,21 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                     :data-preview-intent="materialPreviewIntent(item) ? (materialWorkbench.previewIntentSource || 'natural') : 'none'"
                     :data-favorite="materialFavorite(item) ? 'true' : 'false'"
                     :data-duplicate="materialDuplicateHint(item) ? 'true' : 'false'"
-                    :draggable="canReorderShelfMaterial(item)"
                     :aria-grabbed="materialDragging(item) ? 'true' : 'false'"
                     role="listitem"
-                    @dragstart="startMaterialDrag($event, item)"
                     @dragenter.prevent="enterMaterialDrop(item)"
                     @dragover.prevent="enterMaterialDrop(item)"
                     @drop.prevent="dropShelfMaterial($event, item)"
-                    @dragend="finishMaterialDrag"
                   >
                     <button
                       v-if="canReorderShelfMaterial(item)"
                       type="button"
                       class="scene-project__material-grip scene-project__material-grip--mini"
+                      draggable="true"
                       :aria-label="`拖动 ${item.label} 调整波形顺序，Alt 加方向键也可以移动`"
                       aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown"
+                      @dragstart="startMaterialDrag($event, item)"
+                      @dragend="finishMaterialDrag"
                       @pointerdown="startMaterialPointerReorder($event, item)"
                       @pointermove="moveMaterialPointerReorder"
                       @pointerup="finishMaterialPointerReorder"
@@ -3064,6 +3323,7 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                     <button
                       type="button"
                       class="scene-project__material-mini-card"
+                      :draggable="!item.disabled && !item.restoreAll"
                       :data-state="materialChipState(item)"
                       :data-preview="materialPreviewing(item) ? 'true' : 'false'"
                       :data-preview-intent="materialPreviewIntent(item) ? (materialWorkbench.previewIntentSource || 'natural') : 'none'"
@@ -3072,6 +3332,8 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                       :aria-pressed="materialWorkbench.expanded ? materialSelectedForBatch(item) : item.selected && !item.disabled"
                       :aria-label="materialChipAriaLabel(item)"
                       :title="item.previewHint"
+                      @dragstart="startMaterialTimelineDrag($event, item)"
+                      @dragend="finishMaterialTimelineDrag"
                       @pointerenter="startMaterialNaturalPreview(item, 'hover')"
                       @pointerleave="clearMaterialNaturalPreview(item)"
                       @pointerdown="startMaterialNaturalPreview(item, 'press')"
@@ -3115,11 +3377,27 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                       <small>{{ group.activeCount }} 启用 · {{ group.rows.length }} 轨{{ group.blockedCount > 0 ? ` · ${group.blockedCount} 阻断` : '' }}</small>
                     </span>
                     <span class="scene-project__lane-group-channels" aria-label="设备通道摘要">
-                      <em v-for="badge in group.badges" :key="`head-${badge.key}`" :data-kind="badge.kind" :data-selected="selectedTrack?.cell?.key === badge.cellKey">{{ badge.label }} · {{ badge.value }}</em>
+                      <button
+                        v-for="badge in group.badges"
+                        :key="`head-${badge.key}`"
+                        type="button"
+                        class="scene-project__lane-group-channel"
+                        :disabled="!badge.toggleable"
+                        :data-kind="badge.kind"
+                        :data-enabled="badge.enabled ? 'true' : 'false'"
+                        :data-selected="selectedTrack?.cell?.key === badge.cellKey"
+                        :aria-pressed="badge.enabled ? 'true' : 'false'"
+                        :aria-label="`${group.label} ${badge.label} ${badge.value}，${badge.enabled ? '已启用，点击停用' : '已停用，点击启用'}。${badge.meta}`"
+                        @click="toggleGroupBadgeChannel(badge, $event)"
+                      >
+                        <strong>{{ badge.label.replace(' 通道', '') }}</strong>
+                        <small>{{ badge.value }}</small>
+                        <em>{{ badge.enabled ? '启用' : (badge.blocked ? '待证据' : '停用') }}</em>
+                      </button>
                     </span>
                   </header>
                   <div class="scene-project__lane-stack scene-project__lane-stack--nle" :aria-label="`${group.label} 轨道时间线`">
-                    <article v-for="row in group.rows" :key="row.key" class="scene-project__lane" :data-kind="row.kind" :data-track-key="row.cellKey || undefined" :data-selected="selectedTrack?.cell?.key === row.cellKey" :data-clickable="row.cellKey ? 'true' : 'false'" :role="row.cellKey ? 'group' : undefined" :aria-label="row.cellKey ? `${row.label} ${row.trackLabel || row.detail} 轨道，点击选择后在右侧检查器编辑` : undefined" :tabindex="row.cellKey ? 0 : undefined" @click="selectTimelineRow(row)" @keydown.enter.prevent="selectTimelineRow(row)" @keydown.space.prevent="selectTimelineRow(row)">
+                    <article v-for="row in group.rows" :key="row.key" class="scene-project__lane" :data-kind="row.kind" :data-endpoint="row.endpointId || undefined" :data-drop-state="timelineRowDropState(row)" :data-track-key="row.cellKey || undefined" :data-selected="selectedTrack?.cell?.key === row.cellKey" :data-clickable="row.cellKey ? 'true' : 'false'" :role="row.cellKey ? 'group' : undefined" :aria-label="row.cellKey ? `${row.label} ${row.trackLabel || row.detail} 轨道，点击选择后在右侧检查器编辑` : undefined" :tabindex="row.cellKey ? 0 : undefined" @click="selectTimelineRow(row)" @keydown.enter.prevent="selectTimelineRow(row)" @keydown.space.prevent="selectTimelineRow(row)">
                       <header>
                         <component :is="row.kind === 'electrical' ? Waves : Activity" :size="15" />
                         <span><strong>{{ row.trackLabel || row.detail }}</strong><small>{{ row.trackMeta || row.label }}</small></span>
@@ -3131,7 +3409,7 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                           <small><em>倒计时</em><strong>{{ timelineRowCountdownValue(row) }}</strong></small>
                         </span>
                       </header>
-                      <div class="scene-project__lane-canvas">
+                      <div class="scene-project__lane-canvas" @dragenter.prevent="enterTimelineMaterialDrop(row)" @dragover.prevent="enterTimelineMaterialDrop(row)" @dragleave="leaveTimelineMaterialDrop(row)" @drop.prevent.stop="dropMaterialOnTimeline(row, $event)">
                         <svg v-if="row.kind === 'electrical'" viewBox="0 0 1000 80" preserveAspectRatio="none" role="img" :aria-label="`${row.label}强弱曲线`">
                           <line v-for="y in [15, 42, 69]" :key="y" x1="0" :y1="y" x2="1000" :y2="y" />
                           <polyline :points="row.points" />
@@ -3140,10 +3418,10 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                         <template v-else>
                           <span v-for="block in row.blocks" :key="block.key" :style="{ left: block.left, width: block.width }"><em>{{ block.label }}</em></span>
                         </template>
-                        <button v-if="row.clip" type="button" class="scene-project__lane-clip" :style="row.clip.style" :aria-label="row.clip.ariaLabel" @pointerdown.stop="beginTimelineClipInteraction(row, 'move', $event)" @click.stop="selectTimelineRow(row)">
-                          <span class="scene-project__clip-handle" data-edge="start" aria-hidden="true" @pointerdown.stop="beginTimelineClipInteraction(row, 'resize-start', $event)"></span>
-                          <span class="scene-project__clip-content"><strong>{{ row.clip.label }}</strong><em>{{ row.clip.detail }}</em></span>
-                          <span class="scene-project__clip-handle" data-edge="end" aria-hidden="true" @pointerdown.stop="beginTimelineClipInteraction(row, 'resize-end', $event)"></span>
+                        <button v-for="clip in row.clips" :key="clip.key" type="button" class="scene-project__lane-clip" :data-clip-index="clip.index" :style="clip.style" :aria-label="clip.ariaLabel" @pointerdown.stop="beginTimelineClipInteraction(row, 'move', $event, clip.index)" @click.stop="selectTimelineRow(row)">
+                          <span class="scene-project__clip-handle" data-edge="start" aria-hidden="true" @pointerdown.stop="beginTimelineClipInteraction(row, 'resize-start', $event, clip.index)"></span>
+                          <span class="scene-project__clip-content"><strong>{{ clip.label }}</strong><em>{{ clip.detail }}</em></span>
+                          <span class="scene-project__clip-handle" data-edge="end" aria-hidden="true" @pointerdown.stop="beginTimelineClipInteraction(row, 'resize-end', $event, clip.index)"></span>
                         </button>
                         <i v-if="previewRun" class="scene-project__playhead" :style="{ left: `${previewProgress * 100}%` }" aria-hidden="true"></i>
                       </div>
@@ -3157,11 +3435,11 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
               </div>
               <section class="scene-project__templates" aria-labelledby="projectTemplateTitle">
                 <header>
-                  <span><Layers3 :size="16" /><strong id="projectTemplateTitle">推荐工程</strong><small>点一下会填入真实时间线；不是黑盒播放。</small></span>
-                  <em>可拆开学习</em>
+                  <span><Layers3 :size="16" /><strong id="projectTemplateTitle">推荐工程</strong><small>点一下填入时间线</small></span>
+                  <em>可拆模板</em>
                 </header>
                 <div class="scene-project__template-grid" role="list" aria-label="透明工程模板">
-                  <button v-for="template in projectTemplates" :key="template.key" type="button" class="scene-project__template-card" :data-active="activeTemplateKey === template.key" :aria-pressed="activeTemplateKey === template.key" @click="applyProjectTemplate(template)">
+                  <button v-for="template in projectTemplates" :key="template.key" type="button" class="scene-project__template-card" :data-active="activeTemplateKey === template.key" :aria-pressed="activeTemplateKey === template.key" :aria-label="`${template.label}，${template.detail}，写入 ${template.chips.join('、')}，${template.lesson}，不是黑盒播放`" @click="applyProjectTemplate(template)">
                     <span class="scene-project__template-kicker">{{ template.kicker }}</span>
                     <strong>{{ template.label }}</strong>
                     <small>{{ template.detail }}</small>
@@ -3314,22 +3592,23 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                   <input type="checkbox" role="switch" :checked="trackCellValue(selectedTrack.cell, 'enabled')" :aria-label="`${selectedTrack.row.label} ${selectedTrack.cell.label} 启用状态`" @change="updateTrackCell(selectedTrack.cell, 'enabled', $event.target.checked)" />
                 </label>
                 <div class="scene-project__track-editor-stack">
-                  <fieldset class="scene-project__edit-group">
+                  <fieldset v-if="selectedTrack.cell.materialOptions?.length > 1" class="scene-project__edit-group">
                     <legend>{{ trackCellMaterialHeading(selectedTrack.cell) }}</legend>
                     <div class="scene-project__option-pills">
                       <button v-for="material in selectedTrack.cell.materialOptions" :key="material.value" type="button" :data-active="trackCellValue(selectedTrack.cell, 'materialId') === material.value" @click="updateTrackCell(selectedTrack.cell, 'materialId', material.value)">{{ material.label }}</button>
                     </div>
                   </fieldset>
+                  <p v-else class="scene-project__single-material"><strong>{{ trackCellMaterialHeading(selectedTrack.cell) }}</strong><span>{{ materialLabelForCell(selectedTrack.cell) }}</span></p>
                   <section class="scene-project__value-picker">
                     <header>
-                      <span><em>每圈</em><strong>{{ formatControlDuration(trackCellValue(selectedTrack.cell, 'durationMs')) }}</strong><small>外层直接微调；档位只放进展开库。</small></span>
+                      <span><em>片段</em><strong>{{ formatControlDuration(trackCellValue(selectedTrack.cell, 'durationMs')) }}</strong><small>外层直接微调；档位只放进展开库。</small></span>
                       <div class="scene-project__value-stepper">
-                        <input class="scene-project__value-range" type="range" min="0.5" max="60" step="0.25" :value="secondsInputValue(trackCellValue(selectedTrack.cell, 'durationMs'))" aria-label="拖动调整选中轨道每圈时长" @input="updateTrackCellSeconds(selectedTrack.cell, 'durationMs', $event.target.value, MIN_TIMELINE_CLIP_MS, MAX_TIMELINE_LOOP_MS)" />
+                        <input class="scene-project__value-range" type="range" min="0.5" max="60" step="0.25" :value="secondsInputValue(trackCellValue(selectedTrack.cell, 'durationMs'))" aria-label="拖动调整选中轨道片段时长" @input="updateTrackCellSeconds(selectedTrack.cell, 'durationMs', $event.target.value, MIN_TIMELINE_CLIP_MS, MAX_TIMELINE_LOOP_MS)" />
                         <label><span>秒</span><input type="number" inputmode="decimal" min="0.5" max="60" step="0.25" :value="secondsInputValue(trackCellValue(selectedTrack.cell, 'durationMs'))" @input="updateTrackCellSeconds(selectedTrack.cell, 'durationMs', $event.target.value, MIN_TIMELINE_CLIP_MS, MAX_TIMELINE_LOOP_MS)" /></label>
                       </div>
                     </header>
                     <details class="scene-project__preset-drawer">
-                      <summary><span>档位库</span><em>把当前每圈加入或移出常用档</em><ChevronDown :size="14" /></summary>
+                      <summary><span>档位库</span><em>常用值</em><ChevronDown :size="14" /></summary>
                       <div class="scene-project__preset-tools">
                         <button type="button" @click="addPresetValue('trackDurationMs', trackCellValue(selectedTrack.cell, 'durationMs'))">加入当前</button>
                         <button type="button" :disabled="!isPresetVisible('trackDurationMs', trackCellValue(selectedTrack.cell, 'durationMs'))" @click="removePresetValue('trackDurationMs', trackCellValue(selectedTrack.cell, 'durationMs'))">删除当前档位</button>
@@ -3348,7 +3627,7 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                       </div>
                     </header>
                     <details class="scene-project__preset-drawer">
-                      <summary><span>档位库</span><em>把当前循环加入或移出常用档</em><ChevronDown :size="14" /></summary>
+                      <summary><span>档位库</span><em>常用值</em><ChevronDown :size="14" /></summary>
                       <div class="scene-project__preset-tools">
                         <button type="button" @click="addPresetValue('trackLoopCount', trackCellValue(selectedTrack.cell, 'loopCount'))">加入当前</button>
                         <button type="button" :disabled="!isPresetVisible('trackLoopCount', trackCellValue(selectedTrack.cell, 'loopCount'))" @click="removePresetValue('trackLoopCount', trackCellValue(selectedTrack.cell, 'loopCount'))">删除当前档位</button>
@@ -3367,7 +3646,7 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                       </div>
                     </header>
                     <details class="scene-project__preset-drawer">
-                      <summary><span>起点档位库</span><em>只保存常用起点，不替代拖拉片段</em><ChevronDown :size="14" /></summary>
+                      <summary><span>起点档位库</span><em>常用起点</em><ChevronDown :size="14" /></summary>
                       <div class="scene-project__preset-tools">
                         <button type="button" @click="addPresetValue('trackStartMs', trackCellValue(selectedTrack.cell, 'startMs'))">加入当前</button>
                         <button type="button" :disabled="!isPresetVisible('trackStartMs', trackCellValue(selectedTrack.cell, 'startMs'))" @click="removePresetValue('trackStartMs', trackCellValue(selectedTrack.cell, 'startMs'))">删除当前档位</button>
@@ -3411,9 +3690,9 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                         </button>
                         <em>{{ profile.badge }}</em>
                         <div class="scene-project__fleet-controls">
-                          <button type="button" :disabled="profileCount(item.key, profile.profileId) <= fleetLimits[item.key].min" :aria-label="`减少${item.label} ${profile.label} 数量`" @click="changeProfileCount(item.key, profile.profileId, -1)"><Minus :size="14" /></button>
-                          <strong aria-live="polite" :aria-label="`${item.label} ${profile.label} 当前数量 ${profileCount(item.key, profile.profileId)} 台`">{{ profileCount(item.key, profile.profileId) }}</strong>
-                          <button type="button" :disabled="familyCount(item.key) >= fleetLimits[item.key].max || profileCount(item.key, profile.profileId) >= fleetLimits[item.key].perProfileMax" :aria-label="`增加${item.label} ${profile.label} 数量`" @click="changeProfileCount(item.key, profile.profileId, 1)"><Plus :size="14" /></button>
+                          <button type="button" :disabled="profileCount(item.key, profile.profileId) <= fleetLimits[item.key].min" :aria-label="`减少${profileControlLabel(profile)} 数量`" @click="changeProfileCount(item.key, profile.profileId, -1)"><Minus :size="14" /></button>
+                          <strong aria-live="polite" :aria-label="`${profileControlLabel(profile)} 当前数量 ${profileCount(item.key, profile.profileId)} 台`">{{ profileCount(item.key, profile.profileId) }}</strong>
+                          <button type="button" :disabled="familyCount(item.key) >= fleetLimits[item.key].max || profileCount(item.key, profile.profileId) >= fleetLimits[item.key].perProfileMax" :aria-label="`增加${profileControlLabel(profile)} 数量`" @click="changeProfileCount(item.key, profile.profileId, 1)"><Plus :size="14" /></button>
                         </div>
                       </section>
                     </div>
@@ -3424,25 +3703,30 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
 
             <details class="scene-project__sidecar-panel scene-project__sidecar-panel--controls">
               <summary>
-                <span><strong>节奏与倒计时</strong><small>强弱 {{ engineering.strengthPercent }}% · 速度 {{ engineering.speedPercent }}% · {{ totalCountdownLabel() }}</small></span>
+                <span><strong>节奏与倒计时</strong><small>全局默认，选中轨道可覆盖</small></span>
+                <span class="scene-project__sidecar-summary-values" aria-label="当前节奏与倒计时">
+                  <em>强 {{ engineering.strengthPercent }}%</em>
+                  <em>速 {{ engineering.speedPercent }}%</em>
+                  <em>{{ totalCountdownLabel() }}</em>
+                </span>
                 <ChevronDown :size="15" />
               </summary>
             <section class="scene-project__quick scene-project__control-deck" aria-label="节奏、循环与倒计时">
               <header class="scene-project__deck-head">
-                <div><strong>节奏与倒计时</strong><span>先铺全局手感；点选轨道后仍可单独覆盖。</span></div>
+                <div><strong>全局默认</strong><span>选中轨道后仍可单独覆盖。</span></div>
                 <em>{{ activeEditableTrackCount }} 启用 · {{ timelineRows.length }} 可见 · {{ formatDuration(summary.durationMs) }}</em>
               </header>
               <div class="scene-project__feeling-rails">
                 <section class="scene-project__value-picker scene-project__value-picker--feel">
                   <header>
-                    <span><em>强弱手感</em><strong>{{ strengthLabel(engineering.strengthPercent) }} · {{ engineering.strengthPercent }}%</strong><small>滑动粗调，也能直接输入百分比。</small></span>
+                    <span><em>强弱</em><strong>{{ strengthLabel(engineering.strengthPercent) }} · {{ engineering.strengthPercent }}%</strong><small>滑动粗调，也能直接输入百分比。</small></span>
                     <div class="scene-project__value-stepper">
                       <input class="scene-project__value-range" type="range" min="10" max="150" step="1" :value="engineering.strengthPercent" aria-label="拖动调整强弱手感" @input="updateEngineeringPercent('strengthPercent', $event.target.value, 10, 150)" />
                       <label><span>%</span><input type="number" inputmode="numeric" min="10" max="150" step="1" :value="engineering.strengthPercent" @input="updateEngineeringPercent('strengthPercent', $event.target.value, 10, 150)" /></label>
                     </div>
                   </header>
                   <details class="scene-project__preset-drawer">
-                    <summary><span>档位库</span><em>把当前强弱加入或移出常用档</em><ChevronDown :size="14" /></summary>
+                    <summary><span>档位库</span><em>常用值</em><ChevronDown :size="14" /></summary>
                     <div class="scene-project__preset-tools">
                       <button type="button" @click="addPresetValue('strengthPercent', engineering.strengthPercent)">加入当前</button>
                       <button type="button" :disabled="!isPresetVisible('strengthPercent', engineering.strengthPercent)" @click="removePresetValue('strengthPercent', engineering.strengthPercent)">删除当前档位</button>
@@ -3454,14 +3738,14 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                 </section>
                 <section class="scene-project__value-picker scene-project__value-picker--feel">
                   <header>
-                    <span><em>节奏速度</em><strong>{{ speedLabel(engineering.speedPercent) }} · {{ engineering.speedPercent }}%</strong><small>滑动粗调，也能直接输入百分比。</small></span>
+                    <span><em>速度</em><strong>{{ speedLabel(engineering.speedPercent) }} · {{ engineering.speedPercent }}%</strong><small>滑动粗调，也能直接输入百分比。</small></span>
                     <div class="scene-project__value-stepper">
                       <input class="scene-project__value-range" type="range" min="25" max="200" step="1" :value="engineering.speedPercent" aria-label="拖动调整节奏速度" @input="updateEngineeringPercent('speedPercent', $event.target.value, 25, 200)" />
                       <label><span>%</span><input type="number" inputmode="numeric" min="25" max="200" step="1" :value="engineering.speedPercent" @input="updateEngineeringPercent('speedPercent', $event.target.value, 25, 200)" /></label>
                     </div>
                   </header>
                   <details class="scene-project__preset-drawer">
-                    <summary><span>档位库</span><em>把当前速度加入或移出常用档</em><ChevronDown :size="14" /></summary>
+                    <summary><span>档位库</span><em>常用值</em><ChevronDown :size="14" /></summary>
                     <div class="scene-project__preset-tools">
                       <button type="button" @click="addPresetValue('speedPercent', engineering.speedPercent)">加入当前</button>
                       <button type="button" :disabled="!isPresetVisible('speedPercent', engineering.speedPercent)" @click="removePresetValue('speedPercent', engineering.speedPercent)">删除当前档位</button>
@@ -3473,22 +3757,16 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                 </section>
               </div>
               <div class="scene-project__timing-grid">
-                <fieldset v-if="electricalSource">
-                  <legend>通道轨道</legend>
-                  <div class="scene-project__segments">
-                    <button v-for="channel in channelOptions" :key="channel.key" type="button" :data-active="engineering.channels[channel.key]" :aria-pressed="engineering.channels[channel.key]" @click="toggleElectricalChannel(channel.key)">{{ channel.label }}</button>
-                  </div>
-                </fieldset>
                 <section v-if="electricalSource" class="scene-project__value-picker">
                   <header>
-                    <span><em>循环次数</em><strong>{{ engineering.loopCount }} 次</strong><small>全局默认；单轨可覆盖。</small></span>
+                    <span><em>循环</em><strong>{{ engineering.loopCount }} 次</strong><small>全局默认；单轨可覆盖。</small></span>
                     <div class="scene-project__value-stepper">
                       <input class="scene-project__value-range" type="range" min="1" max="512" step="1" :value="engineering.loopCount" aria-label="拖动调整全局循环次数" @input="updateEngineeringCount('loopCount', $event.target.value)" />
                       <label><span>次</span><input type="number" inputmode="numeric" min="1" max="512" step="1" :value="engineering.loopCount" @input="updateEngineeringCount('loopCount', $event.target.value)" /></label>
                     </div>
                   </header>
                   <details class="scene-project__preset-drawer">
-                    <summary><span>档位库</span><em>把当前循环加入或移出常用档</em><ChevronDown :size="14" /></summary>
+                    <summary><span>档位库</span><em>常用值</em><ChevronDown :size="14" /></summary>
                     <div class="scene-project__preset-tools">
                       <button type="button" @click="addPresetValue('trackLoopCount', engineering.loopCount)">加入当前</button>
                       <button type="button" :disabled="!isPresetVisible('trackLoopCount', engineering.loopCount)" @click="removePresetValue('trackLoopCount', engineering.loopCount)">删除当前档位</button>
@@ -3500,14 +3778,14 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                 </section>
                 <section v-if="electricalSource" class="scene-project__value-picker">
                   <header>
-                    <span><em>每圈时长</em><strong>{{ formatControlDuration(engineering.loopDurationMs) }}</strong><small>全局默认；单轨可覆盖。</small></span>
+                    <span><em>片段时长</em><strong>{{ formatControlDuration(engineering.loopDurationMs) }}</strong><small>全局默认；单轨可覆盖。</small></span>
                     <div class="scene-project__value-stepper">
-                      <input class="scene-project__value-range" type="range" min="0.05" :max="secondsRangeMax(engineering.loopDurationMs, 180_000)" step="0.25" :value="secondsInputValue(engineering.loopDurationMs)" aria-label="拖动调整全局每圈时长" @input="updateEngineeringSeconds('loopDurationMs', $event.target.value, 50, 3_600_000)" />
+                      <input class="scene-project__value-range" type="range" min="0.05" :max="secondsRangeMax(engineering.loopDurationMs, 180_000)" step="0.25" :value="secondsInputValue(engineering.loopDurationMs)" aria-label="拖动调整全局片段时长" @input="updateEngineeringSeconds('loopDurationMs', $event.target.value, 50, 3_600_000)" />
                       <label><span>秒</span><input type="number" inputmode="decimal" min="0.05" max="3600" step="0.25" :value="secondsInputValue(engineering.loopDurationMs)" @input="updateEngineeringSeconds('loopDurationMs', $event.target.value, 50, 3_600_000)" /></label>
                     </div>
                   </header>
                   <details class="scene-project__preset-drawer">
-                    <summary><span>档位库</span><em>把当前每圈加入或移出常用档</em><ChevronDown :size="14" /></summary>
+                    <summary><span>档位库</span><em>常用值</em><ChevronDown :size="14" /></summary>
                     <div class="scene-project__preset-tools">
                       <button type="button" @click="addPresetValue('globalDurationMs', engineering.loopDurationMs)">加入当前</button>
                       <button type="button" :disabled="!isPresetVisible('globalDurationMs', engineering.loopDurationMs)" @click="removePresetValue('globalDurationMs', engineering.loopDurationMs)">删除当前档位</button>
@@ -3519,14 +3797,14 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                 </section>
                 <section class="scene-project__value-picker">
                   <header>
-                    <span><em>总倒计时</em><strong>{{ totalCountdownLabel() }}</strong><small>可自动跟随，也可直接设定。</small></span>
+                    <span><em>倒计时</em><strong>{{ totalCountdownLabel() }}</strong><small>可自动跟随，也可直接设定。</small></span>
                     <div class="scene-project__value-stepper">
                       <input class="scene-project__value-range" type="range" min="0" :max="secondsRangeMax(engineering.totalDurationMs, 1_800_000)" step="1" :value="secondsInputValue(engineering.totalDurationMs)" aria-label="拖动调整总倒计时" @input="updateEngineeringSeconds('totalDurationMs', $event.target.value, 0, 3_600_000)" />
                       <label><span>秒</span><input type="number" inputmode="decimal" min="0" max="3600" step="1" :value="secondsInputValue(engineering.totalDurationMs)" @input="updateEngineeringSeconds('totalDurationMs', $event.target.value, 0, 3_600_000)" /></label>
                     </div>
                   </header>
                   <details class="scene-project__preset-drawer">
-                    <summary><span>档位库</span><em>把当前倒计时加入或移出常用档</em><ChevronDown :size="14" /></summary>
+                    <summary><span>档位库</span><em>常用值</em><ChevronDown :size="14" /></summary>
                     <div class="scene-project__preset-tools">
                       <button type="button" @click="addPresetValue('countdownMs', engineering.totalDurationMs)">加入当前</button>
                       <button type="button" :disabled="!isPresetVisible('countdownMs', engineering.totalDurationMs)" @click="removePresetValue('countdownMs', engineering.totalDurationMs)">删除当前档位</button>
@@ -3538,9 +3816,9 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                 </section>
               </div>
               <aside class="scene-project__translation-strip" aria-label="设备翻译">
-                <span><em>设备翻译</em><strong>{{ summary.frequencyHz || '—' }} Hz · {{ summary.periodMs ? summary.periodMs.toFixed(1) : '—' }} ms</strong><small>系统把手感换算到目标主机能力</small></span>
-                <span><em>片段循环</em><strong>{{ formatControlDuration(engineering.loopDurationMs) }} × {{ engineering.loopCount }}</strong><small>每台 A/B 或 typed 轨道仍可单独改</small></span>
-                <span><em>总倒计时</em><strong>{{ totalCountdownLabel() }}</strong><small>可被单个轨道拉长或独立计时</small></span>
+                <span><em>翻译</em><strong>{{ summary.frequencyHz || '—' }} Hz · {{ summary.periodMs ? summary.periodMs.toFixed(1) : '—' }} ms</strong><small>系统把手感换算到目标主机能力</small></span>
+            <span><em>循环</em><strong>{{ formatControlDuration(engineering.loopDurationMs) }} × {{ engineering.loopCount }}</strong><small>每台 A/B 或 typed 轨道仍可单独改</small></span>
+                <span><em>倒计时</em><strong>{{ totalCountdownLabel() }}</strong><small>可被单个轨道拉长或独立计时</small></span>
               </aside>
             </section>
             </details>
@@ -3622,7 +3900,7 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
         <span><em>脉冲频率</em><strong>{{ summary.frequencyHz || '—' }} Hz</strong></span>
         <span><em>脉冲周期</em><strong>{{ summary.periodMs ? summary.periodMs.toFixed(2) : '—' }} ms</strong></span>
         <span><em>脉冲宽度</em><strong>{{ summary.pulseWidthUs || '—' }} us</strong></span>
-        <span><em>每圈时长</em><strong>{{ summary.clipDurationMs ? formatDuration(summary.clipDurationMs) : '—' }}</strong></span>
+        <span><em>片段时长</em><strong>{{ summary.clipDurationMs ? formatDuration(summary.clipDurationMs) : '—' }}</strong></span>
         <span><em>每拍时长</em><strong>{{ formatDuration(summary.beatDurationMs) }}</strong></span>
         <span><em>倒计时</em><strong>{{ totalCountdownLabel() }}</strong></span>
       </div>
@@ -3634,7 +3912,7 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
             <label v-if="electricalSource"><span>脉冲宽度</span><span class="scene-project__number"><input :value="engineering.pulseWidthUs" type="number" min="0" max="100" step="1" @input="updateEngineeringNumber('pulseWidthUs', $event.target.value, 0, 100)" /><em>us</em></span></label>
             <label v-if="electricalSource"><span>相位偏移</span><span class="scene-project__number"><input :value="engineering.phaseDegrees" type="number" min="0" max="360" step="1" @input="updateEngineeringNumber('phaseDegrees', $event.target.value, 0, 360)" /><em>deg</em></span></label>
             <label v-if="electricalSource"><span>采样间隔</span><span class="scene-project__number"><input :value="engineering.sampleIntervalMs" type="number" min="1" max="60000" step="1" @input="updateEngineeringNumber('sampleIntervalMs', $event.target.value, 1, 60000)" /><em>ms</em></span></label>
-            <label v-if="electricalSource"><span>每圈时长</span><span class="scene-project__number"><input :value="engineering.loopDurationMs" type="number" min="50" max="3600000" step="50" @input="updateEngineeringMilliseconds('loopDurationMs', $event.target.value, 50, 3600000)" /><em>ms</em></span></label>
+            <label v-if="electricalSource"><span>片段时长</span><span class="scene-project__number"><input :value="engineering.loopDurationMs" type="number" min="50" max="3600000" step="50" @input="updateEngineeringMilliseconds('loopDurationMs', $event.target.value, 50, 3600000)" /><em>ms</em></span></label>
             <label><span>总倒计时</span><span class="scene-project__number"><input :value="engineering.totalDurationMs" type="number" min="0" max="3600000" step="1000" @input="updateEngineeringMilliseconds('totalDurationMs', $event.target.value, 0, 3600000)" /><em>ms</em></span></label>
             <label><span>节拍速度</span><span class="scene-project__number"><input :value="engineering.tempoBpm" type="number" min="20" max="400" step="1" @input="updateEngineeringNumber('tempoBpm', $event.target.value, 20, 400)" /><em>BPM</em></span></label>
             <label><span>每小节拍数</span><span class="scene-project__number"><input :value="engineering.beatsPerBar" type="number" min="1" max="16" step="1" @input="updateEngineeringNumber('beatsPerBar', $event.target.value, 1, 16)" /><em>拍</em></span></label>

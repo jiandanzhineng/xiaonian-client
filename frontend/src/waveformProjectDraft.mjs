@@ -169,6 +169,15 @@ export function sceneTrackEditKey(slotId, endpointId, channel = null) {
 function trackEditFor(trackEdits = {}, slot, endpointId, channel = null) {
   const raw = trackEdits?.[sceneTrackEditKey(slot.id, endpointId, channel)];
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { enabled: true };
+  const clips = Array.isArray(raw.clips)
+    ? raw.clips.slice(0, 64).map((clip, index) => ({
+      id: typeof clip?.id === 'string' ? clip.id.slice(0, 80) : `clip-${index + 1}`,
+      materialId: typeof clip?.materialId === 'string' ? clip.materialId.slice(0, 80) : undefined,
+      startMs: optionalInteger(clip?.startMs, undefined, 0, 3_600_000),
+      durationMs: optionalInteger(clip?.durationMs, undefined, 1, 3_600_000),
+      loopCount: optionalInteger(clip?.loopCount, undefined, 1, 512),
+    })).filter((clip) => clip.durationMs !== undefined || clip.materialId !== undefined || clip.startMs !== undefined || clip.loopCount !== undefined)
+    : undefined;
   return {
     enabled: raw.enabled !== false,
     materialId: typeof raw.materialId === 'string' ? raw.materialId.slice(0, 80) : undefined,
@@ -176,6 +185,7 @@ function trackEditFor(trackEdits = {}, slot, endpointId, channel = null) {
     durationMs: optionalInteger(raw.durationMs, undefined, 1, 3_600_000),
     loopCount: optionalInteger(raw.loopCount, undefined, 1, 512),
     countdownIncluded: raw.countdownIncluded !== false,
+    ...(clips?.length ? { clips } : {}),
   };
 }
 
@@ -201,6 +211,12 @@ function applyClipEdit(clip = {}, edit = {}) {
       atMs: scaleClipAtMs(point.atMs, originalDuration, durationMs),
     }));
   }
+  if (Array.isArray(clip.frames)) {
+    next.frames = clip.frames.map((frame) => ({
+      ...frame,
+      atMs: scaleClipAtMs(frame.atMs, originalDuration, durationMs),
+    }));
+  }
   if (Array.isArray(clip.events)) {
     next.events = clip.events.map((event) => {
       const atMs = scaleClipAtMs(event.atMs, originalDuration, durationMs);
@@ -215,10 +231,14 @@ function applyClipEdit(clip = {}, edit = {}) {
 
 function applyTrackEdit(track, edit = {}) {
   if (!track || edit.enabled === false) return null;
+  const sourceClips = track.clips || [];
+  const clips = Array.isArray(edit.clips) && edit.clips.length
+    ? edit.clips.map((clipEdit, index) => applyClipEdit(sourceClips[Math.min(index, sourceClips.length - 1)] || sourceClips[0] || {}, clipEdit))
+    : sourceClips.map((clip) => applyClipEdit(clip, edit));
   return {
     ...track,
     ...(edit.countdownIncluded === false ? { required: false } : {}),
-    clips: (track.clips || []).map((clip) => applyClipEdit(clip, edit)),
+    clips,
   };
 }
 
@@ -576,6 +596,54 @@ function editedElectricalSourceTrack(project, sourceTrack, edit = {}, channel = 
   return track || sourceTrack;
 }
 
+function sourceTrackForClipMaterial(project, sourceTrack, materialId, channel = 'A') {
+  const safeMaterialId = safeIdPart(materialId || '');
+  if (!safeMaterialId) return sourceTrack;
+  const material = (project?.materials?.waveforms || []).find((item) => safeIdPart(item?.id) === safeMaterialId);
+  return material?.tracks?.find((item) => (item.channel || 'A') === channel) || sourceTrack;
+}
+
+function editableElectricalSceneTrackFromEdit(project, sourceTrack, slot, endpointId, channel, suffix = '', edit = {}) {
+  if (!Array.isArray(edit.clips) || edit.clips.length === 0) {
+    return editableElectricalSceneTrack(
+      editedElectricalSourceTrack(project, sourceTrack, edit, channel),
+      slot,
+      endpointId,
+      channel,
+      suffix,
+      edit,
+    );
+  }
+  if (edit.enabled === false) return null;
+  const clips = edit.clips.flatMap((clipEdit, index) => {
+    const materialTrack = sourceTrackForClipMaterial(project, sourceTrack, clipEdit.materialId || edit.materialId, channel);
+    const sourceClip = materialTrack?.clips?.[0] || sourceTrack?.clips?.[0];
+    if (!sourceClip) return [];
+    const editedClip = applyClipEdit(sourceClip, clipEdit);
+    const points = clipFramesToPoints(editedClip);
+    if (!points.length) return [];
+    return [{
+      id: `${safeIdPart(materialTrack.id || sourceTrack.id)}-${safeIdPart(channel)}-${index + 1}${suffix}`,
+      label: `${materialTrack.name || sourceTrack.name || '波形'} ${channel}`,
+      startMs: integer(editedClip.startMs, 0, 0, 3_600_000),
+      durationMs: integer(editedClip.durationMs, 1000, 1, 3_600_000),
+      loopCount: integer(editedClip.loopCount, 1, 1, 512),
+      points,
+    }];
+  });
+  if (!clips.length) return null;
+  return {
+    id: `${slot.id}-${safeIdPart(endpointId)}-${safeIdPart(channel)}${suffix}`,
+    name: `${slot.label} ${channel} 波形`,
+    kind: 'electrical',
+    slotId: slot.id,
+    endpointId,
+    channel,
+    ...(edit.countdownIncluded === false ? { required: false } : {}),
+    clips,
+  };
+}
+
 function actuatorEventsToClip(track, label) {
   const events = (Array.isArray(track.events) ? track.events : []).map((event) => ({
     atMs: integer(event.atMs, 0, 0, 3_600_000),
@@ -641,8 +709,9 @@ export function buildWorkspaceSceneProjectV2({
       for (const sourceTrack of electricalTracks) {
         const channel = sourceTrack.channel || 'A';
         const edit = trackEditFor(trackEdits, slot, 'electrical.pulse', channel);
-        const track = editableElectricalSceneTrack(
-          editedElectricalSourceTrack(project, sourceTrack, edit, channel),
+        const track = editableElectricalSceneTrackFromEdit(
+          project,
+          sourceTrack,
           slot,
           'electrical.pulse',
           channel,
@@ -657,8 +726,9 @@ export function buildWorkspaceSceneProjectV2({
       if (allowCunzhiEnvelope) {
         for (const sourceTrack of electricalTracks.slice(0, 1)) {
           const edit = trackEditFor(trackEdits, slot, 'electrical.envelope', 'E');
-          const track = editableElectricalSceneTrack(
-            editedElectricalSourceTrack(project, sourceTrack, edit, sourceTrack.channel || 'A'),
+          const track = editableElectricalSceneTrackFromEdit(
+            project,
+            sourceTrack,
             slot,
             'electrical.envelope',
             'E',

@@ -338,7 +338,7 @@ Aceternity stateful-button/focus-card/timeline 的反馈与焦点原则，而不
 
 2026-08-11 第十五片生产转译补上工作台“敢试错”的信任层。真实生产 command hero 现在
 有紧凑 `刚刚 / 撤销 / 重做` dock：用户套用透明模板、调整设备数量、改全局手感、
-改单轨起点/循环/每圈、铺波形、收藏/隐藏/恢复/排序素材、调整 YCY 杯体/灌肠或 CUNZHI01
+改单轨起点/循环/片段时长、拖入波形、收藏/隐藏/恢复/排序素材、调整 YCY 杯体/灌肠或 CUNZHI01
 typed 动作后，都能在同一工作台看到最近动作并撤销/重做。这个切片借鉴的是 Aceternity
 stateful-button 的动作反馈、floating-dock 的紧凑命令组织和 timeline 的因果连续性；
 没有引入 React/Tailwind/Motion，也没有新建历史页、抽屉或管理面板。浏览器矩阵实际抓到

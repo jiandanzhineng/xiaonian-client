@@ -258,8 +258,8 @@ test('visible workspace draft becomes a valid scene v2 instance-and-channel proj
       { id: 'ycy-ems-1', label: 'YCY EMS V2 #1', profileId: 'ycy.ems.v2', role: 'electrical-host', instanceIndex: 1 },
       { id: 'cup-1', label: 'YCY 飞机杯 #1', profileId: 'ycy.cup.v1', role: 'cup', instanceIndex: 1 },
       { id: 'enema-1', label: 'YCY 灌肠机 #1', profileId: 'ycy.enema.v1', role: 'enema', instanceIndex: 1 },
-      { id: 'cunzhi-1', label: 'CUNZHI01 #1', profileId: 'cunzhi01.first-party', role: 'hybrid', instanceIndex: 1 },
-      { id: 'cup-candidate-2', label: 'YCY 飞机杯二代候选 #1', profileId: 'ycy.cup.v2.candidate', role: 'cup', instanceIndex: 1, blocked: true },
+      { id: 'cunzhi-1', label: 'CUNZHI01 V1 #1', profileId: 'cunzhi01.first-party', role: 'hybrid', instanceIndex: 1 },
+      { id: 'cup-candidate-2', label: 'YCY 飞机杯 V2 #1', profileId: 'ycy.cup.v2.candidate', role: 'cup', instanceIndex: 1, blocked: true },
     ],
   });
   const normalized = normalizeSceneProjectV2(scene);
@@ -326,6 +326,48 @@ test('track matrix edits alter only the concrete device channel they target', ()
   assert.doesNotMatch(JSON.stringify(scene), /deviceId|targetId|clientId|bluetoothAddress|bleAddress|apiKey|token/i);
 });
 
+test('one concrete electrical lane can compile multiple waveform clips from direct timeline drops', () => {
+  const project = buildWorkspaceWaveformProject({
+    source: 'library',
+    state: {
+      waveforms: [
+        { id: 'wave-1', name: '铺底波形', samples: [0, 45, 0] },
+        { id: 'wave-2', name: '叠加强拍', samples: [0, 90, 20, 0] },
+      ],
+      selectedWaveformId: 'wave-1',
+    },
+    engineering: { ...engineering, channels: { A: true, B: true }, loopDurationMs: 4000, loopCount: 2, totalDurationMs: 18_000 },
+  });
+  const editedKey = sceneTrackEditKey('ycy-ems-1', 'electrical.pulse', 'B');
+  const scene = buildWorkspaceSceneProjectV2({
+    project,
+    slots: [
+      { id: 'ycy-ems-1', label: 'YCY EMS V2 #1', profileId: 'ycy.ems.v2', role: 'electrical-host', instanceIndex: 1 },
+    ],
+    trackEdits: {
+      [editedKey]: {
+        clips: [
+          { materialId: 'wave-1', startMs: 0, durationMs: 2000, loopCount: 2 },
+          { materialId: 'wave-2', startMs: 5500, durationMs: 1500, loopCount: 3 },
+        ],
+      },
+    },
+  });
+  const normalized = normalizeSceneProjectV2(scene);
+  const ycyB = normalized.tracks.find((track) => track.slotId === 'ycy-ems-1' && track.channel === 'B');
+  const ycyA = normalized.tracks.find((track) => track.slotId === 'ycy-ems-1' && track.channel === 'A');
+
+  assert.equal(ycyB.clips.length, 2);
+  assert.deepEqual(ycyB.clips.map((clip) => clip.startMs), [0, 5500]);
+  assert.deepEqual(ycyB.clips.map((clip) => clip.durationMs), [2000, 1500]);
+  assert.deepEqual(ycyB.clips.map((clip) => clip.loopCount), [2, 3]);
+  assert.deepEqual(ycyB.clips[0].points.map((point) => point.valuePercent), [0, 45, 0]);
+  assert.deepEqual(ycyB.clips[1].points.map((point) => point.valuePercent), [0, 90, 20, 0]);
+  assert.equal(ycyA.clips.length, 1);
+  assert.equal(normalized.totalDurationMs, 18_000);
+  assert.doesNotMatch(JSON.stringify(scene), /deviceId|targetId|clientId|bluetoothAddress|bleAddress|apiKey|token/i);
+});
+
 test('transparent template edits become concrete DG-Lab, YCY EMS and CUNZHI tracks', () => {
   const project = buildWorkspaceWaveformProject({
     source: 'library',
@@ -362,7 +404,7 @@ test('transparent template edits become concrete DG-Lab, YCY EMS and CUNZHI trac
     slots: [
       { id: 'dglab-dglab-coyote-v4-1', label: 'DG-Lab V4 #1', profileId: 'dglab.coyote.v4', role: 'electrical-host', instanceIndex: 1 },
       { id: 'ycyEms-ycy-ems-v2-1', label: 'YCY EMS V2 #1', profileId: 'ycy.ems.v2', role: 'electrical-host', instanceIndex: 1 },
-      { id: 'cunzhi-cunzhi01-first-party-1', label: 'CUNZHI01 #1', profileId: 'cunzhi01.v1', role: 'hybrid', instanceIndex: 1 },
+      { id: 'cunzhi-cunzhi01-first-party-1', label: 'CUNZHI01 V1 #1', profileId: 'cunzhi01.v1', role: 'hybrid', instanceIndex: 1 },
     ],
     trackEdits,
   });
@@ -401,7 +443,7 @@ test('scene v2 draft refuses to pretend CUNZHI01 can receive frequency-sensitive
     engineering: { ...engineering, channels: { A: true, B: false } },
     linked: { cunzhiMotion: { enabled: true, valuePercent: 30, durationMs: 700 } },
   });
-  const slots = [{ id: 'cunzhi-1', label: 'CUNZHI01 #1', profileId: 'cunzhi01.first-party', role: 'hybrid', instanceIndex: 1 }];
+  const slots = [{ id: 'cunzhi-1', label: 'CUNZHI01 V1 #1', profileId: 'cunzhi01.first-party', role: 'hybrid', instanceIndex: 1 }];
   const scene = buildWorkspaceSceneProjectV2({ project, slots, allowCunzhiEnvelope: false });
   const normalized = normalizeSceneProjectV2(scene);
 
