@@ -259,6 +259,43 @@ async function inspectWorkspace(page) {
   });
 }
 
+async function assertEmbeddedSourceIntakeOnly(page, source) {
+  const sourcePanel = page.locator('.waveform-workspace__source-panel');
+  await sourcePanel.evaluate((element) => { element.open = true; });
+  const sourcePanelText = await sourcePanel.evaluate((element) => element.textContent || '');
+  assert.match(sourcePanelText, /加入统一时间线/, `${source} source panel must describe intake into the unified timeline`);
+  assert.doesNotMatch(
+    sourcePanelText,
+    /兼容工具|兼容试用|兼容回放|试用设备|播放设备|确认播放|预览确认|停止回放|停止当前波形/,
+    `${source} embedded source panel must not expose legacy single-device playback controls`,
+  );
+  assert.equal(
+    await sourcePanel.locator('.source-compatibility, .wave-compatibility, .wave-trial, .ycy-replay__run').count(),
+    0,
+    `${source} embedded source panel must not render duplicate replay/trial sections`,
+  );
+  if (source === 'ycy') {
+    assert.equal(
+      await sourcePanel.locator('.ycy-audio').count(),
+      0,
+      'embedded YCY recording source must not render microphone-follow device execution controls',
+    );
+  }
+}
+
+async function collapseWorkspaceDisclosures(page) {
+  await page.locator('.waveform-workspace__source-panel, .scene-project__sidecar-panel, .scene-project__preset-drawer').evaluateAll((elements) => {
+    for (const element of elements) element.open = false;
+  });
+  const materialExpand = page.locator('.scene-project__material-expand');
+  if (await materialExpand.count()) {
+    if (await materialExpand.first().getAttribute('aria-expanded') === 'true') {
+      await materialExpand.first().click();
+    }
+  }
+  await page.locator('.native-shell__content').evaluate((element) => { element.scrollTop = 0; });
+}
+
 async function assertKeyboardOrder(page) {
   const sourceButtons = page.locator('.scene-project__source-adapters button');
   await sourceButtons.first().focus();
@@ -594,6 +631,7 @@ async function main() {
           await page.locator('.scene-project__source-adapters').getByRole('button', { name: labels[source] }).click();
           const editorSelector = source === 'library' ? '.wave-studio' : source === 'ycy' ? '.ycy-replay:not(.dglab-replay)' : '.dglab-replay';
           await page.locator(`[data-testid="waveform-workspace"] ${editorSelector}`).waitFor();
+          await assertEmbeddedSourceIntakeOnly(page, source);
           if (source === 'dglab') {
             assert.equal(await page.locator('.dglab-replay__engineering').getAttribute('open'), null, 'file engineering detail must start collapsed');
             assert.match(await page.locator('.dglab-replay__preview').innerText(), /还没有选择文件[\s\S]*等待素材/);
@@ -608,6 +646,7 @@ async function main() {
             if (width > 480) assert.match(materialShelfText, /当前时间线继续使用波形库/);
             assert.match(await page.locator('.scene-project__timeline').innerText(), /DG-Lab V[34] #1[\s\S]*YCY EMS V[12] #1/);
           }
+          await page.locator('.waveform-workspace__source-panel').evaluate((element) => { element.open = false; });
           await assertWaveformSpaceBudget(page, width, theme, source);
           if (source === 'library') {
             const templatePanel = page.locator('.scene-project__templates');
@@ -861,6 +900,7 @@ async function main() {
             await page.locator('.scene-project__source-adapters').scrollIntoViewIfNeeded();
             await page.locator('.scene-project__source-adapters').getByRole('button', { name: /波形库/ }).click();
             await page.locator('.scene-project__track-editor').filter({ hasText: 'YCY EMS V2 #1' }).filter({ hasText: 'B 通道' }).waitFor();
+            await collapseWorkspaceDisclosures(page);
             assert.match(await page.locator('.scene-project__track-editor').innerText(), /YCY EMS V2 #1[\s\S]*B 通道/);
             const startButton = page.getByRole('button', { name: '检查编排' });
             await assertCenterClickable(page, startButton, 'virtual preview start');
@@ -902,8 +942,10 @@ async function main() {
       }
     }
 
+    await collapseWorkspaceDisclosures(page);
     for (let width = 320; width <= 1920; width += 40) {
       await setSettledViewport(page, width, width <= 420 ? 812 : 900);
+      await collapseWorkspaceDisclosures(page);
       assert.deepEqual(await inspectWorkspace(page), [], `continuous resize ${width}px`);
     }
 
@@ -1027,6 +1069,7 @@ async function main() {
       candidateGenerationBlocked: true,
       deviceBusChannelVisualization: true,
       transparentProjectTemplates: true,
+      embeddedSourceIntakeOnly: true,
       screenshots: fs.readdirSync(outputRoot).sort(),
     }, null, 2)}\n`);
   } finally {

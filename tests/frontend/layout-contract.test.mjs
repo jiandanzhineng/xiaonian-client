@@ -1159,10 +1159,28 @@ test('third-party bridge subview preserves legacy fields while delegating every 
   assert.doesNotMatch(link, /device-adapters|probeThirdPartyBridge|saveThirdPartyBridge|apiPost|fetchJson/);
 });
 
-test('YCY audio and replay subview exposes local preview, confirmation, import, and stop without owning transports', () => {
+test('workspace source adapters are intake-only while standalone compatibility remains guarded', () => {
+  assert.match(workspaceView, /<component :is="currentSource\.component" embedded intake-only \/>/);
+  assert.match(workspaceView, /<small>加入统一时间线<\/small>/);
+  assert.doesNotMatch(workspaceView, /兼容工具/);
+  assert.match(waveform, /<div v-if="!props\.intakeOnly" class="wave-compatibility">/);
+  assert.match(dglabReplay, /<div v-if="!props\.intakeOnly" class="source-compatibility">/);
+  assert.match(ycyReplay, /<div v-if="!props\.intakeOnly" class="source-compatibility">/);
+  assert.match(ycyReplay, /<section v-if="!props\.intakeOnly" class="ycy-audio" aria-label="麦克风跟随">/);
+  assert.match(ycyReplay, /粘贴 JSON 或选择文件，加入后交给统一时间线选择设备/);
+  assert.match(dglabReplay, /预览已生成。加入后继续在统一时间线选择设备。/);
+  assert.doesNotMatch(waveform, /<component :is="intakeOnly \? 'details' : 'div'" class="wave-compatibility"/);
+  assert.doesNotMatch(dglabReplay, /<component :is="intakeOnly \? 'details' : 'div'" class="source-compatibility"/);
+  assert.doesNotMatch(ycyReplay, /<component :is="intakeOnly \? 'details' : 'div'" class="source-compatibility"/);
+  assert.doesNotMatch(waveform, /<summary v-if="intakeOnly"><span>兼容试用<\/span>/);
+  assert.doesNotMatch(dglabReplay, /<summary v-if="intakeOnly"><span>兼容回放<\/span>/);
+  assert.doesNotMatch(ycyReplay, /<summary v-if="intakeOnly"><span>兼容回放<\/span>/);
+});
+
+test('standalone YCY audio and replay subview exposes local preview, confirmation, import, and stop without owning transports', () => {
   assert.match(ycyReplay, /aria-label="YCY 音频与录制"/);
   assert.match(ycyReplay, /<span>AUDIO \/ RECORDING<\/span><strong>音频与录制素材<\/strong>/);
-  assert.match(ycyReplay, /class="source-compatibility"/);
+  assert.match(ycyReplay, /v-if="!props\.intakeOnly" class="source-compatibility"/);
   assert.match(ycyReplay, /aria-label="麦克风跟随"/);
   assert.match(ycyReplay, /先试听电平，再确认设备动作/);
   assert.match(ycyReplay, /试听麦克风/);
@@ -1199,7 +1217,7 @@ test('YCY audio and replay subview exposes local preview, confirmation, import, 
   assert.doesNotMatch(ycyReplay, /WebSocket|MQTT|Token|apiKey|clientId|targetId|localhost\.run|ngrok/);
 });
 
-test('Pulse format adapter exposes engineering preview, confirm, and stop without owning transports', () => {
+test('standalone Pulse format adapter exposes engineering preview, confirm, and stop without owning transports', () => {
   assert.match(dglabReplay, /aria-label="波形文件导入"/);
   assert.match(dglabReplay, /<span>FILE INTAKE<\/span><strong>导入波形<\/strong>/);
   assert.match(dglabReplay, /选择波形文件/);
@@ -1209,7 +1227,7 @@ test('Pulse format adapter exposes engineering preview, confirm, and stop withou
   assert.match(dglabReplay, /accept="\.pulse,\.json/);
   assert.match(dglabReplay, /加入时间线/);
   assert.match(dglabReplay, /runtime\.importPulseWaveform/);
-  assert.match(dglabReplay, /class="source-compatibility"/);
+  assert.match(dglabReplay, /v-if="!props\.intakeOnly" class="source-compatibility"/);
   assert.match(dglabReplay, /预览已生成。再次点击确认按钮才会播放到设备。/);
   assert.match(dglabReplay, /请先加入波形文件/);
   assert.match(dglabReplay, /导入波形正在播放/);
@@ -1220,7 +1238,6 @@ test('Pulse format adapter exposes engineering preview, confirm, and stop withou
   assert.match(dglabReplay, /停止回放/);
   assert.match(dglabReplay, /role="status" aria-live="polite"/);
   assert.match(dglabReplay, /文件只提供素材/);
-  assert.match(dglabReplay, /旧版 DG-Lab 单设备流程/);
   assert.match(runtime, /previewDglabPulseJson/);
   assert.match(runtime, /playDglabPulseReplay/);
   assert.match(runtime, /stopDglabReplay/);

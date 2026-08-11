@@ -5,7 +5,7 @@ import { useXiaoNianRuntime } from '../runtime.mjs';
 import { createWaveformPresentation, filterWaveformsByBodyPart } from '../waveformPresentation.mjs';
 
 const emit = defineEmits(['close']);
-defineProps({
+const props = defineProps({
   embedded: { type: Boolean, default: false },
   intakeOnly: { type: Boolean, default: false },
 });
@@ -50,7 +50,10 @@ const trialBlocker = computed(() => {
 });
 const canRunTrial = computed(() => !trialBlocker.value && !state.outputBusy && !state.waveformBusy);
 const canRate = computed(() => Boolean(lastExecution.value));
-const trialBadge = computed(() => trialTone.value === 'ok' ? '已试用' : previewReady.value ? '待确认' : '预览优先');
+const trialBadge = computed(() => {
+  if (props.intakeOnly) return draftUnsaved.value ? '候选待保存' : '素材入口';
+  return trialTone.value === 'ok' ? '已试用' : previewReady.value ? '待确认' : '预览优先';
+});
 const trialButtonText = computed(() => {
   if (!selectedDeviceId.value) return '选择波形设备';
   return previewReady.value ? `确认 ${trialIntensity.value}% · ${trialDurationMs.value / 1000}秒` : '准备低强度试用';
@@ -169,9 +172,9 @@ async function stopPlayback() {
 
 <template>
   <section class="wave-studio" aria-label="小念波形工作台">
-    <header class="wave-head" :data-embedded="embedded ? 'true' : 'false'">
-      <button v-if="!embedded" type="button" class="wave-icon-button" title="返回联动" aria-label="返回联动" @click="emit('close')"><ArrowLeft :size="16" /></button>
-      <div><span>{{ embedded ? 'MATERIAL' : 'WAVE LAB' }}</span><strong>{{ embedded ? '选择素材' : '波形工作台' }}</strong></div>
+    <header class="wave-head" :data-embedded="props.embedded ? 'true' : 'false'">
+      <button v-if="!props.embedded" type="button" class="wave-icon-button" title="返回联动" aria-label="返回联动" @click="emit('close')"><ArrowLeft :size="16" /></button>
+      <div><span>{{ props.embedded ? 'MATERIAL' : 'WAVE LAB' }}</span><strong>{{ props.embedded ? '选择素材' : '波形工作台' }}</strong></div>
       <em :data-tone="trialTone">{{ trialBadge }}</em>
     </header>
 
@@ -219,8 +222,7 @@ async function stopPlayback() {
       <input v-model="creatorPrompt" maxlength="200" placeholder="例如：轻缓呼吸后短促收束" />
       <button type="submit" :disabled="state.waveformBusy || !creatorPrompt.trim()">{{ state.waveformBusy ? '生成中' : '生成候选' }}</button>
     </form>
-    <component :is="intakeOnly ? 'details' : 'div'" class="wave-compatibility">
-      <summary v-if="intakeOnly"><span>兼容试用</span><small>旧单设备低强度流程</small></summary>
+    <div v-if="!props.intakeOnly" class="wave-compatibility">
       <div class="wave-trial">
       <div class="trial-controls">
         <select v-model="selectedDeviceId" aria-label="试用设备">
@@ -240,6 +242,6 @@ async function stopPlayback() {
       <div v-if="canRate" class="wave-feedback" aria-label="波形反馈">
         <span>这一拍</span><button type="button" @click="sendFeedback('tooWeak')">偏弱</button><button type="button" @click="sendFeedback('fit')">合适</button><button type="button" @click="sendFeedback('tooStrong')">偏强</button>
       </div>
-    </component>
+    </div>
   </section>
 </template>

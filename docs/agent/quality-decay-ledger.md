@@ -1,5 +1,172 @@
 # Quality Decay Ledger
 
+## 2026-08-11 Source Adapter Intake-Only Ownership Slice
+
+Base commit and rollback point: `320dbb8` (`checkpoint: compact global judgment
+dock`) on branch `GDDZ`. Worktree at round start was clean except unrelated
+untracked `tmp/`, which remains untouched. Scope is the production Workspace
+source panel, `WaveformStudio.vue`, `DglabPulseReplayStudio.vue`,
+`YcyReplayStudio.vue`, focused layout/browser contracts and durable planning
+records. No backend route, scheduler, independent main-client transport, BLE,
+MQTT, firmware, credential, authorization token or physical-device binding is
+authorized or edited; hardware evidence remains `blocked`.
+
+### Before Action
+
+Actual-use script: a user opens `工作区`, keeps the central timeline visible,
+and taps `波形库`, `导入文件` or `录制动作` only to add or inspect source
+materials. The user should not see another small playback studio under the
+timeline asking for `试用设备`, `播放设备`, `确认播放`, `停止回放` or
+`停止当前波形`; concrete devices, channels, clips, preview, stop and blockers
+belong to the unified timeline and its selected-object inspector. If a source
+adapter needs old single-device replay for migration comparison, that behavior
+may remain in standalone compatibility mode only.
+
+False assumption being corrected: `intakeOnly` previously only wrapped the old
+execution panels in a collapsed `details`, which made tests pass but preserved
+the wrong responsibility. That is a classic AI-scaffold failure: the UI looked
+smaller while still carrying a second owner for playback, device choice,
+confirmation and stop. The correct assumption is source adapters are inputs to
+one creator-tool object model: `source pool -> timeline -> concrete devices ->
+capability tracks -> clips -> playhead/preview -> inspector -> routing`.
+
+Sibling audit: edited surfaces are the three embedded Workspace source adapters
+and the Workspace source-panel summary. Adjacent siblings checked are static
+layout contracts, browser source switching, YCY microphone-follow controls,
+DG-Lab Pulse replay controls, generic waveform trial controls and the material
+pool source buttons. Broader siblings remain `blocked` for later rounds:
+conversation repair projections, Settings diagnostics/device control, global
+pet compact/expanded state, SillyTavern compatibility HUD and packaged native
+Workspace evidence.
+
+Invocation evidence for this round: `node /Users/apple/.agent/verify-entrypoints.js`
+passed; reread `/Users/apple/.agent/DEVELOPMENT.md`, project `AGENTS.md`,
+requirements charter, long-term action plan, product roadmap, managed ledger,
+verification matrix, this ledger, `ui-ux-pro-max` `SKILL.md`,
+`quick-reference.md`, `pro-rules.md`,
+`docs/design/xiaonian-waveform-workbench-design-system.md` and
+`design-system/xiaonian-waveform-workbench/MASTER.md`; checked `npx` for
+Playwright availability. Ran `ui-ux-pro-max` design-system query `desktop
+companion waveform scene editor Apple-like dense creator workspace direct
+manipulation` with variance `8`, motion `6`, density `8`; UX query `source
+intake material pool no duplicate editor direct manipulation` returned zero
+results, so this slice falls back to the built-in priority rules and project
+Signal Loom rules for duplicate ownership; Vue stack query `Vue desktop
+interactive editor tabs file import stateful button responsive accessibility`
+selected semantic elements and dynamic ARIA. Rejected raw design-system output:
+minimal single-column marketing, large whitespace as quality proof, default
+violet/cyber palette, all-monospace HUD, decorative motion and React/Tailwind
+imports.
+
+Aceternity evidence: `npm run design:aceternity:list -- --offset 0/100/200
+--limit 100` returned all `276` registry items. Viewed `@aceternity/file-upload`,
+`@aceternity/tabs` and `@aceternity/stateful-button`; adopted only transferable
+principles: friendly file intake, active source capsules and state feedback
+inside the same action region. Rejected direct React/Tailwind/Radix/Motion/
+dropzone imports, hover-only discovery, marketing hero blocks, giant component
+galleries and any file-upload/replay pattern that creates a second workbench.
+Closeout refresh also reran `ui-ux-pro-max` searches for `desktop companion
+waveform creative workspace apple intuitive dense tool`, `direct manipulation
+timeline workspace accessibility responsive` and `app store pink dark fira
+creator tool`, then reran the Aceternity list at offsets `0/100/200` and viewed
+`@aceternity/file-upload`, `@aceternity/tabs` and `@aceternity/stateful-button`.
+Adopted again: dense task-bearing hierarchy, responsive no-horizontal-scroll
+checks, touch/focus accessibility, file-intake affordance, active capsules and
+stateful feedback. Rejected again: marketing/layout-only Bento, giant cards,
+hover-only critical controls, all-monospace or cyber skin, direct React/
+Tailwind/Radix/Motion/dropzone imports and any effect that hides timeline,
+STOP/status, blockers or source ownership.
+
+One-step horizon: hide old replay/trial/microphone-follow execution controls
+when the components are embedded with `intakeOnly`, keep standalone compatibility
+behavior guarded, and update browser/static tests to fail if duplicate controls
+return. Ten-step horizon: later persistent material library, YCY/DG-Lab import
+adapters, generated clips, undo/history and source-specific compatibility can
+share one timeline owner instead of re-splitting by file format or brand.
+Hundred-step horizon: as YCY/Yokonex, DG-Lab, CUNZHI01 and future devices expand,
+brand/file adapters must remain pluggable translators; otherwise every new
+protocol will regrow a shallow page and destroy the flagship one-page workspace.
+Counterfactual: hiding execution controls could remove a useful migration
+escape hatch. Guard: this slice keeps standalone compatibility behavior and
+runtime functions intact; only the embedded Workspace intake surface loses the
+duplicate owner.
+
+Planned falsification tests: static contracts must prove `WorkspaceView` embeds
+sources with `intakeOnly`, source summary no longer advertises `兼容工具`, old
+`intakeOnly ? details : div` compatibility wrappers are gone, and replay/trial/
+microphone-follow sections are guarded by `!props.intakeOnly`. Browser
+verification must open each real source panel and prove no embedded panel shows
+`试用设备`, `播放设备`, `确认播放`, `预览确认`, `停止回放`,
+`停止当前波形`, old compatibility wrappers or YCY microphone-follow execution
+controls while source intake and the main timeline still render.
+
+### Result And Evidence
+
+- `implemented`: `WorkspaceView.vue` source-panel copy now describes the source
+  panel as `加入统一时间线`, not `素材入口与兼容工具`, so the embedded source
+  surface no longer advertises old playback/tool ownership.
+- `implemented`: `WaveformStudio.vue`, `DglabPulseReplayStudio.vue` and
+  `YcyReplayStudio.vue` keep standalone compatibility behavior behind
+  `!props.intakeOnly`, while embedded Workspace mode hides legacy trial/replay
+  execution panels. YCY embedded intake also hides `麦克风跟随`, because that
+  is device execution/control rather than material intake.
+- `mock-tested`: `tests/frontend/layout-contract.test.mjs` now guards that the
+  Workspace embeds source components with `intake-only`, rejects the old
+  `兼容工具` summary, rejects `details` compatibility wrappers inside embedded
+  intake and requires `!props.intakeOnly` guards for generic waveform, DG-Lab
+  and YCY standalone execution sections.
+- `mock-tested`: `scripts/verify-waveform-workspace-browser.js` now opens each
+  real source panel in the production browser matrix and rejects
+  `兼容工具`, `兼容试用`, `兼容回放`, `试用设备`, `播放设备`, `确认播放`,
+  `预览确认`, `停止回放`, `停止当前波形`, old compatibility wrapper
+  selectors and embedded YCY microphone-follow execution controls. The closeout
+  rerun first exposed a verifier state leak: opening source panels for the new
+  check, then clicking source adapters later in the library flow, could leave
+  the source panel expanded and pollute continuous `320px` resize checks with
+  off-screen legacy-source content. The script now collapses Workspace
+  disclosures after source-specific checks and after each continuous viewport
+  change, preserving strict visual checks without weakening them.
+- `mock-tested`: focused verification passed after implementation:
+  `node --test tests/frontend/layout-contract.test.mjs` (`32/32`),
+  `node --test tests/frontend/waveformProjectDraft.test.mjs` (`20/20`),
+  `node --check scripts/verify-waveform-workspace-browser.js`,
+  `npm run build`, `git diff --check` and
+  the final `npm run verify:waveform-workspace:browser`. The browser verifier reported
+  `embeddedSourceIntakeOnly: true` while retaining the existing focused matrix:
+  `320/375/768/1024/1440/1920`, light/dark, `library/dglab/ycy`,
+  continuous resize, `125%` zoom, keyboard order, JSON intake, CUNZHI
+  fail-closed mutation control, candidate generation blocking, NLE
+  device/channel visualization, transparent templates and output-free
+  plan-only compilation.
+
+### Hostile Review
+
+This slice removes a duplicate owner from the embedded Workspace source panels;
+it does not redesign the full one-page workbench. The old single-device
+trial/replay flows remain available only when those components are opened as
+standalone compatibility surfaces, so migration comparison is preserved without
+polluting the primary timeline. The most important remaining risk is that
+future import, recording or provider adapters could regrow their own playback,
+confirmation, device selector, stop button, file gallery or hidden expert board
+unless the new static/browser contracts stay broad.
+
+No hardware, scheduler, independent main-client transport, BLE, MQTT,
+credential, permission, model route or real-device binding changed. The
+evidence is focused UI/contract evidence only. Whole-workbench flagship
+acceptance, persistent material-library management, richer timeline editing,
+large-width composition, phone lower-priority panel access, packaged/native,
+low-resource, real-user and hardware readback evidence remain `blocked`.
+
+Quality dimension assessment: functionality `improved` for source-adapter
+ownership and duplicate-studio prevention; safety `unchanged` because the
+slice hides embedded execution controls and touches no output route; evidence
+integrity `improved` through static and real-browser negative checks;
+installation `unchanged`; compatibility `unchanged` because standalone legacy
+flows remain guarded; UX `improved` for the focused intake surface while full
+Workspace acceptance remains `blocked`; performance `unchanged` beyond build
+and browser matrix; maintainability `improved` by making `intakeOnly`
+semantics explicit; observability `unchanged`; security `unchanged`.
+
 ## 2026-08-11 Global Judgment Compact Dock Slice
 
 Base commit and rollback point: `9bafc90` (`checkpoint: add waveform material

@@ -9,7 +9,7 @@ import {
 } from '../dglabReplay.mjs';
 
 const emit = defineEmits(['close']);
-defineProps({
+const props = defineProps({
   embedded: { type: Boolean, default: false },
   intakeOnly: { type: Boolean, default: false },
 });
@@ -42,6 +42,11 @@ const blocker = computed(() => {
 });
 const canPlay = computed(() => !blocker.value && !state.dglabReplayBusy && !state.outputBusy);
 const badgeText = computed(() => {
+  if (props.intakeOnly) {
+    if (imported.value?.pulse) return '已加入';
+    if (localPreview.value || pulseText.value.trim()) return '待加入';
+    return '等待文件';
+  }
   if (state.dglabReplayPlayback) return '播放中';
   if (replayArmed.value) return '待确认';
   if (imported.value?.pulse) return '已预览';
@@ -109,7 +114,7 @@ async function previewPulse() {
   const preview = await runtime.previewDglabPulseJson(pulseText.value);
   replayArmed.value = false;
   replayStatus.value = preview
-    ? '预览已生成。再次点击确认按钮才会播放到设备。'
+    ? props.intakeOnly ? '预览已生成。加入后继续在统一时间线选择设备。' : '预览已生成。再次点击确认按钮才会播放到设备。'
     : state.dglabReplayError || '预览失败';
   replayTone.value = preview ? 'ok' : 'warn';
 }
@@ -150,8 +155,8 @@ updateLocalPreview();
 
 <template>
   <section class="ycy-replay dglab-replay" aria-label="波形文件导入">
-    <header class="ycy-replay__head dglab-replay__head" :data-embedded="embedded ? 'true' : 'false'">
-      <button v-if="!embedded" type="button" class="ycy-icon-button dglab-replay__back" title="返回联动" aria-label="返回联动" @click="emit('close')"><ArrowLeft :size="16" /></button>
+    <header class="ycy-replay__head dglab-replay__head" :data-embedded="props.embedded ? 'true' : 'false'">
+      <button v-if="!props.embedded" type="button" class="ycy-icon-button dglab-replay__back" title="返回联动" aria-label="返回联动" @click="emit('close')"><ArrowLeft :size="16" /></button>
       <div><span>FILE INTAKE</span><strong>导入波形</strong></div>
       <em :data-tone="state.dglabReplayPlayback ? 'ok' : replayTone">{{ badgeText }}</em>
     </header>
@@ -197,8 +202,7 @@ updateLocalPreview();
       <p class="ycy-replay__note">文件只提供素材。加入后由同一个时间线选择设备并检查兼容性。</p>
     </section>
 
-    <component :is="intakeOnly ? 'details' : 'div'" class="source-compatibility">
-      <summary v-if="intakeOnly"><span>兼容回放</span><small>旧版 DG-Lab 单设备流程</small></summary>
+    <div v-if="!props.intakeOnly" class="source-compatibility">
       <section class="ycy-replay__run dglab-replay__run" aria-label="确认播放">
       <label>
         <span>播放设备</span>
@@ -218,6 +222,6 @@ updateLocalPreview();
         <Zap :size="13" />
         <span>播放前仍需设备在线、安全确认、DG-Lab 通道开启、有效保护与自动停止。</span>
       </section>
-    </component>
+    </div>
   </section>
 </template>

@@ -53,7 +53,7 @@ async function showSourcePanel(sourceKey = props.source) {
       <main class="waveform-workspace__editor" :data-source="source">
         <SceneProjectPanel ref="scenePanel" :source="source" @request-materials="showSourcePanel" />
         <details ref="sourcePanel" class="waveform-workspace__source-panel">
-          <summary><span><component :is="currentSource.icon" :size="16" /><strong>{{ currentSource.shortLabel }}</strong><small>素材入口与兼容工具</small></span><em>展开 / 收起</em></summary>
+          <summary><span><component :is="currentSource.icon" :size="16" /><strong>{{ currentSource.shortLabel }}</strong><small>加入统一时间线</small></span><em>展开 / 收起</em></summary>
           <div>
             <KeepAlive>
               <component :is="currentSource.component" embedded intake-only />

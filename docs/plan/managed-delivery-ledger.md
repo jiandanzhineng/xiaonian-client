@@ -1473,3 +1473,45 @@ tests/frontend/waveformProjectDraft.test.mjs`, `node --check
 scripts/verify-waveform-workspace-browser.js`, `git diff --check`,
 `npm run build` and `npm run verify:waveform-workspace:browser` passed before
 checkpointing.
+
+## Current Round: Source Adapter Intake-Only Ownership
+
+Live objective: keep `波形库`, `导入文件` and `录制动作` as source adapters for
+the unified Workspace timeline, not as hidden second replay studios. This is a
+focused information-architecture cleanup beneath the larger `Whole Workspace
+Integration Reset`.
+
+Actual-use script: the user is building one multi-device scene and opens a
+source panel only to add or inspect materials. Device selection, channels,
+timeline clips, preview, stop, blockers and repair must remain owned by the
+single scene timeline and selected-object inspector. Embedded source panels must
+not ask for `试用设备`, `播放设备`, `确认播放`, `预览确认`, `停止回放` or
+`停止当前波形`, and YCY `麦克风跟随` must not appear inside embedded material
+intake.
+
+2026-08-11 focused evidence update: `WorkspaceView.vue` now describes embedded
+source panels as `加入统一时间线`; `WaveformStudio.vue`,
+`DglabPulseReplayStudio.vue` and `YcyReplayStudio.vue` hide old execution
+sections under `props.intakeOnly` while preserving standalone compatibility
+behavior behind `!props.intakeOnly`. Static contracts and the production
+browser verifier now reject duplicate embedded compatibility wrappers, replay/
+trial controls and YCY microphone-follow execution controls. The fresh browser
+rerun also exposed and fixed verifier disclosure-state leakage: source adapter
+checks and source switching could leave the source panel open before continuous
+resize, so the verifier now collapses Workspace disclosures after source
+checks and after each continuous viewport change.
+
+Evidence level: `mock-tested`. Focused commands passed:
+`node --test tests/frontend/layout-contract.test.mjs` (`32/32`),
+`node --test tests/frontend/waveformProjectDraft.test.mjs` (`20/20`),
+`node --check scripts/verify-waveform-workspace-browser.js`, `npm run build`,
+`git diff --check` and `npm run verify:waveform-workspace:browser`, with
+`embeddedSourceIntakeOnly: true`.
+
+Unfinished carried forward: this does not redesign the whole Workspace or prove
+flagship UI acceptance. Persistent material records, source payload storage,
+automatic dedupe/merge review, full waveform preview playback, undo/history,
+multi-clip timeline editing, large-width composition, phone access for lower-
+priority link/log panels, packaged/native evidence, low-resource proof,
+real-user approval, independent main-client binding and hardware readback remain
+`blocked`.

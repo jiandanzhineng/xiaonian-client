@@ -291,3 +291,15 @@ tiny in-card badge over the waveform thumbnail: status stays attached to the
 object, but title, waveform preview and current values keep their space
 priority. This is recognition only, not automatic merge, deletion, ranking,
 backend library storage or final product acceptance.
+
+2026-08-11 `mock-tested`: the twelfth production adoption slice makes embedded
+source adapters intake-only again. The Workspace source panel now says
+`加入统一时间线`, and the generic waveform, DG-Lab file and YCY recording
+components hide old trial/replay/microphone-follow execution controls whenever
+they are embedded with `intakeOnly`. Standalone compatibility mode still keeps
+the old guarded flow for migration comparison, but the primary workbench no
+longer presents a second device selector, confirm-play area, stop button or
+hidden legacy playback studio under the timeline. This adopts the Signal Loom
+rule that sources supply materials while the timeline/inspector own execution,
+preview, routing, blockers and stop/recovery. It is a focused ownership repair,
+not final flagship workbench acceptance.

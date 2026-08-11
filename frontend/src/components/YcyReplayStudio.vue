@@ -9,7 +9,7 @@ import {
 } from '../ycyReplay.mjs';
 
 const emit = defineEmits(['close']);
-defineProps({
+const props = defineProps({
   embedded: { type: Boolean, default: false },
   intakeOnly: { type: Boolean, default: false },
 });
@@ -95,6 +95,12 @@ const canFollowAudio = computed(() => (
 ));
 const canPlay = computed(() => !blocker.value && !state.ycyReplayBusy && !state.outputBusy && !state.ycyAudioPreviewing);
 const badgeText = computed(() => {
+  if (props.intakeOnly) {
+    if (ycyPause.value.paused) return '暂停中';
+    if (imported.value?.recording) return '已加入';
+    if (localPreview.value) return '可加入';
+    return '先导入';
+  }
   if (state.ycyAudioFollowing) return '跟随中';
   if (state.ycyAudioPreviewing) return '麦克风预览';
   if (ycyPause.value.paused) return '暂停中';
@@ -112,6 +118,7 @@ const importedTitle = computed(() => imported.value?.recording?.name || localPre
 const importedSubtitle = computed(() => {
   if (imported.value?.recording) return '第一方录制已通过后端检查';
   if (localPreview.value) return `${localPreview.value.eventCount} 个事件 · ${localPreview.value.durationLabel}`;
+  if (props.intakeOnly) return '粘贴 JSON 或选择文件，加入后交给统一时间线选择设备';
   return '粘贴 JSON 或选择文件，导入后才会出现确认播放';
 });
 const recentRecordings = computed(() => Array.isArray(state.ycyMappings?.recordings) ? state.ycyMappings.recordings.slice(-4).reverse() : []);
@@ -148,7 +155,7 @@ async function importRecording() {
   const importedRecording = await runtime.importYcyRecordingJson(recordingText.value);
   replayArmed.value = false;
   replayStatus.value = importedRecording
-    ? '预览已生成。再次点击确认按钮才会播放到设备。'
+    ? props.intakeOnly ? '录制已加入统一时间线；设备和通道由上方轨道决定。' : '预览已生成。再次点击确认按钮才会播放到设备。'
     : state.ycyReplayError || '导入失败';
   replayTone.value = importedRecording ? 'ok' : 'warn';
 }
@@ -226,8 +233,8 @@ updateLocalPreview();
 
 <template>
   <section class="ycy-replay" aria-label="YCY 音频与录制">
-    <header class="ycy-replay__head" :data-embedded="embedded ? 'true' : 'false'">
-      <button v-if="!embedded" type="button" class="ycy-icon-button" title="返回联动" aria-label="返回联动" @click="emit('close')"><ArrowLeft :size="16" /></button>
+    <header class="ycy-replay__head" :data-embedded="props.embedded ? 'true' : 'false'">
+      <button v-if="!props.embedded" type="button" class="ycy-icon-button" title="返回联动" aria-label="返回联动" @click="emit('close')"><ArrowLeft :size="16" /></button>
       <div><span>AUDIO / RECORDING</span><strong>音频与录制素材</strong></div>
       <em :data-tone="badgeTone">{{ badgeText }}</em>
     </header>
@@ -237,7 +244,7 @@ updateLocalPreview();
       <span><em>{{ ycyPause.remainingLabel }}</em> 后解除；不会自动恢复输出，请重新确认播放。</span>
     </section>
 
-    <section class="ycy-audio" aria-label="麦克风跟随">
+    <section v-if="!props.intakeOnly" class="ycy-audio" aria-label="麦克风跟随">
       <div class="ycy-replay__title ycy-audio__title">
         <div><strong><AudioLines :size="14" />麦克风跟随</strong><span>先试听电平，再确认设备动作</span></div>
         <small>{{ state.ycyAudioFollowing ? '设备跟随' : state.ycyAudioPreviewing ? '仅本地预览' : '未启用' }}</small>
@@ -312,8 +319,7 @@ updateLocalPreview();
       <p class="ycy-replay__note">第一方录制只在小念后端编译成安全动作；真实连接、BLE 与设备发现仍由主客户端负责。</p>
     </section>
 
-    <component :is="intakeOnly ? 'details' : 'div'" class="source-compatibility">
-      <summary v-if="intakeOnly"><span>兼容回放</span><small>旧 YCY 单设备流程</small></summary>
+    <div v-if="!props.intakeOnly" class="source-compatibility">
       <section class="ycy-replay__run" aria-label="确认播放">
       <label>
         <span>播放设备</span>
@@ -328,7 +334,7 @@ updateLocalPreview();
       <button v-if="state.ycyReplayPlayback" type="button" class="ycy-replay__stop" :disabled="state.ycyReplayBusy" @click="stopReplay"><Square :size="12" /><span>停止回放</span></button>
       <p v-if="replayStatus || blocker" :data-tone="replayTone" role="status">{{ replayStatus || blocker }}</p>
       </section>
-    </component>
+    </div>
 
     <section v-if="recentRecordings.length" class="ycy-replay__recent" aria-label="最近导入">
       <span>最近导入</span>
