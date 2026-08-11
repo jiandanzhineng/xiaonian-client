@@ -1124,7 +1124,10 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(css, /\.scene-project__material-shelf\[data-expanded='true'\]\s*\{[^}]*"summary mini sources"[\s\S]*"tools tools tools"/s);
   assert.match(css, /\.scene-project__material-mini-item\s*\{[^}]*width:\s*min\(118px,\s*100%\)/s);
   assert.doesNotMatch(css, /\.scene-project__material-mini-rail\s*\{[^}]*repeat\(auto-fill,\s*minmax\(118px,\s*1fr\)\)/s);
-  assert.match(css, /\.scene-project__board-shell\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\) clamp\(232px,\s*18vw,\s*268px\)/s);
+  assert.match(css, /\.native-page\.waveform-workspace\s*\{[^}]*width:\s*min\(1740px,\s*100%\)[^}]*padding-inline:\s*clamp\(14px,\s*2\.4vw,\s*34px\)/s);
+  assert.match(css, /\.scene-project__surface::after\s*\{[^}]*repeating-linear-gradient\(90deg[\s\S]*repeating-linear-gradient\(0deg/s);
+  assert.match(css, /\.scene-project__board-shell\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\) clamp\(244px,\s*14\.5vw,\s*286px\)/s);
+  assert.doesNotMatch(css, /clamp\(232px,\s*18vw,\s*268px\)/);
   assert.doesNotMatch(css, /clamp\(248px,\s*20vw,\s*304px\)/);
   assert.doesNotMatch(css, /\.scene-project__board-shell\s*\{[^}]*minmax\(320px,\s*0\.46fr\)/s);
   assert.match(css, /\.scene-project__sidecar \.scene-project__quick/);

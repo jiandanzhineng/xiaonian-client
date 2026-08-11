@@ -315,3 +315,20 @@ drawer duplication, marketing hero blocks, Dynamic-Island mimicry and any
 React/Tailwind/Motion import. The browser matrix proves the bubble stays
 visible with the timeline and first lane, but this is not final flagship
 acceptance for the whole Workspace.
+
+2026-08-11 `mock-tested`: the fourteenth production adoption slice gives the
+Workspace a real large-canvas mode instead of letting a dense creative tool
+inherit the generic `1280px` page cap. `.native-page.waveform-workspace` now
+uses a bounded `1740px` canvas on large displays; `.scene-project__board-shell`
+keeps the inspector in a compact `244..286px` support lane while the timeline
+stage takes the remaining width; and `.scene-project__surface::after` adds a
+static low-cost Signal Loom grid/line ambience. This adopts Aceternity timeline,
+bento and background-line principles only as Vue/CSS layout evidence. It
+rejects animated GPU line effects, random gradient movement, marketing hero
+shells, direct React/Tailwind/Motion imports and any widening that turns the
+sidecar into a second management board. Browser verification now rejects a
+1920px return to the old centered cap, requires the board shell to exceed
+1500px, and keeps the existing 320..1920 text-fit, first-lane and output-free
+matrix. This improves large-screen composition but does not close final
+flagship acceptance, real-user approval, packaged/native proof or hardware
+evidence.

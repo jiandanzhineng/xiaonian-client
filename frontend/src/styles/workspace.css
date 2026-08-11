@@ -1,4 +1,8 @@
-.native-page.waveform-workspace { padding-top: 12px; }
+.native-page.waveform-workspace {
+  width: min(1740px, 100%);
+  padding-top: 12px;
+  padding-inline: clamp(14px, 2.4vw, 34px);
+}
 .waveform-workspace { gap: 10px; }
 .waveform-workspace__header { align-items: center; margin-bottom: 14px; }
 .waveform-workspace__header > div { min-width: 0; }
@@ -94,6 +98,18 @@
   background:
     radial-gradient(circle at 25% 30%, color-mix(in srgb, var(--scene-command-pink) 20%, transparent), transparent 58%),
     radial-gradient(circle, color-mix(in srgb, var(--xn-green) 18%, transparent), transparent 66%);
+  pointer-events: none;
+}
+.scene-project__surface::after {
+  content: '';
+  position: absolute;
+  inset: 68px 10px 10px;
+  opacity: 0.4;
+  background:
+    linear-gradient(90deg, transparent, color-mix(in srgb, var(--scene-command-pink) 18%, transparent), transparent),
+    repeating-linear-gradient(90deg, transparent 0 74px, color-mix(in srgb, var(--xn-teal) 10%, transparent) 74px 75px),
+    repeating-linear-gradient(0deg, transparent 0 46px, color-mix(in srgb, var(--xn-green) 8%, transparent) 46px 47px);
+  mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent);
   pointer-events: none;
 }
 .scene-project__surface > * { position: relative; z-index: 1; }
@@ -1508,7 +1524,7 @@
   min-height: 36px;
   padding: 6px;
 }
-.scene-project__board-shell { position: relative; z-index: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) clamp(232px, 18vw, 268px); gap: 10px; align-items: start; }
+.scene-project__board-shell { position: relative; z-index: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) clamp(244px, 14.5vw, 286px); gap: 12px; align-items: start; }
 .scene-project__device-stage { min-width: 0; display: grid; gap: 10px; align-content: start; }
 .scene-project__sidecar { position: sticky; top: 10px; min-width: 0; display: grid; gap: 8px; align-self: start; }
 .scene-project__track-editor { min-width: 0; display: grid; gap: 8px; padding: 10px; border: 1px solid color-mix(in srgb, var(--xn-green) 24%, transparent); border-radius: 18px; background: linear-gradient(145deg, color-mix(in srgb, var(--xn-stage) 94%, #fff), color-mix(in srgb, var(--xn-stage) 76%, transparent)); box-shadow: 0 10px 24px color-mix(in srgb, #001b24 7%, transparent); }
@@ -2450,8 +2466,8 @@
   gap: 9px;
 }
 .scene-project__board-shell {
-  grid-template-columns: minmax(0, 1fr) clamp(232px, 18vw, 268px);
-  gap: 10px;
+  grid-template-columns: minmax(0, 1fr) clamp(244px, 14.5vw, 286px);
+  gap: 12px;
 }
 .scene-project__timeline {
   gap: 8px;

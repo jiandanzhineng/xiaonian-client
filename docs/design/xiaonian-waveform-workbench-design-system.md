@@ -323,3 +323,15 @@ Aceternity stateful-button/focus-card/timeline 的反馈与焦点原则，而不
 做营销 hero 或再造聊天抽屉。真实浏览器矩阵证明 320 到 1920、明暗主题和三种来源下
 泡泡、时间线与第一条真实轨道仍可见；但它只提升 command hero 的“像产品在引导你”
 感觉，不能替代整页头牌案例级验收。
+
+2026-08-11 第十四片生产转译修正了大屏仍像网页卡片的问题。真实生产 Workspace 不再继承
+通用 `.native-page` 的 `1280px` 上限，而是给 `waveform-workspace` 单独设置最大
+`1740px` 的大画布；`scene-project__board-shell` 把右侧检查器限制在 `244..286px`
+的上下文支持宽度，把更多空间还给设备时间线和通道轨道；`scene-project__surface::after`
+只加入静态、低成本的 Signal Loom 网格/信号线氛围，不使用无限跑马灯、GPU shader 或随机
+动效。这个切片吸收的是 Aceternity timeline/bento/background-lines 的空间组织原则，而
+不是把组件或营销 hero 直接搬进来。浏览器验证新增 1920px 几何门禁：页面要超过旧居中
+1280px，工作台壳要超过 1500px，设备时间线要获得真实工作宽度，同时 320 到 1920、
+明暗主题、三种来源、连续 resize 和 125% zoom 仍通过。它让大屏更接近创作台，但仍不是
+最终头牌级验收：整体职责收敛、完整素材库、多片段/undo/history、packaged/native、
+低端性能和真实用户体验继续 `blocked`。

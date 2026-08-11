@@ -396,6 +396,7 @@ async function assertTabletStatusRailCompact(page, width, theme) {
 async function assertWaveformSpaceBudget(page, width, theme, source) {
   const geometry = await page.evaluate(() => {
     const shell = document.querySelector('.scene-project__board-shell');
+    const page = document.querySelector('.native-page.waveform-workspace');
     const stage = document.querySelector('.scene-project__device-stage');
     const sidecar = document.querySelector('.scene-project__sidecar');
     const timeline = document.querySelector('.scene-project__timeline');
@@ -425,6 +426,7 @@ async function assertWaveformSpaceBudget(page, width, theme, source) {
       } : null;
     };
     return {
+      page: rectOf(page),
       shell: rectOf(shell),
       stage: rectOf(stage),
       sidecar: rectOf(sidecar),
@@ -446,6 +448,11 @@ async function assertWaveformSpaceBudget(page, width, theme, source) {
     assert.ok(geometry.sidecar.width <= 286, `${width}px ${theme} ${source} right inspector must stay compact, not become a management column: ${JSON.stringify(geometry)}`);
     assert.ok(geometry.stage.width >= geometry.sidecar.width * 3.1, `${width}px ${theme} ${source} timeline stage must dominate the inspector: ${JSON.stringify(geometry)}`);
     assert.ok(geometry.timeline.width >= geometry.shell.width * 0.74, `${width}px ${theme} ${source} waveform timeline must keep the main visual budget: ${JSON.stringify(geometry)}`);
+  }
+  if (width >= 1920 && geometry.page && geometry.shell && geometry.stage) {
+    assert.ok(geometry.page.width >= 1600, `${width}px ${theme} ${source} Workspace must use large-canvas width instead of the old centered 1280px page: ${JSON.stringify(geometry)}`);
+    assert.ok(geometry.shell.width >= 1500, `${width}px ${theme} ${source} board shell must expand beyond the old 1280px cap: ${JSON.stringify(geometry)}`);
+    assert.ok(geometry.stage.width >= 1180, `${width}px ${theme} ${source} device timeline stage must gain meaningful large-screen working width: ${JSON.stringify(geometry)}`);
   }
 }
 

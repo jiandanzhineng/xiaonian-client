@@ -1558,3 +1558,54 @@ automatic dedupe/merge review, full preview playback, undo/history,
 multi-clip timeline editing, packaged/native evidence, low-resource proof,
 real-user approval, independent main-client binding and hardware readback remain
 `blocked`.
+
+## Current Round: Large-Canvas Flagship Composition Slice
+
+Live objective: continue `Whole Workspace Integration Reset` by making the real
+Workspace use large displays like a professional creative stage instead of a
+centered browser/card stack. This is a focused production CSS and verification
+slice; it does not add features, create a new page, import Aceternity runtime
+code, change source adapters or touch hardware execution.
+
+Actual-use script: the user opens `工作区` to build one multi-device scene. On
+large screens the global judgment strip remains above the task, the functional
+hero keeps XiaoNian judgment and next action, the compact waveform pool feeds
+the timeline, concrete devices and channels remain in one NLE-style stage, and
+the selected-object inspector supports the task without becoming another
+management board. On phone and tablet widths the same order must still expose
+the task, STOP path, material pool and first real lane without hidden
+horizontal scroll.
+
+2026-08-11 focused evidence update: `.native-page.waveform-workspace` now has a
+Workspace-specific `min(1740px, 100%)` canvas instead of inheriting the generic
+`1280px` page cap. `.scene-project__board-shell` now keeps the right inspector
+bounded at `clamp(244px, 14.5vw, 286px)` while giving the central timeline the
+remaining width. `.scene-project__surface::after` adds a static, low-cost
+Signal Loom grid/line ambience from existing tokens; no shader, infinite line
+animation, random gradient motion, marketing hero shell or direct
+React/Tailwind/Motion import was added. Static contracts reject the old narrow
+board split and require the large-canvas rule. Browser verification now measures
+the real 1920px page, board shell and device stage and rejects a return to the
+old centered cap.
+
+Evidence level: `mock-tested`. Focused commands passed:
+`node --test tests/frontend/layout-contract.test.mjs` (`32/32`),
+`node --test tests/frontend/waveformProjectDraft.test.mjs` (`20/20`),
+`node --check scripts/verify-waveform-workspace-browser.js`,
+`npm run build`, `git diff --check` and
+`npm run verify:waveform-workspace:browser`. The browser run covered required
+widths, light/dark themes, all three sources, continuous resize, 125% zoom,
+keyboard order, JSON intake, CUNZHI fail-closed mutation control, candidate
+blocking, NLE device/channel visualization, transparent templates, embedded
+source intake-only ownership and output-free plan-only compilation. Manual
+screenshot review included `1920-light-library.png`, `1920-dark-library.png`
+and `1440-light-library.png`.
+
+Unfinished carried forward: this improves the large-screen stage, but it does
+not prove whole-Workspace flagship acceptance. The Workspace still needs deeper
+responsibility consolidation, richer material-library storage, full timeline
+drawing, multi-clip editing, undo/history, conversation-to-workbench
+continuity, phone access for lower-priority link/log panels, packaged/native
+evidence, low-resource proof, real-user approval, independent main-client
+binding and hardware readback. Hardware output remains unauthorized and
+`blocked`.
