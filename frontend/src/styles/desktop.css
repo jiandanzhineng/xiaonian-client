@@ -217,8 +217,10 @@
 .flow-dashboard__safety-values i { padding: 3px 5px; border-radius: 4px; color: var(--xn-teal); background: rgba(52, 199, 154, 0.1); font-size: 9px; font-style: normal; }
 .flow-dashboard__model-value { justify-self: end; overflow: hidden; color: var(--xn-text); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .flow-dashboard__model-value span + span { display: none; }
-.flow-dashboard__actions { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
-.flow-dashboard__ghost { min-width: 0; border: 1px solid var(--xn-line); border-radius: 6px; color: var(--xn-muted); background: rgba(255, 255, 255, 0.3); font-size: 10px; }
+.flow-dashboard__actions { display: flex; align-items: stretch; gap: 5px; padding: 2px; border: 1px solid rgba(255, 255, 255, 0.52); border-radius: 6px; background: rgba(255, 255, 255, 0.2); }
+.flow-dashboard__ghost { min-width: 44px; min-height: 44px; display: inline-flex; flex: 1 1 0; align-items: center; justify-content: center; gap: 4px; padding: 0 8px; border: 1px solid var(--xn-line); border-radius: 5px; color: var(--xn-muted); background: rgba(255, 255, 255, 0.26); font-size: 10px; white-space: nowrap; }
+.flow-dashboard__ghost svg { flex: 0 0 auto; }
+.flow-dashboard__ghost span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 :root[data-theme='dark'] .flow-dashboard { border-color: rgba(202, 255, 246, 0.16); background: rgba(8, 28, 34, 0.66); box-shadow: var(--xn-shadow), inset 0 1px rgba(202, 255, 246, 0.08); }
 :root[data-theme='dark'] .flow-dashboard__now, :root[data-theme='dark'] .flow-dashboard__tile, :root[data-theme='dark'] .flow-dashboard__ghost, :root[data-theme='dark'] .flow-dashboard__device-pill { background: rgba(255, 255, 255, 0.045); }
 

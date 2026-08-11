@@ -194,9 +194,11 @@ test('desktop shell projects contextual device safety output and model repair st
   assert.match(desktopShell, /<FlowPanel[\s\S]*:panel="activePanel"[\s\S]*@navigate="navigateFromPanel"/);
   assert.match(desktopShell, /设备发现、配对与配网请在主客户端完成/);
   assert.doesNotMatch(desktopShell, /class="app-context-strip"/);
-  assert.match(css, /max-width:\s*900px[\s\S]*\.app-command-center \.flow-dashboard\s*\{[^}]*min-height:\s*62px[^}]*repeat\(4,\s*minmax\(74px,\s*0\.62fr\)\)[^}]*minmax\(100px,\s*0\.56fr\)/s);
+  assert.match(css, /max-width:\s*900px[\s\S]*\.app-command-center \.flow-dashboard\s*\{[^}]*min-height:\s*54px[^}]*repeat\(4,\s*minmax\(70px,\s*0\.58fr\)\)[^}]*minmax\(92px,\s*0\.5fr\)/s);
   assert.match(css, /max-width:\s*900px[\s\S]*\.app-command-center \.flow-dashboard__now,\s*\n\s*\.app-command-center \.flow-dashboard__actions\s*\{[^}]*grid-column:\s*auto/s);
-  assert.match(css, /max-width:\s*900px[\s\S]*\.app-command-center \.flow-dashboard__ghost\s*\{[^}]*min-width:\s*44px[^}]*min-height:\s*50px/s);
+  assert.match(css, /\.flow-dashboard__actions\s*\{[^}]*display:\s*flex[^}]*padding:\s*2px/s);
+  assert.match(css, /\.flow-dashboard__ghost\s*\{[^}]*min-width:\s*44px[^}]*min-height:\s*44px[^}]*display:\s*inline-flex/s);
+  assert.match(css, /max-width:\s*900px[\s\S]*\.app-command-center \.flow-dashboard__ghost\s*\{[^}]*min-width:\s*44px[^}]*min-height:\s*44px/s);
   assert.match(css, /app-command-center \.flow-dashboard__tile:nth-of-type\(3\)\s*\{[^}]*grid-column:\s*auto/s);
   assert.match(cockpit, /const modelReady = computed\(\(\) => runtime\.aiReady\.value === true\)/);
   assert.match(cockpit, /activePanel === 'model'/);
@@ -205,6 +207,8 @@ test('desktop shell projects contextual device safety output and model repair st
   assert.match(cockpit, /modelShortLabel/);
   assert.match(flowPanel, /model: '模型配置'/);
   assert.match(flowPanel, /@click="emit\('navigate', 'settings', 'ai'\)">打开模型设置<\/button>/);
+  assert.match(cockpit, /aria-label="查看主客户端链路"/);
+  assert.match(cockpit, /aria-label="查看指令记录"/);
   assert.match(css, /\.app-command-center\s*\{/);
   assert.match(css, /\.app-command-center \.flow-dashboard/);
   assert.match(css, /grid-template-rows:\s*72px auto minmax\(0,\s*1fr\)/);
@@ -319,7 +323,7 @@ test('device spirit remains migration inventory and is absent from native defaul
 });
 
 test('advanced diagnostics retains raw telemetry, sampling and command audit', () => {
-  assert.match(cockpit, /@click="emit\('toggle', 'commands'\)">记录<\/button>/);
+  assert.match(cockpit, /aria-label="查看指令记录"[\s\S]*@click="emit\('toggle', 'commands'\)"/);
   assert.match(desktopShell, /<FlowPanel[\s\S]*v-if="activePanel"[\s\S]*:panel="activePanel"/);
   assert.match(flowPanel, /watch\(\(\) => props\.panel, \(panel\) => \{\s*if \(panel === 'commands'\) void runtime\.loadAudit\(80\);\s*\}, \{ immediate: true \}\);/);
   assert.match(flowPanel, /@click="runtime\.loadAudit\(80\)"/);

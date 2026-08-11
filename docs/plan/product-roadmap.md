@@ -274,11 +274,13 @@ firmware or device registry.
   `Pulse/JSON` native wording, rename DG-Lab file intake and YCY recording as
   adapters, and add a multi-host template covering two DG-Lab hosts, YCY EMS,
   YCY cup and CUNZHI01 on one timeline. This is a direction gate for the
-  workbench, not a final acceptance substitute. It also identifies next IA work:
-  keep the global advanced-judgment strip compact at tablet widths, replace raw
-  diagnostic sampling buttons with intent-based policy, prevent source adapters
-  from regrowing duplicate studios, and turn material identity into a reviewed
-  dedupe/provenance flow rather than automatic deletion. This evidence is not
+  workbench, not a final acceptance substitute. Later slices keep the global
+  advanced-judgment strip compact at tablet widths and replace raw diagnostic
+  sampling buttons with intent-based policy; the next IA work is to prevent
+  source adapters from regrowing duplicate studios, polish large-width global
+  composition and phone lower-priority panel access, and turn material identity
+  into a reviewed dedupe/provenance flow rather than automatic deletion. This
+  evidence is not
   physical dispatch, real readback, mature Workspace acceptance or hardware
   evidence.
 - Development evidence must belong to the visible runtime. Each launcher now

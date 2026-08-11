@@ -1,5 +1,154 @@
 # Quality Decay Ledger
 
+## 2026-08-11 Global Judgment Compact Dock Slice
+
+Base commit and rollback point: `9bafc90` (`checkpoint: add waveform material
+duplicate hints`). Worktree at round start is clean except unrelated untracked
+`tmp/`, which is not touched. Scope is the native desktop shell global
+advanced-judgment strip, its visual/state semantics, focused layout contracts,
+browser verification and durable planning records. No scheduler output route,
+independent main-client transport, BLE, MQTT, firmware, credentials or physical
+device binding is changed; hardware evidence remains `blocked`.
+
+### Before Action
+
+Actual-use script: a user opens XiaoNian on the Workspace, sees the global
+judgment strip above the workbench, and needs to trust in one glance: who is
+currently connected, whether output is zero, whether sensing has fresh data,
+whether safety is confirmed, whether the model is configured, and where to
+repair chain/log details. They should not feel that the client inserted another
+control center above the task, nor should they lose first-screen timeline and
+device context at tablet or phone widths. The strip must stay tappable and
+repairable, but visually read as a compact command/status dock, not a row of
+large generated cards.
+
+False assumption to kill: the previous strip was "acceptable" because browser
+tests proved no clipping and because phone checks kept it under a broad height
+limit. That only proved geometry. It did not prove flagship-quality hierarchy:
+the link and record actions still occupied a full button block at tablet
+widths, the four status tiles still looked like peer cards, and the surface
+could visually compete with the Workspace hero instead of supporting it.
+
+Latest commit audit: `9bafc90` correctly added same-shape material identity and
+browser caught a 768px title-clipping regression, but the round stayed inside
+the material pool. It did not address the known tablet strip density debt,
+diagnostic-policy presentation debt or duplicate-source-studio risk. The new
+slice must not touch material ordering or output-free scene compilation unless
+verification reveals a direct regression.
+
+Invocation evidence for this round: `node /Users/apple/.agent/verify-entrypoints.js`
+passed; reread `/Users/apple/.agent/DEVELOPMENT.md`, project `AGENTS.md`,
+requirements charter, long-term action plan, product roadmap, managed ledger,
+verification matrix, this ledger, `ui-ux-pro-max` `SKILL.md`,
+`quick-reference.md`, `pro-rules.md`,
+`docs/design/xiaonian-waveform-workbench-design-system.md` and
+`design-system/xiaonian-waveform-workbench/MASTER.md`. Ran `ui-ux-pro-max`
+design-system query `desktop companion waveform scene editor Apple-like dense
+creator workspace direct manipulation` with variance `8`, motion `6`, density
+`8`; UX query `timeline direct manipulation current value controls compact
+status rail keyboard accessibility`; and Vue stack query `Vue desktop
+interactive editor timeline cards responsive reduced motion`. Selected rules:
+visible status, keyboard/touch access, no horizontal primary scroll,
+recognition over recall, compact high-density layout, semantic command/state
+separation, 150-300ms cause-effect feedback and reduced-motion safety. Rejected
+raw recommendations: marketing single-column landing, large whitespace as
+quality proof, default violet/cyber palette, all-monospace HUD, hover-only
+navigation and decorative motion without task causality.
+
+Aceternity evidence: the local registry returned `276` items across offsets
+`0`, `100` and `200`. Viewed `@aceternity/timeline`,
+`@aceternity/bento-grid`, `@aceternity/floating-dock`,
+`@aceternity/stateful-button` and `@aceternity/background-lines`. Adopted only
+transferable principles: a compact dock-like action cluster, stateful pressed/
+open feedback, parent-child bento hierarchy, subtle line ambience and timeline
+continuity. Rejected direct React/Tailwind/Radix/Motion imports, hover-expanding
+macOS-dock physics, scroll-story timelines, infinite path animation, marketing
+hero blocks, component-gallery surfaces and any effect that hides STOP/status/
+repair or pushes the Workspace task below the fold.
+
+One-step horizon: make the existing `StatusCockpit.vue` strip visually denser
+and more semantic without changing state ownership or route behavior; rollback
+is this commit. Ten-step horizon: the same compact projection must be reusable
+beside conversation, games, story, voice and pet actions without recreating
+device/control pages. Hundred-step horizon: the global strip becomes the stable
+cross-platform safety/status language while each platform adapts placement and
+gesture conventions; it must not hardcode desktop-only hover or a single
+brand/device mental model. Counterfactual: if the compact dock hides too much
+state, the correct fix is not a separate control center, but in-place concise
+status plus exact repair panels.
+
+Planned falsification tests: static contracts must fail if chain/record return
+as full-height block buttons at tablet width, if status tiles lack compact
+metrics, if link/log actions are not labelled for assistive access, or if the
+old 768 layout budget remains. Browser verification must prove at 768px that
+the global command area and dashboard capsule are shorter than before while
+link/log remain visible 44px targets, and at 320/375px that the strip remains
+compact without hiding STOP, status labels or the first real timeline lane.
+
+### Result And Evidence
+
+- `implemented`: `frontend/src/components/StatusCockpit.vue` now treats `链路`
+  and `记录` as labelled dock actions with Lucide glyphs, `title` and
+  `aria-label`, instead of pure text blocks. The actions still open the same
+  `FlowPanel` projections and do not create a new control page or duplicate
+  state owner.
+- `implemented`: `frontend/src/styles/desktop.css` changes the global
+  `flow-dashboard__actions` region from a block grid into a compact flex dock
+  with 44px minimum targets and restrained visual weight.
+- `implemented`: `frontend/src/styles/native-desktop.css` tightens the
+  `max-width: 900px` global strip budget from a `62px` dashboard target to
+  `54px`, shortens tablet tile targets from `50px` to `46px`, keeps link/log
+  at 44px minimum, and preserves phone compactness rules.
+- `mock-tested`: `tests/frontend/layout-contract.test.mjs` now rejects the old
+  tablet budget and requires the compact dock, 44px actions and assistive
+  labels. It also updates the command-audit assertion so `记录` can be a
+  labelled state action instead of a plain text button.
+- `mock-tested`: `scripts/verify-waveform-workspace-browser.js` tightened the
+  768px global strip acceptance from `commandHeight <= 92` and
+  `dashboardHeight <= 78` to `commandHeight <= 82` and `dashboardHeight <= 66`,
+  while still requiring visible `链路` / `记录` 44px targets.
+- `mock-tested`: final focused verification passed:
+  `node --test tests/frontend/layout-contract.test.mjs` (`31/31`),
+  `node --test tests/frontend/waveformProjectDraft.test.mjs` (`20/20`),
+  `node --check scripts/verify-waveform-workspace-browser.js`, `git diff --check`,
+  `npm run build` and `npm run verify:waveform-workspace:browser`. The browser matrix covered
+  `320/375/768/1024/1440/1920`, light/dark, `library/dglab/ycy`, continuous
+  resize `320..1920`, 125% zoom at effective `819x720`, keyboard order, JSON
+  intake, CUNZHI fail-closed mutation control, candidate generation blocking,
+  NLE device/channel visualization, transparent templates and output-free
+  plan-only compilation. Manual screenshot review inspected
+  `768-light-library.png`, `320-light-library.png` and `1440-dark-library.png`.
+- `implemented`: closeout documentation cleanup in the roadmap, requirements
+  charter, long-running plan, capability audit, managed ledger and Signal Loom
+  design-system files now marks the older tablet-strip density and raw
+  diagnostic-sampling debts as superseded by focused `mock-tested` slices while
+  preserving the real remaining risks: large-width global composition polish,
+  phone access for lower-priority `链路`/`记录`, duplicate source-adapter studios,
+  packaged/native, low-resource, real-user and hardware evidence.
+
+### Hostile Review
+
+This slice removes a visible tablet-density defect from the highest-priority
+status projection without changing state ownership. It does not claim that the
+global strip is final Apple-level design: desktop large-width action styling,
+phone access to lower-priority link/log panels, task-local projections for
+story/games/voice/pet and real Electron/native matrices still need later work.
+It also does not solve the larger one-page Workspace acceptance gap, persistent
+material library, multi-clip editing, undo/history, low-resource proof or
+hardware evidence.
+
+Quality dimension assessment: functionality `unchanged` because the same
+panels remain available and no output route changed; safety `unchanged` because
+STOP/status ownership is preserved and no scheduler is touched; evidence
+integrity `improved` through stricter tablet browser height gates and updated
+static contracts; installation `unchanged`; compatibility `unchanged` for
+packaged/Tavern/native paths; UX `improved` for tablet/global-status density
+while whole-product visual acceptance remains `blocked`; performance
+`unchanged` because the slice uses static CSS and Lucide icons already in the
+bundle; maintainability `improved` by encoding the dock pattern in tests;
+observability `unchanged`; security `unchanged`, with no secrets or tokens
+handled.
+
 ## 2026-08-11 Persistent Material Records Slice
 
 Base commit and rollback point: `8ea8346` (`checkpoint: natural waveform material

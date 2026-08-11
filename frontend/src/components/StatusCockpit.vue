@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from 'vue';
+import { ListChecks, RadioTower } from '@lucide/vue';
 import { useXiaoNianRuntime } from '../runtime.mjs';
 
 defineProps({ activePanel: { type: String, default: '' } });
@@ -81,8 +82,8 @@ function meter(value, maximum) {
     </button>
 
     <div class="flow-dashboard__actions" aria-label="常用操作">
-      <button type="button" class="flow-dashboard__ghost" :data-open="activePanel === 'bridge'" @click="emit('toggle', 'bridge')">链路</button>
-      <button type="button" class="flow-dashboard__ghost" :data-open="activePanel === 'commands'" @click="emit('toggle', 'commands')">记录</button>
+      <button type="button" class="flow-dashboard__ghost" :data-open="activePanel === 'bridge'" title="查看主客户端链路" aria-label="查看主客户端链路" @click="emit('toggle', 'bridge')"><RadioTower :size="13" /><span>链路</span></button>
+      <button type="button" class="flow-dashboard__ghost" :data-open="activePanel === 'commands'" title="查看指令记录" aria-label="查看指令记录" @click="emit('toggle', 'commands')"><ListChecks :size="13" /><span>记录</span></button>
     </div>
   </section>
 </template>

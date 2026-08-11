@@ -211,9 +211,11 @@ browser matrix covers required widths/themes/sources, continuous resize,
 125% zoom, keyboard order, compact and expanded pool states, and output-free
 `编排检查`. This improves hierarchy but does not close final acceptance:
 persistent material records, richer full preview playback, multi-clip editing,
-global strip density, diagnostic sampling policy, packaged/native and real-user
-evidence remain blocked. The later natural-preview slice upgrades the basic
-card-level preview requirement; this entry remains historical for that round.
+large-width global composition, deliberate phone access for lower-priority
+link/log panels, packaged/native and real-user evidence remain blocked. Later
+sampling-policy and compact-dock slices supersede the original tablet strip and
+raw sampling debt; the later natural-preview slice upgrades the basic card-level
+preview requirement; this entry remains historical for that round.
 
 2026-08-11 `mock-tested`: the seventh production adoption slice replaces the
 old transport/pill summary with a task-bearing XiaoNian command hero and moves

@@ -488,24 +488,25 @@
   .app-header__connection { display: none; }
   .app-command-center { padding: 6px 12px 7px; }
   .app-command-center .flow-dashboard {
-    min-height: 62px;
-    grid-template-columns: minmax(168px, 1.18fr) repeat(4, minmax(74px, 0.62fr)) minmax(100px, 0.56fr);
+    min-height: 54px;
+    grid-template-columns: minmax(164px, 1.22fr) repeat(4, minmax(70px, 0.58fr)) minmax(92px, 0.5fr);
     gap: 5px;
     padding: 5px;
   }
   .app-command-center .flow-dashboard__now,
   .app-command-center .flow-dashboard__actions { grid-column: auto; }
-  .app-command-center .flow-dashboard__now { min-height: 50px; padding: 7px 8px; }
+  .app-command-center .flow-dashboard__now { min-height: 46px; padding: 6px 8px; }
   .app-command-center .flow-dashboard__copy em,
   .app-command-center .flow-dashboard__tile > em { display: none; }
   .app-command-center .flow-dashboard__device-pill { max-width: 88px; }
-  .app-command-center .flow-dashboard__tile { min-height: 50px; grid-template-columns: minmax(0, 1fr); gap: 3px; padding: 7px 6px; text-align: center; }
+  .app-command-center .flow-dashboard__tile { min-height: 46px; grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 6px 6px; text-align: center; }
   .app-command-center .flow-dashboard__battery-pair,
   .app-command-center .flow-dashboard__safety-values,
   .app-command-center .flow-dashboard__model-value { justify-self: center; }
-  .app-command-center .flow-dashboard__battery-pair > i > b { height: 20px; }
-  .app-command-center .flow-dashboard__actions { min-height: 50px; grid-template-columns: 1fr 1fr; }
-  .app-command-center .flow-dashboard__ghost { min-width: 44px; min-height: 50px; font-size: 9px; }
+  .app-command-center .flow-dashboard__battery-pair > i > b { height: 18px; }
+  .app-command-center .flow-dashboard__actions { min-height: 46px; padding: 1px; }
+  .app-command-center .flow-dashboard__ghost { min-width: 44px; min-height: 44px; padding-inline: 5px; font-size: 9px; }
+  .app-command-center .flow-dashboard__ghost svg { display: none; }
   .native-page { padding-top: 22px; }
   .control-center__device { grid-template-columns: minmax(220px, 1fr) minmax(220px, 320px); }
   .control-center__status { grid-column: 1 / -1; justify-content: flex-start; }

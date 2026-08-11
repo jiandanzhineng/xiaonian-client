@@ -346,8 +346,8 @@ async function assertTabletStatusRailCompact(page, width, theme) {
       text: dashboard?.textContent?.trim().replace(/\s+/g, ' ').slice(0, 160) || '',
     };
   });
-  assert.ok(geometry.commandHeight <= 92, `${width}px ${theme} global status rail must not become a thick tablet block: ${JSON.stringify(geometry)}`);
-  assert.ok(geometry.dashboardHeight <= 78, `${width}px ${theme} dashboard capsule must stay compact: ${JSON.stringify(geometry)}`);
+  assert.ok(geometry.commandHeight <= 82, `${width}px ${theme} global status rail must not become a thick tablet block: ${JSON.stringify(geometry)}`);
+  assert.ok(geometry.dashboardHeight <= 66, `${width}px ${theme} dashboard capsule must stay compact: ${JSON.stringify(geometry)}`);
   assert.deepEqual(geometry.actions.map((action) => action.text), ['链路', '记录'], `${width}px ${theme} chain and command-record actions must remain visible: ${JSON.stringify(geometry)}`);
   for (const action of geometry.actions) {
     assert.ok(action.visible && action.width >= 44 && action.height >= 44, `${width}px ${theme} action ${action.text} must keep a usable target: ${JSON.stringify(geometry)}`);

@@ -140,8 +140,9 @@ large gallery or second management board. Evidence level: `mock-tested` by
 static layout contracts, production build and the waveform browser matrix.
 This is a focused interaction repair, not overall workbench acceptance; the
 next product-depth target remains one coherent workbench integration with
-persistent materials, true preview, undo/history, global strip density,
-diagnostic sampling redesign and real-user/native evidence.
+persistent materials, true preview, undo/history, large-width global
+composition polish, deliberate phone access for lower-priority link/log panels
+and real-user/native evidence.
 
 2026-08-11 waveform-pool natural preview correction: the next production slice
 turns compact waveform mini cards into previewable source objects instead of
@@ -194,6 +195,25 @@ recognition foundation: automatic merge, ranking, provenance review, backend/
 project material storage, generated records, delete/restore history, undo/
 version migration, packaged/native, low-resource, real-user and hardware evidence
 remain `blocked`.
+
+2026-08-11 global-judgment compact dock correction: the latest focused
+production slice tightens the desktop shell `全局高级判断与快捷控制` strip so it
+supports the Workspace instead of reading like another control center. `链路`
+and `记录` remain visible same-state repair/audit actions above phone widths,
+but are now labelled dock buttons with Lucide glyphs, 44px targets and
+assistive labels rather than full-weight block buttons. Tablet CSS changes the
+dashboard target from `62px` to `54px`, shortens status tiles, preserves device/
+output/sensing/safety/model projections, and the browser gate now rejects a
+`768px` command rail taller than `82px` or dashboard taller than `66px`.
+Evidence level: `mock-tested` by static contracts, production build and the
+waveform browser matrix across required widths/themes/sources, continuous
+resize, 125% zoom, keyboard order, JSON intake, CUNZHI fail-closed, candidate
+blocking, transparent templates and output-free plan-only compilation. This
+closes the immediate tablet-density regression in the highest-priority strip,
+but not final Apple-level visual acceptance, large-width composition polish,
+phone access design for lower-priority link/log actions, task-local projections
+outside Workspace, packaged/native, low-resource, real-user or hardware
+evidence.
 
 2026-08-10 sample-salvage correction: the later standalone Signal Loom sample
 was not accepted as a product direction because it behaved like a parallel
@@ -433,11 +453,10 @@ Final one-page visual acceptance remains `blocked`.
   also keeps `展开波形池` and source buttons at 44px touch height by placing them
   on one row; an intermediate attempt failed the 320px first-lane browser gate
   and was corrected. Focused tests, build and the production browser matrix
-  pass after this change. Screenshot review still marks visual acceptance
-  `blocked`: the 768px global advanced-judgment strip is
-  visually heavy, diagnostic sampling still exposes raw millisecond buttons, and
-  source adapter panels remain regression-prone if they grow back into duplicate
-  studios.
+  pass after this change. Screenshot review at that point still marked visual
+  acceptance `blocked`; later slices supersede the tablet strip density and
+  diagnostic sampling wording, but source adapter panels remain regression-prone
+  if they grow back into duplicate studios.
   The newest material-record slice is now `mock-tested`: `导入文件` and
   `录制动作` join the same compact `波形池` material contract, and
   workbench-local order/hidden/favorite records persist through
@@ -448,6 +467,12 @@ Final one-page visual acceptance remains `blocked`.
   The browser matrix first caught and then proved the fix for a `768px` title
   clipping regression caused by that new hint. This is a persistence and
   recognition seam, not a full material library or automatic merge system.
+  The newest global-strip slice is also `mock-tested`: the tablet
+  `全局高级判断与快捷控制` rail now uses a tighter compact dock budget and the
+  browser verifier rejects a 768px command rail taller than `82px` or dashboard
+  taller than `66px`; `链路` and `记录` remain labelled 44px repair/audit
+  actions above phone widths instead of full-weight block buttons. This is a
+  density and hierarchy repair, not final visual acceptance.
   Remaining accepted-editor work is still P0: one combined material/file intake
   backed by durable imported/generated/favorited material records and payload
   migration, merge-review dedupe/provenance, animated/full waveform preview playback beyond basic card-level
@@ -455,6 +480,7 @@ Final one-page visual acceptance remains `blocked`.
   template preview/undo/share/migration, left-handle browser negative proof,
   undo/history, richer device generation management, sensor-threshold capture,
   stale-preview/recovery, virtual readback/drift/reconnect recovery,
+  large-width global composition polish, phone lower-priority action access,
   packaged/native/low-resource evidence and real-user acceptance.
 
 - P0: finish real independent-main-client and hardware acceptance for safe
@@ -475,15 +501,16 @@ Final one-page visual acceptance remains `blocked`.
   YCY replay surfaces, pet compact/expanded surfaces, Tavern HUD compatibility
   and empty/error/offline/permission-denied states.
 - P0: audit the next global layout candidates before adding more waveform
-  polish. Current focused screenshot review found three likely re-layout
-  surfaces: the global advanced-judgment strip becomes too tall around tablet
-  width when `链路` and `记录` wrap into full rows; `设置 / 高级诊断` still exposes
-  raw `250/500/1000/2000ms` sampling buttons instead of an intent-based
-  low-latency/idle-power policy; and `WaveformStudio` / `DglabPulseReplayStudio`
-  / `YcyReplayStudio` must remain source adapters rather than duplicate
-  material, preview, playback and stop studios. The next audit must either
-  redesign these surfaces or explicitly defer them with current-browser
-  evidence and a regression test.
+  polish. The tablet global advanced-judgment strip is now focused
+  `mock-tested` as a compact dock (`768px` command rail `<=82px`, dashboard
+  `<=66px`), and `设置 / 高级诊断` now exposes intent-labelled sampling policies
+  rather than raw `250/500/1000/2000ms` buttons. Remaining P0 layout risks are:
+  large-width global composition still needs product-level polish; phone-width
+  access to lower-priority `链路`/`记录` needs a deliberate access design; and
+  `WaveformStudio` / `DglabPulseReplayStudio` / `YcyReplayStudio` must remain
+  source adapters rather than duplicate material, preview, playback and stop
+  studios. The next audit must either redesign these surfaces or explicitly
+  defer them with current-browser evidence and a regression test.
 - P0: compare `main` against current GDDZ for feature depth before changing
   product UI again. Any behavior present in the refactored `main`, first-party
   `st-iot-bridge` or first-party `ycy-controller-public` must be classified as
@@ -1390,11 +1417,13 @@ Updated: 2026-08-09.
   device readback, auto-stop timing, low-end benchmarks, fresh install and
   hardware latency are still unaccepted until each has its own evidence.
 
-## Current Round: Global Strip And Sampling Policy
+## Current Round: Global Judgment Compact Dock
 
-Live objective: continue the global UI/IA audit by fixing the next two durable
-design debts that do not require hardware output: tablet-width global
-advanced-judgment density and raw diagnostic sampling buttons.
+Live objective: continue the global UI/IA audit by finishing the focused
+tablet-width global advanced-judgment density slice. Earlier production code
+already replaced raw diagnostic sampling buttons with intent-labelled
+`活跃低延迟` / `日常均衡` / `闲置省电` policies while preserving `ms` as
+engineering translation in advanced diagnostics.
 
 2026-08-11 user review update: this round's focused strip/sampling work is not
 enough to continue as an acceptance path. The next coherent milestone becomes
@@ -1414,12 +1443,12 @@ not "barely passes": intuitive default path, compact functional density,
 direct manipulation, trustworthy stop/recovery, polished feedback and no
 AI-scaffold feel.
 
-Unfinished carried into this round: global strip must stay compact at `768px`
-without hiding STOP/status/repair; diagnostics should express sampling as user
-intent and keep `ms` as translation evidence; source adapter panels must not
-regrow into duplicate studios; final one-page workbench acceptance, packaged
-native evidence, low-resource evidence, real-user evidence and hardware
-readback remain `blocked`.
+Unfinished carried into this round: the tablet global strip now has focused
+`mock-tested` compact-dock evidence, but large-width composition polish and
+phone-width access to lower-priority `链路`/`记录` panels remain `blocked`;
+source adapter panels must not regrow into duplicate studios; final one-page
+workbench acceptance, packaged native evidence, low-resource evidence,
+real-user evidence and hardware readback remain `blocked`.
 
 2026-08-11 focused command-hero/NLE evidence update: the current production
 workspace browser matrix is again `mock-tested` after a verifier-state repair.
@@ -1432,12 +1461,15 @@ hidden controls. Current evidence covers build, 31 layout contracts, continuous
 order, JSON intake, CUNZHI fail-closed, candidate blocking, NLE lane stack and
 output-free compilation. This stabilizes the current slice but does not change
 the remaining P0 acceptance: richer one-page composition, persistent material
-records, multi-clip timeline editing, global strip density, diagnostic sampling
-policy, packaged/native, low-resource, real-user and hardware evidence remain
-`blocked`.
+records, multi-clip timeline editing, large-width global composition, phone
+lower-priority panel access, packaged/native, low-resource, real-user and
+hardware evidence remain `blocked`.
 
-Planned evidence: update `DeviceControlCenter.vue`, `native-desktop.css`,
-focused static layout contracts and browser verification; run focused frontend
-tests, production build, waveform browser matrix and `git diff --check`; record
-results back into this ledger, the quality ledger and verification matrix
-before checkpointing.
+Current closeout evidence: the existing intent-based diagnostic sampling
+contract remains in production; the compact dock slice updates
+`native-desktop.css`, focused static layout contracts and browser verification.
+`node --test tests/frontend/layout-contract.test.mjs`, `node --test
+tests/frontend/waveformProjectDraft.test.mjs`, `node --check
+scripts/verify-waveform-workspace-browser.js`, `git diff --check`,
+`npm run build` and `npm run verify:waveform-workspace:browser` passed before
+checkpointing.
