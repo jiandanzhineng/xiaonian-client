@@ -1515,3 +1515,46 @@ multi-clip timeline editing, large-width composition, phone access for lower-
 priority link/log panels, packaged/native evidence, low-resource proof,
 real-user approval, independent main-client binding and hardware readback remain
 `blocked`.
+
+## Current Round: Command Hero XiaoNian Task Bubble
+
+Live objective: continue `Whole Workspace Integration Reset` by making the real
+Workspace command hero feel like XiaoNian is guiding the task, not decorating a
+status strip. This is a focused production-surface slice inside
+`SceneProjectPanel.vue`; it does not create a new page, duplicate chat panel,
+control center, source studio or hardware execution path.
+
+Actual-use script: the user is arranging one multi-device scene and should see,
+without leaving the page, what XiaoNian currently judges, what the next safe
+action is and how to repair a blocked track. The same hero must still preserve
+current track, waveform, device count, enabled tracks, countdown and the
+`检查编排` command while the central timeline remains visible on phone widths.
+
+2026-08-11 focused evidence update: `SceneProjectPanel.vue` now renders
+`commandHeroProjection` as a compact `小念当前判断与下一步` task bubble with
+state label, current judgment and next action. `workspace.css` removes the old
+one-line ellipsis projection for the meaningful XiaoNian copy and adds compact
+blocked/running/busy tones. Static contracts require the projection object,
+state/next-action fields, new classes and the absence of the old `<p>` pattern.
+The browser verifier now checks XiaoNian judgment plus `下一步` in the real
+command hero and includes the new `em/small` elements in text-fit inspection.
+
+Evidence level: `mock-tested`. Focused commands passed:
+`node --test tests/frontend/layout-contract.test.mjs` (`32/32`),
+`node --test tests/frontend/waveformProjectDraft.test.mjs` (`20/20`),
+`node --check scripts/verify-waveform-workspace-browser.js`,
+`npm run build` and `npm run verify:waveform-workspace:browser`.
+The browser run covered required widths, light/dark themes, all three sources,
+continuous resize, 125% zoom, keyboard order, JSON intake, CUNZHI fail-closed
+mutation control, candidate blocking, NLE device/channel visualization,
+transparent templates, embedded source intake-only ownership and output-free
+plan-only compilation.
+
+Unfinished carried forward: this makes XiaoNian more task-bearing in the hero,
+but it does not prove the whole Workspace is flagship-quality. Large-width
+composition polish, phone access for lower-priority link/log panels, stronger
+conversation-to-workbench continuity, persistent material payload storage,
+automatic dedupe/merge review, full preview playback, undo/history,
+multi-clip timeline editing, packaged/native evidence, low-resource proof,
+real-user approval, independent main-client binding and hardware readback remain
+`blocked`.

@@ -1481,14 +1481,58 @@ const selectedTrackMeta = computed(() => {
   if (!cell.editable) return cell.detail || '输入状态会参与闭环判断';
   return `${trackCellTimingLine(cell)} · ${trackCellStartLine(cell)}`;
 });
-const commandHeroMessage = computed(() => {
-  if (previewRun.value?.status === 'running') return '不输出设备的编排检查中，播放头推进，停止后虚拟归零。';
-  if (state.sceneProjectPreviewBusy) return '检查兼容、阻断与最终归零，不启动硬件。';
-  if (blockedTrackCount.value > 0) return `${blockedTrackCount.value} 条轨道待证据，先看阻断点再预演。`;
-  if (sourceIsIntakeOnly.value) return `${sourceStatusLabels[props.source] || '素材入口'}已打开，加入后回到同一时间线。`;
-  if (selectedTrack.value?.cell?.editable) return '可直接调当前值、拖片段、换波形或检查编排。';
-  return '先选设备轨道；判断、阻断和修复都在这里。';
+const commandHeroProjection = computed(() => {
+  if (previewRun.value?.status === 'running') {
+    return {
+      tone: 'running',
+      stateLabel: '正在检查',
+      message: '播放头正在跑一遍，不启动硬件，停止后要看到虚拟归零。',
+      nextAction: '下一步：观察目标轨道变化；需要中断就点停止检查。',
+    };
+  }
+  if (state.sceneProjectPreviewBusy) {
+    return {
+      tone: 'busy',
+      stateLabel: '检查中',
+      message: '正在比对兼容、阻断和最终归零，不启动硬件。',
+      nextAction: '下一步：等检查结果；顶部 STOP 始终保留。',
+    };
+  }
+  if (blockedTrackCount.value > 0) {
+    const blocker = selectedTrack.value?.cell?.blocked
+      ? selectedTrack.value.cell.detail || '该轨道等待官方、第一方或硬件证据。'
+      : '候选代际只进计划，不生成执行轨道。';
+    return {
+      tone: 'blocked',
+      stateLabel: '需要修复',
+      message: `${blockedTrackCount.value} 处轨道待证据，先看阻断点再预演。`,
+      nextAction: `下一步：点阻断轨道查看原因；${blocker}`,
+    };
+  }
+  if (sourceIsIntakeOnly.value) {
+    return {
+      tone: 'intake',
+      stateLabel: '加入素材',
+      message: `${sourceStatusLabels[props.source] || '素材入口'}已打开，素材加入后回到同一时间线。`,
+      nextAction: '下一步：导入或录制后在波形池铺到轨道，不开第二个播放面板。',
+    };
+  }
+  if (selectedTrack.value?.cell?.editable) {
+    return {
+      tone: 'ready',
+      stateLabel: '可继续',
+      message: '当前轨道可直接调值、拖片段、换波形或检查编排。',
+      nextAction: '下一步：确认当前轨道后检查编排；需要素材就补充波形。',
+    };
+  }
+  return {
+    tone: 'idle',
+    stateLabel: '先选轨道',
+    message: '设备、波形、阻断和修复都留在这页，不用来回翻状态。',
+    nextAction: '下一步：点一条 A/B 或 typed 通道，小念会把原因放在旁边。',
+  };
 });
+const commandHeroMessage = computed(() => commandHeroProjection.value.message);
 const previewActionDisabled = computed(() => state.sceneProjectPreviewBusy || (previewRun.value?.status !== 'running' && !sceneDraft.value.scene));
 
 watch(boardTrackItems, (items) => {
@@ -2525,10 +2569,19 @@ defineExpose({ mappingLabel });
             <h2 id="sceneProjectCommandTitle">波形工作台</h2>
             <span class="scene-project__command-safe"><ShieldCheck :size="14" /> 不输出设备</span>
           </div>
-          <p class="scene-project__xiaonian-projection" aria-label="小念当前判断">
-            <strong>小念</strong>
-            <span>{{ commandHeroMessage }}</span>
-          </p>
+          <aside
+            class="scene-project__xiaonian-projection"
+            :data-tone="commandHeroProjection.tone"
+            aria-label="小念当前判断与下一步"
+            aria-live="polite"
+          >
+            <header>
+              <strong>小念</strong>
+              <em>{{ commandHeroProjection.stateLabel }}</em>
+            </header>
+            <span class="scene-project__xiaonian-main">{{ commandHeroProjection.message }}</span>
+            <small class="scene-project__xiaonian-next">{{ commandHeroProjection.nextAction }}</small>
+          </aside>
         </div>
         <div class="scene-project__command-track" aria-label="当前轨道">
           <span>正在编辑</span>

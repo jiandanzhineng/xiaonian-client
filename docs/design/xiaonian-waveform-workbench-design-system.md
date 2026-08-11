@@ -313,3 +313,13 @@ DG-Lab 图库、YCY 录制素材板或单独收藏页。它仍不是完整素材
 浏览器矩阵证明 embedded source panels 不再长成重复工作台，但它仍只是 focused IA
 修复；整体一页丝滑、头牌案例级视觉、packaged/native、低端性能和真实用户验收继续
 `blocked`。
+
+2026-08-11 第十三片生产转译把功能型 hero 里的小念从“被截断的一句状态”改成真正的
+同面任务泡泡。`SceneProjectPanel.vue` 现在用 `commandHeroProjection` 分开状态标签、
+当前判断和 `下一步` 修复/动作提示；用户在工作台首屏就能看到小念为什么建议先修阻断、
+什么时候可以检查编排、以及当前来源只是加入素材而不是另开播放面板。`workspace.css`
+不再把有意义的小念文案强制单行省略，只让小状态徽标保持紧凑。这个切片吸收的是
+Aceternity stateful-button/focus-card/timeline 的反馈与焦点原则，而不是复制 React 组件、
+做营销 hero 或再造聊天抽屉。真实浏览器矩阵证明 320 到 1920、明暗主题和三种来源下
+泡泡、时间线与第一条真实轨道仍可见；但它只提升 command hero 的“像产品在引导你”
+感觉，不能替代整页头牌案例级验收。

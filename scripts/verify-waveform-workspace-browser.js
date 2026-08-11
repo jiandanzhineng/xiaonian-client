@@ -85,7 +85,9 @@ async function inspectWorkspace(page) {
       '.scene-project__command-title-row h2',
       '.scene-project__command-safe',
       '.scene-project__xiaonian-projection strong',
+      '.scene-project__xiaonian-projection em',
       '.scene-project__xiaonian-projection span',
+      '.scene-project__xiaonian-projection small',
       '.scene-project__command-track span',
       '.scene-project__command-track strong',
       '.scene-project__command-track small',
@@ -662,6 +664,7 @@ async function main() {
             assert.equal(await page.locator('.scene-project__transport-pills, .scene-project__transport').count(), 0, 'old duplicate transport/pills strip must not return');
             assert.match(templatedCommandText, /正在编辑[\s\S]*YCY EMS V2 #1 · B 通道/);
             assert.match(templatedCommandText, /小念[\s\S]*波形[\s\S]*游戏短拍[\s\S]*设备[\s\S]*3 实例[\s\S]*轨道[\s\S]*5 启用[\s\S]*倒计时[\s\S]*24 秒/);
+            assert.match(templatedCommandText, /小念[\s\S]*(可继续|需要修复|正在检查|检查中)[\s\S]*下一步/);
             const templatedTimelineText = await page.locator('.scene-project__timeline').innerText();
             assert.match(templatedTimelineText, /DG-Lab V4 #1[\s\S]*A 通道[\s\S]*B 通道/);
             assert.match(templatedTimelineText, /YCY EMS V2 #1[\s\S]*A 通道[\s\S]*B 通道/);
@@ -681,6 +684,7 @@ async function main() {
             const commandText = await page.locator('.scene-project__command-hero').innerText();
             assert.match(commandText, /正在编辑[\s\S]*YCY EMS V2 #1 · B 通道/);
             assert.match(commandText, /波形[\s\S]*游戏短拍[\s\S]*设备[\s\S]*3 实例[\s\S]*轨道[\s\S]*5 启用[\s\S]*倒计时[\s\S]*24 秒/);
+            assert.match(commandText, /小念[\s\S]*(可继续|需要修复|正在检查|检查中)[\s\S]*下一步/);
             assert.match(commandText, /检查编排/);
             if (width > 480) assert.match(commandText, /补充波形/);
             const boardText = await page.locator('.scene-project__board').innerText();

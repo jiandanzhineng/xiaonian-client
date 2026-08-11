@@ -295,7 +295,7 @@ backend library storage or final product acceptance.
 2026-08-11 `mock-tested`: the twelfth production adoption slice makes embedded
 source adapters intake-only again. The Workspace source panel now says
 `加入统一时间线`, and the generic waveform, DG-Lab file and YCY recording
-components hide old trial/replay/microphone-follow execution controls whenever
+ components hide old trial/replay/microphone-follow execution controls whenever
 they are embedded with `intakeOnly`. Standalone compatibility mode still keeps
 the old guarded flow for migration comparison, but the primary workbench no
 longer presents a second device selector, confirm-play area, stop button or
@@ -303,3 +303,15 @@ hidden legacy playback studio under the timeline. This adopts the Signal Loom
 rule that sources supply materials while the timeline/inspector own execution,
 preview, routing, blockers and stop/recovery. It is a focused ownership repair,
 not final flagship workbench acceptance.
+
+2026-08-11 `mock-tested`: the thirteenth production adoption slice strengthens
+the functional hero by turning XiaoNian from a one-line ellipsis status into a
+compact same-surface task bubble. `commandHeroProjection` now separates state
+label, current judgment and `下一步` repair/action copy, while the hero still
+keeps current track, waveform, device count, enabled tracks, countdown and
+`检查编排`. The adopted component-library ideas are stateful feedback,
+focus-card emphasis and active capsule language; the rejected pieces are chat
+drawer duplication, marketing hero blocks, Dynamic-Island mimicry and any
+React/Tailwind/Motion import. The browser matrix proves the bubble stays
+visible with the timeline and first lane, but this is not final flagship
+acceptance for the whole Workspace.

@@ -807,7 +807,14 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.doesNotMatch(sceneProject, /class="scene-project__transport|class="scene-project__transport-brief|class="scene-project__transport-pills|class="scene-project__transport-actions/);
   assert.match(sceneProject, /emit\('request-materials', source\)/);
   assert.doesNotMatch(sceneProject, /class="scene-project__hero-title"/);
+  assert.match(sceneProject, /commandHeroProjection = computed/);
   assert.match(sceneProject, /commandHeroMessage = computed/);
+  assert.match(sceneProject, /stateLabel: '可继续'/);
+  assert.match(sceneProject, /nextAction: '下一步：确认当前轨道后检查编排；需要素材就补充波形。'/);
+  assert.match(sceneProject, /aria-label="小念当前判断与下一步"/);
+  assert.match(sceneProject, /class="scene-project__xiaonian-main"/);
+  assert.match(sceneProject, /class="scene-project__xiaonian-next"/);
+  assert.doesNotMatch(sceneProject, /<p class="scene-project__xiaonian-projection"/);
   assert.doesNotMatch(sceneProject, /class="scene-project__material-dock"|marketing-only hero|空壳 hero/);
   assert.match(sceneProject, /toggleVirtualPreview/);
   assert.match(sceneProject, /applyProjectTemplate\(template\)/);
@@ -1015,6 +1022,9 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(css, /\.scene-project__metrics/);
   assert.match(css, /\.scene-project__command-hero/);
   assert.match(css, /\.scene-project__xiaonian-projection/);
+  assert.match(css, /\.scene-project__xiaonian-projection\[data-tone='blocked'\]/);
+  assert.match(css, /\.scene-project__xiaonian-projection small/);
+  assert.doesNotMatch(css, /\.scene-project__xiaonian-projection span\s*\{[^}]*white-space:\s*nowrap/is);
   assert.match(css, /\.scene-project__command-stats/);
   assert.match(css, /\.scene-project__command-secondary:focus-visible/);
   assert.match(css, /max-width:\s*480px[\s\S]*\.scene-project__command-secondary\s*\{[^}]*display:\s*none/s);
