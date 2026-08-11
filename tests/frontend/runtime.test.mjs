@@ -1081,6 +1081,28 @@ test('scene project preview starts, advances, stops and clears its virtual timer
   harness.runtime.dispose();
 });
 
+test('scene project preview treats immediate restart after completion as a stale stop intent', async () => {
+  const harness = scenePreviewHarness();
+
+  await harness.runtime.startSceneProjectPreview(harness.scene);
+  harness.advanceClock(1000);
+  harness.intervals[0].callback();
+  await flush();
+  assert.equal(harness.runtime.state.sceneProjectPreview.status, 'completed');
+  assert.equal(harness.runtime.state.sceneProjectPreview.finalZeroAcknowledged, true);
+
+  const guarded = await harness.runtime.startSceneProjectPreview(harness.scene);
+  assert.equal(guarded.status, 'stopped');
+  assert.deepEqual(harness.calls.at(-1), ['stop', 'scene-run-1', 'recent-scene-preview-stop-intent', { leaseId: 'lease-1' }]);
+  assert.equal(harness.calls.filter((entry) => entry[0] === 'start').length, 1);
+
+  harness.advanceClock(1300);
+  const restarted = await harness.runtime.startSceneProjectPreview(harness.scene);
+  assert.equal(restarted.status, 'running');
+  assert.equal(harness.calls.filter((entry) => entry[0] === 'start').length, 2);
+  harness.runtime.dispose();
+});
+
 test('scene project preview ignores stale advance responses after manual stop', async () => {
   const harness = scenePreviewHarness();
   let resolveAdvance;

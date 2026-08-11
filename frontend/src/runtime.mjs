@@ -39,6 +39,7 @@ export function useXiaoNianRuntime() {
 const SESSION_ID = 'xiaonian-desktop';
 const POLL_MS = 5000;
 const SCREEN_FRAME_DELAY_MS = 220;
+const SCENE_PREVIEW_RESTART_GUARD_MS = 1200;
 const SCREEN_SINGLE_PROMPT = '请识别这张屏幕里用户正在浏览、阅读、观看或操作的内容，输出中文摘要，并列出小念接下来可以怎么配合，不超过 4 句。';
 const SCREEN_WATCH_PROMPT = '你是小念的屏幕观察层。请用中文提炼当前屏幕的新上下文，适合网页、小说、视频、游戏四类场景；只输出能帮助后续对话或游戏联动的变化点，不超过 3 句。';
 const PROVISION_HANDOFF = Object.freeze({
@@ -183,6 +184,7 @@ export function createXiaoNianRuntime({
   let sceneProjectPreviewTimer = null;
   let sceneProjectPreviewStartedAt = 0;
   let sceneProjectPreviewAdvancePending = false;
+  let sceneProjectPreviewRestartGuardUntil = 0;
   let ycyReplayTimer = null;
   let dglabReplayTimer = null;
   let noticeTimer = null;
@@ -1545,7 +1547,11 @@ export function createXiaoNianRuntime({
   }
 
   function applySceneProjectPreviewRun(run) {
+    const previousStatus = state.sceneProjectPreview?.status || '';
     state.sceneProjectPreview = run || null;
+    if (previousStatus === 'running' && run?.status !== 'running') {
+      sceneProjectPreviewRestartGuardUntil = now() + SCENE_PREVIEW_RESTART_GUARD_MS;
+    }
     if (!run || run.status !== 'running') clearSceneProjectPreviewTimer();
     return state.sceneProjectPreview;
   }
@@ -1571,6 +1577,14 @@ export function createXiaoNianRuntime({
 
   async function startSceneProjectPreview(scene) {
     if (typeof api.startSceneV2Preview !== 'function' || state.sceneProjectPreviewBusy) return null;
+    const recentRunEnded = state.sceneProjectPreview?.runId
+      && state.sceneProjectPreview.status !== 'running'
+      && now() < sceneProjectPreviewRestartGuardUntil;
+    if (recentRunEnded) {
+      await stopSceneProjectPreview('recent-scene-preview-stop-intent', { quiet: true });
+      return state.sceneProjectPreview;
+    }
+    sceneProjectPreviewRestartGuardUntil = 0;
     const ownershipBlocker = waveformOwnershipBlocker('scene-preview', { allowSame: true });
     if (ownershipBlocker) {
       state.sceneProjectPreviewError = ownershipBlocker;

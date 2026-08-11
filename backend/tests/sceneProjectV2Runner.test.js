@@ -179,7 +179,25 @@ describe('scene project v2 virtual runner', () => {
     assert.equal(late.run.eventLog.some((event) => event.kind === 'slot-disconnect' && event.policy === 'stop-scene'), true);
   });
 
-  test('rejects target overlaps, actuator events outside clips and stale scene ids', () => {
+  test('allows overlapping output clips in virtual preview and keeps covered targets active', () => {
+    const service = runner();
+    const started = service.start(scene({
+      totalDurationMs: 2600,
+      tracks: [
+        electricalTrack({ id: 'left', slotId: 'dg-1', channel: 'A', startMs: 0, durationMs: 1000 }),
+        electricalTrack({ id: 'right', slotId: 'dg-1', channel: 'A', startMs: 900, durationMs: 1000, valuePercent: 65 }),
+      ],
+    }));
+    const overlapped = service.advanceTo(started.runId, 1000, { leaseId: started.leaseId }).run;
+    assert.equal(target(overlapped, 'dg-1', 'electrical.pulse', 'A').active, true);
+    assert.equal(target(overlapped, 'dg-1', 'electrical.pulse', 'A').valuePercent, 65);
+    assert.equal(overlapped.eventLog.some((event) => event.kind === 'target-zero-skipped-overlap'), true);
+
+    const zeroed = service.advanceTo(started.runId, 1900, { leaseId: started.leaseId }).run;
+    assert.equal(target(zeroed, 'dg-1', 'electrical.pulse', 'A').zero, true);
+  });
+
+  test('keeps interval ordering while rejecting actuator events outside clips and stale scene ids', () => {
     const service = runner();
     const unorderedButSeparate = service.start(scene({
       totalDurationMs: 2600,
@@ -190,15 +208,6 @@ describe('scene project v2 virtual runner', () => {
     }));
     assert.equal(unorderedButSeparate.status, 'running');
 
-    assert.throws(
-      () => service.start(scene({
-        tracks: [
-          electricalTrack({ id: 'left', slotId: 'dg-1', channel: 'A', startMs: 0, durationMs: 1000 }),
-          electricalTrack({ id: 'right', slotId: 'dg-1', channel: 'A', startMs: 900, durationMs: 1000 }),
-        ],
-      })),
-      (error) => error.code === 'SCENE_V2_RUNNER_TARGET_OVERLAP',
-    );
     assert.throws(
       () => service.start(scene({
         tracks: [

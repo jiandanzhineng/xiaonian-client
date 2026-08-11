@@ -235,7 +235,7 @@ updateLocalPreview();
   <section class="ycy-replay" aria-label="YCY 音频与录制">
     <header class="ycy-replay__head" :data-embedded="props.embedded ? 'true' : 'false'">
       <button v-if="!props.embedded" type="button" class="ycy-icon-button" title="返回联动" aria-label="返回联动" @click="emit('close')"><ArrowLeft :size="16" /></button>
-      <div><span>AUDIO / RECORDING</span><strong>音频与录制素材</strong></div>
+      <div><span>AUDIO / RECORDING</span><strong>音频与录制波形</strong></div>
       <em :data-tone="badgeTone">{{ badgeText }}</em>
     </header>
 

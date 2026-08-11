@@ -621,7 +621,7 @@ test('one native waveform workspace owns material intake without duplicating the
   assert.match(sceneProject, /timelineGroups = computed/);
   assert.match(sceneProject, /class="scene-project__material-shelf"/);
   assert.match(sceneProject, /COLLAPSED_MATERIAL_CARD_LIMIT/);
-  assert.match(sceneProject, /COLLAPSED_MATERIAL_CARD_LIMIT = 12/);
+  assert.match(sceneProject, /COLLAPSED_MATERIAL_CARD_LIMIT = 18/);
   assert.match(sceneProject, /expanded: false/);
   assert.match(sceneProject, /selectedIds: \[\]/);
   assert.match(sceneProject, /lastAssignedSummary: ''/);
@@ -647,7 +647,8 @@ test('one native waveform workspace owns material intake without duplicating the
   assert.match(sceneProject, /selectedBatchMaterialCount = computed/);
   assert.doesNotMatch(sceneProject, /materialBatchAssignmentPlan = computed/);
   assert.match(sceneProject, /materialBatchAssignmentHint = computed/);
-  assert.match(sceneProject, /:data-expanded="materialWorkbench\.expanded \|\| selectedBatchMaterialCount \? 'true' : 'false'"/);
+  assert.match(sceneProject, /:data-expanded="materialWorkbench\.expanded \? 'true' : 'false'"/);
+  assert.match(sceneProject, /:data-has-selection="selectedBatchMaterialCount \? 'true' : 'false'"/);
   assert.match(sceneProject, /class="scene-project__material-mini-rail"/);
   assert.match(sceneProject, /:data-expanded="materialWorkbench\.expanded"/);
   assert.match(sceneProject, /class="scene-project__material-mini-item"/);
@@ -656,7 +657,7 @@ test('one native waveform workspace owns material intake without duplicating the
   assert.match(sceneProject, /:data-favorite="materialFavorite\(item\) \? 'true' : 'false'"/);
   assert.match(sceneProject, /:aria-pressed="materialFavorite\(item\) \? 'true' : 'false'"/);
   assert.match(sceneProject, /<Star :size="10" aria-hidden="true" \/>/);
-  assert.match(sceneProject, /class="scene-project__material-tools"/);
+  assert.match(sceneProject, /class="scene-project__material-batch-actions"/);
   assert.match(sceneProject, /class="scene-project__material-expand"/);
   assert.match(sceneProject, /class="scene-project__material-restore-all"/);
   assert.match(sceneProject, /MATERIAL_PREVIEW_BAR_COUNT = 10/);
@@ -698,8 +699,8 @@ test('one native waveform workspace owns material intake without duplicating the
   assert.match(sceneProject, /同形 \$\{count\}/);
   assert.match(sceneProject, /class="scene-project__material-duplicate-note"/);
   assert.match(sceneProject, /:data-duplicate="materialDuplicateHint\(item\) \? 'true' : 'false'"/);
-  assert.match(sceneProject, /拖动中 · 放到目标素材即可重排/);
-  assert.match(sceneProject, /拖到轨道/);
+  assert.match(sceneProject, /拖动中 · 放到目标波形即可重排/);
+  assert.match(sceneProject, /拖到时间线/);
   assert.match(sceneProject, /已调整顺序/);
   assert.match(sceneProject, /Alt\+ArrowLeft Alt\+ArrowRight Alt\+ArrowUp Alt\+ArrowDown/);
   assert.doesNotMatch(sceneProject, /replacementId|firstVisibleMaterialIdExcluding/);
@@ -714,12 +715,13 @@ test('one native waveform workspace owns material intake without duplicating the
   assert.match(sceneProject, /class="scene-project__lane-group-head"/);
   assert.match(sceneProject, classAttr('scene-project__lane-stack'));
   assert.match(sceneProject, classAttr('scene-project__lane-stack--nle'));
-  assert.match(sceneProject, /aria-label="统一素材池"/);
-  assert.match(sceneProject, /单击选中，拖到电刺激轨追加片段；杯体、灌肠和震动使用各自动作曲线。/);
+  assert.match(sceneProject, /aria-label="统一波形池"/);
+  assert.match(sceneProject, /单击选中，拖到可接收的时间线追加\/叠放；杯体、灌肠和震动使用各自动作曲线。/);
   assert.match(sceneProject, /缩略预览 · 不输出设备/);
   assert.match(sceneProject, /正在缩略预览 [^，]+，只看波形和体感，不输出设备。/);
   assert.match(sceneProject, /已移出当前工作台/);
-  assert.match(sceneProject, /未删除源素材/);
+  assert.match(sceneProject, /源波形保留/);
+  assert.doesNotMatch(sceneProject, /等待素材|目标素材|未删除源素材/);
   assert.doesNotMatch(sceneProject, /state\.waveforms\s*=\s*|state\.waveforms\.splice|delete\s+state\.waveforms/);
   assert.doesNotMatch(sceneProject, /favoriteIds\s*=\s*state\.|state\.favorite|chatMemory.*favorite/i);
   assert.doesNotMatch(sceneProject, /class="scene-project__source-dock"|class="scene-project__source-tabs"/);
@@ -767,7 +769,7 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.ok(sceneProject.indexOf('class="scene-project__timeline"') < sceneProject.indexOf('class="scene-project__material-shelf"'));
   assert.ok(sceneProject.indexOf('class="scene-project__material-shelf"') < sceneProject.indexOf('class="scene-project__ruler"'));
   assert.ok(sceneProject.indexOf('class="scene-project__ruler"') < sceneProject.indexOf('class="scene-project__lanes"'));
-  assert.ok(sceneProject.indexOf('class="scene-project__lanes"') < sceneProject.indexOf('class="scene-project__templates"'));
+  assert.ok(classIndex(sceneProject, 'scene-project__lanes') < classIndex(sceneProject, 'scene-project__templates'));
   assert.ok(classIndex(sceneProject, 'scene-project__lane-group-head') < classIndex(sceneProject, 'scene-project__lane-stack'));
   const centralTimeline = sceneProject.slice(
     classIndex(sceneProject, 'scene-project__lanes'),
@@ -792,10 +794,10 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(sceneProject, /countdownPresets = Object\.freeze/);
   assert.match(sceneProject, /loopDurationMs: 8000/);
   assert.match(sceneProject, /totalDurationMs: 0/);
-  for (const label of ['多主机同台', '一页联动', '三设备错峰', '联动模板', '推荐工程', '透明工程模板', '可拆模板', '不是黑盒播放', '灌肠 \\+ 双主机', '杯体 \\+ 电击', '轻触', '轻柔', '舒适', '起伏', '明显', '推进', '强烈', '峰值', '慢推', '舒缓', '呼吸', '平稳', '跟拍', '紧凑', '追赶', '快速', '冲刺', '15 秒', '45 秒', '2 分', '5 分', '10 分', '杯体动作', '电机值', '注入', '排出', '泵体校准', 'DG-Lab V4', 'DG-Lab V3', 'YCY EMS V2', 'YCY EMS V1', 'YCY 飞机杯 V2', 'YCY 飞机杯 V3', '待证据', 'YCY 灌肠机 V1 不显示流速/水温/充气']) {
+  for (const label of ['多主机同台', '一页联动', '三设备错峰', '联动模板', '推荐工程', '透明工程模板', '可拆', '不是黑盒播放', '灌肠 \\+ 双主机', '杯体 \\+ 电击', '轻触', '轻柔', '舒适', '起伏', '明显', '推进', '强烈', '峰值', '慢推', '舒缓', '呼吸', '平稳', '跟拍', '紧凑', '追赶', '快速', '冲刺', '15 秒', '45 秒', '2 分', '5 分', '10 分', '杯体动作', '电机值', '注入', '排出', '泵体校准', 'DG-Lab V4', 'DG-Lab V3', 'YCY EMS V2', 'YCY EMS V1', 'YCY 飞机杯 V2', 'YCY 飞机杯 V3', '待证据', 'YCY 灌肠机 V1 不显示流速/水温/充气']) {
     assert.match(sceneProject, new RegExp(label));
   }
-  for (const label of ['素材', '片段', '循环', '起点', '倒计时', '计入', '独立', '当前轨道共']) {
+  for (const label of ['波形', '片段', '循环', '起点', '倒计时', '计入', '独立', '当前轨道共']) {
     assert.match(sceneProject, new RegExp(label));
   }
   assert.match(sceneProject, /projectTemplates = Object\.freeze/);
@@ -885,8 +887,14 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.doesNotMatch(sceneProject, /class="scene-project__hero-title"/);
   assert.match(sceneProject, /commandHeroProjection = computed/);
   assert.match(sceneProject, /commandHeroMessage = computed/);
+  assert.match(sceneProject, /intakeProjectionMessages = Object\.freeze/);
+  assert.match(sceneProject, /dglab: '导入后回时间线。'/);
+  assert.match(sceneProject, /ycy: '录制后回时间线。'/);
+  assert.doesNotMatch(sceneProject, /message: `\$\{sourceStatusLabels\[props\.source\][\s\S]*波形加入后回到同一时间线。`/);
   assert.match(sceneProject, /stateLabel: '可继续'/);
-  assert.match(sceneProject, /nextAction: '下一步：确认当前轨道后检查编排；需要素材就补充波形。'/);
+  assert.match(sceneProject, /message: '可调值、拖片段、换波形。'/);
+  assert.doesNotMatch(sceneProject, /当前轨道可直接调值、拖片段、换波形或检查编排。/);
+  assert.match(sceneProject, /nextAction: '下一步：确认当前轨道后检查编排；需要波形就补充。'/);
   assert.match(sceneProject, /aria-label="小念当前判断与下一步"/);
   assert.match(sceneProject, /class="scene-project__xiaonian-main"/);
   assert.match(sceneProject, /class="scene-project__xiaonian-next"/);
@@ -896,7 +904,9 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.doesNotMatch(xiaonianProjectionSnippet, /<header>/);
   assert.doesNotMatch(sceneProject, /<p class="scene-project__xiaonian-projection"/);
   assert.doesNotMatch(sceneProject, /class="scene-project__material-dock"|marketing-only hero|空壳 hero/);
-  assert.match(sceneProject, /toggleVirtualPreview/);
+  assert.match(sceneProject, /previewActionState = computed/);
+  assert.match(sceneProject, /handlePreviewAction/);
+  assert.match(sceneProject, /if \(previewRun\.value\?\.status === 'running'\)[\s\S]*await stopVirtualPreview\(\)/);
   assert.match(sceneProject, /applyProjectTemplate\(template\)/);
   assert.match(sceneProject, /materialOptions = computed/);
   assert.match(sceneProject, /function trackCellMaterialHeading\(cell\)/);
@@ -922,6 +932,7 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(sceneProject, /group\.blockedCount/);
   assert.match(sceneProject, /badge\.value/);
   assert.match(sceneProject, /track\.role === 'cunzhi\.motion'[\s\S]*\? 'M'/);
+  assert.match(sceneProject, /cell\.kind !== 'sensor'[\s\S]*trackLabel: cell\.label[\s\S]*trackMeta: '只读输入'/);
   assert.doesNotMatch(sceneProject, /class="scene-project__device-workbench"|class="scene-project__device-bus"|class="scene-project__channel-deck"/);
   assert.match(sceneProject, /class="scene-project__lane-current"/);
   assert.doesNotMatch(sceneProject, /class="scene-project__lane-meta-strip"|class="scene-project__lane-current-controls"|class="scene-project__lane-value-control"|class="scene-project__lane-stepper"|class="scene-project__lane-preset-drawer"/);
@@ -947,17 +958,29 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(sceneProject, /selectTimelineRow\(row\)/);
   assert.match(sceneProject, /:data-clickable="row\.cellKey \? 'true' : 'false'"/);
   assert.match(sceneProject, /timelineClipsForCell/);
+  assert.match(sceneProject, /timelineClipLayoutRows/);
+  assert.match(sceneProject, /timelineClipRowCount/);
+  assert.match(sceneProject, /clipRows:\s*timelineClipRowCount\(clips\)/);
   assert.match(sceneProject, /trackCellClips/);
   assert.match(sceneProject, /selectedClipByTrack/);
   assert.match(sceneProject, /selectedClipIndexForCell/);
   assert.match(sceneProject, /selectedTrackClipLabel/);
   assert.match(sceneProject, /appendMaterialsToTrackCell/);
-  assert.match(sceneProject, /nextSafeClipStartMs/);
+  assert.doesNotMatch(sceneProject, /nextSafeClipStartMs/);
+  assert.match(sceneProject, /const explicitDrop = startMs !== null && startMs !== undefined/);
+  assert.match(sceneProject, /const dropStartMs = explicitDrop/);
   assert.match(sceneProject, /clipEndMs/);
   assert.match(sceneProject, /dropMaterialOnTimeline/);
   assert.match(sceneProject, /startMaterialTimelineDrag/);
   assert.match(sceneProject, /v-for="clip in row\.clips"/);
   assert.match(sceneProject, /:data-selected="clip\.selected \? 'true' : 'false'"/);
+  assert.match(sceneProject, /:data-clip-rows="row\.clipRows \|\| 1"/);
+  assert.match(sceneProject, /:data-overlap="\(row\.clipRows \|\| 1\) > 1 \? 'true' : 'false'"/);
+  assert.match(sceneProject, /:style="\{ '--clip-rows': row\.clipRows \|\| 1 \}"/);
+  assert.match(sceneProject, /:data-layout-row="clip\.layoutRow"/);
+  assert.match(sceneProject, /:data-layout-rows="clip\.layoutRows"/);
+  assert.match(sceneProject, /:data-start-ms="clip\.startMs"/);
+  assert.match(sceneProject, /:data-active-ms="clip\.activeMs"/);
   assert.match(sceneProject, /beginTimelineClipInteraction/);
   assert.match(sceneProject, /handleTimelinePointerMove/);
   assert.match(sceneProject, /class="scene-project__lane-clip"/);
@@ -996,9 +1019,10 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(sceneProject, /<strong>波形池<\/strong>/);
   assert.match(sceneProject, /class="scene-project__material-expand"/);
   assert.match(sceneProject, /{{ materialWorkbench\.expanded \? '收起' : \(remainingMaterialCardCount \? `更多 \$\{remainingMaterialCardCount\}` : '管理'\) }}/);
-  assert.match(sceneProject, /class="scene-project__material-tools"/);
-  assert.match(sceneProject, /v-if="selectedBatchMaterialCount" class="scene-project__material-tools"/);
-  assert.match(sceneProject, /aria-label="波形池当前选择操作"/);
+  assert.match(sceneProject, /class="scene-project__material-batch-actions"/);
+  assert.match(sceneProject, /v-if="selectedBatchMaterialCount" class="scene-project__material-batch-actions"/);
+  assert.match(sceneProject, /aria-label="已选波形快捷操作"/);
+  assert.doesNotMatch(sceneProject, /class="scene-project__material-tools"/);
   assert.doesNotMatch(sceneProject, /v-if="materialWorkbench\.expanded \|\| selectedBatchMaterialCount"|选择波形/);
   assert.match(sceneProject, /单击小卡选中/);
   assert.match(sceneProject, /拖到时间线追加/);
@@ -1019,7 +1043,7 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(sceneProject, /class="scene-project__material-preview-note"[\s\S]*预览 · 不输出/);
   assert.doesNotMatch(sceneProject, /<details class="scene-project__material-drawer"|展开波形池|class="scene-project__material-chip"|class="scene-project__material-check"|class="scene-project__material-detail/);
   assert.match(sceneProject, /class="scene-project__source-adapters"/);
-  assert.match(sceneProject, /单击选中，拖到电刺激轨追加片段；杯体、灌肠和震动使用各自动作曲线。/);
+  assert.match(sceneProject, /单击选中，拖到可接收的时间线追加\/叠放；杯体、灌肠和震动使用各自动作曲线。/);
   assert.match(sceneProject, /:data-state="materialChipState\(item\)"/);
   assert.match(sceneProject, /:data-preview="materialPreviewing\(item\) \? 'true' : 'false'"/);
   assert.match(sceneProject, /:data-preview-intent="materialPreviewIntent\(item\) \? \(materialWorkbench\.previewIntentSource \|\| 'natural'\) : 'none'"/);
@@ -1086,17 +1110,44 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.doesNotMatch(sceneProject, /selectTrackCell\(cell\)/);
   assert.match(sceneProject, /scene-project__state-button/);
   assert.match(sceneProject, /data-state="running"/);
-  assert.match(sceneProject, /previewRun\?\.status === 'running' \? 'running' : \(sceneDraft\.scene \? 'ready' : 'disabled'\)/);
+  assert.match(sceneProject, /:data-state="previewActionState"/);
+  assert.match(sceneProject, /PREVIEW_STOP_INTENT_GUARD_MS/);
+  assert.match(sceneProject, /capturePreviewActionIntent/);
+  assert.match(sceneProject, /previewStopIntentGuardUntil/);
+  assert.match(sceneProject, /watch\(\(\) => previewRun\.value\?\.status \|\| 'idle'/);
+  assert.match(sceneProject, /previous === 'running' && status !== 'running'/);
+  assert.match(runtime, /SCENE_PREVIEW_RESTART_GUARD_MS/);
+  assert.match(runtime, /sceneProjectPreviewRestartGuardUntil/);
+  assert.match(runtime, /recent-scene-preview-stop-intent/);
+  assert.match(sceneProject, /async function startVirtualPreview\(\)\s*\{[\s\S]*await nextTick\(\);[\s\S]*runtime\.startSceneProjectPreview/s);
+  assert.match(sceneProject, /:open="\['running', 'stopped', 'completed'\]\.includes\(previewRun\?\.status\) \|\| !!state\.sceneProjectPreviewError"/);
+  assert.match(sceneProject, /const previewActionDisabled = computed\(\(\) => \{\s*if \(previewRun\.value\?\.status === 'running'\) return false;/s);
+  assert.match(sceneProject, /@pointerdown="capturePreviewActionIntent"/);
+  assert.match(sceneProject, /@keydown="capturePreviewKeyboardIntent"/);
+  assert.match(sceneProject, /@click="handlePreviewAction"/);
+  assert.match(sceneProject, /const wasStopIntent = intent === 'stop' \|\| Date\.now\(\) < previewStopIntentGuardUntil\.value/);
   assert.match(sceneProject, /aria-busy/);
   assert.doesNotMatch(sceneProject, /class="scene-project__matrix(?:\s|"|-)/);
   assert.doesNotMatch(sceneProject, /class="scene-project__matrix-cell"/);
   assert.doesNotMatch(sceneProject, /class="scene-project__matrix-fields"/);
-  assert.match(sceneProject, /class="scene-project__templates"/);
+  assert.match(sceneProject, /class="scene-project__templates scene-project__template-drawer"/);
+  assert.match(sceneProject, /<summary aria-label="展开或收起推荐工程模板">/);
+  assert.match(sceneProject, /class="scene-project__template-summary-values"/);
   assert.match(sceneProject, /class="scene-project__template-card"/);
   assert.doesNotMatch(sceneProject, /class="scene-project__arrangements/);
   assert.match(sceneProject, /class="scene-project__fleet-strip"/);
   assert.match(sceneProject, /class="scene-project__fleet-strip-card"/);
+  assert.match(sceneProject, /:aria-label="`\$\{item\.label\}，\$\{item\.detail\}，当前 \$\{countText\(familyCount\(item\.key\)\)\}`"/);
+  assert.match(sceneProject, /随时间线/);
+  assert.match(sceneProject, /设备同步轨道/);
+  assert.doesNotMatch(sceneProject, /增减设备；通道同步到时间线。/);
+  assert.doesNotMatch(sceneProject, /增减具体设备实例；通道会直接出现在下方时间线。/);
   assert.match(sceneProject, /class="scene-project__fleet-strip-profile"/);
+  assert.match(sceneProject, /shortLabel:\s*'DG 电击'/);
+  assert.match(sceneProject, /shortLabel:\s*'YCY EMS'/);
+  assert.match(sceneProject, /shortLabel:\s*'YCY 杯'/);
+  assert.match(sceneProject, /shortLabel:\s*'YCY 灌肠'/);
+  assert.match(sceneProject, /:data-short-label="item\.shortLabel \|\| item\.label"/);
   assert.doesNotMatch(sceneProject, /class="scene-project__fleet scene-project__fleet--dock"|class="scene-project__fleet-card"|class="scene-project__generation-row"/);
   assert.doesNotMatch(sceneProject, /class="scene-project__devices"/);
   assert.match(sceneProject, /class="scene-project__blocked-lane"/);
@@ -1110,7 +1161,9 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(sceneProject, /class="scene-project__lane-group-channel"/);
   assert.match(sceneProject, /toggleGroupBadgeChannel\(badge, \$event\)/);
   assert.doesNotMatch(sceneProject, /toggleElectricalChannel\(channel\)|const channelOptions|>A 轨<|>B 轨</);
-  assert.match(css, /\.scene-project__lane-stack--nle \.scene-project__lane-clip\s*\{[^}]*top:\s*calc\(7px \+ \(var\(--clip-row, 0\) \* 25px\)\)/s);
+  assert.match(css, /\.scene-project__lane-stack--nle \.scene-project__lane\s*\{[^}]*min-height:\s*calc\(58px \+ \(var\(--clip-rows, 1\) \* 28px\)\)/s);
+  assert.match(css, /\.scene-project__lane-stack--nle \.scene-project__lane-canvas\s*\{[^}]*min-height:\s*calc\(30px \+ \(var\(--clip-rows, 1\) \* 28px\)\)/s);
+  assert.match(css, /\.scene-project__lane-stack--nle \.scene-project__lane-clip\s*\{[^}]*top:\s*calc\(8px \+ \(var\(--clip-row, 0\) \* 24px\)\)/s);
   assert.match(sceneProject, /activeLatency.*lowest-safe-latency|最低安全延迟/);
   assert.match(sceneProject, /buildWorkspaceSceneProjectV2/);
   assert.match(sceneProject, /不含实体设备标识/);
@@ -1164,7 +1217,7 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(css, /\.scene-project__material-preview-note/);
   assert.match(css, /\.scene-project__material-duplicate-note/);
   assert.match(css, /\.scene-project__material-expand/);
-  assert.match(css, /\.scene-project__material-tools/);
+  assert.match(css, /\.scene-project__material-batch-actions/);
   assert.match(css, /\.scene-project__material-grip/);
   assert.match(css, /\.scene-project__material-grip-dots/);
   assert.match(css, /\.scene-project__material-restore-all/);
@@ -1172,7 +1225,8 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(css, /\.scene-project__material-mini-card\[data-batch-selected='true'\]/);
   assert.match(css, /\.scene-project__material-mini-card\[data-preview='true'\]/);
   assert.match(css, /\.scene-project__material-mini-card\[data-preview-intent='press'\]/);
-  assert.match(css, /\.scene-project__material-tools\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) repeat\(3, auto\)/s);
+  assert.match(css, /\.scene-project__material-batch-actions\s*\{[^}]*grid-area:\s*sources[^}]*grid-template-columns:\s*minmax\(0, 1fr\) repeat\(3, auto\)/s);
+  assert.doesNotMatch(css, /\.scene-project__material-tools/);
   assert.doesNotMatch(css, /\.scene-project__material-mini-card:not\(\[data-state='selected'\]\)/);
   assert.doesNotMatch(css, /\.scene-project__material-drawer|\.scene-project__material-rail|\.scene-project__material-chip|\.scene-project__material-select|\.scene-project__material-controls|\.scene-project__material-check|\.scene-project__material-detail/);
   assert.doesNotMatch(css, /max-width:\s*480px[\s\S]*\.scene-project__material-mini-copy em\s*\{[^}]*display:\s*none/s);
@@ -1200,6 +1254,8 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.doesNotMatch(css, /\.scene-project__device-dock|\.scene-project__fleet--dock|\.scene-project__fleet-card|\.scene-project__generation-row/);
   assert.match(css, /\.scene-project__fleet-strip/);
   assert.match(css, /\.scene-project__templates/);
+  assert.match(css, /\.scene-project__templates > summary/);
+  assert.match(css, /\.scene-project__template-drawer:not\(\[open\]\) \.scene-project__template-grid\s*\{\s*display:\s*none;\s*\}/);
   assert.match(css, /\.scene-project__template-grid/);
   assert.match(css, /\.scene-project__template-card/);
   assert.match(css, /\.scene-project__template-grid\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fit,\s*minmax\(168px,\s*260px\)\)/s);
@@ -1208,6 +1264,7 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.doesNotMatch(css, /\.scene-project__template-card\s*\{[^}]*min-height:\s*1(?:18|42)px/s);
   assert.match(sceneProject, /class="scene-project__sidecar-summary-values"/);
   assert.match(css, /\.scene-project__sidecar-panel--controls > summary\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*0\.76fr\) minmax\(0,\s*1fr\) 16px/s);
+  assert.match(css, /\.scene-project__sidecar-panel--preview > summary,[\s\S]*\.scene-project__sidecar-panel--compatibility > summary\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*0\.8fr\) minmax\(0,\s*1fr\) 16px/s);
   assert.match(css, /\.scene-project__sidecar \.scene-project__control-deck \.scene-project__deck-head\s*\{[^}]*display:\s*none/s);
   assert.match(css, /\.scene-project__sidecar \.scene-project__control-deck \.scene-project__value-picker > header\s*\{[^}]*grid-template-columns:\s*minmax\(48px,\s*0\.38fr\) minmax\(0,\s*1fr\)/s);
   assert.doesNotMatch(css, /\.scene-project__arrangements/);
@@ -1228,9 +1285,14 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.doesNotMatch(css, /\.scene-project__device-workbench|\.scene-project__device-bus|\.scene-project__channel-deck|\.scene-project__channel-map/);
   assert.match(sceneProject, />设备时间窗<\/em>/);
   assert.doesNotMatch(css, /grid-template-columns:\s*minmax\(120px, 0\.46fr\) minmax\(230px, 0\.72fr\) minmax\(170px, 1fr\)/);
-  assert.match(css, /\.scene-project__motor-values\s*\{[^}]*grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/s);
   assert.match(css, /\.scene-project__value-picker--mini/);
   assert.match(css, /\.scene-project__lane-stack\s*\{[^}]*grid-template-columns:\s*1fr/s);
+  assert.match(css, /\.scene-project__lane-stack:not\(\.scene-project__lane-stack--nle\)\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/s);
+  const bareLaneStackBlocks = [...css.matchAll(/(?:^|\n)\.scene-project__lane-stack\s*\{(?<body>[^}]*)\}/g)];
+  assert.ok(bareLaneStackBlocks.length > 0, 'bare lane stack rule should exist as the single-column base');
+  for (const block of bareLaneStackBlocks) {
+    assert.doesNotMatch(block.groups.body, /repeat\(2,\s*minmax\(0,\s*1fr\)\)/, 'bare NLE lane stack must not inherit the non-NLE two-column rule');
+  }
   assert.match(css, /\.scene-project__lane-stack--nle \.scene-project__lane\s*\{[^}]*position:\s*relative/s);
   assert.doesNotMatch(css, /\.scene-project__lane-stack--nle \.scene-project__lane\s*\{[^}]*pointer-events:\s*none/s);
   assert.match(css, /\.scene-project__lane-stack--nle \.scene-project__lane > header\s*\{[^}]*z-index:\s*1/s);
@@ -1240,8 +1302,11 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(css, /\.scene-project__lane-stack--nle \.scene-project__lane-clip\s*\{[^}]*z-index:\s*8\s*!important/s);
   assert.match(css, /\.scene-project__lane-stack--nle \.scene-project__lane-clip\s*\{[^}]*pointer-events:\s*auto/s);
   assert.match(css, /\.scene-project__lane\[data-endpoint='vibration\.power'\] \.scene-project__lane-clip\s*\{[^}]*var\(--scene-command-pink\)/s);
-  assert.match(css, /max-width:\s*480px[\s\S]*\.scene-project__lane-stack--nle \.scene-project__lane\s*\{[^}]*min-height:\s*126px/s);
-  assert.match(css, /max-width:\s*480px[\s\S]*\.scene-project__lane-stack--nle \.scene-project__lane-canvas\s*\{[^}]*min-height:\s*76px/s);
+  assert.match(css, /\.scene-project__lane\[data-endpoint='electrical\.envelope'\] \.scene-project__lane-current\s*\{[^}]*var\(--xn-amber\)/s);
+  assert.match(css, /\.scene-project__lane\[data-endpoint='vibration\.power'\] \.scene-project__lane-current\s*\{[^}]*var\(--scene-command-pink\)/s);
+  assert.match(css, /\.scene-project__lane\[data-overlap='true'\] \.scene-project__lane-canvas\s*\{/);
+  assert.match(css, /max-width:\s*480px[\s\S]*\.scene-project__lane-stack--nle \.scene-project__lane\s*\{[^}]*min-height:\s*calc\(58px \+ \(var\(--clip-rows, 1\) \* 26px\)\)/s);
+  assert.match(css, /max-width:\s*480px[\s\S]*\.scene-project__lane-stack--nle \.scene-project__lane-canvas\s*\{[^}]*min-height:\s*calc\(26px \+ \(var\(--clip-rows, 1\) \* 26px\)\)/s);
   assert.match(css, /\.scene-project__lane\s*\{[^}]*border-radius:\s*0/s);
   assert.doesNotMatch(css, /\.scene-project__lane\s*\{[^}]*grid-template-columns:\s*minmax\(72px, 0\.26fr\) minmax\(0, 1fr\)/s);
   assert.match(css, /\.scene-project__lane-current/);
@@ -1262,11 +1327,12 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(css, /\.scene-project__track-editor/);
   assert.match(css, /\.scene-project__material-mini-rail\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fit,\s*minmax\(92px,\s*108px\)\)/s);
   assert.match(css, /\.scene-project__material-shelf\s*\{[^}]*grid-template-columns:\s*minmax\(118px,\s*0\.18fr\) minmax\(0,\s*1fr\) minmax\(188px,\s*0\.24fr\)[\s\S]*"summary mini sources"/s);
-  assert.match(css, /\.scene-project__material-shelf\[data-expanded='true'\]\s*\{[^}]*"summary mini sources"[\s\S]*"tools tools tools"/s);
+  assert.match(css, /\.scene-project__material-shelf\[data-expanded='true'\]\s*\{[^}]*"summary mini sources"/s);
+  assert.doesNotMatch(css, /\.scene-project__material-shelf\[data-expanded='true'\]\s*\{[^}]*tools/s);
   assert.match(css, /\.scene-project__material-mini-item\s*\{[^}]*width:\s*min\(108px,\s*100%\)/s);
   assert.doesNotMatch(css, /\.scene-project__material-mini-rail\s*\{[^}]*repeat\(auto-fill,\s*minmax\(118px,\s*1fr\)\)/s);
-  assert.match(css, /max-width:\s*480px[\s\S]*\.scene-project__material-tools\s*\{[^}]*grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)[^}]*min-height:\s*44px/s);
-  assert.match(css, /max-width:\s*480px[\s\S]*\.scene-project__material-tools button\s*\{[^}]*min-height:\s*38px/s);
+  assert.match(css, /max-width:\s*480px[\s\S]*\.scene-project__material-batch-actions\s*\{[^}]*grid-area:\s*sources[^}]*grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)[^}]*min-height:\s*44px/s);
+  assert.match(css, /max-width:\s*480px[\s\S]*\.scene-project__material-batch-actions button\s*\{[^}]*min-height:\s*38px/s);
   assert.match(css, /\.native-page\.waveform-workspace\s*\{[^}]*width:\s*min\(1740px,\s*100vw\)[^}]*max-width:\s*100%[^}]*padding-inline:\s*clamp\(14px,\s*2\.4vw,\s*34px\)/s);
   assert.match(css, /max-width:\s*700px[\s\S]*\.native-page\.waveform-workspace\s*\{[^}]*width:\s*100vw[^}]*max-width:\s*100vw[^}]*padding-inline:\s*8px[^}]*overflow-x:\s*clip/s);
   assert.match(css, /max-width:\s*700px[\s\S]*\.waveform-workspace__body,[\s\S]*\.scene-project__board-shell,[\s\S]*\.scene-project__timeline,[\s\S]*\.scene-project__sidecar\s*\{[^}]*width:\s*100%[^}]*max-width:\s*100%[^}]*min-width:\s*0/s);
@@ -1307,14 +1373,30 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(waveformWorkspaceBrowser, /clickVerified\(page, secondTimelineMaterial\.locator\('\.scene-project__material-mini-card'\), 'second timeline material card selection'\)/);
   assert.match(waveformWorkspaceBrowser, /clickVerified\(page, secondAddedClip, 'second added timeline clip selection'\)/);
   assert.match(waveformWorkspaceBrowser, /clickVerified\(page, postLayCandidate\.locator\('\.scene-project__material-mini-card'\), 'post-lay material mini card selection'\)/);
-  assert.match(waveformWorkspaceBrowser, /clickVerified\(page, materialTools\.getByRole\('button', \{ name: '预览' \}\), 'selected material preview action'\)/);
-  assert.match(waveformWorkspaceBrowser, /clickVerified\(page, materialTools\.getByRole\('button', \{ name: '移出' \}\), 'selected material hide action'\)/);
+  assert.match(waveformWorkspaceBrowser, /clickVerified\(page, materialBatchActions\.getByRole\('button', \{ name: '预览' \}\), 'selected material preview action'\)/);
+  assert.match(waveformWorkspaceBrowser, /clickVerified\(page, materialBatchActions\.getByRole\('button', \{ name: '移出' \}\), 'selected material hide action'\)/);
   assert.match(waveformWorkspaceBrowser, /pointerClickVerified\(page, startButton, 'virtual preview start'\)/);
-  assert.match(waveformWorkspaceBrowser, /page\.locator\('\.scene-project__command-hero'\)\.getByRole\('button', \{ name: '停止检查' \}\)/);
-  assert.match(waveformWorkspaceBrowser, /pointerClickVerified\(page, stopButton, 'virtual preview stop'\)/);
+  assert.match(waveformWorkspaceBrowser, /async function clickRunningPreviewStop/);
+  assert.match(waveformWorkspaceBrowser, /clickRunningPreviewStop\(page, 'virtual preview stop'\)/);
+  assert.match(waveformWorkspaceBrowser, /XIAONIAN_VERIFY_LOW_MEMORY/);
+  assert.match(waveformWorkspaceBrowser, /XIAONIAN_VERIFY_CHILD/);
+  assert.match(waveformWorkspaceBrowser, /XIAONIAN_VERIFY_APPEND_OUTPUT/);
+  assert.match(waveformWorkspaceBrowser, /XIAONIAN_VERIFY_SKIP_MATRIX/);
+  assert.match(waveformWorkspaceBrowser, /XIAONIAN_VERIFY_SKIP_EXTRAS/);
+  assert.match(waveformWorkspaceBrowser, /XIAONIAN_VERIFY_MAX_CHILD_RSS_MB/);
+  assert.match(waveformWorkspaceBrowser, /function runLowMemoryChild/);
+  assert.match(waveformWorkspaceBrowser, /async function runLowMemoryMatrix/);
+  assert.match(waveformWorkspaceBrowser, /function processTreeRssMb/);
+  assert.match(waveformWorkspaceBrowser, /--max-old-space-size=512/);
+  assert.match(waveformWorkspaceBrowser, /mode: 'low-memory-split'/);
+  assert.match(waveformWorkspaceBrowser, /matrixChildren: shouldRunMatrix \? widths\.length \* themes\.length \* sources\.length : 0/);
+  assert.match(waveformWorkspaceBrowser, /extras continuous\+zoom\+intake\+mutations/);
+  assert.match(waveformWorkspaceBrowser, /if \(lowMemoryParent\)[\s\S]*await runLowMemoryMatrix\(\);[\s\S]*return;/);
+  assert.match(waveformWorkspaceBrowser, /if \(shouldRunMatrix\)[\s\S]*for \(const width of widths\)[\s\S]*for \(const theme of themes\)[\s\S]*for \(const source of sources\)/);
+  assert.match(waveformWorkspaceBrowser, /if \(shouldRunExtras\)[\s\S]*continuous resize[\s\S]*125% zoom[\s\S]*JSON file intake[\s\S]*CUNZHI01 fail-closed mutation control/s);
   assert.doesNotMatch(waveformWorkspaceBrowser, /getByRole\('button', \{ name: '检查类型兼容性' \}\)/);
   assert.doesNotMatch(waveformWorkspaceBrowser, /historyDock\.getByRole\('button', \{ name: \/撤销 套用 三设备错峰\/ \}\)\.click\(\)|historyDock\.getByRole\('button', \{ name: \/重做 套用 三设备错峰\/ \}\)\.click\(\)/);
-  assert.doesNotMatch(waveformWorkspaceBrowser, /(firstTimelineMaterial|secondTimelineMaterial|postLayCandidate)\.locator\('\.scene-project__material-mini-card'\)\.click\(\)|secondAddedClip\.click\(\)|materialTools\.getByRole\('button', \{ name: '预览' \}\)\.click\(\)|materialTools\.getByRole\('button', \{ name: '移出' \}\)\.click\(\)|startButton\.click\(\)|stopButton\.click\(\)/);
+  assert.doesNotMatch(waveformWorkspaceBrowser, /(firstTimelineMaterial|secondTimelineMaterial|postLayCandidate)\.locator\('\.scene-project__material-mini-card'\)\.click\(\)|secondAddedClip\.click\(\)|materialBatchActions\.getByRole\('button', \{ name: '预览' \}\)\.click\(\)|materialBatchActions\.getByRole\('button', \{ name: '移出' \}\)\.click\(\)|startButton\.click\(\)|stopButton\.click\(\)/);
   assert.doesNotMatch(waveformWorkspaceBrowser, /\.dragTo\(targetLaneCanvas/);
   assert.doesNotMatch(css, /\.scene-project__matrix/);
   assert.match(css, /max-width:\s*700px[\s\S]*\.scene-project__template-grid\s*\{[^}]*grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/s);
@@ -1325,17 +1407,22 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(css, /\.scene-project__fleet/);
   assert.match(css, /\.scene-project__sampling-policy/);
   assert.match(css, /\.scene-project__result-targets/);
+  assert.match(css, /\.scene-project__fleet-strip-title strong\s*\{[^}]*font-size:\s*0[^}]*line-height:\s*1/s);
+  assert.match(css, /\.scene-project__fleet-strip-title strong::after\s*\{[^}]*content:\s*attr\(data-short-label\)[^}]*font-size:\s*9px/s);
+  assert.doesNotMatch(css, /max-width:\s*1500px[\s\S]*\.scene-project__fleet-strip-title strong\s*\{[^}]*font-size:\s*0/s);
   assert.match(css, /max-width:\s*900px[\s\S]*\.scene-project__board-shell\s*\{[^}]*grid-template-columns:\s*1fr/);
   assert.match(css, /max-width:\s*480px[\s\S]*\.scene-project__source-adapters\s*\{[^}]*grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/);
   assert.match(css, /max-width:\s*480px[\s\S]*\.scene-project__material-shelf\s*\{[^}]*grid-template-columns:\s*minmax\(84px, 0\.42fr\) minmax\(0, 1fr\)/s);
   assert.match(css, /max-width:\s*480px[\s\S]*\.scene-project__material-shelf\s*\{[^}]*"summary sources"[\s\S]*"mini mini"/s);
-  assert.match(css, /max-width:\s*480px[\s\S]*\.scene-project__material-shelf\[data-expanded='true'\]\s*\{[^}]*"summary sources"[\s\S]*"mini mini"[\s\S]*"tools tools"/s);
+  assert.match(css, /max-width:\s*480px[\s\S]*\.scene-project__material-shelf\[data-expanded='true'\]\s*\{[^}]*"summary sources"[\s\S]*"mini mini"/s);
+  assert.doesNotMatch(css, /max-width:\s*480px[\s\S]*\.scene-project__material-shelf\[data-expanded='true'\]\s*\{[^}]*tools/s);
   assert.match(css, /max-width:\s*480px[\s\S]*\.scene-project__material-shelf > header\s*\{[^}]*grid-area:\s*summary[^}]*border-right:\s*1px/s);
   assert.match(css, /max-width:\s*480px[\s\S]*\.scene-project__material-mini-rail\s*\{[^}]*grid-area:\s*mini/s);
-  assert.match(css, /max-width:\s*480px[\s\S]*\.scene-project__material-tools\s*\{[^}]*grid-area:\s*tools/s);
+  assert.match(css, /max-width:\s*480px[\s\S]*\.scene-project__material-batch-actions\s*\{[^}]*grid-area:\s*sources/s);
   assert.match(css, /max-width:\s*480px[\s\S]*\.scene-project__source-adapters\s*\{[^}]*grid-area:\s*sources/s);
-  assert.match(css, /max-width:\s*480px[\s\S]*\.scene-project__material-tools\s*\{[^}]*min-height:\s*44px/s);
+  assert.match(css, /max-width:\s*480px[\s\S]*\.scene-project__material-batch-actions\s*\{[^}]*min-height:\s*44px/s);
   assert.match(css, /max-width:\s*480px[\s\S]*\.scene-project__source-adapters button\s*\{[^}]*min-height:\s*44px/s);
+  assert.match(css, /max-width:\s*480px[\s\S]*\.scene-project__material-shelf\s*\{\s*order:\s*1;\s*\}[\s\S]*\.scene-project__ruler\s*\{\s*order:\s*2;\s*\}[\s\S]*\.scene-project__lanes\s*\{\s*order:\s*3;\s*\}[\s\S]*\.scene-project__fleet-strip\s*\{\s*order:\s*4;\s*\}[\s\S]*\.scene-project__templates\s*\{\s*order:\s*5;\s*\}/s);
   assert.match(css, /max-width:\s*480px[\s\S]*\.scene-project__command-actions\s*\{[^}]*grid-template-columns:\s*1fr/);
   assert.match(css, /prefers-reduced-motion: reduce[\s\S]*scene-project__lane-clip/);
   assert.doesNotMatch(css, /prefers-reduced-motion: reduce[\s\S]*scene-project__lane-preset-drawer/);
@@ -1374,7 +1461,7 @@ test('workspace source adapters are intake-only while standalone compatibility r
 
 test('standalone YCY audio and replay subview exposes local preview, confirmation, import, and stop without owning transports', () => {
   assert.match(ycyReplay, /aria-label="YCY 音频与录制"/);
-  assert.match(ycyReplay, /<span>AUDIO \/ RECORDING<\/span><strong>音频与录制素材<\/strong>/);
+  assert.match(ycyReplay, /<span>AUDIO \/ RECORDING<\/span><strong>音频与录制波形<\/strong>/);
   assert.match(ycyReplay, /v-if="!props\.intakeOnly" class="source-compatibility"/);
   assert.match(ycyReplay, /aria-label="麦克风跟随"/);
   assert.match(ycyReplay, /先试听电平，再确认设备动作/);
@@ -1432,7 +1519,7 @@ test('standalone Pulse format adapter exposes engineering preview, confirm, and 
   assert.match(dglabReplay, /再次点击才会输出/);
   assert.match(dglabReplay, /停止回放/);
   assert.match(dglabReplay, /role="status" aria-live="polite"/);
-  assert.match(dglabReplay, /文件只提供素材/);
+  assert.match(dglabReplay, /文件只提供波形/);
   assert.match(runtime, /previewDglabPulseJson/);
   assert.match(runtime, /playDglabPulseReplay/);
   assert.match(runtime, /stopDglabReplay/);

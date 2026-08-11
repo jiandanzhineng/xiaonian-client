@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const { execFileSync, spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
@@ -9,8 +10,18 @@ const { createTestRuntime } = require('../backend/tests/helpers');
 
 let baseUrl = process.env.XIAONIAN_FRONTEND_URL || '';
 const outputRoot = path.join(__dirname, '..', 'output', 'playwright', 'waveform-workspace');
-const widths = [320, 375, 768, 1024, 1440, 1920];
-const sources = ['library', 'dglab', 'ycy'];
+const defaultWidths = Object.freeze([320, 375, 768, 1024, 1440, 1920]);
+const defaultThemes = Object.freeze(['light', 'dark']);
+const defaultSources = Object.freeze(['library', 'dglab', 'ycy']);
+const widths = parseNumberList(process.env.XIAONIAN_VERIFY_WIDTHS, defaultWidths, 'XIAONIAN_VERIFY_WIDTHS');
+const themes = parseStringList(process.env.XIAONIAN_VERIFY_THEMES, defaultThemes, 'XIAONIAN_VERIFY_THEMES');
+const sources = parseStringList(process.env.XIAONIAN_VERIFY_SOURCES, defaultSources, 'XIAONIAN_VERIFY_SOURCES');
+const shouldRunMatrix = process.env.XIAONIAN_VERIFY_SKIP_MATRIX !== '1';
+const shouldRunExtras = process.env.XIAONIAN_VERIFY_SKIP_EXTRAS !== '1';
+const appendOutput = process.env.XIAONIAN_VERIFY_APPEND_OUTPUT === '1';
+const lowMemoryParent = process.env.XIAONIAN_VERIFY_LOW_MEMORY === '1' && process.env.XIAONIAN_VERIFY_CHILD !== '1';
+const lowMemoryChild = process.env.XIAONIAN_VERIFY_CHILD === '1';
+const maxChildRssMb = Number(process.env.XIAONIAN_VERIFY_MAX_CHILD_RSS_MB || 2048);
 const materialRecordsStorageKey = 'xiaonian.signalLoom.materialRecords.v1';
 const scenePreviewResponses = [];
 
@@ -19,8 +30,185 @@ function progress(label) {
   process.stderr.write(`[waveform-workspace] ${label}\n`);
 }
 
+function parseStringList(value, allowed, label) {
+  if (!value) return [...allowed];
+  const picked = value.split(',').map((item) => item.trim()).filter(Boolean);
+  assert.ok(picked.length > 0, `${label} must not be empty`);
+  for (const item of picked) assert.ok(allowed.includes(item), `${label} includes unsupported value ${item}`);
+  return picked;
+}
+
+function parseNumberList(value, allowed, label) {
+  if (!value) return [...allowed];
+  const picked = value.split(',').map((item) => Number(item.trim())).filter((item) => Number.isFinite(item));
+  assert.ok(picked.length > 0, `${label} must contain numeric widths`);
+  for (const item of picked) assert.ok(allowed.includes(item), `${label} includes unsupported width ${item}`);
+  return picked;
+}
+
+function chromiumLaunchArgs() {
+  const args = [
+    '--disable-background-networking',
+    '--disable-breakpad',
+    '--disable-component-update',
+    '--disable-dev-shm-usage',
+    '--disable-extensions',
+    '--disable-gpu',
+    '--disable-renderer-backgrounding',
+    '--disable-sync',
+    '--metrics-recording-only',
+    '--mute-audio',
+    '--no-default-browser-check',
+    '--no-first-run',
+    '--disable-features=BackForwardCache,CalculateNativeWinOcclusion,Translate',
+  ];
+  if (lowMemoryChild) args.push('--js-flags=--max-old-space-size=128');
+  return args;
+}
+
 function escapeRegExp(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function processTreeRssMb(rootPid) {
+  if (!rootPid) return 0;
+  let output = '';
+  try {
+    output = execFileSync('ps', ['-axo', 'pid=,ppid=,rss='], { encoding: 'utf8' });
+  } catch (_) {
+    return 0;
+  }
+  const rows = output.split('\n')
+    .map((line) => line.trim().split(/\s+/).map(Number))
+    .filter(([pid, ppid, rss]) => Number.isFinite(pid) && Number.isFinite(ppid) && Number.isFinite(rss));
+  const childrenByParent = new Map();
+  const rssByPid = new Map();
+  for (const [pid, ppid, rss] of rows) {
+    rssByPid.set(pid, rss);
+    const children = childrenByParent.get(ppid) || [];
+    children.push(pid);
+    childrenByParent.set(ppid, children);
+  }
+  let totalKb = 0;
+  const stack = [rootPid];
+  const seen = new Set();
+  while (stack.length) {
+    const pid = stack.pop();
+    if (seen.has(pid)) continue;
+    seen.add(pid);
+    totalKb += rssByPid.get(pid) || 0;
+    for (const child of childrenByParent.get(pid) || []) stack.push(child);
+  }
+  return Math.round(totalKb / 1024);
+}
+
+function childNodeArgs() {
+  return ['--expose-gc', '--max-old-space-size=512', __filename];
+}
+
+function runLowMemoryChild(label, envPatch) {
+  return new Promise((resolve, reject) => {
+    progress(`low-memory child start ${label}`);
+    const child = spawn(process.execPath, childNodeArgs(), {
+      cwd: path.join(__dirname, '..'),
+      env: {
+        ...process.env,
+        ...envPatch,
+        XIAONIAN_VERIFY_CHILD: '1',
+        XIAONIAN_VERIFY_APPEND_OUTPUT: '1',
+        XIAONIAN_VERIFY_LOW_MEMORY: '0',
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let stdout = '';
+    let stderr = '';
+    let killedForRss = false;
+    let highWaterRssMb = 0;
+    const timer = setInterval(() => {
+      const rssMb = processTreeRssMb(child.pid);
+      if (rssMb > highWaterRssMb) highWaterRssMb = rssMb;
+      if (maxChildRssMb > 0 && rssMb > maxChildRssMb) {
+        killedForRss = true;
+        child.kill('SIGTERM');
+      }
+    }, 1000);
+    child.stdout.on('data', (chunk) => { stdout += chunk; });
+    child.stderr.on('data', (chunk) => {
+      const text = chunk.toString();
+      stderr += text;
+      process.stderr.write(text);
+    });
+    child.on('error', (error) => {
+      clearInterval(timer);
+      reject(error);
+    });
+    child.on('close', (code, signal) => {
+      clearInterval(timer);
+      const result = { label, code, signal, highWaterRssMb };
+      if (code === 0 && !killedForRss) {
+        progress(`low-memory child done ${label} · ${highWaterRssMb}MB peak`);
+        resolve(result);
+        return;
+      }
+      const error = new Error(`${label} failed with code=${code} signal=${signal} highWater=${highWaterRssMb}MB${killedForRss ? ` over ${maxChildRssMb}MB cap` : ''}`);
+      error.stdout = stdout.slice(-4000);
+      error.stderr = stderr.slice(-4000);
+      reject(error);
+    });
+  });
+}
+
+async function runLowMemoryMatrix() {
+  fs.rmSync(outputRoot, { recursive: true, force: true });
+  fs.mkdirSync(outputRoot, { recursive: true });
+  const childRuns = [];
+  if (shouldRunMatrix) {
+    for (const width of widths) {
+      for (const theme of themes) {
+        for (const source of sources) {
+          childRuns.push(await runLowMemoryChild(`${width}px ${theme} ${source}`, {
+            XIAONIAN_VERIFY_WIDTHS: String(width),
+            XIAONIAN_VERIFY_THEMES: theme,
+            XIAONIAN_VERIFY_SOURCES: source,
+            XIAONIAN_VERIFY_SKIP_EXTRAS: '1',
+          }));
+        }
+      }
+    }
+  }
+  if (shouldRunExtras) {
+    childRuns.push(await runLowMemoryChild('extras continuous+zoom+intake+mutations', {
+      XIAONIAN_VERIFY_WIDTHS: widths.join(','),
+      XIAONIAN_VERIFY_THEMES: themes.join(','),
+      XIAONIAN_VERIFY_SOURCES: sources.join(','),
+      XIAONIAN_VERIFY_SKIP_MATRIX: '1',
+    }));
+  }
+  process.stdout.write(`${JSON.stringify({
+    evidence: 'mock-tested',
+    mode: 'low-memory-split',
+    baseUrl: baseUrl || 'per-child-current-worktree-backend',
+    widths,
+    themes,
+    sources,
+    matrixChildren: shouldRunMatrix ? widths.length * themes.length * sources.length : 0,
+    extrasChild: shouldRunExtras,
+    maxChildRssMb,
+    highWaterRssMb: Math.max(0, ...childRuns.map((run) => run.highWaterRssMb || 0)),
+    childRuns,
+    screenshots: fs.readdirSync(outputRoot).sort(),
+  }, null, 2)}\n`);
+}
+
+async function releaseBrowserMemory(page) {
+  try {
+    await page.evaluate(() => {
+      if (window.__xiaonianReleaseVerifierMemory) window.__xiaonianReleaseVerifierMemory();
+    });
+  } catch (_) {
+    // The next navigation or child process boundary is the real cleanup path.
+  }
+  if (global.gc) global.gc();
 }
 
 async function launchCurrentWorktreeBackend() {
@@ -140,7 +328,7 @@ async function inspectWorkspace(page) {
       '.scene-project__material-shelf > header > em',
       '.scene-project__material-restore-all',
       '.scene-project__material-expand',
-      '.scene-project__material-tools button',
+      '.scene-project__material-batch-actions button',
       '.scene-project__material-mini-card strong',
       '.scene-project__material-mini-card small',
       '.scene-project__material-mini-card em',
@@ -210,9 +398,9 @@ async function inspectWorkspace(page) {
       '.scene-project__track-total',
       '.scene-project__track-blocker',
       '.scene-project__track-readonly',
-      '.scene-project__templates > header strong',
-      '.scene-project__templates > header small',
-      '.scene-project__templates > header > em',
+      '.scene-project__templates > summary strong',
+      '.scene-project__templates > summary small',
+      '.scene-project__template-summary-values em',
       '.scene-project__template-card strong',
       '.scene-project__template-card small',
       '.scene-project__template-kicker',
@@ -695,7 +883,41 @@ async function pointerClickVerified(page, locator, label) {
   }));
 }
 
+async function clickRunningPreviewStop(page, label) {
+  const result = await page.evaluate(() => {
+    const button = Array.from(document.querySelectorAll('.scene-project__command-hero button'))
+      .find((element) => /停止检查/.test(element.textContent || ''));
+    if (!button) {
+      return {
+        clicked: false,
+        reason: 'missing-stop-button',
+        actionText: document.querySelector('.scene-project__command-hero')?.textContent?.trim() || '',
+      };
+    }
+    if (button.disabled) {
+      return {
+        clicked: false,
+        reason: 'stop-button-disabled',
+        actionText: button.textContent?.trim() || '',
+      };
+    }
+    button.click();
+    return {
+      clicked: true,
+      reason: '',
+      actionText: button.textContent?.trim() || '',
+    };
+  });
+  assert.equal(result.clicked, true, `${label} should click the currently running stop action: ${JSON.stringify(result)}`);
+  await page.evaluate(() => new Promise((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(resolve));
+  }));
+}
+
 async function clickCompatibilityCheck(page, label) {
+  const panel = page.locator('.scene-project__sidecar-panel--compatibility').first();
+  await panel.waitFor({ state: 'attached' });
+  await panel.evaluate((element) => { element.open = true; });
   const section = page.locator('.scene-project__compatibility').first();
   await section.waitFor({ state: 'attached' });
   await section.scrollIntoViewIfNeeded();
@@ -766,8 +988,8 @@ async function assertSiblingChannelsShareNleTimeline(page, groupLocator, label) 
   for (const [name, lane] of [['A', aLane], ['B', bLane]]) {
     assert.equal(await lane.getAttribute('role'), 'group', `${label} ${name} channel card must be a group, not a nested button`);
     assert.ok(await lane.locator('.scene-project__lane-current').count() >= 1, `${label} ${name} channel needs its current-value chip`);
-    assert.ok(await lane.locator('.scene-project__lane-inline-meta').count() >= 1, `${label} ${name} channel needs inline material/start/loop/countdown metadata`);
-    assert.match(await lane.locator('.scene-project__lane-inline-meta').innerText(), /素材[\s\S]*起点[\s\S]*循环[\s\S]*倒计时/, `${label} ${name} channel metadata should stay readable`);
+    assert.ok(await lane.locator('.scene-project__lane-inline-meta').count() >= 1, `${label} ${name} channel needs inline waveform/start/loop/countdown metadata`);
+    assert.match(await lane.locator('.scene-project__lane-inline-meta').innerText(), /波形[\s\S]*起点[\s\S]*循环[\s\S]*倒计时/, `${label} ${name} channel metadata should stay readable`);
     assert.ok(await lane.locator('.scene-project__lane-canvas').count() >= 1, `${label} ${name} channel needs a real timeline canvas`);
     const clips = lane.locator('.scene-project__lane-clip');
     const clipCount = await clips.count();
@@ -829,10 +1051,14 @@ async function setRangeValue(page, locator, value, label) {
 }
 
 async function main() {
-  fs.rmSync(outputRoot, { recursive: true, force: true });
+  if (lowMemoryParent) {
+    await runLowMemoryMatrix();
+    return;
+  }
+  if (!appendOutput) fs.rmSync(outputRoot, { recursive: true, force: true });
   fs.mkdirSync(outputRoot, { recursive: true });
   const backend = await launchCurrentWorktreeBackend();
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch({ headless: true, args: chromiumLaunchArgs() });
   const page = await browser.newPage({ viewport: { width: 1024, height: 900 } });
   const errors = [];
   page.on('pageerror', (error) => errors.push(`pageerror:${error.message}`));
@@ -861,18 +1087,19 @@ async function main() {
     await page.evaluate((key) => { localStorage.removeItem(key); }, materialRecordsStorageKey);
     const seededDuplicateShapes = Boolean(backend);
     if (seededDuplicateShapes) await seedDuplicateShapeWaveforms(page);
-    for (const width of widths) {
-      const height = width <= 420 ? 812 : width <= 768 ? 900 : 960;
-      progress(`viewport ${width}x${height}`);
-      await setSettledViewport(page, width, height);
-      for (const theme of ['light', 'dark']) {
-        progress(`theme ${theme} @ ${width}px`);
-        await page.goto(`${baseUrl}/?view=workspace&source=library`, { waitUntil: 'domcontentloaded' });
-        await page.locator('[data-testid="waveform-workspace"]').waitFor();
-        await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
-        await assertTabletStatusRailCompact(page, width, theme);
-        await assertMobileStatusRailCompact(page, width, theme);
-        for (const source of sources) {
+    if (shouldRunMatrix) {
+      for (const width of widths) {
+        const height = width <= 420 ? 812 : width <= 768 ? 900 : 960;
+        progress(`viewport ${width}x${height}`);
+        await setSettledViewport(page, width, height);
+        for (const theme of themes) {
+          progress(`theme ${theme} @ ${width}px`);
+          await page.goto(`${baseUrl}/?view=workspace&source=library`, { waitUntil: 'domcontentloaded' });
+          await page.locator('[data-testid="waveform-workspace"]').waitFor();
+          await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
+          await assertTabletStatusRailCompact(page, width, theme);
+          await assertMobileStatusRailCompact(page, width, theme);
+          for (const source of sources) {
           progress(`source ${source} @ ${width}px ${theme}`);
           const labels = {
             library: /波形库/,
@@ -885,7 +1112,7 @@ async function main() {
           await assertEmbeddedSourceIntakeOnly(page, source);
           if (source === 'dglab') {
             assert.equal(await page.locator('.dglab-replay__engineering').getAttribute('open'), null, 'file engineering detail must start collapsed');
-            assert.match(await page.locator('.dglab-replay__preview').innerText(), /还没有选择文件[\s\S]*等待素材/);
+            assert.match(await page.locator('.dglab-replay__preview').innerText(), /还没有选择文件[\s\S]*等待波形/);
             const materialShelfText = await page.locator('.scene-project__material-shelf').innerText();
             assert.match(materialShelfText, /导入入口/);
             if (width > 480) assert.match(materialShelfText, /当前时间线继续使用波形库/);
@@ -902,9 +1129,14 @@ async function main() {
           if (source === 'library') {
             progress(`library interactions @ ${width}px ${theme}`);
             const templatePanel = page.locator('.scene-project__templates');
+            const templateSummaryText = await templatePanel.locator(':scope > summary').innerText();
+            assert.match(templateSummaryText, /模板[\s\S]*\d+\s*个[\s\S]*(?:可拆|已套用)/);
+            assert.doesNotMatch(templateSummaryText, /三设备错峰|不是黑盒播放|E 电输出默认等证据/, 'collapsed template helper must be a compact summary, not a visible card board');
+            assert.equal(await templatePanel.getAttribute('open'), null, 'recommended projects must start closed so the timeline owns the first task surface');
+            await templatePanel.evaluate((element) => { element.open = true; });
             const templatePanelText = await templatePanel.innerText();
-            assert.match(templatePanelText, /推荐工程[\s\S]*可拆模板[\s\S]*三设备错峰/);
-            assert.doesNotMatch(templatePanelText, /不是黑盒播放[\s\S]*E 电输出默认等证据/, 'template rail must not expose long lesson copy by default');
+            assert.match(templatePanelText, /模板[\s\S]*三设备错峰/);
+            assert.doesNotMatch(templatePanelText, /不是黑盒播放[\s\S]*E 电输出默认等证据/, 'expanded template rail must still avoid long lesson copy bloat');
             const triDeviceTemplate = templatePanel.getByRole('button', { name: /三设备错峰[\s\S]*不是黑盒播放/ });
             await assertCenterClickable(page, triDeviceTemplate, 'transparent waveform project template');
             const preTemplateTrackText = await page.locator('.scene-project__command-track').innerText();
@@ -1016,7 +1248,7 @@ async function main() {
             const miniMaterialCards = page.locator('.scene-project__material-mini-card');
             assert.ok(await miniMaterialCards.count() >= 2, 'default waveform pool should show multiple mini material cards, not just a count');
             const firstMiniMaterialText = await miniMaterialCards.first().innerText();
-            assert.match(firstMiniMaterialText, /体感[\s\S]*\d+(?:\.\d+)?s[\s\S]*(?:点|无素材|高密|高密度|可编辑|轻量)/, 'mini material cards must preserve body-feel, duration and quality/sample parameters while collapsed');
+            assert.match(firstMiniMaterialText, /体感[\s\S]*\d+(?:\.\d+)?s[\s\S]*(?:点|无波形|高密|高密度|可编辑|轻量)/, 'mini waveform cards must preserve body-feel, duration and quality/sample parameters while collapsed');
             assert.ok(await miniMaterialCards.first().locator('.scene-project__material-mini-wave i').count() >= 10, 'collapsed mini material cards need waveform thumbnail bars');
             if (seededDuplicateShapes) {
               const duplicateShapeCards = page.locator('.scene-project__material-mini-item[data-duplicate="true"]');
@@ -1050,12 +1282,13 @@ async function main() {
             assert.equal(await page.locator('.scene-project__material-mini-rail').getAttribute('data-expanded'), 'true', 'expanded waveform pool should reuse the mini-card rail, not create a separate board');
             assert.ok(await page.locator('.scene-project__material-mini-item').count() >= 2, 'expanded waveform pool should show selectable material mini cards');
             assert.ok(await page.locator('.scene-project__material-mini-wave i').count() >= 10, 'expanded mini material cards need waveform thumbnail bars');
-            assert.equal(await page.locator('.scene-project__material-tools').count(), 0, 'expanded waveform pool must not show a separate multi-select toolbar before the user selects cards');
+            assert.equal(await page.locator('.scene-project__material-tools').count(), 0, 'expanded waveform pool must not show the old separate multi-select toolbar before the user selects cards');
+            assert.equal(await page.locator('.scene-project__material-batch-actions').count(), 0, 'expanded waveform pool must not show batch actions before the user selects cards');
             if (width > 480) assert.match(await page.locator('.scene-project__lane-group-head').first().innerText(), /DG-Lab V[34] #1[\s\S]*2 轨/);
             const selectedMaterialChip = page.locator('.scene-project__material-mini-item[data-state="selected"]').first();
             await assertCenterClickable(page, selectedMaterialChip.locator('.scene-project__material-mini-card'), 'selected material mini card');
             const selectedMaterialText = await selectedMaterialChip.evaluate((element) => element.textContent || '');
-            assert.match(selectedMaterialText, /体感[\s\S]*\d+(?:\.\d+)?s[\s\S]*(?:点|无素材|高密|高密度|可编辑|轻量)/, 'selected material card needs body-feel, duration and quality metadata');
+            assert.match(selectedMaterialText, /体感[\s\S]*\d+(?:\.\d+)?s[\s\S]*(?:点|无波形|高密|高密度|可编辑|轻量)/, 'selected waveform card needs body-feel, duration and quality metadata');
             assert.ok(await selectedMaterialChip.locator('.scene-project__material-grip').count() >= 1, 'material mini cards need direct drag reorder affordance');
             const materialGrip = selectedMaterialChip.locator('.scene-project__material-grip');
             assert.match(await materialGrip.getAttribute('aria-label'), /拖动[\s\S]*调整波形顺序/, 'material reorder needs an accessible direct-manipulation label');
@@ -1080,12 +1313,12 @@ async function main() {
             await clickVerified(page, secondTimelineMaterial.locator('.scene-project__material-mini-card'), 'second timeline material card selection');
             assert.equal(await firstTimelineMaterial.getAttribute('data-batch-selected'), 'true', 'clicking a material card should select it for multi-card drag');
             assert.equal(await secondTimelineMaterial.getAttribute('data-batch-selected'), 'true', 'clicking another material card should extend multi-card drag selection');
-            const materialTools = page.locator('.scene-project__material-tools');
-            const materialToolsText = await materialTools.innerText();
+            const materialBatchActions = page.locator('.scene-project__material-batch-actions');
+            const materialBatchActionsText = await materialBatchActions.innerText();
             if (width > 480) {
-              assert.match(materialToolsText, /已选[\s\S]*(?:拖到|可拖)[\s\S]*预览[\s\S]*移出[\s\S]*清空/, 'expanded pool should expose compact in-place selected-material tools without a separate lay button');
+              assert.match(materialBatchActionsText, /选\s+\d+[\s\S]*(?:拖到|可拖)[\s\S]*预览[\s\S]*移出[\s\S]*清空/, 'expanded pool should expose compact in-place selected-waveform actions without a separate row or lay button');
             } else {
-              assert.match(materialToolsText, /预览[\s\S]*移出[\s\S]*清空/, 'expanded phone pool should keep compact in-place selected-material actions visible');
+              assert.match(materialBatchActionsText, /预览[\s\S]*移出[\s\S]*清空/, 'expanded phone pool should keep compact selected-waveform actions visible in the source slot');
             }
             const selectedBatchLabels = (await page.locator('.scene-project__material-mini-item[data-batch-selected="true"] .scene-project__material-mini-copy strong').allTextContents()).map((text) => text.trim()).filter(Boolean);
             assert.ok(selectedBatchLabels.length >= 2, 'multi-card timeline drag should carry at least two selected waveform labels');
@@ -1095,10 +1328,18 @@ async function main() {
             await assertCenterClickable(page, targetLaneCanvas, 'direct waveform drop target lane');
             progress(`drag material to timeline @ ${width}px ${theme}`);
             await dragMaterialCardToTimeline(page, firstTimelineMaterial.locator('.scene-project__material-mini-card'), targetLaneCanvas, 'direct waveform drop');
+            progress(`drag material completed @ ${width}px ${theme}`);
             const afterLayText = await page.locator('.scene-project__material-shelf').innerText();
             assert.match(afterLayText, /已加入\s+\d+\s+段/, `direct multi-select drag should report concrete added clips, not vague track laying; shelf=${afterLayText.slice(0, 500)}`);
             const clipCountAfterDrop = await targetLane.locator('.scene-project__lane-clip').count();
             assert.ok(clipCountAfterDrop >= clipCountBeforeDrop + 2, `dropping two selected waveforms should append multiple clips to the same lane: ${clipCountBeforeDrop} -> ${clipCountAfterDrop}`);
+            const addedStartValues = await targetLane.locator('.scene-project__lane-clip').evaluateAll((clips, beforeCount) => (
+              clips.slice(beforeCount).map((clip) => clip.getAttribute('data-start-ms') || '')
+            ), clipCountBeforeDrop);
+            assert.ok(addedStartValues.length >= 2, `direct multi-card drop should expose start metadata for added clips: ${JSON.stringify(addedStartValues)}`);
+            assert.equal(new Set(addedStartValues.slice(0, 2)).size, 1, `selected waveform cards dropped together should keep the same chosen start instead of auto-avoiding overlap: ${JSON.stringify(addedStartValues)}`);
+            assert.equal(await targetLane.getAttribute('data-overlap'), 'true', 'same-start multi-card drop should mark the lane as visibly overlapped/stacked');
+            assert.ok(Number(await targetLane.getAttribute('data-clip-rows')) >= 2, 'timeline lane must expose multiple clip rows for stacked same-lane clips');
             if (selectedBatchLabels.length > 1) {
               const activeLaneText = await targetLane.innerText();
               assert.match(activeLaneText, /段波形|2 段|3 段/, 'same target lane should summarize multiple clips after direct drag');
@@ -1109,7 +1350,10 @@ async function main() {
             const secondAddedClip = targetLane.locator('.scene-project__lane-clip').nth(secondAddedClipIndex);
             await assertCenterClickable(page, secondAddedClip, 'second added timeline clip');
             await clickVerified(page, secondAddedClip, 'second added timeline clip selection');
+            progress(`second clip selected @ ${width}px ${theme}`);
             assert.equal(await secondAddedClip.getAttribute('data-selected'), 'true', 'clicking the second added clip should select that exact clip on the timeline');
+            assert.ok(Number(await secondAddedClip.getAttribute('data-layout-rows')) >= 1, 'each visible clip should expose the same-lane layout row count');
+            assert.ok(Number(await secondAddedClip.getAttribute('data-layout-row')) >= 0, 'each visible clip should expose its visual row inside the lane');
             const selectedClipEditor = page.locator('.scene-project__track-editor').first();
             assert.match(await selectedClipEditor.innerText(), new RegExp(`片段\\s+${secondAddedClipIndex + 1}/${clipCountAfterDrop}`), 'inspector should identify the selected clip, not only the first clip');
             const clipSourceControl = selectedClipEditor.locator('.scene-project__clip-source');
@@ -1126,12 +1370,13 @@ async function main() {
             await assertCenterClickable(page, postLayCandidate.locator('.scene-project__material-mini-card'), 'post-lay material mini card');
             await clickVerified(page, postLayCandidate.locator('.scene-project__material-mini-card'), 'post-lay material mini card selection');
             assert.equal(await postLayCandidate.getAttribute('data-batch-selected'), 'true', 'expanded pool should allow selecting again after direct timeline drag');
-            await clickVerified(page, materialTools.getByRole('button', { name: '预览' }), 'selected material preview action');
+            await clickVerified(page, materialBatchActions.getByRole('button', { name: '预览' }), 'selected material preview action');
             assert.match(await page.locator('.scene-project__material-shelf').innerText(), /正在缩略预览[\s\S]*不输出设备|预览中\s*·\s*不输出/, 'material shelf should announce output-free preview state');
-            await clickVerified(page, materialTools.getByRole('button', { name: '移出' }), 'selected material hide action');
+            await clickVerified(page, materialBatchActions.getByRole('button', { name: '移出' }), 'selected material hide action');
+            progress(`selected waveform actions verified @ ${width}px ${theme}`);
             const hiddenMaterialText = await page.locator('.scene-project__material-shelf').innerText();
             assert.match(hiddenMaterialText, /隐藏|已移出当前工作台/, 'material hide should be workbench-local and visible');
-            assert.match(hiddenMaterialText, /恢复隐藏|未删除源素材/, 'material hide must provide a restore path without source deletion');
+            assert.match(hiddenMaterialText, /恢复隐藏|源波形保留/, 'waveform hide must provide a restore path without source deletion');
             const restoreMaterialsButton = page.locator('.scene-project__material-restore-all').first();
             await assertCenterClickable(page, restoreMaterialsButton, 'restore hidden material button');
             await restoreMaterialsButton.click();
@@ -1257,19 +1502,19 @@ async function main() {
               const debug = await collectScenePreviewDebug(page);
               assert.fail(`virtual preview did not enter running state: ${error.message}; debug=${JSON.stringify(debug)}; responses=${JSON.stringify(scenePreviewResponses)}; errors=${JSON.stringify(errors)}`);
             }
-            const previewText = await page.locator('.scene-project__preview').innerText();
-            assert.match(previewText, /编排检查[\s\S]*检查中[\s\S]*最终归零/);
-            assert.match(previewText, /DG-Lab V4 #1[\s\S]*电刺激 A/);
-            assert.match(previewText, /YCY EMS V2 #1[\s\S]*电刺激 B/);
-            const stopButton = page.locator('.scene-project__command-hero').getByRole('button', { name: '停止检查' });
-            await pointerClickVerified(page, stopButton, 'virtual preview stop');
+            progress(`virtual preview running @ ${width}px ${theme}`);
+            await clickRunningPreviewStop(page, 'virtual preview stop');
+            progress(`virtual preview stop clicked @ ${width}px ${theme}`);
             try {
               await page.locator('.scene-project__preview[data-status="stopped"]').waitFor();
             } catch (error) {
               const debug = await collectScenePreviewDebug(page);
               assert.fail(`virtual preview did not enter stopped state after top stop: ${error.message}; debug=${JSON.stringify(debug)}; responses=${JSON.stringify(scenePreviewResponses)}; errors=${JSON.stringify(errors)}`);
             }
-            assert.match(await page.locator('.scene-project__preview').innerText(), /已归零[\s\S]*已确认/);
+            const previewText = await page.locator('.scene-project__preview').innerText();
+            assert.match(previewText, /编排检查[\s\S]*已归零[\s\S]*最终归零[\s\S]*已确认/);
+            assert.match(previewText, /DG-Lab V4 #1[\s\S]*电刺激 A/);
+            assert.match(previewText, /YCY EMS V2 #1[\s\S]*电刺激 B/);
           }
           await page.locator('.native-shell__content').evaluate((element) => { element.scrollTop = 0; });
           progress(`inspect+screenshot ${source} @ ${width}px ${theme}`);
@@ -1293,150 +1538,174 @@ async function main() {
             });
             await page.locator('.native-shell__content').evaluate((element) => { element.scrollTop = 0; });
           }
+            await releaseBrowserMemory(page);
+          }
+          await assertKeyboardOrder(page);
+          await releaseBrowserMemory(page);
         }
-        await assertKeyboardOrder(page);
       }
     }
 
-    await collapseWorkspaceDisclosures(page);
-    for (let width = 320; width <= 1920; width += 40) {
-      progress(`continuous ${width}px`);
-      await setSettledViewport(page, width, width <= 420 ? 812 : 900);
+    let zoomFactor = null;
+    let physicalViewport = null;
+    let effectiveZoomViewport = null;
+    if (shouldRunExtras) {
       await collapseWorkspaceDisclosures(page);
-      assert.deepEqual(await inspectWorkspace(page), [], `continuous resize ${width}px`);
+      for (let width = 320; width <= 1920; width += 40) {
+        progress(`continuous ${width}px`);
+        await setSettledViewport(page, width, width <= 420 ? 812 : 900);
+        await collapseWorkspaceDisclosures(page);
+        assert.deepEqual(await inspectWorkspace(page), [], `continuous resize ${width}px`);
+      }
+
+      zoomFactor = 1.25;
+      physicalViewport = { width: 1024, height: 900 };
+      effectiveZoomViewport = {
+        width: Math.floor(physicalViewport.width / zoomFactor),
+        height: Math.floor(physicalViewport.height / zoomFactor),
+      };
+      await setSettledViewport(page, effectiveZoomViewport.width, effectiveZoomViewport.height);
+      for (const source of sources) {
+        progress(`zoom ${source}`);
+        const index = defaultSources.indexOf(source);
+        await page.locator('.scene-project__source-adapters button').nth(index).click();
+        assert.deepEqual(await inspectWorkspace(page), [], `125% zoom ${source}`);
+      }
+
+      await setSettledViewport(page, 1024, 960);
+      progress('favorite persistence');
+      await page.goto(`${baseUrl}/?view=workspace&source=library`, { waitUntil: 'domcontentloaded' });
+      await page.locator('[data-testid="scene-project-panel"]').waitFor();
+      const favoriteMaterial = page.locator('.scene-project__material-mini-item').filter({ has: page.locator('.scene-project__material-favorite') }).nth(1);
+      assert.ok(await favoriteMaterial.count(), 'material pool needs a visible card with a semantic favorite control');
+      const favoriteId = await favoriteMaterial.getAttribute('data-material-id');
+      const favoriteButton = favoriteMaterial.locator('.scene-project__material-favorite');
+      assert.match(await favoriteButton.getAttribute('aria-label'), /收藏/, 'favorite control needs an accessible semantic label');
+      await assertCenterClickable(page, favoriteButton, 'favorite waveform material');
+      await favoriteButton.click();
+      assert.equal(await favoriteMaterial.getAttribute('data-favorite'), 'true', 'favoriting should mark the same compact material card');
+      assert.match(await favoriteMaterial.innerText(), /收藏|已收藏/, 'favorited mini card should keep recognition metadata visible');
+      const storedFavoriteIds = await page.evaluate((key) => {
+        const parsed = JSON.parse(localStorage.getItem(key) || '{}');
+        return Array.isArray(parsed.favoriteIds) ? parsed.favoriteIds : [];
+      }, materialRecordsStorageKey);
+      assert.ok(storedFavoriteIds.includes(favoriteId), 'favorite must persist in the material-record layer, not chat memory');
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.locator('[data-testid="scene-project-panel"]').waitFor();
+      const persistedFavorite = await page.evaluate((id) => {
+        const item = [...document.querySelectorAll('.scene-project__material-mini-item')].find((element) => element.dataset.materialId === id);
+        return { exists: Boolean(item), favorite: item?.dataset.favorite || '', text: item?.textContent || '' };
+      }, favoriteId);
+      assert.equal(persistedFavorite.exists, true, 'favorited material should remain visible in the compact pool after a normal reload');
+      assert.equal(persistedFavorite.favorite, 'true', 'favorite state should survive a normal reload/context rebuild');
+      assert.match(persistedFavorite.text, /收藏|已收藏/, 'persisted favorite should keep visible recognition metadata after reload');
+      assert.deepEqual(await inspectWorkspace(page), [], 'persistent material favorite compact pool');
+
+      await setSettledViewport(page, 1024, 960);
+      progress('json intake');
+      await page.goto(`${baseUrl}/?view=workspace&source=dglab`, { waitUntil: 'domcontentloaded' });
+      await page.locator('.scene-project__source-adapters').getByRole('button', { name: /导入文件/ }).click();
+      await page.locator('[data-testid="waveform-workspace"] .dglab-replay').waitFor();
+      const jsonFile = {
+        name: 'shared-waveform.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({ name: '共享波形', channel: 'B', durationMs: 800, frequencyHz: 30, samples: [0, 18, 42, 18, 0] })),
+      };
+      await page.locator('.dglab-replay input[type="file"]').setInputFiles(jsonFile);
+      assert.match(await page.locator('.dglab-replay__preview').innerText(), /shared-waveform\.json|共享波形/);
+      await page.getByRole('button', { name: '加入时间线' }).click();
+      await page.waitForFunction(() => document.querySelectorAll('.scene-project__lane').length >= 2);
+      assert.match(await page.locator('.scene-project__timeline').innerText(), /DG-Lab V[34] #1[\s\S]*YCY EMS V[12] #1/);
+      assert.deepEqual(await inspectWorkspace(page), [], 'JSON file intake joins the shared timeline');
+
+      await setSettledViewport(page, 1024, 960);
+      progress('CUNZHI fail-closed');
+      await page.goto(`${baseUrl}/?view=workspace&source=library`, { waitUntil: 'domcontentloaded' });
+      await page.locator('[data-testid="scene-project-panel"]').waitFor();
+      await page.getByLabel(/增加CUNZHI01 V1 数量/).click();
+      await clickCompatibilityCheck(page, 'CUNZHI fail-closed');
+      await page.locator('.scene-project__result[data-tone="blocked"]').waitFor();
+      assert.match(await page.locator('.scene-project__result').innerText(), /暂不可用[\s\S]*载波频率与脉宽语义尚未证实/);
+      const cunzhiTimelineText = await page.locator('.scene-project__timeline').innerText();
+      assert.match(cunzhiTimelineText, /CUNZHI01 V1 #1/);
+      assert.match(cunzhiTimelineText, /E 电输出[\s\S]*M 震动[\s\S]*括约肌压力[\s\S]*踮脚压力[\s\S]*固件玩法/);
+      assert.doesNotMatch(cunzhiTimelineText, /CUNZHI01 E #1|CUNZHI01 M #1/);
+      assert.equal(await page.locator('.scene-project__lane[data-endpoint="vibration.power"]').count(), 1, 'CUNZHI01 should expose one M vibration lane, not duplicate motion rows');
+      const cunzhiEndpointStyles = await page.evaluate(() => {
+        const styleFor = (endpoint) => {
+          const element = document.querySelector(`.scene-project__lane[data-endpoint="${endpoint}"] .scene-project__lane-current`);
+          const style = element ? getComputedStyle(element) : null;
+          return style ? { color: style.color, borderColor: style.borderColor, backgroundColor: style.backgroundColor } : null;
+        };
+        return {
+          electrical: styleFor('electrical.envelope'),
+          vibration: styleFor('vibration.power'),
+        };
+      });
+      assert.ok(cunzhiEndpointStyles.electrical && cunzhiEndpointStyles.vibration, `CUNZHI E/M lanes need visible endpoint chips: ${JSON.stringify(cunzhiEndpointStyles)}`);
+      assert.notDeepEqual(cunzhiEndpointStyles.electrical, cunzhiEndpointStyles.vibration, `CUNZHI electrical and vibration lanes must not share the same color semantics: ${JSON.stringify(cunzhiEndpointStyles)}`);
+      await page.locator('.scene-project__advanced').evaluate((element) => { element.open = true; });
+      await page.locator('.scene-project__lossy input').check();
+      await clickCompatibilityCheck(page, 'CUNZHI lossy fallback');
+      await page.locator('.scene-project__result[data-tone="degraded"]').waitFor();
+      assert.match(await page.locator('.scene-project__result').innerText(), /部分兼容[\s\S]*仅保留强弱轮廓/);
+      assert.deepEqual(await inspectWorkspace(page), [], 'CUNZHI01 fail-closed mutation control');
+
+      await page.getByLabel(/增加YCY 飞机杯 V2 数量/).click();
+      progress('YCY candidate blocked');
+      await page.locator('.scene-project__blocked-lane').waitFor();
+      assert.match(await page.locator('.scene-project__timeline').innerText(), /YCY 飞机杯 V2[\s\S]*功能映射待核验/);
+      assert.match(await page.locator('.scene-project__sync').innerText(), /待证据[\s\S]*1/);
+      assert.deepEqual(await inspectWorkspace(page), [], 'candidate generation stays visible and blocked');
+
+      await setSettledViewport(page, 1024, 960);
+      progress('YCY cup inspector');
+      await page.goto(`${baseUrl}/?view=workspace&source=library`, { waitUntil: 'domcontentloaded' });
+      await page.locator('[data-testid="scene-project-panel"]').waitFor();
+      await page.getByLabel(/增加YCY 飞机杯 V1 数量/).click();
+      const cupGroup = page.locator('.scene-project__lane-group').filter({ hasText: 'YCY 飞机杯 V1 #1' });
+      await cupGroup.waitFor();
+      const cupALane = cupGroup.locator('.scene-project__lane').filter({ hasText: 'A 电机速度' }).first();
+      await assertCenterClickable(page, cupALane, 'YCY cup A timeline lane');
+      await cupALane.click();
+      const cupEditor = page.locator('.scene-project__track-editor').filter({ hasText: 'YCY 飞机杯 V1 #1' }).filter({ hasText: 'A 电机速度' });
+      await cupEditor.waitFor();
+      assert.match(await cupGroup.innerText(), /YCY 飞机杯 V1 #1[\s\S]*A 电机速度[\s\S]*B 电机速度[\s\S]*C 电机速度/);
+      const cupAControl = cupEditor.locator('.scene-project__track-domain-panel').filter({ hasText: 'A 电机' }).locator('.scene-project__value-picker').filter({ hasText: 'A 电机' });
+      await setRangeValue(page, cupAControl.locator('.scene-project__value-range'), '64', 'YCY cup A motor current-value');
+      assert.match(await cupAControl.innerText(), /A 电机[\s\S]*64%/);
+      await cupAControl.locator('input[type="number"]').fill('73');
+      assert.match(await cupAControl.innerText(), /A 电机[\s\S]*73%/);
+      await cupAControl.locator('.scene-project__preset-drawer').evaluate((element) => { element.open = true; });
+      assert.match(await cupAControl.locator('.scene-project__preset-cloud').innerText(), /轻触 · 15%[\s\S]*峰值 · 100%/);
+      await cupAControl.getByRole('button', { name: '存当前' }).click();
+      assert.match(await cupAControl.locator('.scene-project__preset-cloud').innerText(), /73%/);
+      await cupAControl.getByRole('button', { name: '移出' }).click();
+      assert.doesNotMatch(await cupAControl.locator('.scene-project__preset-cloud').innerText(), /73%/);
+      assert.equal(await cupEditor.locator('summary').filter({ hasText: 'A/B/C 当前值' }).count(), 0, 'cup A/B/C values must not hide behind the old tuning drawer');
+      assert.deepEqual(await inspectWorkspace(page), [], 'cup current-value controls stay direct and preset drawer only');
+      await releaseBrowserMemory(page);
     }
-
-    const zoomFactor = 1.25;
-    const physicalViewport = { width: 1024, height: 900 };
-    const effectiveZoomViewport = {
-      width: Math.floor(physicalViewport.width / zoomFactor),
-      height: Math.floor(physicalViewport.height / zoomFactor),
-    };
-    await setSettledViewport(page, effectiveZoomViewport.width, effectiveZoomViewport.height);
-    for (const source of sources) {
-      progress(`zoom ${source}`);
-      const index = sources.indexOf(source);
-      await page.locator('.scene-project__source-adapters button').nth(index).click();
-      assert.deepEqual(await inspectWorkspace(page), [], `125% zoom ${source}`);
-    }
-
-    await setSettledViewport(page, 1024, 960);
-    progress('favorite persistence');
-    await page.goto(`${baseUrl}/?view=workspace&source=library`, { waitUntil: 'domcontentloaded' });
-    await page.locator('[data-testid="scene-project-panel"]').waitFor();
-    const favoriteMaterial = page.locator('.scene-project__material-mini-item').filter({ has: page.locator('.scene-project__material-favorite') }).nth(1);
-    assert.ok(await favoriteMaterial.count(), 'material pool needs a visible card with a semantic favorite control');
-    const favoriteId = await favoriteMaterial.getAttribute('data-material-id');
-    const favoriteButton = favoriteMaterial.locator('.scene-project__material-favorite');
-    assert.match(await favoriteButton.getAttribute('aria-label'), /收藏/, 'favorite control needs an accessible semantic label');
-    await assertCenterClickable(page, favoriteButton, 'favorite waveform material');
-    await favoriteButton.click();
-    assert.equal(await favoriteMaterial.getAttribute('data-favorite'), 'true', 'favoriting should mark the same compact material card');
-    assert.match(await favoriteMaterial.innerText(), /收藏|已收藏/, 'favorited mini card should keep recognition metadata visible');
-    const storedFavoriteIds = await page.evaluate((key) => {
-      const parsed = JSON.parse(localStorage.getItem(key) || '{}');
-      return Array.isArray(parsed.favoriteIds) ? parsed.favoriteIds : [];
-    }, materialRecordsStorageKey);
-    assert.ok(storedFavoriteIds.includes(favoriteId), 'favorite must persist in the material-record layer, not chat memory');
-    await page.reload({ waitUntil: 'domcontentloaded' });
-    await page.locator('[data-testid="scene-project-panel"]').waitFor();
-    const persistedFavorite = await page.evaluate((id) => {
-      const item = [...document.querySelectorAll('.scene-project__material-mini-item')].find((element) => element.dataset.materialId === id);
-      return { exists: Boolean(item), favorite: item?.dataset.favorite || '', text: item?.textContent || '' };
-    }, favoriteId);
-    assert.equal(persistedFavorite.exists, true, 'favorited material should remain visible in the compact pool after a normal reload');
-    assert.equal(persistedFavorite.favorite, 'true', 'favorite state should survive a normal reload/context rebuild');
-    assert.match(persistedFavorite.text, /收藏|已收藏/, 'persisted favorite should keep visible recognition metadata after reload');
-    assert.deepEqual(await inspectWorkspace(page), [], 'persistent material favorite compact pool');
-
-    await setSettledViewport(page, 1024, 960);
-    progress('json intake');
-    await page.goto(`${baseUrl}/?view=workspace&source=dglab`, { waitUntil: 'domcontentloaded' });
-    await page.locator('.scene-project__source-adapters').getByRole('button', { name: /导入文件/ }).click();
-    await page.locator('[data-testid="waveform-workspace"] .dglab-replay').waitFor();
-    const jsonFile = {
-      name: 'shared-waveform.json',
-      mimeType: 'application/json',
-      buffer: Buffer.from(JSON.stringify({ name: '共享波形', channel: 'B', durationMs: 800, frequencyHz: 30, samples: [0, 18, 42, 18, 0] })),
-    };
-    await page.locator('.dglab-replay input[type="file"]').setInputFiles(jsonFile);
-    assert.match(await page.locator('.dglab-replay__preview').innerText(), /shared-waveform\.json|共享波形/);
-    await page.getByRole('button', { name: '加入时间线' }).click();
-    await page.waitForFunction(() => document.querySelectorAll('.scene-project__lane').length >= 2);
-    assert.match(await page.locator('.scene-project__timeline').innerText(), /DG-Lab V[34] #1[\s\S]*YCY EMS V[12] #1/);
-    assert.deepEqual(await inspectWorkspace(page), [], 'JSON file intake joins the shared timeline');
-
-    await setSettledViewport(page, 1024, 960);
-    progress('CUNZHI fail-closed');
-    await page.goto(`${baseUrl}/?view=workspace&source=library`, { waitUntil: 'domcontentloaded' });
-    await page.locator('[data-testid="scene-project-panel"]').waitFor();
-    await page.getByLabel(/增加CUNZHI01 V1 数量/).click();
-    await clickCompatibilityCheck(page, 'CUNZHI fail-closed');
-    await page.locator('.scene-project__result[data-tone="blocked"]').waitFor();
-    assert.match(await page.locator('.scene-project__result').innerText(), /暂不可用[\s\S]*载波频率与脉宽语义尚未证实/);
-    const cunzhiTimelineText = await page.locator('.scene-project__timeline').innerText();
-    assert.match(cunzhiTimelineText, /CUNZHI01 V1 #1/);
-    assert.match(cunzhiTimelineText, /E 电输出[\s\S]*M 震动[\s\S]*括约肌压力[\s\S]*踮脚压力[\s\S]*固件玩法/);
-    assert.doesNotMatch(cunzhiTimelineText, /CUNZHI01 E #1|CUNZHI01 M #1/);
-    assert.equal(await page.locator('.scene-project__lane[data-endpoint="vibration.power"]').count(), 1, 'CUNZHI01 should expose one M vibration lane, not duplicate motion rows');
-    await page.locator('.scene-project__advanced').evaluate((element) => { element.open = true; });
-    await page.locator('.scene-project__lossy input').check();
-    await clickCompatibilityCheck(page, 'CUNZHI lossy fallback');
-    await page.locator('.scene-project__result[data-tone="degraded"]').waitFor();
-    assert.match(await page.locator('.scene-project__result').innerText(), /部分兼容[\s\S]*仅保留强弱轮廓/);
-    assert.deepEqual(await inspectWorkspace(page), [], 'CUNZHI01 fail-closed mutation control');
-
-    await page.getByLabel(/增加YCY 飞机杯 V2 数量/).click();
-    progress('YCY candidate blocked');
-    await page.locator('.scene-project__blocked-lane').waitFor();
-    assert.match(await page.locator('.scene-project__timeline').innerText(), /YCY 飞机杯 V2[\s\S]*功能映射待核验/);
-    assert.match(await page.locator('.scene-project__sync').innerText(), /待证据[\s\S]*1/);
-    assert.deepEqual(await inspectWorkspace(page), [], 'candidate generation stays visible and blocked');
-
-    await setSettledViewport(page, 1024, 960);
-    progress('YCY cup inspector');
-    await page.goto(`${baseUrl}/?view=workspace&source=library`, { waitUntil: 'domcontentloaded' });
-    await page.locator('[data-testid="scene-project-panel"]').waitFor();
-    await page.getByLabel(/增加YCY 飞机杯 V1 数量/).click();
-    const cupGroup = page.locator('.scene-project__lane-group').filter({ hasText: 'YCY 飞机杯 V1 #1' });
-    await cupGroup.waitFor();
-    const cupALane = cupGroup.locator('.scene-project__lane').filter({ hasText: 'A 电机速度' }).first();
-    await assertCenterClickable(page, cupALane, 'YCY cup A timeline lane');
-    await cupALane.click();
-    const cupEditor = page.locator('.scene-project__track-editor').filter({ hasText: 'YCY 飞机杯 V1 #1' }).filter({ hasText: 'A 电机速度' });
-    await cupEditor.waitFor();
-    assert.match(await cupGroup.innerText(), /YCY 飞机杯 V1 #1[\s\S]*A 电机速度[\s\S]*B 电机速度[\s\S]*C 电机速度/);
-    const cupAControl = cupEditor.locator('.scene-project__track-domain-panel').filter({ hasText: 'A 电机' }).locator('.scene-project__value-picker').filter({ hasText: 'A 电机' });
-    await setRangeValue(page, cupAControl.locator('.scene-project__value-range'), '64', 'YCY cup A motor current-value');
-    assert.match(await cupAControl.innerText(), /A 电机[\s\S]*64%/);
-    await cupAControl.locator('input[type="number"]').fill('73');
-    assert.match(await cupAControl.innerText(), /A 电机[\s\S]*73%/);
-    await cupAControl.locator('.scene-project__preset-drawer').evaluate((element) => { element.open = true; });
-    assert.match(await cupAControl.locator('.scene-project__preset-cloud').innerText(), /轻触 · 15%[\s\S]*峰值 · 100%/);
-    await cupAControl.getByRole('button', { name: '存当前' }).click();
-    assert.match(await cupAControl.locator('.scene-project__preset-cloud').innerText(), /73%/);
-    await cupAControl.getByRole('button', { name: '移出' }).click();
-    assert.doesNotMatch(await cupAControl.locator('.scene-project__preset-cloud').innerText(), /73%/);
-    assert.equal(await cupEditor.locator('summary').filter({ hasText: 'A/B/C 当前值' }).count(), 0, 'cup A/B/C values must not hide behind the old tuning drawer');
-    assert.deepEqual(await inspectWorkspace(page), [], 'cup current-value controls stay direct and preset drawer only');
     assert.deepEqual(errors, []);
 
     process.stdout.write(`${JSON.stringify({
       evidence: 'mock-tested',
       baseUrl,
       widths,
-      themes: ['light', 'dark'],
+      themes,
       sources,
-      continuousResize: { from: 320, to: 1920, step: 40 },
-      zoom: { factor: zoomFactor, physicalViewport, effectiveCssViewport: effectiveZoomViewport },
-      keyboardOrder: true,
-      planOnlyCompilation: true,
-      jsonFileIntake: true,
-      cunzhiFailClosedMutationControl: true,
-      candidateGenerationBlocked: true,
-      deviceBusChannelVisualization: true,
-      transparentProjectTemplates: true,
-      embeddedSourceIntakeOnly: true,
+      mode: lowMemoryChild ? 'low-memory-child' : 'single-process',
+      matrix: shouldRunMatrix,
+      continuousResize: shouldRunExtras ? { from: 320, to: 1920, step: 40 } : false,
+      zoom: shouldRunExtras ? { factor: zoomFactor, physicalViewport, effectiveCssViewport: effectiveZoomViewport } : false,
+      keyboardOrder: shouldRunMatrix,
+      planOnlyCompilation: shouldRunExtras,
+      jsonFileIntake: shouldRunExtras,
+      cunzhiFailClosedMutationControl: shouldRunExtras,
+      candidateGenerationBlocked: shouldRunExtras,
+      deviceBusChannelVisualization: shouldRunMatrix || shouldRunExtras,
+      transparentProjectTemplates: shouldRunMatrix,
+      embeddedSourceIntakeOnly: shouldRunMatrix,
       screenshots: fs.readdirSync(outputRoot).sort(),
     }, null, 2)}\n`);
   } finally {

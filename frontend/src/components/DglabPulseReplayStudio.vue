@@ -58,7 +58,7 @@ const importedSubtitle = computed(() => {
   if (imported.value?.pulse) return '已经加入当前时间线，可以继续调节强弱、速度和设备轨道';
   if (localPreview.value) return `${localPreview.value.channel} 通道 · ${localPreview.value.frameCount} 个变化 · ${localPreview.value.durationLabel}`;
   if (pulseText.value.trim()) return '内容已读取，加入后会在上方生成可视时间线';
-  return '支持 .pulse 与 .json，设备品牌不影响素材归档';
+  return '支持 .pulse 与 .json，设备品牌不影响波形归档';
 });
 
 watch(dglabDevices, (devices) => {
@@ -181,7 +181,7 @@ updateLocalPreview();
     <section class="ycy-replay__preview dglab-replay__preview" aria-label="波形文件预览">
       <div class="ycy-replay__title">
         <div><strong>{{ importedTitle }}</strong><span>{{ importedSubtitle }}</span></div>
-        <small>{{ imported?.pulse ? '已加入' : localPreview || pulseText.trim() ? '准备加入' : '等待素材' }}</small>
+        <small>{{ imported?.pulse ? '已加入' : localPreview || pulseText.trim() ? '准备加入' : '等待波形' }}</small>
       </div>
       <div class="dglab-replay__friendly-metrics">
         <span><em>轨道</em><strong>{{ localPreview?.channel || planSummary.channels.join('/') || '—' }}</strong></span>
@@ -199,7 +199,7 @@ updateLocalPreview();
           <span><em>总时长</em><strong>{{ planSummary.durationMs ? planSummary.durationLabel : localPreview?.durationLabel || '待定' }}</strong></span>
         </div>
       </details>
-      <p class="ycy-replay__note">文件只提供素材。加入后由同一个时间线选择设备并检查兼容性。</p>
+      <p class="ycy-replay__note">文件只提供波形。加入后由同一个时间线选择设备并检查兼容性。</p>
     </section>
 
     <div v-if="!props.intakeOnly" class="source-compatibility">

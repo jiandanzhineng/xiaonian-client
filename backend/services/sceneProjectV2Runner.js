@@ -49,28 +49,23 @@ function targetKeyForTrack(track) {
   return [track.localInstanceId, track.endpointId, track.channel || 'unit'].join(':');
 }
 
-function assertOutputClipIntervals(actions) {
-  const intervals = new Map();
-  const clipWindows = actions
-    .filter((action) => action.kind === 'clip-window')
-    .sort((left, right) => (
-      left.targetKey.localeCompare(right.targetKey)
-      || left.startMs - right.startMs
-      || left.endMs - right.endMs
-      || left.id.localeCompare(right.id)
-    ));
-  for (const action of clipWindows) {
-    const rows = intervals.get(action.targetKey) || [];
-    const previous = rows.at(-1);
-    if (previous && action.startMs < previous.endMs) {
-      throw new XiaoNianError('SCENE_V2_RUNNER_TARGET_OVERLAP', 'One target channel has overlapping clips', 400, {
-        targetKey: action.targetKey,
-        left: { trackId: previous.trackId, startMs: previous.startMs, endMs: previous.endMs },
-        right: { trackId: action.trackId, startMs: action.startMs, endMs: action.endMs },
-      });
-    }
-    rows.push(action);
-    intervals.set(action.targetKey, rows);
+function annotateCoveredZeroActions(actions) {
+  const activeWindows = actions.filter((action) => action.kind === 'active-window');
+  for (const action of actions) {
+    if (action.kind !== 'zero') continue;
+    const coveredBy = activeWindows
+      .filter((window) => (
+        window.targetKey === action.targetKey
+        && window.startMs <= action.logicalAtMs
+        && action.logicalAtMs < window.endMs
+      ))
+      .map((window) => ({
+        trackId: window.trackId,
+        clipId: window.clipId,
+        startMs: window.startMs,
+        endMs: window.endMs,
+      }));
+    if (coveredBy.length) action.coveredBy = coveredBy;
   }
 }
 
@@ -82,7 +77,7 @@ function compileElectricalActions(track, targetKey) {
       const clipEnd = clipStart + clip.durationMs;
       actions.push({
         id: `${track.id}:${clip.id}:${loop}:window`,
-        kind: 'clip-window',
+        kind: 'active-window',
         targetKey,
         trackId: track.id,
         clipId: clip.id,
@@ -129,15 +124,6 @@ function compileActuatorActions(track, targetKey) {
     for (let loop = 0; loop < clip.loopCount; loop += 1) {
       const clipStart = clip.startMs + (loop * clip.durationMs);
       const clipEnd = clipStart + clip.durationMs;
-      actions.push({
-        id: `${track.id}:${clip.id}:${loop}:window`,
-        kind: 'clip-window',
-        targetKey,
-        trackId: track.id,
-        clipId: clip.id,
-        startMs: clipStart,
-        endMs: clipEnd,
-      });
       for (const event of clip.events) {
         const eventDuration = event.durationMs ?? (clip.durationMs - event.atMs);
         if (event.atMs + eventDuration > clip.durationMs) {
@@ -150,6 +136,15 @@ function compileActuatorActions(track, targetKey) {
           });
         }
         const eventStart = clipStart + event.atMs;
+        actions.push({
+          id: `${track.id}:${clip.id}:${loop}:event-window:${event.atMs}`,
+          kind: 'active-window',
+          targetKey,
+          trackId: track.id,
+          clipId: clip.id,
+          startMs: eventStart,
+          endMs: eventStart + eventDuration,
+        });
         actions.push({
           id: `${track.id}:${clip.id}:${loop}:event:${event.atMs}`,
           kind: 'apply',
@@ -204,8 +199,8 @@ function compileSceneActions(scene) {
       });
     }
   }
-  assertOutputClipIntervals(actions);
-  return actions.filter((action) => action.kind !== 'clip-window').sort(actionSort);
+  annotateCoveredZeroActions(actions);
+  return actions.filter((action) => action.kind !== 'active-window').sort(actionSort);
 }
 
 class SceneProjectV2VirtualRunner {
@@ -289,6 +284,17 @@ class SceneProjectV2VirtualRunner {
     }
     const target = run.scene.outputTargets.find((item) => item.targetKey === action.targetKey);
     if (!target) return false;
+    if (action.kind === 'zero' && Array.isArray(action.coveredBy) && action.coveredBy.length) {
+      run.eventLog.push({
+        kind: 'target-zero-skipped-overlap',
+        logicalAtMs: action.logicalAtMs,
+        actualLogicalAtMs,
+        targetKey: action.targetKey,
+        actionId: action.id,
+        coveredBy: action.coveredBy.map(clone),
+      });
+      return false;
+    }
     const state = action.kind === 'zero'
       ? zeroState(target, action.logicalAtMs, action.reason)
       : {

@@ -85,8 +85,11 @@ const selectedTrackBySource = reactive({});
 const selectedTrackKey = ref('');
 const selectedClipByTrack = reactive({});
 const timelineDrag = ref(null);
+const previewActionPressIntent = ref('start');
+const previewStopIntentGuardUntil = ref(0);
 const MIN_TIMELINE_CLIP_MS = 500;
 const MAX_TIMELINE_LOOP_MS = 60_000;
+const PREVIEW_STOP_INTENT_GUARD_MS = 1200;
 
 function selectedWaveformForMaterialContext() {
   const rows = Array.isArray(state.waveforms) ? state.waveforms : [];
@@ -132,7 +135,7 @@ const draftState = computed(() => {
     });
     return { project, bindings, error: '' };
   } catch (error) {
-    return { project: null, bindings: [], error: error?.message || '当前素材还不能加入时间线' };
+    return { project: null, bindings: [], error: error?.message || '当前波形还不能加入时间线' };
   }
 });
 const sceneSlots = computed(() => {
@@ -202,7 +205,7 @@ const mappingLabel = computed(() => {
   if (plan.value) return `${plan.value.targets?.length || 0} 条设备轨道 · ${statusLabel(plan.value.status)}`;
   if (sceneDraft.value.summary) return `${sceneDraft.value.summary.trackCount} 条同步轨道 · ${sceneDraft.value.summary.slotCount} 个设备实例`;
   if (timelineRows.value.length) return `${timelineRows.value.length} 条时间线轨道 · ${activeSlotCount.value} 个设备实例`;
-  return '等待素材';
+  return '等待波形';
 });
 
 const profileLabels = Object.freeze({
@@ -341,6 +344,11 @@ const sourceStatusLabels = Object.freeze({
   dglab: '导入入口',
   ycy: '录制入口',
 });
+const intakeProjectionMessages = Object.freeze({
+  library: '从波形池拖轨道。',
+  dglab: '导入后回时间线。',
+  ycy: '录制后回时间线。',
+});
 const sourceChoices = Object.freeze([
   { key: 'library', label: '波形库', detail: '生成与收藏' },
   { key: 'dglab', label: '导入文件', detail: '文件适配' },
@@ -364,7 +372,7 @@ const loopCountOptions = Object.freeze([
 ]);
 const loopDurationPresets = Object.freeze([250, 500, 750, 1000, 1500, 2000, 3000, 4000, 6000, 8000, 12_000, 16_000, 24_000, 30_000, 45_000, 60_000, 90_000, 120_000, 180_000]);
 const MATERIAL_PREVIEW_BAR_COUNT = 10;
-const COLLAPSED_MATERIAL_CARD_LIMIT = 12;
+const COLLAPSED_MATERIAL_CARD_LIMIT = 18;
 const MATERIAL_RECORDS_STORAGE_KEY = 'xiaonian.signalLoom.materialRecords.v1';
 
 function stringList(value) {
@@ -472,6 +480,7 @@ const candidateProfiles = new Set([
   'ycy.cup.v3.candidate',
   'ycy.enema.v2.candidate',
 ]);
+const cunzhiProfileIds = new Set(['cunzhi01.first-party', 'cunzhi01.v1']);
 const fleetLimits = Object.freeze({
   dglab: { min: 0, max: 4, perProfileMax: 4 },
   ycyEms: { min: 0, max: 4, perProfileMax: 4 },
@@ -485,6 +494,7 @@ const fleetCards = Object.freeze([
   {
     key: 'dglab',
     label: 'DG-Lab 电击主机',
+    shortLabel: 'DG 电击',
     detail: '每台主机都有 A/B 两条电刺激轨道',
     profiles: [
       { profileId: 'dglab.coyote.v4', label: 'DG-Lab V4', badge: '已确认', role: 'electrical.primary', slotRole: 'electrical-host', detail: 'A/B 双轨' },
@@ -494,6 +504,7 @@ const fleetCards = Object.freeze([
   {
     key: 'ycyEms',
     label: 'YCY/Yokonex EMS',
+    shortLabel: 'YCY EMS',
     detail: '品牌下可添加多台 EMS；杯体/灌肠是另两个品类',
     profiles: [
       { profileId: 'ycy.ems.v2', label: 'YCY EMS V2', badge: '已确认', role: 'electrical.primary', slotRole: 'electrical-host', detail: 'A/B + 反馈/步数/IMU' },
@@ -503,6 +514,7 @@ const fleetCards = Object.freeze([
   {
     key: 'cunzhi',
     label: 'CUNZHI01',
+    shortLabel: 'CUNZHI01',
     detail: '独立品牌；电输出、震动与压力感应分轨显示',
     profiles: [
       { profileId: 'cunzhi01.first-party', label: 'CUNZHI01 V1', badge: '第一方', role: 'electrical.primary', slotRole: 'hybrid', detail: 'E/M/压力分离' },
@@ -511,16 +523,18 @@ const fleetCards = Object.freeze([
   {
     key: 'cup',
     label: 'YCY 飞机杯',
+    shortLabel: 'YCY 杯',
     detail: '当前官方证据按 A/B/C 电机中性命名',
     profiles: [
-      { profileId: 'ycy.cup.v1', label: 'YCY 飞机杯 V1', badge: '官方', role: 'cup.primary', slotRole: 'cup', detail: 'A/B/C 中性电机' },
-      { profileId: 'ycy.cup.v2.candidate', label: 'YCY 飞机杯 V2', badge: '功能映射待核验', role: 'cup.primary', slotRole: 'cup', detail: '同协议三通道可复用，功能名待官方/硬件映射', blocked: true },
-      { profileId: 'ycy.cup.v3.candidate', label: 'YCY 飞机杯 V3', badge: '功能映射待核验', role: 'cup.primary', slotRole: 'cup', detail: '功能名待官方/硬件映射', blocked: true },
+      { profileId: 'ycy.cup.v1', label: 'YCY 飞机杯 V1 三通道', badge: '官方', role: 'cup.primary', slotRole: 'cup', detail: 'A/B/C 中性电机；显示名后续可由用户自定义' },
+      { profileId: 'ycy.cup.v2.candidate', label: 'YCY 飞机杯 V2 三通道', badge: '功能映射待核验', role: 'cup.primary', slotRole: 'cup', detail: '同协议三通道可复用，功能名待官方/硬件映射', blocked: true },
+      { profileId: 'ycy.cup.v3.candidate', label: 'YCY 飞机杯 V3 三通道', badge: '功能映射待核验', role: 'cup.primary', slotRole: 'cup', detail: '同协议三通道可复用，功能名待官方/硬件映射', blocked: true },
     ],
   },
   {
     key: 'enema',
     label: 'YCY 灌肠机',
+    shortLabel: 'YCY 灌肠',
     detail: 'YCY 灌肠机 V1 只有泵体方向与时长，后续功能待证据',
     profiles: [
       { profileId: 'ycy.enema.v1', label: 'YCY 灌肠机 V1', badge: '官方', role: 'enema.primary', slotRole: 'enema', detail: '泵体/压力/电量' },
@@ -662,7 +676,7 @@ const projectTemplates = Object.freeze([
     label: '杯体 + 电击',
     kicker: '学习模板',
     detail: 'YCY 飞机杯 V1 保留 A/B/C 中性电机名，和 YCY EMS A/B 轨同步。',
-    lesson: '先看电机轨和电刺激轨如何共享时间，再替换某一条轨道素材。',
+    lesson: '先看电机轨和电刺激轨如何共享时间，再替换某一条轨道波形。',
     waveform: [12, 38, 76, 44, 82, 52, 70, 24],
     chips: ['EMS', '杯ABC', '可加DG'],
     engineering: {
@@ -1019,7 +1033,7 @@ function countText(count) {
 }
 
 function totalCountdownLabel() {
-  return engineering.totalDurationMs ? formatControlDuration(engineering.totalDurationMs) : '跟随时间线';
+  return engineering.totalDurationMs ? formatControlDuration(engineering.totalDurationMs) : '随时间线';
 }
 
 function secondsInputValue(milliseconds) {
@@ -1237,11 +1251,11 @@ function profileShortLabel(profileId) {
   if (profileId === 'dglab.coyote.v3') return 'V3';
   if (profileId === 'ycy.ems.v2') return 'EMS V2';
   if (profileId === 'ycy.ems.v1') return 'EMS V1';
-  if (profileId === 'ycy.cup.v1') return '杯 V1';
-  if (profileId === 'ycy.cup.v2.candidate') return '杯 V2';
-  if (profileId === 'ycy.cup.v3.candidate') return '杯 V3';
-  if (profileId === 'ycy.enema.v1') return '灌肠 V1';
-  if (profileId === 'ycy.enema.v2.candidate') return '灌肠 V2';
+  if (profileId === 'ycy.cup.v1') return '飞机杯V1';
+  if (profileId === 'ycy.cup.v2.candidate') return '飞机杯V2';
+  if (profileId === 'ycy.cup.v3.candidate') return '飞机杯V3';
+  if (profileId === 'ycy.enema.v1') return '灌肠V1';
+  if (profileId === 'ycy.enema.v2.candidate') return '灌肠V2';
   if (profileId === 'cunzhi01.first-party' || profileId === 'cunzhi01.v1') return 'C01 V1';
   return 'V1';
 }
@@ -1327,7 +1341,7 @@ const sourceMaterialOptions = computed(() => {
   const rows = draftState.value.project?.materials?.waveforms || [];
   return rows.map((item, index) => ({
     value: item.id,
-    label: item.label || '波形素材',
+    label: item.label || '波形',
     selected: item.selected === true,
     sourceLabel: item.sourceLabel || materialSourceLabel(item),
     recordKind: item.recordKind || 'library',
@@ -1539,7 +1553,7 @@ function materialLabelForClip(cell, clip) {
 }
 
 function trackCellMaterialHeading(cell) {
-  if (!cell) return '素材';
+  if (!cell) return '波形';
   if (cell.kind === 'electrical') return cell.endpointId === 'electrical.envelope' ? '强弱轮廓' : '波形';
   if (String(cell.endpointId || '').startsWith('cup.')) return '杯体动作';
   if (String(cell.endpointId || '').startsWith('pump.')) return '泵体动作';
@@ -1628,7 +1642,7 @@ const trackMatrixRows = computed(() => {
       });
     } else if (['dglab.coyote.v3', 'dglab.coyote.v4', 'ycy.ems.v1', 'ycy.ems.v2'].includes(slot.profileId)) {
       for (const track of electricalTracks) cells.push(matrixCellForTrack(slot, track, 'electrical.pulse', track.channel || 'A', `${track.channel || 'A'} 通道`));
-    } else if (slot.profileId === 'cunzhi01.v1') {
+    } else if (cunzhiProfileIds.has(slot.profileId)) {
       if (targets.allowCunzhiEnvelope && electricalTracks[0]) cells.push(matrixCellForTrack(slot, electricalTracks[0], 'electrical.envelope', 'E', 'E 强弱轮廓'));
       else cells.push({
         key: trackCellKey(slot, 'electrical.envelope', 'E'),
@@ -1726,12 +1740,12 @@ const materialShelfItems = computed(() => {
     return [{
       value: 'restore-hidden',
       label: '已移出当前工作台',
-      detail: `${hiddenMaterialCount.value} 个素材仍在素材库，点击即可恢复到当前工作台。`,
+      detail: `${hiddenMaterialCount.value} 条波形仍在波形库，点击即可恢复到当前工作台。`,
       sourceLabel: '本地整理层',
-      bodyLabel: '未删除源素材',
+      bodyLabel: '源波形保留',
       durationLabel: '可恢复',
       qualityLabel: '安全',
-      previewHint: '恢复隐藏素材，不会输出设备。',
+      previewHint: '恢复隐藏波形，不会输出设备。',
       waveformBars: materialPreviewBars(null, 0),
       selected: false,
       disabled: false,
@@ -1739,16 +1753,16 @@ const materialShelfItems = computed(() => {
     }];
   }
   if (options.length === 0) {
-    const fallbackLabel = sourceFallbackLabels[timelineSource.value] || sourceFallbackLabels[props.source] || '等待素材';
+    const fallbackLabel = sourceFallbackLabels[timelineSource.value] || sourceFallbackLabels[props.source] || '等待波形';
     return [{
       value: 'pending',
       label: fallbackLabel,
-      detail: draftState.value.error || '从任一来源补一份素材后，它会留在这里并可分配到轨道。',
+      detail: draftState.value.error || '从任一来源补一条波形后，它会留在这里并可分配到轨道。',
       sourceLabel: sourceFallbackLabels[props.source] || fallbackLabel,
       bodyLabel: '体感待生成',
       durationLabel: '时长待定',
-      qualityLabel: '无素材',
-      previewHint: '补素材后才可缩略预览，不会输出设备。',
+      qualityLabel: '无波形',
+      previewHint: '补波形后才可缩略预览，不会输出设备。',
       waveformBars: materialPreviewBars(null, 0),
       selected: true,
       disabled: true,
@@ -1768,7 +1782,7 @@ const selectedBatchMaterials = computed(() => {
 const selectedBatchMaterialCount = computed(() => selectedBatchMaterials.value.length);
 const materialBatchAssignmentHint = computed(() => {
   if (!selectedBatchMaterialCount.value) return '单击小卡选中；拖到某条时间线即可追加片段。';
-  return `已选 ${selectedBatchMaterialCount.value} 张 · 拖到同一条电刺激时间线会追加 ${selectedBatchMaterialCount.value} 段；再点小卡取消。`;
+  return `已选 ${selectedBatchMaterialCount.value} 张 · 拖到同一条时间线会按落点叠放 ${selectedBatchMaterialCount.value} 段；再点小卡取消。`;
 });
 const materialDisplayItems = computed(() => {
   const items = materialShelfItems.value;
@@ -1788,24 +1802,24 @@ const materialDisplayItems = computed(() => {
   return picked;
 });
 const remainingMaterialCardCount = computed(() => Math.max(0, materialShelfItems.value.length - materialDisplayItems.value.length));
-const currentMaterialLabel = computed(() => materialShelfItems.value.find((item) => item.selected)?.label || materialOptions.value[0]?.label || sourceFallbackLabels[timelineSource.value] || '素材池');
+const currentMaterialLabel = computed(() => materialShelfItems.value.find((item) => item.selected)?.label || materialOptions.value[0]?.label || sourceFallbackLabels[timelineSource.value] || '波形池');
 const materialShelfHint = computed(() => {
-  if (materialWorkbench.dragId) return '拖动素材卡到目标位置即可重排；松手后仍只改变当前工作台顺序。';
-  if (materialWorkbench.timelineDragIds.length) return '拖到某条时间线轨道，松手后会在该轨追加片段。';
+  if (materialWorkbench.dragId) return '拖动波形卡到目标位置即可重排；松手后仍只改变当前工作台顺序。';
+  if (materialWorkbench.timelineDragIds.length) return '拖到某条时间线，松手后按落点追加或叠放片段。';
   if (previewingMaterial.value) return `正在缩略预览 ${previewingMaterial.value.label}，只看波形和体感，不输出设备。`;
-  if (materialWorkbench.expanded) return selectedBatchMaterialCount.value ? materialBatchAssignmentHint.value : '单击小卡选中；拖到时间线追加，预览或移出仍在这里。';
-  if (!sourceIsIntakeOnly.value) return '单击选中，拖到电刺激轨追加片段；杯体、灌肠和震动使用各自动作曲线。';
-  return `${sourceFallbackLabels[props.source]}入口已打开；当前时间线继续使用${sourceFallbackLabels[timelineSource.value]}，加入后再拖到轨道。`;
+  if (materialWorkbench.expanded) return selectedBatchMaterialCount.value ? materialBatchAssignmentHint.value : '单击小卡选中；拖到时间线追加/叠放，预览或移出仍在这里。';
+  if (!sourceIsIntakeOnly.value) return '单击选中，拖到可接收的时间线追加/叠放；杯体、灌肠和震动使用各自动作曲线。';
+  return `${sourceFallbackLabels[props.source]}入口已打开；当前时间线继续使用${sourceFallbackLabels[timelineSource.value]}，加入后再拖到时间线。`;
 });
 const materialShelfStatus = computed(() => {
-  const base = sourceIsIntakeOnly.value ? sourceStatusLabels[props.source] || '素材入口' : currentMaterialLabel.value;
-  if (materialWorkbench.dragId) return '拖动中 · 放到目标素材即可重排';
-  if (materialWorkbench.timelineDragIds.length) return `拖入轨道 · ${materialWorkbench.timelineDragIds.length} 段`;
+  const base = sourceIsIntakeOnly.value ? sourceStatusLabels[props.source] || '波形入口' : currentMaterialLabel.value;
+  if (materialWorkbench.dragId) return '拖动中 · 放到目标波形即可重排';
+  if (materialWorkbench.timelineDragIds.length) return `拖入时间线 · ${materialWorkbench.timelineDragIds.length} 段`;
   if (materialWorkbench.lastAssignedSummary) return materialWorkbench.lastAssignedSummary;
   const moved = orderedSourceMaterialOptions.value.find((item) => item.value === materialWorkbench.lastMovedId);
   if (moved) return '已调整顺序';
   if (previewingMaterial.value) return '预览中 · 不输出';
-  if (selectedBatchMaterialCount.value) return `已选 ${selectedBatchMaterialCount.value} · 拖到轨道`;
+  if (selectedBatchMaterialCount.value) return `已选 ${selectedBatchMaterialCount.value} · 拖到时间线`;
   if (materialWorkbench.expanded) return '展开管理';
   if (sourceIsIntakeOnly.value) return base;
   if (sourceMaterialCount.value === 0) return base;
@@ -1831,7 +1845,7 @@ const selectedTrackHeadline = computed(() => {
   return `${selectedTrack.value.row.label} · ${selectedTrack.value.cell.label}`;
 });
 const selectedTrackMeta = computed(() => {
-  if (!selectedTrack.value) return '加入素材和设备后可直接编辑';
+  if (!selectedTrack.value) return '加入波形和设备后可直接编辑';
   const cell = selectedTrack.value.cell;
   if (cell.blocked) return cell.detail || '等待证据后启用';
   if (!cell.editable) return cell.detail || '输入状态会参与闭环判断';
@@ -1883,8 +1897,8 @@ const xiaonianWorkspaceRepairIntent = computed(() => {
   if (sourceIsIntakeOnly.value) {
     return {
       kind: 'add-material',
-      label: '加入素材',
-      detail: '素材加入后回到同一时间线，再拖到当前轨道。',
+      label: '加入波形',
+      detail: '波形加入后回到同一时间线，再拖到当前轨道。',
     };
   }
   return {
@@ -1921,8 +1935,8 @@ const commandHeroProjection = computed(() => {
   if (sourceIsIntakeOnly.value) {
     return {
       tone: 'intake',
-      stateLabel: '加入素材',
-      message: `${sourceStatusLabels[props.source] || '素材入口'}已打开，素材加入后回到同一时间线。`,
+      stateLabel: '加入波形',
+      message: intakeProjectionMessages[props.source] || '加入后回时间线。',
       nextAction: '下一步：导入或录制后拖到目标轨道，不开第二个播放面板。',
     };
   }
@@ -1930,8 +1944,8 @@ const commandHeroProjection = computed(() => {
     return {
       tone: 'ready',
       stateLabel: '可继续',
-      message: '当前轨道可直接调值、拖片段、换波形或检查编排。',
-      nextAction: '下一步：确认当前轨道后检查编排；需要素材就补充波形。',
+      message: '可调值、拖片段、换波形。',
+      nextAction: '下一步：确认当前轨道后检查编排；需要波形就补充。',
     };
   }
   return {
@@ -1967,7 +1981,22 @@ const xiaonianWorkspacePrompt = computed(() => [
   `定位对象：${xiaonianWorkspaceContext.value.anchor.label}；建议修复：${xiaonianWorkspaceContext.value.repairIntent.label}，${xiaonianWorkspaceContext.value.repairIntent.detail}`,
   '请用普通用户听得懂的话告诉我下一步怎么做；不要直接控制任何设备，只给我可撤销的调整建议。',
 ].join('\n'));
-const previewActionDisabled = computed(() => state.sceneProjectPreviewBusy || (previewRun.value?.status !== 'running' && !sceneDraft.value.scene));
+const previewActionState = computed(() => {
+  if (previewRun.value?.status === 'running') return 'running';
+  if (state.sceneProjectPreviewBusy) return 'busy';
+  return sceneDraft.value.scene ? 'ready' : 'disabled';
+});
+const previewActionDisabled = computed(() => {
+  if (previewRun.value?.status === 'running') return false;
+  return state.sceneProjectPreviewBusy || !sceneDraft.value.scene;
+});
+
+watch(() => previewRun.value?.status || 'idle', (status, previous) => {
+  if (previous === 'running' && status !== 'running') {
+    previewStopIntentGuardUntil.value = Date.now() + PREVIEW_STOP_INTENT_GUARD_MS;
+    previewActionPressIntent.value = 'start';
+  }
+});
 
 watch(boardTrackItems, (items) => {
   if (items.length === 0) return;
@@ -2089,7 +2118,7 @@ function materialDurationLabel(item) {
 
 function materialQualityLabel(item) {
   const count = materialSampleValues(item).length;
-  if (!count) return '无素材';
+  if (!count) return '无波形';
   if (count >= 48) return `${count} 点 · 高密度`;
   if (count >= 12) return `${count} 点 · 可编辑`;
   return `${count} 点 · 轻量`;
@@ -2097,7 +2126,7 @@ function materialQualityLabel(item) {
 
 function materialMiniQualityLabel(item) {
   const count = materialSampleValues(item).length;
-  if (!count) return '无素材';
+  if (!count) return '无波形';
   if (count >= 48) return `${count}点高密`;
   if (count >= 12) return `${count}点`;
   return `${count}点轻量`;
@@ -2132,12 +2161,12 @@ function materialChipState(item) {
 
 function materialChipActionLabel(item) {
   if (item.restoreAll) return '恢复';
-  if (item.disabled) return '补素材';
+  if (item.disabled) return '补波形';
   if (materialSelectedForBatch(item)) return '已选';
   if (item.selected) return '当前片段';
   if (materialPreviewing(item)) return '预览 · 不输出';
   if (materialFavorite(item)) return '已收藏';
-  if (selectedTrack.value?.cell?.editable && !selectedTrack.value.cell.blocked) return '拖入轨道';
+  if (selectedTrack.value?.cell?.editable && !selectedTrack.value.cell.blocked) return '拖入时间线';
   return '可拖';
 }
 
@@ -2147,7 +2176,7 @@ function materialChipAriaLabel(item) {
   const previewState = materialPreviewing(item) ? '当前正在不输出设备预览，' : '';
   const favoriteState = materialFavorite(item) ? '已收藏，' : '';
   const duplicateState = materialDuplicateHint(item) ? `${materialDuplicateHint(item)}，` : '';
-  return `${item.label}，${item.sourceLabel || '素材'}，${favoriteState}${duplicateState}${item.bodyLabel || '体感待定'}，${item.durationLabel || '时长待定'}，${item.previewHint || '缩略预览不输出设备'}，${previewState}${reorderHint}${materialChipActionLabel(item)}`;
+  return `${item.label}，${item.sourceLabel || '波形'}，${favoriteState}${duplicateState}${item.bodyLabel || '体感待定'}，${item.durationLabel || '时长待定'}，${item.previewHint || '缩略预览不输出设备'}，${previewState}${reorderHint}${materialChipActionLabel(item)}`;
 }
 
 function materialFavorite(item) {
@@ -2258,18 +2287,26 @@ function clipEndMs(clip) {
   return (Number(clip?.startMs) || 0) + (Number(clip?.durationMs) || 0) * (Number(clip?.loopCount) || 1);
 }
 
-function nextSafeClipStartMs(existing, desiredStartMs, activeMs) {
-  const sorted = [...existing]
-    .map((clip) => ({ startMs: Number(clip.startMs) || 0, endMs: clipEndMs(clip) }))
-    .sort((left, right) => left.startMs - right.startMs);
-  let startMs = Math.max(0, Math.round(Number(desiredStartMs) || 0));
-  const durationMs = Math.max(1, Math.round(Number(activeMs) || 1));
-  for (const clip of sorted) {
-    const endMs = startMs + durationMs;
-    if (endMs <= clip.startMs || startMs >= clip.endMs) continue;
-    startMs = clip.endMs + 250;
+function timelineClipLayoutRows(clips) {
+  const rows = [];
+  const rowByClipIndex = [];
+  const ordered = clips
+    .map((clip, index) => ({
+      index,
+      startMs: Math.max(0, Number(clip?.startMs) || 0),
+      endMs: Math.max(0, clipEndMs(clip)),
+    }))
+    .sort((left, right) => left.startMs - right.startMs || left.endMs - right.endMs || left.index - right.index);
+  for (const item of ordered) {
+    let row = rows.findIndex((endMs) => item.startMs >= endMs);
+    if (row < 0) row = rows.length;
+    rows[row] = Math.max(item.endMs, item.startMs + MIN_TIMELINE_CLIP_MS);
+    rowByClipIndex[item.index] = row;
   }
-  return startMs;
+  return {
+    rowByClipIndex,
+    rowCount: Math.max(1, rows.length),
+  };
 }
 
 function appendMaterialsToTrackCell(cell, materials, startMs = null) {
@@ -2277,23 +2314,24 @@ function appendMaterialsToTrackCell(cell, materials, startMs = null) {
   if (!accepted.length) return 0;
   const existing = trackCellClips(cell);
   const lastEnd = Math.max(0, ...existing.map(clipEndMs));
-  let cursor = startMs === null || startMs === undefined
+  const explicitDrop = startMs !== null && startMs !== undefined;
+  const dropStartMs = explicitDrop
+    ? Math.max(0, Math.round(Number(startMs) || 0))
+    : null;
+  let cursor = !explicitDrop
     ? lastEnd + (existing.length ? 250 : 0)
-    : Math.max(0, Math.round(Number(startMs) || 0));
-  const planned = [...existing];
+    : dropStartMs;
   const added = accepted.map((material, index) => {
     const defaults = clipDefaultsFromMaterial(material, cell);
-    const activeMs = defaults.durationMs * defaults.loopCount;
-    cursor = nextSafeClipStartMs(planned, cursor, activeMs);
+    const clipStartMs = explicitDrop ? dropStartMs : cursor;
     const clip = normalizeTrackClip(cell, {
       id: `${cell.key}:${material.value}:${Date.now().toString(36)}:${index}`,
       materialId: material.value,
-      startMs: cursor,
+      startMs: clipStartMs,
       durationMs: defaults.durationMs,
       loopCount: defaults.loopCount,
     }, existing.length + index);
-    planned.push(clip);
-    cursor = clipEndMs(clip) + 250;
+    if (!explicitDrop) cursor = clipEndMs(clip) + 250;
     return clip;
   });
   const clips = [...existing, ...added];
@@ -2729,6 +2767,7 @@ function timelineClipsForCell(cellKey, projectDuration) {
   const cell = trackCellByKey(cellKey);
   if (!cell?.editable || cell.blocked) return [];
   const clips = trackCellClips(cell);
+  const layout = timelineClipLayoutRows(clips);
   const totalMs = Math.max(
     1,
     Number(projectDuration) || 0,
@@ -2746,12 +2785,20 @@ function timelineClipsForCell(cellKey, projectDuration) {
       key: clip.id || `${cell.key}-clip-${index + 1}`,
       index,
       selected: selectedClipIndexForCell(cell) === index,
-      style: { left: `${left}%`, width: `${width}%`, '--clip-row': `${index % 3}` },
+      layoutRow: layout.rowByClipIndex[index] || 0,
+      layoutRows: layout.rowCount,
+      style: { left: `${left}%`, width: `${width}%`, '--clip-row': `${layout.rowByClipIndex[index] || 0}` },
+      startMs,
+      activeMs,
       label: material,
       detail: `${formatControlCompactDuration(durationMs)}×${loopCount} @${formatControlCompactDuration(startMs)}`,
       ariaLabel: `${cell.slotLabel} ${cell.label} 第 ${index + 1} 段，${material}，起点 ${formatControlDuration(startMs)}，片段 ${formatControlDuration(durationMs)}，循环 ${loopCount} 次`,
     };
   });
+}
+
+function timelineClipRowCount(clips) {
+  return Math.max(1, ...clips.map((clip) => Number(clip.layoutRows) || Number(clip.layoutRow) + 1 || 1));
 }
 
 function timelineRowDurationSeconds(row) {
@@ -3036,14 +3083,15 @@ const timelineRows = computed(() => {
         trackMeta: roleLabels[slot.role] || slot.role,
         kind: 'blocked',
         endpointId: '',
-        clips: [],
-        points: '',
-        blocks: [],
-        blockedReason: slot.blockedReason || '该设备资料存在，但小念功能映射待核验。',
+      clips: [],
+      clipRows: 1,
+      points: '',
+      blocks: [],
+      blockedReason: slot.blockedReason || '该设备资料存在，但小念功能映射待核验。',
       });
       continue;
     }
-    const sourceTracks = slot.profileId === 'cunzhi01.first-party'
+    const sourceTracks = cunzhiProfileIds.has(slot.profileId)
       ? project.tracks.filter((track) => track.role === 'electrical.primary' || track.role === 'cunzhi.motion')
       : project.tracks.filter((track) => track.role === slot.role);
     const tracks = slot.singleElectricalLane
@@ -3052,17 +3100,20 @@ const timelineRows = computed(() => {
         ...sourceTracks.filter((track) => track.role === 'cunzhi.motion'),
       ].filter(Boolean)
       : sourceTracks;
+    const visibleCellKeys = new Set();
     for (const track of tracks) {
-      const displayChannel = slot.profileId === 'cunzhi01.first-party' && track.role === 'cunzhi.motion'
+      const displayChannel = cunzhiProfileIds.has(slot.profileId) && track.role === 'cunzhi.motion'
         ? 'M'
         : (slot.channelOverride || track.channel);
       const cellKey = timelineCellKey(slot, track, displayChannel);
+      if (cellKey) visibleCellKeys.add(cellKey);
       const cell = trackCellByKey(cellKey);
       const rowBlockedReason = cell?.blocked ? (cell.detail || '该轨道等待证据后启用。') : '';
       const roleLabel = roleLabels[slot.role] || slot.role;
-      const trackLabel = slot.profileId === 'cunzhi01.first-party' && track.role === 'cunzhi.motion'
+      const trackLabel = cunzhiProfileIds.has(slot.profileId) && track.role === 'cunzhi.motion'
         ? 'M 震动'
-        : (slot.profileId === 'cunzhi01.first-party' && slot.singleElectricalLane ? 'E 电输出' : (displayChannel ? `${displayChannel} 通道` : roleLabel));
+        : (cunzhiProfileIds.has(slot.profileId) && slot.singleElectricalLane ? 'E 电输出' : (displayChannel ? `${displayChannel} 通道` : roleLabel));
+      const clips = rowBlockedReason ? [] : timelineClipsForCell(cellKey, projectDuration);
       rows.push({
         key: `${slot.key}:${track.id}:${displayChannel || 'unit'}`,
         cellKey,
@@ -3072,11 +3123,39 @@ const timelineRows = computed(() => {
         trackMeta: roleLabel,
         kind: rowBlockedReason ? 'blocked' : track.kind,
         endpointId: cell?.endpointId || '',
-        clips: rowBlockedReason ? [] : timelineClipsForCell(cellKey, projectDuration),
+        clips,
+        clipRows: timelineClipRowCount(clips),
         points: rowBlockedReason ? '' : (track.kind === 'electrical' ? electricalPoints(track, project.durationMs) : ''),
         blocks: rowBlockedReason ? [] : (track.kind === 'actuator' ? actuatorBlocks(track, project.durationMs) : []),
         blockedReason: rowBlockedReason,
       });
+    }
+    if (cunzhiProfileIds.has(slot.profileId)) {
+      const realSlot = matchingSceneSlot(slot);
+      const matrixRow = trackMatrixRows.value.find((row) => row.key === realSlot?.id);
+      for (const cell of matrixRow?.cells || []) {
+        if (cell.kind !== 'sensor' || visibleCellKeys.has(cell.key)) continue;
+        rows.push({
+          key: `${slot.key}:${cell.key}`,
+          cellKey: cell.key,
+          label: slot.label,
+          detail: '输入状态',
+          trackLabel: cell.label,
+          trackMeta: '只读输入',
+          kind: 'sensor',
+          endpointId: cell.endpointId || '',
+          clips: [],
+          clipRows: 1,
+          points: '',
+          blocks: [{
+            key: `${cell.key}:readonly`,
+            left: '0%',
+            width: '100%',
+            label: cell.detail || cell.material || '只读输入',
+          }],
+          blockedReason: '',
+        });
+      }
     }
   }
   return rows;
@@ -3180,6 +3259,7 @@ async function compilePreview() {
 
 async function startVirtualPreview() {
   localError.value = '';
+  await nextTick();
   if (!sceneDraft.value.scene) {
     localError.value = sceneDraft.value.error || '请先生成可检查的设备联动';
     return;
@@ -3191,11 +3271,36 @@ async function stopVirtualPreview() {
   await runtime.stopSceneProjectPreview();
 }
 
-async function toggleVirtualPreview() {
-  if (previewRun.value?.status === 'running') {
-    await stopVirtualPreview();
+function capturePreviewActionIntent() {
+  const intent = previewRun.value?.status === 'running' ? 'stop' : 'start';
+  previewActionPressIntent.value = intent;
+  if (intent === 'stop') {
+    previewStopIntentGuardUntil.value = Date.now() + PREVIEW_STOP_INTENT_GUARD_MS;
+  }
+}
+
+function capturePreviewKeyboardIntent(event) {
+  if (event.key === 'Enter' || event.key === ' ') capturePreviewActionIntent();
+}
+
+async function handlePreviewAction(intent = previewActionPressIntent.value) {
+  const wasStopIntent = intent === 'stop' || Date.now() < previewStopIntentGuardUntil.value;
+  if (previewRun.value?.status === 'running' || (wasStopIntent && previewRun.value?.runId)) {
+    previewStopIntentGuardUntil.value = Date.now() + PREVIEW_STOP_INTENT_GUARD_MS;
+    try {
+      await stopVirtualPreview();
+    } finally {
+      previewActionPressIntent.value = 'start';
+    }
     return;
   }
+  if (wasStopIntent) {
+    previewStopIntentGuardUntil.value = 0;
+    previewActionPressIntent.value = 'start';
+    return;
+  }
+  if (state.sceneProjectPreviewBusy) return;
+  previewActionPressIntent.value = 'start';
   await startVirtualPreview();
 }
 
@@ -3257,9 +3362,9 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
           <div :data-tone="blockedTrackCount > 0 ? 'warn' : 'safe'"><dt>{{ blockedTrackCount > 0 ? '阻断' : '检查' }}</dt><dd>{{ blockedTrackCount > 0 ? `${blockedTrackCount} 处` : '可预演' }}</dd></div>
         </dl>
         <div class="scene-project__command-actions">
-          <button type="button" class="native-button native-button--primary scene-project__state-button" :data-state="state.sceneProjectPreviewBusy ? 'busy' : (previewRun?.status === 'running' ? 'running' : (sceneDraft.scene ? 'ready' : 'disabled'))" :aria-busy="state.sceneProjectPreviewBusy ? 'true' : 'false'" :disabled="previewActionDisabled" @click="toggleVirtualPreview">
-            <LoaderCircle v-if="state.sceneProjectPreviewBusy" :size="14" class="spinning" />
-            <Square v-else-if="previewRun?.status === 'running'" :size="14" />
+          <button type="button" class="native-button native-button--primary scene-project__state-button" :data-state="previewActionState" :aria-busy="state.sceneProjectPreviewBusy && previewRun?.status !== 'running' ? 'true' : 'false'" :disabled="previewActionDisabled" @pointerdown="capturePreviewActionIntent" @keydown="capturePreviewKeyboardIntent" @click="handlePreviewAction">
+            <Square v-if="previewRun?.status === 'running'" :size="14" />
+            <LoaderCircle v-else-if="state.sceneProjectPreviewBusy" :size="14" class="spinning" />
             <Play v-else :size="14" />
             {{ previewRun?.status === 'running' ? '停止检查' : (state.sceneProjectPreviewBusy ? '检查中' : '检查编排') }}
           </button>
@@ -3281,12 +3386,12 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
       </section>
 
       <section class="scene-project__board" aria-labelledby="trackBoardTitle">
-        <header><GitMerge :size="17" /><div><strong id="trackBoardTitle">设备联动</strong><span>先确定设备，再在同一张时间线里分配素材、循环、起点和倒计时。</span></div></header>
+        <header><GitMerge :size="17" /><div><strong id="trackBoardTitle">设备联动</strong><span>先确定设备，再在同一张时间线里分配波形、循环、起点和倒计时。</span></div></header>
         <div class="scene-project__board-shell">
           <div class="scene-project__device-stage">
             <section class="scene-project__timeline" aria-labelledby="timelineTitle">
-              <header><Layers3 :size="17" /><div><strong id="timelineTitle">时间线</strong><span>{{ mappingLabel }}</span></div><button v-if="!timelineRows.length" type="button" @click="emit('request-materials', source)">打开素材区</button></header>
-              <section class="scene-project__material-shelf" :data-expanded="materialWorkbench.expanded || selectedBatchMaterialCount ? 'true' : 'false'" aria-label="统一素材池">
+              <header><Layers3 :size="17" /><div><strong id="timelineTitle">时间线</strong><span>{{ mappingLabel }}</span></div><button v-if="!timelineRows.length" type="button" @click="emit('request-materials', source)">打开波形库</button></header>
+              <section class="scene-project__material-shelf" :data-expanded="materialWorkbench.expanded ? 'true' : 'false'" :data-has-selection="selectedBatchMaterialCount ? 'true' : 'false'" aria-label="统一波形池">
                 <header>
                   <span><PackageOpen :size="16" /><strong>波形池</strong><small>{{ materialShelfHint }}</small></span>
                   <em class="scene-project__material-status">{{ materialShelfStatus }}</em>
@@ -3295,8 +3400,8 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                     {{ materialWorkbench.expanded ? '收起' : (remainingMaterialCardCount ? `更多 ${remainingMaterialCardCount}` : '管理') }}
                   </button>
                 </header>
-                <div v-if="selectedBatchMaterialCount" class="scene-project__material-tools" aria-label="波形池当前选择操作">
-                  <span><strong>已选 {{ selectedBatchMaterialCount }}</strong><small>{{ materialBatchAssignmentHint }}</small></span>
+                <div v-if="selectedBatchMaterialCount" class="scene-project__material-batch-actions" aria-label="已选波形快捷操作">
+                  <span><strong>选 {{ selectedBatchMaterialCount }}</strong><small>{{ materialBatchAssignmentHint }}</small></span>
                   <button type="button" :disabled="selectedBatchMaterialCount === 0" @click="previewSelectedMaterials">预览</button>
                   <button type="button" :disabled="selectedBatchMaterialCount === 0" @click="hideSelectedShelfMaterials">移出</button>
                   <button type="button" :disabled="selectedBatchMaterialCount === 0" @click="clearMaterialBatchSelection">清空</button>
@@ -3387,7 +3492,7 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                     </button>
                   </article>
                 </div>
-                <nav class="scene-project__source-adapters" aria-label="补充波形来源">
+                <nav v-if="!selectedBatchMaterialCount" class="scene-project__source-adapters" aria-label="补充波形来源">
                   <button v-for="item in sourceChoices" :key="item.key" type="button" :data-active="source === item.key" :aria-current="source === item.key ? 'true' : undefined" @click="emit('request-materials', item.key)">
                     <strong>{{ item.label }}</strong><small>{{ item.detail }}</small><em>{{ source === item.key ? '当前' : '添加' }}</em>
                   </button>
@@ -3396,12 +3501,12 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
               <section class="scene-project__fleet-strip" aria-label="设备增减与真实品类">
                 <header>
                   <strong>设备</strong>
-                  <small>增减具体设备实例；通道轨会直接出现在下方时间线。</small>
+                  <small>设备同步轨道</small>
                 </header>
                 <div class="scene-project__fleet-strip-list">
-                  <article v-for="item in fleetCards" :key="`strip-${item.key}`" class="scene-project__fleet-strip-card" :data-active="familyCount(item.key) > 0">
+                  <article v-for="item in fleetCards" :key="`strip-${item.key}`" class="scene-project__fleet-strip-card" :data-active="familyCount(item.key) > 0" :aria-label="`${item.label}，${item.detail}，当前 ${countText(familyCount(item.key))}`">
                     <span class="scene-project__fleet-strip-title">
-                      <strong>{{ item.label }}</strong>
+                      <strong :data-short-label="item.shortLabel || item.label">{{ item.label }}</strong>
                       <small>{{ countText(familyCount(item.key)) }}</small>
                     </span>
                     <div class="scene-project__fleet-strip-profiles">
@@ -3450,13 +3555,13 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                     </span>
                   </header>
                   <div class="scene-project__lane-stack scene-project__lane-stack--nle" :aria-label="`${group.label} 轨道时间线`">
-                    <article v-for="row in group.rows" :key="row.key" class="scene-project__lane" :data-kind="row.kind" :data-endpoint="row.endpointId || undefined" :data-drop-state="timelineRowDropState(row)" :data-track-key="row.cellKey || undefined" :data-selected="selectedTrack?.cell?.key === row.cellKey" :data-clickable="row.cellKey ? 'true' : 'false'" :role="row.cellKey ? 'group' : undefined" :aria-label="row.cellKey ? `${row.label} ${row.trackLabel || row.detail} 轨道，点击选择后在右侧检查器编辑` : undefined" :tabindex="row.cellKey ? 0 : undefined" @click="selectTimelineRow(row)" @keydown.enter.prevent="selectTimelineRow(row)" @keydown.space.prevent="selectTimelineRow(row)">
+                    <article v-for="row in group.rows" :key="row.key" class="scene-project__lane" :data-kind="row.kind" :data-endpoint="row.endpointId || undefined" :data-drop-state="timelineRowDropState(row)" :data-track-key="row.cellKey || undefined" :data-selected="selectedTrack?.cell?.key === row.cellKey" :data-clickable="row.cellKey ? 'true' : 'false'" :data-clip-rows="row.clipRows || 1" :data-overlap="(row.clipRows || 1) > 1 ? 'true' : 'false'" :style="{ '--clip-rows': row.clipRows || 1 }" :role="row.cellKey ? 'group' : undefined" :aria-label="row.cellKey ? `${row.label} ${row.trackLabel || row.detail} 轨道，点击选择后在右侧检查器编辑` : undefined" :tabindex="row.cellKey ? 0 : undefined" @click="selectTimelineRow(row)" @keydown.enter.prevent="selectTimelineRow(row)" @keydown.space.prevent="selectTimelineRow(row)">
                       <header>
                         <component :is="row.kind === 'electrical' ? Waves : Activity" :size="15" />
                         <span><strong>{{ row.trackLabel || row.detail }}</strong><small>{{ row.trackMeta || row.label }}</small></span>
                         <em class="scene-project__lane-current">{{ timelineRowCurrentValue(row) }}</em>
-                        <span class="scene-project__lane-inline-meta" aria-label="轨道素材、起点、循环与倒计时">
-                          <small><em>素材</em><strong>{{ timelineRowMaterial(row) }}</strong></small>
+                        <span class="scene-project__lane-inline-meta" aria-label="轨道波形、起点、循环与倒计时">
+                          <small><em>波形</em><strong>{{ timelineRowMaterial(row) }}</strong></small>
                           <small><em>起点</em><strong>{{ timelineRowStartValue(row) }}</strong></small>
                           <small><em>循环</em><strong>{{ timelineRowLoopValue(row) }}</strong></small>
                           <small><em>倒计时</em><strong>{{ timelineRowCountdownValue(row) }}</strong></small>
@@ -3471,7 +3576,7 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                         <template v-else>
                           <span v-for="block in row.blocks" :key="block.key" :style="{ left: block.left, width: block.width }"><em>{{ block.label }}</em></span>
                         </template>
-                        <button v-for="clip in row.clips" :key="clip.key" type="button" class="scene-project__lane-clip" :data-clip-index="clip.index" :data-selected="clip.selected ? 'true' : 'false'" :style="clip.style" :aria-label="clip.ariaLabel" @pointerdown.stop="beginTimelineClipInteraction(row, 'move', $event, clip.index)" @click.stop="selectTimelineRow(row, clip.index)">
+                        <button v-for="clip in row.clips" :key="clip.key" type="button" class="scene-project__lane-clip" :data-clip-index="clip.index" :data-layout-row="clip.layoutRow" :data-layout-rows="clip.layoutRows" :data-start-ms="clip.startMs" :data-active-ms="clip.activeMs" :data-selected="clip.selected ? 'true' : 'false'" :style="clip.style" :aria-label="clip.ariaLabel" @pointerdown.stop="beginTimelineClipInteraction(row, 'move', $event, clip.index)" @click.stop="selectTimelineRow(row, clip.index)">
                           <span class="scene-project__clip-handle" data-edge="start" aria-hidden="true" @pointerdown.stop="beginTimelineClipInteraction(row, 'resize-start', $event, clip.index)"></span>
                           <span class="scene-project__clip-content"><strong>{{ clip.label }}</strong><em>{{ clip.detail }}</em></span>
                           <span class="scene-project__clip-handle" data-edge="end" aria-hidden="true" @pointerdown.stop="beginTimelineClipInteraction(row, 'resize-end', $event, clip.index)"></span>
@@ -3482,15 +3587,19 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                   </div>
                 </article>
               </div>
-              <div v-else class="scene-project__empty">
+                <div v-else class="scene-project__empty">
                 <Waves :size="22" />
-                <div><strong>先加入一份素材</strong><span>{{ draftState.error || '从下方打开波形库、导入文件或加入录制。' }}</span></div>
+                <div><strong>先加入一条波形</strong><span>{{ draftState.error || '从下方打开波形库、导入文件或加入录制。' }}</span></div>
               </div>
-              <section class="scene-project__templates" aria-labelledby="projectTemplateTitle">
-                <header>
-                  <span><Layers3 :size="16" /><strong id="projectTemplateTitle">推荐工程</strong><small>点一下填入时间线</small></span>
-                  <em>可拆模板</em>
-                </header>
+              <details class="scene-project__templates scene-project__template-drawer" aria-labelledby="projectTemplateTitle">
+                <summary aria-label="展开或收起推荐工程模板">
+                  <span><Layers3 :size="16" /><strong id="projectTemplateTitle">模板</strong><small>推荐工程 · 写入真实时间线</small></span>
+                  <span class="scene-project__template-summary-values" aria-label="推荐工程模板摘要">
+                    <em>{{ projectTemplates.length }} 个</em>
+                    <em>{{ activeTemplateKey ? '已套用' : '可拆' }}</em>
+                  </span>
+                  <ChevronDown :size="15" />
+                </summary>
                 <div class="scene-project__template-grid" role="list" aria-label="透明工程模板">
                   <button v-for="template in projectTemplates" :key="template.key" type="button" class="scene-project__template-card" :data-active="activeTemplateKey === template.key" :aria-pressed="activeTemplateKey === template.key" :aria-label="`${template.label}，${template.detail}，写入 ${template.chips.join('、')}，${template.lesson}，不是黑盒播放`" @click="applyProjectTemplate(template)">
                     <span class="scene-project__template-kicker">{{ template.kicker }}</span>
@@ -3505,10 +3614,10 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                     <span class="scene-project__template-lesson">{{ template.lesson }}</span>
                   </button>
                 </div>
-              </section>
+              </details>
             </section>
 
-            <div v-if="timelineSource === 'ycy'" class="scene-project__recording-target"><Waves :size="18" /><span><strong>YCY 飞机杯录制</strong><small>当前录制会自动占用一个飞机杯设备实例</small></span></div>
+              <div v-if="timelineSource === 'ycy'" class="scene-project__recording-target"><Waves :size="18" /><span><strong>YCY 飞机杯三通道录制</strong><small>当前录制会自动占用一个飞机杯设备实例，显示名后续可自定义。</small></span></div>
 
           </div>
 
@@ -3784,70 +3893,90 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
             </section>
             </details>
 
-            <section class="scene-project__preview" :data-status="previewRun?.status || 'idle'" aria-labelledby="scenePreviewTitle">
-              <header>
-                <div><strong id="scenePreviewTitle">编排检查</strong><span>只检查同步、阻断和归零；真实启动仍需主客户端授权回读。</span></div>
-                <button v-if="previewRun?.status === 'running'" type="button" class="native-button native-button--danger scene-project__state-button" data-state="running" :aria-busy="state.sceneProjectPreviewBusy ? 'true' : 'false'" :disabled="state.sceneProjectPreviewBusy" @click="stopVirtualPreview">
-                  <Square :size="14" />停止检查
-                </button>
-              </header>
-              <div class="scene-project__preview-meter" role="img" :aria-label="`不输出设备编排检查进度 ${Math.round(previewProgress * 100)}%`">
-                <span :style="{ width: `${previewProgress * 100}%` }"></span>
-              </div>
-              <div class="scene-project__preview-grid">
-                <span><em>状态</em><strong>{{ previewStatusLabel(previewRun) }}</strong></span>
-                <span><em>当前时间</em><strong>{{ formatDuration(previewRun?.logicalNowMs || 0) }}</strong></span>
-                <span><em>剩余时间</em><strong>{{ formatDuration(previewRemainingMs) }}</strong></span>
-                <span><em>最终归零</em><strong>{{ previewRun?.finalZeroAcknowledged ? '已确认' : '待检查' }}</strong></span>
-              </div>
-              <div v-if="previewTargets.length" class="scene-project__preview-targets" aria-label="不输出设备目标状态">
-                <span v-for="target in previewTargets" :key="target.targetKey" :data-zero="target.zero === true">
-                  <strong>{{ scenePreviewTargetDisplay(sceneDraft.scene, target).label }}</strong><small>{{ scenePreviewTargetDisplay(sceneDraft.scene, target).value }}</small>
+            <details class="scene-project__sidecar-panel scene-project__sidecar-panel--preview" :open="['running', 'stopped', 'completed'].includes(previewRun?.status) || !!state.sceneProjectPreviewError">
+              <summary>
+                <span><strong>编排检查</strong><small>同步、阻断和归零</small></span>
+                <span class="scene-project__sidecar-summary-values" aria-label="当前编排检查状态">
+                  <em>{{ previewStatusLabel(previewRun) }}</em>
+                  <em>{{ formatDuration(previewRemainingMs) }}</em>
                 </span>
-              </div>
-              <p v-if="state.sceneProjectPreviewError"><TriangleAlert :size="14" />{{ state.sceneProjectPreviewError }}</p>
-            </section>
-
-            <section class="scene-project__compatibility scene-project__sync" aria-label="类型兼容性与设备实例摘要">
-              <header><GitMerge :size="16" /><div><strong>兼容检查</strong><span>设备实例、轨道、倒计时和末端归零都在当前草稿里检查。</span></div></header>
-              <div v-if="sceneDraft.summary" class="scene-project__sync-grid">
-                <span><em>设备实例</em><strong>{{ sceneDraft.summary.slotCount }}</strong></span>
-                <span><em>输出轨道</em><strong>{{ sceneDraft.summary.outputCount }}</strong></span>
-                <span><em>总倒计时</em><strong>{{ formatDuration(sceneDraft.summary.countdownMs) }}</strong></span>
-                <span><em>待证据</em><strong>{{ sceneDraft.summary.candidateSlotCount }}</strong></span>
-              </div>
-              <div v-if="sceneDraft.summary" class="scene-project__sync-slots" aria-label="同步设备实例摘要">
-                <span v-for="slot in sceneDraft.summary.slotRows.slice(0, 4)" :key="slot.id" :data-blocked="slot.optional">
-                  <strong>{{ slot.label }}</strong><small>{{ slot.detail }}</small>
-                </span>
-                <span v-if="sceneDraft.summary.slotRows.length > 4"><strong>更多设备实例</strong><small>共 {{ sceneDraft.summary.slotRows.length }} 个</small></span>
-              </div>
-              <p v-else><TriangleAlert :size="15" />{{ sceneDraft.error || '等待可检查的设备与轨道' }}</p>
-              <footer class="scene-project__actions">
-                <span :data-tone="localError || draftState.error || state.waveformProjectError ? 'blocked' : 'idle'" aria-live="polite">
-                  <TriangleAlert v-if="localError || draftState.error || state.waveformProjectError" :size="15" />
-                  <Clock3 v-else :size="15" />
-                  {{ localError || draftState.error || state.waveformProjectError || '类型检查只提示兼容差异，不会启动实体设备。' }}
-                </span>
-                <button type="button" class="native-button native-button--primary" :disabled="state.waveformProjectBusy || !draftState.project" @click="compilePreview">
-                  <LoaderCircle v-if="state.waveformProjectBusy" :size="15" class="spinning" /><ShieldCheck v-else :size="15" />
-                  {{ state.waveformProjectBusy ? '检查中' : '检查类型兼容性' }}
-                </button>
-              </footer>
-              <section v-if="plan" class="scene-project__result" :data-tone="plan.status" aria-live="polite">
+                <ChevronDown :size="15" />
+              </summary>
+              <section class="scene-project__preview" :data-status="previewRun?.status || 'idle'" aria-labelledby="scenePreviewTitle">
                 <header>
-                  <component :is="statusIcon(plan.status)" :size="18" />
-                  <div><strong>{{ statusLabel(plan.status) }} · {{ plan.targets?.length || 0 }} 类目标</strong><span>{{ formatDuration(plan.clock?.durationMs) }} · 仅生成类型预览 · 不含实体设备标识</span></div>
-                  <span><ShieldCheck :size="14" />末端归零</span>
+                  <div><strong id="scenePreviewTitle">编排检查</strong><span>只检查同步、阻断和归零；真实启动仍需主客户端授权回读。</span></div>
+                  <button v-if="previewRun?.status === 'running'" type="button" class="native-button native-button--danger scene-project__state-button" data-state="running" :aria-busy="state.sceneProjectPreviewBusy ? 'true' : 'false'" @click="stopVirtualPreview">
+                    <Square :size="14" />停止检查
+                  </button>
                 </header>
-                <div class="scene-project__result-targets">
-                  <article v-for="target in plan.targets" :key="target.id" :data-tone="target.fidelity">
-                    <component :is="statusIcon(target.fidelity)" :size="16" />
-                    <div><strong>{{ targetLabel(target) }}</strong><span>{{ roleLabels[target.role] || target.role }} · {{ statusLabel(target.fidelity) }}</span><small v-if="target.diagnostics?.length">{{ diagnosticLabel(target.diagnostics[0]) }}</small></div>
-                  </article>
+                <div class="scene-project__preview-meter" role="img" :aria-label="`不输出设备编排检查进度 ${Math.round(previewProgress * 100)}%`">
+                  <span :style="{ width: `${previewProgress * 100}%` }"></span>
                 </div>
+                <div class="scene-project__preview-grid">
+                  <span><em>状态</em><strong>{{ previewStatusLabel(previewRun) }}</strong></span>
+                  <span><em>当前时间</em><strong>{{ formatDuration(previewRun?.logicalNowMs || 0) }}</strong></span>
+                  <span><em>剩余时间</em><strong>{{ formatDuration(previewRemainingMs) }}</strong></span>
+                  <span><em>最终归零</em><strong>{{ previewRun?.finalZeroAcknowledged ? '已确认' : '待检查' }}</strong></span>
+                </div>
+                <div v-if="previewTargets.length" class="scene-project__preview-targets" aria-label="不输出设备目标状态">
+                  <span v-for="target in previewTargets" :key="target.targetKey" :data-zero="target.zero === true">
+                    <strong>{{ scenePreviewTargetDisplay(sceneDraft.scene, target).label }}</strong><small>{{ scenePreviewTargetDisplay(sceneDraft.scene, target).value }}</small>
+                  </span>
+                </div>
+                <p v-if="state.sceneProjectPreviewError"><TriangleAlert :size="14" />{{ state.sceneProjectPreviewError }}</p>
               </section>
-            </section>
+            </details>
+
+            <details class="scene-project__sidecar-panel scene-project__sidecar-panel--compatibility" :open="!!(localError || draftState.error || state.waveformProjectError || plan)">
+              <summary>
+                <span><strong>兼容检查</strong><small>设备、轨道、倒计时、归零</small></span>
+                <span class="scene-project__sidecar-summary-values" aria-label="当前兼容检查摘要">
+                  <em>{{ sceneDraft.summary ? `${sceneDraft.summary.slotCount} 设备` : '待设备' }}</em>
+                  <em>{{ sceneDraft.summary ? `${sceneDraft.summary.outputCount} 轨` : '待轨道' }}</em>
+                </span>
+                <ChevronDown :size="15" />
+              </summary>
+              <section class="scene-project__compatibility scene-project__sync" aria-label="类型兼容性与设备实例摘要">
+                <header><GitMerge :size="16" /><div><strong>兼容检查</strong><span>设备实例、轨道、倒计时和末端归零都在当前草稿里检查。</span></div></header>
+                <div v-if="sceneDraft.summary" class="scene-project__sync-grid">
+                  <span><em>设备实例</em><strong>{{ sceneDraft.summary.slotCount }}</strong></span>
+                  <span><em>输出轨道</em><strong>{{ sceneDraft.summary.outputCount }}</strong></span>
+                  <span><em>总倒计时</em><strong>{{ formatDuration(sceneDraft.summary.countdownMs) }}</strong></span>
+                  <span><em>待证据</em><strong>{{ sceneDraft.summary.candidateSlotCount }}</strong></span>
+                </div>
+                <div v-if="sceneDraft.summary" class="scene-project__sync-slots" aria-label="同步设备实例摘要">
+                  <span v-for="slot in sceneDraft.summary.slotRows.slice(0, 4)" :key="slot.id" :data-blocked="slot.optional">
+                    <strong>{{ slot.label }}</strong><small>{{ slot.detail }}</small>
+                  </span>
+                  <span v-if="sceneDraft.summary.slotRows.length > 4"><strong>更多设备实例</strong><small>共 {{ sceneDraft.summary.slotRows.length }} 个</small></span>
+                </div>
+                <p v-else><TriangleAlert :size="15" />{{ sceneDraft.error || '等待可检查的设备与轨道' }}</p>
+                <footer class="scene-project__actions">
+                  <span :data-tone="localError || draftState.error || state.waveformProjectError ? 'blocked' : 'idle'" aria-live="polite">
+                    <TriangleAlert v-if="localError || draftState.error || state.waveformProjectError" :size="15" />
+                    <Clock3 v-else :size="15" />
+                    {{ localError || draftState.error || state.waveformProjectError || '类型检查只提示兼容差异，不会启动实体设备。' }}
+                  </span>
+                  <button type="button" class="native-button native-button--primary" :disabled="state.waveformProjectBusy || !draftState.project" @click="compilePreview">
+                    <LoaderCircle v-if="state.waveformProjectBusy" :size="15" class="spinning" /><ShieldCheck v-else :size="15" />
+                    {{ state.waveformProjectBusy ? '检查中' : '检查类型兼容性' }}
+                  </button>
+                </footer>
+                <section v-if="plan" class="scene-project__result" :data-tone="plan.status" aria-live="polite">
+                  <header>
+                    <component :is="statusIcon(plan.status)" :size="18" />
+                    <div><strong>{{ statusLabel(plan.status) }} · {{ plan.targets?.length || 0 }} 类目标</strong><span>{{ formatDuration(plan.clock?.durationMs) }} · 仅生成类型预览 · 不含实体设备标识</span></div>
+                    <span><ShieldCheck :size="14" />末端归零</span>
+                  </header>
+                  <div class="scene-project__result-targets">
+                    <article v-for="target in plan.targets" :key="target.id" :data-tone="target.fidelity">
+                      <component :is="statusIcon(target.fidelity)" :size="16" />
+                      <div><strong>{{ targetLabel(target) }}</strong><span>{{ roleLabels[target.role] || target.role }} · {{ statusLabel(target.fidelity) }}</span><small v-if="target.diagnostics?.length">{{ diagnosticLabel(target.diagnostics[0]) }}</small></div>
+                    </article>
+                  </div>
+                </section>
+              </section>
+            </details>
 
           </aside>
         </div>
