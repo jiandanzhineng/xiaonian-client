@@ -1732,3 +1732,44 @@ not structured AI repair. Selected-object deep links, model/settings/pet/game/
 story/voice repair capsules, cross-surface history, final flagship Workspace
 acceptance, packaged/native evidence, low-resource proof, real-user approval,
 independent main-client binding and hardware readback remain `blocked`.
+
+## Current Round: Structured Workspace Repair Intent
+
+Live objective: make the Workspace-to-XiaoNian handoff carry a selected-object
+anchor and repair intent, not only draft text and broad provenance. This is a
+focused output-free continuity slice across the real Workspace, real XiaoNian
+composer, runtime state and browser verifier. It does not auto-send chat,
+compile output, start preview, touch transports or add a second editor.
+
+Actual-use script: the user edits a multi-device scene, clicks `问小念`, sees
+the carried track/waveform/device/countdown plus a compact repair intent in the
+authoritative XiaoNian composer, then clicks `定位轨道` to return to the exact
+selected track in the preserved Workspace.
+
+2026-08-11 focused evidence update: `runtime.mjs` now carries
+`workspaceFocusRequest`; `SceneProjectPanel.vue` adds safe product-level
+`anchor` and `repairIntent` fields to the handoff context and exposes
+`focusWorkspaceObject()` for selected-track focus; `WorkspaceView.vue` applies
+pending focus requests on activation and source changes; `CompanionView.vue`
+shows the repair intent inside the `来自工作区` capsule and sends a locate-track
+request when the user chooses `定位轨道`. `DesktopShell.vue` allows contextual
+Workspace source navigation without adding a route. The first browser run
+caught an accessible-name mismatch where visible `定位轨道` was hidden by a
+different `aria-label`; the final label keeps the visible action name.
+
+Evidence level: `mock-tested`. Focused commands passed:
+`node --test tests/frontend/layout-contract.test.mjs` (`32/32`),
+`node --test tests/frontend/waveformProjectDraft.test.mjs` (`20/20`),
+`node --check scripts/verify-waveform-workspace-browser.js`,
+`npm run build -- --mode production` and
+`npm run verify:waveform-workspace:browser`. The browser matrix proves capsule
+repair text, dismiss-with-draft-preserved, repeated handoff, `定位轨道` return,
+exact `YCY EMS V2 #1 · B 通道` reselection and the existing width/theme/source/
+zoom/keyboard/no-output checks.
+
+Unfinished carried forward: this is selected-track repair continuity only.
+Settings/model/device/safety/pet/game/story/voice repair capsules, model
+suggestion-to-editor-intent review, persistent project comments, cross-surface
+history, final flagship Workspace acceptance, packaged/native evidence,
+low-resource proof, real-user approval, independent main-client binding and
+hardware readback remain `blocked`.

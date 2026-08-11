@@ -279,10 +279,14 @@ firmware or device registry.
   sampling buttons with intent-based policy; the next IA work is to prevent
   source adapters from regrowing duplicate studios, polish large-width global
   composition and phone lower-priority panel access, and turn material identity
-  into a reviewed dedupe/provenance flow rather than automatic deletion. This
-  evidence is not
-  physical dispatch, real readback, mature Workspace acceptance or hardware
-  evidence.
+  into a reviewed dedupe/provenance flow rather than automatic deletion. The
+  latest conversation-continuity slices add draft-only `问小念`, a compact
+  `来自工作区` capsule and a safe selected-track `anchor`/`repairIntent` return
+  path: `定位轨道` reopens the Workspace source and reselects the exact carried
+  lane without sending chat, starting preview or touching output. This is a
+  first structured repair seam, not AI auto-repair, persistent comments,
+  cross-surface history, mature Workspace acceptance, physical dispatch, real
+  readback or hardware evidence.
 - Development evidence must belong to the visible runtime. Each launcher now
   owns a per-launch UUID-marked Vite response, treats Electron single-instance
   conflict as an explicit nonzero failure and retries SIGINT/SIGTERM through

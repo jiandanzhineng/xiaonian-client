@@ -135,6 +135,9 @@
 .companion-compose__handoff span,
 .companion-compose__handoff small { overflow: hidden; color: var(--xn-muted); font-size: 10px; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
 .companion-compose__handoff strong { overflow: hidden; font-size: 12px; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
+.companion-compose__handoff-repair { min-width: 0; display: flex; align-items: center; gap: 5px; margin: 2px 0 0; overflow: hidden; font-size: 10px; line-height: 1.25; }
+.companion-compose__handoff-repair b { flex: 0 0 auto; color: var(--companion-mint); font-weight: 760; }
+.companion-compose__handoff-repair em { min-width: 0; overflow: hidden; color: var(--xn-muted); font-style: normal; text-overflow: ellipsis; white-space: nowrap; }
 .companion-compose__handoff button {
   min-height: 32px;
   padding: 0 9px;

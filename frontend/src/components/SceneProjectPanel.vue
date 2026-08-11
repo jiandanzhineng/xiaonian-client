@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import {
   Activity,
   Ban,
@@ -1733,6 +1733,62 @@ const selectedTrackMeta = computed(() => {
   if (!cell.editable) return cell.detail || '输入状态会参与闭环判断';
   return `${trackCellTimingLine(cell)} · ${trackCellStartLine(cell)}`;
 });
+const xiaonianWorkspaceAnchor = computed(() => {
+  const current = selectedTrack.value;
+  if (!current) {
+    return {
+      kind: 'workspace',
+      sourceKey: timelineSource.value,
+      label: '波形工作台',
+    };
+  }
+  return {
+    kind: 'track',
+    sourceKey: timelineSource.value,
+    trackKey: current.cell.key,
+    label: `${current.row.label} · ${current.cell.label}`,
+    device: current.row.label,
+    lane: current.cell.label,
+    blocked: Boolean(current.cell.blocked),
+    editable: Boolean(current.cell.editable),
+  };
+});
+const xiaonianWorkspaceRepairIntent = computed(() => {
+  const current = selectedTrack.value;
+  if (!current) {
+    return {
+      kind: 'select-track',
+      label: '先定位轨道',
+      detail: '回到工作区后先选择一条可编辑通道。',
+    };
+  }
+  if (current.cell.blocked) {
+    return {
+      kind: 'resolve-blocker',
+      label: '查看阻断',
+      detail: current.cell.detail || '这条轨道等待官方、第一方或硬件证据。',
+    };
+  }
+  if (!current.cell.editable) {
+    return {
+      kind: 'inspect-state',
+      label: '查看状态',
+      detail: current.cell.detail || '这是输入或状态轨道，用于闭环判断。',
+    };
+  }
+  if (sourceIsIntakeOnly.value) {
+    return {
+      kind: 'add-material',
+      label: '加入素材',
+      detail: '素材加入后回到同一时间线，再铺到当前轨道。',
+    };
+  }
+  return {
+    kind: 'tune-track',
+    label: '继续微调',
+    detail: '回到该轨道后可直接调值、拖片段、换波形或检查编排。',
+  };
+});
 const commandHeroProjection = computed(() => {
   if (previewRun.value?.status === 'running') {
     return {
@@ -1789,6 +1845,8 @@ const xiaonianWorkspaceContext = computed(() => ({
   kind: 'workspace',
   source: materialSourceLabel(),
   sourceKey: props.source,
+  anchor: xiaonianWorkspaceAnchor.value,
+  repairIntent: xiaonianWorkspaceRepairIntent.value,
   track: selectedTrackHeadline.value,
   trackState: selectedTrackMeta.value,
   waveform: currentMaterialLabel.value,
@@ -1805,6 +1863,7 @@ const xiaonianWorkspacePrompt = computed(() => [
   `轨道状态：${xiaonianWorkspaceContext.value.trackState}。`,
   `当前波形：${xiaonianWorkspaceContext.value.waveform}；设备：${xiaonianWorkspaceContext.value.devices} 个实例；启用轨道：${xiaonianWorkspaceContext.value.enabledTracks} 条；倒计时：${xiaonianWorkspaceContext.value.countdown}；阻断：${xiaonianWorkspaceContext.value.blockers} 处。`,
   `你的当前判断：${xiaonianWorkspaceContext.value.judgment}，${xiaonianWorkspaceContext.value.message}`,
+  `定位对象：${xiaonianWorkspaceContext.value.anchor.label}；建议修复：${xiaonianWorkspaceContext.value.repairIntent.label}，${xiaonianWorkspaceContext.value.repairIntent.detail}`,
   '请用普通用户听得懂的话告诉我下一步怎么做；不要直接控制任何设备，只给我可撤销的调整建议。',
 ].join('\n'));
 const previewActionDisabled = computed(() => state.sceneProjectPreviewBusy || (previewRun.value?.status !== 'running' && !sceneDraft.value.scene));
@@ -1823,6 +1882,27 @@ watch(boardTrackItems, (items) => {
 watch(selectedTrackKey, (key) => {
   if (key) selectedTrackBySource[timelineSource.value] = key;
 });
+
+async function focusWorkspaceObject(request = {}) {
+  const anchor = request.anchor || request;
+  const trackKey = String(anchor?.trackKey || request.trackKey || '');
+  if (!trackKey) return false;
+  const target = boardTrackItems.value.find((item) => item.cell.key === trackKey);
+  if (!target) {
+    runtime.notify('没有找到这条轨道，可能已经切换了来源或模板。', 'warning');
+    return false;
+  }
+  selectedTrackBySource[timelineSource.value] = target.cell.key;
+  selectedTrackKey.value = target.cell.key;
+  await nextTick();
+  const nodes = Array.from(globalThis.document?.querySelectorAll?.('.scene-project__lane[data-track-key]') || []);
+  const element = nodes.find((node) => node.getAttribute('data-track-key') === target.cell.key);
+  const reducedMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  element?.scrollIntoView?.({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'center' });
+  element?.focus?.({ preventScroll: true });
+  runtime.notify(`已定位 ${target.row.label} · ${target.cell.label}`, 'good');
+  return true;
+}
 
 function materialShelfDetail(item, index) {
   if (timelineSource.value === 'library') return `片段 ${index + 1}`;
@@ -2848,7 +2928,7 @@ onUnmounted(() => {
   endTimelinePointerDrag();
 });
 
-defineExpose({ mappingLabel });
+defineExpose({ mappingLabel, focusWorkspaceObject });
 </script>
 
 <template>
@@ -3039,7 +3119,7 @@ defineExpose({ mappingLabel });
                     </span>
                   </header>
                   <div class="scene-project__lane-stack scene-project__lane-stack--nle" :aria-label="`${group.label} 轨道时间线`">
-                    <article v-for="row in group.rows" :key="row.key" class="scene-project__lane" :data-kind="row.kind" :data-selected="selectedTrack?.cell?.key === row.cellKey" :data-clickable="row.cellKey ? 'true' : 'false'" :role="row.cellKey ? 'group' : undefined" :aria-label="row.cellKey ? `${row.label} ${row.trackLabel || row.detail} 轨道，点击选择后在右侧检查器编辑` : undefined" :tabindex="row.cellKey ? 0 : undefined" @click="selectTimelineRow(row)" @keydown.enter.prevent="selectTimelineRow(row)" @keydown.space.prevent="selectTimelineRow(row)">
+                    <article v-for="row in group.rows" :key="row.key" class="scene-project__lane" :data-kind="row.kind" :data-track-key="row.cellKey || undefined" :data-selected="selectedTrack?.cell?.key === row.cellKey" :data-clickable="row.cellKey ? 'true' : 'false'" :role="row.cellKey ? 'group' : undefined" :aria-label="row.cellKey ? `${row.label} ${row.trackLabel || row.detail} 轨道，点击选择后在右侧检查器编辑` : undefined" :tabindex="row.cellKey ? 0 : undefined" @click="selectTimelineRow(row)" @keydown.enter.prevent="selectTimelineRow(row)" @keydown.space.prevent="selectTimelineRow(row)">
                       <header>
                         <component :is="row.kind === 'electrical' ? Waves : Activity" :size="15" />
                         <span><strong>{{ row.trackLabel || row.detail }}</strong><small>{{ row.trackMeta || row.label }}</small></span>

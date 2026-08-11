@@ -375,3 +375,20 @@ execution. Browser evidence proves dismiss-with-draft-preserved and return-to-
 Workspace behavior. This is still a small context-projection seam; structured AI
 repair intents, cross-surface history, final flagship acceptance, packaged/native
 proof and hardware evidence remain blocked.
+
+2026-08-11 `mock-tested`: the eighteenth production adoption slice turns the
+Workspace provenance capsule into a selected-object repair seam. The real
+handoff now carries a safe product-level `anchor` and `repairIntent`; the
+conversation capsule shows the repair intent and its primary action becomes
+`定位轨道` when the carried object is a track. Returning to Workspace creates a
+`workspaceFocusRequest`, preserves source context, reselects the exact
+`data-track-key` lane and focuses it without sending chat, starting preview or
+touching output. This adopts stateful-button feedback, timeline continuity,
+focus-card current-object emphasis and active capsule language while rejecting
+React/Tailwind/Motion imports, chat drawers, component-gallery repair cards and
+any model/device auto-execution. Browser evidence first caught an accessible-
+name mismatch for `定位轨道`; the final matrix proves repair text, dismissal,
+repeated handoff and exact `YCY EMS V2 #1 · B 通道` reselection. This is
+selected-track continuity only; Settings/pet/game/story/voice repair capsules,
+model suggestion-to-editor-intent review, persistent comments, packaged/native,
+low-resource, real-user and hardware evidence remain blocked.

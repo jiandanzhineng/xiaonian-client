@@ -749,6 +749,7 @@ async function main() {
               assert.match(handoffText, /游戏短拍/);
               assert.match(handoffText, /3 设备/);
               assert.match(handoffText, /24 秒/);
+              assert.match(handoffText, /继续微调/);
               assert.equal(await page.locator('.companion-message[data-pending="true"]').count(), 0, 'workspace handoff must fill a draft, not auto-send chat');
               await page.getByRole('button', { name: '只保留文字' }).click();
               await handoff.waitFor({ state: 'detached' });
@@ -757,8 +758,14 @@ async function main() {
               await page.locator('[data-testid="waveform-workspace"]').waitFor();
               await page.getByRole('button', { name: /问小念/ }).click();
               await page.locator('[data-testid="companion-view"]').waitFor();
-              await page.locator('.companion-compose__handoff').getByRole('button', { name: '回工作区' }).click();
+              await page.locator('.companion-compose__handoff').getByRole('button', { name: /定位轨道/ }).click();
               await page.locator('[data-testid="waveform-workspace"]').waitFor();
+              await page.waitForFunction(() => document.querySelector('.scene-project__command-track')?.textContent?.includes('YCY EMS V2 #1 · B 通道'));
+              assert.equal(
+                await page.locator('.scene-project__lane[data-track-key][data-selected="true"]').filter({ hasText: 'B 通道' }).count(),
+                1,
+                'workspace return should reselect the exact carried track',
+              );
               await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
             }
             const boardText = await page.locator('.scene-project__board').innerText();

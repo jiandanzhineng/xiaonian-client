@@ -1,5 +1,57 @@
 # Quality Decay Ledger
 
+## 2026-08-11 Structured Workspace Repair Intent Slice
+
+Base commit and rollback point: `0e24826` (`checkpoint: add workspace context capsule`) on branch `GDDZ`. Worktree before this slice is clean except pre-existing untracked `tmp/`, which is not touched. No physical hardware, output scheduler, transport, credential, authorization token, model auto-send or real-device route is authorized or edited in this slice.
+
+### Before Action
+
+Actual-use script: the user is editing one multi-device waveform scene, clicks `问小念`, reads or edits the draft in the authoritative XiaoNian conversation, then wants to return to the exact device/channel/material object that caused the question. The app should not make the user remember the track name, source tab, blocker and selected object manually. The conversation capsule must carry a structured, safe product anchor and a suggested repair intent, then return to the Workspace and reselect the same track without creating a second editor or executing any device action.
+
+False assumption being corrected: the previous handoff preserved text and broad provenance, but still treated the Workspace context like a prompt dump. That preserves state better than a raw chat box, yet it does not fully satisfy the requirement that XiaoNian, settings, device status and workbench act as one intuitive product. Correct assumption: contextual help must carry an object anchor, repair category and return path as structured UI state while keeping model send and device execution under user control.
+
+Defect-class sibling audit: the edited surface is Workspace-to-XiaoNian-to-Workspace. Sibling surfaces checked conceptually are global judgment strip, Settings device/model repair, pet task capsules, game/story/voice blockers, source adapters and Tavern compatibility. This slice fixes only the Workspace selected-track handoff; the same repair-capsule pattern remains `blocked` for Settings, pet, games, story, voice and Tavern until each surface has a task-local state owner, exact blocker and return path.
+
+Latest commit audit: `0e24826` correctly adds a compact provenance capsule, but the context still lacks a selected-object anchor and explicit repair intent. Browser evidence proves returning to Workspace, not returning to the exact work object. This can let a polished capsule become another shallow projection if future AI suggestions cannot point back to the device/channel/material they refer to.
+
+`ui-ux-pro-max` invocation evidence: reread `SKILL.md`, `quick-reference.md` and `pro-rules.md`. Ran design-system query `desktop AI companion creative waveform timeline Apple-like direct manipulation dense flagship repair intent` with variance `7`, motion `5`, density `8`; UX query `structured repair intents contextual help selected object deep link current state capsule accessibility`; and Vue stack query `vue desktop timeline contextual repair composer state keyboard accessibility`. Adopted: deep linking to current state, clear recovery path near the context, dynamic ARIA, semantic buttons, keyboard/focus access, stateful feedback and dense hierarchy that keeps the work object visible. Rejected from raw results: AI landing-page funnel, global purple/cyber skin, hover-only state, decorative motion and stack migration away from Vue/Electron.
+
+Aceternity evidence: `npm exec -- shadcn list @aceternity --limit 100 --offset 0/100/200` returned all 276 registry items. Viewed `@aceternity/stateful-button`, `@aceternity/timeline`, `@aceternity/focus-cards`, `@aceternity/bento-grid`, `@aceternity/tabs` and `@aceternity/file-upload`; `@aceternity/empty-state-with-cards` returned an authorization error and is recorded as unavailable. Adopted: stateful command feedback, timeline continuity, current-object focus, parent-child bento hierarchy, active capsule language and friendly intake framing. Rejected: React/Tailwind/Radix/Motion/dropzone imports, hover-only focus cards as critical path, giant feature grids, marketing hero sections, shader/marquee effects and any component-gallery surface that hides STOP/status/timeline/device/channel ownership.
+
+One-step horizon: add a structured Workspace anchor and repair intent to `xiaonianWorkspaceContext`, store it as `chatDraftContext`, render it in the XiaoNian capsule, and let the capsule return to Workspace while requesting that `SceneProjectPanel` reselect and focus the target track.
+
+Ten-step horizon: once this selected-track repair contract exists, model/settings/device/safety/pet/game/story/voice blockers can reuse the same pattern: one authoritative owner, one compact context capsule, one exact repair path and no duplicate editor.
+
+Hundred-step horizon: if XiaoNian remains text-only context, later AI repair suggestions, story triggers, waveform templates and multi-device scenes will drift into prompt folklore where users must interpret and manually find the affected object. That recreates the fragmented, non-intuitive UI the user rejected.
+
+Counterfactual: storing UI object keys in chat context could accidentally expose physical identifiers or create an execution path. Guard: anchors are product UI keys and labels only, never transport ids or credentials; return only navigates and selects; no prompt is auto-sent; no output, scheduler, transport or model call is touched.
+
+Baseline evidence: `node /Users/apple/.agent/verify-entrypoints.js` passed; `node --test tests/frontend/layout-contract.test.mjs` passed `32/32`; `node --test tests/frontend/waveformProjectDraft.test.mjs` passed `20/20`; `node --check scripts/verify-waveform-workspace-browser.js` passed before editing.
+
+Planned falsification tests: static contracts must require `workspaceFocusRequest`, structured `anchor` and `repairIntent`, companion capsule repair copy, a `定位轨道` return action and `focusWorkspaceObject` exposure. Browser verification must click `问小念`, prove the capsule shows the exact repair intent and target, dismiss without deleting draft, repeat the handoff, click the locate action, and prove Workspace reselects the exact `YCY EMS V2 #1 · B 通道` without auto-sending chat or starting output.
+
+### Result And Evidence
+
+`implemented`: `runtime.mjs` now has `workspaceFocusRequest` as a draft-only return-to-object signal. `DesktopShell.vue` accepts a Workspace source option during navigation so contextual repair can return to the correct source without creating another route or page.
+
+`implemented`: `SceneProjectPanel.vue` now includes `anchor` and `repairIntent` in the Workspace handoff context. Anchors contain product-level source, track key, device/lane labels and editable/blocked state only; they do not contain physical device ids, credentials, endpoints or executable commands. The prompt now names the carried object and suggested repair in ordinary language while preserving `不要直接控制任何设备`.
+
+`implemented`: `SceneProjectPanel.vue` exposes `focusWorkspaceObject()`. A returned repair request reselects the carried track, scrolls/focuses the matching visible `.scene-project__lane[data-track-key]`, and shows a local notice. This is navigation and selection only; it does not compile, preview, send chat or output.
+
+`implemented`: `CompanionView.vue` renders the structured repair intent in the compact `来自工作区` capsule and changes the primary return action to `定位轨道` for track anchors. The first browser run caught an accessibility mismatch: visible text said `定位轨道`, but the `aria-label` replaced the accessible name with `回工作区并定位...`, so Playwright could not find it by the visible action. The label now keeps the visible action name and appends the target label.
+
+`mock-tested`: `tests/frontend/layout-contract.test.mjs` guards `workspaceFocusRequest`, structured `anchor`/`repairIntent`, the repair capsule row, `定位轨道`, `focusWorkspaceObject`, `data-track-key`, Workspace source navigation options and no embedded Workspace chat panel. It passed `32/32` after the accessibility-name repair.
+
+`mock-tested`: `scripts/verify-waveform-workspace-browser.js` now proves the real handoff capsule contains the selected track, waveform, device count, countdown and `继续微调`, verifies dismissal preserves the draft, repeats the handoff, clicks `定位轨道`, returns to Workspace and confirms the exact `YCY EMS V2 #1 · B 通道` lane is selected. The first run failed on the accessible-name mismatch described above; the final run passed.
+
+`mock-tested`: focused verification passed: `node --test tests/frontend/layout-contract.test.mjs` (`32/32`), `node --test tests/frontend/waveformProjectDraft.test.mjs` (`20/20`), `node --check scripts/verify-waveform-workspace-browser.js`, `npm run build -- --mode production`, and `npm run verify:waveform-workspace:browser`. The browser matrix covered `320/375/768/1024/1440/1920`, light/dark, `library/dglab/ycy`, continuous resize `320..1920` step `40`, 125% zoom, keyboard order, JSON intake, CUNZHI fail-closed mutation control, candidate generation blocking, device/channel visualization, transparent templates, embedded source intake-only ownership, plan-only compilation and the structured repair/locate-track return path. Manual screenshot review inspected `output/playwright/waveform-workspace/1440-light-library.png`.
+
+### Hostile Review
+
+This slice makes XiaoNian's contextual help less like a raw prompt and more like a task-aware repair path, but it is still narrow. It does not let the model create executable patches, does not persist project comments, does not cover Settings/pet/game/story/voice repair capsules, does not prove final flagship visual acceptance, and does not touch hardware dispatch. A future AI-repair slice must still review model output as suggestions, map suggestions to bounded editor intents, keep undo/history, and require explicit user application.
+
+No hardware, scheduler, independent main-client transport, BLE, MQTT, firmware, credential handling, authorization token, model request or real-device binding changed. Quality dimensions: functionality `improved` for selected-object repair return; safety `unchanged`; evidence integrity `improved` because the browser run caught a real accessible-name false path; installation `unchanged`; compatibility `unchanged`; UX `improved` for Workspace/conversation continuity while final flagship acceptance remains `blocked`; performance `unknown` beyond build/browser matrix; maintainability `improved` through structured context and one focus seam; observability `improved` through explicit request ids and browser evidence; security `unchanged`.
+
 ## 2026-08-11 Companion Workspace Context Capsule Slice
 
 Base commit and rollback point: `00a56d5` (`checkpoint: connect workspace to

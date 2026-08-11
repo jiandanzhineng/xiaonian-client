@@ -51,10 +51,13 @@ function togglePanel(panel) {
   activePanel.value = activePanel.value === panel ? '' : panel;
 }
 
-async function navigate(view, section = '') {
+async function navigate(view, section = '', options = {}) {
+  const routeOptions = typeof section === 'object' && section !== null ? section : options;
+  const requestedSectionValue = typeof section === 'string' ? section : '';
   const requestedView = view === 'devices' ? 'settings' : view;
   const nextView = views.some((item) => item.key === requestedView) ? requestedView : 'xiaonian';
-  const requestedSection = view === 'devices' ? 'devices' : section;
+  const requestedSection = view === 'devices' ? 'devices' : requestedSectionValue;
+  if (nextView === 'workspace' && allowedWorkspaceSources.includes(routeOptions?.source)) workspaceSource.value = routeOptions.source;
   if (nextView === 'settings' && allowedSettingsSections.includes(requestedSection)) settingsSection.value = requestedSection;
   if (mainContent.value) viewScrollPositions.set(activeView.value, mainContent.value.scrollTop);
   activeView.value = nextView;

@@ -36,6 +36,9 @@ const deviceName = computed(() => device.value ? runtime.helpers.deviceName(devi
 const workspaceDraftContext = computed(() => (
   state.chatDraftContext?.kind === 'workspace' ? state.chatDraftContext : null
 ));
+const workspaceRepairIntent = computed(() => workspaceDraftContext.value?.repairIntent || null);
+const workspaceAnchor = computed(() => workspaceDraftContext.value?.anchor || null);
+const workspaceReturnLabel = computed(() => (workspaceAnchor.value?.kind === 'track' ? '定位轨道' : '回工作区'));
 const canSend = computed(() => (
   state.backendOnline
   && runtime.aiReady.value
@@ -96,7 +99,16 @@ function dismissDraftContext() {
 }
 
 function returnToWorkspace() {
-  emit('navigate', 'workspace');
+  const context = workspaceDraftContext.value;
+  if (context?.anchor) {
+    state.workspaceFocusRequest = {
+      id: Date.now(),
+      sourceKey: context.anchor.sourceKey || context.sourceKey || 'library',
+      anchor: context.anchor,
+      repairIntent: context.repairIntent || null,
+    };
+  }
+  emit('navigate', 'workspace', '', { source: context?.anchor?.sourceKey || context?.sourceKey || 'library' });
 }
 
 async function captureOnce() {
@@ -180,8 +192,9 @@ onBeforeUnmount(() => clearTimeout(clearTimer));
               <span>来自工作区</span>
               <strong>{{ workspaceDraftContext.track }}</strong>
               <small>{{ workspaceDraftContext.waveform }} · {{ workspaceDraftContext.devices }} 设备 · {{ workspaceDraftContext.enabledTracks }} 轨 · {{ workspaceDraftContext.countdown }}</small>
+              <p v-if="workspaceRepairIntent" class="companion-compose__handoff-repair"><b>{{ workspaceRepairIntent.label }}</b><em>{{ workspaceRepairIntent.detail }}</em></p>
             </div>
-            <button type="button" @click="returnToWorkspace">回工作区</button>
+            <button type="button" :aria-label="workspaceAnchor?.label ? `${workspaceReturnLabel}：${workspaceAnchor.label}` : '回工作区'" @click="returnToWorkspace">{{ workspaceReturnLabel }}</button>
             <button type="button" @click="dismissDraftContext">只保留文字</button>
           </section>
           <form @submit.prevent="submit">

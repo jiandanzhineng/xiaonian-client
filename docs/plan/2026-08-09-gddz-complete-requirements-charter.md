@@ -736,7 +736,11 @@ schema、plan-only capability compiler 和同页目标结果已完成 `mock-test
 适配器，YCY 作为录制动作适配器，`多主机同台` 模板明确覆盖两台 DG-Lab、一台
 YCY EMS、一台 YCY 杯体和 CUNZHI01 同一时间线。后续切片已把诊断采样改成
 意图化策略，并把 768 左右的全局高级判断条推进为紧凑 dock 的 focused
-`mock-tested` 状态；这仍不是 UI 接受。三个来源适配器仍需防止重新长成重复工作台，
+`mock-tested` 状态。最新小念对话连续性切片把 `问小念` 从纯 prompt 交接推进为
+结构化、草稿-only 的修复语义：`来自工作区` 胶囊携带安全产品级 `anchor` 和
+`repairIntent`，`定位轨道` 只返回工作区并重新选中目标轨道，不自动发送模型请求、
+不启动预演、不触碰设备输出。它证明 selected-track repair continuity，但不是 AI 自动修复、
+跨页面历史或最终头牌体验验收；这仍不是 UI 接受。三个来源适配器仍需防止重新长成重复工作台，
 大屏构图、手机端 `链路`/`记录` 入口、SillyTavern 安装客户端激活、打包/fresh install、
 低资源、真实用户和硬件证据继续保持 `blocked`，但不再抢占这项产品主线纠偏。
 

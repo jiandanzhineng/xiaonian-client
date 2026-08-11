@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, ref } from 'vue';
+import { computed, nextTick, onActivated, ref, watch } from 'vue';
 import { AudioLines, FileInput, Mic, Square } from '@lucide/vue';
 import DglabPulseReplayStudio from '../components/DglabPulseReplayStudio.vue';
 import SceneProjectPanel from '../components/SceneProjectPanel.vue';
@@ -19,6 +19,7 @@ const runtime = useXiaoNianRuntime();
 const state = runtime.state;
 const scenePanel = ref(null);
 const sourcePanel = ref(null);
+const handledWorkspaceFocusRequestId = ref(0);
 
 const sources = Object.freeze([
   { key: 'library', label: '波形库', shortLabel: '波形库', detail: '选择、生成和反馈', icon: AudioLines, component: WaveformStudio },
@@ -55,6 +56,21 @@ async function askXiaonianFromWorkspace(payload) {
   emit('navigate', 'xiaonian');
   await nextTick();
 }
+
+async function applyWorkspaceFocusRequest() {
+  const request = state.workspaceFocusRequest;
+  if (!request?.id || handledWorkspaceFocusRequestId.value === request.id) return;
+  if (request.sourceKey && request.sourceKey !== props.source && sources.some((item) => item.key === request.sourceKey)) {
+    emit('update:source', request.sourceKey);
+    await nextTick();
+  }
+  await nextTick();
+  const handled = await scenePanel.value?.focusWorkspaceObject?.(request);
+  if (handled) handledWorkspaceFocusRequestId.value = request.id;
+}
+
+watch(() => state.workspaceFocusRequest?.id, () => { void applyWorkspaceFocusRequest(); }, { flush: 'post' });
+onActivated(() => { void applyWorkspaceFocusRequest(); });
 </script>
 
 <template>
