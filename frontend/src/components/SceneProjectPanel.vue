@@ -83,6 +83,7 @@ const linked = reactive({
 const trackCellOverrides = reactive({});
 const selectedTrackBySource = reactive({});
 const selectedTrackKey = ref('');
+const selectedClipByTrack = reactive({});
 const timelineDrag = ref(null);
 const MIN_TIMELINE_CLIP_MS = 500;
 const MAX_TIMELINE_LOOP_MS = 60_000;
@@ -221,12 +222,12 @@ const roleLabels = Object.freeze({
   'electrical.primary': '电刺激',
   'cup.primary': '杯体动作',
   'enema.primary': '泵体动作',
-  'cunzhi.motion': '运动通道',
+  'cunzhi.motion': '震动动作',
 });
 const diagnosticLabels = Object.freeze({
   CUNZHI01_CARRIER_SEMANTICS_UNPROVEN: '载波频率与脉宽语义尚未证实，已阻断。',
   CUNZHI01_ENVELOPE_ONLY: '仅保留强弱轮廓，频率、脉宽与相位会丢失。',
-  CUNZHI01_STRENGTH_CALIBRATION_REQUIRED: '运动通道仍需目标量程校准。',
+  CUNZHI01_STRENGTH_CALIBRATION_REQUIRED: 'M 震动动作仍需目标量程校准。',
   TARGET_PULSE_WIDTH_OMITTED: '目标协议不保留显式脉宽。',
   TARGET_PHASE_OMITTED: '目标协议不保留显式相位。',
   YCY_CADENCE_QUANTIZED: '已按 YCY 100 ms 实时更新节奏重采样。',
@@ -511,17 +512,17 @@ const fleetCards = Object.freeze([
     detail: '当前官方证据按 A/B/C 电机中性命名',
     profiles: [
       { profileId: 'ycy.cup.v1', label: 'YCY 飞机杯 V1', badge: '官方', role: 'cup.primary', slotRole: 'cup', detail: 'A/B/C 中性电机' },
-      { profileId: 'ycy.cup.v2.candidate', label: 'YCY 飞机杯 V2', badge: '映射待核验', role: 'cup.primary', slotRole: 'cup', detail: '同协议三通道可复用，功能名待官方/硬件映射', blocked: true },
-      { profileId: 'ycy.cup.v3.candidate', label: 'YCY 飞机杯 V3', badge: '映射待核验', role: 'cup.primary', slotRole: 'cup', detail: '功能名待官方/硬件映射', blocked: true },
+      { profileId: 'ycy.cup.v2.candidate', label: 'YCY 飞机杯 V2', badge: '功能映射待核验', role: 'cup.primary', slotRole: 'cup', detail: '同协议三通道可复用，功能名待官方/硬件映射', blocked: true },
+      { profileId: 'ycy.cup.v3.candidate', label: 'YCY 飞机杯 V3', badge: '功能映射待核验', role: 'cup.primary', slotRole: 'cup', detail: '功能名待官方/硬件映射', blocked: true },
     ],
   },
   {
     key: 'enema',
     label: 'YCY 灌肠机',
-    detail: '一代只有泵体方向与时长，后续功能待证据',
+    detail: 'YCY 灌肠机 V1 只有泵体方向与时长，后续功能待证据',
     profiles: [
       { profileId: 'ycy.enema.v1', label: 'YCY 灌肠机 V1', badge: '官方', role: 'enema.primary', slotRole: 'enema', detail: '泵体/压力/电量' },
-      { profileId: 'ycy.enema.v2.candidate', label: 'YCY 灌肠机 V2', badge: '映射待核验', role: 'enema.primary', slotRole: 'enema', detail: '流速/水温/充气待官方/硬件映射', blocked: true },
+      { profileId: 'ycy.enema.v2.candidate', label: 'YCY 灌肠机 V2', badge: '功能映射待核验', role: 'enema.primary', slotRole: 'enema', detail: '流速/水温/充气待官方/硬件映射', blocked: true },
     ],
   },
 ]);
@@ -617,7 +618,7 @@ const projectTemplates = Object.freeze([
     key: 'enema-dual-host',
     label: '灌肠 + 双主机',
     kicker: '工程模板',
-    detail: '一代泵体只显示已证明能力，同时保留 DG-Lab 与 YCY EMS 双主机。',
+    detail: 'YCY 灌肠机 V1 只显示已证明泵体能力，同时保留 DG-Lab 与 YCY EMS 双主机。',
     lesson: '泵体轨、A/B 波形轨共用一条倒计时，但每条轨仍可独立循环。',
     waveform: [20, 40, 66, 36, 72, 42, 58, 28],
     chips: ['DG A/B', 'YCY A/B', '泵体'],
@@ -658,7 +659,7 @@ const projectTemplates = Object.freeze([
     key: 'cup-with-ems',
     label: '杯体 + 电击',
     kicker: '学习模板',
-    detail: '飞机杯一代保留 A/B/C 中性电机名，和 YCY EMS A/B 轨同步。',
+    detail: 'YCY 飞机杯 V1 保留 A/B/C 中性电机名，和 YCY EMS A/B 轨同步。',
     lesson: '先看电机轨和电刺激轨如何共享时间，再替换某一条轨道素材。',
     waveform: [12, 38, 76, 44, 82, 52, 70, 24],
     chips: ['EMS', '杯ABC', '可加DG'],
@@ -740,6 +741,7 @@ function snapshotWorkspaceState() {
     trackCellOverrides: clonePlain(trackCellOverrides),
     selectedTrackKey: selectedTrackKey.value,
     selectedTrackBySource: clonePlain(selectedTrackBySource),
+    selectedClipByTrack: clonePlain(selectedClipByTrack),
     materialWorkbench: {
       expanded: materialWorkbench.expanded,
       order: clonePlain(materialWorkbench.order),
@@ -765,6 +767,7 @@ function restoreWorkspaceSnapshot(snapshot) {
     replaceReactiveObject(linked, snapshot?.linked);
     replaceReactiveObject(trackCellOverrides, snapshot?.trackCellOverrides);
     replaceReactiveObject(selectedTrackBySource, snapshot?.selectedTrackBySource);
+    replaceReactiveObject(selectedClipByTrack, snapshot?.selectedClipByTrack);
     replaceReactiveObject(customPresetValues, snapshot?.customPresetValues);
     replaceReactiveObject(hiddenPresetValues, snapshot?.hiddenPresetValues);
     const materialSnapshot = snapshot?.materialWorkbench || {};
@@ -1123,7 +1126,7 @@ function updateCunzhiMotionPercent(value) {
 }
 
 function updateCunzhiMotionEnabled(value) {
-  commitWorkspaceMutation('CUNZHI01 震动轨', () => {
+  commitWorkspaceMutation('CUNZHI01 M 震动动作', () => {
     linked.cunzhiMotion.enabled = value === true;
   }, { coalesceKey: 'linked:cunzhiMotion:enabled' });
 }
@@ -1442,12 +1445,24 @@ function firstTrackCellClip(cell) {
   return trackCellClips(cell)[0] || null;
 }
 
+function selectedClipIndexForCell(cell) {
+  const clips = trackCellClips(cell);
+  if (!clips.length) return 0;
+  const index = Math.max(0, Math.round(Number(selectedClipByTrack[cell.key]) || 0));
+  return Math.min(clips.length - 1, index);
+}
+
+function selectedClipForCell(cell) {
+  const clips = trackCellClips(cell);
+  return clips[selectedClipIndexForCell(cell)] || clips[0] || null;
+}
+
 function trackCellValue(cell, field) {
   const edit = trackCellEdit(cell);
   if (field === 'enabled') return edit.enabled !== false;
   if (field === 'countdownIncluded') return edit.countdownIncluded !== false;
   if (['materialId', 'startMs', 'durationMs', 'loopCount'].includes(field)) {
-    const clip = firstTrackCellClip(cell);
+    const clip = selectedClipForCell(cell);
     if (clip && clip[field] !== undefined) return clip[field];
   }
   return edit[field] ?? cell[field];
@@ -1459,20 +1474,21 @@ function updateTrackCell(cell, field, value) {
     const edit = { ...trackCellEdit(cell) };
     if (field === 'enabled') edit.enabled = value === true;
     else if (field === 'countdownIncluded') edit.countdownIncluded = value === true;
-    else if (['materialId', 'startMs', 'durationMs', 'loopCount'].includes(field) && Array.isArray(edit.clips) && edit.clips.length) {
+    else if (['materialId', 'startMs', 'durationMs', 'loopCount'].includes(field)) {
       const clips = trackCellClips(cell);
-      const first = { ...clips[0] };
-      if (field === 'materialId') first.materialId = String(value || cell.materialId || 'current');
-      else if (field === 'loopCount') first.loopCount = Math.max(1, Math.min(512, Math.round(Number(value) || 1)));
-      else if (field === 'durationMs') first.durationMs = Math.max(MIN_TIMELINE_CLIP_MS, Math.round(Number(value) || MIN_TIMELINE_CLIP_MS));
-      else first[field] = Math.max(0, Math.round(Number(value) || 0));
-      edit.clips = [first, ...clips.slice(1)];
-      edit.materialId = first.materialId;
-      edit.startMs = first.startMs;
-      edit.durationMs = first.durationMs;
-      edit.loopCount = first.loopCount;
-    } else if (field === 'materialId') edit.materialId = String(value || cell.materialId || 'current');
-    else edit[field] = Math.round(Number(value) || 0);
+      const index = selectedClipIndexForCell(cell);
+      const target = { ...(clips[index] || clips[0] || normalizeTrackClip(cell, {}, 0)) };
+      if (field === 'materialId') target.materialId = String(value || cell.materialId || 'current');
+      else if (field === 'loopCount') target.loopCount = Math.max(1, Math.min(512, Math.round(Number(value) || 1)));
+      else if (field === 'durationMs') target.durationMs = Math.max(MIN_TIMELINE_CLIP_MS, Math.round(Number(value) || MIN_TIMELINE_CLIP_MS));
+      else target[field] = Math.max(0, Math.round(Number(value) || 0));
+      clips[index] = normalizeTrackClip(cell, target, index);
+      edit.clips = clips;
+      edit.materialId = clips[0].materialId;
+      edit.startMs = clips[0].startMs;
+      edit.durationMs = clips[0].durationMs;
+      edit.loopCount = clips[0].loopCount;
+    } else edit[field] = Math.round(Number(value) || 0);
     trackCellOverrides[cell.key] = edit;
   }, { coalesceKey: `track:${cell.key}:${field}` });
 }
@@ -1505,7 +1521,7 @@ function materialLabelForClip(cell, clip) {
 
 function trackCellMaterialHeading(cell) {
   if (!cell) return '素材';
-  if (cell.kind === 'electrical') return cell.endpointId === 'electrical.envelope' ? '强弱轮廓' : '电刺激波形';
+  if (cell.kind === 'electrical') return cell.endpointId === 'electrical.envelope' ? '强弱轮廓' : '波形';
   if (String(cell.endpointId || '').startsWith('cup.')) return '杯体动作';
   if (String(cell.endpointId || '').startsWith('pump.')) return '泵体动作';
   if (cell.endpointId === 'vibration.power') return '震动曲线';
@@ -1624,7 +1640,7 @@ const trackMatrixRows = computed(() => {
         const endpointId = track.actuator === 'pump.extraction' ? 'pump.extraction' : 'pump.peristaltic';
         cells.push(matrixCellForTrack(slot, track, endpointId, null, track.actuator === 'pump.extraction' ? '抽水泵' : '蠕动泵'));
       }
-      cells.push(sensorMatrixCell(slot, '双压力', '输入状态，一代不显示流速/水温/充气。'));
+      cells.push(sensorMatrixCell(slot, '双压力', '输入状态，YCY 灌肠机 V1 不显示流速/水温/充气。'));
     }
     if (cells.length) rows.push({ key: slot.id, label: slot.label, profileId: slot.profileId, cells });
   }
@@ -1659,6 +1675,23 @@ const selectedTrack = computed(() => {
   return items.find((item) => item.cell.key === selectedTrackKey.value)
     || items.find((item) => item.cell.editable)
     || items[0];
+});
+const selectedTrackClip = computed(() => (
+  selectedTrack.value?.cell?.editable && !selectedTrack.value.cell.blocked
+    ? selectedClipForCell(selectedTrack.value.cell)
+    : null
+));
+const selectedTrackClipIndex = computed(() => (
+  selectedTrack.value?.cell?.editable && !selectedTrack.value.cell.blocked
+    ? selectedClipIndexForCell(selectedTrack.value.cell)
+    : 0
+));
+const selectedTrackClipLabel = computed(() => {
+  const cell = selectedTrack.value?.cell;
+  if (!cell?.editable || cell.blocked || !selectedTrackClip.value) return '轨道';
+  const clips = trackCellClips(cell);
+  if (clips.length <= 1) return '片段 1';
+  return `片段 ${selectedTrackClipIndex.value + 1}/${clips.length}`;
 });
 const activeEditableTrackCount = computed(() => boardTrackItems.value.filter(({ cell }) => cell.editable && !cell.blocked && trackCellValue(cell, 'enabled')).length);
 const blockedTrackCount = computed(() => boardTrackItems.value.filter(({ cell }) => cell.blocked).length);
@@ -1924,13 +1957,20 @@ const previewActionDisabled = computed(() => state.sceneProjectPreviewBusy || (p
 
 watch(boardTrackItems, (items) => {
   if (items.length === 0) return;
+  const validKeys = new Set(items.map((item) => item.cell.key));
+  for (const key of Object.keys(selectedClipByTrack)) {
+    if (!validKeys.has(key)) delete selectedClipByTrack[key];
+  }
   const rememberedKey = selectedTrackBySource[timelineSource.value];
   if (rememberedKey && items.some((item) => item.cell.key === rememberedKey)) {
     selectedTrackKey.value = rememberedKey;
-    return;
-  }
-  if (!items.some((item) => item.cell.key === selectedTrackKey.value)) {
+  } else if (!items.some((item) => item.cell.key === selectedTrackKey.value)) {
     selectedTrackKey.value = (items.find((item) => item.cell.editable) || items[0]).cell.key;
+  }
+  for (const { cell } of items) {
+    const clips = trackCellClips(cell);
+    if (!clips.length) continue;
+    selectedClipByTrack[cell.key] = selectedClipIndexForCell(cell);
   }
 }, { immediate: true });
 watch(selectedTrackKey, (key) => {
@@ -1948,6 +1988,7 @@ async function focusWorkspaceObject(request = {}) {
   }
   selectedTrackBySource[timelineSource.value] = target.cell.key;
   selectedTrackKey.value = target.cell.key;
+  selectedClipByTrack[target.cell.key] = Math.max(0, Math.round(Number(anchor?.clipIndex || request.clipIndex) || 0));
   await nextTick();
   const nodes = Array.from(globalThis.document?.querySelectorAll?.('.scene-project__lane[data-track-key]') || []);
   const element = nodes.find((node) => node.getAttribute('data-track-key') === target.cell.key);
@@ -2376,6 +2417,7 @@ function dropMaterialOnTimeline(row, event) {
   commitWorkspaceMutation(`加入 ${materials.length} 段波形`, () => {
     const added = appendMaterialsToTrackCell(cell, materials, startMs);
     selectedTrackKey.value = cell.key;
+    selectedClipByTrack[cell.key] = Math.max(0, trackCellClips(cell).length - added);
     materialWorkbench.lastAssignedSummary = `已加入 ${added} 段`;
     const addedIds = new Set(materials.map((material) => material.value));
     materialWorkbench.selectedIds = materialWorkbench.selectedIds.filter((id) => !addedIds.has(id));
@@ -2728,6 +2770,7 @@ function timelineClipsForCell(cellKey, projectDuration) {
     return {
       key: clip.id || `${cell.key}-clip-${index + 1}`,
       index,
+      selected: selectedClipIndexForCell(cell) === index,
       style: { left: `${left}%`, width: `${width}%`, '--clip-row': `${index % 3}` },
       label: material,
       detail: `${formatControlCompactDuration(durationMs)}×${loopCount} @${formatControlCompactDuration(startMs)}`,
@@ -2833,7 +2876,7 @@ function updateTrackClip(cell, clipIndex, fields, label = '片段') {
 function beginTimelineClipInteraction(row, mode, event, clipIndex = 0) {
   const cell = trackCellByKey(row?.cellKey);
   if (!cell?.editable || cell.blocked || event?.button > 0) return;
-  selectTimelineRow(row);
+  selectTimelineRow(row, clipIndex);
   const canvas = event.currentTarget?.closest?.('.scene-project__lane-canvas');
   const rect = canvas?.getBoundingClientRect?.();
   if (!rect?.width) return;
@@ -2945,9 +2988,14 @@ function timelineRowTotalMs(row) {
   return trackCellTotalMs(cell);
 }
 
-function selectTimelineRow(row) {
+function selectTimelineRow(row, clipIndex = null) {
   if (!row?.cellKey) return;
   selectedTrackKey.value = row.cellKey;
+  if (clipIndex !== null && clipIndex !== undefined) {
+    const cell = trackCellByKey(row.cellKey);
+    const clips = trackCellClips(cell);
+    selectedClipByTrack[row.cellKey] = Math.min(Math.max(0, Math.round(Number(clipIndex) || 0)), Math.max(0, clips.length - 1));
+  }
 }
 
 function projectForCompatibilityCheck(project) {
@@ -3035,12 +3083,15 @@ const timelineRows = computed(() => {
         : (slot.channelOverride || track.channel);
       const cellKey = timelineCellKey(slot, track, displayChannel);
       const roleLabel = roleLabels[slot.role] || slot.role;
+      const trackLabel = slot.profileId === 'cunzhi01.first-party' && track.role === 'cunzhi.motion'
+        ? 'M 震动'
+        : (slot.profileId === 'cunzhi01.first-party' && slot.singleElectricalLane ? 'E 电输出' : (displayChannel ? `${displayChannel} 通道` : roleLabel));
       rows.push({
         key: `${slot.key}:${track.id}:${displayChannel || 'unit'}`,
         cellKey,
         label: slot.label,
         detail: `${roleLabel}${displayChannel ? ` · ${displayChannel}` : ''}`,
-        trackLabel: displayChannel ? `${displayChannel} 通道` : roleLabel,
+        trackLabel,
         trackMeta: roleLabel,
         kind: track.kind,
         endpointId: trackCellByKey(cellKey)?.endpointId || '',
@@ -3060,7 +3111,7 @@ const timelineGroups = computed(() => {
       const group = {
         key: row.label,
         label: row.label,
-        detail: row.blockedReason ? '映射待核验' : '同一设备实例的轨道一起调整',
+        detail: row.blockedReason ? '功能映射待核验' : '同一设备实例的轨道一起调整',
         channels: [],
         rows: [],
       };
@@ -3084,7 +3135,7 @@ const timelineGroups = computed(() => {
     group.blockedCount = blockedCount;
     group.windowLabel = windowMs ? formatDuration(windowMs) : '待证据';
     if (group.rows.some((row) => row.blockedReason)) {
-      group.detail = '映射待核验';
+      group.detail = '功能映射待核验';
     } else {
       const firstMeta = group.rows.find((row) => row.trackMeta)?.trackMeta || '轨道';
       const channelText = group.channels.length > 1
@@ -3266,8 +3317,8 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                     {{ materialWorkbench.expanded ? '收起' : (remainingMaterialCardCount ? `更多 ${remainingMaterialCardCount}` : '管理') }}
                   </button>
                 </header>
-                <div v-if="materialWorkbench.expanded || selectedBatchMaterialCount" class="scene-project__material-tools" aria-label="波形池当前选择操作">
-                  <span><strong>{{ selectedBatchMaterialCount ? `已选 ${selectedBatchMaterialCount}` : '选择波形' }}</strong><small>{{ materialBatchAssignmentHint }}</small></span>
+                <div v-if="selectedBatchMaterialCount" class="scene-project__material-tools" aria-label="波形池当前选择操作">
+                  <span><strong>已选 {{ selectedBatchMaterialCount }}</strong><small>{{ materialBatchAssignmentHint }}</small></span>
                   <button type="button" :disabled="selectedBatchMaterialCount === 0" @click="previewSelectedMaterials">预览</button>
                   <button type="button" :disabled="selectedBatchMaterialCount === 0" @click="hideSelectedShelfMaterials">移出</button>
                   <button type="button" :disabled="selectedBatchMaterialCount === 0" @click="clearMaterialBatchSelection">清空</button>
@@ -3418,7 +3469,7 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                         <template v-else>
                           <span v-for="block in row.blocks" :key="block.key" :style="{ left: block.left, width: block.width }"><em>{{ block.label }}</em></span>
                         </template>
-                        <button v-for="clip in row.clips" :key="clip.key" type="button" class="scene-project__lane-clip" :data-clip-index="clip.index" :style="clip.style" :aria-label="clip.ariaLabel" @pointerdown.stop="beginTimelineClipInteraction(row, 'move', $event, clip.index)" @click.stop="selectTimelineRow(row)">
+                        <button v-for="clip in row.clips" :key="clip.key" type="button" class="scene-project__lane-clip" :data-clip-index="clip.index" :data-selected="clip.selected ? 'true' : 'false'" :style="clip.style" :aria-label="clip.ariaLabel" @pointerdown.stop="beginTimelineClipInteraction(row, 'move', $event, clip.index)" @click.stop="selectTimelineRow(row, clip.index)">
                           <span class="scene-project__clip-handle" data-edge="start" aria-hidden="true" @pointerdown.stop="beginTimelineClipInteraction(row, 'resize-start', $event, clip.index)"></span>
                           <span class="scene-project__clip-content"><strong>{{ clip.label }}</strong><em>{{ clip.detail }}</em></span>
                           <span class="scene-project__clip-handle" data-edge="end" aria-hidden="true" @pointerdown.stop="beginTimelineClipInteraction(row, 'resize-end', $event, clip.index)"></span>
@@ -3471,10 +3522,10 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                       </div>
                     </header>
                     <details class="scene-project__preset-drawer">
-                      <summary><span>档位库</span><em>把当前持续时间加入或移出常用档</em><ChevronDown :size="14" /></summary>
+                      <summary><span>常用档</span><em>持续时间</em><ChevronDown :size="14" /></summary>
                       <div class="scene-project__preset-tools">
-                        <button type="button" @click="addPresetValue('trackDurationMs', linked.cup.durationMs)">加入当前</button>
-                        <button type="button" :disabled="!isPresetVisible('trackDurationMs', linked.cup.durationMs)" @click="removePresetValue('trackDurationMs', linked.cup.durationMs)">删除当前档位</button>
+                        <button type="button" @click="addPresetValue('trackDurationMs', linked.cup.durationMs)">存当前</button>
+                        <button type="button" :disabled="!isPresetVisible('trackDurationMs', linked.cup.durationMs)" @click="removePresetValue('trackDurationMs', linked.cup.durationMs)">移出</button>
                       </div>
                       <div class="scene-project__preset-cloud">
                         <button v-for="duration in trackDurationChoices" :key="duration" type="button" :data-active="linked.cup.durationMs === duration" @click="updateLinkedDurationMs('cup', duration)">{{ formatDuration(duration) }}</button>
@@ -3491,10 +3542,10 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                         </div>
                       </header>
                       <details class="scene-project__preset-drawer">
-                        <summary><span>档位库</span><em>{{ channel }} 当前值的常用档</em><ChevronDown :size="14" /></summary>
+                        <summary><span>常用档</span><em>{{ channel }} 当前值</em><ChevronDown :size="14" /></summary>
                         <div class="scene-project__preset-tools">
-                          <button type="button" @click="addPresetValue('actuatorPercent', linked.cup[channel])">加入当前</button>
-                          <button type="button" :disabled="!isPresetVisible('actuatorPercent', linked.cup[channel])" @click="removePresetValue('actuatorPercent', linked.cup[channel])">删除当前档位</button>
+                          <button type="button" @click="addPresetValue('actuatorPercent', linked.cup[channel])">存当前</button>
+                          <button type="button" :disabled="!isPresetVisible('actuatorPercent', linked.cup[channel])" @click="removePresetValue('actuatorPercent', linked.cup[channel])">移出</button>
                         </div>
                         <div class="scene-project__preset-cloud">
                           <button v-for="preset in actuatorPercentChoices" :key="preset.value" type="button" :data-active="linked.cup[channel] === preset.value" @click="updateCupChannelPercent(channel, preset.value)">{{ preset.label }}</button>
@@ -3505,7 +3556,7 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                 </div>
               </article>
               <article v-if="profileCount('enema', 'ycy.enema.v1') > 0" class="scene-project__device-editor" data-enabled="true">
-                <header><div><strong>YCY 灌肠机动作</strong><small>{{ countText(profileCount('enema', 'ycy.enema.v1')) }} · 一代不显示流速/水温/充气</small></div></header>
+                <header><div><strong>YCY 灌肠机 V1 动作</strong><small>{{ countText(profileCount('enema', 'ycy.enema.v1')) }} · V1 不显示流速/水温/充气</small></div></header>
                 <div class="scene-project__device-body">
                   <fieldset><legend>动作</legend><div class="scene-project__segments"><button type="button" :data-active="enemaActionActive('infuse')" @click="setEnemaAction('infuse')">注入</button><button type="button" :data-active="enemaActionActive('drain')" @click="setEnemaAction('drain')">排出</button></div></fieldset>
                   <section class="scene-project__value-picker scene-project__value-picker--compact">
@@ -3517,10 +3568,10 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                       </div>
                     </header>
                     <details class="scene-project__preset-drawer">
-                      <summary><span>档位库</span><em>把当前持续时间加入或移出常用档</em><ChevronDown :size="14" /></summary>
+                      <summary><span>常用档</span><em>持续时间</em><ChevronDown :size="14" /></summary>
                       <div class="scene-project__preset-tools">
-                        <button type="button" @click="addPresetValue('trackDurationMs', linked.enema.durationMs)">加入当前</button>
-                        <button type="button" :disabled="!isPresetVisible('trackDurationMs', linked.enema.durationMs)" @click="removePresetValue('trackDurationMs', linked.enema.durationMs)">删除当前档位</button>
+                        <button type="button" @click="addPresetValue('trackDurationMs', linked.enema.durationMs)">存当前</button>
+                        <button type="button" :disabled="!isPresetVisible('trackDurationMs', linked.enema.durationMs)" @click="removePresetValue('trackDurationMs', linked.enema.durationMs)">移出</button>
                       </div>
                       <div class="scene-project__preset-cloud">
                         <button v-for="duration in trackDurationChoices" :key="duration" type="button" :data-active="linked.enema.durationMs === duration" @click="updateLinkedDurationMs('enema', duration)">{{ formatDuration(duration) }}</button>
@@ -3531,7 +3582,7 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                 </div>
               </article>
               <article v-if="familyCount('cunzhi') > 0" class="scene-project__device-editor" :data-enabled="linked.cunzhiMotion.enabled">
-                <header><label><input :checked="linked.cunzhiMotion.enabled" type="checkbox" role="switch" @change="updateCunzhiMotionEnabled($event.target.checked)" /><span><strong>CUNZHI01 震动轨</strong><small>电输出、压力和踮脚感应保持分离</small></span></label></header>
+                <header><label><input :checked="linked.cunzhiMotion.enabled" type="checkbox" role="switch" @change="updateCunzhiMotionEnabled($event.target.checked)" /><span><strong>CUNZHI01 M 震动动作</strong><small>电输出、压力和踮脚感应保持分离</small></span></label></header>
                 <div v-if="linked.cunzhiMotion.enabled" class="scene-project__device-body">
                   <section class="scene-project__value-picker scene-project__value-picker--compact">
                     <header>
@@ -3542,10 +3593,10 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                       </div>
                     </header>
                     <details class="scene-project__preset-drawer">
-                      <summary><span>档位库</span><em>把当前强弱加入或移出常用档</em><ChevronDown :size="14" /></summary>
+                      <summary><span>常用档</span><em>震动强弱</em><ChevronDown :size="14" /></summary>
                       <div class="scene-project__preset-tools">
-                        <button type="button" @click="addPresetValue('actuatorPercent', linked.cunzhiMotion.valuePercent)">加入当前</button>
-                        <button type="button" :disabled="!isPresetVisible('actuatorPercent', linked.cunzhiMotion.valuePercent)" @click="removePresetValue('actuatorPercent', linked.cunzhiMotion.valuePercent)">删除当前档位</button>
+                        <button type="button" @click="addPresetValue('actuatorPercent', linked.cunzhiMotion.valuePercent)">存当前</button>
+                        <button type="button" :disabled="!isPresetVisible('actuatorPercent', linked.cunzhiMotion.valuePercent)" @click="removePresetValue('actuatorPercent', linked.cunzhiMotion.valuePercent)">移出</button>
                       </div>
                       <div class="scene-project__preset-cloud">
                         <button v-for="preset in actuatorPercentChoices" :key="preset.value" type="button" :data-active="linked.cunzhiMotion.valuePercent === preset.value" @click="updateCunzhiMotionPercent(preset.value)">{{ preset.label }}</button>
@@ -3561,10 +3612,10 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                       </div>
                     </header>
                     <details class="scene-project__preset-drawer">
-                      <summary><span>档位库</span><em>把当前持续时间加入或移出常用档</em><ChevronDown :size="14" /></summary>
+                      <summary><span>常用档</span><em>持续时间</em><ChevronDown :size="14" /></summary>
                       <div class="scene-project__preset-tools">
-                        <button type="button" @click="addPresetValue('trackDurationMs', linked.cunzhiMotion.durationMs)">加入当前</button>
-                        <button type="button" :disabled="!isPresetVisible('trackDurationMs', linked.cunzhiMotion.durationMs)" @click="removePresetValue('trackDurationMs', linked.cunzhiMotion.durationMs)">删除当前档位</button>
+                        <button type="button" @click="addPresetValue('trackDurationMs', linked.cunzhiMotion.durationMs)">存当前</button>
+                        <button type="button" :disabled="!isPresetVisible('trackDurationMs', linked.cunzhiMotion.durationMs)" @click="removePresetValue('trackDurationMs', linked.cunzhiMotion.durationMs)">移出</button>
                       </div>
                       <div class="scene-project__preset-cloud">
                         <button v-for="duration in trackDurationChoices" :key="duration" type="button" :data-active="linked.cunzhiMotion.durationMs === duration" @click="updateLinkedDurationMs('cunzhiMotion', duration)">{{ formatDuration(duration) }}</button>
@@ -3582,7 +3633,7 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
               <header>
                 <span>{{ selectedTrack.row.label }}</span>
                 <strong>{{ selectedTrack.cell.label }}</strong>
-                <small>{{ trackCellSummaryLine(selectedTrack.cell) }}</small>
+                <small>{{ selectedTrackClipLabel }} · {{ trackCellSummaryLine(selectedTrack.cell) }}</small>
               </header>
               <p v-if="selectedTrack.cell.blocked" class="scene-project__track-blocker"><TriangleAlert :size="15" />{{ selectedTrack.cell.detail || '该能力等待官方、第一方或硬件证据。' }}</p>
               <p v-else-if="!selectedTrack.cell.editable" class="scene-project__track-readonly"><Activity :size="15" />{{ selectedTrack.cell.detail || '这是输入或状态轨道，后续用于触发、学习和闭环判断。' }}</p>
@@ -3592,12 +3643,12 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                   <input type="checkbox" role="switch" :checked="trackCellValue(selectedTrack.cell, 'enabled')" :aria-label="`${selectedTrack.row.label} ${selectedTrack.cell.label} 启用状态`" @change="updateTrackCell(selectedTrack.cell, 'enabled', $event.target.checked)" />
                 </label>
                 <div class="scene-project__track-editor-stack">
-                  <fieldset v-if="selectedTrack.cell.materialOptions?.length > 1" class="scene-project__edit-group">
-                    <legend>{{ trackCellMaterialHeading(selectedTrack.cell) }}</legend>
-                    <div class="scene-project__option-pills">
-                      <button v-for="material in selectedTrack.cell.materialOptions" :key="material.value" type="button" :data-active="trackCellValue(selectedTrack.cell, 'materialId') === material.value" @click="updateTrackCell(selectedTrack.cell, 'materialId', material.value)">{{ material.label }}</button>
-                    </div>
-                  </fieldset>
+                  <label v-if="selectedTrack.cell.materialOptions?.length > 1" class="scene-project__clip-source">
+                    <span><em>{{ trackCellMaterialHeading(selectedTrack.cell) }}</em><strong>{{ materialLabelForClip(selectedTrack.cell, selectedTrackClip) }}</strong></span>
+                    <select :value="trackCellValue(selectedTrack.cell, 'materialId')" :aria-label="`${selectedTrack.row.label} ${selectedTrack.cell.label} 更换当前片段波形`" @change="updateTrackCell(selectedTrack.cell, 'materialId', $event.target.value)">
+                      <option v-for="material in selectedTrack.cell.materialOptions" :key="material.value" :value="material.value">{{ material.label }}</option>
+                    </select>
+                  </label>
                   <p v-else class="scene-project__single-material"><strong>{{ trackCellMaterialHeading(selectedTrack.cell) }}</strong><span>{{ materialLabelForCell(selectedTrack.cell) }}</span></p>
                   <section class="scene-project__value-picker">
                     <header>
@@ -3608,10 +3659,10 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                       </div>
                     </header>
                     <details class="scene-project__preset-drawer">
-                      <summary><span>档位库</span><em>常用值</em><ChevronDown :size="14" /></summary>
+                      <summary><span>常用档</span><em>片段</em><ChevronDown :size="14" /></summary>
                       <div class="scene-project__preset-tools">
-                        <button type="button" @click="addPresetValue('trackDurationMs', trackCellValue(selectedTrack.cell, 'durationMs'))">加入当前</button>
-                        <button type="button" :disabled="!isPresetVisible('trackDurationMs', trackCellValue(selectedTrack.cell, 'durationMs'))" @click="removePresetValue('trackDurationMs', trackCellValue(selectedTrack.cell, 'durationMs'))">删除当前档位</button>
+                        <button type="button" @click="addPresetValue('trackDurationMs', trackCellValue(selectedTrack.cell, 'durationMs'))">存当前</button>
+                        <button type="button" :disabled="!isPresetVisible('trackDurationMs', trackCellValue(selectedTrack.cell, 'durationMs'))" @click="removePresetValue('trackDurationMs', trackCellValue(selectedTrack.cell, 'durationMs'))">移出</button>
                       </div>
                       <div class="scene-project__preset-cloud">
                         <button v-for="duration in trackDurationChoices" :key="duration" type="button" :data-active="Number(trackCellValue(selectedTrack.cell, 'durationMs')) === duration" @click="updateTrackCell(selectedTrack.cell, 'durationMs', duration)">{{ formatDuration(duration) }}</button>
@@ -3627,10 +3678,10 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                       </div>
                     </header>
                     <details class="scene-project__preset-drawer">
-                      <summary><span>档位库</span><em>常用值</em><ChevronDown :size="14" /></summary>
+                      <summary><span>常用档</span><em>循环</em><ChevronDown :size="14" /></summary>
                       <div class="scene-project__preset-tools">
-                        <button type="button" @click="addPresetValue('trackLoopCount', trackCellValue(selectedTrack.cell, 'loopCount'))">加入当前</button>
-                        <button type="button" :disabled="!isPresetVisible('trackLoopCount', trackCellValue(selectedTrack.cell, 'loopCount'))" @click="removePresetValue('trackLoopCount', trackCellValue(selectedTrack.cell, 'loopCount'))">删除当前档位</button>
+                        <button type="button" @click="addPresetValue('trackLoopCount', trackCellValue(selectedTrack.cell, 'loopCount'))">存当前</button>
+                        <button type="button" :disabled="!isPresetVisible('trackLoopCount', trackCellValue(selectedTrack.cell, 'loopCount'))" @click="removePresetValue('trackLoopCount', trackCellValue(selectedTrack.cell, 'loopCount'))">移出</button>
                       </div>
                       <div class="scene-project__preset-cloud">
                         <button v-for="count in loopCountChoices" :key="count.value" type="button" :data-active="Number(trackCellValue(selectedTrack.cell, 'loopCount')) === count.value" @click="updateTrackCellLoopCount(selectedTrack.cell, count.value)">{{ count.label }}</button>
@@ -3646,10 +3697,10 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                       </div>
                     </header>
                     <details class="scene-project__preset-drawer">
-                      <summary><span>起点档位库</span><em>常用起点</em><ChevronDown :size="14" /></summary>
+                      <summary><span>起点档</span><em>常用起点</em><ChevronDown :size="14" /></summary>
                       <div class="scene-project__preset-tools">
-                        <button type="button" @click="addPresetValue('trackStartMs', trackCellValue(selectedTrack.cell, 'startMs'))">加入当前</button>
-                        <button type="button" :disabled="!isPresetVisible('trackStartMs', trackCellValue(selectedTrack.cell, 'startMs'))" @click="removePresetValue('trackStartMs', trackCellValue(selectedTrack.cell, 'startMs'))">删除当前档位</button>
+                        <button type="button" @click="addPresetValue('trackStartMs', trackCellValue(selectedTrack.cell, 'startMs'))">存当前</button>
+                        <button type="button" :disabled="!isPresetVisible('trackStartMs', trackCellValue(selectedTrack.cell, 'startMs'))" @click="removePresetValue('trackStartMs', trackCellValue(selectedTrack.cell, 'startMs'))">移出</button>
                       </div>
                       <div class="scene-project__preset-cloud">
                         <button v-for="offset in trackStartChoices" :key="offset" type="button" :data-active="Number(trackCellValue(selectedTrack.cell, 'startMs')) === offset" @click="updateTrackCell(selectedTrack.cell, 'startMs', offset)">{{ formatDuration(offset) }}</button>
@@ -3726,10 +3777,10 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                     </div>
                   </header>
                   <details class="scene-project__preset-drawer">
-                    <summary><span>档位库</span><em>常用值</em><ChevronDown :size="14" /></summary>
+                    <summary><span>常用档</span><em>强弱</em><ChevronDown :size="14" /></summary>
                     <div class="scene-project__preset-tools">
-                      <button type="button" @click="addPresetValue('strengthPercent', engineering.strengthPercent)">加入当前</button>
-                      <button type="button" :disabled="!isPresetVisible('strengthPercent', engineering.strengthPercent)" @click="removePresetValue('strengthPercent', engineering.strengthPercent)">删除当前档位</button>
+                      <button type="button" @click="addPresetValue('strengthPercent', engineering.strengthPercent)">存当前</button>
+                      <button type="button" :disabled="!isPresetVisible('strengthPercent', engineering.strengthPercent)" @click="removePresetValue('strengthPercent', engineering.strengthPercent)">移出</button>
                     </div>
                     <div class="scene-project__preset-cloud">
                       <button v-for="preset in strengthPresetChoices" :key="preset.value" type="button" :data-active="engineering.strengthPercent === preset.value" @click="updateEngineeringPercent('strengthPercent', preset.value, 10, 150)">{{ preset.label }}</button>
@@ -3745,10 +3796,10 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                     </div>
                   </header>
                   <details class="scene-project__preset-drawer">
-                    <summary><span>档位库</span><em>常用值</em><ChevronDown :size="14" /></summary>
+                    <summary><span>常用档</span><em>速度</em><ChevronDown :size="14" /></summary>
                     <div class="scene-project__preset-tools">
-                      <button type="button" @click="addPresetValue('speedPercent', engineering.speedPercent)">加入当前</button>
-                      <button type="button" :disabled="!isPresetVisible('speedPercent', engineering.speedPercent)" @click="removePresetValue('speedPercent', engineering.speedPercent)">删除当前档位</button>
+                      <button type="button" @click="addPresetValue('speedPercent', engineering.speedPercent)">存当前</button>
+                      <button type="button" :disabled="!isPresetVisible('speedPercent', engineering.speedPercent)" @click="removePresetValue('speedPercent', engineering.speedPercent)">移出</button>
                     </div>
                     <div class="scene-project__preset-cloud">
                       <button v-for="preset in speedPresetChoices" :key="preset.value" type="button" :data-active="engineering.speedPercent === preset.value" @click="updateEngineeringPercent('speedPercent', preset.value, 25, 200)">{{ preset.label }}</button>
@@ -3766,10 +3817,10 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                     </div>
                   </header>
                   <details class="scene-project__preset-drawer">
-                    <summary><span>档位库</span><em>常用值</em><ChevronDown :size="14" /></summary>
+                    <summary><span>常用档</span><em>循环</em><ChevronDown :size="14" /></summary>
                     <div class="scene-project__preset-tools">
-                      <button type="button" @click="addPresetValue('trackLoopCount', engineering.loopCount)">加入当前</button>
-                      <button type="button" :disabled="!isPresetVisible('trackLoopCount', engineering.loopCount)" @click="removePresetValue('trackLoopCount', engineering.loopCount)">删除当前档位</button>
+                      <button type="button" @click="addPresetValue('trackLoopCount', engineering.loopCount)">存当前</button>
+                      <button type="button" :disabled="!isPresetVisible('trackLoopCount', engineering.loopCount)" @click="removePresetValue('trackLoopCount', engineering.loopCount)">移出</button>
                     </div>
                     <div class="scene-project__preset-cloud">
                       <button v-for="count in loopCountChoices" :key="count.value" type="button" :data-active="engineering.loopCount === count.value" @click="updateEngineeringCount('loopCount', count.value)">{{ count.label }}</button>
@@ -3785,10 +3836,10 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                     </div>
                   </header>
                   <details class="scene-project__preset-drawer">
-                    <summary><span>档位库</span><em>常用值</em><ChevronDown :size="14" /></summary>
+                    <summary><span>常用档</span><em>片段</em><ChevronDown :size="14" /></summary>
                     <div class="scene-project__preset-tools">
-                      <button type="button" @click="addPresetValue('globalDurationMs', engineering.loopDurationMs)">加入当前</button>
-                      <button type="button" :disabled="!isPresetVisible('globalDurationMs', engineering.loopDurationMs)" @click="removePresetValue('globalDurationMs', engineering.loopDurationMs)">删除当前档位</button>
+                      <button type="button" @click="addPresetValue('globalDurationMs', engineering.loopDurationMs)">存当前</button>
+                      <button type="button" :disabled="!isPresetVisible('globalDurationMs', engineering.loopDurationMs)" @click="removePresetValue('globalDurationMs', engineering.loopDurationMs)">移出</button>
                     </div>
                     <div class="scene-project__preset-cloud">
                       <button v-for="duration in globalDurationChoices" :key="duration" type="button" :data-active="engineering.loopDurationMs === duration" @click="updateEngineeringMilliseconds('loopDurationMs', duration, 50, 3_600_000)">{{ formatDuration(duration) }}</button>
@@ -3804,10 +3855,10 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                     </div>
                   </header>
                   <details class="scene-project__preset-drawer">
-                    <summary><span>档位库</span><em>常用值</em><ChevronDown :size="14" /></summary>
+                    <summary><span>常用档</span><em>倒计时</em><ChevronDown :size="14" /></summary>
                     <div class="scene-project__preset-tools">
-                      <button type="button" @click="addPresetValue('countdownMs', engineering.totalDurationMs)">加入当前</button>
-                      <button type="button" :disabled="!isPresetVisible('countdownMs', engineering.totalDurationMs)" @click="removePresetValue('countdownMs', engineering.totalDurationMs)">删除当前档位</button>
+                      <button type="button" @click="addPresetValue('countdownMs', engineering.totalDurationMs)">存当前</button>
+                      <button type="button" :disabled="!isPresetVisible('countdownMs', engineering.totalDurationMs)" @click="removePresetValue('countdownMs', engineering.totalDurationMs)">移出</button>
                     </div>
                     <div class="scene-project__preset-cloud">
                       <button v-for="preset in countdownChoices" :key="preset.value" type="button" :data-active="engineering.totalDurationMs === preset.value" @click="updateEngineeringMilliseconds('totalDurationMs', preset.value, 0, 3_600_000)">{{ preset.label }}</button>

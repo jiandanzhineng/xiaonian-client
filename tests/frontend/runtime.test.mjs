@@ -1045,6 +1045,7 @@ function scenePreviewHarness() {
     },
   });
   return {
+    api,
     calls,
     intervals,
     runtime,
@@ -1074,6 +1075,53 @@ test('scene project preview starts, advances, stops and clears its virtual timer
   assert.equal(await harness.runtime.stopSceneProjectPreview('manual-runtime-test'), true);
   assert.equal(harness.intervals[0].cleared, true);
   assert.deepEqual(harness.calls.at(-1), ['stop', 'scene-run-1', 'manual-runtime-test', { leaseId: 'lease-1' }]);
+  assert.equal(harness.runtime.state.sceneProjectPreview.status, 'stopped');
+  assert.equal(harness.runtime.state.sceneProjectPreview.finalZeroAcknowledged, true);
+  assert.equal(harness.runtime.state.sceneProjectPreview.outputTargets.every((target) => target.zero === true), true);
+  harness.runtime.dispose();
+});
+
+test('scene project preview ignores stale advance responses after manual stop', async () => {
+  const harness = scenePreviewHarness();
+  let resolveAdvance;
+  harness.api.advanceSceneV2Preview = async (runId, logicalAtMs, options) => {
+    harness.calls.push(['advance-pending', runId, logicalAtMs, options]);
+    await new Promise((resolve) => { resolveAdvance = resolve; });
+    return {
+      ok: true,
+      run: {
+        ...harness.runtime.state.sceneProjectPreview,
+        runId,
+        leaseId: 'lease-1',
+        status: 'running',
+        logicalNowMs,
+        finalZeroAcknowledged: false,
+        outputTargets: [{
+          targetKey: 'dg-a',
+          slotId: 'dg-1',
+          endpointId: 'electrical.pulse',
+          channel: 'A',
+          active: true,
+          zero: false,
+          valuePercent: 45,
+        }],
+      },
+    };
+  };
+
+  await harness.runtime.startSceneProjectPreview(harness.scene);
+  harness.advanceClock(500);
+  harness.intervals[0].callback();
+  await flush();
+  assert.deepEqual(harness.calls.at(-1), ['advance-pending', 'scene-run-1', 500, { leaseId: 'lease-1' }]);
+
+  assert.equal(await harness.runtime.stopSceneProjectPreview('manual-stop-during-advance'), true);
+  assert.equal(harness.runtime.state.sceneProjectPreview.status, 'stopped');
+  assert.equal(harness.runtime.state.sceneProjectPreview.finalZeroAcknowledged, true);
+
+  resolveAdvance();
+  await flush();
+  await flush();
   assert.equal(harness.runtime.state.sceneProjectPreview.status, 'stopped');
   assert.equal(harness.runtime.state.sceneProjectPreview.finalZeroAcknowledged, true);
   assert.equal(harness.runtime.state.sceneProjectPreview.outputTargets.every((target) => target.zero === true), true);

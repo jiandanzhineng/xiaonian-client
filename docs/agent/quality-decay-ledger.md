@@ -1,5 +1,33 @@
 # Quality Decay Ledger
 
+## 2026-08-11 Multi-Clip Timeline Direct Manipulation Slice
+
+Base commit and rollback point: `e7139e5` (`checkpoint: preserve waveform workbench in-review state`) on branch `GDDZ`. The inherited working diff already contains the first selected-clip implementation in `SceneProjectPanel.vue`, compact preset wording/CSS and focused contract updates; untracked `tmp/` is unrelated and not touched. No physical hardware, scheduler dispatch, BLE, MQTT, firmware, independent main-client transport, credential, token, model auto-send or real-device route is authorized or edited in this slice.
+
+### Before Action
+
+Actual-use script: the user arranges one output-free multi-device scene on a single workbench. They click one or several waveform mini cards, drag that chosen set directly onto a concrete DG-Lab/YCY EMS electrical lane, see multiple clips occupy the same timeline lane, click the second clip and expect the right inspector to edit that clip rather than silently editing the first. They should toggle A/B or typed channel state from the device header capsule, not hunt inside `节奏与倒计时`. CUNZHI01 must remain an independent brand with distinct electrical, vibration, pressure, tiptoe and game-state lanes, and YCY cup/enema labels must name the product type/version rather than vague generation text.
+
+False assumption being corrected: previous UI rounds treated "more features visible" as enough even when the spatial editing model was still button-like, first-clip-biased or hidden behind side panels. Correct assumption: in an NLE-style workspace the pool only supplies waveform assets, the timeline owns clip placement, a lane can own multiple clips, the selected clip is the editing owner, and right-side controls are only a compact inspector for the selected object plus low-priority summaries.
+
+Latest commit audit: `e7139e5` is a recovery checkpoint for an in-review waveform workbench. It protects earlier work but does not prove this round's behavior. The inherited diff added `selectedClipByTrack` and selected clip styling, but browser verification still needs to falsify the dangerous path where dropping multiple waveforms creates multiple visible clips while clicking clip 2 leaves the inspector editing clip 1. The broader UI remains product-acceptance `blocked`; this slice only closes the focused direct-manipulation contract.
+
+`ui-ux-pro-max` invocation evidence: reread `SKILL.md`, `quick-reference.md` and `pro-rules.md`. Ran design-system query `dense creator waveform timeline device control direct manipulation` with variance `7`, motion `5`, density `9`, plus UX query `timeline drag drop multi track dense inspector`. Adopted: direct manipulation, visible system status, current-value controls, compact dense dashboard spacing, drag feedback, focus states, no horizontal scroll, and inspector edits only the selected object. Rejected: Minimal Single Column as a production pattern, marketing hero layout, all-monospace body UI, hidden spatial commands, large detached material boards and command buttons that substitute for moving/resizing clips.
+
+Aceternity/reference evidence carried into this round: project rules require breadth-first use as transferable principles only. Adopted families remain timeline/progress, draggable-card, stateful-button, bento parent-child hierarchy, focus-card current-object emphasis and file/material intake affordance. Rejected direct React/Tailwind/Radix/Motion imports, hover-only critical paths, infinite marquees, component-gallery surfaces, row-per-channel tables and giant drawers that push the timeline below the fold.
+
+One-step horizon: finish the selected-clip contract, remove misleading batch-tool wording, lock out old `铺到轨道`/hidden `通道轨道` semantics in tests, tighten CUNZHI01 lane distinction and verify the browser flow where two materials dropped onto one YCY EMS B lane create two clips and inspector edits the selected second clip.
+
+Ten-step horizon: once same-lane multi-clip editing is dependable, richer copy/duplicate/stacking, per-device A/B routing, template-to-real-timeline expansion, undo/history and cross-brand adapter matrices can grow from one object model instead of another settings/control page.
+
+Hundred-step horizon: if timeline operations stay first-clip-biased or toolbar-driven, adding DG-Lab V3/V4, multiple YCY EMS hosts, cup/enema variants and CUNZHI01 typed endpoints will collapse into a browser-like dump. The durable seam must be source pool -> timeline clips -> concrete device lanes -> selected-object inspector -> output-free compiler.
+
+Counterfactual: compressing batch tools and sidecar panels too aggressively could hide recovery actions for keyboard or assistive users. Guard: click-to-select, drag-to-place and clip handles are primary, while visible buttons remain only for non-spatial commands such as preview/hide/clear/favorite/reorder; tests must ensure focusable controls have labels and no hidden single-mode multi-select gate is introduced.
+
+Baseline evidence before further edits: `node /Users/apple/.agent/verify-entrypoints.js` passed. Inherited working diff passed `node --check scripts/verify-waveform-workspace-browser.js`, `node --test tests/frontend/layout-contract.test.mjs` (`32/32`) and `node --test tests/frontend/waveformProjectDraft.test.mjs` (`21/21`). Browser workflow, production build, docs and final hostile review remain pending for this slice.
+
+Planned falsification tests: static contracts must require `selectedClipByTrack`, selected clip data attributes, selected-clip-aware inspector values, header channel toggles and no ordinary `铺到轨道` / `通道轨道` / `片段动作` button palettes. Browser verification must drop a selected multi-waveform group onto one concrete lane, assert at least two clips exist in that lane, click/select the second clip, prove its `data-selected="true"` state, change inspector duration/start/loop and confirm the first clip stays unchanged. Existing CUNZHI01 no-duplicate/no-output and responsive text-fit checks remain in force.
+
 ## 2026-08-11 Command Hero Compression And Timeline Debt Lock
 
 Base commit and rollback point: `d743cb1` (`checkpoint: add workspace repair intent handoff`) on branch `GDDZ`. Worktree before this focused slice already contains the unfinished `Device Identity And Direct Material Drag Slice` ledger entry plus unrelated untracked `tmp/`; no production code from that unfinished slice has been applied yet. No physical hardware, output scheduler, BLE, MQTT, firmware, independent main-client transport, credential, authorization token, model auto-send or real-device route is authorized or edited in this slice.

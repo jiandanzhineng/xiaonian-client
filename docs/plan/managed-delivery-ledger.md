@@ -128,21 +128,25 @@ a user naturally act without cross-page state lookup or engineering jargon.
 Evidence level: `implemented` for rule persistence; visible product acceptance
 remains `blocked`.
 
-2026-08-11 waveform-pool multi-select correction: the latest production slice
-fixes the fake-rich interaction where expanded `波形池` allowed selecting
-multiple waveform cards but the batch action only assigned the first one to the
-current track. The visible command is now `铺到轨道`: selected waveforms are
-planned against editable electrical tracks starting at the selected track,
-then same-device sibling A/B tracks, then fallback compatible electrical
-tracks. Typed cup/enema/vibration/sensor lanes are preserved. The compact pool
-shows `可铺 N/M 轨` before action and `已铺 N 轨` after action without opening a
-large gallery or second management board. Evidence level: `mock-tested` by
-static layout contracts, production build and the waveform browser matrix.
-This is a focused interaction repair, not overall workbench acceptance; the
-next product-depth target remains one coherent workbench integration with
-persistent materials, true preview, undo/history, large-width global
-composition polish, deliberate phone access for lower-priority link/log panels
-and real-user/native evidence.
+2026-08-11 direct timeline multi-clip correction: the newest production slice
+retires the previous `铺到轨道` toolbar command as the primary interaction.
+Expanded `波形池` now behaves like a compact source pool: click one card to use
+one waveform, click several cards to build a selection, then drag any selected
+card directly onto a concrete device timeline lane. The drop appends multiple
+clips to that same lane, keeps typed cup/enema/vibration/sensor lanes from
+being overwritten by electrical waveforms, and leaves only compact in-place
+non-spatial actions (`预览`, `移出`, `清空`) after a selection exists. The
+timeline and inspector now track the selected clip, not only the first clip:
+clicking the second added clip marks that exact clip selected, the sidecar
+shows `片段 x/y`, and duration/start/loop edits apply only to the selected clip
+while the first visible clip stays unchanged. Evidence level: focused
+`mock-tested` by static layout contracts, scene-project draft tests,
+production build and the waveform browser matrix. This is a focused
+interaction repair, not overall workbench acceptance; remaining product-depth
+targets are persistent materials, animated/full preview, copy/split/delete,
+overlap management, richer timeline drawing, large-width global composition
+polish, deliberate phone access for lower-priority link/log panels and
+real-user/native evidence.
 
 2026-08-11 waveform-pool natural preview correction: the next production slice
 turns compact waveform mini cards into previewable source objects instead of
@@ -385,10 +389,11 @@ Final one-page visual acceptance remains `blocked`.
   `.scene-project__channel-deck`, `.scene-project__lane-current-controls` and
   `.scene-project__lane-position-control` as retired transition structures.
   The selected-object sidecar owns duration, loop and start current-value
-  controls; `起点档位库` remains only a preset library. This improves the
+  controls; `起点档` remains only a preset library. This improves the
   object model and evidence honesty, but does not close the user's
-  "眼前一亮/一页丝滑控制" acceptance: richer material management plus multi-clip
-  waveform editing and an actually beautiful production composition remain P0.
+  "眼前一亮/一页丝滑控制" acceptance: richer material management, clip
+  copy/split/delete, overlap management and an actually beautiful production
+  composition remain P0.
   The transparent-template slice is now `mock-tested`: `推荐工程` cards no
   longer only change device counts. `三设备错峰`, `灌肠 + 双主机` and
   `杯体 + 电击` write real `fleet`, `engineering`, `linked`, `targets` and
@@ -671,7 +676,7 @@ Final one-page visual acceptance remains `blocked`.
 - `blocked`: v1 compiler migration, undo/history, packaged activation,
   independent main-client binding and physical hardware remain unproved. The
   accepted visible workflow still needs combined material/file intake, full
-  multi-clip timeline drawing/drag/resize/copy, undo/history, virtual readback/
+  multi-clip copy/split/delete/overlap handling, undo/history, virtual readback/
   drift/reconnect recovery, full native/package UI evidence and real-user
   acceptance.
 - `mock-tested`: one canonical waveform project now feeds logical DG-Lab,
@@ -1773,3 +1778,46 @@ suggestion-to-editor-intent review, persistent project comments, cross-surface
 history, final flagship Workspace acceptance, packaged/native evidence,
 low-resource proof, real-user approval, independent main-client binding and
 hardware readback remain `blocked`.
+
+## 2026-08-11 Direct Timeline Clip Selection Slice
+
+Scope: focused output-free Workspace interaction repair across
+`SceneProjectPanel.vue`, `workspace.css`, static contracts, browser verifier and
+durable docs. No physical hardware, output scheduler, BLE, MQTT, firmware,
+independent main-client transport, credential, authorization token, model
+auto-send or real-device route is edited or claimed.
+
+Actual-use script: the user selects one or several waveform mini cards, drags
+that selection straight onto a concrete DG-Lab or YCY EMS lane, sees multiple
+clips occupy that one timeline lane, clicks the second clip, and expects the
+right inspector to edit that exact clip. They should toggle A/B or typed lane
+state from the device header capsules, not from a hidden rhythm deck. CUNZHI01
+must stay an independent brand with separate E electrical output, M vibration,
+pressure, tiptoe and game-state semantics.
+
+2026-08-11 focused evidence update: `SceneProjectPanel.vue` now keeps
+`selectedClipByTrack`, appends direct-dropped selected waveform cards as
+multiple normalized clips on the target lane, renders clip selected state,
+selects the exact clicked clip, and makes duration/start/loop/material controls
+read and write the selected clip instead of the first clip. The previous
+toolbar-style `铺到轨道` path is rejected by static contracts and browser
+assertions. Expanded `波形池` only shows `预览 / 移出 / 清空` after a real card
+selection exists. Device header channel capsules call `toggleGroupBadgeChannel`
+and toggle the concrete lane state in place. CUNZHI01 labels now distinguish
+`E 电输出` and `M 震动`, its vibration clips use a distinct pink/action tone,
+and YCY cup/enema copy names product type plus version instead of bare
+generation words.
+
+Evidence level: focused `mock-tested` so far. Fast checks passed:
+`node --test tests/frontend/layout-contract.test.mjs` (`32/32`),
+`node --test tests/frontend/waveformProjectDraft.test.mjs` (`21/21`) and
+`node --check scripts/verify-waveform-workspace-browser.js`. Full production
+build, browser matrix, diff check and final hostile review are still pending
+until the documentation updates in this slice are complete.
+
+Unfinished carried forward: this closes only same-lane multi-clip insertion and
+selected-clip inspector ownership. It does not complete copy/split/delete,
+overlap rules, animated/full waveform preview, persistent project material
+library, backend payload storage, project versioning, low-end proof,
+packaged/native proof, real-user approval, independent main-client binding or
+hardware readback. Whole-workbench flagship acceptance remains `blocked`.

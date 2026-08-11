@@ -1603,8 +1603,14 @@ export function createXiaoNianRuntime({
   async function advanceSceneProjectPreview(logicalAtMs, { quiet = false } = {}) {
     const run = state.sceneProjectPreview;
     if (!run?.runId || typeof api.advanceSceneV2Preview !== 'function') return null;
+    const expectedRunId = run.runId;
+    const expectedLeaseId = run.leaseId;
     try {
       const payload = await api.advanceSceneV2Preview(run.runId, logicalAtMs, { leaseId: run.leaseId });
+      const current = state.sceneProjectPreview;
+      if (current?.runId !== expectedRunId || current?.leaseId !== expectedLeaseId || current?.status !== 'running') {
+        return current || null;
+      }
       const nextRun = applySceneProjectPreviewRun(payload.run || null);
       if (!quiet && nextRun?.status !== 'running' && nextRun?.finalZeroAcknowledged === true) {
         notify('编排检查已完成并归零', 'good');
