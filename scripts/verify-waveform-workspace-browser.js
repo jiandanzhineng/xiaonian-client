@@ -48,7 +48,22 @@ async function inspectWorkspace(page) {
     const root = document.querySelector('[data-testid="waveform-workspace"]');
     if (!root) return ['waveform workspace is missing'];
     if (document.documentElement.scrollWidth > document.documentElement.clientWidth) {
-      failures.push(`document overflow ${document.documentElement.scrollWidth}/${document.documentElement.clientWidth}`);
+      const offenders = Array.from(root.querySelectorAll('*'))
+        .filter((element) => {
+          const style = getComputedStyle(element);
+          if (style.display === 'none' || style.visibility === 'hidden' || element.closest('details:not([open])')) return false;
+          if (!element.getClientRects().length) return false;
+          const rect = element.getBoundingClientRect();
+          return rect.width > innerWidth + 2 || rect.right > innerWidth + 2 || rect.left < -2;
+        })
+        .slice(0, 5)
+        .map((element) => {
+          const rect = element.getBoundingClientRect();
+          const label = (element.textContent || element.getAttribute('aria-label') || element.className)
+            .trim().replace(/\s+/g, ' ').slice(0, 48);
+          return `${element.tagName.toLowerCase()}.${String(element.className || '').replace(/\s+/g, '.').slice(0, 48)}:${Math.round(rect.left)}..${Math.round(rect.right)} ${label}`;
+        });
+      failures.push(`document overflow ${document.documentElement.scrollWidth}/${document.documentElement.clientWidth}; offenders=${offenders.join(' | ')}`);
     }
     const selectors = [
       '.app-header__nav button',
@@ -94,6 +109,8 @@ async function inspectWorkspace(page) {
       '.scene-project__command-stats dt',
       '.scene-project__command-stats dd',
       '.scene-project__command-actions button',
+      '.scene-project__history-live em',
+      '.scene-project__history-buttons button',
       '.scene-project__material-shelf strong',
       '.scene-project__material-shelf small',
       '.scene-project__material-shelf > header > em',
@@ -664,8 +681,29 @@ async function main() {
             if (width > 480) assert.match(templatePanelText, /不是黑盒播放/);
             const triDeviceTemplate = templatePanel.getByRole('button', { name: /三设备错峰/ });
             await assertCenterClickable(page, triDeviceTemplate, 'transparent waveform project template');
+            const preTemplateTrackText = await page.locator('.scene-project__command-track').innerText();
+            const preTemplateStatsText = await page.locator('.scene-project__command-stats').innerText();
+            const historyDock = page.locator('.scene-project__history-dock');
+            assert.equal(await page.locator('.scene-project__history-drawer, .scene-project__history-page, .scene-project__history-manager, .scene-project__history-board').count(), 0, 'workspace history must stay in the command hero, not become another manager surface');
+            assert.match(await historyDock.innerText(), /还没有修改[\s\S]*撤销[\s\S]*重做/, 'fresh workspace history dock should explain there is no reversible edit yet');
+            assert.equal(await historyDock.getByRole('button', { name: /没有可撤销操作/ }).isDisabled(), true, 'undo starts disabled before any workspace edit');
+            assert.equal(await historyDock.getByRole('button', { name: /没有可重做操作/ }).isDisabled(), true, 'redo starts disabled before any workspace edit');
             await triDeviceTemplate.click();
+            await page.waitForFunction(() => document.querySelector('.scene-project__history-dock')?.textContent?.includes('刚刚：套用 三设备错峰'));
+            assert.match(await historyDock.innerText(), /刚刚：套用 三设备错峰[\s\S]*撤销[\s\S]*重做/, 'template application should create visible recent-action feedback');
+            assert.equal(await historyDock.getByRole('button', { name: /撤销 套用 三设备错峰/ }).isEnabled(), true, 'template application should enable undo');
+            assert.equal(await historyDock.getByRole('button', { name: /没有可重做操作/ }).isDisabled(), true, 'new edit should clear redo');
             assert.equal(await triDeviceTemplate.getAttribute('data-active'), 'true', `${width}px ${theme} template card should show active state`);
+            await historyDock.getByRole('button', { name: /撤销 套用 三设备错峰/ }).click();
+            await page.waitForFunction(() => document.querySelector('.scene-project__history-dock')?.textContent?.includes('已撤销：套用 三设备错峰'));
+            assert.equal(await triDeviceTemplate.getAttribute('data-active'), 'false', `${width}px ${theme} undo should clear the active template state`);
+            assert.equal(await page.locator('.scene-project__command-track').innerText(), preTemplateTrackText, `${width}px ${theme} undo should restore the pre-template selected track`);
+            assert.equal(await page.locator('.scene-project__command-stats').innerText(), preTemplateStatsText, `${width}px ${theme} undo should restore the pre-template summary stats`);
+            assert.equal(await historyDock.getByRole('button', { name: /重做 套用 三设备错峰/ }).isEnabled(), true, 'undo should enable redo for the same template edit');
+            await historyDock.getByRole('button', { name: /重做 套用 三设备错峰/ }).click();
+            await page.waitForFunction(() => document.querySelector('.scene-project__history-dock')?.textContent?.includes('已重做：套用 三设备错峰'));
+            assert.equal(await triDeviceTemplate.getAttribute('data-active'), 'true', `${width}px ${theme} redo should restore the active template state`);
+            assert.equal(await historyDock.getByRole('button', { name: /没有可重做操作/ }).isDisabled(), true, 'redo should be empty immediately after replaying the template edit');
             const templatedCommand = page.locator('.scene-project__command-hero');
             const templatedCommandText = await templatedCommand.innerText();
             assert.equal(await page.locator('.scene-project__transport-pills, .scene-project__transport').count(), 0, 'old duplicate transport/pills strip must not return');

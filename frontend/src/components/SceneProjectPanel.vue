@@ -698,6 +698,191 @@ const projectTemplates = Object.freeze([
   },
 ]);
 const activeTemplateKey = ref('');
+const WORKSPACE_HISTORY_LIMIT = 24;
+const WORKSPACE_HISTORY_COALESCE_MS = 900;
+const workspaceHistory = reactive({
+  undoStack: [],
+  redoStack: [],
+  lastAction: '还没有修改',
+  ariaMessage: '还没有可撤销的工作台修改',
+  restoring: false,
+  suspendAuto: false,
+});
+const canUndoWorkspace = computed(() => workspaceHistory.undoStack.length > 0);
+const canRedoWorkspace = computed(() => workspaceHistory.redoStack.length > 0);
+const workspaceHistoryDisplayText = computed(() => compactWorkspaceHistoryLabel(workspaceHistory.lastAction));
+
+function clonePlain(value) {
+  return JSON.parse(JSON.stringify(value ?? null));
+}
+
+function compactWorkspaceHistoryLabel(label) {
+  const compact = String(label || '')
+    .replace(/DG-Lab V([34]) #(\d+)\s*/g, 'DG$1#$2 ')
+    .replace(/YCY EMS V([12]) #(\d+)\s*/g, 'EMS$1#$2 ')
+    .replace(/CUNZHI01 #(\d+)\s*/g, 'C01#$1 ')
+    .replace(/\s*通道/g, '轨')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return compact.length > 16 ? `${compact.slice(0, 15)}…` : compact;
+}
+
+function replaceReactiveObject(target, source) {
+  for (const key of Object.keys(target)) delete target[key];
+  for (const [key, value] of Object.entries(source || {})) target[key] = clonePlain(value);
+}
+
+function snapshotWorkspaceState() {
+  return {
+    engineering: clonePlain(engineering),
+    fleet: clonePlain(fleet),
+    targets: clonePlain(targets),
+    linked: clonePlain(linked),
+    trackCellOverrides: clonePlain(trackCellOverrides),
+    selectedTrackKey: selectedTrackKey.value,
+    selectedTrackBySource: clonePlain(selectedTrackBySource),
+    materialWorkbench: {
+      expanded: materialWorkbench.expanded,
+      order: clonePlain(materialWorkbench.order),
+      hiddenIds: clonePlain(materialWorkbench.hiddenIds),
+      favoriteIds: clonePlain(materialWorkbench.favoriteIds),
+      previewId: materialWorkbench.previewId,
+      selectedIds: clonePlain(materialWorkbench.selectedIds),
+      lastMovedId: materialWorkbench.lastMovedId,
+      lastAssignedSummary: materialWorkbench.lastAssignedSummary,
+    },
+    customPresetValues: clonePlain(customPresetValues),
+    hiddenPresetValues: clonePlain(hiddenPresetValues),
+    activeTemplateKey: activeTemplateKey.value,
+  };
+}
+
+function restoreWorkspaceSnapshot(snapshot) {
+  workspaceHistory.restoring = true;
+  try {
+    replaceReactiveObject(engineering, snapshot?.engineering);
+    replaceReactiveObject(fleet, snapshot?.fleet);
+    replaceReactiveObject(targets, snapshot?.targets);
+    replaceReactiveObject(linked, snapshot?.linked);
+    replaceReactiveObject(trackCellOverrides, snapshot?.trackCellOverrides);
+    replaceReactiveObject(selectedTrackBySource, snapshot?.selectedTrackBySource);
+    replaceReactiveObject(customPresetValues, snapshot?.customPresetValues);
+    replaceReactiveObject(hiddenPresetValues, snapshot?.hiddenPresetValues);
+    const materialSnapshot = snapshot?.materialWorkbench || {};
+    materialWorkbench.expanded = materialSnapshot.expanded === true;
+    materialWorkbench.order = stringList(materialSnapshot.order);
+    materialWorkbench.hiddenIds = stringList(materialSnapshot.hiddenIds);
+    materialWorkbench.favoriteIds = stringList(materialSnapshot.favoriteIds);
+    materialWorkbench.previewId = String(materialSnapshot.previewId || '');
+    materialWorkbench.selectedIds = stringList(materialSnapshot.selectedIds);
+    materialWorkbench.lastMovedId = String(materialSnapshot.lastMovedId || '');
+    materialWorkbench.lastAssignedSummary = String(materialSnapshot.lastAssignedSummary || '');
+    materialWorkbench.previewIntentId = '';
+    materialWorkbench.previewIntentSource = '';
+    materialWorkbench.dragId = '';
+    materialWorkbench.dropId = '';
+    activeTemplateKey.value = String(snapshot?.activeTemplateKey || '');
+    selectedTrackKey.value = String(snapshot?.selectedTrackKey || '');
+    localError.value = '';
+  } finally {
+    workspaceHistory.restoring = false;
+  }
+}
+
+function workspaceSnapshotsEqual(left, right) {
+  return JSON.stringify(left) === JSON.stringify(right);
+}
+
+function withWorkspaceHistorySuspended(mutator) {
+  const previous = workspaceHistory.suspendAuto;
+  workspaceHistory.suspendAuto = true;
+  try {
+    return mutator();
+  } finally {
+    workspaceHistory.suspendAuto = previous;
+  }
+}
+
+function pushWorkspaceHistory(label, before, after, options = {}) {
+  const now = Date.now();
+  const last = workspaceHistory.undoStack.at(-1);
+  const coalesceKey = options.coalesceKey || '';
+  if (coalesceKey && last?.coalesceKey === coalesceKey && now - last.updatedAt <= WORKSPACE_HISTORY_COALESCE_MS) {
+    last.label = label;
+    last.after = after;
+    last.updatedAt = now;
+  } else {
+    workspaceHistory.undoStack.push({ label, before, after, coalesceKey, updatedAt: now });
+    if (workspaceHistory.undoStack.length > WORKSPACE_HISTORY_LIMIT) workspaceHistory.undoStack.shift();
+  }
+  workspaceHistory.redoStack = [];
+  workspaceHistory.lastAction = `刚刚：${label}`;
+  workspaceHistory.ariaMessage = workspaceHistory.lastAction;
+}
+
+function commitWorkspaceMutation(label, mutator, options = {}) {
+  if (workspaceHistory.restoring || workspaceHistory.suspendAuto) return mutator();
+  const before = snapshotWorkspaceState();
+  const result = withWorkspaceHistorySuspended(mutator);
+  const after = snapshotWorkspaceState();
+  if (!workspaceSnapshotsEqual(before, after)) pushWorkspaceHistory(label, before, after, options);
+  return result;
+}
+
+function undoWorkspaceAction() {
+  const entry = workspaceHistory.undoStack.pop();
+  if (!entry) return;
+  restoreWorkspaceSnapshot(entry.before);
+  workspaceHistory.redoStack.push(entry);
+  workspaceHistory.lastAction = `已撤销：${entry.label}`;
+  workspaceHistory.ariaMessage = workspaceHistory.lastAction;
+}
+
+function redoWorkspaceAction() {
+  const entry = workspaceHistory.redoStack.pop();
+  if (!entry) return;
+  restoreWorkspaceSnapshot(entry.after);
+  workspaceHistory.undoStack.push({ ...entry, updatedAt: Date.now() });
+  workspaceHistory.lastAction = `已重做：${entry.label}`;
+  workspaceHistory.ariaMessage = workspaceHistory.lastAction;
+}
+
+function trackFieldHistoryLabel(field) {
+  if (field === 'enabled') return '启用状态';
+  if (field === 'countdownIncluded') return '倒计时';
+  if (field === 'materialId') return '波形';
+  if (field === 'startMs') return '起点';
+  if (field === 'durationMs') return '每圈';
+  if (field === 'loopCount') return '循环';
+  return '轨道';
+}
+
+function engineeringHistoryLabel(field) {
+  const labels = {
+    strengthPercent: '全局强弱',
+    speedPercent: '全局速度',
+    loopCount: '全局循环',
+    loopDurationMs: '全局每圈',
+    totalDurationMs: '总倒计时',
+    frequencyHz: '脉冲频率',
+    pulseWidthUs: '脉冲宽度',
+    phaseDegrees: '相位偏移',
+    sampleIntervalMs: '采样间隔',
+    tempoBpm: '节拍速度',
+    beatsPerBar: '每小节拍数',
+    beatUnit: '拍号单位',
+    maxDriftMs: '漂移上限',
+    staleReadbackMs: '回读失效',
+  };
+  return labels[field] || '工程参数';
+}
+
+function linkedHistoryLabel(group, field = '') {
+  if (group === 'cup') return field === 'durationMs' ? '杯体持续时间' : '杯体电机';
+  if (group === 'enema') return field === 'action' ? '灌肠动作' : '灌肠持续时间';
+  if (group === 'cunzhiMotion') return field === 'valuePercent' ? 'CUNZHI01 震动强弱' : 'CUNZHI01 震动持续时间';
+  return '联动动作';
+}
 
 function fleetCard(key) {
   return fleetCards.find((card) => card.key === key);
@@ -733,7 +918,10 @@ function clampProfileCount(key, profileId, value = fleet[key]?.[profileId]) {
 }
 
 function changeProfileCount(key, profileId, delta) {
-  clampProfileCount(key, profileId, profileCount(key, profileId) + delta);
+  const profile = profileMeta(profileId);
+  commitWorkspaceMutation(`调整 ${profile?.label || profileId} 数量`, () => {
+    clampProfileCount(key, profileId, profileCount(key, profileId) + delta);
+  }, { coalesceKey: `fleet:${key}:${profileId}` });
 }
 
 function applyFleetPreset(fleetPreset) {
@@ -788,27 +976,29 @@ function rememberTemplatePresetValues(template) {
 }
 
 function applyProjectTemplate(template) {
-  applyFleetPreset(template.fleet);
-  applyTemplateEngineering(template);
-  applyTemplateLinked(template);
-  targets.allowCunzhiEnvelope = template.targets?.allowCunzhiEnvelope === true;
-  resetTrackOverrides();
-  for (const track of template.edits || []) {
-    trackCellOverrides[templateTrackEditKey(track)] = {
-      enabled: track.enabled !== false,
-      materialId: track.materialId || selectedMaterialId.value,
-      startMs: track.startMs || 0,
-      durationMs: track.durationMs || engineering.loopDurationMs,
-      loopCount: track.loopCount || engineering.loopCount,
-      countdownIncluded: track.countdownIncluded !== false,
-    };
-  }
-  rememberTemplatePresetValues(template);
-  activeTemplateKey.value = template.key;
-  const selected = template.selected ? templateTrackEditKey(template.selected) : '';
-  const selectedKey = selected || templateTrackEditKey((template.edits || [])[0] || {});
-  if (selectedKey) selectedTrackBySource[timelineSource.value] = selectedKey;
-  selectedTrackKey.value = selectedKey;
+  commitWorkspaceMutation(`套用 ${template.label}`, () => {
+    applyFleetPreset(template.fleet);
+    applyTemplateEngineering(template);
+    applyTemplateLinked(template);
+    targets.allowCunzhiEnvelope = template.targets?.allowCunzhiEnvelope === true;
+    resetTrackOverrides();
+    for (const track of template.edits || []) {
+      trackCellOverrides[templateTrackEditKey(track)] = {
+        enabled: track.enabled !== false,
+        materialId: track.materialId || selectedMaterialId.value,
+        startMs: track.startMs || 0,
+        durationMs: track.durationMs || engineering.loopDurationMs,
+        loopCount: track.loopCount || engineering.loopCount,
+        countdownIncluded: track.countdownIncluded !== false,
+      };
+    }
+    rememberTemplatePresetValues(template);
+    activeTemplateKey.value = template.key;
+    const selected = template.selected ? templateTrackEditKey(template.selected) : '';
+    const selectedKey = selected || templateTrackEditKey((template.edits || [])[0] || {});
+    if (selectedKey) selectedTrackBySource[timelineSource.value] = selectedKey;
+    selectedTrackKey.value = selectedKey;
+  });
 }
 
 function countText(count) {
@@ -873,19 +1063,39 @@ function updateTrackCellLoopCount(cell, value) {
 }
 
 function updateEngineeringSeconds(field, seconds, minMs = 0, maxMs = 3_600_000) {
-  engineering[field] = clampMilliseconds(millisecondsFromSeconds(seconds, engineering[field]), minMs, maxMs);
+  commitWorkspaceMutation(engineeringHistoryLabel(field), () => {
+    engineering[field] = clampMilliseconds(millisecondsFromSeconds(seconds, engineering[field]), minMs, maxMs);
+  }, { coalesceKey: `engineering:${field}` });
+}
+
+function updateEngineeringMilliseconds(field, value, minMs = 0, maxMs = 3_600_000) {
+  commitWorkspaceMutation(engineeringHistoryLabel(field), () => {
+    engineering[field] = clampMilliseconds(value, minMs, maxMs);
+  }, { coalesceKey: `engineering:${field}` });
 }
 
 function updateEngineeringCount(field, value) {
-  engineering[field] = Math.min(512, Math.max(1, Math.round(Number(value) || 1)));
+  commitWorkspaceMutation(engineeringHistoryLabel(field), () => {
+    engineering[field] = Math.min(512, Math.max(1, Math.round(Number(value) || 1)));
+  }, { coalesceKey: `engineering:${field}` });
+}
+
+function updateEngineeringNumber(field, value, min, max) {
+  commitWorkspaceMutation(engineeringHistoryLabel(field), () => {
+    engineering[field] = Math.min(max, Math.max(min, Math.round(Number(value) || min)));
+  }, { coalesceKey: `engineering:${field}` });
 }
 
 function updateEngineeringPercent(field, value, min = 0, max = 200) {
-  engineering[field] = Math.min(max, Math.max(min, Math.round(Number(value) || 0)));
+  commitWorkspaceMutation(engineeringHistoryLabel(field), () => {
+    engineering[field] = Math.min(max, Math.max(min, Math.round(Number(value) || 0)));
+  }, { coalesceKey: `engineering:${field}` });
 }
 
 function updateLinkedDurationMs(group, value, minMs = MIN_TIMELINE_CLIP_MS, maxMs = MAX_TIMELINE_LOOP_MS) {
-  linked[group].durationMs = clampMilliseconds(value, minMs, maxMs);
+  commitWorkspaceMutation(linkedHistoryLabel(group, 'durationMs'), () => {
+    linked[group].durationMs = clampMilliseconds(value, minMs, maxMs);
+  }, { coalesceKey: `linked:${group}:durationMs` });
 }
 
 function updateLinkedDurationSeconds(group, seconds, minMs = MIN_TIMELINE_CLIP_MS, maxMs = MAX_TIMELINE_LOOP_MS) {
@@ -893,11 +1103,33 @@ function updateLinkedDurationSeconds(group, seconds, minMs = MIN_TIMELINE_CLIP_M
 }
 
 function updateCupChannelPercent(channel, value) {
-  linked.cup[channel] = Math.min(100, Math.max(0, Math.round(Number(value) || 0)));
+  commitWorkspaceMutation(`杯体 ${channel} 电机`, () => {
+    linked.cup[channel] = Math.min(100, Math.max(0, Math.round(Number(value) || 0)));
+  }, { coalesceKey: `linked:cup:${channel}` });
 }
 
 function updateCunzhiMotionPercent(value) {
-  linked.cunzhiMotion.valuePercent = Math.min(100, Math.max(0, Math.round(Number(value) || 0)));
+  commitWorkspaceMutation(linkedHistoryLabel('cunzhiMotion', 'valuePercent'), () => {
+    linked.cunzhiMotion.valuePercent = Math.min(100, Math.max(0, Math.round(Number(value) || 0)));
+  }, { coalesceKey: 'linked:cunzhiMotion:valuePercent' });
+}
+
+function updateCunzhiMotionEnabled(value) {
+  commitWorkspaceMutation('CUNZHI01 震动轨', () => {
+    linked.cunzhiMotion.enabled = value === true;
+  }, { coalesceKey: 'linked:cunzhiMotion:enabled' });
+}
+
+function updateEnemaCalibration(field, value) {
+  commitWorkspaceMutation(field === 'pump' ? '灌肠泵体' : '灌肠方向', () => {
+    linked.enema[field] = String(value || '');
+  }, { coalesceKey: `linked:enema:${field}` });
+}
+
+function updateCunzhiEnvelopePreviewAllowed(value) {
+  commitWorkspaceMutation('CUNZHI01 强弱轮廓预览', () => {
+    targets.allowCunzhiEnvelope = value === true;
+  }, { coalesceKey: 'targets:cunzhi-envelope' });
 }
 
 function presetBaseValues(kind) {
@@ -936,25 +1168,29 @@ function isPresetVisible(kind, value) {
 }
 
 function addPresetValue(kind, value) {
-  const normalized = normalizePresetValue(kind, value);
-  const hidden = hiddenPresetValues[kind] || [];
-  const hiddenIndex = hidden.indexOf(normalized);
-  if (hiddenIndex >= 0) hidden.splice(hiddenIndex, 1);
-  const base = presetBaseValues(kind);
-  const custom = customPresetValues[kind] || [];
-  if (!base.includes(normalized) && !custom.includes(normalized)) custom.push(normalized);
+  commitWorkspaceMutation('更新档位库', () => {
+    const normalized = normalizePresetValue(kind, value);
+    const hidden = hiddenPresetValues[kind] || [];
+    const hiddenIndex = hidden.indexOf(normalized);
+    if (hiddenIndex >= 0) hidden.splice(hiddenIndex, 1);
+    const base = presetBaseValues(kind);
+    const custom = customPresetValues[kind] || [];
+    if (!base.includes(normalized) && !custom.includes(normalized)) custom.push(normalized);
+  }, { coalesceKey: `preset:${kind}:add` });
 }
 
 function removePresetValue(kind, value) {
-  const normalized = normalizePresetValue(kind, value);
-  const custom = customPresetValues[kind] || [];
-  const customIndex = custom.indexOf(normalized);
-  if (customIndex >= 0) {
-    custom.splice(customIndex, 1);
-    return;
-  }
-  const hidden = hiddenPresetValues[kind] || [];
-  if (presetBaseValues(kind).includes(normalized) && !hidden.includes(normalized)) hidden.push(normalized);
+  commitWorkspaceMutation('更新档位库', () => {
+    const normalized = normalizePresetValue(kind, value);
+    const custom = customPresetValues[kind] || [];
+    const customIndex = custom.indexOf(normalized);
+    if (customIndex >= 0) {
+      custom.splice(customIndex, 1);
+      return;
+    }
+    const hidden = hiddenPresetValues[kind] || [];
+    if (presetBaseValues(kind).includes(normalized) && !hidden.includes(normalized)) hidden.push(normalized);
+  }, { coalesceKey: `preset:${kind}:remove` });
 }
 
 function previewStatusLabel(run) {
@@ -970,7 +1206,9 @@ function toggleElectricalChannel(channel) {
   const enabled = engineering.channels[channel] === true;
   const enabledCount = ['A', 'B'].filter((item) => engineering.channels[item] === true).length;
   if (enabled && enabledCount === 1) return;
-  engineering.channels[channel] = !enabled;
+  commitWorkspaceMutation(`${channel} 轨启用`, () => {
+    engineering.channels[channel] = !enabled;
+  }, { coalesceKey: `engineering:channel:${channel}` });
 }
 
 function profileShortLabel(profileId) {
@@ -1036,7 +1274,9 @@ const displaySlots = computed(() => {
 const activeSlotCount = computed(() => sceneSlots.value.length);
 
 function applyCupPreset(preset) {
-  [linked.cup.A, linked.cup.B, linked.cup.C] = preset.values;
+  commitWorkspaceMutation(`杯体动作 ${preset.label}`, () => {
+    [linked.cup.A, linked.cup.B, linked.cup.C] = preset.values;
+  });
 }
 
 function cupPresetActive(preset) {
@@ -1044,13 +1284,15 @@ function cupPresetActive(preset) {
 }
 
 function setEnemaAction(action) {
-  if (action === 'drain') {
-    linked.enema.pump = 'extraction';
+  commitWorkspaceMutation(linkedHistoryLabel('enema', 'action'), () => {
+    if (action === 'drain') {
+      linked.enema.pump = 'extraction';
+      linked.enema.state = 'forward';
+      return;
+    }
+    linked.enema.pump = 'peristaltic';
     linked.enema.state = 'forward';
-    return;
-  }
-  linked.enema.pump = 'peristaltic';
-  linked.enema.state = 'forward';
+  }, { coalesceKey: 'linked:enema:action' });
 }
 
 function enemaActionActive(action) {
@@ -1168,12 +1410,14 @@ function trackCellValue(cell, field) {
 
 function updateTrackCell(cell, field, value) {
   if (!cell.editable) return;
-  const edit = { ...trackCellEdit(cell) };
-  if (field === 'enabled') edit.enabled = value === true;
-  else if (field === 'countdownIncluded') edit.countdownIncluded = value === true;
-  else if (field === 'materialId') edit.materialId = String(value || cell.materialId || 'current');
-  else edit[field] = Math.round(Number(value) || 0);
-  trackCellOverrides[cell.key] = edit;
+  commitWorkspaceMutation(`${cell.slotLabel || '轨道'} ${cell.label} ${trackFieldHistoryLabel(field)}`, () => {
+    const edit = { ...trackCellEdit(cell) };
+    if (field === 'enabled') edit.enabled = value === true;
+    else if (field === 'countdownIncluded') edit.countdownIncluded = value === true;
+    else if (field === 'materialId') edit.materialId = String(value || cell.materialId || 'current');
+    else edit[field] = Math.round(Number(value) || 0);
+    trackCellOverrides[cell.key] = edit;
+  }, { coalesceKey: `track:${cell.key}:${field}` });
 }
 
 function trackCellTone(cell) {
@@ -1704,22 +1948,23 @@ function materialDuplicateHint(item) {
 
 function toggleMaterialFavorite(item) {
   if (item.disabled || item.restoreAll) return;
-  materialWorkbench.lastAssignedSummary = '';
-  const id = String(item.value || '');
-  if (!id) return;
-  if (materialFavoriteById(id)) {
-    materialWorkbench.favoriteIds = materialWorkbench.favoriteIds.filter((value) => value !== id);
+  commitWorkspaceMutation(`${materialFavorite(item) ? '取消收藏' : '收藏'} ${item.label}`, () => {
+    materialWorkbench.lastAssignedSummary = '';
+    const id = String(item.value || '');
+    if (!id) return;
+    if (materialFavoriteById(id)) {
+      materialWorkbench.favoriteIds = materialWorkbench.favoriteIds.filter((value) => value !== id);
+      materialWorkbench.lastMovedId = '';
+      materialWorkbench.lastAssignedSummary = `${item.label} · 已取消收藏`;
+      return;
+    }
+    materialWorkbench.favoriteIds = [id, ...materialWorkbench.favoriteIds.filter((value) => value !== id)].slice(0, 80);
     materialWorkbench.lastMovedId = '';
-    materialWorkbench.lastAssignedSummary = `${item.label} · 已取消收藏`;
-    return;
-  }
-  materialWorkbench.favoriteIds = [id, ...materialWorkbench.favoriteIds.filter((value) => value !== id)].slice(0, 80);
-  materialWorkbench.lastMovedId = '';
-  materialWorkbench.lastAssignedSummary = `${item.label} · 已收藏`;
+    materialWorkbench.lastAssignedSummary = `${item.label} · 已收藏`;
+  });
 }
 
 function selectShelfMaterial(item) {
-  materialWorkbench.lastAssignedSummary = '';
   if (item.restoreAll) {
     restoreHiddenMaterials();
     return;
@@ -1731,7 +1976,10 @@ function selectShelfMaterial(item) {
   const cell = selectedTrack.value?.cell;
   if (!cell?.editable || cell.blocked) return;
   if (!cell.materialOptions.some((option) => option.value === item.value)) return;
-  updateTrackCell(cell, 'materialId', item.value);
+  commitWorkspaceMutation(`分配 ${item.label}`, () => {
+    materialWorkbench.lastAssignedSummary = '';
+    updateTrackCell(cell, 'materialId', item.value);
+  });
 }
 
 function toggleMaterialPoolExpanded() {
@@ -1809,12 +2057,14 @@ function buildMaterialAssignmentPlan(materials) {
 function assignSelectedShelfMaterial() {
   const plan = materialBatchAssignmentPlan.value;
   if (!plan.length) return;
-  for (const { material, target } of plan) updateTrackCell(target.cell, 'materialId', material.value);
-  selectedTrackKey.value = plan[0].target.cell.key;
-  const firstTarget = materialAssignmentTargetName(plan[0].target);
-  materialWorkbench.lastAssignedSummary = `已铺 ${plan.length} 轨 · ${firstTarget}${plan.length > 1 ? ' 等' : ''}`;
-  const assignedIds = new Set(plan.map(({ material }) => material.value));
-  materialWorkbench.selectedIds = materialWorkbench.selectedIds.filter((id) => !assignedIds.has(id));
+  commitWorkspaceMutation(`铺 ${plan.length} 条波形`, () => {
+    for (const { material, target } of plan) updateTrackCell(target.cell, 'materialId', material.value);
+    selectedTrackKey.value = plan[0].target.cell.key;
+    const firstTarget = materialAssignmentTargetName(plan[0].target);
+    materialWorkbench.lastAssignedSummary = `已铺 ${plan.length} 轨 · ${firstTarget}${plan.length > 1 ? ' 等' : ''}`;
+    const assignedIds = new Set(plan.map(({ material }) => material.value));
+    materialWorkbench.selectedIds = materialWorkbench.selectedIds.filter((id) => !assignedIds.has(id));
+  });
 }
 
 function previewSelectedMaterials() {
@@ -1826,10 +2076,13 @@ function previewSelectedMaterials() {
 
 function hideSelectedShelfMaterials() {
   const selectedIds = [...materialWorkbench.selectedIds];
-  for (const item of materialShelfItems.value) {
-    if (selectedIds.includes(item.value)) hideShelfMaterial(item);
-  }
-  materialWorkbench.selectedIds = [];
+  if (!selectedIds.length) return;
+  commitWorkspaceMutation(`移出 ${selectedIds.length} 个波形`, () => {
+    for (const item of materialShelfItems.value) {
+      if (selectedIds.includes(item.value)) hideShelfMaterial(item);
+    }
+    materialWorkbench.selectedIds = [];
+  });
 }
 
 function canReorderShelfMaterial(item) {
@@ -1846,29 +2099,34 @@ function canMoveShelfMaterial(item, direction) {
 
 function moveShelfMaterial(item, direction) {
   if (!canMoveShelfMaterial(item, direction)) return;
-  materialWorkbench.lastAssignedSummary = '';
-  const visibleIds = materialOptions.value.map((entry) => entry.value);
-  const currentIndex = visibleIds.indexOf(item.value);
-  const targetId = visibleIds[currentIndex + direction];
-  const nextOrder = normalizedMaterialOrderIds().filter((id) => id !== item.value);
-  const targetIndex = nextOrder.indexOf(targetId);
-  nextOrder.splice(direction < 0 ? targetIndex : targetIndex + 1, 0, item.value);
-  materialWorkbench.order = nextOrder;
-  materialWorkbench.lastMovedId = item.value;
+  commitWorkspaceMutation(`调整 ${item.label} 顺序`, () => {
+    materialWorkbench.lastAssignedSummary = '';
+    const visibleIds = materialOptions.value.map((entry) => entry.value);
+    const currentIndex = visibleIds.indexOf(item.value);
+    const targetId = visibleIds[currentIndex + direction];
+    const nextOrder = normalizedMaterialOrderIds().filter((id) => id !== item.value);
+    const targetIndex = nextOrder.indexOf(targetId);
+    nextOrder.splice(direction < 0 ? targetIndex : targetIndex + 1, 0, item.value);
+    materialWorkbench.order = nextOrder;
+    materialWorkbench.lastMovedId = item.value;
+  }, { coalesceKey: 'material:order' });
 }
 
 function reorderShelfMaterial(dragId, targetId) {
   if (!dragId || !targetId || dragId === targetId) return false;
-  materialWorkbench.lastAssignedSummary = '';
-  const visibleIds = materialOptions.value.map((entry) => entry.value);
-  const fromIndex = visibleIds.indexOf(dragId);
-  const targetIndex = visibleIds.indexOf(targetId);
-  if (fromIndex < 0 || targetIndex < 0) return false;
-  const nextOrder = normalizedMaterialOrderIds().filter((id) => id !== dragId);
-  nextOrder.splice(Math.min(targetIndex, nextOrder.length), 0, dragId);
-  materialWorkbench.order = nextOrder;
-  materialWorkbench.lastMovedId = dragId;
-  return true;
+  const material = orderedSourceMaterialOptions.value.find((item) => item.value === dragId);
+  return commitWorkspaceMutation(`调整 ${material?.label || '波形'} 顺序`, () => {
+    materialWorkbench.lastAssignedSummary = '';
+    const visibleIds = materialOptions.value.map((entry) => entry.value);
+    const fromIndex = visibleIds.indexOf(dragId);
+    const targetIndex = visibleIds.indexOf(targetId);
+    if (fromIndex < 0 || targetIndex < 0) return false;
+    const nextOrder = normalizedMaterialOrderIds().filter((id) => id !== dragId);
+    nextOrder.splice(Math.min(targetIndex, nextOrder.length), 0, dragId);
+    materialWorkbench.order = nextOrder;
+    materialWorkbench.lastMovedId = dragId;
+    return true;
+  }, { coalesceKey: 'material:order' });
 }
 
 function clearMaterialDragState() {
@@ -1959,20 +2217,24 @@ function handleMaterialReorderKeydown(event, item) {
 
 function hideShelfMaterial(item) {
   if (item.disabled || item.restoreAll || materialWorkbench.hiddenIds.includes(item.value)) return;
-  materialWorkbench.lastAssignedSummary = '';
-  const cell = selectedTrack.value?.cell;
-  if (cell?.editable && !cell.blocked && trackCellValue(cell, 'materialId') === item.value) {
-    updateTrackCell(cell, 'materialId', item.value);
-  }
-  materialWorkbench.hiddenIds.push(item.value);
-  if (materialWorkbench.previewId === item.value) materialWorkbench.previewId = '';
-  if (materialWorkbench.previewIntentId === item.value) clearMaterialNaturalPreview();
-  materialWorkbench.selectedIds = materialWorkbench.selectedIds.filter((id) => id !== item.value);
+  commitWorkspaceMutation(`移出 ${item.label}`, () => {
+    materialWorkbench.lastAssignedSummary = '';
+    const cell = selectedTrack.value?.cell;
+    if (cell?.editable && !cell.blocked && trackCellValue(cell, 'materialId') === item.value) {
+      updateTrackCell(cell, 'materialId', item.value);
+    }
+    materialWorkbench.hiddenIds.push(item.value);
+    if (materialWorkbench.previewId === item.value) materialWorkbench.previewId = '';
+    if (materialWorkbench.previewIntentId === item.value) clearMaterialNaturalPreview();
+    materialWorkbench.selectedIds = materialWorkbench.selectedIds.filter((id) => id !== item.value);
+  });
 }
 
 function restoreHiddenMaterials() {
-  materialWorkbench.lastAssignedSummary = '';
-  materialWorkbench.hiddenIds = [];
+  commitWorkspaceMutation('恢复隐藏波形', () => {
+    materialWorkbench.lastAssignedSummary = '';
+    materialWorkbench.hiddenIds = [];
+  });
 }
 
 function materialPreviewing(item) {
@@ -2603,6 +2865,16 @@ defineExpose({ mappingLabel });
             {{ previewRun?.status === 'running' ? '停止检查' : (state.sceneProjectPreviewBusy ? '检查中' : '检查编排') }}
           </button>
           <button type="button" class="scene-project__command-secondary" @click="emit('request-materials', source)">补充波形</button>
+          <section class="scene-project__history-dock" aria-label="工作台撤销与重做">
+            <span class="scene-project__history-live" role="status" aria-live="polite" :aria-label="workspaceHistory.ariaMessage">
+              <Clock3 :size="11" aria-hidden="true" />
+              <em>{{ workspaceHistoryDisplayText }}</em>
+            </span>
+            <span class="scene-project__history-buttons">
+              <button type="button" :disabled="!canUndoWorkspace" :aria-label="canUndoWorkspace ? `撤销 ${workspaceHistory.undoStack[workspaceHistory.undoStack.length - 1]?.label}` : '没有可撤销操作'" @click="undoWorkspaceAction">撤销</button>
+              <button type="button" :disabled="!canRedoWorkspace" :aria-label="canRedoWorkspace ? `重做 ${workspaceHistory.redoStack[workspaceHistory.redoStack.length - 1]?.label}` : '没有可重做操作'" @click="redoWorkspaceAction">重做</button>
+            </span>
+          </section>
         </div>
       </section>
 
@@ -2814,7 +3086,7 @@ defineExpose({ mappingLabel });
                         <button type="button" :disabled="!isPresetVisible('trackDurationMs', linked.cup.durationMs)" @click="removePresetValue('trackDurationMs', linked.cup.durationMs)">删除当前档位</button>
                       </div>
                       <div class="scene-project__preset-cloud">
-                        <button v-for="duration in trackDurationChoices" :key="duration" type="button" :data-active="linked.cup.durationMs === duration" @click="linked.cup.durationMs = duration">{{ formatDuration(duration) }}</button>
+                        <button v-for="duration in trackDurationChoices" :key="duration" type="button" :data-active="linked.cup.durationMs === duration" @click="updateLinkedDurationMs('cup', duration)">{{ formatDuration(duration) }}</button>
                       </div>
                     </details>
                   </section>
@@ -2834,7 +3106,7 @@ defineExpose({ mappingLabel });
                           <button type="button" :disabled="!isPresetVisible('actuatorPercent', linked.cup[channel])" @click="removePresetValue('actuatorPercent', linked.cup[channel])">删除当前档位</button>
                         </div>
                         <div class="scene-project__preset-cloud">
-                          <button v-for="preset in actuatorPercentChoices" :key="preset.value" type="button" :data-active="linked.cup[channel] === preset.value" @click="linked.cup[channel] = preset.value">{{ preset.label }}</button>
+                          <button v-for="preset in actuatorPercentChoices" :key="preset.value" type="button" :data-active="linked.cup[channel] === preset.value" @click="updateCupChannelPercent(channel, preset.value)">{{ preset.label }}</button>
                         </div>
                       </details>
                     </section>
@@ -2860,15 +3132,15 @@ defineExpose({ mappingLabel });
                         <button type="button" :disabled="!isPresetVisible('trackDurationMs', linked.enema.durationMs)" @click="removePresetValue('trackDurationMs', linked.enema.durationMs)">删除当前档位</button>
                       </div>
                       <div class="scene-project__preset-cloud">
-                        <button v-for="duration in trackDurationChoices" :key="duration" type="button" :data-active="linked.enema.durationMs === duration" @click="linked.enema.durationMs = duration">{{ formatDuration(duration) }}</button>
+                        <button v-for="duration in trackDurationChoices" :key="duration" type="button" :data-active="linked.enema.durationMs === duration" @click="updateLinkedDurationMs('enema', duration)">{{ formatDuration(duration) }}</button>
                       </div>
                     </details>
                   </section>
-                  <details class="scene-project__device-tuning"><summary><span>泵体校准</span><ChevronDown :size="14" /></summary><div class="scene-project__linked-fields"><label><span>泵体</span><select v-model="linked.enema.pump"><option value="peristaltic">蠕动泵</option><option value="extraction">抽水泵</option></select></label><label><span>方向</span><select v-model="linked.enema.state"><option value="forward">正向</option><option v-if="linked.enema.pump === 'peristaltic'" value="reverse">反向</option><option value="stop">停止</option></select></label></div></details>
+                  <details class="scene-project__device-tuning"><summary><span>泵体校准</span><ChevronDown :size="14" /></summary><div class="scene-project__linked-fields"><label><span>泵体</span><select :value="linked.enema.pump" @change="updateEnemaCalibration('pump', $event.target.value)"><option value="peristaltic">蠕动泵</option><option value="extraction">抽水泵</option></select></label><label><span>方向</span><select :value="linked.enema.state" @change="updateEnemaCalibration('state', $event.target.value)"><option value="forward">正向</option><option v-if="linked.enema.pump === 'peristaltic'" value="reverse">反向</option><option value="stop">停止</option></select></label></div></details>
                 </div>
               </article>
               <article v-if="familyCount('cunzhi') > 0" class="scene-project__device-editor" :data-enabled="linked.cunzhiMotion.enabled">
-                <header><label><input v-model="linked.cunzhiMotion.enabled" type="checkbox" role="switch" /><span><strong>CUNZHI01 震动轨</strong><small>电输出、压力和踮脚感应保持分离</small></span></label></header>
+                <header><label><input :checked="linked.cunzhiMotion.enabled" type="checkbox" role="switch" @change="updateCunzhiMotionEnabled($event.target.checked)" /><span><strong>CUNZHI01 震动轨</strong><small>电输出、压力和踮脚感应保持分离</small></span></label></header>
                 <div v-if="linked.cunzhiMotion.enabled" class="scene-project__device-body">
                   <section class="scene-project__value-picker scene-project__value-picker--compact">
                     <header>
@@ -2885,7 +3157,7 @@ defineExpose({ mappingLabel });
                         <button type="button" :disabled="!isPresetVisible('actuatorPercent', linked.cunzhiMotion.valuePercent)" @click="removePresetValue('actuatorPercent', linked.cunzhiMotion.valuePercent)">删除当前档位</button>
                       </div>
                       <div class="scene-project__preset-cloud">
-                        <button v-for="preset in actuatorPercentChoices" :key="preset.value" type="button" :data-active="linked.cunzhiMotion.valuePercent === preset.value" @click="linked.cunzhiMotion.valuePercent = preset.value">{{ preset.label }}</button>
+                        <button v-for="preset in actuatorPercentChoices" :key="preset.value" type="button" :data-active="linked.cunzhiMotion.valuePercent === preset.value" @click="updateCunzhiMotionPercent(preset.value)">{{ preset.label }}</button>
                       </div>
                     </details>
                   </section>
@@ -2904,7 +3176,7 @@ defineExpose({ mappingLabel });
                         <button type="button" :disabled="!isPresetVisible('trackDurationMs', linked.cunzhiMotion.durationMs)" @click="removePresetValue('trackDurationMs', linked.cunzhiMotion.durationMs)">删除当前档位</button>
                       </div>
                       <div class="scene-project__preset-cloud">
-                        <button v-for="duration in trackDurationChoices" :key="duration" type="button" :data-active="linked.cunzhiMotion.durationMs === duration" @click="linked.cunzhiMotion.durationMs = duration">{{ formatDuration(duration) }}</button>
+                        <button v-for="duration in trackDurationChoices" :key="duration" type="button" :data-active="linked.cunzhiMotion.durationMs === duration" @click="updateLinkedDurationMs('cunzhiMotion', duration)">{{ formatDuration(duration) }}</button>
                       </div>
                     </details>
                   </section>
@@ -3063,7 +3335,7 @@ defineExpose({ mappingLabel });
                       <button type="button" :disabled="!isPresetVisible('strengthPercent', engineering.strengthPercent)" @click="removePresetValue('strengthPercent', engineering.strengthPercent)">删除当前档位</button>
                     </div>
                     <div class="scene-project__preset-cloud">
-                      <button v-for="preset in strengthPresetChoices" :key="preset.value" type="button" :data-active="engineering.strengthPercent === preset.value" @click="engineering.strengthPercent = preset.value">{{ preset.label }}</button>
+                      <button v-for="preset in strengthPresetChoices" :key="preset.value" type="button" :data-active="engineering.strengthPercent === preset.value" @click="updateEngineeringPercent('strengthPercent', preset.value, 10, 150)">{{ preset.label }}</button>
                     </div>
                   </details>
                 </section>
@@ -3082,7 +3354,7 @@ defineExpose({ mappingLabel });
                       <button type="button" :disabled="!isPresetVisible('speedPercent', engineering.speedPercent)" @click="removePresetValue('speedPercent', engineering.speedPercent)">删除当前档位</button>
                     </div>
                     <div class="scene-project__preset-cloud">
-                      <button v-for="preset in speedPresetChoices" :key="preset.value" type="button" :data-active="engineering.speedPercent === preset.value" @click="engineering.speedPercent = preset.value">{{ preset.label }}</button>
+                      <button v-for="preset in speedPresetChoices" :key="preset.value" type="button" :data-active="engineering.speedPercent === preset.value" @click="updateEngineeringPercent('speedPercent', preset.value, 25, 200)">{{ preset.label }}</button>
                     </div>
                   </details>
                 </section>
@@ -3128,7 +3400,7 @@ defineExpose({ mappingLabel });
                       <button type="button" :disabled="!isPresetVisible('globalDurationMs', engineering.loopDurationMs)" @click="removePresetValue('globalDurationMs', engineering.loopDurationMs)">删除当前档位</button>
                     </div>
                     <div class="scene-project__preset-cloud">
-                      <button v-for="duration in globalDurationChoices" :key="duration" type="button" :data-active="engineering.loopDurationMs === duration" @click="engineering.loopDurationMs = duration">{{ formatDuration(duration) }}</button>
+                      <button v-for="duration in globalDurationChoices" :key="duration" type="button" :data-active="engineering.loopDurationMs === duration" @click="updateEngineeringMilliseconds('loopDurationMs', duration, 50, 3_600_000)">{{ formatDuration(duration) }}</button>
                     </div>
                   </details>
                 </section>
@@ -3147,7 +3419,7 @@ defineExpose({ mappingLabel });
                       <button type="button" :disabled="!isPresetVisible('countdownMs', engineering.totalDurationMs)" @click="removePresetValue('countdownMs', engineering.totalDurationMs)">删除当前档位</button>
                     </div>
                     <div class="scene-project__preset-cloud">
-                      <button v-for="preset in countdownChoices" :key="preset.value" type="button" :data-active="engineering.totalDurationMs === preset.value" @click="engineering.totalDurationMs = preset.value">{{ preset.label }}</button>
+                      <button v-for="preset in countdownChoices" :key="preset.value" type="button" :data-active="engineering.totalDurationMs === preset.value" @click="updateEngineeringMilliseconds('totalDurationMs', preset.value, 0, 3_600_000)">{{ preset.label }}</button>
                     </div>
                   </details>
                 </section>
@@ -3245,17 +3517,17 @@ defineExpose({ mappingLabel });
         <section>
           <header><SlidersHorizontal :size="15" /><strong>波形与时钟</strong></header>
           <div class="scene-project__fields">
-            <label v-if="electricalSource"><span>脉冲频率</span><span class="scene-project__number"><input v-model.number="engineering.frequencyHz" type="number" min="1" max="240" step="1" /><em>Hz</em></span></label>
-            <label v-if="electricalSource"><span>脉冲宽度</span><span class="scene-project__number"><input v-model.number="engineering.pulseWidthUs" type="number" min="0" max="100" step="1" /><em>us</em></span></label>
-            <label v-if="electricalSource"><span>相位偏移</span><span class="scene-project__number"><input v-model.number="engineering.phaseDegrees" type="number" min="0" max="360" step="1" /><em>deg</em></span></label>
-            <label v-if="electricalSource"><span>采样间隔</span><span class="scene-project__number"><input v-model.number="engineering.sampleIntervalMs" type="number" min="1" max="60000" step="1" /><em>ms</em></span></label>
-            <label v-if="electricalSource"><span>每圈时长</span><span class="scene-project__number"><input v-model.number="engineering.loopDurationMs" type="number" min="50" max="3600000" step="50" /><em>ms</em></span></label>
-            <label><span>总倒计时</span><span class="scene-project__number"><input v-model.number="engineering.totalDurationMs" type="number" min="0" max="3600000" step="1000" /><em>ms</em></span></label>
-            <label><span>节拍速度</span><span class="scene-project__number"><input v-model.number="engineering.tempoBpm" type="number" min="20" max="400" step="1" /><em>BPM</em></span></label>
-            <label><span>每小节拍数</span><span class="scene-project__number"><input v-model.number="engineering.beatsPerBar" type="number" min="1" max="16" step="1" /><em>拍</em></span></label>
-            <label><span>拍号单位</span><select v-model.number="engineering.beatUnit"><option :value="2">二分音符</option><option :value="4">四分音符</option><option :value="8">八分音符</option><option :value="16">十六分音符</option></select></label>
-            <label><span>漂移上限</span><span class="scene-project__number"><input v-model.number="engineering.maxDriftMs" type="number" min="10" max="2000" step="10" /><em>ms</em></span></label>
-            <label><span>回读失效</span><span class="scene-project__number"><input v-model.number="engineering.staleReadbackMs" type="number" min="50" max="10000" step="50" /><em>ms</em></span></label>
+            <label v-if="electricalSource"><span>脉冲频率</span><span class="scene-project__number"><input :value="engineering.frequencyHz" type="number" min="1" max="240" step="1" @input="updateEngineeringNumber('frequencyHz', $event.target.value, 1, 240)" /><em>Hz</em></span></label>
+            <label v-if="electricalSource"><span>脉冲宽度</span><span class="scene-project__number"><input :value="engineering.pulseWidthUs" type="number" min="0" max="100" step="1" @input="updateEngineeringNumber('pulseWidthUs', $event.target.value, 0, 100)" /><em>us</em></span></label>
+            <label v-if="electricalSource"><span>相位偏移</span><span class="scene-project__number"><input :value="engineering.phaseDegrees" type="number" min="0" max="360" step="1" @input="updateEngineeringNumber('phaseDegrees', $event.target.value, 0, 360)" /><em>deg</em></span></label>
+            <label v-if="electricalSource"><span>采样间隔</span><span class="scene-project__number"><input :value="engineering.sampleIntervalMs" type="number" min="1" max="60000" step="1" @input="updateEngineeringNumber('sampleIntervalMs', $event.target.value, 1, 60000)" /><em>ms</em></span></label>
+            <label v-if="electricalSource"><span>每圈时长</span><span class="scene-project__number"><input :value="engineering.loopDurationMs" type="number" min="50" max="3600000" step="50" @input="updateEngineeringMilliseconds('loopDurationMs', $event.target.value, 50, 3600000)" /><em>ms</em></span></label>
+            <label><span>总倒计时</span><span class="scene-project__number"><input :value="engineering.totalDurationMs" type="number" min="0" max="3600000" step="1000" @input="updateEngineeringMilliseconds('totalDurationMs', $event.target.value, 0, 3600000)" /><em>ms</em></span></label>
+            <label><span>节拍速度</span><span class="scene-project__number"><input :value="engineering.tempoBpm" type="number" min="20" max="400" step="1" @input="updateEngineeringNumber('tempoBpm', $event.target.value, 20, 400)" /><em>BPM</em></span></label>
+            <label><span>每小节拍数</span><span class="scene-project__number"><input :value="engineering.beatsPerBar" type="number" min="1" max="16" step="1" @input="updateEngineeringNumber('beatsPerBar', $event.target.value, 1, 16)" /><em>拍</em></span></label>
+            <label><span>拍号单位</span><select :value="engineering.beatUnit" @change="updateEngineeringNumber('beatUnit', $event.target.value, 2, 16)"><option :value="2">二分音符</option><option :value="4">四分音符</option><option :value="8">八分音符</option><option :value="16">十六分音符</option></select></label>
+            <label><span>漂移上限</span><span class="scene-project__number"><input :value="engineering.maxDriftMs" type="number" min="10" max="2000" step="10" @input="updateEngineeringNumber('maxDriftMs', $event.target.value, 10, 2000)" /><em>ms</em></span></label>
+            <label><span>回读失效</span><span class="scene-project__number"><input :value="engineering.staleReadbackMs" type="number" min="50" max="10000" step="50" @input="updateEngineeringNumber('staleReadbackMs', $event.target.value, 50, 10000)" /><em>ms</em></span></label>
           </div>
           <p class="scene-project__sampling-policy">运行时采样由系统自动处理：活跃时优先最低安全延迟，闲置时自动回退省电；这里不再提供无意义的手动采样模式开关。</p>
         </section>
@@ -3265,7 +3537,7 @@ defineExpose({ mappingLabel });
             <span v-for="profileId in electricalProfiles" :key="profileId"><strong>{{ profileShortLabel(profileId) }}</strong><small>{{ profileLabels[profileId] || profileId }}</small></span>
             <span v-if="!electricalProfiles.length"><strong>无电刺激主机</strong><small>在设备联动中增加 DG-Lab、YCY EMS 或 CUNZHI01</small></span>
           </div>
-          <label v-if="familyCount('cunzhi') > 0" class="scene-project__lossy"><input v-model="targets.allowCunzhiEnvelope" type="checkbox" /><span><strong>仅预览 CUNZHI01 强弱轮廓</strong><small>频率、脉宽与相位会丢失，仍不可执行</small></span></label>
+          <label v-if="familyCount('cunzhi') > 0" class="scene-project__lossy"><input :checked="targets.allowCunzhiEnvelope" type="checkbox" @change="updateCunzhiEnvelopePreviewAllowed($event.target.checked)" /><span><strong>仅预览 CUNZHI01 强弱轮廓</strong><small>频率、脉宽与相位会丢失，仍不可执行</small></span></label>
         </section>
       </div>
     </details>

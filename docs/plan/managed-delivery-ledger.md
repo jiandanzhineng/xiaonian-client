@@ -1609,3 +1609,46 @@ continuity, phone access for lower-priority link/log panels, packaged/native
 evidence, low-resource proof, real-user approval, independent main-client
 binding and hardware readback. Hardware output remains unauthorized and
 `blocked`.
+
+## Current Round: Workspace Reversible Action Trust
+
+Live objective: make the production waveform Workspace safer to explore by
+adding same-surface recent-action feedback plus undo/redo for local editor
+mutations. This is a focused trust-layer slice in `SceneProjectPanel.vue`,
+`workspace.css` and the Workspace verifier; it does not create a history page,
+control center, drawer, second editor or any hardware execution path.
+
+Actual-use script: the user applies a transparent template, adjusts a global or
+selected-track value, lays waveforms onto tracks, favorites/hides/reorders
+materials, changes YCY cup/enema or CUNZHI01 typed actuator values, notices the
+`刚刚` feedback in the command hero and can immediately undo or redo without
+leaving the timeline/device context.
+
+2026-08-11 focused evidence update: `SceneProjectPanel.vue` now owns a bounded
+Workspace-local snapshot history with `commitWorkspaceMutation`,
+`undoWorkspaceAction` and `redoWorkspaceAction`. The command hero shows a compact
+`刚刚 / 撤销 / 重做` dock with dynamic disabled states and ARIA status feedback.
+Critical mutations are routed through the history wrapper, including transparent
+templates, fleet counts, track overrides, material pool actions, preset library
+updates, global engineering/current-value controls, YCY cup/enema values,
+CUNZHI01 motion/envelope preview and advanced engineering inputs. `workspace.css`
+keeps the history dock compact on phone widths without clipping the current
+track or pushing the first lane below the fold.
+
+Evidence level: `mock-tested`. Focused commands passed:
+`node --test tests/frontend/layout-contract.test.mjs` (`32/32`),
+`node --test tests/frontend/waveformProjectDraft.test.mjs` (`20/20`),
+`node --check scripts/verify-waveform-workspace-browser.js`,
+`npm run build -- --mode production`, `git diff --check` and
+`npm run verify:waveform-workspace:browser`. The browser verifier now proves
+template apply -> undo -> redo on the real page, no history drawer/page/manager,
+the required width/theme/source matrix, continuous resize, 125% zoom, keyboard
+order, JSON intake, CUNZHI01 fail-closed mutation control, candidate blocking,
+NLE device/channel visualization, embedded source intake-only ownership and
+output-free plan-only compilation.
+
+Unfinished carried forward: history is local editor recovery only. Cross-surface
+history, persistent project versions, multi-clip undo/versioning, backend
+material payload history, final flagship Workspace acceptance, packaged/native
+evidence, low-resource proof, real-user approval, independent main-client
+binding and hardware readback remain `blocked`.

@@ -1,5 +1,187 @@
 # Quality Decay Ledger
 
+## 2026-08-11 Workspace Reversible Action Trust Slice
+
+Base commit and rollback point: `aed9630` (`checkpoint: widen waveform
+workspace canvas`) on branch `GDDZ`. Worktree at round start was clean except
+unrelated untracked `tmp/`, which remains untouched. Scope is the production
+Workspace `SceneProjectPanel.vue`, the Workspace CSS, focused layout/browser
+contracts and durable planning records. This round is explicitly output-free:
+no scheduler route, BLE, MQTT, firmware, independent main-client transport,
+credential, authorization token or physical-device binding is edited or
+claimed; hardware evidence remains `blocked`.
+
+### Before Action
+
+Actual-use script: the user opens `工作区`, applies a transparent template,
+lays one or more waveforms onto visible A/B or typed tracks, adjusts a current
+value, or hides/favorites a waveform. The user must immediately see what just
+happened and have a safe way to undo and redo it on the same surface without
+opening another page, drawer, control center, history board or protocol-style
+form. This is the trust layer that lets a dense creator workspace feel
+intuitive: users can explore because the consequence and recovery path are
+visible.
+
+False assumption being corrected: earlier focused slices made individual
+controls more direct, but still treated one-way mutations as acceptable once
+the UI looked compact and tests passed. That is not flagship software. A
+Premiere/Final Cut/GarageBand-like object model needs reversible actions,
+recent-action feedback and keyboard-accessible recovery before users will dare
+to manipulate timelines, materials and device tracks freely.
+
+Defect-class sibling audit: edited surface is the production waveform/scene
+Workspace command hero, material pool, templates, selected-track editor,
+timeline drag and sidecar controls. Sibling surfaces checked conceptually for
+the same class are cold-start conversation, global judgment strip, Settings
+device/control/model/diagnostics, global pet compact/expanded state and
+SillyTavern compatibility. This slice fixes only the Workspace local history
+seam; cross-surface command history, native packaged evidence, Settings/pet
+recovery, low-resource and real-user acceptance remain blocked siblings.
+
+Invocation evidence for this round: `node /Users/apple/.agent/verify-entrypoints.js`
+passed; reread `/Users/apple/.agent/DEVELOPMENT.md`, project `AGENTS.md`,
+requirements charter, product roadmap, verification matrix, managed ledger,
+this ledger, `ui-ux-pro-max` `SKILL.md`, `quick-reference.md`, `pro-rules.md`,
+`docs/design/xiaonian-waveform-workbench-design-system.md` and
+`design-system/xiaonian-waveform-workbench/MASTER.md`; checked `npx`
+availability for Playwright. Ran `ui-ux-pro-max` design-system query `desktop
+companion waveform scene editor Apple-like dense creator workspace undo history
+direct manipulation` with variance `8`, motion `6`, density `8`; UX query
+`undo history direct manipulation timeline keyboard accessibility reversible
+action feedback`; and Vue stack query `Vue desktop interactive editor timeline
+state aria keyboard responsive`. Selected rules: keyboard access, dynamic ARIA,
+visible feedback, undo support, compact dense hierarchy, direct manipulation,
+same-surface state and 150-300ms cause-effect feedback. Rejected raw
+recommendations: marketing minimal single-column, lots of whitespace as proof
+of quality, violet/cyber default skin, all-monospace UI, decorative-only
+stagger motion and any extra route or drawer.
+
+Aceternity evidence: scanned the local registry at offsets `0`, `100` and
+`200`, confirming `276` items. Viewed `@aceternity/timeline`,
+`@aceternity/stateful-button`, `@aceternity/focus-cards`,
+`@aceternity/draggable-card`, `@aceternity/tabs`,
+`@aceternity/floating-dock`, `@aceternity/file-upload`,
+`@aceternity/background-lines`, `@aceternity/noise-background` and
+`@aceternity/loader`. Adopted transferable ideas only: timeline causality,
+stateful command feedback, active/focus emphasis, visible drag affordance,
+compact dock actions, same-surface source intake and low-cost ambience.
+Rejected direct React/Tailwind/Radix/Motion imports, hover-only critical
+controls, scroll-story timelines, infinite animation, giant component galleries
+and any history UI that would displace STOP/status/timeline.
+
+One-step horizon: add a bounded local history stack around existing Workspace
+mutations, expose compact `撤销/重做/刚刚` controls in the command hero, and
+prove template apply undo/redo in the real browser matrix. Ten-step horizon:
+material-library persistence, generated materials, multi-clip copy, timeline
+selection and stale-preview recovery can reuse the same reversible-action seam
+instead of regrowing source-specific managers. Hundred-step horizon: as
+DG-Lab, YCY/Yokonex, CUNZHI01 and future adapters expand, a single reversible
+project model prevents brand/protocol features from becoming separate shallow
+editors and preserves migration/recovery semantics across desktop/mobile/
+embedded shells.
+
+Counterfactual: a local snapshot history can become fake confidence if it
+claims to undo physical output, backend persistence or independent main-client
+state. Guard: this slice is named and tested as Workspace-local, output-free
+history; it only restores editor state and does not touch execution,
+authorization or hardware routes.
+
+Planned falsification tests: static contracts must require a Workspace history
+object, snapshot/restore functions, `undoWorkspaceAction`,
+`redoWorkspaceAction`, compact command-hero history classes, dynamic disabled
+states and no history drawer/page/manager. Browser verification must prove a
+visible action path: apply a real template, see `刚刚`, undo back to the
+previous selected track/device/countdown state, redo to restore the template,
+and keep the existing viewport/theme/source/text-fit/no-output matrix intact.
+
+### Completed Evidence
+
+Implementation result: `SceneProjectPanel.vue` now has a bounded
+Workspace-local snapshot history (`WORKSPACE_HISTORY_LIMIT = 24`) for the
+current editor state: global engineering values, fleet counts, target flags,
+linked typed actuators, selected track/source, track overrides, material
+workbench order/hidden/favorite/selection state and preset libraries. The
+command hero exposes a compact same-surface `刚刚 / 撤销 / 重做` dock with
+dynamic disabled states and `aria-live` feedback. High-frequency mutations now
+go through `commitWorkspaceMutation`: transparent templates, fleet counts,
+global current-value controls, selected-track edits, material favorite/order/
+assignment/hide/restore, YCY cup/enema values, CUNZHI01 motion/envelope preview
+and advanced engineering inputs. The visible history label is compacted so it
+does not rely on CSS clipping, while full labels remain in accessible button
+names.
+
+Responsive result: mobile command hero keeps the task order as XiaoNian
+judgment, current track, actions/history and compact status capsules. This
+repaired two real browser failures caught during verification: `320px` first
+lost the current-track title to clipping, then lost the first timeline lane
+below the fold after the history dock grew. The final CSS keeps the selected
+track readable, keeps undo/redo in one compact row and preserves first-lane
+visibility.
+
+Focused evidence level: `mock-tested`. Commands passed:
+`node --test tests/frontend/layout-contract.test.mjs` (`32/32`),
+`node --test tests/frontend/waveformProjectDraft.test.mjs` (`20/20`),
+`node --check scripts/verify-waveform-workspace-browser.js`,
+`npm run build -- --mode production`, `git diff --check` and
+`npm run verify:waveform-workspace:browser`. The browser verifier now proves:
+fresh history starts disabled; applying `三设备错峰` shows
+`刚刚：套用 三设备错峰`; undo clears the active template and restores the
+previous selected track plus summary stats; redo restores the template; no
+history drawer/page/manager exists; and the full matrix still passes across
+`320/375/768/1024/1440/1920`, light/dark, `library/dglab/ycy`, continuous
+resize `320..1920` step `40`, 125% zoom, keyboard order, JSON intake, CUNZHI01
+fail-closed mutation control, candidate generation blocking, NLE device/channel
+visualization, transparent templates, embedded source intake-only ownership and
+output-free plan-only compilation. Screenshots were regenerated under
+`output/playwright/waveform-workspace/`.
+
+Continuation evidence after handoff: this round reread the required skills and
+project docs, reran `ui-ux-pro-max` design-system/UX validation queries for a
+dense Apple-like creator workspace and `animation accessibility z-index
+loading`. The attempted `npm run design:aceternity:search -- timeline` command
+failed because `timeline` is not a registry namespace in this CLI shape; that
+failure is not counted as search evidence. The corrected evidence is
+`npm exec -- shadcn search --help`, `npm exec -- shadcn list @aceternity
+--limit 20 --offset 0` returning 276 items, and direct views of
+`@aceternity/timeline`, `@aceternity/stateful-button` and
+`@aceternity/floating-dock`. Adopted ideas were stateful feedback, compact dock
+economy and temporal causality; rejected ideas remained direct
+React/Tailwind/Motion imports, hover-only discovery, marketing hero blocks,
+Dynamic-Island mimicry, motion-only docks and any separate history surface.
+
+Hostile review: the history stack is intentionally local to the Workspace
+editor and does not claim to undo backend persistence, physical output,
+authorization, watchdog leases, independent main-client state, BLE, MQTT or
+firmware. Nested mutation calls are guarded by `suspendAuto`, so a batch
+operation such as multi-material `铺到轨道` creates one user-level history item
+instead of several hidden child entries. Preset add/remove actions no longer
+share one coalescing key, preventing quick add-then-remove from collapsing into
+a useless no-op history entry. The browser matrix first failed on mobile
+clipping and first-lane budget, then on an overlong recent-action label; all
+three defects were fixed before the accepted run.
+
+### After Action
+
+Quality dimensions: functionality `improved` because Workspace edits now have
+same-surface undo/redo; safety `unchanged` because no physical or scheduler
+route changed; evidence integrity `improved` because static and browser tests
+now falsify fake history UI and real template recovery; installation
+`unchanged` because no installer or package path changed; compatibility
+`unchanged` for runtime contracts and `improved` for responsive Workspace CSS;
+UX `improved, still blocked` because reversible action trust is better but the
+whole workbench still needs user acceptance; performance `unchanged` because
+the stack is bounded and uses local JSON snapshots only for editor state;
+maintainability `improved` because mutations share one wrapper; observability
+`improved` through visible/ARIA recent-action state; security `unchanged`
+because no credential or network path changed.
+
+Residual `blocked`: this does not complete whole-workbench flagship acceptance,
+cross-surface command history, multi-clip versioning, persistent project
+history, backend material payload versioning, packaged/native evidence,
+low-resource measurement, real-user approval, independent main-client binding
+or hardware readback. If later slices connect history to execution, they must
+add explicit safety boundaries proving undo never implies physical rollback.
+
 ## 2026-08-11 Source Adapter Intake-Only Ownership Slice
 
 Base commit and rollback point: `320dbb8` (`checkpoint: compact global judgment

@@ -332,3 +332,18 @@ sidecar into a second management board. Browser verification now rejects a
 matrix. This improves large-screen composition but does not close final
 flagship acceptance, real-user approval, packaged/native proof or hardware
 evidence.
+
+2026-08-11 `mock-tested`: the fifteenth production adoption slice adds the
+Workspace reversible-action trust layer. The real command hero now carries a
+compact `刚刚 / 撤销 / 重做` dock inspired by stateful-button feedback and
+floating-dock economy, but implemented in Vue/CSS without Aceternity runtime
+imports. Transparent templates, device counts, material pool actions, current-
+value controls, selected-track edits, YCY cup/enema values, CUNZHI01 motion/
+envelope preview and advanced engineering values now route through one bounded
+Workspace-local history wrapper. Browser verification proves template apply,
+undo and redo on the exact production surface and caught three acceptance
+failures before the final pass: mobile current-track clipping, first-lane
+below-fold regression and overlong recent-action copy. This closes only local
+editor recovery. Persistent project history, cross-surface history, multi-clip
+versioning, packaged/native proof, low-resource proof, real-user approval and
+hardware evidence remain blocked.

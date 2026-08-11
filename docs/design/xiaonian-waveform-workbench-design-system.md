@@ -335,3 +335,14 @@ Aceternity stateful-button/focus-card/timeline 的反馈与焦点原则，而不
 明暗主题、三种来源、连续 resize 和 125% zoom 仍通过。它让大屏更接近创作台，但仍不是
 最终头牌级验收：整体职责收敛、完整素材库、多片段/undo/history、packaged/native、
 低端性能和真实用户体验继续 `blocked`。
+
+2026-08-11 第十五片生产转译补上工作台“敢试错”的信任层。真实生产 command hero 现在
+有紧凑 `刚刚 / 撤销 / 重做` dock：用户套用透明模板、调整设备数量、改全局手感、
+改单轨起点/循环/每圈、铺波形、收藏/隐藏/恢复/排序素材、调整 YCY 杯体/灌肠或 CUNZHI01
+typed 动作后，都能在同一工作台看到最近动作并撤销/重做。这个切片借鉴的是 Aceternity
+stateful-button 的动作反馈、floating-dock 的紧凑命令组织和 timeline 的因果连续性；
+没有引入 React/Tailwind/Motion，也没有新建历史页、抽屉或管理面板。浏览器矩阵实际抓到
+并修复了三类问题：320px 当前轨道标题被历史区域挤裁切、修成单列任务流后第一条时间线
+又掉到首屏下方、以及 1120px 最近动作文案过长被截断。最终通过后，该片只证明本地编辑
+历史和模板 undo/redo，不代表物理输出可回滚，也不代表跨页面历史、持久项目版本、
+多片段 versioning、packaged/native、低端性能和真实用户验收已完成。
