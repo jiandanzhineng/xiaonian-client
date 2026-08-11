@@ -14,6 +14,11 @@ const sources = ['library', 'dglab', 'ycy'];
 const materialRecordsStorageKey = 'xiaonian.signalLoom.materialRecords.v1';
 const scenePreviewResponses = [];
 
+function progress(label) {
+  if (process.env.XIAONIAN_VERIFY_QUIET === '1') return;
+  process.stderr.write(`[waveform-workspace] ${label}\n`);
+}
+
 function escapeRegExp(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -151,13 +156,12 @@ async function inspectWorkspace(page) {
       '.scene-project__metrics strong',
       '.scene-project__timeline > header strong',
       '.scene-project__timeline > header span',
-      '.scene-project__fleet-card strong',
-      '.scene-project__fleet-card small',
-      '.scene-project__fleet-card > header > span',
-      '.scene-project__generation-row strong',
-      '.scene-project__generation-row small',
-      '.scene-project__generation-row > em',
-      '.scene-project__fleet-controls label > span',
+      '.scene-project__fleet-strip > header strong',
+      '.scene-project__fleet-strip > header small',
+      '.scene-project__fleet-strip-title strong',
+      '.scene-project__fleet-strip-title small',
+      '.scene-project__fleet-strip-main strong',
+      '.scene-project__fleet-strip-main small',
       '.scene-project__lane-group-head strong',
       '.scene-project__lane-group-head small',
       '.scene-project__lane-group-head em',
@@ -182,8 +186,6 @@ async function inspectWorkspace(page) {
       '.scene-project__sync > p',
       '.scene-project__board > header strong',
       '.scene-project__board > header span',
-      '.scene-project__device-dock > header strong',
-      '.scene-project__device-dock > header small',
       '.scene-project__track-editor > header span',
       '.scene-project__track-editor > header strong',
       '.scene-project__track-editor > header small',
@@ -741,12 +743,6 @@ async function dragMaterialCardToTimeline(page, materialCard, targetCanvas, labe
   assert.ok(dispatched, `${label} drag contract should carry material ids through DataTransfer`);
 }
 
-async function openDeviceSidecar(page) {
-  const deviceSidecar = page.locator('.scene-project__sidecar-panel--devices');
-  await deviceSidecar.evaluate((element) => { element.open = true; });
-  await page.locator('.scene-project__device-dock').scrollIntoViewIfNeeded();
-}
-
 async function assertSiblingChannelsShareNleTimeline(page, groupLocator, label) {
   const aLane = groupLocator.locator('.scene-project__lane').filter({ hasText: 'A 通道' }).first();
   const bLane = groupLocator.locator('.scene-project__lane').filter({ hasText: 'B 通道' }).first();
@@ -867,14 +863,17 @@ async function main() {
     if (seededDuplicateShapes) await seedDuplicateShapeWaveforms(page);
     for (const width of widths) {
       const height = width <= 420 ? 812 : width <= 768 ? 900 : 960;
+      progress(`viewport ${width}x${height}`);
       await setSettledViewport(page, width, height);
       for (const theme of ['light', 'dark']) {
+        progress(`theme ${theme} @ ${width}px`);
         await page.goto(`${baseUrl}/?view=workspace&source=library`, { waitUntil: 'domcontentloaded' });
         await page.locator('[data-testid="waveform-workspace"]').waitFor();
         await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
         await assertTabletStatusRailCompact(page, width, theme);
         await assertMobileStatusRailCompact(page, width, theme);
         for (const source of sources) {
+          progress(`source ${source} @ ${width}px ${theme}`);
           const labels = {
             library: /波形库/,
             dglab: /导入文件/,
@@ -901,6 +900,7 @@ async function main() {
           await page.locator('.waveform-workspace__source-panel').evaluate((element) => { element.open = false; });
           await assertWaveformSpaceBudget(page, width, theme, source);
           if (source === 'library') {
+            progress(`library interactions @ ${width}px ${theme}`);
             const templatePanel = page.locator('.scene-project__templates');
             const templatePanelText = await templatePanel.innerText();
             assert.match(templatePanelText, /推荐工程[\s\S]*可拆模板[\s\S]*三设备错峰/);
@@ -1003,13 +1003,10 @@ async function main() {
             const firstGroupHeadText = await page.locator('.scene-project__lane-group-head').first().innerText();
             if (width > 480) assert.match(firstGroupHeadText, /19\.5 秒[\s\S]*2 启用[\s\S]*2 轨/);
             else assert.match(firstGroupHeadText, /DG-Lab V[34] #1/);
-            const deviceDockPanel = page.locator('.scene-project__sidecar-panel--devices');
-            await deviceDockPanel.evaluate((element) => { element.open = true; });
-            const deviceDockText = await page.locator('.scene-project__device-dock').innerText();
-            assert.match(deviceDockText, /设备族[\s\S]*DG-Lab 电击主机[\s\S]*YCY\/Yokonex EMS/);
-            assert.doesNotMatch(deviceDockText, /三设备错峰|热门工程|推荐工程/);
-            await assertCenterClickable(page, page.getByLabel(/增加YCY EMS V2 数量/), 'device dock YCY EMS add');
-            await deviceDockPanel.evaluate((element) => { element.open = false; });
+            const fleetStripText = await page.locator('.scene-project__fleet-strip').innerText();
+            assert.match(fleetStripText, /DG-Lab 电击主机[\s\S]*YCY\/Yokonex EMS[\s\S]*CUNZHI01[\s\S]*YCY 飞机杯[\s\S]*YCY 灌肠机/);
+            assert.doesNotMatch(fleetStripText, /素材|三设备错峰|热门工程|推荐工程|设备族/);
+            await assertCenterClickable(page, page.getByLabel(/增加YCY EMS V2 数量/), 'fleet strip YCY EMS add');
             const materialShelfText = await page.locator('.scene-project__material-shelf').innerText();
             assert.match(materialShelfText, /波形池[\s\S]*(游戏短拍|导入文件|录制动作)/);
             assert.match(materialShelfText, /拖到(?:某条)?时间线|拖到电刺激轨|拖到轨道|可拖/);
@@ -1096,6 +1093,7 @@ async function main() {
             const targetLaneCanvas = targetLane.locator('.scene-project__lane-canvas');
             const clipCountBeforeDrop = await targetLane.locator('.scene-project__lane-clip').count();
             await assertCenterClickable(page, targetLaneCanvas, 'direct waveform drop target lane');
+            progress(`drag material to timeline @ ${width}px ${theme}`);
             await dragMaterialCardToTimeline(page, firstTimelineMaterial.locator('.scene-project__material-mini-card'), targetLaneCanvas, 'direct waveform drop');
             const afterLayText = await page.locator('.scene-project__material-shelf').innerText();
             assert.match(afterLayText, /已加入\s+\d+\s+段/, `direct multi-select drag should report concrete added clips, not vague track laying; shelf=${afterLayText.slice(0, 500)}`);
@@ -1144,7 +1142,7 @@ async function main() {
             const controlDeckPanel = page.locator('.scene-project__sidecar-panel--controls');
             await controlDeckPanel.evaluate((element) => { element.open = true; });
             const deckText = await page.locator('.scene-project__control-deck').innerText();
-            assert.match(await controlDeckPanel.locator(':scope > summary').innerText(), /节奏与倒计时[\s\S]*强 88%[\s\S]*速 96%[\s\S]*24 秒/);
+            assert.match(await controlDeckPanel.locator(':scope > summary').innerText(), /全局默认[\s\S]*强 88%[\s\S]*速 96%[\s\S]*24 秒/);
             const controlDeckGeometry = await page.locator('.scene-project__control-deck').evaluate((element) => {
               const rect = element.getBoundingClientRect();
               return {
@@ -1251,6 +1249,7 @@ async function main() {
             await collapseWorkspaceDisclosures(page);
             assert.match(await page.locator('.scene-project__track-editor').innerText(), /YCY EMS V2 #1[\s\S]*B 通道/);
             const startButton = page.getByRole('button', { name: '检查编排' });
+            progress(`virtual preview @ ${width}px ${theme}`);
             await pointerClickVerified(page, startButton, 'virtual preview start');
             try {
               await page.locator('.scene-project__preview[data-status="running"]').waitFor();
@@ -1273,6 +1272,7 @@ async function main() {
             assert.match(await page.locator('.scene-project__preview').innerText(), /已归零[\s\S]*已确认/);
           }
           await page.locator('.native-shell__content').evaluate((element) => { element.scrollTop = 0; });
+          progress(`inspect+screenshot ${source} @ ${width}px ${theme}`);
           await assertMobileTimelineFirstViewport(page, width, source, theme);
           assert.deepEqual(await inspectWorkspace(page), [], `${width}px ${theme} ${source}`);
           await page.screenshot({
@@ -1300,6 +1300,7 @@ async function main() {
 
     await collapseWorkspaceDisclosures(page);
     for (let width = 320; width <= 1920; width += 40) {
+      progress(`continuous ${width}px`);
       await setSettledViewport(page, width, width <= 420 ? 812 : 900);
       await collapseWorkspaceDisclosures(page);
       assert.deepEqual(await inspectWorkspace(page), [], `continuous resize ${width}px`);
@@ -1313,12 +1314,14 @@ async function main() {
     };
     await setSettledViewport(page, effectiveZoomViewport.width, effectiveZoomViewport.height);
     for (const source of sources) {
+      progress(`zoom ${source}`);
       const index = sources.indexOf(source);
       await page.locator('.scene-project__source-adapters button').nth(index).click();
       assert.deepEqual(await inspectWorkspace(page), [], `125% zoom ${source}`);
     }
 
     await setSettledViewport(page, 1024, 960);
+    progress('favorite persistence');
     await page.goto(`${baseUrl}/?view=workspace&source=library`, { waitUntil: 'domcontentloaded' });
     await page.locator('[data-testid="scene-project-panel"]').waitFor();
     const favoriteMaterial = page.locator('.scene-project__material-mini-item').filter({ has: page.locator('.scene-project__material-favorite') }).nth(1);
@@ -1347,6 +1350,7 @@ async function main() {
     assert.deepEqual(await inspectWorkspace(page), [], 'persistent material favorite compact pool');
 
     await setSettledViewport(page, 1024, 960);
+    progress('json intake');
     await page.goto(`${baseUrl}/?view=workspace&source=dglab`, { waitUntil: 'domcontentloaded' });
     await page.locator('.scene-project__source-adapters').getByRole('button', { name: /导入文件/ }).click();
     await page.locator('[data-testid="waveform-workspace"] .dglab-replay').waitFor();
@@ -1363,16 +1367,18 @@ async function main() {
     assert.deepEqual(await inspectWorkspace(page), [], 'JSON file intake joins the shared timeline');
 
     await setSettledViewport(page, 1024, 960);
+    progress('CUNZHI fail-closed');
     await page.goto(`${baseUrl}/?view=workspace&source=library`, { waitUntil: 'domcontentloaded' });
     await page.locator('[data-testid="scene-project-panel"]').waitFor();
-    await openDeviceSidecar(page);
     await page.getByLabel(/增加CUNZHI01 V1 数量/).click();
     await clickCompatibilityCheck(page, 'CUNZHI fail-closed');
     await page.locator('.scene-project__result[data-tone="blocked"]').waitFor();
     assert.match(await page.locator('.scene-project__result').innerText(), /暂不可用[\s\S]*载波频率与脉宽语义尚未证实/);
     const cunzhiTimelineText = await page.locator('.scene-project__timeline').innerText();
     assert.match(cunzhiTimelineText, /CUNZHI01 V1 #1/);
+    assert.match(cunzhiTimelineText, /E 电输出[\s\S]*M 震动[\s\S]*括约肌压力[\s\S]*踮脚压力[\s\S]*固件玩法/);
     assert.doesNotMatch(cunzhiTimelineText, /CUNZHI01 E #1|CUNZHI01 M #1/);
+    assert.equal(await page.locator('.scene-project__lane[data-endpoint="vibration.power"]').count(), 1, 'CUNZHI01 should expose one M vibration lane, not duplicate motion rows');
     await page.locator('.scene-project__advanced').evaluate((element) => { element.open = true; });
     await page.locator('.scene-project__lossy input').check();
     await clickCompatibilityCheck(page, 'CUNZHI lossy fallback');
@@ -1381,21 +1387,26 @@ async function main() {
     assert.deepEqual(await inspectWorkspace(page), [], 'CUNZHI01 fail-closed mutation control');
 
     await page.getByLabel(/增加YCY 飞机杯 V2 数量/).click();
+    progress('YCY candidate blocked');
     await page.locator('.scene-project__blocked-lane').waitFor();
     assert.match(await page.locator('.scene-project__timeline').innerText(), /YCY 飞机杯 V2[\s\S]*功能映射待核验/);
     assert.match(await page.locator('.scene-project__sync').innerText(), /待证据[\s\S]*1/);
     assert.deepEqual(await inspectWorkspace(page), [], 'candidate generation stays visible and blocked');
 
     await setSettledViewport(page, 1024, 960);
+    progress('YCY cup inspector');
     await page.goto(`${baseUrl}/?view=workspace&source=library`, { waitUntil: 'domcontentloaded' });
     await page.locator('[data-testid="scene-project-panel"]').waitFor();
-    await openDeviceSidecar(page);
     await page.getByLabel(/增加YCY 飞机杯 V1 数量/).click();
-    const cupEditor = page.locator('.scene-project__device-editor').filter({ hasText: 'YCY 飞机杯动作' });
+    const cupGroup = page.locator('.scene-project__lane-group').filter({ hasText: 'YCY 飞机杯 V1 #1' });
+    await cupGroup.waitFor();
+    const cupALane = cupGroup.locator('.scene-project__lane').filter({ hasText: 'A 电机速度' }).first();
+    await assertCenterClickable(page, cupALane, 'YCY cup A timeline lane');
+    await cupALane.click();
+    const cupEditor = page.locator('.scene-project__track-editor').filter({ hasText: 'YCY 飞机杯 V1 #1' }).filter({ hasText: 'A 电机速度' });
     await cupEditor.waitFor();
-    const motorValues = cupEditor.locator('.scene-project__motor-values');
-    assert.match(await motorValues.innerText(), /A 电机[\s\S]*40%[\s\S]*B 电机[\s\S]*20%[\s\S]*C 电机[\s\S]*0%/);
-    const cupAControl = motorValues.locator('.scene-project__value-picker--mini').filter({ hasText: 'A 电机' });
+    assert.match(await cupGroup.innerText(), /YCY 飞机杯 V1 #1[\s\S]*A 电机速度[\s\S]*B 电机速度[\s\S]*C 电机速度/);
+    const cupAControl = cupEditor.locator('.scene-project__track-domain-panel').filter({ hasText: 'A 电机' }).locator('.scene-project__value-picker').filter({ hasText: 'A 电机' });
     await setRangeValue(page, cupAControl.locator('.scene-project__value-range'), '64', 'YCY cup A motor current-value');
     assert.match(await cupAControl.innerText(), /A 电机[\s\S]*64%/);
     await cupAControl.locator('input[type="number"]').fill('73');
