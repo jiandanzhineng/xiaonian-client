@@ -397,9 +397,17 @@ async function assertWaveformSpaceBudget(page, width, theme, source) {
 async function setSettledViewport(page, width, height) {
   await page.setViewportSize({ width, height });
   await page.waitForFunction((expectedWidth) => innerWidth === expectedWidth, width);
+  await page.evaluate(() => {
+    window.scrollTo(0, 0);
+    document.documentElement.scrollLeft = 0;
+    document.body.scrollLeft = 0;
+    const scroller = document.querySelector('.native-shell__content');
+    if (scroller) scroller.scrollLeft = 0;
+  });
   await page.evaluate(() => new Promise((resolve) => {
     requestAnimationFrame(() => requestAnimationFrame(resolve));
   }));
+  await page.waitForTimeout(50);
 }
 
 async function assertCenterClickable(page, locator, label) {
@@ -644,6 +652,24 @@ async function main() {
             const firstMiniMaterialText = await miniMaterialCards.first().innerText();
             assert.match(firstMiniMaterialText, /体感[\s\S]*\d+(?:\.\d+)?s[\s\S]*(?:点|无素材|高密|高密度|可编辑|轻量)/, 'mini material cards must preserve body-feel, duration and quality/sample parameters while collapsed');
             assert.ok(await miniMaterialCards.first().locator('.scene-project__material-mini-wave i').count() >= 10, 'collapsed mini material cards need waveform thumbnail bars');
+            const firstMiniMaterialCard = miniMaterialCards.first();
+            await firstMiniMaterialCard.hover();
+            assert.equal(await firstMiniMaterialCard.getAttribute('data-preview'), 'true', 'hovering a material mini card should start output-free preview in place');
+            assert.equal(await firstMiniMaterialCard.getAttribute('data-preview-intent'), 'hover', 'hover preview should record its interaction source');
+            assert.match(await firstMiniMaterialCard.innerText(), /预览\s*·\s*不输出/, 'previewed material card should show an in-card output-free note');
+            assert.match(await page.locator('.scene-project__material-shelf').innerText(), /正在缩略预览[\s\S]*不输出设备/, 'material shelf should announce output-free preview from hover/focus, not only from toolbar buttons');
+            await page.locator('.scene-project__source-adapters button').first().hover();
+            assert.notEqual(await firstMiniMaterialCard.getAttribute('data-preview'), 'true', 'material hover preview should clear when pointer leaves the card');
+            await firstMiniMaterialCard.focus();
+            assert.equal(await firstMiniMaterialCard.getAttribute('data-preview'), 'true', 'keyboard focus should start the same output-free material preview');
+            assert.equal(await firstMiniMaterialCard.getAttribute('data-preview-intent'), 'focus', 'focus preview should record its interaction source');
+            await page.keyboard.press('Escape');
+            assert.notEqual(await firstMiniMaterialCard.getAttribute('data-preview'), 'true', 'Escape should clear keyboard material preview without changing selection');
+            await firstMiniMaterialCard.dispatchEvent('pointerdown', { pointerId: 41, pointerType: 'touch', isPrimary: true, button: 0, buttons: 1 });
+            assert.equal(await firstMiniMaterialCard.getAttribute('data-preview'), 'true', 'touch-style press should preview without requiring hover');
+            assert.equal(await firstMiniMaterialCard.getAttribute('data-preview-intent'), 'press', 'press preview should record its interaction source');
+            await firstMiniMaterialCard.dispatchEvent('pointerup', { pointerId: 41, pointerType: 'touch', isPrimary: true, button: 0, buttons: 0 });
+            assert.notEqual(await firstMiniMaterialCard.getAttribute('data-preview'), 'true', 'touch-style release should clear the transient preview');
             assert.equal(await page.locator('.scene-project__material-drawer, .scene-project__material-chip, .scene-project__material-check, .scene-project__material-detail-card').count(), 0, 'old drawer/gallery material pool must not return');
             const materialExpand = page.locator('.scene-project__material-expand');
             await assertCenterClickable(page, materialExpand, 'expand waveform pool in place');

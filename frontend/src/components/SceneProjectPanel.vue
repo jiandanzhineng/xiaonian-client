@@ -371,6 +371,8 @@ const materialWorkbench = reactive({
   order: [],
   hiddenIds: [],
   previewId: '',
+  previewIntentId: '',
+  previewIntentSource: '',
   selectedIds: [],
   dragId: '',
   dropId: '',
@@ -1032,6 +1034,7 @@ watch(sourceMaterialOptions, (items) => {
   materialWorkbench.order = materialWorkbench.order.filter((id) => validIds.has(id));
   materialWorkbench.hiddenIds = materialWorkbench.hiddenIds.filter((id) => validIds.has(id));
   if (materialWorkbench.previewId && !validIds.has(materialWorkbench.previewId)) materialWorkbench.previewId = '';
+  if (materialWorkbench.previewIntentId && !validIds.has(materialWorkbench.previewIntentId)) clearMaterialNaturalPreview();
   materialWorkbench.selectedIds = materialWorkbench.selectedIds.filter((id) => validIds.has(id));
   if (materialWorkbench.dragId && !validIds.has(materialWorkbench.dragId)) materialWorkbench.dragId = '';
   if (materialWorkbench.dropId && !validIds.has(materialWorkbench.dropId)) materialWorkbench.dropId = '';
@@ -1043,6 +1046,7 @@ watch(() => props.source, () => {
   materialWorkbench.lastAssignedSummary = '';
   materialWorkbench.selectedIds = [];
   materialWorkbench.expanded = false;
+  clearMaterialNaturalPreview();
   clearMaterialDragState();
 });
 
@@ -1061,7 +1065,8 @@ const orderedSourceMaterialOptions = computed(() => {
 const materialOptions = computed(() => orderedSourceMaterialOptions.value.filter((item) => !materialWorkbench.hiddenIds.includes(item.value)));
 const sourceMaterialCount = computed(() => sourceMaterialOptions.value.length);
 const hiddenMaterialCount = computed(() => materialWorkbench.hiddenIds.length);
-const previewingMaterial = computed(() => orderedSourceMaterialOptions.value.find((item) => item.value === materialWorkbench.previewId) || null);
+const activePreviewMaterialId = computed(() => materialWorkbench.previewIntentId || materialWorkbench.previewId);
+const previewingMaterial = computed(() => orderedSourceMaterialOptions.value.find((item) => item.value === activePreviewMaterialId.value) || null);
 
 const selectedMaterialId = computed(() => {
   const rows = materialOptions.value;
@@ -1379,11 +1384,11 @@ const materialShelfHint = computed(() => {
 const materialShelfStatus = computed(() => {
   const base = sourceIsIntakeOnly.value ? sourceStatusLabels[props.source] || '素材入口' : currentMaterialLabel.value;
   if (materialWorkbench.dragId) return '拖动中 · 放到目标素材即可重排';
-  if (previewingMaterial.value) return `正在缩略预览 ${previewingMaterial.value.label} · 不输出设备`;
-  const moved = orderedSourceMaterialOptions.value.find((item) => item.value === materialWorkbench.lastMovedId);
-  if (selectedBatchMaterialCount.value) return `已选 ${selectedBatchMaterialCount.value} · 可铺 ${materialBatchAssignmentPlan.value.length} 轨`;
   if (materialWorkbench.lastAssignedSummary) return materialWorkbench.lastAssignedSummary;
+  const moved = orderedSourceMaterialOptions.value.find((item) => item.value === materialWorkbench.lastMovedId);
   if (moved) return `${moved.label} · 已调整顺序`;
+  if (previewingMaterial.value) return `正在缩略预览 ${previewingMaterial.value.label} · 不输出设备`;
+  if (selectedBatchMaterialCount.value) return `已选 ${selectedBatchMaterialCount.value} · 可铺 ${materialBatchAssignmentPlan.value.length} 轨`;
   if (materialWorkbench.expanded) return '多选模式';
   if (sourceIsIntakeOnly.value) return base;
   if (sourceMaterialCount.value === 0) return base;
@@ -1416,7 +1421,7 @@ const selectedTrackMeta = computed(() => {
   return `${trackCellTimingLine(cell)} · ${trackCellStartLine(cell)}`;
 });
 const commandHeroMessage = computed(() => {
-  if (previewRun.value?.status === 'running') return '输出-free预演中，播放头推进，停止后虚拟归零。';
+  if (previewRun.value?.status === 'running') return '不输出设备的编排检查中，播放头推进，停止后虚拟归零。';
   if (state.sceneProjectPreviewBusy) return '检查兼容、阻断与最终归零，不启动硬件。';
   if (blockedTrackCount.value > 0) return `${blockedTrackCount.value} 条轨道待证据，先看阻断点再预演。`;
   if (sourceIsIntakeOnly.value) return `${sourceStatusLabels[props.source] || '素材入口'}已打开，加入后回到同一时间线。`;
@@ -1561,6 +1566,7 @@ function materialChipActionLabel(item) {
   if (item.restoreAll) return '恢复';
   if (item.disabled) return '补素材';
   if (item.selected) return '当前轨道';
+  if (materialPreviewing(item)) return '预览 · 不输出';
   if (selectedTrack.value?.cell?.editable && !selectedTrack.value.cell.blocked) return '分配';
   return '可用';
 }
@@ -1568,7 +1574,8 @@ function materialChipActionLabel(item) {
 function materialChipAriaLabel(item) {
   if (item.restoreAll) return `${item.label}，${item.detail}，${materialChipActionLabel(item)}`;
   const reorderHint = canReorderShelfMaterial(item) ? '拖动可调整顺序，Alt 加方向键也可以移动，' : '';
-  return `${item.label}，${item.sourceLabel || '素材'}，${item.bodyLabel || '体感待定'}，${item.durationLabel || '时长待定'}，${item.previewHint || '缩略预览不输出设备'}，${reorderHint}${materialChipActionLabel(item)}`;
+  const previewState = materialPreviewing(item) ? '当前正在不输出设备预览，' : '';
+  return `${item.label}，${item.sourceLabel || '素材'}，${item.bodyLabel || '体感待定'}，${item.durationLabel || '时长待定'}，${item.previewHint || '缩略预览不输出设备'}，${previewState}${reorderHint}${materialChipActionLabel(item)}`;
 }
 
 function selectShelfMaterial(item) {
@@ -1673,6 +1680,7 @@ function assignSelectedShelfMaterial() {
 function previewSelectedMaterials() {
   const first = materialShelfItems.value.find((item) => materialSelectedForBatch(item));
   if (!first) return;
+  clearMaterialNaturalPreview();
   materialWorkbench.previewId = first.value;
 }
 
@@ -1818,6 +1826,7 @@ function hideShelfMaterial(item) {
   }
   materialWorkbench.hiddenIds.push(item.value);
   if (materialWorkbench.previewId === item.value) materialWorkbench.previewId = '';
+  if (materialWorkbench.previewIntentId === item.value) clearMaterialNaturalPreview();
   materialWorkbench.selectedIds = materialWorkbench.selectedIds.filter((id) => id !== item.value);
 }
 
@@ -1827,12 +1836,38 @@ function restoreHiddenMaterials() {
 }
 
 function materialPreviewing(item) {
-  return !item.disabled && !item.restoreAll && materialWorkbench.previewId === item.value;
+  return !item.disabled && !item.restoreAll && activePreviewMaterialId.value === item.value;
 }
 
 function toggleMaterialPreview(item) {
   if (item.disabled || item.restoreAll) return;
-  materialWorkbench.previewId = materialPreviewing(item) ? '' : item.value;
+  clearMaterialNaturalPreview();
+  materialWorkbench.previewId = materialWorkbench.previewId === item.value ? '' : item.value;
+}
+
+function startMaterialNaturalPreview(item, source = 'hover') {
+  if (item.disabled || item.restoreAll || materialWorkbench.dragId) return;
+  materialWorkbench.previewIntentId = item.value;
+  materialWorkbench.previewIntentSource = source;
+}
+
+function clearMaterialNaturalPreview(item = null) {
+  if (item && materialWorkbench.previewIntentId !== item.value) return;
+  materialWorkbench.previewIntentId = '';
+  materialWorkbench.previewIntentSource = '';
+}
+
+function materialPreviewIntent(item) {
+  return !item.disabled && !item.restoreAll && materialWorkbench.previewIntentId === item.value;
+}
+
+function handleMaterialCardKeydown(event, item) {
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    clearMaterialNaturalPreview();
+    return;
+  }
+  handleMaterialReorderKeydown(event, item);
 }
 
 function rowHasSelectedTrack(row) {
@@ -2387,12 +2422,12 @@ defineExpose({ mappingLabel });
 <template>
   <section class="scene-project" data-testid="scene-project-panel" :data-timeline-dragging="timelineDrag ? 'true' : 'false'">
     <section class="scene-project__surface" aria-labelledby="sceneProjectCommandTitle">
-      <section class="scene-project__command-hero" aria-label="小念任务指挥区与输出-free检查">
+      <section class="scene-project__command-hero" aria-label="小念任务指挥区与不输出设备检查">
         <div class="scene-project__command-focus">
           <div class="scene-project__command-title-row">
             <span class="scene-project__command-kicker">小念工作台</span>
             <h2 id="sceneProjectCommandTitle">波形工作台</h2>
-            <span class="scene-project__command-safe"><ShieldCheck :size="14" /> 输出-free</span>
+            <span class="scene-project__command-safe"><ShieldCheck :size="14" /> 不输出设备</span>
           </div>
           <p class="scene-project__xiaonian-projection" aria-label="小念当前判断">
             <strong>小念</strong>
@@ -2455,6 +2490,7 @@ defineExpose({ mappingLabel });
                     :data-dragging="materialDragging(item) ? 'true' : 'false'"
                     :data-drop-target="materialDropTarget(item) ? 'true' : 'false'"
                     :data-last-moved="materialLastMoved(item) ? 'true' : 'false'"
+                    :data-preview-intent="materialPreviewIntent(item) ? (materialWorkbench.previewIntentSource || 'natural') : 'none'"
                     :draggable="canReorderShelfMaterial(item)"
                     :aria-grabbed="materialDragging(item) ? 'true' : 'false'"
                     role="listitem"
@@ -2483,12 +2519,20 @@ defineExpose({ mappingLabel });
                       class="scene-project__material-mini-card"
                       :data-state="materialChipState(item)"
                       :data-preview="materialPreviewing(item) ? 'true' : 'false'"
+                      :data-preview-intent="materialPreviewIntent(item) ? (materialWorkbench.previewIntentSource || 'natural') : 'none'"
                       :data-batch-selected="materialSelectedForBatch(item) ? 'true' : 'false'"
                       :aria-pressed="materialWorkbench.expanded ? materialSelectedForBatch(item) : item.selected && !item.disabled"
                       :aria-label="materialChipAriaLabel(item)"
                       :title="item.previewHint"
+                      @pointerenter="startMaterialNaturalPreview(item, 'hover')"
+                      @pointerleave="clearMaterialNaturalPreview(item)"
+                      @pointerdown="startMaterialNaturalPreview(item, 'press')"
+                      @pointerup="clearMaterialNaturalPreview(item)"
+                      @pointercancel="clearMaterialNaturalPreview(item)"
+                      @focus="startMaterialNaturalPreview(item, 'focus')"
+                      @blur="clearMaterialNaturalPreview(item)"
                       @click="activateShelfMaterial(item)"
-                      @keydown="handleMaterialReorderKeydown($event, item)"
+                      @keydown="handleMaterialCardKeydown($event, item)"
                     >
                       <span class="scene-project__material-mini-wave" aria-hidden="true">
                         <i v-for="(height, index) in item.waveformBars" :key="`${item.value}-mini-bar-${index}`" :style="{ height: `${height}%` }"></i>
@@ -2498,6 +2542,7 @@ defineExpose({ mappingLabel });
                         <span class="scene-project__material-mini-meta" aria-label="波形小卡参数">
                           <small>{{ materialMiniMetaLabel(item) }}</small>
                         </span>
+                        <span v-if="materialPreviewing(item)" class="scene-project__material-preview-note">预览 · 不输出</span>
                       </span>
                     </button>
                   </article>
@@ -2785,7 +2830,7 @@ defineExpose({ mappingLabel });
                   </section>
                 </div>
                 <label class="scene-project__editor-countdown">
-                  <span><strong>倒计时</strong><small>决定这个轨道是否拉长整场输出-free检查</small></span>
+                  <span><strong>倒计时</strong><small>决定这个轨道是否拉长整场不输出设备检查</small></span>
                   <input type="checkbox" role="switch" :checked="trackCellValue(selectedTrack.cell, 'countdownIncluded')" :aria-label="`${selectedTrack.row.label} ${selectedTrack.cell.label} 是否计入总倒计时`" @change="updateTrackCell(selectedTrack.cell, 'countdownIncluded', $event.target.checked)" />
                   <em>{{ trackCellValue(selectedTrack.cell, 'countdownIncluded') ? '计入' : '独立' }}</em>
                 </label>
@@ -2958,7 +3003,7 @@ defineExpose({ mappingLabel });
                   <Square :size="14" />停止检查
                 </button>
               </header>
-              <div class="scene-project__preview-meter" role="img" :aria-label="`输出-free编排检查进度 ${Math.round(previewProgress * 100)}%`">
+              <div class="scene-project__preview-meter" role="img" :aria-label="`不输出设备编排检查进度 ${Math.round(previewProgress * 100)}%`">
                 <span :style="{ width: `${previewProgress * 100}%` }"></span>
               </div>
               <div class="scene-project__preview-grid">
@@ -2967,7 +3012,7 @@ defineExpose({ mappingLabel });
                 <span><em>剩余时间</em><strong>{{ formatDuration(previewRemainingMs) }}</strong></span>
                 <span><em>最终归零</em><strong>{{ previewRun?.finalZeroAcknowledged ? '已确认' : '待检查' }}</strong></span>
               </div>
-              <div v-if="previewTargets.length" class="scene-project__preview-targets" aria-label="输出-free目标状态">
+              <div v-if="previewTargets.length" class="scene-project__preview-targets" aria-label="不输出设备目标状态">
                 <span v-for="target in previewTargets" :key="target.targetKey" :data-zero="target.zero === true">
                   <strong>{{ scenePreviewTargetDisplay(sceneDraft.scene, target).label }}</strong><small>{{ scenePreviewTargetDisplay(sceneDraft.scene, target).value }}</small>
                 </span>

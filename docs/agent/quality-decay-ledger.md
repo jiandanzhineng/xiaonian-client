@@ -13724,7 +13724,8 @@ updates.
 
 This slice fixes a concrete dishonest interaction class, but it is still only
 focused workspace evidence. It does not complete persistent imported/generated/
-favorited materials, true hold/hover preview, undo/history, full multi-clip
+favorited materials, animated/full waveform preview beyond basic card-level
+preview, undo/history, full multi-clip
 timeline editing, global strip density, diagnostic sampling policy, packaged
 native evidence, low-resource performance, real-user approval or physical
 readback. Quality dimensions: functionality `improved` for multi-select
@@ -13735,3 +13736,188 @@ material assumption; installation `unchanged`; compatibility `unchanged`; UX
 `improved` for the material-pool slice while final one-page acceptance remains
 `blocked`; performance `unknown` beyond build and browser matrix;
 maintainability `improved`; observability `improved`; security `unchanged`.
+
+## 2026-08-11 Waveform Pool Natural Output-Free Preview Slice
+
+Base commit and rollback point: `4d1bf9b` (`checkpoint: waveform pool track
+laying`) on branch `GDDZ`. Worktree before this slice is clean except untracked
+`tmp/`, which is not touched. No physical hardware, output scheduler, transport,
+credential, authorization token or real-device route is authorized or edited in
+this slice.
+
+### Before Action
+
+Actual-use script: the user is arranging a multi-device scene and sees several
+compact waveform cards in `波形池`. Before assigning one to A/B or another
+electrical track, they naturally hover a card, press it briefly on touch, or tab
+to it with the keyboard to understand its waveform, body-feel, duration and
+sample density. That preview must appear in the same card/shelf, state clearly
+that it is output-free, clear when the pointer/focus leaves, and still leave a
+click/tap path for the primary selection or batch action.
+
+False assumption being corrected: earlier slices treated preview as a toolbar
+management command (`预览`) while the compact cards themselves only showed a
+static thumbnail. That makes the visible object feel less like a real material
+and more like generated UI scaffolding. Correct assumption: source materials
+should carry a local preview state at the point of recognition, while the
+toolbar button remains a secondary locked-preview command for selected batches.
+
+User-object model for this slice: waveform cards are source materials; the
+material shelf owns recognition and output-free preview; timeline lanes own
+assignment; the selected-track inspector remains a mirror. Preview is a visual
+and semantic state only. It must not dispatch playback, rewrite source
+waveforms, delete hidden materials, start virtual preview, start the output
+scheduler, or touch any device route.
+
+Defect-class sibling audit: the edited surface is Workspace material intake.
+Adjacent proof surfaces are the expanded pool tools, compact collapsed pool,
+visible lane stack after assignment, selected-track inspector and browser
+space-budget verifier. Global strip, Settings, pet and Tavern remain out of
+scope because this slice does not change ownership or output state, but they
+remain blocked siblings for broader UI acceptance. The class is still present
+in unfinished areas if any future material, template or device card exposes
+preview only through a detached button or hover-only behavior.
+
+`ui-ux-pro-max` invocation evidence: reread `SKILL.md`, `quick-reference.md`
+and `pro-rules.md`. Ran design-system query `desktop companion creative
+waveform workspace apple-like dense intuitive tool` with variance `7`, motion
+`5`, density `8`; UX query `direct manipulation dense creative timeline
+accessibility progressive disclosure`; and Vue stack query `Vue performance
+accessibility stateful controls timeline`. Adopted: visible focus states,
+click/tap primary path, keyboard access, active/pressed feedback, 44px mobile
+target, smooth 150-300ms state transitions, semantic Vue buttons, no horizontal
+scroll and performance-conscious transform/opacity motion. Rejected from the
+raw result: marketing showcase structure as a product shell, global dark/
+recording-red skin, hover-only preview as the sole path, bouncy decoration that
+shifts layout and any stack migration unrelated to the current Vue/Electron
+surface.
+
+Aceternity evidence: `npm run design:aceternity:list` showed items 1-100, and
+`npm exec -- shadcn list @aceternity --offset 100/200` showed items 101-276.
+Viewed `@aceternity/timeline`, `@aceternity/bento-grid`,
+`@aceternity/file-upload`, `@aceternity/stateful-button`,
+`@aceternity/draggable-card`, `@aceternity/tabs`,
+`@aceternity/floating-dock`, `@aceternity/focus-cards`,
+`@aceternity/background-lines` and `@aceternity/loader`. The attempted
+`@aceternity/empty-state-with-cards` view returned an authorization error and
+is therefore not used as read evidence. Adopted: timeline/progress continuity,
+bento parent-child hierarchy, in-place file/material intake, stateful feedback
+inside the same button/card, direct manipulation affordance, active capsules
+and low-cost ambience. Rejected: React/Tailwind/Motion imports, hover-only
+discovery, giant feature grids, decorative parallax, heavy GPU line animation,
+floating dock as primary navigation, 3D tilt/glare, sound effects, fling
+physics and any effect that
+requires hover or hides the timeline/device state.
+
+One-step horizon: add local preview intent/source state to the material
+workbench, wire pointer enter/leave, focus/blur and press/release to the same
+output-free preview state, and show a compact in-card preview note without
+creating another drawer. Rollback is reverting this slice.
+
+Ten-step horizon: once cards own truthful preview, later persistent material
+records, generated/favorited clips, template preview, undo/history and
+multi-clip timeline editing can reuse the same recognition grammar instead of
+regrowing a detached material manager.
+
+Hundred-step horizon: if preview remains a tool-row command, future YCY,
+DG-Lab, CUNZHI01 and generated-material libraries will scale into a dense but
+opaque card board where users must click first and understand later, which is
+the opposite of the flagship, Apple-like directness target.
+
+Counterfactual: automatically previewing on hover/focus could be noisy or could
+be mistaken for output. Mitigation: the label explicitly says `预览 · 不输出`,
+touch requires a press/hold equivalent, Escape clears preview, click still uses
+the established selection/assignment path, and browser tests prove no physical
+or virtual output route is triggered by card preview.
+
+Baseline evidence: `node /Users/apple/.agent/verify-entrypoints.js` passed;
+`node --test tests/frontend/layout-contract.test.mjs` passed 31/31; `node
+--check scripts/verify-waveform-workspace-browser.js` passed before editing.
+
+Planned falsification tests: static contracts must require natural preview
+state fields, pointer/focus/press handlers, Escape clearing, output-free card
+labeling and CSS for preview intent; browser verification must hover/focus a
+card, see `预览 · 不输出`, clear it on leave/blur/Escape, then select and batch
+assign without source deletion, hidden-material loss or track rewrite. The
+existing full browser matrix must still prove compact pool density, text fit,
+keyboard order, JSON intake, CUNZHI fail-closed behavior, transparent templates
+and output-free plan-only compilation.
+
+### Result And Evidence
+
+`implemented`: `SceneProjectPanel.vue` now separates locked preview
+(`previewId`) from transient natural preview (`previewIntentId` and
+`previewIntentSource`). Compact waveform mini cards start output-free preview
+on pointer hover, keyboard focus and touch-style press; preview clears on
+pointer leave, blur, pointer release/cancel or Escape. The card itself shows
+`预览 · 不输出`, updates its accessible label, and does not change the click/tap
+selection or expanded multi-select path. A follow-up copy pass removed visible
+`输出-free` wording from the production component and replaced it with
+user-readable `不输出设备` / `不启动硬件` semantics while preserving the technical
+`output-free` evidence language in ledgers and tests.
+
+`implemented`: `workspace.css` gives the previewed mini card a bounded
+same-card state: teal border/background, waveform thumbnail emphasis and a
+small output-free note. It reuses existing reduced-motion coverage and does
+not add a drawer, gallery, tooltip board, hover-only critical path or
+component-library runtime import.
+
+`implemented`: visible Workspace copy no longer exposes the hybrid engineering
+term `输出-free`. The command hero, countdown helper, progress meter, target
+state aria-label and material-card accessible preview copy now use
+user-readable `不输出设备` / `不启动硬件` wording while ledgers keep
+`output-free` as an evidence term.
+
+`implemented`: material shelf feedback priority now follows the user's last
+meaningful action: active drag, just-executed track laying, completed reorder,
+preview, then selected-count summary. Browser verification caught two state
+priority failures during this work: natural preview initially hid `已调整顺序`,
+then the reorder confirmation hid `已铺 N 轨`; both were corrected without
+weakening the assertions.
+
+`mock-tested`: `node --test tests/frontend/layout-contract.test.mjs` passed
+31/31 after static contracts were updated to require natural preview state,
+pointer/focus/press handlers, Escape clearing, in-card output-free labeling and
+preview CSS.
+
+`mock-tested`: `node --check scripts/verify-waveform-workspace-browser.js`
+passed.
+
+`implemented`: `git diff --check` passed.
+
+`implemented`: `npm run build` passed for the current production frontend.
+
+`mock-tested`: `npm run verify:waveform-workspace:browser` passed after the
+current build was refreshed. The browser run covered `320/375/768/1024/1440/
+1920`, light/dark, `library/dglab/ycy`, continuous resize `320..1920` step
+`40`, 125% zoom at effective `819x720`, keyboard order, JSON intake, CUNZHI
+fail-closed mutation control, candidate generation blocking, NLE device/channel
+visualization, transparent templates, output-free plan-only compilation,
+hover/focus/Escape/touch-style material preview, drag reorder, batch
+`铺到轨道`, hide/restore and first-viewport space checks. A stale-dist rerun
+also proved why the verifier must build before browser evidence; the final
+passing run used the refreshed `frontend/dist`.
+
+`implemented`: `setSettledViewport()` now resets horizontal scroll and waits
+for layout settle before continuous resize assertions. This does not weaken
+overflow checks; it prevents a previous wide viewport artifact from being
+mistaken for the current `320px` layout while `inspectWorkspace()` still fails
+on real horizontal overflow.
+
+### Hostile Review
+
+This slice improves material recognition and makes preview feel attached to
+the object the user is touching, but it remains focused workspace evidence.
+It does not complete persistent imported/generated/favorited material records,
+animated or full waveform preview playback, undo/history, full multi-clip
+timeline editing, global strip density, diagnostic sampling policy, packaged
+native evidence, low-resource performance, real-user approval, independent
+main-client binding or physical readback. Quality dimensions: functionality
+`improved` for transient material preview; safety `unchanged` because all
+edited behavior is output-free and no transport path changed; evidence
+integrity `improved` because stale build and state-priority false positives
+were exposed and repaired; installation `unchanged`; compatibility
+`unchanged`; UX `improved` for the material-pool slice while final one-page
+acceptance remains `blocked`; performance `unknown` beyond build and browser
+matrix; maintainability `improved`; observability `improved`; security
+`unchanged`.

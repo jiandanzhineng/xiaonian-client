@@ -589,6 +589,8 @@ test('one native waveform workspace owns material intake without duplicating the
   assert.match(sceneProject, /expanded: false/);
   assert.match(sceneProject, /selectedIds: \[\]/);
   assert.match(sceneProject, /lastAssignedSummary: ''/);
+  assert.match(sceneProject, /previewIntentId: ''/);
+  assert.match(sceneProject, /previewIntentSource: ''/);
   assert.match(sceneProject, /materialDisplayItems = computed/);
   assert.match(sceneProject, /remainingMaterialCardCount = computed/);
   assert.match(sceneProject, /selectedBatchMaterials = computed/);
@@ -610,6 +612,11 @@ test('one native waveform workspace owns material intake without duplicating the
   assert.match(sceneProject, /materialQualityLabel/);
   assert.match(sceneProject, /materialPreviewHint/);
   assert.match(sceneProject, /materialChipAriaLabel/);
+  assert.match(sceneProject, /activePreviewMaterialId = computed/);
+  assert.match(sceneProject, /startMaterialNaturalPreview/);
+  assert.match(sceneProject, /clearMaterialNaturalPreview/);
+  assert.match(sceneProject, /materialPreviewIntent/);
+  assert.match(sceneProject, /handleMaterialCardKeydown/);
   assert.match(sceneProject, /class="scene-project__material-grip[^"]*"/);
   assert.match(sceneProject, /调整波形顺序/);
   assert.match(sceneProject, /reorderShelfMaterial/);
@@ -689,7 +696,7 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(sceneProject, /buildWorkspaceSceneProjectV2/);
   assert.match(sceneProject, /summarizeWorkspaceSceneProjectV2/);
   assert.match(sceneProject, /sceneSlots = computed/);
-  for (const label of ['时间线', '正在编辑', '小念工作台', '小念当前判断', '波形池', '轨道', '补充波形', '检查编排', '设备轨道', '设备联动', '编排检查', '设备实例', '输出轨道', '待证据', '通道轨道', 'A 轨', 'B 轨', '节奏与倒计时', '强弱手感', '节奏速度', '循环次数', '每圈时长', '总倒计时', '设备翻译', '设备翻译与校准', '检查类型兼容性', '输出-free']) {
+  for (const label of ['时间线', '正在编辑', '小念工作台', '小念当前判断', '波形池', '轨道', '补充波形', '检查编排', '设备轨道', '设备联动', '编排检查', '设备实例', '输出轨道', '待证据', '通道轨道', 'A 轨', 'B 轨', '节奏与倒计时', '强弱手感', '节奏速度', '循环次数', '每圈时长', '总倒计时', '设备翻译', '设备翻译与校准', '检查类型兼容性', '不输出设备']) {
     assert.match(sceneProject, new RegExp(label));
   }
   assert.ok(sceneProject.indexOf('class="scene-project__command-hero"') < sceneProject.indexOf('class="scene-project__board"'));
@@ -865,11 +872,19 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(sceneProject, /@click="previewSelectedMaterials"/);
   assert.match(sceneProject, /@click="hideSelectedShelfMaterials"/);
   assert.match(sceneProject, /@click="clearMaterialBatchSelection"/);
+  assert.match(sceneProject, /@pointerenter="startMaterialNaturalPreview\(item, 'hover'\)"/);
+  assert.match(sceneProject, /@pointerdown="startMaterialNaturalPreview\(item, 'press'\)"/);
+  assert.match(sceneProject, /@focus="startMaterialNaturalPreview\(item, 'focus'\)"/);
+  assert.match(sceneProject, /@pointerleave="clearMaterialNaturalPreview\(item\)"/);
+  assert.match(sceneProject, /@blur="clearMaterialNaturalPreview\(item\)"/);
+  assert.match(sceneProject, /@keydown="handleMaterialCardKeydown\(\$event, item\)"/);
+  assert.match(sceneProject, /class="scene-project__material-preview-note"[\s\S]*预览 · 不输出/);
   assert.doesNotMatch(sceneProject, /<details class="scene-project__material-drawer"|展开波形池|class="scene-project__material-chip"|class="scene-project__material-check"|class="scene-project__material-detail/);
   assert.match(sceneProject, /class="scene-project__source-adapters"/);
   assert.match(sceneProject, /波形池只分配到电刺激轨；杯体、灌肠和震动使用各自 typed 动作曲线/);
   assert.match(sceneProject, /:data-state="materialChipState\(item\)"/);
   assert.match(sceneProject, /:data-preview="materialPreviewing\(item\) \? 'true' : 'false'"/);
+  assert.match(sceneProject, /:data-preview-intent="materialPreviewIntent\(item\) \? \(materialWorkbench\.previewIntentSource \|\| 'natural'\) : 'none'"/);
   assert.doesNotMatch(sceneProject, /class="scene-project__source-dock"/);
   assert.doesNotMatch(sceneProject, /class="scene-project__source-tabs"/);
   assert.match(sceneProject, /class="scene-project__board"/);
@@ -971,7 +986,7 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(css, /\.scene-project__command-stats/);
   assert.match(css, /\.scene-project__command-secondary:focus-visible/);
   assert.match(css, /max-width:\s*480px[\s\S]*\.scene-project__command-secondary\s*\{[^}]*display:\s*none/s);
-  assert.match(sceneProject, /scene-project__command-safe[\s\S]*输出-free/);
+  assert.match(sceneProject, /scene-project__command-safe[\s\S]*不输出设备/);
   assert.match(css, /max-width:\s*480px[\s\S]*\.scene-project__command-actions\s*\{[^}]*grid-template-columns:\s*1fr/);
   assert.doesNotMatch(css, /\.scene-project__transport|\.scene-project__hero-title|\.scene-project__devices/);
   assert.match(css, /\.scene-project__material-shelf/);
@@ -981,6 +996,7 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(css, /\.scene-project__material-mini-wave/);
   assert.match(css, /\.scene-project__material-mini-copy/);
   assert.match(css, /\.scene-project__material-mini-meta/);
+  assert.match(css, /\.scene-project__material-preview-note/);
   assert.match(css, /\.scene-project__material-expand/);
   assert.match(css, /\.scene-project__material-tools/);
   assert.match(css, /\.scene-project__material-grip/);
@@ -988,6 +1004,8 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(css, /\.scene-project__material-restore-all/);
   assert.match(css, /\.scene-project__material-mini-item\[data-drop-target='true'\]/);
   assert.match(css, /\.scene-project__material-mini-card\[data-batch-selected='true'\]/);
+  assert.match(css, /\.scene-project__material-mini-card\[data-preview='true'\]/);
+  assert.match(css, /\.scene-project__material-mini-card\[data-preview-intent='press'\]/);
   assert.match(css, /\.scene-project__material-tools\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) repeat\(4, auto\)/s);
   assert.doesNotMatch(css, /\.scene-project__material-mini-card:not\(\[data-state='selected'\]\)/);
   assert.doesNotMatch(css, /\.scene-project__material-drawer|\.scene-project__material-rail|\.scene-project__material-chip|\.scene-project__material-select|\.scene-project__material-controls|\.scene-project__material-check|\.scene-project__material-detail/);

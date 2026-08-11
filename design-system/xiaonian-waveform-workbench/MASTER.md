@@ -148,8 +148,8 @@ and output-free preview semantics. The implementation stays in Vue/CSS and does
 not import Aceternity React/Tailwind/Motion code. Browser evidence caught and
 fixed a `320px` first-lane visibility regression and `768px` material tag
 clipping before the final matrix passed. This does not complete sortable
-material management, real hold preview, multi-clip editing, packaged/native
-evidence or real-user acceptance.
+material management, richer animated/full waveform preview playback,
+multi-clip editing, packaged/native evidence or real-user acceptance.
 
 2026-08-10 `mock-tested`: the second production adoption slice turns the
 material shelf into a workbench-local management layer. Material cards now keep
@@ -159,9 +159,9 @@ restore hidden materials. Hiding a material does not
 delete `state.waveforms` and no longer rewrites already assigned timeline
 tracks. The focused browser matrix caught and fixed hidden-material replacement,
 `320px` first-lane loss and phone action-label clipping before passing. This
-still does not complete persistent material-library management, true hold
-preview playback/animation, multi-clip editing, packaged/native evidence or
-real-user acceptance.
+still does not complete persistent material-library management, richer
+animated/full waveform preview playback, multi-clip editing, packaged/native
+evidence or real-user acceptance.
 
 2026-08-10 `mock-tested`: the third production adoption slice corrects the
 material ordering interaction. User-facing forward/back order buttons are no
@@ -210,9 +210,10 @@ material headings for electrical, cup, pump and vibration endpoints. The
 browser matrix covers required widths/themes/sources, continuous resize,
 125% zoom, keyboard order, compact and expanded pool states, and output-free
 `编排检查`. This improves hierarchy but does not close final acceptance:
-persistent material records, true hold/hover preview, multi-clip editing,
+persistent material records, richer full preview playback, multi-clip editing,
 global strip density, diagnostic sampling policy, packaged/native and real-user
-evidence remain blocked.
+evidence remain blocked. The later natural-preview slice upgrades the basic
+card-level preview requirement; this entry remains historical for that round.
 
 2026-08-11 `mock-tested`: the seventh production adoption slice replaces the
 old transport/pill summary with a task-bearing XiaoNian command hero and moves
@@ -240,6 +241,25 @@ same compact pool reports `已铺 N 轨` after execution and stays in-place for
 preview, hide and restore. Browser evidence covers all required widths,
 themes, sources, continuous resize, 125% zoom, keyboard order and output-free
 plan-only compilation. This removes a fake multi-select interaction but does
-not complete persistent materials, real hold preview, undo/history, full
-multi-clip editing, packaged/native proof, low-resource proof or real-user
-acceptance.
+not complete persistent materials, richer animated/full waveform preview,
+undo/history, full multi-clip editing, packaged/native proof, low-resource
+proof or real-user acceptance.
+
+2026-08-11 `mock-tested`: the ninth production adoption slice makes compact
+`波形池` mini cards naturally previewable source objects. Production Vue now
+separates locked preview from transient preview intent: hover, keyboard focus
+and touch-style press start an output-free preview in the same card, while
+pointer leave, blur, release/cancel and Escape clear it. The card shows
+`预览 · 不输出`, updates accessible copy, preserves click/tap selection and
+expanded batch actions, and does not create a tooltip board, drawer, gallery or
+hover-only critical path. Browser verification covers hover, focus, Escape,
+press/release, drag reorder, `铺到轨道`, hide/restore, continuous resize,
+125% zoom, keyboard order and output-free plan-only compilation. The run also
+caught and fixed action-feedback priority regressions where preview hid
+`已调整顺序` and reorder confirmation hid `已铺 N 轨`. This closes the basic
+card-level hold/hover/focus/press preview requirement; persistent material
+records, animated/full waveform preview, undo/history, multi-clip editing,
+packaged/native proof, low-resource proof and real-user acceptance remain
+blocked. The same slice also removes visible `输出-free` copy from the
+production Workspace in favor of user-readable `不输出设备` semantics; the
+technical `output-free` term remains only in evidence records.

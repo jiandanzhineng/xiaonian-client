@@ -143,6 +143,26 @@ next product-depth target remains one coherent workbench integration with
 persistent materials, true preview, undo/history, global strip density,
 diagnostic sampling redesign and real-user/native evidence.
 
+2026-08-11 waveform-pool natural preview correction: the next production slice
+turns compact waveform mini cards into previewable source objects instead of
+static thumbnails plus a detached toolbar button. Hover, keyboard focus and a
+touch-style press now start a transient output-free preview in the same card;
+pointer leave, blur, release/cancel and Escape clear it. The locked toolbar
+preview remains only a secondary batch-preview path. Browser verification
+caught and repaired two action-feedback priority regressions where preview
+could hide `已调整顺序` and reorder confirmation could hide `已铺 N 轨`. Evidence
+level: `mock-tested` by static contracts, production build and the waveform
+browser matrix across required widths/themes/sources, continuous resize,
+125% zoom, keyboard order, JSON intake, CUNZHI fail-closed, candidate blocking,
+transparent templates and output-free plan-only compilation. The same slice
+removes visible `输出-free` wording from the production Workspace and uses
+`不输出设备` / `不启动硬件` semantics for ordinary users. This closes the basic
+card-level hold/hover/focus/press preview requirement and this surface's most
+obvious engineering-copy leak, but not persistent material records, animated/
+full waveform preview playback, undo/history, multi-clip editing, global strip
+density, packaged/native evidence, low-end performance, real-user acceptance
+or hardware readback.
+
 2026-08-10 sample-salvage correction: the later standalone Signal Loom sample
 was not accepted as a product direction because it behaved like a parallel
 concept poster/fake workbench instead of the current XiaoNian client. The
@@ -387,9 +407,9 @@ Final one-page visual acceptance remains `blocked`.
   source adapter panels remain regression-prone if they grow back into duplicate
   studios.
   Remaining accepted-editor work is still P0: one combined material/file intake
-  with persistent imported/generated/favorited material records, true
-  hold/hover preview behavior beyond preview lock, multi-clip waveform
-  drawing/copying,
+  with persistent imported/generated/favorited material records, animated/full
+  waveform preview playback beyond basic card-level hover/focus/press preview,
+  multi-clip waveform drawing/copying,
   template preview/undo/share/migration, left-handle browser negative proof,
   undo/history, richer device generation management, sensor-threshold capture,
   stale-preview/recovery, virtual readback/drift/reconnect recovery,
