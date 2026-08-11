@@ -1,5 +1,164 @@
 # Quality Decay Ledger
 
+## 2026-08-11 Companion Workspace Context Capsule Slice
+
+Base commit and rollback point: `00a56d5` (`checkpoint: connect workspace to
+xiaonian conversation`) on branch `GDDZ`. Worktree at round start is clean
+except unrelated untracked `tmp/`, which remains untouched. Scope is a focused
+conversation-surface refinement after the Workspace handoff: `runtime.mjs`,
+`CompanionView.vue`, `companion.css`, `WorkspaceView.vue`,
+`SceneProjectPanel.vue`, focused contracts, browser verification and durable
+docs. This round is output-free: no model request is auto-fired, no scheduler
+route, BLE, MQTT, firmware, independent main-client transport, credential,
+authorization token or physical-device binding is edited or claimed.
+
+### Before Action
+
+Actual-use script: the user clicks `问小念` from the Workspace after arranging
+a scene. The XiaoNian page should not feel like it received a raw wall of
+engineering text. It should show a compact, readable `来自工作区` context capsule
+near the composer: which track/material/countdown came over, why it matters,
+and how to return to the Workspace. The draft remains editable and unsent; the
+user still owns the send action.
+
+False assumption being corrected: placing a prefilled prompt in a textarea is
+enough context. Correct assumption: mature software preserves both text and
+object provenance. The user should recognize the carried object at a glance,
+return to it without losing state, and dismiss the provenance if they only want
+plain text. This is contextual projection, not another chat/editor/control
+surface.
+
+Defect-class sibling audit: edited surface is the native XiaoNian conversation
+composer. Siblings checked conceptually are Workspace command hero, global
+judgment strip chat repair action, Settings model repair, pet exact handoff and
+Tavern compatibility. This slice fixes only the Workspace-sourced draft capsule;
+generic quick prompts, screen/voice auto-drafts, Settings/pet repair handoffs
+and structured AI repair intents remain blocked siblings.
+
+Latest commit audit: `00a56d5` correctly created a draft-only handoff and a
+stable `KeepAlive`, but it can still look like a raw prompt dump because
+`CompanionView.vue` has no visible provenance model. The browser verifier proved
+the draft text and no auto-send, but did not prove the conversation surface
+itself explains where the draft came from or offers a return path.
+
+`ui-ux-pro-max` invocation evidence: reread the UI skill earlier this session
+and ran this round's UX query `conversation draft context card return to task
+compact repair handoff accessibility`, plus Vue stack query `vue contextual
+draft banner aria live dismiss return button responsive`. Adopted: semantic
+buttons, dynamic ARIA, readable labels, keyboard access, color-not-only status,
+predictable return navigation and reduced-motion-friendly static projection.
+Rejected: arbitrary z-index layering, placeholder-only context, hover-only
+discovery, large modal/card takeover and adding a separate conversation block
+inside the Workspace.
+
+Aceternity evidence carried into this slice: the previous round scanned all 276
+items and viewed `placeholders-and-vanish-input`, `stateful-button`, `timeline`,
+`floating-dock` and `focus-cards`; `chat-conversation` was unauthorized. Adopt
+only compact action feedback, current-object focus and prompt-entry affordance.
+Reject vanish animation, rotating placeholder text, Motion/Tailwind imports,
+standalone chat blocks and marketing hero chat layouts.
+
+One-step horizon: add a small structured `chatDraftContext` state, pass a
+Workspace context object with the prompt, render one compact context capsule in
+the authoritative conversation composer, provide `回工作区` and `只保留文字`
+buttons, and clear context after a successful send or explicit dismissal.
+
+Ten-step horizon: future model/settings/pet/game/story blockers can use the
+same context-capsule grammar for task-local repair instead of inventing
+separate banners, cards or hidden drawers. Structured repair can later attach
+selected-object ids and safe return paths.
+
+Hundred-step horizon: if provenance is only hidden inside prompt text, future AI
+NPC control will be hard to audit and users will keep losing track of which
+device/channel/timeline object the advice refers to. A lightweight structured
+context seam now avoids a later rewrite of conversation, memory, safety and
+undo/history handoffs.
+
+Counterfactual: a context capsule could become another card pile or visually
+crowd the composer. Guard: it is compact, appears only for Workspace-sourced
+drafts, uses concise product nouns, stays near the composer, offers dismissal,
+does not hide the textarea/send button, and browser verification must still
+pass the existing viewport/theme/source/no-output matrix.
+
+Planned falsification tests: static contracts must require `chatDraftContext`,
+Workspace context payload fields, context capsule markup, `回工作区`, `只保留文字`,
+send/dismiss clearing and no Workspace-embedded chat panel. Browser verification
+must click `问小念`, see the real `来自工作区` capsule with selected track,
+waveform and countdown, dismiss it without deleting the draft, repeat the
+handoff, use `回工作区`, and continue the existing matrix without auto-send or
+state loss.
+
+### Result And Evidence
+
+`implemented`: `runtime.mjs` now has a lightweight `chatDraftContext` field.
+`SceneProjectPanel.vue` emits `{ prompt, context }` for `问小念`; the context
+contains only product-level labels such as source, selected track, waveform,
+device count, enabled tracks, countdown, blockers and XiaoNian judgment. It
+does not include device ids, endpoints, credentials or executable commands.
+
+`implemented`: `WorkspaceView.vue` stores Workspace-sourced context as
+`state.chatDraftContext = { ...context, kind: 'workspace', createdAt }` while
+continuing to put only the bounded draft text in `state.chatDraft`.
+
+`implemented`: `CompanionView.vue` renders a compact
+`.companion-compose__handoff` capsule above the real composer only when the
+draft comes from Workspace. The capsule shows `来自工作区`, selected track,
+waveform, device count, enabled tracks and countdown, plus `回工作区` and
+`只保留文字`. Sending successfully, choosing a quick prompt, clearing the draft
+or dismissing the capsule clears the context. The draft remains editable and
+unsent until the user presses Send.
+
+`implemented`: `companion.css` keeps the capsule compact with semantic buttons,
+focus-visible rings and mobile rules that preserve `回工作区` while hiding the
+lower-priority dismissal button below `680px`. No modal, drawer, large card,
+Workspace chat panel or new z-index layer was added.
+
+`mock-tested`: `tests/frontend/layout-contract.test.mjs` now guards the
+context state, Workspace payload, capsule markup, return/dismiss controls,
+send/quick-prompt clearing, mobile compactness and no embedded Workspace chat.
+`node --test tests/frontend/layout-contract.test.mjs` passed 32/32.
+
+`mock-tested`: `scripts/verify-waveform-workspace-browser.js` now proves the
+real handoff capsule contains `来自工作区`, `YCY EMS V2 #1 · B 通道`, `游戏短拍`,
+`3 设备` and `24 秒`; it verifies `只保留文字` removes only the capsule while
+keeping the draft text, then repeats the handoff and uses `回工作区` to return
+to the live Workspace before continuing the matrix. `node --check
+scripts/verify-waveform-workspace-browser.js` passed.
+
+`mock-tested`: focused verification passed:
+`node --test tests/frontend/layout-contract.test.mjs` (`32/32`),
+`node --test tests/frontend/waveformProjectDraft.test.mjs` (`20/20`),
+`node --check scripts/verify-waveform-workspace-browser.js`,
+`npm run build -- --mode production`, `git diff --check` and
+`npm run verify:waveform-workspace:browser`. The browser matrix covered
+`320/375/768/1024/1440/1920`, light/dark, `library/dglab/ycy`, continuous
+resize `320..1920` step `40`, 125% zoom, keyboard order, JSON intake, CUNZHI
+fail-closed mutation control, candidate generation blocking, NLE device/channel
+visualization, transparent templates, embedded source intake-only ownership,
+plan-only compilation, context capsule dismissal and return-to-Workspace
+handoff.
+
+### Hostile Review
+
+This slice improves provenance and return-to-task clarity, but it remains a
+focused handoff refinement. The capsule is not a structured AI repair engine,
+not a persistent project comment, not cross-surface history and not proof of
+final conversation or Workspace visual acceptance. It intentionally clears on
+successful send because the sent message already enters conversation history;
+future structured repair can persist a separate audit/object link if needed.
+
+No hardware, scheduler, independent main-client transport, BLE, MQTT, firmware,
+credential handling, authorization token, model request or real-device binding
+changed. Quality dimensions: functionality `improved` for recognizable
+Workspace draft provenance and return path; safety `unchanged` because no
+model/output route is automatically called; evidence integrity `improved`
+because browser verification now exercises dismiss and return paths instead of
+only textarea content; installation `unchanged`; compatibility `unchanged`; UX
+`improved` for the conversation handoff while final flagship acceptance remains
+`blocked`; performance `unknown` beyond build/browser matrix; maintainability
+`improved` through a small structured context seam; observability `unchanged`;
+security `unchanged`.
+
 ## 2026-08-11 Workspace Conversation Handoff Slice
 
 Base commit and rollback point: `552dfd6` (`checkpoint: add workspace

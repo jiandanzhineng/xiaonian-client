@@ -116,6 +116,7 @@ export function createXiaoNianRuntime({
     transcribing: false,
     voiceStatus: '朗读默认使用本地浏览器声音；语音识别尚未配置。',
     chatDraft: '',
+    chatDraftContext: null,
     screenContext: '',
     screenContextAttached: true,
     screenConsentMode: 'single',

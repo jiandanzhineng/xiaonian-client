@@ -119,6 +119,34 @@
 .companion-compose__context > span[data-tone='danger'] i { background: var(--xn-danger); }
 .companion-compose__context label { display: flex; align-items: center; gap: 5px; color: var(--companion-blue); font-size: 11px; white-space: nowrap; }
 .companion-compose__context em { min-width: 0; margin-left: auto; overflow: hidden; color: var(--xn-muted); font-size: 11px; font-style: normal; text-overflow: ellipsis; white-space: nowrap; }
+.companion-compose__handoff {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 8px;
+  border: 1px solid color-mix(in srgb, var(--companion-mint) 24%, transparent);
+  border-radius: 10px;
+  color: var(--xn-text);
+  background: color-mix(in srgb, var(--companion-mint) 8%, var(--xn-stage));
+}
+.companion-compose__handoff div { min-width: 0; display: grid; gap: 1px; }
+.companion-compose__handoff span,
+.companion-compose__handoff small { overflow: hidden; color: var(--xn-muted); font-size: 10px; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
+.companion-compose__handoff strong { overflow: hidden; font-size: 12px; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
+.companion-compose__handoff button {
+  min-height: 32px;
+  padding: 0 9px;
+  border: 1px solid color-mix(in srgb, var(--companion-blue) 22%, transparent);
+  border-radius: 8px;
+  color: var(--companion-blue);
+  background: color-mix(in srgb, var(--companion-blue) 6%, transparent);
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.companion-compose__handoff button:focus-visible { outline: 2px solid var(--companion-mint); outline-offset: 2px; }
 .companion-compose > form { min-width: 0; display: grid; grid-template-columns: 42px 42px minmax(0, 1fr) 44px; align-items: end; gap: 7px; padding: 6px; border: 1px solid color-mix(in srgb, var(--xn-text) 12%, transparent); border-radius: 8px; background: color-mix(in srgb, var(--xn-stage) 82%, #fff); box-shadow: 0 8px 24px color-mix(in srgb, #17313b 6%, transparent); }
 .companion-compose__tool,
 .companion-compose__send { width: 42px; height: 42px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 7px; }
@@ -205,6 +233,8 @@
   .companion-prompts { display: grid; }
   .companion-prompts button { min-height: 44px; }
   .companion-compose { padding-inline: 8px; }
+  .companion-compose__handoff { grid-template-columns: minmax(0, 1fr) auto; gap: 5px; }
+  .companion-compose__handoff button:last-child { display: none; }
   .companion-compose > form { grid-template-columns: 40px 40px minmax(0, 1fr) 42px; gap: 4px; }
   .companion-compose__tool,
   .companion-compose__send { width: 40px; height: 44px; }

@@ -363,3 +363,15 @@ Workspace in a stable `KeepAlive`; browser evidence proved the draft handoff and
 return-to-workbench state preservation. This remains focused continuity
 evidence, not final flagship acceptance, structured AI repair, packaged/native
 proof or hardware evidence.
+
+2026-08-11 `mock-tested`: the seventeenth production adoption slice gives the
+authoritative XiaoNian conversation a compact Workspace provenance capsule.
+`chatDraftContext` lets the composer show `来自工作区`, selected track, waveform,
+device count, enabled tracks and countdown beside `回工作区` and `只保留文字`.
+This adopts current-object focus, prompt-entry clarity and compact stateful
+actions while rejecting raw prompt dumps, large handoff cards, duplicate
+Workspace chat panels, hover-only disclosure and automatic model/device
+execution. Browser evidence proves dismiss-with-draft-preserved and return-to-
+Workspace behavior. This is still a small context-projection seam; structured AI
+repair intents, cross-surface history, final flagship acceptance, packaged/native
+proof and hardware evidence remain blocked.

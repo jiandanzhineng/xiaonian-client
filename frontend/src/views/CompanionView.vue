@@ -33,6 +33,9 @@ const openingLine = computed(() => String(role.value.openingLine || '今天想�
 const device = runtime.selectedDevice;
 const deviceOnline = computed(() => runtime.helpers.deviceOnline(device.value));
 const deviceName = computed(() => device.value ? runtime.helpers.deviceName(device.value) : '未授权设备');
+const workspaceDraftContext = computed(() => (
+  state.chatDraftContext?.kind === 'workspace' ? state.chatDraftContext : null
+));
 const canSend = computed(() => (
   state.backendOnline
   && runtime.aiReady.value
@@ -69,14 +72,31 @@ watch(() => [messages.value.length, Boolean(state.chatPending)], async () => {
   if (thread.value) thread.value.scrollTop = thread.value.scrollHeight;
 });
 
+watch(() => state.chatDraft, (draft) => {
+  if (!String(draft || '').trim() && state.chatDraftContext?.kind === 'workspace') {
+    state.chatDraftContext = null;
+  }
+});
+
 async function submit() {
   if (!canSend.value) return;
-  await runtime.sendChatDraft();
+  const sent = await runtime.sendChatDraft();
+  if (sent) state.chatDraftContext = null;
 }
 
 function usePrompt(prompt) {
+  state.chatDraftContext = null;
   state.chatDraft = prompt;
   nextTick(() => composer.value?.focus());
+}
+
+function dismissDraftContext() {
+  state.chatDraftContext = null;
+  nextTick(() => composer.value?.focus());
+}
+
+function returnToWorkspace() {
+  emit('navigate', 'workspace');
 }
 
 async function captureOnce() {
@@ -155,6 +175,15 @@ onBeforeUnmount(() => clearTimeout(clearTimer));
             <label v-if="state.screenContext"><input v-model="state.screenContextAttached" type="checkbox" /><span>附带当前画面</span></label>
             <em v-if="state.voiceStatus && (state.recording || voiceBusy)">{{ state.voiceStatus }}</em>
           </div>
+          <section v-if="workspaceDraftContext" class="companion-compose__handoff" aria-label="来自工作区的草稿上下文">
+            <div>
+              <span>来自工作区</span>
+              <strong>{{ workspaceDraftContext.track }}</strong>
+              <small>{{ workspaceDraftContext.waveform }} · {{ workspaceDraftContext.devices }} 设备 · {{ workspaceDraftContext.enabledTracks }} 轨 · {{ workspaceDraftContext.countdown }}</small>
+            </div>
+            <button type="button" @click="returnToWorkspace">回工作区</button>
+            <button type="button" @click="dismissDraftContext">只保留文字</button>
+          </section>
           <form @submit.prevent="submit">
             <button type="button" class="companion-compose__tool" :data-active="state.recording" :disabled="!canRecord" :title="state.recording ? '停止语音识别' : '开始语音识别'" :aria-label="state.recording ? '停止语音识别' : '开始语音识别'" @click="runtime.toggleRecording">
               <CircleStop v-if="state.recording" :size="18" /><Mic v-else :size="18" />

@@ -886,7 +886,10 @@ function linkedHistoryLabel(group, field = '') {
 }
 
 function askXiaonianAboutWorkspace() {
-  emit('ask-xiaonian', xiaonianWorkspacePrompt.value);
+  emit('ask-xiaonian', {
+    prompt: xiaonianWorkspacePrompt.value,
+    context: xiaonianWorkspaceContext.value,
+  });
 }
 
 function fleetCard(key) {
@@ -1782,12 +1785,26 @@ const commandHeroProjection = computed(() => {
   };
 });
 const commandHeroMessage = computed(() => commandHeroProjection.value.message);
+const xiaonianWorkspaceContext = computed(() => ({
+  kind: 'workspace',
+  source: materialSourceLabel(),
+  sourceKey: props.source,
+  track: selectedTrackHeadline.value,
+  trackState: selectedTrackMeta.value,
+  waveform: currentMaterialLabel.value,
+  devices: activeSlotCount.value,
+  enabledTracks: activeEditableTrackCount.value,
+  countdown: totalCountdownLabel(),
+  blockers: blockedTrackCount.value,
+  judgment: commandHeroProjection.value.stateLabel,
+  message: commandHeroProjection.value.message,
+}));
 const xiaonianWorkspacePrompt = computed(() => [
   '小念，帮我看一下当前波形工作台怎么继续调。',
-  `当前来源：${materialSourceLabel()}；当前轨道：${selectedTrackHeadline.value}。`,
-  `轨道状态：${selectedTrackMeta.value}。`,
-  `当前波形：${currentMaterialLabel.value}；设备：${activeSlotCount.value} 个实例；启用轨道：${activeEditableTrackCount.value} 条；倒计时：${totalCountdownLabel()}；阻断：${blockedTrackCount.value} 处。`,
-  `你的当前判断：${commandHeroProjection.value.stateLabel}，${commandHeroProjection.value.message}`,
+  `当前来源：${xiaonianWorkspaceContext.value.source}；当前轨道：${xiaonianWorkspaceContext.value.track}。`,
+  `轨道状态：${xiaonianWorkspaceContext.value.trackState}。`,
+  `当前波形：${xiaonianWorkspaceContext.value.waveform}；设备：${xiaonianWorkspaceContext.value.devices} 个实例；启用轨道：${xiaonianWorkspaceContext.value.enabledTracks} 条；倒计时：${xiaonianWorkspaceContext.value.countdown}；阻断：${xiaonianWorkspaceContext.value.blockers} 处。`,
+  `你的当前判断：${xiaonianWorkspaceContext.value.judgment}，${xiaonianWorkspaceContext.value.message}`,
   '请用普通用户听得懂的话告诉我下一步怎么做；不要直接控制任何设备，只给我可撤销的调整建议。',
 ].join('\n'));
 const previewActionDisabled = computed(() => state.sceneProjectPreviewBusy || (previewRun.value?.status !== 'running' && !sceneDraft.value.scene));

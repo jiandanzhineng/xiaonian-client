@@ -46,8 +46,12 @@ async function showSourcePanel(sourceKey = props.source) {
   }
 }
 
-async function askXiaonianFromWorkspace(prompt) {
+async function askXiaonianFromWorkspace(payload) {
+  const prompt = typeof payload === 'string' ? payload : payload?.prompt;
   state.chatDraft = String(prompt || '').trim().slice(0, 4000);
+  state.chatDraftContext = payload?.context
+    ? { ...payload.context, kind: 'workspace', createdAt: Date.now() }
+    : null;
   emit('navigate', 'xiaonian');
   await nextTick();
 }

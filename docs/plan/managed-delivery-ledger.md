@@ -1695,3 +1695,40 @@ pet/game/story/voice blockers, cross-surface history, final flagship Workspace
 acceptance, packaged/native evidence, low-resource proof, real-user approval,
 independent main-client binding or hardware readback. Hardware output remains
 unauthorized and `blocked`.
+
+## Current Round: Companion Workspace Context Capsule
+
+Live objective: make the XiaoNian conversation page understand a Workspace
+draft as a carried work object rather than a raw prompt dump. This is a focused
+conversation-surface refinement; it does not create a second chat panel inside
+Workspace, auto-send a model request or touch any output path.
+
+Actual-use script: after clicking `问小念`, the user lands on the real `小念`
+conversation. Above the composer they should see one compact `来自工作区`
+capsule showing the selected track, waveform, device count, enabled tracks and
+countdown, with `回工作区` and `只保留文字`. The draft remains editable and
+unsent; returning to Workspace keeps the current workbench state.
+
+2026-08-11 focused evidence update: `runtime.mjs` now carries a small
+`chatDraftContext`. `SceneProjectPanel.vue` emits `{ prompt, context }` using
+only product labels, not physical ids or credentials. `WorkspaceView.vue`
+stores Workspace context and draft text separately. `CompanionView.vue` renders
+the compact handoff capsule in the authoritative composer, clears it after
+successful send, quick-prompt replacement, empty draft or explicit dismissal,
+and provides `回工作区`. `companion.css` keeps the capsule tight and keyboard
+focusable; mobile keeps return visible while hiding lower-priority dismissal.
+
+Evidence level: `mock-tested`. Focused commands passed:
+`node --test tests/frontend/layout-contract.test.mjs` (`32/32`),
+`node --test tests/frontend/waveformProjectDraft.test.mjs` (`20/20`),
+`node --check scripts/verify-waveform-workspace-browser.js`,
+`npm run build -- --mode production`, `git diff --check` and
+`npm run verify:waveform-workspace:browser`. The browser matrix proves the real
+capsule text, `只保留文字` preserving the draft, repeated handoff, `回工作区`,
+and the existing width/theme/source/zoom/keyboard/no-output checks.
+
+Unfinished carried forward: this is a provenance and return-path improvement,
+not structured AI repair. Selected-object deep links, model/settings/pet/game/
+story/voice repair capsules, cross-surface history, final flagship Workspace
+acceptance, packaged/native evidence, low-resource proof, real-user approval,
+independent main-client binding and hardware readback remain `blocked`.

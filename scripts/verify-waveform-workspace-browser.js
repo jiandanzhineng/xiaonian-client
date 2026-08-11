@@ -742,8 +742,22 @@ async function main() {
               assert.match(draftText, /当前波形：游戏短拍/);
               assert.match(draftText, /设备：3 个实例/);
               assert.match(draftText, /不要直接控制任何设备/);
+              const handoff = page.locator('.companion-compose__handoff');
+              const handoffText = await handoff.innerText();
+              assert.match(handoffText, /来自工作区/);
+              assert.match(handoffText, /YCY EMS V2 #1 · B 通道/);
+              assert.match(handoffText, /游戏短拍/);
+              assert.match(handoffText, /3 设备/);
+              assert.match(handoffText, /24 秒/);
               assert.equal(await page.locator('.companion-message[data-pending="true"]').count(), 0, 'workspace handoff must fill a draft, not auto-send chat');
+              await page.getByRole('button', { name: '只保留文字' }).click();
+              await handoff.waitFor({ state: 'detached' });
+              assert.match(await page.locator('.companion-compose textarea').inputValue(), /当前波形工作台/);
               await page.locator('.app-header__nav button').filter({ hasText: '工作区' }).click();
+              await page.locator('[data-testid="waveform-workspace"]').waitFor();
+              await page.getByRole('button', { name: /问小念/ }).click();
+              await page.locator('[data-testid="companion-view"]').waitFor();
+              await page.locator('.companion-compose__handoff').getByRole('button', { name: '回工作区' }).click();
               await page.locator('[data-testid="waveform-workspace"]').waitFor();
               await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
             }
