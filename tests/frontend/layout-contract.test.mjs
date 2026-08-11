@@ -591,6 +591,13 @@ test('one native waveform workspace owns material intake without duplicating the
   assert.match(sceneProject, /lastAssignedSummary: ''/);
   assert.match(sceneProject, /previewIntentId: ''/);
   assert.match(sceneProject, /previewIntentSource: ''/);
+  assert.match(sceneProject, /MATERIAL_RECORDS_STORAGE_KEY/);
+  assert.match(sceneProject, /readMaterialRecordState/);
+  assert.match(sceneProject, /writeMaterialRecordState/);
+  assert.match(sceneProject, /favoriteIds: persistedMaterialRecords\.favoriteIds/);
+  assert.match(sceneProject, /materialFavoriteById/);
+  assert.match(sceneProject, /toggleMaterialFavorite/);
+  assert.match(sceneProject, /materialFavorite\(item\)/);
   assert.match(sceneProject, /materialDisplayItems = computed/);
   assert.match(sceneProject, /remainingMaterialCardCount = computed/);
   assert.match(sceneProject, /selectedBatchMaterials = computed/);
@@ -602,6 +609,10 @@ test('one native waveform workspace owns material intake without duplicating the
   assert.match(sceneProject, /:data-expanded="materialWorkbench\.expanded"/);
   assert.match(sceneProject, /class="scene-project__material-mini-item"/);
   assert.match(sceneProject, /class="scene-project__material-mini-card"/);
+  assert.match(sceneProject, /class="scene-project__material-favorite"/);
+  assert.match(sceneProject, /:data-favorite="materialFavorite\(item\) \? 'true' : 'false'"/);
+  assert.match(sceneProject, /:aria-pressed="materialFavorite\(item\) \? 'true' : 'false'"/);
+  assert.match(sceneProject, /<Star :size="10" aria-hidden="true" \/>/);
   assert.match(sceneProject, /class="scene-project__material-tools"/);
   assert.match(sceneProject, /class="scene-project__material-expand"/);
   assert.match(sceneProject, /class="scene-project__material-restore-all"/);
@@ -636,6 +647,8 @@ test('one native waveform workspace owns material intake without duplicating the
   assert.match(sceneProject, /previewSelectedMaterials/);
   assert.match(sceneProject, /hideSelectedShelfMaterials/);
   assert.match(sceneProject, /已铺 \$\{plan\.length\} 轨/);
+  assert.match(sceneProject, /已收藏/);
+  assert.match(sceneProject, /已取消收藏/);
   assert.match(sceneProject, /拖动中 · 放到目标素材即可重排/);
   assert.match(sceneProject, /可铺 \$\{materialBatchAssignmentPlan\.value\.length\} 轨/);
   assert.match(sceneProject, /已调整顺序/);
@@ -659,6 +672,7 @@ test('one native waveform workspace owns material intake without duplicating the
   assert.match(sceneProject, /已移出当前工作台/);
   assert.match(sceneProject, /未删除源素材/);
   assert.doesNotMatch(sceneProject, /state\.waveforms\s*=\s*|state\.waveforms\.splice|delete\s+state\.waveforms/);
+  assert.doesNotMatch(sceneProject, /favoriteIds\s*=\s*state\.|state\.favorite|chatMemory.*favorite/i);
   assert.doesNotMatch(sceneProject, /class="scene-project__source-dock"|class="scene-project__source-tabs"/);
   assert.doesNotMatch(sceneProject, /sample-gallery|concept-poster|standalone-sample/);
   assert.doesNotMatch(workspaceView, /<aside class="waveform-workspace__rail"|contextRows = computed|emit\('navigate', row\.repair, row\.section\)/);
@@ -992,7 +1006,10 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(css, /\.scene-project__material-shelf/);
   assert.match(css, /\.scene-project__material-mini-rail/);
   assert.match(css, /\.scene-project__material-mini-item/);
+  assert.match(css, /\.scene-project__material-mini-item\[data-favorite='true'\]/);
   assert.match(css, /\.scene-project__material-mini-card/);
+  assert.match(css, /\.scene-project__material-favorite/);
+  assert.match(css, /\.scene-project__material-favorite\[data-active='true'\]/);
   assert.match(css, /\.scene-project__material-mini-wave/);
   assert.match(css, /\.scene-project__material-mini-copy/);
   assert.match(css, /\.scene-project__material-mini-meta/);

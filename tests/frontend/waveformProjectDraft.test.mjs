@@ -46,6 +46,9 @@ test('Pulse input preserves tuple frequencies and explicit total duration', () =
     { atMs: 100, frequencyHz: 40, amplitudePercent: 80 },
     { atMs: 200, frequencyHz: 30, amplitudePercent: 0 },
   ]);
+  assert.equal(project.materials.waveforms[0].sourceLabel, '导入文件');
+  assert.equal(project.materials.waveforms[0].recordKind, 'imported');
+  assert.equal(project.materials.waveforms[0].tracks[0].channel, 'B');
 });
 
 test('normalized DungeonLab Pulse remains available to the file source without a replay-shaped import', () => {
@@ -136,6 +139,9 @@ test('first-party YCY recordings become cup tracks rather than electrical channe
   assert.equal(project.tracks.every((track) => track.role === 'cup.primary'), true);
   assert.equal(project.tracks.find((track) => track.actuator === 'vibration.speed').events[0].valuePercent, 50);
   assert.equal(project.tracks.find((track) => track.actuator === 'vibration.mode').events[0].modeIndex, 2);
+  assert.equal(project.materials.waveforms[0].sourceLabel, '录制动作');
+  assert.equal(project.materials.waveforms[0].recordKind, 'recorded');
+  assert.equal(project.materials.waveforms[0].tracks.every((track) => track.kind === 'actuator'), true);
   assert.deepEqual(buildWorkspaceBindings({ project }), [{ role: 'cup.primary', profileId: 'ycy.cup.v1', latencyCompensationMs: 25 }]);
 });
 

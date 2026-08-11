@@ -163,6 +163,23 @@ full waveform preview playback, undo/history, multi-clip editing, global strip
 density, packaged/native evidence, low-end performance, real-user acceptance
 or hardware readback.
 
+2026-08-11 persistent material-record correction: the latest production slice
+turns `导入文件` and `录制动作` into same-pool material records instead of
+source-only projections, then persists workbench-local material order, hidden
+ids and favorite ids under `xiaonian.signalLoom.materialRecords.v1`. Compact
+`波形池` cards now have a semantic favorite control; favorite state is visible
+in collapsed mini cards and survives a normal reload without mutating
+`state.waveforms`, chat memory or assigned timeline tracks. Evidence level:
+`mock-tested` by static layout contracts, waveform project tests, production
+build and the waveform browser matrix across required widths/themes/sources,
+continuous resize, 125% zoom, keyboard order, JSON intake, CUNZHI fail-closed,
+candidate blocking, virtual preview and favorite reload persistence. This
+closes the first same-pool imported/recorded/favorited material-record seam; it
+does not close a backend material library, generated records, file payload
+persistence, duplicate detection, undo/history, animated/full preview,
+project migration, global composition, packaged/native evidence, real-user
+approval or hardware readback.
+
 2026-08-10 sample-salvage correction: the later standalone Signal Loom sample
 was not accepted as a product direction because it behaved like a parallel
 concept poster/fake workbench instead of the current XiaoNian client. The
@@ -406,10 +423,16 @@ Final one-page visual acceptance remains `blocked`.
   visually heavy, diagnostic sampling still exposes raw millisecond buttons, and
   source adapter panels remain regression-prone if they grow back into duplicate
   studios.
+  The newest material-record slice is now `mock-tested`: `导入文件` and
+  `录制动作` join the same compact `波形池` material contract, and
+  workbench-local order/hidden/favorite records persist through
+  `localStorage` without rewriting source waveforms or assigned tracks. A
+  favorited compact material card remains visible and marked after reload.
+  This is a persistence seam, not a full material library.
   Remaining accepted-editor work is still P0: one combined material/file intake
-  with persistent imported/generated/favorited material records, animated/full
-  waveform preview playback beyond basic card-level hover/focus/press preview,
-  multi-clip waveform drawing/copying,
+  backed by durable imported/generated/favorited material records and payload
+  migration, animated/full waveform preview playback beyond basic card-level
+  hover/focus/press preview, multi-clip waveform drawing/copying,
   template preview/undo/share/migration, left-handle browser negative proof,
   undo/history, richer device generation management, sensor-threshold capture,
   stale-preview/recovery, virtual readback/drift/reconnect recovery,

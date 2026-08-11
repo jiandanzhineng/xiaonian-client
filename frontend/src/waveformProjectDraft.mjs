@@ -207,11 +207,39 @@ function sourceLibraryMaterials(state = {}, engineering = {}) {
       id,
       label: String(waveform.name || `波形 ${index + 1}`).slice(0, 60),
       selected: waveform === selected || String(waveform.id || '') === String(selected?.id || ''),
+      sourceLabel: '波形库',
       tracks: source.tracks,
     });
     if (materials.length >= 24) break;
   }
   return materials;
+}
+
+function sourceAdapterMaterial(source, state = {}, base = {}) {
+  if (source === 'dglab') {
+    const selected = selectedWaveform(state);
+    const pulse = state?.dglabReplayImport?.pulse || selected;
+    return [{
+      id: safeIdPart(pulse?.id || pulse?.name || selected?.id || 'dglab-imported-pulse'),
+      label: String(pulse?.name || selected?.name || '导入波形').slice(0, 60),
+      selected: true,
+      sourceLabel: '导入文件',
+      recordKind: 'imported',
+      tracks: Array.isArray(base.tracks) ? base.tracks : [],
+    }];
+  }
+  if (source === 'ycy') {
+    const recording = state?.ycyReplayImport?.recording || {};
+    return [{
+      id: safeIdPart(recording.id || recording.name || 'ycy-recording'),
+      label: String(recording.name || '动作录制').slice(0, 60),
+      selected: true,
+      sourceLabel: '录制动作',
+      recordKind: 'recorded',
+      tracks: Array.isArray(base.tracks) ? base.tracks : [],
+    }];
+  }
+  return [];
 }
 
 function pulseRows(pulse = {}, engineering = {}) {
@@ -688,7 +716,9 @@ export function buildWorkspaceWaveformProject({ source = 'library', state = {}, 
     ids.add(track.id);
   }
   const totalDurationMs = friendlyTotalDuration(engineering.totalDurationMs, 0);
-  const materials = source === 'library' ? sourceLibraryMaterials(state, engineering) : [];
+  const materials = source === 'library'
+    ? sourceLibraryMaterials(state, engineering)
+    : sourceAdapterMaterial(source, state, base);
   return {
     version: 'xiaonian.waveform-project.v1',
     name: `${source === 'dglab' ? '导入文件' : source === 'ycy' ? '录制素材' : '波形库'}联动工程`,

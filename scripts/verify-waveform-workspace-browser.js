@@ -11,6 +11,7 @@ let baseUrl = process.env.XIAONIAN_FRONTEND_URL || '';
 const outputRoot = path.join(__dirname, '..', 'output', 'playwright', 'waveform-workspace');
 const widths = [320, 375, 768, 1024, 1440, 1920];
 const sources = ['library', 'dglab', 'ycy'];
+const materialRecordsStorageKey = 'xiaonian.signalLoom.materialRecords.v1';
 
 function escapeRegExp(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -556,6 +557,8 @@ async function main() {
   await page.emulateMedia({ reducedMotion: 'reduce' });
 
   try {
+    await page.goto(`${baseUrl}/?view=workspace&source=library`, { waitUntil: 'domcontentloaded' });
+    await page.evaluate((key) => { localStorage.removeItem(key); }, materialRecordsStorageKey);
     for (const width of widths) {
       const height = width <= 420 ? 812 : width <= 768 ? 900 : 960;
       await setSettledViewport(page, width, height);
@@ -894,6 +897,34 @@ async function main() {
       await page.locator('.scene-project__source-adapters button').nth(index).click();
       assert.deepEqual(await inspectWorkspace(page), [], `125% zoom ${source}`);
     }
+
+    await setSettledViewport(page, 1024, 960);
+    await page.goto(`${baseUrl}/?view=workspace&source=library`, { waitUntil: 'domcontentloaded' });
+    await page.locator('[data-testid="scene-project-panel"]').waitFor();
+    const favoriteMaterial = page.locator('.scene-project__material-mini-item').filter({ has: page.locator('.scene-project__material-favorite') }).nth(1);
+    assert.ok(await favoriteMaterial.count(), 'material pool needs a visible card with a semantic favorite control');
+    const favoriteId = await favoriteMaterial.getAttribute('data-material-id');
+    const favoriteButton = favoriteMaterial.locator('.scene-project__material-favorite');
+    assert.match(await favoriteButton.getAttribute('aria-label'), /收藏/, 'favorite control needs an accessible semantic label');
+    await assertCenterClickable(page, favoriteButton, 'favorite waveform material');
+    await favoriteButton.click();
+    assert.equal(await favoriteMaterial.getAttribute('data-favorite'), 'true', 'favoriting should mark the same compact material card');
+    assert.match(await favoriteMaterial.innerText(), /收藏|已收藏/, 'favorited mini card should keep recognition metadata visible');
+    const storedFavoriteIds = await page.evaluate((key) => {
+      const parsed = JSON.parse(localStorage.getItem(key) || '{}');
+      return Array.isArray(parsed.favoriteIds) ? parsed.favoriteIds : [];
+    }, materialRecordsStorageKey);
+    assert.ok(storedFavoriteIds.includes(favoriteId), 'favorite must persist in the material-record layer, not chat memory');
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.locator('[data-testid="scene-project-panel"]').waitFor();
+    const persistedFavorite = await page.evaluate((id) => {
+      const item = [...document.querySelectorAll('.scene-project__material-mini-item')].find((element) => element.dataset.materialId === id);
+      return { exists: Boolean(item), favorite: item?.dataset.favorite || '', text: item?.textContent || '' };
+    }, favoriteId);
+    assert.equal(persistedFavorite.exists, true, 'favorited material should remain visible in the compact pool after a normal reload');
+    assert.equal(persistedFavorite.favorite, 'true', 'favorite state should survive a normal reload/context rebuild');
+    assert.match(persistedFavorite.text, /收藏|已收藏/, 'persisted favorite should keep visible recognition metadata after reload');
+    assert.deepEqual(await inspectWorkspace(page), [], 'persistent material favorite compact pool');
 
     await setSettledViewport(page, 1024, 960);
     await page.goto(`${baseUrl}/?view=workspace&source=dglab`, { waitUntil: 'domcontentloaded' });

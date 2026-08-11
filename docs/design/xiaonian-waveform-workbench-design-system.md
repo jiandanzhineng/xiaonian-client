@@ -285,3 +285,12 @@ undo/history、多片段编辑、global strip 密度、packaged/native、低端�
 持久素材库、undo/history、多片段编辑或最终视觉验收已经完成。同一轮还把生产界面中
 可见的 `输出-free` 改成 `不输出设备`、`不启动硬件` 等普通用户能理解的语义；工程台账
 仍可使用 `output-free` 作为证据术语，但它不应出现在主操作界面里。
+
+2026-08-11 第十片生产转译把“同一素材池”从视觉语言推进到基础记录层。`导入文件`
+与 `录制动作` 不再只是切到两个来源态，而是生成同一 `materials.waveforms` 合同下的
+素材记录，保留来源、记录类型和轨道语义。真实生产 `波形池` 增加收藏按钮，收藏状态
+在紧凑小卡片中可见，并通过本地 `xiaonian.signalLoom.materialRecords.v1` 记录 order、
+hidden 和 favorite；reload 后仍能看见已收藏素材。这个切片的价值是阻止未来再拆出
+DG-Lab 图库、YCY 录制素材板或单独收藏页。它仍不是完整素材库：导入文件 payload、
+生成素材、去重、删除/恢复历史、undo/version、项目迁移、低端性能、packaged/native
+和真实用户验收继续 `blocked`。

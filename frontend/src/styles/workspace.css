@@ -436,6 +436,10 @@
   outline-offset: 1px;
   border-radius: 11px;
 }
+.scene-project__material-mini-item[data-favorite='true'] .scene-project__material-mini-card {
+  border-color: color-mix(in srgb, var(--scene-command-rose) 42%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--scene-command-rose) 10%, transparent), 0 8px 18px color-mix(in srgb, var(--scene-command-rose) 7%, transparent);
+}
 .scene-project__material-mini-card {
   width: 100%;
   min-width: 0;
@@ -444,7 +448,7 @@
   grid-template-columns: 32px minmax(0, 1fr);
   align-items: center;
   gap: 5px;
-  padding: 4px 22px 4px 5px;
+  padding: 4px 28px 4px 5px;
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--xn-text) 8%, transparent);
   border-radius: 10px;
@@ -586,6 +590,44 @@
   font-weight: 780;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+.scene-project__material-favorite {
+  position: absolute;
+  inset-block-end: 4px;
+  inset-inline-end: 4px;
+  z-index: 4;
+  width: 21px;
+  min-width: 21px;
+  min-height: 21px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--scene-command-rose) 28%, transparent);
+  border-radius: 999px;
+  color: color-mix(in srgb, var(--xn-text) 58%, var(--scene-command-rose));
+  background: color-mix(in srgb, var(--xn-stage) 86%, transparent);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: color 160ms ease, border-color 160ms ease, background 160ms ease, transform 160ms ease;
+}
+.scene-project__material-favorite:hover,
+.scene-project__material-favorite:focus-visible {
+  color: var(--scene-command-rose);
+  border-color: color-mix(in srgb, var(--scene-command-rose) 50%, transparent);
+  background: color-mix(in srgb, var(--scene-command-rose) 10%, var(--xn-stage));
+  outline: none;
+}
+.scene-project__material-favorite:focus-visible {
+  outline: 2px solid var(--scene-command-rose);
+  outline-offset: 2px;
+}
+.scene-project__material-favorite:active {
+  transform: scale(.96);
+}
+.scene-project__material-favorite[data-active='true'] {
+  color: var(--xn-stage);
+  border-color: color-mix(in srgb, var(--scene-command-rose) 65%, transparent);
+  background: var(--scene-command-rose);
 }
 .scene-project__material-mini-copy em {
   justify-self: start;
@@ -2118,8 +2160,15 @@
   .scene-project__material-mini-item:nth-child(n + 3) { display: none; }
   .scene-project__material-mini-card {
     min-height: 44px;
-    padding: 4px;
+    padding: 4px 25px 4px 4px;
     border-radius: 10px;
+  }
+  .scene-project__material-favorite {
+    inset-block-end: 3px;
+    inset-inline-end: 3px;
+    width: 19px;
+    min-width: 19px;
+    min-height: 19px;
   }
   .scene-project__material-mini-wave {
     inset: 4px;

@@ -1,5 +1,163 @@
 # Quality Decay Ledger
 
+## 2026-08-11 Persistent Material Records Slice
+
+Base commit and rollback point: `8ea8346` (`checkpoint: natural waveform material
+preview`). Worktree at round start is clean except unrelated untracked `tmp/`,
+which is not touched. Scope is the production waveform workspace material pool,
+the output-free waveform project draft model, focused CSS/static/browser
+contracts and durable ledgers. No independent main-client transport, BLE, MQTT,
+firmware, credentials, scheduler output route or physical device binding is
+changed; hardware evidence remains `blocked`.
+
+### Before Action
+
+Actual-use script: a user opens `工作区`, sees one compact `波形池`, drags or
+previews mini waveform cards, imports a DG-Lab Pulse file or asks XiaoNian to
+generate the current feel, and expects the new material count/card to appear in
+the same pool without scrolling into a second gallery. If the current track is
+editable, the new waveform should be directly assignable from the same card
+rail. The user can mark a useful card as a favorite and see that recognition
+state persist without deleting source waveforms or hiding the timeline. Stop,
+status, blockers and output-free preview remain visible; no physical output is
+authorized.
+
+False assumption to kill: the previous material pool felt richer because cards
+could preview, reorder, hide, restore and batch `铺到轨道`, but the visible pool
+still behaved too much like a transient projection of `state.waveforms`. It did
+not yet prove that user-created/imported/favorited material records could grow
+the same compact pool and survive a normal reload/context change. That gap
+risks recreating duplicate DG-Lab/YCY source studios or a giant gallery later.
+
+Invocation evidence for this round: `node /Users/apple/.agent/verify-entrypoints.js`
+passed; reread `/Users/apple/.agent/DEVELOPMENT.md`, project `AGENTS.md`,
+requirements charter, product roadmap, managed ledger, verification matrix,
+this ledger, `ui-ux-pro-max` `SKILL.md`, `quick-reference.md`, `pro-rules.md`,
+`docs/design/xiaonian-waveform-workbench-design-system.md` and
+`design-system/xiaonian-waveform-workbench/MASTER.md`. Ran `ui-ux-pro-max`
+design-system query `desktop companion waveform scene editor natural direct
+manipulation Apple-like dense creator workspace` with variance `8`, motion `6`,
+density `8`; UX query `timeline direct manipulation current value controls
+compact material cards keyboard accessibility`; and Vue stack query `Vue desktop
+interactive editor timeline cards responsive`. Selected rules: keyboard
+accessibility, visible focus, semantic command/state separation, current values
+outside expansion, compact high-density layout, no horizontal primary scroll,
+state feedback within the action region and reduced-motion safety. Rejected raw
+recommendations: marketing single-column landing, large whitespace as proof of
+quality, default violet/cyber skin, newsletter CTA structure, all-monospace UI
+and decorative motion without task causality.
+
+Aceternity evidence: current registry list again returned `276` items via
+offsets `0`, `100` and `200`. Viewed `@aceternity/timeline`,
+`@aceternity/bento-grid`, `@aceternity/file-upload` and
+`@aceternity/stateful-button` in this round; prior project records also keep
+`draggable-card`, `focus-cards`, `tabs` and `background-lines` as reference
+families. Adopted only transferable ideas: timeline continuity, bento
+parent-child hierarchy, friendly file intake, selected-card/state feedback,
+active capsules and lightweight ambience. Rejected direct React/Tailwind/Radix/
+Motion/dropzone imports, hover-only blur, fling-card physics, scroll-story
+timelines, randomized long-running SVG paths, marketing heroes, infinite
+marquees and any separate component-gallery surface.
+
+Planned falsification tests: static contracts must fail if material
+create/favorite persistence is absent, if DG-Lab imported Pulse cannot become a
+same-pool material record, if favorites only exist in chat memory, if hidden or
+favorite operations mutate `state.waveforms`, if source adapters regrow into
+duplicate material studios, or if Aceternity runtime imports enter production.
+Browser verification must prove the exact production pool can generate and save
+a new output-free material card, favorite it, preserve compact mini-card
+metadata, keep expanded actions in place, and still pass required width/theme/
+source/resize/zoom/keyboard, material preview/reorder/batch/hide/restore and
+output-free plan-only compilation checks.
+
+### Result And Evidence
+
+- `implemented`: `frontend/src/waveformProjectDraft.mjs` now lets `导入文件`
+  and `录制动作` produce same-pool `materials.waveforms` records instead of
+  remaining source-only projections. DG-Lab imports carry `sourceLabel:
+  导入文件`, `recordKind: imported` and electrical track context; YCY recordings
+  carry `sourceLabel: 录制动作`, `recordKind: recorded` and their typed actuator
+  track context.
+- `implemented`: `frontend/src/components/SceneProjectPanel.vue` adds a
+  workbench-local material-record layer under
+  `xiaonian.signalLoom.materialRecords.v1`, persisted through `localStorage`.
+  It stores material order, hidden material ids and favorite material ids
+  without mutating `state.waveforms`, chat memory or assigned timeline tracks.
+- `implemented`: compact `波形池` mini cards now expose a semantic favorite
+  control with `aria-pressed`, a visible star state and collapsed-pool
+  recognition copy. Favorited materials stay promoted in the compact rail so
+  the user does not need to reopen a management board just to find a known
+  useful waveform.
+- `implemented`: `frontend/src/styles/workspace.css` adds a restrained rose
+  favorite state using the existing workspace token family and preserves phone
+  touch/reach constraints.
+- `mock-tested`: `tests/frontend/layout-contract.test.mjs` now guards the
+  material-record storage key, read/write helpers, favorite state, visible
+  favorite control, no `state.waveforms` mutation, no chat-memory favorite
+  persistence and no incompatible Aceternity runtime imports.
+- `mock-tested`: `tests/frontend/waveformProjectDraft.test.mjs` now proves
+  DG-Lab imported Pulse and first-party YCY recordings enter the same material
+  contract with correct source labels, record kinds and track semantics.
+- `mock-tested`: `scripts/verify-waveform-workspace-browser.js` clears the
+  material-record storage before the matrix, then favorites a production
+  compact material card, checks same-card visible state, verifies stored
+  `favoriteIds`, reloads the page and proves the favorited card remains visible
+  and marked in the compact pool.
+- `implemented`: current UI/reference evidence was refreshed in this round:
+  `ui-ux-pro-max` design-system, UX and Vue stack searches ran; Aceternity
+  registry pages at offsets `0`, `100` and `200` each reported `276` items; and
+  `@aceternity/timeline`, `@aceternity/bento-grid`,
+  `@aceternity/file-upload` and `@aceternity/stateful-button` were inspected as
+  reference only. Adopted principles remain compact task-bearing hierarchy,
+  timeline continuity, friendly file/material intake and stateful feedback;
+  rejected pieces remain direct React/Tailwind/Motion/dropzone imports,
+  marketing heroes, large empty landing layouts, purple/cyber defaults,
+  hover-only behavior and decorative motion detached from task causality.
+- `mock-tested`: current final focused verification passed:
+  `node --test tests/frontend/layout-contract.test.mjs` (`31/31`),
+  `node --test tests/frontend/waveformProjectDraft.test.mjs` (`18/18`),
+  `node --check scripts/verify-waveform-workspace-browser.js`,
+  `npm run build`, `git diff --check` and
+  `npm run verify:waveform-workspace:browser`. The browser run reported
+  `mock-tested` evidence across `320/375/768/1024/1440/1920`, light/dark,
+  `library/dglab/ycy`, continuous `320..1920` resize, 125% zoom, keyboard
+  order, JSON intake, CUNZHI fail-closed mutation control, candidate blocking,
+  transparent templates, virtual preview and favorite reload persistence.
+
+### Hostile Review
+
+This slice removes one important future trap: imported/recorded/favorited
+materials now have a same-pool persistence seam, so the next round should not
+create a second DG-Lab gallery, YCY recorder studio or separate "favorite
+library" page. It is still deliberately narrow. The storage is local to the
+browser profile, not a backend material database, sync model, migration format
+or full project file. Imported Pulse payload persistence, generated waveform
+records, deletion/restore history, undo, duplicate detection, versioned
+materials, animated/full waveform preview and project migration remain
+unfinished. A corrupted `localStorage` value degrades safely to an empty record
+state, but multi-window conflict, profile reset and export/import behavior are
+not proved.
+
+The current UI is also not accepted as a flagship one-page workbench. This
+change makes the existing compact pool more honest and continuous, but it does
+not solve the user's larger critique about global composition, duplicate
+responsibilities, tablet strip density, diagnostic raw-ms controls, full
+multi-clip editing or the need for a beautiful Apple-like task surface. No
+scheduler route, main-client transport, physical output, BLE, MQTT, firmware,
+credential path or hardware binding changed; hardware evidence remains
+`blocked`.
+
+Quality dimension assessment: functionality `improved` for same-pool source
+adapter records and persistent favorite recognition; safety `unchanged` because
+the slice remains output-free and touches no scheduler; evidence integrity
+`improved` because the browser verifier now proves reload persistence and exact
+card state; installation `unchanged`; compatibility `unchanged` for packaged
+and Tavern paths because they were not exercised; UX `improved` for material
+recognition while whole-workbench acceptance remains `blocked`; performance
+`unknown` beyond the focused browser matrix; maintainability `improved` through
+localized helpers and static contracts; observability `unchanged`; security
+`unchanged`, with no secrets or tokens stored.
+
 ## 2026-08-10 Material Direct Reorder Slice
 
 Base commit and rollback point: `5169291` (`checkpoint: add material workbench

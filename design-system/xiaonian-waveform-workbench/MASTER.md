@@ -263,3 +263,17 @@ packaged/native proof, low-resource proof and real-user acceptance remain
 blocked. The same slice also removes visible `输出-free` copy from the
 production Workspace in favor of user-readable `不输出设备` semantics; the
 technical `output-free` term remains only in evidence records.
+
+2026-08-11 `mock-tested`: the tenth production adoption slice turns the
+single material-pool idea into a basic record seam. DG-Lab `导入文件` and YCY
+`录制动作` now produce same-contract `materials.waveforms` records with source
+labels, record kinds and track semantics instead of living only as source
+states. The real compact `波形池` adds a semantic favorite control, stores
+order/hidden/favorite ids under `xiaonian.signalLoom.materialRecords.v1`, and
+keeps favorited mini cards visible after reload without mutating source
+waveforms, chat memory or assigned timeline tracks. This prevents future
+duplicate DG-Lab galleries, YCY recording boards or separate favorite pages.
+It is still only a local seam: durable imported payloads, generated materials,
+dedupe, delete/restore history, undo/version migration, animated/full preview,
+packaged/native proof, low-resource proof and real-user acceptance remain
+blocked.

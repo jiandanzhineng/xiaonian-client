@@ -16,6 +16,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Square,
+  Star,
   TriangleAlert,
   Waves,
 } from '@lucide/vue';
@@ -366,10 +367,46 @@ const loopCountOptions = Object.freeze([
 const loopDurationPresets = Object.freeze([250, 500, 750, 1000, 1500, 2000, 3000, 4000, 6000, 8000, 12_000, 16_000, 24_000, 30_000, 45_000, 60_000, 90_000, 120_000, 180_000]);
 const MATERIAL_PREVIEW_BAR_COUNT = 10;
 const COLLAPSED_MATERIAL_CARD_LIMIT = 8;
+const MATERIAL_RECORDS_STORAGE_KEY = 'xiaonian.signalLoom.materialRecords.v1';
+
+function stringList(value) {
+  return Array.isArray(value)
+    ? value.map((item) => String(item || '').trim()).filter(Boolean).slice(0, 80)
+    : [];
+}
+
+function readMaterialRecordState() {
+  try {
+    const raw = globalThis.localStorage?.getItem(MATERIAL_RECORDS_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return {
+      order: stringList(parsed.order),
+      hiddenIds: stringList(parsed.hiddenIds),
+      favoriteIds: stringList(parsed.favoriteIds),
+    };
+  } catch (_) {
+    return { order: [], hiddenIds: [], favoriteIds: [] };
+  }
+}
+
+function writeMaterialRecordState(snapshot) {
+  try {
+    globalThis.localStorage?.setItem(MATERIAL_RECORDS_STORAGE_KEY, JSON.stringify({
+      version: 1,
+      order: stringList(snapshot.order),
+      hiddenIds: stringList(snapshot.hiddenIds),
+      favoriteIds: stringList(snapshot.favoriteIds),
+      updatedAt: new Date().toISOString(),
+    }));
+  } catch (_) {}
+}
+
+const persistedMaterialRecords = readMaterialRecordState();
 const materialWorkbench = reactive({
   expanded: false,
-  order: [],
-  hiddenIds: [],
+  order: persistedMaterialRecords.order,
+  hiddenIds: persistedMaterialRecords.hiddenIds,
+  favoriteIds: persistedMaterialRecords.favoriteIds,
   previewId: '',
   previewIntentId: '',
   previewIntentSource: '',
@@ -379,6 +416,15 @@ const materialWorkbench = reactive({
   lastMovedId: '',
   lastAssignedSummary: '',
 });
+watch(() => [
+  materialWorkbench.order.join('|'),
+  materialWorkbench.hiddenIds.join('|'),
+  materialWorkbench.favoriteIds.join('|'),
+], () => writeMaterialRecordState(materialWorkbench), { flush: 'post' });
+
+function materialFavoriteById(id) {
+  return materialWorkbench.favoriteIds.includes(String(id || ''));
+}
 const countdownPresets = Object.freeze([
   { value: 0, label: '自动' },
   { value: 5_000, label: '5 秒' },
@@ -1019,7 +1065,9 @@ const sourceMaterialOptions = computed(() => {
     value: item.id,
     label: item.label || '波形素材',
     selected: item.selected === true,
-    sourceLabel: materialSourceLabel(item),
+    sourceLabel: item.sourceLabel || materialSourceLabel(item),
+    recordKind: item.recordKind || 'library',
+    favorite: materialFavoriteById(item.id),
     bodyLabel: materialBodyLabel(item),
     durationLabel: materialDurationLabel(item),
     qualityLabel: materialQualityLabel(item),
@@ -1364,7 +1412,7 @@ const materialDisplayItems = computed(() => {
     picked.push(item);
   };
   for (const item of items) {
-    if (item.restoreAll || item.selected || materialPreviewing(item) || materialSelectedForBatch(item)) pushUnique(item);
+    if (item.restoreAll || item.selected || materialPreviewing(item) || materialSelectedForBatch(item) || materialFavorite(item)) pushUnique(item);
   }
   for (const item of items) {
     if (picked.length >= COLLAPSED_MATERIAL_CARD_LIMIT) break;
@@ -1547,7 +1595,7 @@ function materialMiniBodyLabel(item) {
 
 function materialMiniMetaLabel(item) {
   const duration = formatCompactDuration(materialDurationMs(item));
-  return `${materialMiniBodyLabel(item)} · ${duration} · ${materialMiniQualityLabel(item)}`;
+  return `${materialMiniBodyLabel(item)} · ${duration} · ${materialMiniQualityLabel(item)}${materialFavorite(item) ? ' · 收藏' : ''}`;
 }
 
 function materialPreviewHint(item) {
@@ -1567,6 +1615,7 @@ function materialChipActionLabel(item) {
   if (item.disabled) return '补素材';
   if (item.selected) return '当前轨道';
   if (materialPreviewing(item)) return '预览 · 不输出';
+  if (materialFavorite(item)) return '已收藏';
   if (selectedTrack.value?.cell?.editable && !selectedTrack.value.cell.blocked) return '分配';
   return '可用';
 }
@@ -1575,7 +1624,28 @@ function materialChipAriaLabel(item) {
   if (item.restoreAll) return `${item.label}，${item.detail}，${materialChipActionLabel(item)}`;
   const reorderHint = canReorderShelfMaterial(item) ? '拖动可调整顺序，Alt 加方向键也可以移动，' : '';
   const previewState = materialPreviewing(item) ? '当前正在不输出设备预览，' : '';
-  return `${item.label}，${item.sourceLabel || '素材'}，${item.bodyLabel || '体感待定'}，${item.durationLabel || '时长待定'}，${item.previewHint || '缩略预览不输出设备'}，${previewState}${reorderHint}${materialChipActionLabel(item)}`;
+  const favoriteState = materialFavorite(item) ? '已收藏，' : '';
+  return `${item.label}，${item.sourceLabel || '素材'}，${favoriteState}${item.bodyLabel || '体感待定'}，${item.durationLabel || '时长待定'}，${item.previewHint || '缩略预览不输出设备'}，${previewState}${reorderHint}${materialChipActionLabel(item)}`;
+}
+
+function materialFavorite(item) {
+  return !item?.disabled && !item?.restoreAll && materialFavoriteById(item.value);
+}
+
+function toggleMaterialFavorite(item) {
+  if (item.disabled || item.restoreAll) return;
+  materialWorkbench.lastAssignedSummary = '';
+  const id = String(item.value || '');
+  if (!id) return;
+  if (materialFavoriteById(id)) {
+    materialWorkbench.favoriteIds = materialWorkbench.favoriteIds.filter((value) => value !== id);
+    materialWorkbench.lastMovedId = '';
+    materialWorkbench.lastAssignedSummary = `${item.label} · 已取消收藏`;
+    return;
+  }
+  materialWorkbench.favoriteIds = [id, ...materialWorkbench.favoriteIds.filter((value) => value !== id)].slice(0, 80);
+  materialWorkbench.lastMovedId = '';
+  materialWorkbench.lastAssignedSummary = `${item.label} · 已收藏`;
 }
 
 function selectShelfMaterial(item) {
@@ -2491,6 +2561,7 @@ defineExpose({ mappingLabel });
                     :data-drop-target="materialDropTarget(item) ? 'true' : 'false'"
                     :data-last-moved="materialLastMoved(item) ? 'true' : 'false'"
                     :data-preview-intent="materialPreviewIntent(item) ? (materialWorkbench.previewIntentSource || 'natural') : 'none'"
+                    :data-favorite="materialFavorite(item) ? 'true' : 'false'"
                     :draggable="canReorderShelfMaterial(item)"
                     :aria-grabbed="materialDragging(item) ? 'true' : 'false'"
                     role="listitem"
@@ -2513,6 +2584,17 @@ defineExpose({ mappingLabel });
                       @keydown="handleMaterialReorderKeydown($event, item)"
                     >
                       <span class="scene-project__material-grip-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+                    </button>
+                    <button
+                      v-if="!item.disabled && !item.restoreAll"
+                      type="button"
+                      class="scene-project__material-favorite"
+                      :data-active="materialFavorite(item) ? 'true' : 'false'"
+                      :aria-pressed="materialFavorite(item) ? 'true' : 'false'"
+                      :aria-label="`${materialFavorite(item) ? '取消收藏' : '收藏'} ${item.label}`"
+                      @click.stop="toggleMaterialFavorite(item)"
+                    >
+                      <Star :size="10" aria-hidden="true" />
                     </button>
                     <button
                       type="button"
