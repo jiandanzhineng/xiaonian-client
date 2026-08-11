@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import {
+  buildWaveformMaterialIdentity,
   buildWorkspaceBindings,
   buildWorkspaceSceneProjectV2,
   buildWorkspaceWaveformProject,
@@ -30,6 +31,34 @@ test('waveform library becomes an explicit electrical project without device ide
     atMs: 200, amplitudePercent: 50, frequencyHz: 25, pulseWidthUs: 50, phaseDegrees: 0,
   });
   assert.doesNotMatch(JSON.stringify(project), /deviceId|targetId|clientId|bluetoothAddress|bleAddress/i);
+});
+
+test('waveform materials receive stable same-shape signatures across ids names and sources', () => {
+  const project = buildWorkspaceWaveformProject({
+    source: 'library',
+    state: {
+      waveforms: [
+        { id: 'wave-alpha', name: '晨间柔波', samples: [0, 25, 50, 0] },
+        { id: 'wave-beta', name: '导入后改名', samples: [0, 25, 50, 0] },
+        { id: 'wave-gamma', name: '采样不同', samples: [0, 25, 55, 0] },
+      ],
+    },
+    engineering,
+  });
+  const [first, second, third] = project.materials.waveforms;
+  assert.equal(first.signature, second.signature);
+  assert.equal(first.dedupeKey, second.dedupeKey);
+  assert.notEqual(first.signature, third.signature);
+  assert.notEqual(first.dedupeKey, third.dedupeKey);
+  assert.equal(buildWaveformMaterialIdentity({ ...first, id: 'renamed', label: '换名', sourceLabel: '导入文件' }).dedupeKey, first.dedupeKey);
+
+  const imported = buildWorkspaceWaveformProject({
+    source: 'dglab',
+    state: { dglabReplayImport: { pulse: { id: 'pulse-copy', name: 'Pulse 改名', channel: 'B', durationMs: 400, frames: [[25, 0], [25, 25], [25, 50], [25, 0]] } } },
+    engineering,
+  }).materials.waveforms[0];
+  assert.notEqual(imported.signature, first.signature);
+  assert.equal(imported.dedupeKey, first.dedupeKey);
 });
 
 test('Pulse input preserves tuple frequencies and explicit total duration', () => {
@@ -143,6 +172,29 @@ test('first-party YCY recordings become cup tracks rather than electrical channe
   assert.equal(project.materials.waveforms[0].recordKind, 'recorded');
   assert.equal(project.materials.waveforms[0].tracks.every((track) => track.kind === 'actuator'), true);
   assert.deepEqual(buildWorkspaceBindings({ project }), [{ role: 'cup.primary', profileId: 'ycy.cup.v1', latencyCompensationMs: 25 }]);
+});
+
+test('typed YCY material signatures change when actuator events change', () => {
+  const base = buildWorkspaceWaveformProject({
+    source: 'ycy',
+    state: { ycyReplayImport: { recording: { id: 'record-a', events: [{ atMs: 0, channel: 'A', speedRaw: 20, durationMs: 200 }] }, compiledReplay: { durationMs: 500 } } },
+    engineering,
+  }).materials.waveforms[0];
+  const renamed = buildWorkspaceWaveformProject({
+    source: 'ycy',
+    state: { ycyReplayImport: { recording: { id: 'record-b', name: '改名录制', events: [{ atMs: 0, channel: 'A', speedRaw: 20, durationMs: 200 }] }, compiledReplay: { durationMs: 500 } } },
+    engineering,
+  }).materials.waveforms[0];
+  const changed = buildWorkspaceWaveformProject({
+    source: 'ycy',
+    state: { ycyReplayImport: { recording: { id: 'record-c', events: [{ atMs: 0, channel: 'A', speedRaw: 25, durationMs: 200 }] }, compiledReplay: { durationMs: 500 } } },
+    engineering,
+  }).materials.waveforms[0];
+
+  assert.equal(base.signature, renamed.signature);
+  assert.equal(base.dedupeKey, renamed.dedupeKey);
+  assert.notEqual(base.signature, changed.signature);
+  assert.notEqual(base.dedupeKey, changed.dedupeKey);
 });
 
 test('optional cup, enema and CUNZHI01 tracks share one scene duration', () => {

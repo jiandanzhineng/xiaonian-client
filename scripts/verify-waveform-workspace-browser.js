@@ -27,6 +27,21 @@ async function launchCurrentWorktreeBackend() {
   return backend;
 }
 
+async function seedDuplicateShapeWaveforms(page) {
+  const response = await page.request.post(`${baseUrl}/api/waveforms/import`, {
+    data: {
+      waveforms: [
+        { id: 'browser-same-shape-a', name: '同形样本 A', samples: [0, 25, 50, 0], durationMs: 1600, frequencyMs: 80 },
+        { id: 'browser-same-shape-b', name: '同形样本 B', samples: [0, 25, 50, 0], durationMs: 2400, frequencyMs: 95 },
+      ],
+    },
+  });
+  assert.equal(response.ok(), true, 'duplicate-shape waveform seed import should succeed');
+  const payload = await response.json();
+  assert.equal(payload.imported, 2, 'duplicate-shape seed should import two candidate records');
+  assert.equal(Array.isArray(payload.waveforms) && payload.waveforms.length, 2, 'duplicate-shape seed should return two records for the current test backend');
+}
+
 async function inspectWorkspace(page) {
   return page.evaluate(() => {
     const failures = [];
@@ -559,6 +574,8 @@ async function main() {
   try {
     await page.goto(`${baseUrl}/?view=workspace&source=library`, { waitUntil: 'domcontentloaded' });
     await page.evaluate((key) => { localStorage.removeItem(key); }, materialRecordsStorageKey);
+    const seededDuplicateShapes = Boolean(backend);
+    if (seededDuplicateShapes) await seedDuplicateShapeWaveforms(page);
     for (const width of widths) {
       const height = width <= 420 ? 812 : width <= 768 ? 900 : 960;
       await setSettledViewport(page, width, height);
@@ -655,6 +672,11 @@ async function main() {
             const firstMiniMaterialText = await miniMaterialCards.first().innerText();
             assert.match(firstMiniMaterialText, /体感[\s\S]*\d+(?:\.\d+)?s[\s\S]*(?:点|无素材|高密|高密度|可编辑|轻量)/, 'mini material cards must preserve body-feel, duration and quality/sample parameters while collapsed');
             assert.ok(await miniMaterialCards.first().locator('.scene-project__material-mini-wave i').count() >= 10, 'collapsed mini material cards need waveform thumbnail bars');
+            if (seededDuplicateShapes) {
+              const duplicateShapeCards = page.locator('.scene-project__material-mini-item[data-duplicate="true"]');
+              assert.ok(await duplicateShapeCards.count() >= 2, 'same-shape imported waveforms should stay as compact cards with duplicate hints');
+              assert.match(await duplicateShapeCards.first().innerText(), /同形\s*2/, 'duplicate hint must stay on the mini waveform card, not in a detached gallery');
+            }
             const firstMiniMaterialCard = miniMaterialCards.first();
             await firstMiniMaterialCard.hover();
             assert.equal(await firstMiniMaterialCard.getAttribute('data-preview'), 'true', 'hovering a material mini card should start output-free preview in place');

@@ -180,6 +180,21 @@ persistence, duplicate detection, undo/history, animated/full preview,
 project migration, global composition, packaged/native evidence, real-user
 approval or hardware readback.
 
+2026-08-11 material-signature correction: the newest focused production slice
+adds a stable waveform material identity seam before richer library/dedupe work
+continues. Library waveforms, DG-Lab `导入文件` and YCY `录制动作` records now
+carry exact `signature`, same-shape `similarityKey` and `dedupeKey`; compact
+`波形池` mini cards show `同形 N` on the same card instead of opening a duplicate
+gallery or hidden manager. The first browser run caught a real `768px` title
+clipping regression caused by the new hint; the accepted repair changed it into
+a tiny waveform-corner badge and reran the full browser matrix. Evidence level:
+`mock-tested` by waveform draft tests, static layout contracts, production build,
+`git diff --check` and the waveform browser matrix. This is still only a
+recognition foundation: automatic merge, ranking, provenance review, backend/
+project material storage, generated records, delete/restore history, undo/
+version migration, packaged/native, low-resource, real-user and hardware evidence
+remain `blocked`.
+
 2026-08-10 sample-salvage correction: the later standalone Signal Loom sample
 was not accepted as a product direction because it behaved like a parallel
 concept poster/fake workbench instead of the current XiaoNian client. The
@@ -428,10 +443,14 @@ Final one-page visual acceptance remains `blocked`.
   workbench-local order/hidden/favorite records persist through
   `localStorage` without rewriting source waveforms or assigned tracks. A
   favorited compact material card remains visible and marked after reload.
-  This is a persistence seam, not a full material library.
+  The newest material-signature slice adds exact and same-shape material keys
+  and in-card `同形 N` hints for same-shaped library/imported/recorded waveforms.
+  The browser matrix first caught and then proved the fix for a `768px` title
+  clipping regression caused by that new hint. This is a persistence and
+  recognition seam, not a full material library or automatic merge system.
   Remaining accepted-editor work is still P0: one combined material/file intake
   backed by durable imported/generated/favorited material records and payload
-  migration, animated/full waveform preview playback beyond basic card-level
+  migration, merge-review dedupe/provenance, animated/full waveform preview playback beyond basic card-level
   hover/focus/press preview, multi-clip waveform drawing/copying,
   template preview/undo/share/migration, left-handle browser negative proof,
   undo/history, richer device generation management, sensor-threshold capture,

@@ -1067,6 +1067,9 @@ const sourceMaterialOptions = computed(() => {
     selected: item.selected === true,
     sourceLabel: item.sourceLabel || materialSourceLabel(item),
     recordKind: item.recordKind || 'library',
+    signature: item.signature || '',
+    similarityKey: item.similarityKey || item.dedupeKey || item.signature || '',
+    dedupeKey: item.dedupeKey || item.similarityKey || item.signature || '',
     favorite: materialFavoriteById(item.id),
     bodyLabel: materialBodyLabel(item),
     durationLabel: materialDurationLabel(item),
@@ -1075,6 +1078,16 @@ const sourceMaterialOptions = computed(() => {
     waveformBars: materialPreviewBars(item, index),
     tracks: Array.isArray(item.tracks) ? item.tracks : [],
   }));
+});
+
+const materialDuplicateGroupSizes = computed(() => {
+  const counts = new Map();
+  for (const item of sourceMaterialOptions.value) {
+    const key = item.dedupeKey || item.similarityKey || item.signature;
+    if (!key) continue;
+    counts.set(key, (counts.get(key) || 0) + 1);
+  }
+  return counts;
 });
 
 watch(sourceMaterialOptions, (items) => {
@@ -1625,11 +1638,24 @@ function materialChipAriaLabel(item) {
   const reorderHint = canReorderShelfMaterial(item) ? '拖动可调整顺序，Alt 加方向键也可以移动，' : '';
   const previewState = materialPreviewing(item) ? '当前正在不输出设备预览，' : '';
   const favoriteState = materialFavorite(item) ? '已收藏，' : '';
-  return `${item.label}，${item.sourceLabel || '素材'}，${favoriteState}${item.bodyLabel || '体感待定'}，${item.durationLabel || '时长待定'}，${item.previewHint || '缩略预览不输出设备'}，${previewState}${reorderHint}${materialChipActionLabel(item)}`;
+  const duplicateState = materialDuplicateHint(item) ? `${materialDuplicateHint(item)}，` : '';
+  return `${item.label}，${item.sourceLabel || '素材'}，${favoriteState}${duplicateState}${item.bodyLabel || '体感待定'}，${item.durationLabel || '时长待定'}，${item.previewHint || '缩略预览不输出设备'}，${previewState}${reorderHint}${materialChipActionLabel(item)}`;
 }
 
 function materialFavorite(item) {
   return !item?.disabled && !item?.restoreAll && materialFavoriteById(item.value);
+}
+
+function materialDuplicateCount(item) {
+  if (!item || item.disabled || item.restoreAll) return 0;
+  const key = item.dedupeKey || item.similarityKey || item.signature;
+  if (!key) return 0;
+  return materialDuplicateGroupSizes.value.get(key) || 0;
+}
+
+function materialDuplicateHint(item) {
+  const count = materialDuplicateCount(item);
+  return count > 1 ? `同形 ${count}` : '';
 }
 
 function toggleMaterialFavorite(item) {
@@ -2562,6 +2588,7 @@ defineExpose({ mappingLabel });
                     :data-last-moved="materialLastMoved(item) ? 'true' : 'false'"
                     :data-preview-intent="materialPreviewIntent(item) ? (materialWorkbench.previewIntentSource || 'natural') : 'none'"
                     :data-favorite="materialFavorite(item) ? 'true' : 'false'"
+                    :data-duplicate="materialDuplicateHint(item) ? 'true' : 'false'"
                     :draggable="canReorderShelfMaterial(item)"
                     :aria-grabbed="materialDragging(item) ? 'true' : 'false'"
                     role="listitem"
@@ -2603,6 +2630,7 @@ defineExpose({ mappingLabel });
                       :data-preview="materialPreviewing(item) ? 'true' : 'false'"
                       :data-preview-intent="materialPreviewIntent(item) ? (materialWorkbench.previewIntentSource || 'natural') : 'none'"
                       :data-batch-selected="materialSelectedForBatch(item) ? 'true' : 'false'"
+                      :data-duplicate="materialDuplicateHint(item) ? 'true' : 'false'"
                       :aria-pressed="materialWorkbench.expanded ? materialSelectedForBatch(item) : item.selected && !item.disabled"
                       :aria-label="materialChipAriaLabel(item)"
                       :title="item.previewHint"
@@ -2623,6 +2651,7 @@ defineExpose({ mappingLabel });
                         <span><strong>{{ item.label }}</strong><em>{{ materialChipActionLabel(item) }}</em></span>
                         <span class="scene-project__material-mini-meta" aria-label="波形小卡参数">
                           <small>{{ materialMiniMetaLabel(item) }}</small>
+                          <small v-if="materialDuplicateHint(item)" class="scene-project__material-duplicate-note">{{ materialDuplicateHint(item) }}</small>
                         </span>
                         <span v-if="materialPreviewing(item)" class="scene-project__material-preview-note">预览 · 不输出</span>
                       </span>

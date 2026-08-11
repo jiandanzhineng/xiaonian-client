@@ -272,8 +272,20 @@ states. The real compact `波形池` adds a semantic favorite control, stores
 order/hidden/favorite ids under `xiaonian.signalLoom.materialRecords.v1`, and
 keeps favorited mini cards visible after reload without mutating source
 waveforms, chat memory or assigned timeline tracks. This prevents future
-duplicate DG-Lab galleries, YCY recording boards or separate favorite pages.
+ duplicate DG-Lab galleries, YCY recording boards or separate favorite pages.
 It is still only a local seam: durable imported payloads, generated materials,
 dedupe, delete/restore history, undo/version migration, animated/full preview,
 packaged/native proof, low-resource proof and real-user acceptance remain
 blocked.
+
+2026-08-11 `mock-tested`: the eleventh production adoption slice adds a
+material identity and same-shape recognition seam to the compact `波形池`.
+Every library, DG-Lab import and YCY recording material now carries an exact
+signature plus a same-shape key; compact mini cards show `同形 N` in place so
+the user can recognize likely duplicates without opening another gallery or
+losing the timeline. The first browser matrix caught a `768px` title-clipping
+regression caused by adding the hint as normal text. The accepted pattern is a
+tiny in-card badge over the waveform thumbnail: status stays attached to the
+object, but title, waveform preview and current values keep their space
+priority. This is recognition only, not automatic merge, deletion, ranking,
+backend library storage or final product acceptance.
