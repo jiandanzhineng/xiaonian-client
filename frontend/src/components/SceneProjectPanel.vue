@@ -9,6 +9,7 @@ import {
   GitMerge,
   Layers3,
   LoaderCircle,
+  MessageCircleMore,
   Minus,
   PackageOpen,
   Play,
@@ -38,7 +39,7 @@ const props = defineProps({
     validator: (value) => ['library', 'ycy', 'dglab'].includes(value),
   },
 });
-const emit = defineEmits(['request-materials']);
+const emit = defineEmits(['request-materials', 'ask-xiaonian']);
 const runtime = useXiaoNianRuntime();
 const state = runtime.state;
 const localError = ref('');
@@ -882,6 +883,10 @@ function linkedHistoryLabel(group, field = '') {
   if (group === 'enema') return field === 'action' ? '灌肠动作' : '灌肠持续时间';
   if (group === 'cunzhiMotion') return field === 'valuePercent' ? 'CUNZHI01 震动强弱' : 'CUNZHI01 震动持续时间';
   return '联动动作';
+}
+
+function askXiaonianAboutWorkspace() {
+  emit('ask-xiaonian', xiaonianWorkspacePrompt.value);
 }
 
 function fleetCard(key) {
@@ -1777,6 +1782,14 @@ const commandHeroProjection = computed(() => {
   };
 });
 const commandHeroMessage = computed(() => commandHeroProjection.value.message);
+const xiaonianWorkspacePrompt = computed(() => [
+  '小念，帮我看一下当前波形工作台怎么继续调。',
+  `当前来源：${materialSourceLabel()}；当前轨道：${selectedTrackHeadline.value}。`,
+  `轨道状态：${selectedTrackMeta.value}。`,
+  `当前波形：${currentMaterialLabel.value}；设备：${activeSlotCount.value} 个实例；启用轨道：${activeEditableTrackCount.value} 条；倒计时：${totalCountdownLabel()}；阻断：${blockedTrackCount.value} 处。`,
+  `你的当前判断：${commandHeroProjection.value.stateLabel}，${commandHeroProjection.value.message}`,
+  '请用普通用户听得懂的话告诉我下一步怎么做；不要直接控制任何设备，只给我可撤销的调整建议。',
+].join('\n'));
 const previewActionDisabled = computed(() => state.sceneProjectPreviewBusy || (previewRun.value?.status !== 'running' && !sceneDraft.value.scene));
 
 watch(boardTrackItems, (items) => {
@@ -2864,7 +2877,10 @@ defineExpose({ mappingLabel });
             <Play v-else :size="14" />
             {{ previewRun?.status === 'running' ? '停止检查' : (state.sceneProjectPreviewBusy ? '检查中' : '检查编排') }}
           </button>
-          <button type="button" class="scene-project__command-secondary" @click="emit('request-materials', source)">补充波形</button>
+          <span class="scene-project__command-secondary-row">
+            <button type="button" class="scene-project__command-secondary scene-project__command-chat" @click="askXiaonianAboutWorkspace"><MessageCircleMore :size="13" />问小念</button>
+            <button type="button" class="scene-project__command-secondary" @click="emit('request-materials', source)">补充波形</button>
+          </span>
           <section class="scene-project__history-dock" aria-label="工作台撤销与重做">
             <span class="scene-project__history-live" role="status" aria-live="polite" :aria-label="workspaceHistory.ariaMessage">
               <Clock3 :size="11" aria-hidden="true" />

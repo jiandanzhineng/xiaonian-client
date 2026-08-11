@@ -137,9 +137,11 @@ onBeforeUnmount(() => globalThis.window?.removeEventListener?.('xiaonian:desktop
 
     <main ref="mainContent" class="native-shell__content" tabindex="-1">
       <CompanionView v-if="activeView === 'xiaonian'" @navigate="navigate" />
-      <WorkspaceView v-else-if="activeView === 'workspace'" :source="workspaceSource" @update:source="workspaceSource = $event" @navigate="navigate" />
-      <PlaysView v-else-if="activeView === 'plays'" />
-      <SettingsView v-else :section="settingsSection" @update:section="settingsSection = $event" />
+      <KeepAlive>
+        <WorkspaceView v-if="activeView === 'workspace'" :source="workspaceSource" @update:source="workspaceSource = $event" @navigate="navigate" />
+      </KeepAlive>
+      <PlaysView v-if="activeView === 'plays'" />
+      <SettingsView v-if="activeView === 'settings'" :section="settingsSection" @update:section="settingsSection = $event" />
     </main>
 
     <button type="button" class="native-shell__mobile-stop" :disabled="state.stopBusy" @click="runtime.emergencyStop"><Pause :size="18" /><span>全部停止</span></button>

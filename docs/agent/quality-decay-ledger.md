@@ -1,5 +1,171 @@
 # Quality Decay Ledger
 
+## 2026-08-11 Workspace Conversation Handoff Slice
+
+Base commit and rollback point: `552dfd6` (`checkpoint: add workspace
+reversible action trust`) on branch `GDDZ`. Worktree at round start is clean
+except unrelated untracked `tmp/`, which remains untouched. Scope is a focused
+production UI and state-handoff slice between `SceneProjectPanel.vue`,
+`WorkspaceView.vue`, `DesktopShell.vue`, focused browser contracts and durable
+planning docs. This round is output-free: no scheduler route, BLE, MQTT,
+firmware, independent main-client transport, credential, authorization token or
+physical-device binding is edited or claimed.
+
+### Before Action
+
+Actual-use script: the user is editing one multi-device waveform scene and gets
+stuck on a selected track, blocker, material choice or timing decision. They
+should not manually retype the current device count, enabled tracks, selected
+channel, waveform, countdown and XiaoNian judgment into the chat. One visible
+same-surface action should turn the current Workspace state into a readable
+draft question, jump to the authoritative XiaoNian conversation, keep the draft
+in the real composer and let the user decide whether to send it.
+
+False assumption being corrected: the Workspace can show a compact XiaoNian
+judgment and still feel connected enough to conversation. Correct assumption:
+the Workspace is an editor; XiaoNian conversation is the authoritative dialogue
+surface. A flagship client needs a low-friction handoff that preserves context
+without embedding a second chat card, adding a control center, or making users
+remember implementation state across pages.
+
+Defect-class sibling audit: edited surface is the production Workspace command
+hero and the XiaoNian navigation handoff. Siblings checked conceptually are the
+cold-start conversation composer, global judgment strip chat repair action,
+Settings model repair, global pet exact handoff, material/source adapters and
+Tavern compatibility. This slice fixes only Workspace-to-XiaoNian context
+handoff; cross-surface history, full in-place repair loops, Settings/pet polish,
+packaged/native evidence, low-resource and real-user acceptance remain blocked
+siblings.
+
+Invocation evidence for this round: `node /Users/apple/.agent/verify-entrypoints.js`
+passed; reread `/Users/apple/.agent/DEVELOPMENT.md`, project `AGENTS.md`,
+product roadmap, requirements charter, verification matrix, managed ledger,
+this ledger, `ui-ux-pro-max` `SKILL.md`, `quick-reference.md`, `pro-rules.md`
+and the Signal Loom design-system docs. Ran `ui-ux-pro-max` design-system query
+`desktop AI companion workspace conversation handoff continuity apple-like dense
+creative tool` with variance `6`, motion `4`, density `8`; UX query `state
+preservation navigation back behavior contextual repair draft handoff direct
+manipulation`; and Vue stack query `vue keepalive responsive stateful controls
+aria live keyboard focus`. Selected rules: state preservation, predictable
+navigation, focusable real composer, dynamic ARIA, component behavior testing,
+dense hierarchy, no hidden navigation state and no horizontal overflow.
+Rejected raw recommendations: AI landing/personalization funnel, global purple/
+cyber default, all-monospace or spinner-only feedback, and adding another
+pseudo-chat surface inside the editor.
+
+Aceternity evidence: `npm run design:aceternity:list -- --limit 100 --offset
+0/100/200` returned all 276 registry items. Viewed
+`@aceternity/placeholders-and-vanish-input`, `@aceternity/stateful-button`,
+`@aceternity/timeline`, `@aceternity/floating-dock` and
+`@aceternity/focus-cards`; viewing `@aceternity/chat-conversation` failed with
+an authorization error and is not used as evidence. Adopted only prompt-as-task
+entry, stateful command feedback, compact dock economy, timeline continuity and
+current-object focus. Rejected canvas particle vanish animation,
+rotating placeholders, React/Motion/Tailwind imports, marketing hero layout,
+hover-only discovery, oversized chat blocks and any effect that displaces STOP/
+status/timeline.
+
+One-step horizon: add a `问小念` command in the Workspace hero that emits a
+sanitized state summary, let `WorkspaceView` place it into `state.chatDraft`,
+and navigate to the existing XiaoNian conversation without auto-sending. Ten-
+step horizon: later blockers from model, safety, device binding, source import,
+pet and gameplay can reuse the same real-composer handoff instead of becoming
+duplicate chat widgets. Hundred-step horizon: if dialogue and editing stay
+separate, future AI NPC control will keep losing context at the exact moment
+users need guidance, causing the same cross-page memory burden the user has
+rejected.
+
+Counterfactual: a handoff button could become another shortcut that hides real
+workflow problems or accidentally sends sensitive/device-execution commands.
+Guard: this slice creates a draft only, names that it is asking XiaoNian, strips
+physical identifiers by using current visible product labels, includes an
+explicit "不要直接控制任何设备" constraint, and does not call chat/output APIs.
+
+Planned falsification tests: static contracts must require an `ask-xiaonian`
+emit, a prompt builder that contains selected track/material/device/countdown/
+blocker context, a Workspace handler that writes `state.chatDraft`, and no
+embedded chat drawer/card in the Workspace. Browser verification must click the
+real `问小念` action, prove the app navigates to the real XiaoNian page with a
+filled composer draft containing the current selected track and no auto-send,
+then return to the Workspace without breaking the existing viewport/theme/
+source/text-fit/no-output matrix.
+
+### Result And Evidence
+
+`implemented`: `SceneProjectPanel.vue` now exposes a compact `问小念` command
+beside `补充波形` in the functional hero. The emitted prompt includes current
+source, selected track, track state, waveform, device-instance count, enabled
+track count, countdown, blocker count and XiaoNian's current judgment, then
+explicitly says not to directly control any device.
+
+`implemented`: `WorkspaceView.vue` receives `ask-xiaonian`, writes the bounded
+prompt into the real shared `state.chatDraft`, and navigates to the
+authoritative XiaoNian conversation. It does not auto-send, call the model, call
+any output route, or create a duplicate Workspace chat panel.
+
+`implemented`: `DesktopShell.vue` now keeps `WorkspaceView` inside a stable
+`KeepAlive` boundary while `CompanionView`, `PlaysView` and `SettingsView` use
+independent `v-if` branches. The first browser attempt exposed the real defect:
+after handoff to XiaoNian and back, the transparent-template/workbench state was
+destroyed. A first `KeepAlive v-else-if` attempt still unmounted the cache; the
+final structure keeps the cache mounted and preserves return-to-task state.
+
+`implemented`: `workspace.css` keeps the new chat handoff compact. On phone
+widths `问小念` stays visible while lower-priority `补充波形` hides, preserving
+the primary repair/dialogue path without expanding the hero into another
+control row.
+
+`mock-tested`: `tests/frontend/layout-contract.test.mjs` now requires the
+`ask-xiaonian` emit, prompt builder, draft handoff, no embedded chat drawer/card,
+the stable `KeepAlive` wrapper and the independent `v-if` shell branches while
+rejecting the old `WorkspaceView v-else-if`, `PlaysView v-else-if`,
+`SettingsView v-else` and `KeepAlive v-else-if` patterns. `node --test
+tests/frontend/layout-contract.test.mjs` passed 32/32.
+
+`mock-tested`: `scripts/verify-waveform-workspace-browser.js` clicks real
+`问小念` at `1440px` light mode, proves the XiaoNian conversation composer
+contains the current Workspace draft with `YCY EMS V2 #1 · B 通道`,
+`游戏短拍`, `3 个实例` and `不要直接控制任何设备`, verifies there is no pending
+auto-sent chat message, then returns to `工作区` and continues the existing
+matrix. `node --check scripts/verify-waveform-workspace-browser.js` passed.
+
+`mock-tested`: focused verification passed:
+`node --test tests/frontend/layout-contract.test.mjs` (`32/32`),
+`node --test tests/frontend/waveformProjectDraft.test.mjs` (`20/20`),
+`node --check scripts/verify-waveform-workspace-browser.js`,
+`npm run build -- --mode production`, `git diff --check` and
+`npm run verify:waveform-workspace:browser`. The browser matrix covered
+`320/375/768/1024/1440/1920`, light/dark, `library/dglab/ycy`, continuous
+resize `320..1920` step `40`, 125% zoom, keyboard order, JSON intake, CUNZHI
+fail-closed mutation control, candidate generation blocking, NLE device/channel
+visualization, transparent templates, embedded source intake-only ownership,
+plan-only compilation, XiaoNian draft handoff and Workspace return-state
+preservation.
+
+### Hostile Review
+
+This slice improves the conversation/editor relationship but does not finish
+the full Apple-like workbench. It intentionally uses a draft rather than
+auto-send because model output, prompt leakage, user intent, device permission
+and physical safety are separate gates. The handoff currently carries a compact
+text summary; future work still needs richer structured repair intents, selected
+object deep-linking, task-local return from model/device/settings blockers,
+cross-surface undo/history, packaged/native proof, low-resource measurement,
+real-user approval, independent main-client binding and hardware readback.
+
+No hardware, scheduler, independent main-client transport, BLE, MQTT, firmware,
+credential handling, authorization token, model request or real-device binding
+changed. Quality dimensions: functionality `improved` for Workspace-to-
+conversation continuity; safety `unchanged` because no output/model route is
+called and the prompt forbids direct control; evidence integrity `improved`
+because the browser verifier caught the stale unmounting defect and the static
+contract now rejects the bad cache structures; installation `unchanged`;
+compatibility `unchanged`; UX `improved` for contextual help and return-to-task
+state while whole-workbench flagship acceptance remains `blocked`; performance
+`unknown` beyond build/browser matrix; maintainability `improved` by routing
+handoff through one event and shell cache; observability `unchanged`; security
+`unchanged`.
+
 ## 2026-08-11 Workspace Reversible Action Trust Slice
 
 Base commit and rollback point: `aed9630` (`checkpoint: widen waveform

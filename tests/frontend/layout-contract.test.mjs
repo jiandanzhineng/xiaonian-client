@@ -165,9 +165,13 @@ test('role-card browser verification builds and owns an isolated current-worktre
 test('desktop shell owns native product views without embedding legacy or pet surfaces', () => {
   assert.doesNotMatch(desktopShell, /WelcomeView|StudioView|XiaoNianPet/);
   assert.match(desktopShell, /<CompanionView v-if="activeView === 'xiaonian'"/);
-  assert.match(desktopShell, /<WorkspaceView v-else-if="activeView === 'workspace'"/);
-  assert.match(desktopShell, /<PlaysView v-else-if="activeView === 'plays'" \/>/);
-  assert.match(desktopShell, /<SettingsView v-else :section="settingsSection" @update:section="settingsSection = \$event" \/>/);
+  assert.match(desktopShell, /<KeepAlive>[\s\S]*<WorkspaceView v-if="activeView === 'workspace'" :source="workspaceSource" @update:source="workspaceSource = \$event" @navigate="navigate" \/>[\s\S]*<\/KeepAlive>/);
+  assert.doesNotMatch(desktopShell, /<KeepAlive v-else-if="activeView === 'workspace'"/);
+  assert.match(desktopShell, /<PlaysView v-if="activeView === 'plays'" \/>/);
+  assert.match(desktopShell, /<SettingsView v-if="activeView === 'settings'" :section="settingsSection" @update:section="settingsSection = \$event" \/>/);
+  assert.doesNotMatch(desktopShell, /<WorkspaceView v-else-if="activeView === 'workspace'"/);
+  assert.doesNotMatch(desktopShell, /<PlaysView v-else-if="activeView === 'plays'" \/>/);
+  assert.doesNotMatch(desktopShell, /<SettingsView v-else(?:\s|>)/);
   assert.match(desktopShell, /\{ key: 'xiaonian', label: '小念'/);
   assert.match(desktopShell, /\{ key: 'workspace', label: '工作区'/);
   assert.match(desktopShell, /\{ key: 'plays', label: '玩法'/);
@@ -575,7 +579,7 @@ test('one native waveform workspace owns material intake without duplicating the
   assert.match(workspaceView, /key: 'ycy', label: '录制动作', shortLabel: '录制动作'/);
   assert.doesNotMatch(workspaceView, /label: '图库|label: '现有波形'|label: 'Pulse 文件'|label: 'DG-Lab Pulse'|Pulse\/JSON/);
   assert.match(workspaceView, /<component :is="currentSource\.component" embedded intake-only \/>/);
-  assert.match(workspaceView, /<SceneProjectPanel ref="scenePanel" :source="source" @request-materials="showSourcePanel" \/>/);
+  assert.match(workspaceView, /<SceneProjectPanel ref="scenePanel" :source="source" @request-materials="showSourcePanel" @ask-xiaonian="askXiaonianFromWorkspace" \/>/);
   assert.match(workspaceView, /sourcePanel\.value\.scrollIntoView/);
   assert.ok(workspaceView.indexOf('<SceneProjectPanel') < workspaceView.indexOf('<details ref="sourcePanel"'));
   assert.ok(workspaceView.indexOf('<SceneProjectPanel') < workspaceView.indexOf('<KeepAlive>'));
@@ -804,6 +808,20 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(sceneProject, /class="scene-project__command-track"/);
   assert.match(sceneProject, /class="scene-project__command-stats"/);
   assert.match(sceneProject, /class="scene-project__command-actions"/);
+  assert.match(sceneProject, /MessageCircleMore/);
+  assert.match(sceneProject, /defineEmits\(\['request-materials', 'ask-xiaonian'\]\)/);
+  assert.match(sceneProject, /const xiaonianWorkspacePrompt = computed/);
+  assert.match(sceneProject, /当前波形：\$\{currentMaterialLabel\.value\}/);
+  assert.match(sceneProject, /不要直接控制任何设备/);
+  assert.match(sceneProject, /function askXiaonianAboutWorkspace\(\)/);
+  assert.match(sceneProject, /emit\('ask-xiaonian', xiaonianWorkspacePrompt\.value\)/);
+  assert.match(sceneProject, /class="scene-project__command-secondary-row"/);
+  assert.match(sceneProject, /class="scene-project__command-secondary scene-project__command-chat"/);
+  assert.match(workspaceView, /function askXiaonianFromWorkspace\(prompt\)/);
+  assert.match(workspaceView, /state\.chatDraft = String\(prompt \|\| ''\)\.trim\(\)\.slice\(0, 4000\)/);
+  assert.match(workspaceView, /emit\('navigate', 'xiaonian'\)/);
+  assert.match(workspaceView, /@ask-xiaonian="askXiaonianFromWorkspace"/);
+  assert.doesNotMatch(sceneProject, /scene-project__chat-(?:drawer|card|panel|thread)|companion-conversation/);
   assert.match(sceneProject, /const WORKSPACE_HISTORY_LIMIT = 24/);
   assert.match(sceneProject, /const workspaceHistory = reactive/);
   assert.match(sceneProject, /function snapshotWorkspaceState\(\)/);
@@ -1045,8 +1063,10 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(css, /\.scene-project__xiaonian-projection small/);
   assert.doesNotMatch(css, /\.scene-project__xiaonian-projection span\s*\{[^}]*white-space:\s*nowrap/is);
   assert.match(css, /\.scene-project__command-stats/);
+  assert.match(css, /\.scene-project__command-secondary-row/);
+  assert.match(css, /\.scene-project__command-chat/);
   assert.match(css, /\.scene-project__command-secondary:focus-visible/);
-  assert.match(css, /max-width:\s*480px[\s\S]*\.scene-project__command-secondary\s*\{[^}]*display:\s*none/s);
+  assert.match(css, /max-width:\s*480px[\s\S]*\.scene-project__command-secondary:not\(\.scene-project__command-chat\)\s*\{[^}]*display:\s*none/s);
   assert.match(sceneProject, /scene-project__command-safe[\s\S]*不输出设备/);
   assert.match(css, /max-width:\s*480px[\s\S]*\.scene-project__command-actions\s*\{[^}]*grid-template-columns:\s*1fr/);
   assert.doesNotMatch(css, /\.scene-project__transport|\.scene-project__hero-title|\.scene-project__devices/);

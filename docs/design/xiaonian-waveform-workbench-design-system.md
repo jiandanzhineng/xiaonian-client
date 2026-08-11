@@ -346,3 +346,15 @@ stateful-button 的动作反馈、floating-dock 的紧凑命令组织和 timelin
 又掉到首屏下方、以及 1120px 最近动作文案过长被截断。最终通过后，该片只证明本地编辑
 历史和模板 undo/redo，不代表物理输出可回滚，也不代表跨页面历史、持久项目版本、
 多片段 versioning、packaged/native、低端性能和真实用户验收已完成。
+
+2026-08-11 第十六片生产转译把工作台和真实小念对话接起来，但不在工作台里再造
+第二个聊天框。真实生产 command hero 现在有紧凑 `问小念`：它把当前来源、选中轨道、
+轨道状态、当前波形、设备实例数、启用轨道、倒计时、阻断数量和小念当前判断，整理成
+一段普通用户能看懂的草稿，放进权威 `小念` 对话页的输入框。这个动作不会自动发送，
+不会调用模型，不会调用设备输出，也明确带上 `不要直接控制任何设备`。这片借鉴的是
+Aceternity prompt-entry/stateful-button/floating-dock/timeline 的“任务入口、动作反馈、
+紧凑命令和因果连续性”，不是复制 vanish 粒子输入框、营销 hero 聊天框、未授权
+chat-conversation block、React/Tailwind/Motion 或 hover-only 花活。浏览器矩阵先抓到
+从小念返回工作区会丢模板/轨道状态的真实问题，最终通过 `DesktopShell.vue` 的稳定
+`KeepAlive` 保住工作台上下文。该片只证明对话交接与返回保活，不代表结构化 AI 修复、
+跨页面深链、最终头牌级视觉、packaged/native、低端性能或硬件证据已经完成。

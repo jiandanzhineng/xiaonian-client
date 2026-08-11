@@ -45,13 +45,19 @@ async function showSourcePanel(sourceKey = props.source) {
     sourcePanel.value.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
   }
 }
+
+async function askXiaonianFromWorkspace(prompt) {
+  state.chatDraft = String(prompt || '').trim().slice(0, 4000);
+  emit('navigate', 'xiaonian');
+  await nextTick();
+}
 </script>
 
 <template>
   <section class="native-page waveform-workspace" data-testid="waveform-workspace">
     <div class="waveform-workspace__body">
       <main class="waveform-workspace__editor" :data-source="source">
-        <SceneProjectPanel ref="scenePanel" :source="source" @request-materials="showSourcePanel" />
+        <SceneProjectPanel ref="scenePanel" :source="source" @request-materials="showSourcePanel" @ask-xiaonian="askXiaonianFromWorkspace" />
         <details ref="sourcePanel" class="waveform-workspace__source-panel">
           <summary><span><component :is="currentSource.icon" :size="16" /><strong>{{ currentSource.shortLabel }}</strong><small>加入统一时间线</small></span><em>展开 / 收起</em></summary>
           <div>

@@ -1652,3 +1652,46 @@ history, persistent project versions, multi-clip undo/versioning, backend
 material payload history, final flagship Workspace acceptance, packaged/native
 evidence, low-resource proof, real-user approval, independent main-client
 binding and hardware readback remain `blocked`.
+
+## Current Round: Workspace Conversation Handoff
+
+Live objective: connect the real waveform Workspace to the authoritative
+XiaoNian conversation without creating a second chat panel, a control center,
+or an auto-sent model/device command. This is a focused production UI and
+state-preservation slice across `SceneProjectPanel.vue`, `WorkspaceView.vue`,
+`DesktopShell.vue`, `workspace.css` and the browser verifier.
+
+Actual-use script: the user is editing a multi-device scene, sees a selected
+track/material/countdown/blocker state, and wants XiaoNian to advise the next
+step. One compact `问小念` action should carry the current visible workbench
+context to the real XiaoNian composer as a draft. The user keeps control of
+whether to send it, and returning to `工作区` must preserve the template,
+selected track, materials and timeline state.
+
+2026-08-11 focused evidence update: `SceneProjectPanel.vue` now emits an
+`ask-xiaonian` prompt with current source, selected track, waveform, device
+instance count, enabled tracks, countdown, blockers and XiaoNian judgment, plus
+the explicit constraint `不要直接控制任何设备`. `WorkspaceView.vue` writes that
+prompt into `state.chatDraft` and navigates to the existing `小念` page without
+auto-send or output/model calls. `DesktopShell.vue` keeps `WorkspaceView` inside
+a stable `KeepAlive` while other top-level views use independent `v-if`
+branches; the browser verifier first exposed that returning from chat destroyed
+the Workspace state, and the final structure preserves it.
+
+Evidence level: `mock-tested`. Focused commands passed:
+`node --test tests/frontend/layout-contract.test.mjs` (`32/32`),
+`node --test tests/frontend/waveformProjectDraft.test.mjs` (`20/20`),
+`node --check scripts/verify-waveform-workspace-browser.js`,
+`npm run build -- --mode production`, `git diff --check` and
+`npm run verify:waveform-workspace:browser`. The browser matrix proves the
+real `问小念` action fills the XiaoNian composer draft with current Workspace
+context, does not create a pending auto-sent message, returns to `工作区`, and
+continues the required width/theme/source/zoom/keyboard/no-output checks.
+
+Unfinished carried forward: this improves contextual guidance and return-to-
+task continuity only. It does not complete structured AI repair intents,
+selected-object deep links back from chat, task-local repair from Settings/
+pet/game/story/voice blockers, cross-surface history, final flagship Workspace
+acceptance, packaged/native evidence, low-resource proof, real-user approval,
+independent main-client binding or hardware readback. Hardware output remains
+unauthorized and `blocked`.

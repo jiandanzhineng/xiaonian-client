@@ -731,7 +731,22 @@ async function main() {
             assert.match(commandText, /波形[\s\S]*游戏短拍[\s\S]*设备[\s\S]*3 实例[\s\S]*轨道[\s\S]*5 启用[\s\S]*倒计时[\s\S]*24 秒/);
             assert.match(commandText, /小念[\s\S]*(可继续|需要修复|正在检查|检查中)[\s\S]*下一步/);
             assert.match(commandText, /检查编排/);
+            assert.match(commandText, /问小念/);
             if (width > 480) assert.match(commandText, /补充波形/);
+            if (width === 1440 && theme === 'light') {
+              await page.getByRole('button', { name: /问小念/ }).click();
+              await page.locator('[data-testid="companion-view"]').waitFor();
+              const draftText = await page.locator('.companion-compose textarea').inputValue();
+              assert.match(draftText, /当前波形工作台/);
+              assert.match(draftText, /当前轨道：YCY EMS V2 #1 · B 通道/);
+              assert.match(draftText, /当前波形：游戏短拍/);
+              assert.match(draftText, /设备：3 个实例/);
+              assert.match(draftText, /不要直接控制任何设备/);
+              assert.equal(await page.locator('.companion-message[data-pending="true"]').count(), 0, 'workspace handoff must fill a draft, not auto-send chat');
+              await page.locator('.app-header__nav button').filter({ hasText: '工作区' }).click();
+              await page.locator('[data-testid="waveform-workspace"]').waitFor();
+              await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
+            }
             const boardText = await page.locator('.scene-project__board').innerText();
             if (width > 480) {
               assert.match(boardText, /设备联动[\s\S]*DG-Lab V4 #1[\s\S]*A 通道[\s\S]*B 通道[\s\S]*YCY EMS V2 #1[\s\S]*CUNZHI01 #1/);

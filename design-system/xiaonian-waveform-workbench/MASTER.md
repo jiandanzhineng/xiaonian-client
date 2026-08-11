@@ -347,3 +347,19 @@ below-fold regression and overlong recent-action copy. This closes only local
 editor recovery. Persistent project history, cross-surface history, multi-clip
 versioning, packaged/native proof, low-resource proof, real-user approval and
 hardware evidence remain blocked.
+
+2026-08-11 `mock-tested`: the sixteenth production adoption slice connects the
+Workspace hero to the real XiaoNian conversation without duplicating chat. The
+compact `问小念` action turns the current source, selected track, waveform,
+device count, enabled tracks, countdown, blockers and XiaoNian judgment into a
+draft in the authoritative conversation composer. It does not auto-send, call a
+model, call output routes, or create a Workspace chat drawer. This adopts
+Aceternity prompt-entry, stateful-button, floating-dock and timeline continuity
+principles as a small contextual handoff; it rejects vanish-particle effects,
+rotating placeholders, marketing hero chat boxes, unauthorized chat-conversation
+blocks, React/Tailwind/Motion imports and any interaction that displaces the
+timeline, STOP/status or user send control. `DesktopShell.vue` now keeps the
+Workspace in a stable `KeepAlive`; browser evidence proved the draft handoff and
+return-to-workbench state preservation. This remains focused continuity
+evidence, not final flagship acceptance, structured AI repair, packaged/native
+proof or hardware evidence.
