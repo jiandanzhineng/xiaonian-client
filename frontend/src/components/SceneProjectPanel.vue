@@ -2330,9 +2330,11 @@ function clipEndMs(clip) {
   return (Number(clip?.startMs) || 0) + (Number(clip?.durationMs) || 0) * (Number(clip?.loopCount) || 1);
 }
 
-function timelineClipLayoutRows(clips) {
+function timelineClipStackState(clips) {
   const rows = [];
   const rowByClipIndex = [];
+  let overlapCount = 0;
+  let maxSameStartCount = 1;
   const ordered = clips
     .map((clip, index) => ({
       index,
@@ -2346,10 +2348,40 @@ function timelineClipLayoutRows(clips) {
     rows[row] = Math.max(item.endMs, item.startMs + MIN_TIMELINE_CLIP_MS);
     rowByClipIndex[item.index] = row;
   }
+  for (let index = 0; index < ordered.length; index += 1) {
+    const item = ordered[index];
+    const sameStartCount = ordered.filter((candidate) => candidate.startMs === item.startMs).length;
+    maxSameStartCount = Math.max(maxSameStartCount, sameStartCount);
+    for (let nextIndex = index + 1; nextIndex < ordered.length; nextIndex += 1) {
+      const other = ordered[nextIndex];
+      if (item.startMs < other.endMs && other.startMs < item.endMs) overlapCount += 1;
+    }
+  }
+  const rowCount = Math.max(1, rows.length);
+  const hasOverlap = overlapCount > 0 || rowCount > 1;
+  const sameStart = maxSameStartCount > 1;
+  const label = !hasOverlap
+    ? '单层'
+    : (sameStart ? `同起点叠放 ${maxSameStartCount} 段` : `叠放 ${rowCount} 层`);
   return {
     rowByClipIndex,
-    rowCount: Math.max(1, rows.length),
+    rowCount,
+    hasOverlap,
+    overlapCount,
+    maxSameStartCount,
+    sameStart,
+    label,
+    shortLabel: hasOverlap ? (sameStart ? `同起点 ${maxSameStartCount}` : `${rowCount} 层`) : '单层',
+    policy: hasOverlap ? '预演保留覆盖' : '顺序播放',
+    ariaLabel: hasOverlap
+      ? `${label}，${overlapCount} 处重叠，预演保留覆盖关系；物理输出策略仍需编排检查与设备绑定证据`
+      : '单层时间线，无重叠片段',
   };
+}
+
+function timelineClipLayoutRows(clips) {
+  const { rowByClipIndex, rowCount } = timelineClipStackState(clips);
+  return { rowByClipIndex, rowCount };
 }
 
 function appendMaterialsToTrackCell(cell, materials, startMs = null) {
@@ -2783,6 +2815,11 @@ function timelineRowCountdownValue(row) {
   return trackCellCountdownValue(cell);
 }
 
+function timelineRowStackValue(row) {
+  if (!row?.stack?.hasOverlap) return '单层';
+  return row.stack.shortLabel;
+}
+
 function trackCellStartLine(cell) {
   if (!cell.editable || cell.blocked) return trackCellKindLabel(cell);
   return `起点 ${formatControlDuration(trackCellValue(cell, 'startMs'))}`;
@@ -2807,7 +2844,7 @@ function timelineClipsForCell(cellKey, projectDuration) {
   const cell = trackCellByKey(cellKey);
   if (!cell?.editable || cell.blocked) return [];
   const clips = trackCellClips(cell);
-  const layout = timelineClipLayoutRows(clips);
+  const layout = timelineClipStackState(clips);
   const totalMs = Math.max(
     1,
     Number(projectDuration) || 0,
@@ -2827,18 +2864,48 @@ function timelineClipsForCell(cellKey, projectDuration) {
       selected: selectedClipIndexForCell(cell) === index,
       layoutRow: layout.rowByClipIndex[index] || 0,
       layoutRows: layout.rowCount,
+      overlapCount: layout.overlapCount,
+      stackDepth: layout.rowCount,
+      stackLabel: layout.hasOverlap ? layout.label : '',
       style: { left: `${left}%`, width: `${width}%`, '--clip-row': `${layout.rowByClipIndex[index] || 0}` },
       startMs,
       activeMs,
       label: material,
       detail: `${formatControlCompactDuration(durationMs)}×${loopCount} @${formatControlCompactDuration(startMs)}`,
-      ariaLabel: `${cell.slotLabel} ${cell.label} 第 ${index + 1} 段，${material}，起点 ${formatControlDuration(startMs)}，片段 ${formatControlDuration(durationMs)}，循环 ${loopCount} 次`,
+      ariaLabel: `${cell.slotLabel} ${cell.label} 第 ${index + 1} 段，${material}，起点 ${formatControlDuration(startMs)}，片段 ${formatControlDuration(durationMs)}，循环 ${loopCount} 次${layout.hasOverlap ? `，${layout.ariaLabel}` : ''}`,
     };
   });
 }
 
 function timelineClipRowCount(clips) {
   return Math.max(1, ...clips.map((clip) => Number(clip.layoutRows) || Number(clip.layoutRow) + 1 || 1));
+}
+
+function timelineClipStackFromRenderedClips(clips) {
+  const stackDepth = Math.max(1, ...clips.map((clip) => Number(clip.stackDepth) || Number(clip.layoutRows) || 1));
+  const overlapCount = Math.max(0, ...clips.map((clip) => Number(clip.overlapCount) || 0));
+  const sameStartCountByMs = new Map();
+  for (const clip of clips) {
+    const startMs = Number(clip.startMs) || 0;
+    sameStartCountByMs.set(startMs, (sameStartCountByMs.get(startMs) || 0) + 1);
+  }
+  const maxSameStartCount = Math.max(1, ...sameStartCountByMs.values());
+  const hasOverlap = overlapCount > 0 || stackDepth > 1;
+  const sameStart = maxSameStartCount > 1;
+  const label = !hasOverlap ? '单层' : (sameStart ? `同起点叠放 ${maxSameStartCount} 段` : `叠放 ${stackDepth} 层`);
+  return {
+    hasOverlap,
+    depth: stackDepth,
+    overlapCount,
+    sameStart,
+    maxSameStartCount,
+    label,
+    shortLabel: hasOverlap ? (sameStart ? `同起点 ${maxSameStartCount}` : `${stackDepth} 层`) : '单层',
+    policy: hasOverlap ? '预演保留覆盖' : '顺序播放',
+    ariaLabel: hasOverlap
+      ? `${label}，${overlapCount} 处重叠，预演保留覆盖关系；物理输出策略仍需编排检查与设备绑定证据`
+      : '单层时间线，无重叠片段',
+  };
 }
 
 function timelineRowDurationSeconds(row) {
@@ -3238,6 +3305,7 @@ const timelineRows = computed(() => {
         endpointId: cell?.endpointId || '',
         clips,
         clipRows: timelineClipRowCount(clips),
+        stack: timelineClipStackFromRenderedClips(clips),
         points: rowBlockedReason ? '' : (track.kind === 'electrical' ? electricalPoints(track, project.durationMs) : ''),
         blocks: rowBlockedReason ? [] : (track.kind === 'actuator' ? actuatorBlocks(track, project.durationMs) : []),
         blockedReason: rowBlockedReason,
@@ -3668,7 +3736,7 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                     </span>
                   </header>
                   <div class="scene-project__lane-stack scene-project__lane-stack--nle" :aria-label="`${group.label} 轨道时间线`">
-                    <article v-for="row in group.rows" :key="row.key" class="scene-project__lane" :data-kind="row.kind" :data-endpoint="row.endpointId || undefined" :data-drop-state="timelineRowDropState(row)" :data-track-key="row.cellKey || undefined" :data-selected="selectedTrack?.cell?.key === row.cellKey" :data-clickable="row.cellKey ? 'true' : 'false'" :data-clip-rows="row.clipRows || 1" :data-overlap="(row.clipRows || 1) > 1 ? 'true' : 'false'" :style="{ '--clip-rows': row.clipRows || 1 }" :role="row.cellKey ? 'group' : undefined" :aria-label="row.cellKey ? `${row.label} ${row.trackLabel || row.detail} 轨道，点击选择后在右侧检查器编辑` : undefined" :tabindex="row.cellKey ? 0 : undefined" @click="selectTimelineRow(row)" @keydown.enter.prevent="selectTimelineRow(row)" @keydown.space.prevent="selectTimelineRow(row)">
+                    <article v-for="row in group.rows" :key="row.key" class="scene-project__lane" :data-kind="row.kind" :data-endpoint="row.endpointId || undefined" :data-drop-state="timelineRowDropState(row)" :data-track-key="row.cellKey || undefined" :data-selected="selectedTrack?.cell?.key === row.cellKey" :data-clickable="row.cellKey ? 'true' : 'false'" :data-clip-rows="row.clipRows || 1" :data-overlap="row.stack?.hasOverlap ? 'true' : 'false'" :data-overlap-count="row.stack?.overlapCount || 0" :data-stack-depth="row.stack?.depth || 1" :style="{ '--clip-rows': row.clipRows || 1 }" :role="row.cellKey ? 'group' : undefined" :aria-label="row.cellKey ? `${row.label} ${row.trackLabel || row.detail} 轨道，${row.stack?.ariaLabel || '单层时间线'}，点击选择后在右侧检查器编辑` : undefined" :tabindex="row.cellKey ? 0 : undefined" @click="selectTimelineRow(row)" @keydown.enter.prevent="selectTimelineRow(row)" @keydown.space.prevent="selectTimelineRow(row)">
                       <header>
                         <component :is="row.kind === 'electrical' ? Waves : Activity" :size="15" />
                         <span><strong>{{ row.trackLabel || row.detail }}</strong><small>{{ row.trackMeta || row.label }}</small></span>
@@ -3678,9 +3746,19 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                           <small><em>起点</em><strong>{{ timelineRowStartValue(row) }}</strong></small>
                           <small><em>循环</em><strong>{{ timelineRowLoopValue(row) }}</strong></small>
                           <small><em>倒计时</em><strong>{{ timelineRowCountdownValue(row) }}</strong></small>
+                          <span
+                            class="scene-project__lane-inline-stack"
+                            :data-active="row.stack?.hasOverlap ? 'true' : 'false'"
+                            role="status"
+                            :aria-label="row.stack?.ariaLabel || '单层时间线，无重叠片段'"
+                          ><em>叠放</em><strong>{{ timelineRowStackValue(row) }}</strong></span>
                         </span>
                       </header>
                       <div class="scene-project__lane-canvas" @dragenter.prevent="enterTimelineMaterialDrop(row)" @dragover.prevent="enterTimelineMaterialDrop(row)" @dragleave="leaveTimelineMaterialDrop(row)" @drop.prevent.stop="dropMaterialOnTimeline(row, $event)">
+                        <span v-if="row.stack?.hasOverlap" class="scene-project__lane-stack-badge" role="status" :aria-label="row.stack.ariaLabel">
+                          <strong>{{ row.stack.shortLabel }}</strong>
+                          <em>{{ row.stack.policy }}</em>
+                        </span>
                         <svg v-if="row.kind === 'electrical'" viewBox="0 0 1000 80" preserveAspectRatio="none" role="img" :aria-label="`${row.label}强弱曲线`">
                           <line v-for="y in [15, 42, 69]" :key="y" x1="0" :y1="y" x2="1000" :y2="y" />
                           <polyline :points="row.points" />
@@ -3689,7 +3767,7 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                         <template v-else>
                           <span v-for="block in row.blocks" :key="block.key" :style="{ left: block.left, width: block.width }"><em>{{ block.label }}</em></span>
                         </template>
-                        <button v-for="clip in row.clips" :key="clip.key" type="button" class="scene-project__lane-clip" :data-clip-index="clip.index" :data-layout-row="clip.layoutRow" :data-layout-rows="clip.layoutRows" :data-start-ms="clip.startMs" :data-active-ms="clip.activeMs" :data-selected="clip.selected ? 'true' : 'false'" :style="clip.style" :aria-label="clip.ariaLabel" @pointerdown.stop="beginTimelineClipInteraction(row, 'move', $event, clip.index)" @click.stop="selectTimelineRow(row, clip.index)">
+                        <button v-for="clip in row.clips" :key="clip.key" type="button" class="scene-project__lane-clip" :data-clip-index="clip.index" :data-layout-row="clip.layoutRow" :data-layout-rows="clip.layoutRows" :data-overlap-count="clip.overlapCount || 0" :data-stack-depth="clip.stackDepth || 1" :data-start-ms="clip.startMs" :data-active-ms="clip.activeMs" :data-selected="clip.selected ? 'true' : 'false'" :style="clip.style" :aria-label="clip.ariaLabel" @pointerdown.stop="beginTimelineClipInteraction(row, 'move', $event, clip.index)" @click.stop="selectTimelineRow(row, clip.index)">
                           <span class="scene-project__clip-handle" data-edge="start" aria-hidden="true" @pointerdown.stop="beginTimelineClipInteraction(row, 'resize-start', $event, clip.index)"></span>
                           <span class="scene-project__clip-content"><strong>{{ clip.label }}</strong><em>{{ clip.detail }}</em></span>
                           <span class="scene-project__clip-handle" data-edge="end" aria-hidden="true" @pointerdown.stop="beginTimelineClipInteraction(row, 'resize-end', $event, clip.index)"></span>

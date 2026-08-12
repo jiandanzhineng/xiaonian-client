@@ -1677,7 +1677,19 @@ async function main() {
             assert.ok(addedStartValues.length >= 2, `direct multi-card drop should expose start metadata for added clips: ${JSON.stringify(addedStartValues)}`);
             assert.equal(new Set(addedStartValues.slice(0, 2)).size, 1, `selected waveform cards dropped together should keep the same chosen start instead of auto-avoiding overlap: ${JSON.stringify(addedStartValues)}`);
             assert.equal(await targetLane.getAttribute('data-overlap'), 'true', 'same-start multi-card drop should mark the lane as visibly overlapped/stacked');
+            assert.ok(Number(await targetLane.getAttribute('data-overlap-count')) >= 1, 'same-start stacked lane must expose overlap count metadata');
+            assert.ok(Number(await targetLane.getAttribute('data-stack-depth')) >= 2, 'same-start stacked lane must expose stack depth metadata');
             assert.ok(Number(await targetLane.getAttribute('data-clip-rows')) >= 2, 'timeline lane must expose multiple clip rows for stacked same-lane clips');
+            const stackBadge = targetLane.locator('.scene-project__lane-stack-badge');
+            await stackBadge.waitFor({ state: 'visible' });
+            const stackBadgeText = await stackBadge.innerText();
+            assert.match(stackBadgeText, /叠放|同起点/, `stacked lane needs compact visible stack copy, not only hidden layout rows: ${stackBadgeText}`);
+            assert.match(await stackBadge.getAttribute('aria-label'), /叠放|重叠|覆盖/, 'stack badge aria label should explain overlap/cover semantics');
+            const stackInline = targetLane.locator('.scene-project__lane-inline-stack');
+            await stackInline.waitFor({ state: 'visible' });
+            assert.equal(await stackInline.getAttribute('data-active'), 'true', 'lane header stack current-value pill should mark stacked lanes active');
+            assert.match(await stackInline.innerText(), /叠放[\s\S]*(?:同起点|\d+\s*层|\d+\s*段)/, 'lane header stack current-value pill should expose the stack state in the same track context');
+            assert.match(await stackInline.getAttribute('aria-label'), /叠放|重叠|覆盖/, 'lane header stack current-value pill aria should explain overlap/cover semantics');
             if (selectedBatchLabels.length > 1) {
               const activeLaneText = await targetLane.innerText();
               assert.match(activeLaneText, /段波形|2 段|3 段/, 'same target lane should summarize multiple clips after direct drag');
@@ -1692,6 +1704,9 @@ async function main() {
             assert.equal(await secondAddedClip.getAttribute('data-selected'), 'true', 'clicking the second added clip should select that exact clip on the timeline');
             assert.ok(Number(await secondAddedClip.getAttribute('data-layout-rows')) >= 1, 'each visible clip should expose the same-lane layout row count');
             assert.ok(Number(await secondAddedClip.getAttribute('data-layout-row')) >= 0, 'each visible clip should expose its visual row inside the lane');
+            assert.ok(Number(await secondAddedClip.getAttribute('data-stack-depth')) >= 2, 'stacked clip should carry the visible lane stack depth');
+            assert.ok(Number(await secondAddedClip.getAttribute('data-overlap-count')) >= 1, 'stacked clip should carry overlap count metadata');
+            assert.match(await secondAddedClip.getAttribute('aria-label'), /叠放|重叠|覆盖/, 'stacked clip accessible name should explain overlap/cover context');
             const selectedClipEditor = page.locator('.scene-project__track-editor').first();
             assert.match(await selectedClipEditor.innerText(), new RegExp(`片段\\s+${secondAddedClipIndex + 1}/${clipCountAfterDrop}`), 'inspector should identify the selected clip, not only the first clip');
             const clipSourceControl = selectedClipEditor.locator('.scene-project__clip-source');

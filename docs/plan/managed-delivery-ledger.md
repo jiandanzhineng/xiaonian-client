@@ -160,6 +160,22 @@ persistent project versions, backend material storage, keyboard shortcuts,
 packaged/native, low-resource, real-user and hardware evidence remain
 `blocked`.
 
+2026-08-12 visible same-lane stack correction: same-lane overlap is now treated
+as a visible timeline state inside the concrete lane, not hidden layout math
+and not an excuse to auto-move the user's dropped clips. The production
+Workspace computes stack depth/overlap count/same-start state, exposes lane and
+clip metadata, renders a compact canvas stack badge, and keeps a header
+`叠放` current-value pill visible at `320px` by repairing the NLE mobile header
+layout. The first two browser attempts caught real issues: a loose whole-lane
+text assertion and then a mobile CSS rule that hid the status despite DOM
+presence. The final `320/light/library` full-speed real-browser shard proved
+multi-card drag to one A lane, same-start stacked rows, visible header/canvas
+stack copy, exact second-clip selection, selected-object actions, virtual
+preview stop/final-zero and no residual verifier processes. Evidence level:
+`mock-tested` for output-free timeline recognition only; physical overlap
+semantics, conflict review, project persistence, packaged/native, low-resource,
+real-user and hardware evidence remain `blocked`.
+
 2026-08-11 waveform-pool natural preview correction: the next production slice
 turns compact waveform mini cards into previewable source objects instead of
 static thumbnails plus a detached toolbar button. Hover, keyboard focus and a
