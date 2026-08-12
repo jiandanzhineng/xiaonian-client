@@ -966,6 +966,23 @@ async function assertWaveformSpaceBudget(page, width, theme, source) {
     const reviewSummary = document.querySelector('.scene-project__review-dock > summary');
     const reviewBody = document.querySelector('.scene-project__review-body');
     const staleReviewPanels = Array.from(document.querySelectorAll('.scene-project__sidecar-panel--preview, .scene-project__sidecar-panel--compatibility')).length;
+    const sourceAdapters = document.querySelector('.scene-project__source-adapters');
+    const sourceAdapterButtons = Array.from(document.querySelectorAll('.scene-project__source-adapters button'))
+      .filter((element) => {
+        const style = getComputedStyle(element);
+        return style.display !== 'none' && style.visibility !== 'hidden' && element.getClientRects().length > 0;
+      })
+      .map((element) => {
+        const rect = element.getBoundingClientRect();
+        return {
+          width: Math.round(rect.width),
+          height: Math.round(rect.height),
+          x: Math.round(rect.x),
+          y: Math.round(rect.y),
+          text: element.textContent?.trim().replace(/\s+/g, ' ').slice(0, 80) || '',
+          ariaLabel: element.getAttribute('aria-label') || '',
+        };
+      });
     const cards = Array.from(document.querySelectorAll('.scene-project__material-mini-card'))
       .filter((element) => {
         const style = getComputedStyle(element);
@@ -1028,6 +1045,9 @@ async function assertWaveformSpaceBudget(page, width, theme, source) {
       reviewDockOpen: reviewDock?.hasAttribute('open') || false,
       reviewSummaryText: reviewSummary?.textContent?.trim().replace(/\s+/g, ' ').slice(0, 180) || '',
       staleReviewPanels,
+      sourceAdapters: rectOf(sourceAdapters),
+      sourceAdapterLayout: sourceAdapters?.getAttribute('data-layout') || '',
+      sourceAdapterButtons,
       railExpanded: rail?.getAttribute('data-expanded') || '',
       cards,
       firstRowCardCount: cards.filter((card, _, all) => Math.abs(card.y - (all[0]?.y ?? card.y)) <= 2).length,
@@ -1050,6 +1070,18 @@ async function assertWaveformSpaceBudget(page, width, theme, source) {
     assert.ok(maxCardWidth <= 124, `${width}px ${theme} ${source} waveform mini cards must not stretch into big blocks: ${JSON.stringify(geometry)}`);
     assert.ok(minCardWidth >= 92, `${width}px ${theme} ${source} waveform mini cards must preserve thumbnail/metadata width: ${JSON.stringify(geometry)}`);
     assert.ok(geometry.firstRowCardCount >= Math.min(3, geometry.cards.length), `${width}px ${theme} ${source} waveform pool should use the row before growing down: ${JSON.stringify(geometry)}`);
+  }
+  assert.equal(geometry.sourceAdapterLayout, 'compact-intake-chips', `${width}px ${theme} ${source} source intake must declare compact chips, not a source board: ${JSON.stringify(geometry)}`);
+  assert.equal(geometry.sourceAdapterButtons.length, 3, `${width}px ${theme} ${source} source intake must keep library/import/recording entry points visible: ${JSON.stringify(geometry)}`);
+  assert.match(geometry.sourceAdapterButtons.map((button) => `${button.text} ${button.ariaLabel}`).join(' '), /波形库[\s\S]*导入文件[\s\S]*录制动作/, `${width}px ${theme} ${source} source intake labels must remain recognizable: ${JSON.stringify(geometry)}`);
+  if (width > 480) {
+    const maxSourceButtonHeight = Math.max(...geometry.sourceAdapterButtons.map((button) => button.height));
+    const maxSourceButtonWidth = Math.max(...geometry.sourceAdapterButtons.map((button) => button.width));
+    assert.ok(maxSourceButtonHeight <= 34, `${width}px ${theme} ${source} source intake chips must stay compact, not 44px card buttons: ${JSON.stringify(geometry)}`);
+    assert.ok(maxSourceButtonWidth <= 72, `${width}px ${theme} ${source} source intake chips must not become wide source cards: ${JSON.stringify(geometry)}`);
+  } else {
+    const minSourceButtonHeight = Math.min(...geometry.sourceAdapterButtons.map((button) => button.height));
+    assert.ok(minSourceButtonHeight >= 44, `${width}px ${theme} ${source} phone source intake must keep touch targets: ${JSON.stringify(geometry)}`);
   }
   if (geometry.templateCards.length > 1) {
     const maxTemplateHeight = Math.max(...geometry.templateCards.map((card) => card.height));

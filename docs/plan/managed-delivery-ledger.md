@@ -245,6 +245,23 @@ processes. This is not product UI acceptance; whole-workbench flagship quality,
 native/package evidence, low-end product runtime, real-user review, independent
 main-client binding and hardware readback remain `blocked`.
 
+2026-08-12 compact source-intake correction: the waveform source controls are
+now treated as contextual intake chips, not another right-side source board.
+`SceneProjectPanel.vue` marks the intake as
+`data-layout="compact-intake-chips"` with semantic
+`.scene-project__source-adapter-chip` entries for `波形库`, `导入文件` and
+`录制动作`; `workspace.css` compresses them into desktop/tablet pills while
+preserving phone touch targets; the browser verifier measures real chip
+geometry and visible labels. The first preview attempt failed because the
+labels clipped at `1440px`, which proved the text-fit gate was meaningful; the
+fix widened only the chip column and moved the active marker out of text flow
+instead of hiding text. Evidence level: `mock-tested` by script syntax, static
+layout contracts, waveform draft tests, current-build preview, targeted
+`320/light/library` shard and cleanup gates with zero residues. This still does
+not satisfy the user's broader screenshot critique: the global status strip,
+fleet strip, lane headers, waveform canvas and right inspector all still need a
+space-budget defect-class pass rather than another isolated button tweak.
+
 2026-08-11 waveform-pool natural preview correction: the next production slice
 turns compact waveform mini cards into previewable source objects instead of
 static thumbnails plus a detached toolbar button. Hover, keyboard focus and a

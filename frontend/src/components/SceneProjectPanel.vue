@@ -3676,8 +3676,9 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                     </button>
                   </article>
                 </div>
-                <nav v-if="!selectedBatchMaterialCount" class="scene-project__source-adapters" aria-label="补充波形来源">
-                  <button v-for="item in sourceChoices" :key="item.key" type="button" :data-active="source === item.key" :aria-current="source === item.key ? 'true' : undefined" @click="emit('request-materials', item.key)">
+                <nav v-if="!selectedBatchMaterialCount" class="scene-project__source-adapters" data-layout="compact-intake-chips" aria-label="补充波形来源">
+                  <button v-for="item in sourceChoices" :key="item.key" type="button" class="scene-project__source-adapter-chip" :data-active="source === item.key" :aria-current="source === item.key ? 'true' : undefined" :aria-label="`${item.label}，${item.detail}，${source === item.key ? '当前来源' : '加入统一时间线'}`" @click="emit('request-materials', item.key)">
+                    <span class="scene-project__source-adapter-mark" aria-hidden="true"></span>
                     <strong>{{ item.label }}</strong><small>{{ item.detail }}</small><em>{{ source === item.key ? '当前' : '添加' }}</em>
                   </button>
                 </nav>
