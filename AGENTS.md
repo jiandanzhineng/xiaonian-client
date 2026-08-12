@@ -184,6 +184,22 @@ translate complete capability into one polished composition with status,
 dialogue, materials, devices, channels, timeline, inspector and repair in
 context.
 
+2026-08-13 plan-freeze correction is binding: do not continue XiaoNian
+Workspace work as a sequence of isolated button, label, spacing, color,
+foldout or card tweaks. Before changing production code for any Workspace,
+Settings/control, material, timeline, device-lane, repair, pet or related UI
+slice, first write or update the active Block freeze card in
+`docs/plan/2026-08-13-workbench-plan-first-masterplan.md` and the quality
+ledger. The freeze card must name the actual user session, unique object model,
+authoritative state owner, duplicate responsibilities to remove, sibling
+surfaces to inspect, adopted/rejected reference principles, exact production
+seams, falsification tests, browser/Electron evidence, rollback point and
+explicit non-goals. A single copy/text/spacing/theme/component adjustment may
+be an implementation step inside a Block, but must not be reported as a
+complete product round. If new reading changes the model or acceptance, update
+the freeze card before continuing code; if it only adds inspiration, do not let
+it derail the planned implementation batch.
+
 2026-08-11 reflection hardening is binding: when the user points out several
 examples from the same UI defect class, the next round must first record a
 defect-class card in the ledger, then audit sibling surfaces before changing

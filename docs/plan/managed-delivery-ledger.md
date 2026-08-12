@@ -219,6 +219,20 @@ sanitized reproducible export. Evidence level: `implemented` for roadmap,
 design-system, matrix and global/desktop rule persistence; no new external
 toolchain, hardware authority or visual acceptance is claimed.
 
+2026-08-13 plan-freeze correction: the user's complaint that work keeps
+becoming small repairs plus more reading is now recorded as a delivery-process
+defect, not a request for another cosmetic pass. Future Workspace-family work
+must begin from a frozen Block card before production code changes. The card
+must state the actual user session, object model, authoritative state,
+duplicate responsibilities being removed, sibling surfaces checked,
+reference-library/UI skill adoption and rejection, production seams,
+falsification tests, browser/Electron evidence, rollback point and non-goals.
+The next code batch remains Block B unified material/source consolidation, but
+it must be implemented from that frozen contract rather than as isolated
+waveform-card, import-button, text-density or drawer tweaks. Evidence level:
+`implemented` for process-rule persistence; no new runtime or visual
+acceptance is claimed by this ledger entry.
+
 2026-08-13 official-positioning evidence boundary: the latest motivational
 and official-statement style reference text is now treated as tone and doctrine
 input, not as verified product fact. Adopted: bold ambition, Codex-first
