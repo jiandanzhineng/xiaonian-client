@@ -1577,6 +1577,85 @@ async function dragLocatorHorizontally(page, locator, deltaX, label) {
   }));
 }
 
+async function dragClipStartToMs(page, clip, lane, targetStartMs, totalMs, label) {
+  const clipBox = await clip.boundingBox();
+  const laneBox = await lane.boundingBox();
+  assert.ok(clipBox, `${label} clip must have a visible bounding box before target-time drag`);
+  assert.ok(laneBox, `${label} lane must have a visible bounding box before target-time drag`);
+  const currentStartMs = Number(await clip.getAttribute('data-start-ms')) || 0;
+  const activeMs = Math.max(1, Number(await clip.getAttribute('data-active-ms')) || 1);
+  const layout = await clip.evaluate((element) => {
+    const inlineLeft = Number.parseFloat(element.style.left || '');
+    const inlineWidth = Number.parseFloat(element.style.width || '');
+    return {
+      leftPercent: Number.isFinite(inlineLeft) ? inlineLeft : 0,
+      widthPercent: Number.isFinite(inlineWidth) ? inlineWidth : 0,
+    };
+  });
+  const totalFromLeft = currentStartMs > 0 && layout.leftPercent > 0
+    ? currentStartMs / (layout.leftPercent / 100)
+    : 0;
+  const totalFromWidth = layout.widthPercent > 0
+    ? activeMs / (layout.widthPercent / 100)
+    : 0;
+  const inferredTotalMs = Math.max(totalFromLeft, totalFromWidth);
+  const dragTotalMs = Number.isFinite(inferredTotalMs) && inferredTotalMs > 1
+    ? inferredTotalMs
+    : Math.max(1, totalFromLeft, totalFromWidth, Number(totalMs) || 0, currentStartMs + activeMs, activeMs);
+  const deltaX = ((Number(targetStartMs) - currentStartMs) / dragTotalMs) * laneBox.width;
+  const startX = clipBox.x + clipBox.width / 2;
+  const startY = clipBox.y + clipBox.height / 2;
+  const viewport = page.viewportSize() || { width: 1024, height: 768 };
+  const targetX = Math.min(Math.max(startX + deltaX, 5), viewport.width - 5);
+  const hitBefore = await page.evaluate(({ x, y }) => {
+    const stack = document.elementsFromPoint(x, y).slice(0, 8).map((element) => (
+      `${element.tagName.toLowerCase()}.${String(element.className || '').replace(/\s+/g, '.')}`
+    ));
+    return stack;
+  }, { x: Math.round(startX), y: Math.round(startY) });
+  await page.mouse.move(startX, startY);
+  await page.mouse.down();
+  await page.mouse.move(targetX, startY, { steps: 8 });
+  await page.mouse.up();
+  await page.evaluate(() => new Promise((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(resolve));
+  }));
+  const nextStartMs = Number(await clip.getAttribute('data-start-ms')) || 0;
+  return {
+    currentStartMs,
+    nextStartMs,
+    targetStartMs: Number(targetStartMs) || 0,
+    activeMs,
+    layout,
+    dragTotalMs,
+    deltaX,
+    startX,
+    targetX,
+    laneWidth: laneBox.width,
+    hitBefore,
+  };
+}
+
+async function dragClipToMagneticStart(page, clip, lane, label) {
+  const clipBox = await clip.boundingBox();
+  const laneBox = await lane.boundingBox();
+  assert.ok(clipBox, `${label} clip must have a visible bounding box before magnetic drag`);
+  assert.ok(laneBox, `${label} lane must have a visible bounding box before magnetic drag`);
+  const startX = clipBox.x + clipBox.width / 2;
+  const startY = clipBox.y + clipBox.height / 2;
+  const targetX = laneBox.x + 8;
+  await page.mouse.move(startX, startY);
+  await page.mouse.down();
+  await page.mouse.move(Math.min(Math.max(targetX, laneBox.x + 6), laneBox.x + laneBox.width - 6), startY, { steps: 5 });
+  await page.waitForFunction(() => document.querySelector('.scene-project__lane[data-snap-state="magnetic"] .scene-project__snap-guide'));
+  const snapText = await page.locator('.scene-project__lane[data-snap-state="magnetic"] .scene-project__snap-guide').innerText();
+  assert.match(snapText, /吸附[\s\S]*(起点|终点)/, `${label} should expose a magnetic alignment guide while dragging`);
+  await page.mouse.up();
+  await page.evaluate(() => new Promise((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(resolve));
+  }));
+}
+
 async function setRangeValue(page, locator, value, label) {
   await locator.waitFor({ state: 'attached' });
   const actual = await locator.evaluate((element, nextValue) => {
@@ -2096,8 +2175,18 @@ async function main() {
             await ycyBStartControl.locator('.scene-project__preset-drawer').evaluate((element) => { element.open = false; });
             await assertCenterClickable(page, ycyBFirstClip, 'YCY EMS B timeline clip before body drag');
             if (width > 480) {
-              await dragLocatorHorizontally(page, ycyBFirstClip, 48, 'YCY EMS B timeline clip body drag');
-              assert.match(await ycyBEditor.innerText(), /起点 (?:0\.[6-9]\d*|[1-9]\d*(?:\.\d+)?) 秒/, 'dragging the clip body should directly change the start time');
+              await dragClipToMagneticStart(page, ycyBFirstClip, ycyBLane.locator('.scene-project__lane-canvas'), 'YCY EMS B magnetic start snap');
+              assert.match(await ycyBEditor.innerText(), /起点 0 秒/, 'magnetic snapping to the timeline opening should update the selected inspector immediately');
+              assert.equal(await ycyBFirstClip.getAttribute('data-start-ms'), '0', 'magnetic snapping should land the clip on an exact timeline anchor');
+              assert.match(await historyMessage(), /刚刚：[\s\S]*移动片段/, 'magnetic timeline movement should enter shared undo history');
+              await clickVerified(page, historyDock.getByRole('button', { name: /撤销 .*移动片段/ }), 'undo magnetic timeline snap');
+              assert.match(await ycyBEditor.innerText(), /起点 0\.5 秒/, 'undo should restore the pre-snap clip start');
+              await assertCenterClickable(page, ycyBFirstClip, 'YCY EMS B timeline clip after magnetic undo');
+              const bodyDragMetrics = await dragClipStartToMs(page, ycyBFirstClip, ycyBLane.locator('.scene-project__lane-canvas'), 1600, 60_000, 'YCY EMS B timeline clip body drag to 1.6s');
+              const bodyDragStartMs = Number(await ycyBFirstClip.getAttribute('data-start-ms')) || 0;
+              const bodyDragEditorText = await ycyBEditor.innerText();
+              assert.ok(bodyDragStartMs >= 1500, `dragging the clip body should directly change the start on the timeline grid beyond 1.5s; start=${bodyDragStartMs}; metrics=${JSON.stringify(bodyDragMetrics)}; editor=${bodyDragEditorText}`);
+              assert.match(bodyDragEditorText, /起点 (?:0\.[6-9]\d*|[1-9]\d*(?:\.\d+)?) 秒/, `dragging the clip body should update the visible start label; start=${bodyDragStartMs}; editor=${bodyDragEditorText}`);
               assert.doesNotMatch(await ycyBEditor.innerText(), /起点 0\.5 秒[\s\S]*当前轨道共 8\.5 秒/);
               await dragLocatorHorizontally(page, ycyBFirstClip.locator('.scene-project__clip-handle[data-edge="end"]'), 56, 'YCY EMS B timeline end handle drag');
               assert.match(await ycyBEditor.innerText(), /(?:2\.[1-9]\d*|3(?:\.\d+)?) 秒 × 4/);

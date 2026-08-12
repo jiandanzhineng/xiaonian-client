@@ -1532,6 +1532,13 @@
     inset 0 1px 0 color-mix(in srgb, #fff 38%, transparent),
     0 8px 18px color-mix(in srgb, var(--scene-command-rose) 14%, transparent);
 }
+.scene-project__lane[data-snap-state='magnetic'] .scene-project__lane-canvas {
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--scene-command-pink) 38%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, transparent calc(100% - 1px), color-mix(in srgb, var(--scene-command-pink) 12%, transparent) calc(100% - 1px)),
+    linear-gradient(to right, color-mix(in srgb, var(--xn-text) 6%, transparent) 1px, transparent 1px);
+  background-size: 25% 100%, 100% 28px, 25% 100%;
+}
 .scene-project__lane-stack-badge {
   right: 8px;
   top: 7px !important;
@@ -1568,6 +1575,51 @@
   color: inherit;
   font-style: normal;
   font-weight: 720;
+}
+.scene-project__snap-guide {
+  left: calc(var(--snap-position) - 1px) !important;
+  top: 4px !important;
+  z-index: 16 !important;
+  width: 2px !important;
+  min-width: 2px !important;
+  height: calc(100% - 8px) !important;
+  display: block !important;
+  padding: 0 !important;
+  overflow: visible !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  color: var(--scene-command-pink) !important;
+  background: var(--scene-command-pink) !important;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, #fff 42%, transparent),
+    0 0 24px color-mix(in srgb, var(--scene-command-pink) 42%, transparent) !important;
+}
+.scene-project__snap-guide strong,
+.scene-project__snap-guide em {
+  position: absolute;
+  left: 7px;
+  max-width: 118px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--scene-command-pink) 38%, transparent);
+  border-radius: 999px;
+  color: color-mix(in srgb, var(--xn-text) 68%, var(--scene-command-pink));
+  background: color-mix(in srgb, var(--xn-stage) 88%, var(--scene-command-pink));
+  box-shadow: 0 8px 18px color-mix(in srgb, var(--scene-command-pink) 16%, transparent);
+  font-size: 8px;
+  font-style: normal;
+  font-weight: 840;
+  line-height: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.scene-project__snap-guide strong {
+  top: 0;
+  padding: 4px 7px;
+}
+.scene-project__snap-guide em {
+  bottom: 0;
+  padding: 3px 6px;
+  font-variant-numeric: tabular-nums;
 }
 .scene-project[data-timeline-dragging='true'],
 .scene-project[data-timeline-dragging='true'] * {

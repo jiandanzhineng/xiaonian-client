@@ -278,6 +278,14 @@ views of the same state and must stay bidirectionally linked.
 
 The product doctrine is stricter than "NLE-inspired": XiaoNian is a
 `专业级体感编排工作台`, not a remote, not a parameter panel and not list playback.
+Timeline and spatial editing must stay direct: clips, regions, device tracks
+and handles are the primary objects. Dragging should expose visible alignment,
+snap targets, current values, undo and recovery where the object lives. A clip
+at the current end of a lane must be able to extend the working horizon instead
+of hitting an invisible clamp. Do not regress to earlier/later/shorter/longer
+button palettes or raw start/duration number boxes as the ordinary way to move,
+align, stack, loop or resize timeline objects; those may only be precision or
+accessibility alternatives after the direct model is visible and verified.
 Users should manipulate waveform shape, rhythm, strength, start, duration,
 looping, stacking, alignment, preview and undo on a timeline canvas; the system
 then translates those operations into Hz/ms/us, duty, channel, protocol and
@@ -291,6 +299,13 @@ edited, smart defaults/templates write editable real clips, and every operation
 shows immediate local feedback plus undo/cancel or safe recovery. Vendor engine
 claims, historical anecdotes, performance numbers, book/tool recommendations
 or plugin names are research leads only until verified from primary sources.
+Motivational or official-statement style text may help set ambition, but it is
+not evidence. Any public-facing, README, roadmap, release, website or internal
+status claim must separate vision from verified behavior and name the matching
+evidence level. Do not state competitor performance percentages, user-study
+times, defect-rate comparisons, award eligibility, installed skill/plugin
+coverage, external-validator authority or industry-first status as XiaoNian
+facts until the repository records primary-source or current-run proof.
 
 Professional creator tools such as Premiere Pro, Final Cut Pro and GarageBand
 are accepted references for XiaoNian's object model, not for visual copying.

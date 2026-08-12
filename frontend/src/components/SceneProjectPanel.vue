@@ -92,6 +92,10 @@ const previewActionPressIntent = ref('start');
 const previewStopIntentGuardUntil = ref(0);
 const MIN_TIMELINE_CLIP_MS = 500;
 const MAX_TIMELINE_LOOP_MS = 60_000;
+const TIMELINE_MAGNETIC_SNAP_MIN_MS = 120;
+const TIMELINE_MAGNETIC_SNAP_MAX_MS = 360;
+const TIMELINE_DRAG_EXTEND_MIN_MS = 60_000;
+const TIMELINE_DRAG_EXTEND_MAX_MS = 3_600_000;
 const PREVIEW_STOP_INTENT_GUARD_MS = 1200;
 
 function selectedWaveformForMaterialContext() {
@@ -3103,6 +3107,91 @@ function snapTimelineMs(value, totalMs) {
   return Math.round((Number(value) || 0) / step) * step;
 }
 
+function timelineMagneticSnapThreshold(totalMs) {
+  const visibleWindow = Math.max(1, Number(totalMs) || 1);
+  return Math.min(
+    TIMELINE_MAGNETIC_SNAP_MAX_MS,
+    Math.max(TIMELINE_MAGNETIC_SNAP_MIN_MS, Math.round(visibleWindow * 0.012)),
+  );
+}
+
+function timelineSnapAnchorsForCell(cell, activeClipIndex = -1) {
+  const clips = trackCellClips(cell);
+  const anchors = [
+    { value: 0, kind: 'start', label: '开头' },
+    { value: Math.max(0, timelineProjectDuration.value || 0), kind: 'playhead', label: '播放窗' },
+  ];
+  clips.forEach((clip, index) => {
+    if (index === activeClipIndex) return;
+    const startMs = Math.max(0, Number(clip.startMs) || 0);
+    const endMs = Math.max(startMs, clipEndMs(clip));
+    anchors.push({ value: startMs, kind: 'clip-start', label: `片段 ${index + 1} 起点` });
+    anchors.push({ value: endMs, kind: 'clip-end', label: `片段 ${index + 1} 终点` });
+  });
+  const seen = new Set();
+  return anchors
+    .filter((anchor) => Number.isFinite(anchor.value))
+    .sort((left, right) => left.value - right.value)
+    .filter((anchor) => {
+      const key = `${anchor.value}:${anchor.kind}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+}
+
+function resolveTimelineMagneticSnap(cell, proposedMs, totalMs, activeClipIndex = -1, edge = 'start') {
+  const raw = Math.max(0, Math.round(Number(proposedMs) || 0));
+  const gridValue = snapTimelineMs(raw, totalMs);
+  const threshold = timelineMagneticSnapThreshold(totalMs);
+  let best = null;
+  for (const anchor of timelineSnapAnchorsForCell(cell, activeClipIndex)) {
+    const distance = Math.abs(anchor.value - raw);
+    if (distance > threshold) continue;
+    if (!best || distance < best.distance) {
+      best = { ...anchor, distance };
+    }
+  }
+  if (!best) {
+    return {
+      value: gridValue,
+      magnetic: false,
+      label: '网格',
+      edge,
+    };
+  }
+  return {
+    value: Math.max(0, Math.round(best.value)),
+    magnetic: true,
+    label: best.label,
+    kind: best.kind,
+    edge,
+  };
+}
+
+function timelineDragExtensionHorizonMs(drag) {
+  const visibleWindowMs = Math.max(1, Number(drag?.totalMs) || 1);
+  const activeMs = Math.max(MIN_TIMELINE_CLIP_MS, Number(drag?.activeMs) || MIN_TIMELINE_CLIP_MS);
+  const currentEndMs = Math.max(0, Number(drag?.startMs) || 0) + activeMs;
+  return Math.min(
+    TIMELINE_DRAG_EXTEND_MAX_MS,
+    Math.max(TIMELINE_DRAG_EXTEND_MIN_MS, visibleWindowMs, currentEndMs + visibleWindowMs),
+  );
+}
+
+function timelineSnapGuideForRow(row) {
+  const drag = timelineDrag.value;
+  if (!drag || drag.cellKey !== row?.cellKey || !drag.snap?.magnetic) return null;
+  const totalMs = Math.max(1, drag.totalMs || timelineProjectDuration.value || timelineRowTotalMs(row));
+  const ratio = Math.min(1, Math.max(0, (Number(drag.snap.value) || 0) / totalMs));
+  const edgeLabel = drag.snap.edge === 'end' ? '终点' : '起点';
+  return {
+    position: ratio,
+    label: `吸附 ${edgeLabel} · ${drag.snap.label}`,
+    valueLabel: formatControlDuration(drag.snap.value),
+  };
+}
+
 function cleanupTimelineDrag() {
   if (typeof window === 'undefined') return;
   window.removeEventListener('pointermove', handleTimelinePointerMove);
@@ -3227,6 +3316,7 @@ function beginTimelineClipInteraction(row, mode, event, clipIndex = 0) {
     activeMs,
     lastStartMs: startMs,
     lastDurationMs: durationMs,
+    snap: null,
   };
   event.currentTarget?.setPointerCapture?.(event.pointerId);
   if (typeof window !== 'undefined') {
@@ -3246,23 +3336,37 @@ function handleTimelinePointerMove(event) {
     endTimelinePointerDrag();
     return;
   }
-  const deltaMs = snapTimelineMs(((event.clientX - drag.startX) / drag.canvasWidth) * drag.totalMs, drag.totalMs);
+  const rawDeltaMs = ((event.clientX - drag.startX) / drag.canvasWidth) * drag.totalMs;
   const minActiveMs = MIN_TIMELINE_CLIP_MS * drag.loopCount;
   const maxActiveMs = MAX_TIMELINE_LOOP_MS * drag.loopCount;
   let nextStartMs = drag.startMs;
   let nextDurationMs = drag.durationMs;
+  let snap = null;
 
   if (drag.mode === 'move') {
-    const maxStartMs = Math.max(0, Math.max(drag.totalMs, drag.startMs + drag.activeMs) - drag.activeMs);
-    nextStartMs = clampTimelineMs(snapTimelineMs(drag.startMs + deltaMs, drag.totalMs), 0, maxStartMs);
+    const maxStartMs = Math.max(0, timelineDragExtensionHorizonMs(drag) - drag.activeMs);
+    const proposedStartMs = clampTimelineMs(drag.startMs + rawDeltaMs, 0, maxStartMs);
+    snap = resolveTimelineMagneticSnap(cell, proposedStartMs, drag.totalMs, drag.clipIndex, 'start');
+    nextStartMs = clampTimelineMs(snap.value, 0, maxStartMs);
   } else if (drag.mode === 'resize-start') {
     const fixedEndMs = drag.startMs + drag.activeMs;
-    nextStartMs = clampTimelineMs(snapTimelineMs(drag.startMs + deltaMs, drag.totalMs), 0, fixedEndMs - minActiveMs);
+    const proposedStartMs = clampTimelineMs(drag.startMs + rawDeltaMs, 0, fixedEndMs - minActiveMs);
+    snap = resolveTimelineMagneticSnap(cell, proposedStartMs, drag.totalMs, drag.clipIndex, 'start');
+    nextStartMs = clampTimelineMs(snap.value, 0, fixedEndMs - minActiveMs);
     nextDurationMs = clampTimelineMs((fixedEndMs - nextStartMs) / drag.loopCount, MIN_TIMELINE_CLIP_MS, MAX_TIMELINE_LOOP_MS);
   } else if (drag.mode === 'resize-end') {
-    const nextActiveMs = clampTimelineMs(snapTimelineMs(drag.activeMs + deltaMs, drag.totalMs), minActiveMs, maxActiveMs);
+    const proposedEndMs = clampTimelineMs(drag.startMs + drag.activeMs + rawDeltaMs, drag.startMs + minActiveMs, drag.startMs + maxActiveMs);
+    snap = resolveTimelineMagneticSnap(cell, proposedEndMs, Math.max(drag.totalMs, proposedEndMs), drag.clipIndex, 'end');
+    const snappedEndMs = clampTimelineMs(snap.value, drag.startMs + minActiveMs, drag.startMs + maxActiveMs);
+    const nextActiveMs = Math.max(minActiveMs, snappedEndMs - drag.startMs);
     nextDurationMs = clampTimelineMs(nextActiveMs / drag.loopCount, MIN_TIMELINE_CLIP_MS, MAX_TIMELINE_LOOP_MS);
   }
+  drag.snap = snap && snap.magnetic
+    ? {
+      ...snap,
+      value: drag.mode === 'resize-end' ? nextStartMs + nextDurationMs * drag.loopCount : nextStartMs,
+    }
+    : null;
 
   if (nextStartMs !== drag.lastStartMs) {
     updateTrackClip(cell, drag.clipIndex, { startMs: nextStartMs }, '移动片段');
@@ -3888,7 +3992,7 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                     </span>
                   </header>
                   <div class="scene-project__lane-stack scene-project__lane-stack--nle" :aria-label="`${group.label} 轨道时间线`">
-                    <article v-for="row in group.rows" :key="row.key" class="scene-project__lane" :data-kind="row.kind" :data-endpoint="row.endpointId || undefined" :data-drop-state="timelineRowDropState(row)" :data-track-key="row.cellKey || undefined" :data-selected="selectedTrack?.cell?.key === row.cellKey" :data-clickable="row.cellKey ? 'true' : 'false'" :data-clip-rows="row.clipRows || 1" :data-overlap="row.stack?.hasOverlap ? 'true' : 'false'" :data-overlap-count="row.stack?.overlapCount || 0" :data-stack-depth="row.stack?.depth || 1" :style="{ '--clip-rows': row.clipRows || 1 }" :role="row.cellKey ? 'group' : undefined" :aria-label="row.cellKey ? `${row.label} ${row.trackLabel || row.detail} 轨道，${row.stack?.ariaLabel || '单层时间线'}，点击选择后在右侧检查器编辑` : undefined" :tabindex="row.cellKey ? 0 : undefined" @click="selectTimelineRow(row)" @keydown.enter.prevent="selectTimelineRow(row)" @keydown.space.prevent="selectTimelineRow(row)">
+                    <article v-for="row in group.rows" :key="row.key" class="scene-project__lane" :data-kind="row.kind" :data-endpoint="row.endpointId || undefined" :data-drop-state="timelineRowDropState(row)" :data-snap-state="timelineSnapGuideForRow(row) ? 'magnetic' : 'none'" :data-track-key="row.cellKey || undefined" :data-selected="selectedTrack?.cell?.key === row.cellKey" :data-clickable="row.cellKey ? 'true' : 'false'" :data-clip-rows="row.clipRows || 1" :data-overlap="row.stack?.hasOverlap ? 'true' : 'false'" :data-overlap-count="row.stack?.overlapCount || 0" :data-stack-depth="row.stack?.depth || 1" :style="{ '--clip-rows': row.clipRows || 1 }" :role="row.cellKey ? 'group' : undefined" :aria-label="row.cellKey ? `${row.label} ${row.trackLabel || row.detail} 轨道，${row.stack?.ariaLabel || '单层时间线'}，点击选择后在右侧检查器编辑` : undefined" :tabindex="row.cellKey ? 0 : undefined" @click="selectTimelineRow(row)" @keydown.enter.prevent="selectTimelineRow(row)" @keydown.space.prevent="selectTimelineRow(row)">
                       <header>
                         <component :is="row.kind === 'electrical' ? Waves : Activity" :size="15" />
                         <span><strong>{{ row.trackLabel || row.detail }}</strong><small>{{ row.trackMeta || row.label }}</small></span>
@@ -3910,6 +4014,10 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                         <span v-if="row.stack?.hasOverlap" class="scene-project__lane-stack-badge" role="status" :aria-label="row.stack.ariaLabel">
                           <strong>{{ row.stack.shortLabel }}</strong>
                           <em>{{ row.stack.policy }}</em>
+                        </span>
+                        <span v-if="timelineSnapGuideForRow(row)" class="scene-project__snap-guide" role="status" :aria-label="`${timelineSnapGuideForRow(row).label}，${timelineSnapGuideForRow(row).valueLabel}`" :style="{ '--snap-position': `${timelineSnapGuideForRow(row).position * 100}%` }">
+                          <strong>{{ timelineSnapGuideForRow(row).label }}</strong>
+                          <em>{{ timelineSnapGuideForRow(row).valueLabel }}</em>
                         </span>
                         <svg v-if="row.kind === 'electrical'" class="scene-project__lane-waveform" viewBox="0 0 1000 80" preserveAspectRatio="none" role="img" :aria-label="`${row.label} 多片段强弱曲线，按当前时间线片段叠加显示`">
                           <line v-for="y in [15, 42, 69]" :key="y" x1="0" :y1="y" x2="1000" :y2="y" />

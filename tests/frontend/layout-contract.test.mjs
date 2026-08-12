@@ -1497,6 +1497,21 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(css, /\.scene-project__lane-clip\[data-selected='true'\]/);
   assert.match(css, /\.scene-project__clip-handle/);
   assert.match(css, /\.scene-project\[data-timeline-dragging='true'\]/);
+  assert.match(sceneProject, /TIMELINE_MAGNETIC_SNAP_MIN_MS/);
+  assert.match(sceneProject, /TIMELINE_MAGNETIC_SNAP_MAX_MS/);
+  assert.match(sceneProject, /TIMELINE_DRAG_EXTEND_MIN_MS/);
+  assert.match(sceneProject, /TIMELINE_DRAG_EXTEND_MAX_MS/);
+  assert.match(sceneProject, /function timelineSnapAnchorsForCell\(cell, activeClipIndex = -1\)/);
+  assert.match(sceneProject, /function resolveTimelineMagneticSnap\(cell, proposedMs, totalMs, activeClipIndex = -1, edge = 'start'\)/);
+  assert.match(sceneProject, /function timelineDragExtensionHorizonMs\(drag\)/);
+  assert.match(sceneProject, /function timelineSnapGuideForRow\(row\)/);
+  assert.match(sceneProject, /const maxStartMs = Math\.max\(0, timelineDragExtensionHorizonMs\(drag\) - drag\.activeMs\)/);
+  assert.match(sceneProject, /class="scene-project__snap-guide"/);
+  assert.match(sceneProject, /:data-snap-state="timelineSnapGuideForRow\(row\) \? 'magnetic' : 'none'"/);
+  assert.match(css, /\.scene-project__lane\[data-snap-state='magnetic'\] \.scene-project__lane-canvas/);
+  assert.match(css, /\.scene-project__snap-guide\s*\{[^}]*left:\s*calc\(var\(--snap-position\) - 1px\)[\s\S]*z-index:\s*16/s);
+  assert.match(css, /\.scene-project__snap-guide strong,[\s\S]*\.scene-project__snap-guide em\s*\{[^}]*white-space:\s*nowrap/s);
+  assert.doesNotMatch(sceneProject, /提前 0\.5s|后移 0\.5s|缩短 0\.5s|拉长 0\.5s/);
   assert.match(css, /\.scene-project__clip-handle\s*\{[^}]*cursor:\s*ew-resize/s);
   assert.match(css, /\.scene-project__lane-clip\s*\{[^}]*touch-action:\s*none/s);
   assert.doesNotMatch(css, /\.scene-project__lane-actions/);
@@ -1792,7 +1807,9 @@ test('durable docs define XiaoNian as a professional tactile composition workben
     assert.match(durableDocs, new RegExp(blockedPrimary));
   }
   assert.match(verificationMatrix, /2026-08-12 professional tactile workbench doctrine/);
-  assert.doesNotMatch(durableDocs, /行业第一|全球第一|响应速度较主流竞品提升约40%|4分12秒|缺陷率低于行业基准|拿格莱美|拿奥斯卡/);
+  assert.match(verificationMatrix, /2026-08-13 official positioning and evidence boundary/);
+  assert.match(durableDocs, /官方声明[\s\S]*证据等级|official-statement[\s\S]*evidence boundary/);
+  assert.doesNotMatch(durableDocs, /行业第一|全球第一|响应速度较主流竞品提升约40%|4分12秒|缺陷率低于行业基准|拿格莱美|拿奥斯卡|承担 100% 的工程实现任务/);
 });
 
 test('durable docs keep Codex workflow skills plugins and external validation evidence-bound', () => {

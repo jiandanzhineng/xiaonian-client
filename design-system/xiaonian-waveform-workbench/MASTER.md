@@ -174,6 +174,16 @@ protocol-parameter manager. Future protocol translation, blockers or XiaoNian
 suggestions may attach to it only when they remain object-local, compact,
 timeline-returnable and verified by browser geometry gates.
 
+Magnetic Timeline Alignment is part of the direct-manipulation grammar. When a
+clip or handle approaches the beginning of the timeline, the play/project
+window or another clip edge, the lane should show a compact alignment guide and
+snap to the meaningful time while preserving undo. Grid snapping is acceptable
+only when the user can still see what happened and can continue dragging the
+same object. A clip at the current end of a lane must be able to extend the
+working horizon to the right; otherwise the timeline feels like a fixed
+parameter bar. Do not replace spatial alignment with earlier/later buttons or
+raw start-time boxes as the ordinary workflow.
+
 Creative-tool references are filtered into four implementation rules: data
 model first, object-local progressive disclosure, editable smart defaults, and
 immediate feedback for drag/drop, snap, preview, loading, blocker, stop, undo
@@ -496,3 +506,17 @@ zero verifier residue. This is focused inspector ownership evidence only; the
 whole Workspace still needs flagship composition, persistent material/project
 storage, animated preview, packaged/native proof, low-resource proof,
 real-user approval and hardware readback before acceptance.
+
+2026-08-13 `mock-tested`: the twenty-second production adoption slice adds
+magnetic alignment feedback to real timeline dragging. `SceneProjectPanel.vue`
+now resolves move and resize operations against lane/project/sibling anchors,
+renders a compact `.scene-project__snap-guide` while dragging and allows clip
+body movement to extend the editable horizon instead of clamping at the current
+lane end. The browser shard proved snap-to-start, undo restoration, ordinary
+body drag to a later grid-snapped start, end-handle resize and output-free
+preview/stop with zero verifier residue. This adopts timeline/progress,
+magnetic-button and draggable-card principles while rejecting new nudge-button
+palettes, parameter-panel-first movement and component imports. It remains a
+focused interaction slice; whole-workbench flagship composition, richer
+waveform drawing, persistent project/material storage, packaged/native proof,
+real-user approval and hardware evidence remain blocked.

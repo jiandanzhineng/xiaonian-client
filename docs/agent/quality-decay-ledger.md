@@ -1,5 +1,68 @@
 # Quality Decay Ledger
 
+## 2026-08-12 Magnetic Timeline Alignment Slice
+
+Base commit and rollback point: `b20fd13` (`checkpoint: add selected object lens to waveform inspector`) on branch `GDDZ`. The inherited worktree is clean except unrelated untracked `tmp/`, which remains untouched. Scope is limited to output-free Workspace timeline drag/resize alignment feedback, static/browser verification and durable planning docs. No physical hardware output, scheduler dispatch, BLE, MQTT, firmware, independent main-client binding, credential, token, model auto-send path, real-device route or external-validation export is authorized or edited.
+
+### Before Action
+
+Actual-use script: the user opens `工作区`, selects two waveform mini cards, drags them onto one concrete `DG-Lab V4 #1 · A 通道` timeline lane, then drags a clip body or end handle. They should feel a creator timeline, not a parameter panel: when the clip start or end approaches the playhead/grid/neighbor clip edge, a visible guide appears in the lane, the clip snaps to a meaningful time, the selected-object lens and current-value controls update immediately, and undo can recover the edit. Preview, stop and final-zero remain output-free.
+
+Defect class: the production timeline already supports clip body drag, handle resize, multi-clip insertion, selected-object lens and undo, but drag movement is visually silent apart from the clip moving. False assumption: direct manipulation exists if pointer drag changes `startMs` or `durationMs`. Correct assumption: professional creative tools teach through feedback. Magnetic alignment, snap targets and object-local timing hints are part of the manipulation language; otherwise the user still feels they are indirectly editing hidden numbers.
+
+Latest commit audit: `b20fd13` improves inspector ownership and did not remove same-lane multi-clip rendering, selected second-clip editing, compact current-value controls or output-free preview/stop tests. However, it inherits a grid-only `snapTimelineMs()` and no `scene-project__snap-guide`/`magnetic` contract. Existing browser checks can pass while drag lacks visible alignment guides, adjacent clip edge snapping, or history/status wording that says what snapped.
+
+`ui-ux-pro-max` invocation evidence: reread `SKILL.md`, `references/quick-reference.md`, `references/pro-rules.md`, project `AGENTS.md`, roadmap, requirements charter, managed ledger, verification matrix and Signal Loom docs. Design-system query `professional tactile creative timeline snapping alignment direct manipulation waveform editor` with variance `8`, motion `5`, density `9` returned Bento hierarchy, video pink/dark accents, dense dashboard spacing and feedback effects but also an unsuitable Minimal Single Column marketing pattern. UX query `timeline direct manipulation drag snap alignment feedback undo` emphasized feedback/active states; chart query `timeline waveform editor accessible time series selected clip` selected time-series line rules; Vue query `vue drag timeline performance pointer events responsive` selected avoiding prop mutation and keeping state changes explicit. Adopted: dense creator-tool hierarchy, direct manipulation, visible active/snap feedback within the object, accessible time-series guides, tabular timing labels and Vue local state updates. Rejected: single-column landing CTA, marketing hero, all-monospace/cyber defaults, decorative parallax/marquee, hover-only behavior and any new buttonized earlier/later/shorter/longer workflow.
+
+Aceternity breadth evidence: reran `npm run design:aceternity:list`, `npx shadcn list @aceternity --offset 100` and `--offset 200`, covering all `276` items. Adopted transferable atoms are `timeline`, `magnetic-button` feedback, `draggable-card`, `focus-cards`, `stateful-button`, `background-lines/noise` and compact bento structure. Rejected direct React/Tailwind/Radix/Motion imports, `terminal`, pricing/login/blog/logo-cloud sections, infinite moving cards, shader-heavy hero blocks, floating nav duplication and component dumping.
+
+One-step horizon: add magnetic snap anchors around the manipulated clip and its sibling clip edges, expose snap guide state on the lane canvas, show a compact label such as `吸附 起点 2 秒`, and extend static/browser tests to prove guide markup, CSS, snapped start metadata and undo survive the drag path.
+
+Ten-step horizon: visible alignment anchors become the seam for later multi-track snapping, overlap policy, beat grid, template learning, animated preview and AI repair suggestions without adding another control panel.
+
+Hundred-step horizon: as more DG-Lab, YCY/Yokonex, CUNZHI01 and future typed device instances join, hidden numeric manipulation will scale into confusion. A magnetic timeline model can scale through shared anchors, visible regions, selected-object inspection and protocol translation while preserving one workbench.
+
+Counterfactual: snapping could feel like the software fighting the user, or it could create hidden timing changes if feedback is not visible. Guard: keep snap threshold small, preserve grid snapping, label the snap target while dragging, keep exact current-value inputs for precision, and allow undo. Do not add keyboard-like step buttons as the default path.
+
+Planned falsification tests: static contracts must require magnetic snap constants/functions, `scene-project__snap-guide`, `data-snap-state`, snap guide CSS, and reject old buttonized clip nudge controls. Browser checks must drag an existing clip near an existing edge, require the lane to expose `data-snap-state="magnetic"`, require a visible snap guide label, prove the moved clip lands on a concrete snapped start value, prove selected-object lens/current controls reflect it, and prove undo restores the prior value. Existing focused checks for multi-card drag/drop, second-clip selection, waveform previews, output-free preview/stop and cleanup must remain green.
+
+### Result And Evidence
+
+`implemented`: `SceneProjectPanel.vue` now adds magnetic timeline snap thresholds and anchors for the manipulated clip's lane: timeline start, project/play window and sibling clip starts/ends. Clip body moves, start-handle resize and end-handle resize now resolve through `resolveTimelineMagneticSnap()`. During an active magnetic drag, the lane exposes `data-snap-state="magnetic"` and renders `.scene-project__snap-guide` with a compact target label and timing value. Clip body movement also uses `timelineDragExtensionHorizonMs()` so a clip at the current lane end can extend the workspace to the right instead of behaving like it hit an invisible wall.
+
+`implemented`: `workspace.css` gives magnetic lanes a visible snap grid/tint and renders the snap guide as a thin object-local alignment line, not another button, drawer or parameter panel. The guide labels stay single-line and tabular, preserving the timeline as the primary editing surface.
+
+`implemented`: `scripts/verify-waveform-workspace-browser.js` now verifies the interaction as a time-object workflow. It drags a selected YCY EMS B clip to the timeline opening, requires a magnetic guide while dragging, proves exact `0 ms` snap, proves undo restores `0.5 秒`, then drags the same clip body to a target time beyond the current start and verifies the grid-snapped result is at least `1.5 秒`. The helper reports hit stack, inline percent geometry, inferred time window and start before/after when this path fails, because earlier attempts exposed two false assumptions: a fixed `48px` drag was too small for the current scale, and a `1.2s` target legitimately snapped to `1.0s` on the 500ms grid.
+
+`mock-tested`: focused checks passed after the product fix and verifier correction: `node --check scripts/verify-waveform-workspace-browser.js`, `node --test tests/frontend/layout-contract.test.mjs` (`34/34`), `node --test tests/frontend/waveformProjectDraft.test.mjs` (`21/21`), `npm run build -- --mode production`, `git diff --check`, and `XIAONIAN_VERIFY_WIDTHS=1440 XIAONIAN_VERIFY_THEMES=light XIAONIAN_VERIFY_SOURCES=library XIAONIAN_VERIFY_SKIP_EXTRAS=1 npm run verify:waveform-workspace:browser`. The browser shard built the current production artifact, proved direct waveform drag/drop, second-clip selection, magnetic snap, undo restoration, ordinary body drag to a later grid position, end-handle resize, output-free virtual preview, stop, screenshot capture and cleanup. Evidence reported child peak RSS `871MB`, `remainingWrapperDescendants: 0` and `remainingProjectScopedResidues: 0`; screenshot inspected: `output/playwright/waveform-workspace/1440-light-library.png`.
+
+Hostile review: the first two browser attempts failed after magnetic undo, showing `data-start-ms` still at `500`; the third diagnostic run proved pointer events hit the clip and changed `0.5s -> 1.0s`, but the assertion was wrong because the 500ms grid legitimately snapped the `1.2s` target down to `1.0s`. The final test targets `1.6s` and requires at least `1.5s`, so it proves real direct manipulation while respecting grid snapping. The product-side drag-extension horizon remains necessary: without it, a clip already ending at the lane total would still be clamped to its original start and the verifier would catch `start=500`.
+
+Quality dimensions: functionality `improved` because clip drag now has visible magnetic alignment and can extend the editable window; safety `unchanged` because no physical output path, scheduler dispatch or hardware authorization changed; evidence integrity `improved` because static contracts plus current browser evidence now cover snap guide, undo and target-time drag; installation `unchanged`; compatibility `unchanged`; UX `improved` for focused timeline manipulation but whole-workbench acceptance remains `blocked`; performance `unchanged` with focused browser peak under `1GB`; maintainability `improved` through named snap/extension helpers and diagnostic verifier metrics; observability `improved` through failure metrics for hit stack and timeline geometry; security `unchanged`, no secrets or credentials touched.
+
+Residual unfinished: whole-workbench flagship acceptance remains `blocked`. The inspected `1440` screenshot still shows the remaining class of user-reported issues: global status density, source/fleet/header polish, waveform visual richness, right inspector density, persistent material/project library, animated preview, packaged/native evidence, real-user approval, independent-main-client binding and hardware readback are not proven by this slice.
+
+2026-08-13 post-compaction addendum: the latest motivational/official-statement
+style reference was reconciled without converting unverified claims into facts.
+`AGENTS.md`, the requirements charter, long-term plan, managed ledger,
+verification matrix and static layout contracts now require outward or internal
+status copy to separate vision from evidence levels and reject unsupported
+competitor percentages, user-study times, defect-rate claims, award rhetoric,
+installed skill/plugin coverage and external-validator authority. Evidence
+level: `mock-tested` for the documentation/static-contract guard after the
+first layout-contract run deliberately failed on an over-literal forbidden
+phrase, then passed after the phrase was generalized into an evidence boundary.
+Focused verification after the addendum: unsupported-claim grep found no
+durable-doc matches, `node --test tests/frontend/layout-contract.test.mjs`
+passed `34/34`, `node --check scripts/verify-waveform-workspace-browser.js`
+passed, `node --test tests/frontend/waveformProjectDraft.test.mjs` passed
+`21/21`, `npm run build -- --mode production` passed, `git diff --check`
+passed, and the current-build browser shard
+`1440/light/library` passed with peak child RSS `887MB`,
+`remainingWrapperDescendants: 0` and `remainingProjectScopedResidues: 0`.
+No benchmark, release copy, user study, new plugin, external validation flow or
+hardware claim is accepted by this addendum.
+
 ## 2026-08-12 Selected-Object Lens Slice
 
 Base commit and rollback point: `d1c307c` (`checkpoint: make waveform timeline canvas dominant`) on branch `GDDZ`. The inherited worktree is clean except unrelated untracked `tmp/`, which remains untouched. Scope is limited to the output-free Workspace selected-object inspector, CSS density, static/browser verification and durable planning docs. No physical hardware output, scheduler dispatch, BLE, MQTT, firmware, independent main-client binding, credential, token, model auto-send path or real-device route is authorized or edited.

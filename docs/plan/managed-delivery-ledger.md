@@ -219,6 +219,18 @@ sanitized reproducible export. Evidence level: `implemented` for roadmap,
 design-system, matrix and global/desktop rule persistence; no new external
 toolchain, hardware authority or visual acceptance is claimed.
 
+2026-08-13 official-positioning evidence boundary: the latest motivational
+and official-statement style reference text is now treated as tone and doctrine
+input, not as verified product fact. Adopted: bold ambition, Codex-first
+delivery ownership, external validation as a sanitized candidate flow, and the
+`专业级体感编排工作台` positioning. Rejected as evidence until separately proven:
+competitor speed percentages, exact user-study times, defect-rate comparisons,
+award rhetoric, industry-first claims, named skill/plugin installation
+coverage and any statement that external validators or packages are already
+operational. Evidence level: `implemented` for durable rule/matrix/test
+persistence; outward copy, benchmarks, user studies and validation automation
+remain `blocked`.
+
 2026-08-12 timeline-theater canvas-dominance slice: the newest production slice
 pushes the real Workspace away from a compact card board and toward the
 professional tactile workbench doctrine. `SceneProjectPanel.vue` now declares
@@ -258,6 +270,28 @@ acceptance: the global status hierarchy, source intake elegance, fleet/header
 density, phone lower-priority access, persistent material/project library,
 animated preview, pink/Fira production translation, packaged/native, real-user,
 independent-main-client and hardware evidence remain `blocked`.
+
+2026-08-13 magnetic timeline alignment slice: the newest focused production
+slice makes the timeline manipulation language more like a real creative
+workbench instead of a hidden numeric editor. `SceneProjectPanel.vue` now
+computes magnetic snap anchors for the lane start, project/play window and
+sibling clip starts/ends; clip move, start-handle resize and end-handle resize
+resolve through the same snap model. A compact `.scene-project__snap-guide`
+appears inside the lane while dragging and exposes `data-snap-state="magnetic"`
+with the snapped edge and time value. Clip body dragging also gains a bounded
+extension horizon so a clip at the current lane end can still be dragged
+rightward to extend the editable time window rather than feeling clamped by an
+invisible wall. Static contracts require the snap/extension helpers and reject
+old buttonized nudge controls. The focused current-build browser shard at
+`1440/light/library` proved waveform-card drag/drop, exact second-clip
+selection, magnetic snap to `0 秒`, undo back to `0.5 秒`, ordinary body drag to
+a later grid-snapped start, end-handle resize, output-free preview, stop,
+screenshot capture and zero verifier residue; peak child RSS was `871MB`.
+Evidence level: focused `mock-tested`. This is not whole-workbench acceptance:
+global status density, source/fleet/header polish, waveform richness, right
+inspector density, persistent material/project storage, animated preview,
+packaged/native, real-user, independent-main-client and hardware evidence remain
+`blocked`.
 
 2026-08-11 actual-use-first and flagship-quality correction: the user clarified
 that XiaoNian must be beautiful, useful and intuitive together, close to an
