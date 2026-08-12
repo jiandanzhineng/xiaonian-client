@@ -1004,6 +1004,12 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(sceneProject, /timelineClipLayoutRows/);
   assert.match(sceneProject, /timelineClipStackState/);
   assert.match(sceneProject, /timelineClipStackFromRenderedClips/);
+  assert.match(sceneProject, /function materialTrackForClip\(cell, clip\)/);
+  assert.match(sceneProject, /function framesForTimelineClip\(cell, clip\)/);
+  assert.match(sceneProject, /function timelineClipPreviewPoints\(cell, clip\)/);
+  assert.match(sceneProject, /function electricalPointsForCell\(cell, projectDuration\)/);
+  assert.match(sceneProject, /trackCellClips\(cell\)[\s\S]*clipAmplitudeAtMs\(cell, clip, globalAt\)/);
+  assert.doesNotMatch(sceneProject, /function electricalPoints\(track, projectDuration\)[\s\S]*track\?\.clips\?\.\[0\]/);
   assert.match(sceneProject, /overlapCount/);
   assert.match(sceneProject, /maxSameStartCount/);
   assert.match(sceneProject, /sameStart/);
@@ -1029,6 +1035,12 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(sceneProject, /startMaterialTimelineDrag/);
   assert.match(sceneProject, /v-for="clip in row\.clips"/);
   assert.match(sceneProject, /:data-selected="clip\.selected \? 'true' : 'false'"/);
+  assert.match(sceneProject, /class="scene-project__lane-waveform"/);
+  assert.match(sceneProject, /class="scene-project__lane-waveform-line"/);
+  assert.match(sceneProject, /:data-rendered-clips="row\.clips\.length"/);
+  assert.match(sceneProject, /class="scene-project__clip-waveform"/);
+  assert.match(sceneProject, /:points="clip\.previewPoints"/);
+  assert.match(sceneProject, /v-if="clip\.hasPreview"/);
   assert.match(sceneProject, /:data-clip-rows="row\.clipRows \|\| 1"/);
   assert.match(sceneProject, /:data-overlap="row\.stack\?\.hasOverlap \? 'true' : 'false'"/);
   assert.match(sceneProject, /:data-overlap-count="row\.stack\?\.overlapCount \|\| 0"/);
@@ -1429,6 +1441,11 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(css, /\.scene-project__lane\[data-endpoint='vibration\.power'\] \.scene-project__lane-clip\s*\{[^}]*var\(--scene-command-pink\)/s);
   assert.match(css, /\.scene-project__lane\[data-endpoint='electrical\.envelope'\] \.scene-project__lane-current\s*\{[^}]*var\(--xn-amber\)/s);
   assert.match(css, /\.scene-project__lane\[data-endpoint='vibration\.power'\] \.scene-project__lane-current\s*\{[^}]*var\(--scene-command-pink\)/s);
+  assert.match(css, /\.scene-project__lane-canvas \.scene-project__lane-waveform\s*\{[^}]*width:\s*100%[^}]*height:\s*100%/s);
+  assert.match(css, /\.scene-project__lane-canvas \.scene-project__lane-waveform-line\s*\{[^}]*stroke:\s*var\(--xn-green\)/s);
+  assert.match(css, /\.scene-project__clip-waveform\s*\{[^}]*position:\s*absolute[\s\S]*pointer-events:\s*none/s);
+  assert.match(css, /\.scene-project__clip-waveform polyline\s*\{[^}]*vector-effect:\s*non-scaling-stroke/s);
+  assert.match(css, /\.scene-project__clip-content strong,[\s\S]*\.scene-project__clip-content em\s*\{[^}]*z-index:\s*1/s);
   assert.match(css, /\.scene-project__lane\[data-overlap='true'\] \.scene-project__lane-canvas\s*\{/);
   assert.match(css, /\.scene-project__lane-stack-badge\s*\{/);
   assert.match(css, /\.scene-project__lane-stack-badge strong,/);

@@ -442,3 +442,16 @@ contracts now reject the old class shapes and measure dock/rail budgets. This
 is a focused ownership/density repair only; the annotated user screenshot still
 blocks full workbench acceptance for global status, source intake, fleet/header
 height, timeline visual dominance and right-inspector form density.
+
+2026-08-12 `mock-tested`: the twentieth production adoption slice makes the
+timeline visual model honest for same-lane multi-clip work. The aggregate
+electrical lane waveform now samples every clip on the concrete cell rather
+than only the first source clip, and each clip body renders a small
+non-interactive waveform preview for its own material. This adopts timeline/
+progress, draggable-card and chart accessibility principles: the canvas shows
+the lane-level trend, the clip shows the local shape, text stays readable and
+drag/resize handles remain the only direct manipulation affordances. Static
+contracts and the current browser shard reject first-clip-only rendering and
+text-only clip pills. This improves model truth but does not close whole-
+workbench flagship acceptance, 320 deep-interaction stability, persistent
+material storage, animated preview, packaged/native proof or hardware evidence.

@@ -1441,11 +1441,11 @@
   outline: 1px dashed color-mix(in srgb, var(--xn-amber) 30%, transparent);
   outline-offset: -4px;
 }
-.scene-project__lane-canvas svg { width: 100%; height: 100%; display: block; }
-.scene-project__lane-canvas svg line { stroke: color-mix(in srgb, var(--xn-text) 7%, transparent); stroke-width: 1; vector-effect: non-scaling-stroke; }
-.scene-project__lane-canvas svg polyline { fill: none; stroke: var(--xn-green); stroke-width: 2.2; vector-effect: non-scaling-stroke; }
-.scene-project__lane-group:nth-child(2n) .scene-project__lane-canvas svg polyline { stroke: var(--xn-teal); }
-.scene-project__lane[data-endpoint='electrical.envelope'] .scene-project__lane-canvas svg polyline {
+.scene-project__lane-canvas .scene-project__lane-waveform { width: 100%; height: 100%; display: block; }
+.scene-project__lane-canvas .scene-project__lane-waveform line { stroke: color-mix(in srgb, var(--xn-text) 7%, transparent); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.scene-project__lane-canvas .scene-project__lane-waveform-line { fill: none; stroke: var(--xn-green); stroke-width: 2.2; vector-effect: non-scaling-stroke; }
+.scene-project__lane-group:nth-child(2n) .scene-project__lane-canvas .scene-project__lane-waveform-line { stroke: var(--xn-teal); }
+.scene-project__lane[data-endpoint='electrical.envelope'] .scene-project__lane-canvas .scene-project__lane-waveform-line {
   stroke: var(--xn-amber);
 }
 .scene-project__lane[data-endpoint='electrical.envelope'] .scene-project__lane-current {
@@ -1592,12 +1592,33 @@
 }
 .scene-project__clip-handle[data-edge='start'] { border-top-left-radius: 6px; border-bottom-left-radius: 6px; }
 .scene-project__clip-handle[data-edge='end'] { border-top-right-radius: 6px; border-bottom-right-radius: 6px; }
-.scene-project__clip-content { min-width: 0; display: grid; gap: 1px; }
+.scene-project__clip-content { position: relative; min-width: 0; display: grid; gap: 1px; }
+.scene-project__clip-waveform {
+  position: absolute;
+  inset: 1px 0 0;
+  z-index: 0;
+  width: 100%;
+  height: calc(100% - 1px);
+  opacity: 0.58;
+  pointer-events: none;
+}
+.scene-project__clip-waveform polyline {
+  fill: none;
+  stroke: color-mix(in srgb, var(--xn-green) 70%, var(--xn-text));
+  stroke-width: 3;
+  vector-effect: non-scaling-stroke;
+}
+.scene-project__lane[data-endpoint='electrical.envelope'] .scene-project__clip-waveform polyline {
+  stroke: color-mix(in srgb, var(--xn-amber) 74%, var(--xn-text));
+}
 .scene-project__clip-content strong,
 .scene-project__clip-content em {
+  position: relative;
+  z-index: 1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  text-shadow: 0 1px 0 color-mix(in srgb, var(--xn-stage) 82%, transparent);
 }
 .scene-project__clip-content strong { color: var(--xn-text); font-size: 10px; font-variant-numeric: tabular-nums; }
 .scene-project__clip-content em { color: color-mix(in srgb, var(--xn-text) 68%, var(--xn-teal)); font-size: 8px; font-style: normal; font-variant-numeric: tabular-nums; }

@@ -1,5 +1,214 @@
 # Quality Decay Ledger
 
+## 2026-08-12 Multi-Clip Waveform Visualization Slice
+
+Base commit and rollback point: `f2ed720` (`checkpoint: harden professional
+workbench doctrine`) on branch `GDDZ`. Worktree before this slice was clean
+except unrelated untracked `tmp/`, which remains untouched. Scope is limited to
+the output-free Workspace timeline's data-to-visual contract, clip waveform
+previews, static/browser regressions and durable evidence docs. No physical
+hardware output, scheduler dispatch, BLE, MQTT, firmware, independent
+main-client binding, credential, token, model auto-send path or real-device
+route is authorized or edited.
+
+### Before Action
+
+Actual-use script: the user drags multiple waveform mini cards from `波形池`
+onto one concrete DG-Lab or YCY EMS A/B lane. They should see the same lane
+become a real timeline: each dropped clip remains visible as its own region
+with its own waveform shape, the aggregate lane curve reflects all clips on
+that lane, stacked/same-start state is recognizable, selecting the second clip
+edits that exact clip, and preview/stop/undo remain output-free.
+
+Defect class: the current production code already supported same-lane
+multi-clip insertion and selected-clip ownership, but `electricalPoints()` still
+read only `track?.clips?.[0]`. False assumption: if the overlay clip buttons
+exist, the timeline is visually truthful. Correct assumption: a professional
+creator timeline must expose the data model at both levels: the lane-level
+curve summarizes all scheduled clips, and each clip body carries a local visual
+shape so the user can recognize what was dragged, stacked, split, copied or
+deleted without decoding the inspector.
+
+Sibling audit for this slice: edited surfaces are `SceneProjectPanel.vue`,
+`workspace.css`, `scripts/verify-waveform-workspace-browser.js` and
+`tests/frontend/layout-contract.test.mjs`. Checked sibling classes are
+waveform pool drag/drop, NLE lane stack, same-start overlap badge, selected-clip
+inspector, selected-clip copy/split/delete actions, output-free preview,
+static layout contracts, browser visual verifier, Signal Loom design system,
+managed ledger and verification matrix. Settings, global pet, SillyTavern
+compatibility, persistent backend material library, full 320 deep interaction,
+packaged native evidence, low-resource soak, independent main-client binding,
+real-user acceptance and hardware remain blocked siblings.
+
+`ui-ux-pro-max` invocation evidence: reread `SKILL.md`,
+`references/quick-reference.md`, `references/pro-rules.md`, project
+`AGENTS.md`, product roadmap, requirements charter, managed ledger,
+verification matrix and Signal Loom design-system master. Ran design-system
+query `professional creative tactile timeline workstation dense selected
+object inspector multi clip waveform` with variance `8`, motion `4`, density
+`9`; UX query `timeline direct manipulation multi clip waveform preview
+selected inspector`; and chart query `timeline waveform data visualization
+accessible colors`. Adopted: dense editor spacing, direct manipulation,
+selected-object ownership, visible progress/time-series waveform language,
+distinct line styles/colors, no hidden overflow as proof, and object-local
+feedback. Rejected: event landing structure, kinetic-brutalist marquee/parallax
+as a product shell, all-monospace/cyber defaults, hover-only discovery and
+raw numeric parameter panels as the main workflow.
+
+Aceternity breadth evidence: refreshed `npm run design:aceternity:list`
+offsets `0`, `120` and `240`, confirming `276` registry items. Adopted
+transferable principles from timeline/progress, draggable cards, focus cards,
+active capsules, stateful buttons, bento density, background/noise/lines and
+file/source intake: clip-as-object, drag feedback, low-cost signal lines,
+selected state clarity and compact same-surface metadata. Rejected direct
+React/Tailwind/Radix/Motion imports, marketing hero blocks, infinite marquees,
+giant upload/template boards, floating navigation docks that duplicate app
+navigation and shader effects that obscure the lane/clip object model.
+
+One-step horizon: replace the first-clip-only lane curve with a cell-aware
+multi-clip sampler, add mini waveform paths inside each clip body, and add
+static/browser gates that fail if the timeline regresses to first-clip-only
+or text-only clip pills.
+
+Ten-step horizon: richer waveform drawing, overlap policy, conflict review,
+animated preview, per-device/per-channel assignment, persistent projects and
+template learning all need trustworthy lane/clip objects. If the visual model
+lies here, every later UI polish becomes another parameter panel or card pile.
+
+Hundred-step horizon: as DG-Lab, YCY/Yokonex, CUNZHI01 and future devices add
+more device instances and typed tracks, first-clip-only visualization would
+silently erase complexity and push users back into cross-page inspectors. A
+truthful multi-clip canvas keeps the long-term creator-tool model viable.
+
+Counterfactual: adding clip-local waveform lines could make already-small clip
+labels harder to read or interfere with drag/resize hit targets. Guard: the
+mini waveform is `aria-hidden`, `pointer-events: none`, behind text with
+text-shadow, and the existing start/end handles plus body drag remain the only
+direct manipulation controls.
+
+Planned falsification tests: static contracts must require
+`electricalPointsForCell`, `framesForTimelineClip`, clip preview points,
+`scene-project__lane-waveform-line`, `data-rendered-clips` and
+`scene-project__clip-waveform`, while rejecting the old
+`track?.clips?.[0]` aggregate function. Browser checks must perform real
+multi-card drag/drop to one A lane, require aggregate waveform points,
+require `data-rendered-clips >= 2`, require a mini waveform in every visible
+clip, select the second clip, edit it, then run output-free preview/stop/final
+zero. Cleanup gates must report zero residual verifier processes.
+
+### Result And Evidence
+
+`implemented`: `SceneProjectPanel.vue` now resolves a clip's waveform frames
+from its own material id and concrete lane channel through
+`materialTrackForClip()` / `framesForTimelineClip()`. The aggregate
+`electricalPointsForCell()` samples all clips on the cell and uses the maximum
+active amplitude at each global timeline point, instead of reading only
+`track?.clips?.[0]`.
+
+`implemented`: each rendered timeline clip now carries `previewPoints` /
+`hasPreview`, and the production template renders a non-interactive
+`.scene-project__clip-waveform` inside the clip body. The lane-level SVG is now
+`.scene-project__lane-waveform` with a measurable
+`.scene-project__lane-waveform-line` and `data-rendered-clips`, so browser
+evidence can prove the curve is tied to all lane clips.
+
+`implemented`: `workspace.css` styles aggregate lane waveforms and clip-local
+mini waveforms as separate visual layers. The clip waveform is behind text and
+uses `pointer-events: none`; start/end handles remain the resize affordance and
+clip body drag remains the movement affordance.
+
+`mock-tested`: focused checks passed:
+`node --check scripts/verify-waveform-workspace-browser.js`,
+`node --test tests/frontend/layout-contract.test.mjs` (`34/34`),
+`npm run build -- --mode production`,
+`node --test tests/frontend/waveformProjectDraft.test.mjs` (`21/21`),
+`node --test tests/frontend/runtime.test.mjs` (`24/24`) and
+`node --test backend/tests/sceneProjectV2Runner.test.js` (`6/6`).
+
+`mock-tested`: the real current-build browser shard
+`XIAONIAN_VERIFY_WIDTHS=1440 XIAONIAN_VERIFY_THEMES=light
+XIAONIAN_VERIFY_SOURCES=library XIAONIAN_VERIFY_SKIP_EXTRAS=1 npm run
+verify:waveform-workspace:browser` passed. It built the current production
+artifact, dragged multiple selected waveform cards onto one concrete A lane,
+proved same-lane stacked clips, required aggregate waveform
+`data-rendered-clips >= 2`, required aggregate SVG points, required mini
+waveform previews in timeline clips, selected the second clip, edited that
+clip without mutating the first, ran selected-clip copy/split/delete/undo and
+ran output-free virtual preview/stop/final-zero. Peak child RSS was `877MB`;
+the post-run cleanup gate reported `remainingWrapperDescendants: 0` and
+`remainingProjectScopedResidues: 0`.
+
+`mock-tested`: `npm run verify:waveform-workspace:browser:preview` generated
+the current screenshot
+`output/playwright/waveform-workspace/1440-light-library.png` from the current
+production artifact. Peak child RSS was `617MB`; cleanup again reported zero
+wrapper descendants and zero project-scoped residues.
+
+`blocked`: an attempted parallel run of preview plus a two-width deep shard
+caused the verifier wrappers to clean up each other's child processes; this is
+discarded as invalid evidence and followed by explicit cleanup. A subsequent
+`1440,320` deep shard completed the new 1440 and 320 multi-card drop portions,
+but was manually interrupted after the 320 selected-waveform actions while an
+older YCY B-lane start-input path was still running too slowly. Therefore full
+320 deep-interaction acceptance for this slice remains `blocked`; it needs a
+separate focused verifier split rather than another broad deep run.
+
+### Hostile Review
+
+This slice fixes a real model-visual mismatch: the time line no longer claims
+multiple clips while the aggregate curve secretly comes from only the first
+clip. However, it does not solve the broader user-rejected workbench IA. The
+preview screenshot still shows too much visual chrome around the timeline:
+global status, material/source controls, fleet/device headers and right
+inspector density need a larger space-budget and hierarchy pass before the
+workspace can be called flagship-quality.
+
+No hardware, scheduler, independent main-client transport, BLE, MQTT, firmware,
+credential handling, token handling, model auto-send route or real-device
+binding changed. Quality dimensions: functionality `improved` for same-lane
+multi-clip visual truth; safety `unchanged`; evidence integrity `improved`
+because first-clip-only visualization now has static and browser guards;
+installation `unchanged`; compatibility `unchanged`; UX `improved` for
+timeline object recognition while whole-workbench acceptance remains
+`blocked`; performance `unchanged` for product runtime and `mock-tested` only
+for browser verifier peak RSS/cleanup; maintainability `improved`;
+observability `improved`; security `unchanged`.
+
+### Handoff Reference Addendum
+
+After the user's new reference text, the repository rules were reviewed again
+against the active `GDDZ` goal. The useful product content is the professional
+tactile workbench doctrine: users should manipulate visible waveform objects on
+a timeline, while professional parameters remain same-model translation and
+calibration evidence. The useful process content is the Codex-first toolchain
+boundary: skills, plugins, MCP, community packages and external agents are
+workflow candidates until official-source, local-availability and current-run
+evidence exist.
+
+`implemented`: `product-roadmap.md` now carries the 2026-08-12 update date and
+records that enthusiastic toolchain proposals, benchmark claims and third-party
+validation flows are research candidates, not project facts. The Signal Loom
+design proposal now adds a concrete professional-workbench acceptance script:
+from waveform mini card to real device/channel timeline, lengthen/stack/align/
+loop/preview/stop/undo and inspect the selected object with same-state body-
+feel and protocol translation. The verification matrix now has a dedicated
+Codex/toolchain boundary row.
+
+`implemented`: the cross-project desktop rule document plus the global Codex
+and shared development entry files now say that Codex, Claude Code, other
+agents, skills, plugins, MCP servers, component libraries and scripts are
+tooling layers, not product capability evidence by themselves. External
+validation may receive only sanitized commit ids, reports, summaries, logs and
+reproducible scripts; no secrets, private role/chat data, hardware-output
+authority or raw device identifiers are exported.
+
+Focused checks after this addendum: `node --check
+scripts/verify-waveform-workspace-browser.js`, `node --test
+tests/frontend/layout-contract.test.mjs` (`34/34`) and `git diff --check`
+passed. This addendum does not install any new toolchain package, run external
+validation, authorize physical hardware or close whole-workbench visual
+acceptance.
+
 ## 2026-08-12 Compact Status Spine And Professional Workbench Slice
 
 Base commit and rollback point: `61035ab` (`checkpoint: compact selected-object

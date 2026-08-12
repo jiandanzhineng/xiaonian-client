@@ -1886,6 +1886,13 @@ async function main() {
             assert.ok(Number(await targetLane.getAttribute('data-overlap-count')) >= 1, 'same-start stacked lane must expose overlap count metadata');
             assert.ok(Number(await targetLane.getAttribute('data-stack-depth')) >= 2, 'same-start stacked lane must expose stack depth metadata');
             assert.ok(Number(await targetLane.getAttribute('data-clip-rows')) >= 2, 'timeline lane must expose multiple clip rows for stacked same-lane clips');
+            const laneWaveform = targetLane.locator('.scene-project__lane-waveform-line');
+            assert.equal(await laneWaveform.count(), 1, 'electrical lane needs one aggregate waveform line tied to the timeline canvas');
+            assert.ok(Number(await laneWaveform.getAttribute('data-rendered-clips')) >= 2, 'aggregate waveform must render from all same-lane clips, not only the first clip');
+            const aggregatePoints = String(await laneWaveform.getAttribute('points') || '').trim().split(/\s+/).filter(Boolean);
+            assert.ok(aggregatePoints.length >= 24, `aggregate waveform needs enough points for multi-clip timeline recognition: ${aggregatePoints.length}`);
+            const clipWaveformCount = await targetLane.locator('.scene-project__lane-clip .scene-project__clip-waveform polyline').count();
+            assert.ok(clipWaveformCount >= clipCountAfterDrop, `each timeline clip should carry its own mini waveform preview: clips=${clipCountAfterDrop}, waveforms=${clipWaveformCount}`);
             const stackBadge = targetLane.locator('.scene-project__lane-stack-badge');
             await stackBadge.waitFor({ state: 'visible' });
             const stackBadgeText = await stackBadge.innerText();
@@ -1913,6 +1920,8 @@ async function main() {
             assert.ok(Number(await secondAddedClip.getAttribute('data-stack-depth')) >= 2, 'stacked clip should carry the visible lane stack depth');
             assert.ok(Number(await secondAddedClip.getAttribute('data-overlap-count')) >= 1, 'stacked clip should carry overlap count metadata');
             assert.match(await secondAddedClip.getAttribute('aria-label'), /叠放|重叠|覆盖/, 'stacked clip accessible name should explain overlap/cover context');
+            assert.ok(await secondAddedClip.locator('.scene-project__clip-waveform polyline').count() >= 1, 'the selected second clip should show its own waveform shape inside the clip body');
+            assert.ok(String(await secondAddedClip.locator('.scene-project__clip-waveform polyline').getAttribute('points') || '').trim().length > 0, 'selected clip mini waveform needs real SVG points');
             const selectedClipEditor = page.locator('.scene-project__track-editor').first();
             assert.match(await selectedClipEditor.innerText(), new RegExp(`片段\\s+${secondAddedClipIndex + 1}/${clipCountAfterDrop}`), 'inspector should identify the selected clip, not only the first clip');
             const clipSourceControl = selectedClipEditor.locator('.scene-project__clip-source');

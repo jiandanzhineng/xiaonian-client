@@ -1472,6 +1472,57 @@ function normalizeTrackClip(cell, clip = {}, index = 0) {
   };
 }
 
+function materialTrackForCell(material, cell) {
+  if (!material || !cell || cell.kind !== 'electrical') return null;
+  return (material.tracks || []).find((track) => (track.channel || 'A') === (cell.channel || 'A'))
+    || (material.tracks || [])[0]
+    || null;
+}
+
+function sourceTrackForCell(cell) {
+  if (!cell?.editable || cell.blocked || cell.kind !== 'electrical') return null;
+  const project = draftState.value.project;
+  const sourceTracks = Array.isArray(project?.tracks) ? project.tracks : [];
+  return sourceTracks.find((track) => (
+    track.kind === 'electrical'
+    && track.role === 'electrical.primary'
+    && (track.channel || 'A') === (cell.channel || 'A')
+  )) || sourceTracks.find((track) => track.kind === 'electrical' && track.role === 'electrical.primary') || null;
+}
+
+function materialTrackForClip(cell, clip) {
+  if (!cell?.editable || cell.blocked || cell.kind !== 'electrical') return null;
+  const material = orderedSourceMaterialOptions.value.find((item) => item.value === clip?.materialId);
+  return materialTrackForCell(material, cell) || sourceTrackForCell(cell);
+}
+
+function framesForTimelineClip(cell, clip) {
+  const track = materialTrackForClip(cell, clip);
+  const sourceClip = track?.clips?.[0];
+  return Array.isArray(sourceClip?.frames) ? sourceClip.frames : [];
+}
+
+function frameAtLocalMs(frames, localMs) {
+  if (!frames.length) return null;
+  let frame = frames[0];
+  for (const candidate of frames) {
+    if (Number(candidate.atMs) > localMs) break;
+    frame = candidate;
+  }
+  return frame;
+}
+
+function clipAmplitudeAtMs(cell, clip, globalMs) {
+  const startMs = Math.max(0, Number(clip?.startMs) || 0);
+  const durationMs = Math.max(1, Number(clip?.durationMs) || 1);
+  const loopCount = Math.max(1, Number(clip?.loopCount) || 1);
+  const activeMs = durationMs * loopCount;
+  if (globalMs < startMs || globalMs >= startMs + activeMs) return null;
+  const localMs = Math.min(durationMs - 1, Math.max(0, (globalMs - startMs) % durationMs));
+  const frame = frameAtLocalMs(framesForTimelineClip(cell, clip), localMs);
+  return frame ? Math.min(100, Math.max(0, Number(frame.amplitudePercent) || 0)) : null;
+}
+
 function trackCellClips(cell) {
   if (!cell?.editable || cell.blocked) return [];
   const edit = trackCellEdit(cell);
@@ -2348,13 +2399,6 @@ function materialById(id) {
     || null;
 }
 
-function materialTrackForCell(material, cell) {
-  if (!material || !cell || cell.kind !== 'electrical') return null;
-  return (material.tracks || []).find((track) => (track.channel || 'A') === (cell.channel || 'A'))
-    || (material.tracks || [])[0]
-    || null;
-}
-
 function clipDefaultsFromMaterial(material, cell) {
   const sourceClip = materialTrackForCell(material, cell)?.clips?.[0];
   return {
@@ -2903,6 +2947,7 @@ function timelineClipsForCell(cellKey, projectDuration) {
     const left = Math.min(96, Math.max(0, (startMs / totalMs) * 100));
     const width = Math.max(6, Math.min(100 - left, (activeMs / totalMs) * 100));
     const material = materialLabelForClip(cell, clip);
+    const previewPoints = timelineClipPreviewPoints(cell, clip);
     return {
       key: clip.id || `${cell.key}-clip-${index + 1}`,
       index,
@@ -2917,6 +2962,8 @@ function timelineClipsForCell(cellKey, projectDuration) {
       activeMs,
       label: material,
       detail: `${formatControlCompactDuration(durationMs)}×${loopCount} @${formatControlCompactDuration(startMs)}`,
+      previewPoints,
+      hasPreview: previewPoints.length > 0,
       ariaLabel: `${cell.slotLabel} ${cell.label} 第 ${index + 1} 段，${material}，起点 ${formatControlDuration(startMs)}，片段 ${formatControlDuration(durationMs)}，循环 ${loopCount} 次${layout.hasOverlap ? `，${layout.ariaLabel}` : ''}`,
     };
   });
@@ -3247,25 +3294,44 @@ function projectForCompatibilityCheck(project) {
   return portableProject;
 }
 
-function electricalPoints(track, projectDuration) {
-  const clip = track?.clips?.[0];
-  const frames = Array.isArray(clip?.frames) ? clip.frames : [];
-  const duration = Math.max(1, Number(projectDuration) || 1);
-  const clipDuration = Math.max(1, Number(clip?.durationMs) || duration);
-  const loops = Math.max(1, Number(clip?.loopCount) || 1);
+function timelineClipPreviewPoints(cell, clip) {
+  const frames = framesForTimelineClip(cell, clip);
   if (frames.length === 0) return '';
-  const sampleCount = Math.min(180, Math.max(2, frames.length * loops));
+  const clipDuration = Math.max(1, Number(clip?.durationMs) || 1);
+  const sampleCount = Math.min(28, Math.max(6, frames.length));
+  const points = [];
+  for (let index = 0; index < sampleCount; index += 1) {
+    const localAt = sampleCount === 1 ? 0 : (index / (sampleCount - 1)) * Math.max(1, clipDuration - 1);
+    const frame = frameAtLocalMs(frames, localAt) || frames[0];
+    const x = (index / Math.max(1, sampleCount - 1)) * 100;
+    const y = 22 - (Math.min(100, Math.max(0, Number(frame.amplitudePercent) || 0)) * 0.18);
+    points.push(`${x.toFixed(1)},${y.toFixed(1)}`);
+  }
+  return points.join(' ');
+}
+
+function electricalPointsForCell(cell, projectDuration) {
+  const clips = trackCellClips(cell);
+  const duration = Math.max(
+    1,
+    Number(projectDuration) || 1,
+    ...clips.map((clip) => clipEndMs(clip)),
+  );
+  if (clips.length === 0 || !clips.some((clip) => framesForTimelineClip(cell, clip).length > 0)) return '';
+  const sampleCount = Math.min(220, Math.max(
+    24,
+    clips.length * 24,
+    ...clips.map((clip) => framesForTimelineClip(cell, clip).length * Math.max(1, Number(clip.loopCount) || 1)),
+  ));
   const points = [];
   for (let index = 0; index < sampleCount; index += 1) {
     const globalAt = sampleCount === 1 ? 0 : (index / (sampleCount - 1)) * duration;
-    const localAt = Math.min(clipDuration - 1, globalAt % clipDuration);
-    let frame = frames[0];
-    for (const candidate of frames) {
-      if (Number(candidate.atMs) > localAt) break;
-      frame = candidate;
-    }
+    const amplitudes = clips
+      .map((clip) => clipAmplitudeAtMs(cell, clip, globalAt))
+      .filter((value) => value !== null);
+    const amplitude = amplitudes.length ? Math.max(...amplitudes) : 0;
     const x = (globalAt / duration) * 1000;
-    const y = 70 - (Math.min(100, Math.max(0, Number(frame.amplitudePercent) || 0)) * 0.55);
+    const y = 70 - (amplitude * 0.55);
     points.push(`${x.toFixed(1)},${y.toFixed(1)}`);
   }
   return points.join(' ');
@@ -3351,7 +3417,7 @@ const timelineRows = computed(() => {
         clips,
         clipRows: timelineClipRowCount(clips),
         stack: timelineClipStackFromRenderedClips(clips),
-        points: rowBlockedReason ? '' : (track.kind === 'electrical' ? electricalPoints(track, project.durationMs) : ''),
+        points: rowBlockedReason ? '' : (track.kind === 'electrical' ? electricalPointsForCell(cell, project.durationMs) : ''),
         blocks: rowBlockedReason ? [] : (track.kind === 'actuator' ? actuatorBlocks(track, project.durationMs) : []),
         blockedReason: rowBlockedReason,
       });
@@ -3808,9 +3874,9 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                           <strong>{{ row.stack.shortLabel }}</strong>
                           <em>{{ row.stack.policy }}</em>
                         </span>
-                        <svg v-if="row.kind === 'electrical'" viewBox="0 0 1000 80" preserveAspectRatio="none" role="img" :aria-label="`${row.label}强弱曲线`">
+                        <svg v-if="row.kind === 'electrical'" class="scene-project__lane-waveform" viewBox="0 0 1000 80" preserveAspectRatio="none" role="img" :aria-label="`${row.label} 多片段强弱曲线，按当前时间线片段叠加显示`">
                           <line v-for="y in [15, 42, 69]" :key="y" x1="0" :y1="y" x2="1000" :y2="y" />
-                          <polyline :points="row.points" />
+                          <polyline class="scene-project__lane-waveform-line" :data-rendered-clips="row.clips.length" :points="row.points" />
                         </svg>
                         <span v-else-if="row.kind === 'blocked'" class="scene-project__blocked-lane"><em>{{ row.blockedReason }}</em></span>
                         <template v-else>
@@ -3818,7 +3884,13 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                         </template>
                         <button v-for="clip in row.clips" :key="clip.key" type="button" class="scene-project__lane-clip" :data-clip-index="clip.index" :data-layout-row="clip.layoutRow" :data-layout-rows="clip.layoutRows" :data-overlap-count="clip.overlapCount || 0" :data-stack-depth="clip.stackDepth || 1" :data-start-ms="clip.startMs" :data-active-ms="clip.activeMs" :data-selected="clip.selected ? 'true' : 'false'" :style="clip.style" :aria-label="clip.ariaLabel" @pointerdown.stop="beginTimelineClipInteraction(row, 'move', $event, clip.index)" @click.stop="selectTimelineRow(row, clip.index)">
                           <span class="scene-project__clip-handle" data-edge="start" aria-hidden="true" @pointerdown.stop="beginTimelineClipInteraction(row, 'resize-start', $event, clip.index)"></span>
-                          <span class="scene-project__clip-content"><strong>{{ clip.label }}</strong><em>{{ clip.detail }}</em></span>
+                          <span class="scene-project__clip-content">
+                            <svg v-if="clip.hasPreview" class="scene-project__clip-waveform" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true">
+                              <polyline :points="clip.previewPoints" />
+                            </svg>
+                            <strong>{{ clip.label }}</strong>
+                            <em>{{ clip.detail }}</em>
+                          </span>
                           <span class="scene-project__clip-handle" data-edge="end" aria-hidden="true" @pointerdown.stop="beginTimelineClipInteraction(row, 'resize-end', $event, clip.index)"></span>
                         </button>
                         <i v-if="previewRun" class="scene-project__playhead" :style="{ left: `${previewProgress * 100}%` }" aria-hidden="true"></i>

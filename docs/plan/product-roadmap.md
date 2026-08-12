@@ -1,6 +1,6 @@
 # XiaoNian Product Roadmap
 
-Updated: 2026-08-10.
+Updated: 2026-08-12.
 
 ## Product Boundary
 
@@ -179,7 +179,11 @@ firmware or device registry.
   as evidence-bound workflow accelerators: verify availability and official
   docs before adoption, export only sanitized commit/report/log/script bundles,
   never expose secrets or hardware authority, and never treat a named community
-  package as project capability before current-run evidence exists.
+  package as project capability before current-run evidence exists. Enthusiastic
+  toolchain proposals are useful for workflow design, but package names,
+  benchmark claims, "AI army" rhetoric and third-party validation flows remain
+  research candidates until this repository has official-source and local-run
+  proof.
 - Every later desktop UI slice starts from an actual-use script, not a feature
   list or component gallery: what the user is trying to do, what state they must
   trust, which concrete object they manipulate, how preview/stop/undo/repair

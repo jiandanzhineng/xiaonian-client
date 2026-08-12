@@ -188,6 +188,37 @@ evidence for the next slice: global status cards, source buttons, fleet/device
 headers, timeline visual budget and right inspector density still require a
 coherent space-budget pass.
 
+2026-08-12 multi-clip waveform visualization correction: the newest focused
+production slice fixes a model-visual lie in the NLE timeline. Same-lane
+multi-clip insertion was already possible, but the aggregate electrical curve
+still used only the first source clip. The real Workspace now resolves frames
+per clip/material/channel, samples all clips on the concrete cell for the lane
+curve, exposes `data-rendered-clips`, and renders a non-interactive mini
+waveform inside each clip body. Static contracts reject a return to
+`track?.clips?.[0]` aggregate drawing, while the real browser shard proves
+multi-card drag/drop to one A lane, aggregate multi-clip waveform points,
+clip-local waveform previews, exact second-clip selection/editing and
+output-free preview/stop/final-zero at `1440/light/library`. Evidence level:
+focused `mock-tested`. The 320 deep-interaction tail was intentionally left
+`blocked` after a slow older YCY B-lane input path; whole-workbench flagship
+acceptance also remains `blocked` because global status, source intake, device
+headers, timeline visual dominance and right-inspector density still need a
+coherent space-budget pass.
+
+2026-08-12 handoff reference and toolchain-boundary sync: the latest reference
+text was filtered into durable requirements instead of copied as hype. Adopted
+product rule: the workbench must be judged by a real user script from waveform
+mini-card to timeline clip editing, stacking, looping, preview, stop, undo and
+selected-object inspection. Adopted process rule: Codex is the implementation
+surface, while Claude Code, other agents, skills, plugins, MCP packages and
+component libraries are workflow candidates until official docs, local
+availability, trust-boundary and current-run evidence exist. Rejected as
+evidence: unverified performance comparisons, award rhetoric, "AI army"
+language, named community packages and external validation reports without a
+sanitized reproducible export. Evidence level: `implemented` for roadmap,
+design-system, matrix and global/desktop rule persistence; no new external
+toolchain, hardware authority or visual acceptance is claimed.
+
 2026-08-11 actual-use-first and flagship-quality correction: the user clarified
 that XiaoNian must be beautiful, useful and intuitive together, close to an
 Apple-level priority/feel standard, and strong enough to serve as a flagship
