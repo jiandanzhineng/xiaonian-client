@@ -1,5 +1,208 @@
 # Quality Decay Ledger
 
+## 2026-08-12 Compact Status Spine And Professional Workbench Slice
+
+Base commit and rollback point: `61035ab` (`checkpoint: compact selected-object
+workspace sidecar`) on branch `GDDZ`. Worktree before this slice is clean
+except unrelated untracked `tmp/`, which remains untouched. Scope is limited to
+durable product-positioning rules, the output-free Workspace first-screen
+space budget, global status projection density, task-spine density, browser
+geometry checks and static contracts. No physical hardware output, scheduler
+dispatch, BLE, MQTT, firmware, independent main-client binding, credential,
+token, model auto-send path or real-device route is authorized or edited.
+
+### Before Action
+
+Actual-use script: the user opens `工作区` to build a multi-device tactile
+composition, not to operate a remote-control app. They should immediately see
+one professional workbench: compact global state spine, XiaoNian's current
+judgment, waveform pool, concrete device instances, capability lanes, clips,
+playhead, selected-object inspector, undo/redo, compile check and STOP/repair.
+The supporting chrome may project state and repair, but it must not consume the
+same visual weight as the timeline canvas or force the user to scroll past
+status cards before manipulating clips.
+
+Product-positioning input: the user's latest text is adopted as direction, not
+as verified marketing fact. Persisted principle: XiaoNian is a professional
+tactile composition workbench that translates professional waveform/control
+parameters into waveform shape, rhythm, strength, clips, lanes, timelines,
+preview, undo and selected-object inspection. Rejected as defaults: toy remote
+control UI, list playback UI, isolated parameter panels, black-box play
+buttons, source-shaped duplicate studios, feature-reduced beginner modes and
+claims based on unverified performance numbers or unavailable third-party
+skills/plugins.
+
+Defect class: annotated screenshot `/Users/apple/Documents/未命名.png` shows
+the same root issue across several siblings. Global status cards, command
+hero cards, source buttons, fleet headers, lane group headers and right-side
+forms each individually became "compact", but together they still squeezed
+the timeline into a narrow strip and made the surface feel like generated
+chrome around a weak canvas. False assumption: local compactness of each card
+adds up to professional density. Correct assumption: the primary canvas owns
+the first-screen budget; support state becomes a compact spine, not another
+card row.
+
+Sibling audit for this slice: edited surfaces are `StatusCockpit.vue`,
+`desktop.css`, `native-desktop.css`, `SceneProjectPanel.vue`,
+`workspace.css`, browser verifier and static contracts. Checked sibling
+classes are global judgment strip, Workspace command hero, waveform pool
+header/source intake, device routing rail, lane score headers, first NLE lane
+canvas, selected-object sidecar, design-system docs, roadmap, managed ledger
+and verification matrix. Settings, global pet, SillyTavern compatibility,
+packaged native evidence, low-resource proof, real-user approval, independent
+main-client binding and hardware remain blocked siblings.
+
+`ui-ux-pro-max` invocation evidence: reread `SKILL.md`,
+`references/quick-reference.md`, `references/pro-rules.md`, project
+`AGENTS.md`, roadmap, requirements charter, managed ledger, verification
+matrix and Signal Loom design-system docs. Ran design-system query
+`professional creative tactile timeline workstation dense selected object
+inspector` with variance `8`, motion `4`, density `9`; UX query
+`timeline direct manipulation compact status spine selected inspector current
+value`; and product query `dense creative editor timeline dashboard direct
+manipulation`. Adopted: dense/dashboard spacing, short-video/editor timeline
+priority, visible active state, system status feedback, selected-object
+ownership, current values near the action, no hidden horizontal scroll and
+timeline accent colors. Rejected: Feature-Rich Showcase as product shell,
+marketing CTA hierarchy, all-monospace/cyber defaults, infinite motion,
+hover-only discovery, raw engineering forms as the main workflow and any
+component-gallery shape that hides STOP/status/timeline ownership.
+
+Aceternity breadth evidence: refreshed `npm run design:aceternity:list` offsets
+`0`, `100` and `200`, confirming `276` registry items. Adopted transferable
+principles from timeline/progress, bento/layout density, stateful buttons,
+file/source intake, focus cards, draggable cards, tabs/active capsules,
+background/noise/lines and status/empty patterns: compact state spine,
+selected-object focus, one canvas, direct manipulation, current-value chips,
+clear active state and low-cost ambience. Rejected direct React/Tailwind/
+Radix/Motion imports, terminal/code-block styling for ordinary UI, giant
+upload/template boards, marketing hero sections, infinite marquees, parallax
+showcases, floating docks that duplicate navigation and shader effects that
+obscure the workbench.
+
+One-step horizon: add an explicit `compact-global-spine` contract to the global
+status strip, compress desktop/tablet status geometry, make the Workspace
+command hero a shorter professional workbench spine, and add browser/static
+checks that fail if support chrome again pushes the timeline down or if the
+product wording regresses to remote-control/list/parameter-panel-first UI.
+
+Ten-step horizon: this makes room for richer waveform drawing, animated
+preview, per-device/per-channel waveform assignment, persistent project
+versioning and transparent templates without adding another page, drawer or
+control center.
+
+Hundred-step horizon: if the product accepts card-chrome now, future DG-Lab,
+YCY/Yokonex, CUNZHI01 and later devices will scale by adding more status
+tiles, parameter panels and brand rows. That would force either capability
+reduction or hidden expert drawers, recreating the user's rejected water-and-
+flour loop.
+
+Counterfactual: compressing support chrome could hide safety/model/device
+state or make touch targets too small. Guard: keep STOP in the app header,
+preserve global device/output/sensor/safety/model/link/record projections,
+keep 44px targets on phone widths, keep full labels in ARIA/title where visible
+copy is shortened, and prove first-lane visibility plus text-fit in the real
+browser.
+
+Planned falsification tests: static contracts must require
+`data-layout="compact-global-spine"`, the professional-workbench doctrine in
+docs, compact task-spine CSS and no stale remote-control/list-playback wording
+as primary Workspace language. Browser checks must measure global status rail
+height at desktop/tablet/phone, require the compact global-spine contract,
+measure command hero height, require the board/timeline to start close to the
+chrome, require lane canvas height to dominate headers, preserve action labels,
+and keep verifier cleanup residues at zero.
+
+### Result And Evidence
+
+`implemented`: `AGENTS.md`, the GDDZ requirements charter, long-term action
+plan, product roadmap, managed-delivery ledger, Signal Loom design docs,
+persisted design-system master, verification matrix and static contracts now
+record the user's new doctrine: XiaoNian is a `专业级体感编排工作台`, not a
+remote, not a parameter panel and not list playback. The accepted user model is
+one timeline canvas where waveform shape, rhythm, strength, start, duration,
+looping, stacking, alignment, preview, undo and selected-object inspection are
+the primary manipulation language. Professional parameters remain same-model
+translation/calibration evidence.
+
+`implemented`: the attached creative-tool reference is persisted as filtered
+engineering principles rather than vendor facts: data model first,
+object-local progressive disclosure, editable smart defaults/templates and
+immediate local feedback for drag/drop, snapping, preview, loading, blockers,
+stop, undo and degraded states. Vendor engine/history/performance/book/plugin
+claims remain research leads only until primary-source or current-run evidence
+exists.
+
+`implemented`: the Codex workflow/toolchain proposal is now evidence-bound in
+project rules and durable docs. Codex remains the repository implementation
+surface. Claude Code or any other agent can only become a read-only, one-way
+external validator through sanitized commit/report/log/script bundles. Skills,
+plugins and MCP tools are recorded as workflow/tooling candidates; a named
+community package is not project capability until official docs, local
+availability, version compatibility and current-run evidence exist. This
+boundary follows the official OpenAI Skills documentation read this round:
+skills package reusable workflows with `SKILL.md`, plugins distribute reusable
+skills/connectors, and plugin bundles may include MCP configuration.
+
+`implemented`: the formal docs no longer repeat the source text's specific
+promotional claims as facts. The static contract intentionally caught the
+initial contamination: `node --test tests/frontend/layout-contract.test.mjs`
+failed because the long-term plan still repeated hype terms inside a
+non-evidence sentence. The sentence was rewritten to generic "宣传性头衔 /
+未经实测的竞品速度百分比 / 奖项类比" wording, and the same test now rejects the
+old exact claims.
+
+`implemented`: `StatusCockpit.vue`, `desktop.css`, `native-desktop.css`,
+`scripts/verify-waveform-workspace-browser.js` and static contracts now require
+the `compact-global-spine` status layout and tighter global projection budget.
+This is focused chrome-density work: it protects the first-screen timeline
+budget, but does not itself redesign the whole workbench.
+
+`mock-tested`: focused checks passed after the durable docs and contracts were
+updated:
+`git diff --check`,
+`node --check scripts/verify-waveform-workspace-browser.js`,
+`node --test tests/frontend/layout-contract.test.mjs` (`34/34`),
+`node --test tests/frontend/waveformProjectDraft.test.mjs` (`21/21`),
+`node --test tests/frontend/runtime.test.mjs` (`24/24`), and
+`node --test backend/tests/sceneProjectV2Runner.test.js` (`6/6`).
+
+`mock-tested`: `npm run verify:waveform-workspace:browser:preview` built the
+current production artifact, ran the `1440/light/library` layout-only browser
+preview in `full-speed-clean-split` mode, generated
+`output/playwright/waveform-workspace/1440-light-library.png`, reported child
+peak RSS `611MB`, and finished the wrapper cleanup gate with
+`remainingWrapperDescendants: 0` and `remainingProjectScopedResidues: 0`.
+
+### Hostile Review
+
+This checkpoint improves process durability and catches a real documentation
+failure mode: enthusiasm and reference text can accidentally become project
+fact. The static contract now guards that boundary, but it does not prove the
+named external tools are installed or useful, nor does it create a validation
+pipeline. External validation automation, team-specific skills and plugin
+packaging remain `blocked`.
+
+The UI evidence remains focused. The compact global spine and current preview
+reduce one class of chrome waste, but the user has not accepted the whole
+Workspace. Remaining high-risk UX unknowns are the same root class: global
+status projection, source/material intake, device/fleet headers, lane/canvas
+ratio, richer waveform drawing, selected-object inspector hierarchy, phone
+first-screen hierarchy and real-user approval. Packaged/native matrices,
+low-end product-runtime proof, independent main-client binding and physical
+hardware readback are still `blocked`.
+
+No hardware, scheduler, independent main-client transport, BLE, MQTT, firmware,
+credential handling, token handling, model auto-send route or real-device
+binding changed. Quality dimensions: functionality `improved` for durable
+product doctrine and workflow boundaries; safety `unchanged`; evidence
+integrity `improved` because a false-positive documentation claim was caught
+and converted into a guard; installation `unchanged`; compatibility
+`unchanged`; UX `improved` for focused global-spine density while whole-
+workbench acceptance remains `blocked`; performance `unchanged` for product
+runtime and `mock-tested` only for preview cleanup/RSS; maintainability
+`improved`; observability `improved`; security `unchanged`.
+
 ## 2026-08-12 Selected-Object Sidecar And Template Rail Slice
 
 Base commit and rollback point: `96bb576` (`checkpoint: tighten workspace space budget`) on branch `GDDZ`. Worktree before this slice is clean except unrelated untracked `tmp/`, which remains untouched. Scope is limited to the output-free Workspace sidecar ownership, global-default controls, template rail density, focused browser/static verification and durable evidence docs. No physical hardware output, scheduler dispatch, BLE, MQTT, firmware, independent main-client binding, credential, token, model auto-send path or real-device route is authorized or edited.

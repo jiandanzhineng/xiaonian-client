@@ -190,35 +190,36 @@
 
 /* Setup cockpit. */
 .studio-view { width: min(var(--xn-content-width), 100%); margin: 0 auto; display: grid; gap: 14px; padding: 16px clamp(12px, 2.4vw, 30px) 110px; }
-.flow-dashboard { position: relative; min-height: 86px; display: grid; grid-template-columns: minmax(280px, 1.45fr) repeat(4, minmax(124px, 0.68fr)) minmax(130px, 0.5fr); gap: 6px; padding: 7px; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.8); border-radius: 8px; background: rgba(255, 255, 255, 0.5); box-shadow: var(--xn-shadow), inset 0 1px rgba(255, 255, 255, 0.82); backdrop-filter: blur(22px) saturate(1.3); }
+.flow-dashboard { position: relative; min-height: 62px; display: grid; grid-template-columns: minmax(226px, 1.34fr) repeat(4, minmax(104px, 0.58fr)) minmax(104px, 0.42fr); gap: 4px; padding: 5px; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.74); border-radius: 8px; background: rgba(255, 255, 255, 0.48); box-shadow: 0 10px 26px rgba(41, 71, 81, 0.08), inset 0 1px rgba(255, 255, 255, 0.82); backdrop-filter: blur(22px) saturate(1.3); }
+.flow-dashboard[data-layout='compact-global-spine'] { align-items: stretch; }
 .flow-dashboard__glass-band { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(110deg, rgba(52, 199, 154, 0.08), transparent 34%, rgba(45, 140, 255, 0.08)); }
 .flow-dashboard__now, .flow-dashboard__tile, .flow-dashboard__actions { position: relative; z-index: 1; min-width: 0; }
-.flow-dashboard__now { display: grid; grid-template-columns: 9px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--xn-line); border-radius: 6px; background: rgba(255, 255, 255, 0.38); }
+.flow-dashboard__now { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; align-items: center; gap: 7px; padding: 7px 9px; border: 1px solid var(--xn-line); border-radius: 7px; background: rgba(255, 255, 255, 0.34); }
 .flow-dashboard__pulse { width: 7px; height: 7px; border-radius: 50%; background: #a8b4ba; }
 .flow-dashboard__pulse[data-tone='good'] { background: var(--xn-green); box-shadow: 0 0 0 4px rgba(52, 199, 154, 0.12); }
 .flow-dashboard__pulse[data-tone='warning'] { background: var(--xn-amber); }
-.flow-dashboard__copy { min-width: 0; display: grid; gap: 3px; }
+.flow-dashboard__copy { min-width: 0; display: grid; gap: 1px; }
 .flow-dashboard__copy strong, .flow-dashboard__copy em { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.flow-dashboard__copy strong { font-size: 13px; }
-.flow-dashboard__copy em { color: var(--xn-muted); font-size: 10px; font-style: normal; }
-.flow-dashboard__device-pill { max-width: 112px; min-height: 27px; overflow: hidden; padding: 0 9px; border: 1px solid var(--xn-line); border-radius: 999px; color: var(--xn-muted); background: rgba(255, 255, 255, 0.4); font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.flow-dashboard__copy strong { font-size: 12px; }
+.flow-dashboard__copy em { color: var(--xn-muted); font-size: 9px; font-style: normal; }
+.flow-dashboard__device-pill { max-width: 102px; min-height: 24px; overflow: hidden; padding: 0 7px; border: 1px solid var(--xn-line); border-radius: 999px; color: var(--xn-muted); background: rgba(255, 255, 255, 0.4); font-size: 8.5px; text-overflow: ellipsis; white-space: nowrap; }
 .flow-dashboard__device-pill[data-tone='ok'] { color: #087b58; border-color: rgba(52, 199, 154, 0.28); background: rgba(52, 199, 154, 0.1); }
-.flow-dashboard__tile { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; align-items: center; gap: 5px 8px; padding: 8px 9px; border: 1px solid var(--xn-line); border-radius: 6px; color: inherit; background: rgba(255, 255, 255, 0.32); text-align: left; }
-.flow-dashboard__tile > span { color: var(--xn-teal); font-size: 9px; font-weight: 800; }
+.flow-dashboard__tile { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; align-items: center; gap: 3px 6px; padding: 6px 7px; border: 1px solid var(--xn-line); border-radius: 7px; color: inherit; background: rgba(255, 255, 255, 0.28); text-align: left; }
+.flow-dashboard__tile > span { color: var(--xn-teal); font-size: 8.5px; font-weight: 800; }
 .flow-dashboard__tile > em { grid-column: 1 / -1; overflow: hidden; color: var(--xn-muted); font-size: 9px; font-style: normal; text-overflow: ellipsis; white-space: nowrap; }
 .flow-dashboard__tile[data-open='true'], .flow-dashboard__ghost[data-open='true'], .flow-dashboard__device-pill[data-open='true'] { border-color: rgba(52, 199, 154, 0.4); background: rgba(52, 199, 154, 0.13); }
-.flow-dashboard__battery-pair { display: flex; align-items: center; justify-content: flex-end; gap: 5px; }
-.flow-dashboard__battery-pair > i { display: grid; grid-template-columns: auto 7px auto; align-items: end; gap: 3px; font-style: normal; }
+.flow-dashboard__battery-pair { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
+.flow-dashboard__battery-pair > i { display: grid; grid-template-columns: auto 6px auto; align-items: end; gap: 2px; font-style: normal; }
 .flow-dashboard__battery-pair small { color: var(--xn-teal); font-size: 7px; }
-.flow-dashboard__battery-pair > i > b { width: 7px; height: 28px; display: flex; align-items: flex-end; overflow: hidden; border: 1px solid var(--xn-line); border-radius: 2px; background: rgba(96, 119, 130, 0.1); }
+.flow-dashboard__battery-pair > i > b { width: 6px; height: 20px; display: flex; align-items: flex-end; overflow: hidden; border: 1px solid var(--xn-line); border-radius: 2px; background: rgba(96, 119, 130, 0.1); }
 .flow-dashboard__battery-pair > i > b em { width: 100%; height: 100%; display: block; background: linear-gradient(#54d8ba, #2d8cff); transform-origin: bottom; }
-.flow-dashboard__battery-pair strong { min-width: 18px; font-size: 9px; }
-.flow-dashboard__safety-values { display: flex; justify-content: flex-end; gap: 5px; }
-.flow-dashboard__safety-values i { padding: 3px 5px; border-radius: 4px; color: var(--xn-teal); background: rgba(52, 199, 154, 0.1); font-size: 9px; font-style: normal; }
-.flow-dashboard__model-value { justify-self: end; overflow: hidden; color: var(--xn-text); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.flow-dashboard__battery-pair strong { min-width: 16px; font-size: 8.5px; }
+.flow-dashboard__safety-values { display: flex; justify-content: flex-end; gap: 3px; }
+.flow-dashboard__safety-values i { padding: 2px 4px; border-radius: 4px; color: var(--xn-teal); background: rgba(52, 199, 154, 0.1); font-size: 8.5px; font-style: normal; }
+.flow-dashboard__model-value { justify-self: end; overflow: hidden; color: var(--xn-text); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
 .flow-dashboard__model-value span + span { display: none; }
-.flow-dashboard__actions { display: flex; align-items: stretch; gap: 5px; padding: 2px; border: 1px solid rgba(255, 255, 255, 0.52); border-radius: 6px; background: rgba(255, 255, 255, 0.2); }
-.flow-dashboard__ghost { min-width: 44px; min-height: 44px; display: inline-flex; flex: 1 1 0; align-items: center; justify-content: center; gap: 4px; padding: 0 8px; border: 1px solid var(--xn-line); border-radius: 5px; color: var(--xn-muted); background: rgba(255, 255, 255, 0.26); font-size: 10px; white-space: nowrap; }
+.flow-dashboard__actions { display: flex; align-items: stretch; gap: 4px; padding: 1px; border: 1px solid rgba(255, 255, 255, 0.52); border-radius: 7px; background: rgba(255, 255, 255, 0.18); }
+.flow-dashboard__ghost { min-width: 44px; min-height: 44px; display: inline-flex; flex: 1 1 0; align-items: center; justify-content: center; gap: 3px; padding: 0 6px; border: 1px solid var(--xn-line); border-radius: 6px; color: var(--xn-muted); background: rgba(255, 255, 255, 0.24); font-size: 9px; white-space: nowrap; }
 .flow-dashboard__ghost svg { flex: 0 0 auto; }
 .flow-dashboard__ghost span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 :root[data-theme='dark'] .flow-dashboard { border-color: rgba(202, 255, 246, 0.16); background: rgba(8, 28, 34, 0.66); box-shadow: var(--xn-shadow), inset 0 1px rgba(202, 255, 246, 0.08); }

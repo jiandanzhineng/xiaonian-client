@@ -37,6 +37,14 @@ const petPreferencesPanel = read('frontend', 'src', 'components', 'PetPreference
 const roleCardBrowser = read('scripts', 'verify-role-cards-browser.js');
 const waveformWorkspaceBrowser = read('scripts', 'verify-waveform-workspace-browser.js');
 const waveformWorkspaceBrowserRunner = read('scripts', 'run-waveform-workspace-browser-verifier.js');
+const roadmap = read('docs', 'plan', 'product-roadmap.md');
+const requirementsCharter = read('docs', 'plan', '2026-08-09-gddz-complete-requirements-charter.md');
+const longTermPlan = read('docs', 'plan', '2026-08-08-gddz-long-term-action-plan.md');
+const managedLedger = read('docs', 'plan', 'managed-delivery-ledger.md');
+const projectAgents = read('AGENTS.md');
+const signalLoomDesign = read('docs', 'design', 'xiaonian-waveform-workbench-design-system.md');
+const signalLoomMaster = read('design-system', 'xiaonian-waveform-workbench', 'MASTER.md');
+const verificationMatrix = read('docs', 'test', 'current-verification-matrix.md');
 const packageJson = JSON.parse(read('package.json'));
 const runtime = read('frontend', 'src', 'runtime.mjs');
 const css = [
@@ -200,9 +208,14 @@ test('desktop shell projects contextual device safety output and model repair st
   assert.match(desktopShell, /<FlowPanel[\s\S]*:panel="activePanel"[\s\S]*@navigate="navigateFromPanel"/);
   assert.match(desktopShell, /设备发现、配对与配网请在主客户端完成/);
   assert.doesNotMatch(desktopShell, /class="app-context-strip"/);
-  assert.match(css, /max-width:\s*900px[\s\S]*\.app-command-center \.flow-dashboard\s*\{[^}]*min-height:\s*54px[^}]*repeat\(4,\s*minmax\(70px,\s*0\.58fr\)\)[^}]*minmax\(92px,\s*0\.5fr\)/s);
+  assert.match(cockpit, /data-layout="compact-global-spine"/);
+  assert.match(css, /\.flow-dashboard\s*\{[^}]*min-height:\s*62px[^}]*grid-template-columns:\s*minmax\(226px,\s*1\.34fr\)\s*repeat\(4,\s*minmax\(104px,\s*0\.58fr\)\)\s*minmax\(104px,\s*0\.42fr\)[^}]*padding:\s*5px/s);
+  assert.match(css, /\.flow-dashboard\[data-layout='compact-global-spine'\]\s*\{[^}]*align-items:\s*stretch/s);
+  assert.match(css, /\.app-command-center \.flow-dashboard\s*\{[^}]*min-height:\s*56px[^}]*repeat\(4,\s*minmax\(94px,\s*0\.55fr\)\)[^}]*minmax\(96px,\s*0\.4fr\)/s);
+  assert.match(css, /max-width:\s*900px[\s\S]*\.app-command-center \.flow-dashboard\s*\{[^}]*min-height:\s*52px[^}]*repeat\(4,\s*minmax\(64px,\s*0\.54fr\)\)[^}]*minmax\(88px,\s*0\.44fr\)/s);
+  assert.match(css, /max-width:\s*480px[\s\S]*\.app-command-center \.flow-dashboard\s*\{[^}]*min-height:\s*50px[^}]*minmax\(84px,\s*1\.05fr\)\s*repeat\(4,\s*minmax\(36px,\s*0\.5fr\)\)/s);
   assert.match(css, /max-width:\s*900px[\s\S]*\.app-command-center \.flow-dashboard__now,\s*\n\s*\.app-command-center \.flow-dashboard__actions\s*\{[^}]*grid-column:\s*auto/s);
-  assert.match(css, /\.flow-dashboard__actions\s*\{[^}]*display:\s*flex[^}]*padding:\s*2px/s);
+  assert.match(css, /\.flow-dashboard__actions\s*\{[^}]*display:\s*flex[^}]*padding:\s*1px/s);
   assert.match(css, /\.flow-dashboard__ghost\s*\{[^}]*min-width:\s*44px[^}]*min-height:\s*44px[^}]*display:\s*inline-flex/s);
   assert.match(css, /max-width:\s*900px[\s\S]*\.app-command-center \.flow-dashboard__ghost\s*\{[^}]*min-width:\s*44px[^}]*min-height:\s*44px/s);
   assert.match(css, /app-command-center \.flow-dashboard__tile:nth-of-type\(3\)\s*\{[^}]*grid-column:\s*auto/s);
@@ -1690,6 +1703,82 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(css, /max-width:\s*480px[\s\S]*\.scene-project__command-actions\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\) minmax\(0,\s*\.86fr\)/);
   assert.match(css, /prefers-reduced-motion: reduce[\s\S]*scene-project__lane-clip/);
   assert.doesNotMatch(css, /prefers-reduced-motion: reduce[\s\S]*scene-project__lane-preset-drawer/);
+});
+
+test('durable docs define XiaoNian as a professional tactile composition workbench, not a remote', () => {
+  const durableDocs = [
+    requirementsCharter,
+    longTermPlan,
+    roadmap,
+    managedLedger,
+    signalLoomDesign,
+    signalLoomMaster,
+    verificationMatrix,
+  ].join('\n');
+  for (const required of [
+    '专业级体感编排工作台',
+    '不是遥控器',
+    '不是参数面板',
+    '时间线画布',
+    '波形形状',
+    '节奏',
+    '强弱',
+    '拖到时间线',
+    '拉长',
+    '叠加',
+    '对齐',
+    '循环',
+    '预演',
+    '选中对象检查器',
+    '透明工程模板',
+    '专业参数',
+    '同一数据模型',
+  ]) {
+    assert.match(durableDocs, new RegExp(required));
+  }
+  for (const blockedPrimary of [
+    '遥控器式换波形',
+    '列表播放作为主流程',
+    '参数面板优先',
+    '黑盒播放按钮',
+    '新手模式/专业模式',
+    '巨型图库',
+    '工程数字框作为默认主操作',
+  ]) {
+    assert.match(durableDocs, new RegExp(blockedPrimary));
+  }
+  assert.match(verificationMatrix, /2026-08-12 professional tactile workbench doctrine/);
+  assert.doesNotMatch(durableDocs, /行业第一|全球第一|响应速度较主流竞品提升约40%|4分12秒|缺陷率低于行业基准|拿格莱美|拿奥斯卡/);
+});
+
+test('durable docs keep Codex workflow skills plugins and external validation evidence-bound', () => {
+  const durableDocs = [
+    projectAgents,
+    requirementsCharter,
+    roadmap,
+    managedLedger,
+    verificationMatrix,
+  ].join('\n');
+  for (const required of [
+    'Codex',
+    '主开发阵地',
+    '外部验证节点',
+    '只读',
+    '单向',
+    'commit hash',
+    '测试报告',
+    '日志',
+    '技能',
+    '插件',
+    'MCP',
+    '官方文档',
+    '本机',
+    '当前运行证据',
+  ]) {
+    assert.match(durableDocs, new RegExp(required));
+  }
+  assert.match(verificationMatrix, /2026-08-12 Codex workflow\/toolchain boundary/);
+  assert.doesNotMatch(durableDocs, /承担 100% 的工程实现任务|Claude Code（外部验证节点）|全量部署|安装核心工作流框架 OMX|npx skills add Meta-Architect|默认已安装能力清单/);
 });
 
 test('third-party bridge subview preserves legacy fields while delegating every real-device action', () => {

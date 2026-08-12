@@ -165,6 +165,21 @@ firmware or device registry.
   user-reported defect class across conversation, devices, control, settings,
   waveform/Pulse/YCY replay, pet, Tavern compatibility and empty/error/offline/
   permission states. Only then choose the smallest implementation slice.
+- XiaoNian's waveform/device surface is a `专业级体感编排工作台`, not a remote,
+  not a parameter panel and not a list player. The accepted user model is a
+  timeline canvas: waveform shape, rhythm, strength, start, duration, looping,
+  stacking, alignment, preview, undo and selected-object inspection are the
+  primary manipulation language, while professional parameters translate from
+  the same data model as calibration evidence. Block remote-style waveform
+  swapping, list playback as the primary workflow, parameter-panel-first UI,
+  black-box play buttons, split beginner/pro modes, giant galleries and raw
+  engineering number boxes as the default operation surface.
+- Codex remains the primary implementation environment for GDDZ. External
+  validators, custom skills, plugins, MCP tools and subagents are allowed only
+  as evidence-bound workflow accelerators: verify availability and official
+  docs before adoption, export only sanitized commit/report/log/script bundles,
+  never expose secrets or hardware authority, and never treat a named community
+  package as project capability before current-run evidence exists.
 - Every later desktop UI slice starts from an actual-use script, not a feature
   list or component gallery: what the user is trying to do, what state they must
   trust, which concrete object they manipulate, how preview/stop/undo/repair

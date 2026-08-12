@@ -43,7 +43,7 @@ function meter(value, maximum) {
 </script>
 
 <template>
-  <section class="flow-dashboard" role="status" aria-live="polite" aria-label="当前设备接入状态" data-testid="status-cockpit">
+  <section class="flow-dashboard" data-layout="compact-global-spine" role="status" aria-live="polite" aria-label="当前设备接入状态" data-testid="status-cockpit">
     <span class="flow-dashboard__glass-band" aria-hidden="true"></span>
     <div class="flow-dashboard__now">
       <span class="flow-dashboard__pulse" :data-tone="runtime.connection.value.tone" aria-hidden="true"></span>

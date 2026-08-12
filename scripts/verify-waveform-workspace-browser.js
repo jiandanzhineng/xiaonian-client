@@ -902,18 +902,21 @@ async function assertMobileStatusRailCompact(page, width, theme) {
     return {
       commandHeight: commandRect ? Math.round(commandRect.height) : null,
       dashboardHeight: dashboardRect ? Math.round(dashboardRect.height) : null,
+      dashboardLayout: dashboard?.getAttribute('data-layout') || '',
       safetyGridColumnStart: safetyStyle?.gridColumnStart || '',
       safetyGridColumnEnd: safetyStyle?.gridColumnEnd || '',
       safetyText: safety?.textContent?.trim().replace(/\s+/g, ' ').slice(0, 80) || '',
     };
   });
+  assert.equal(geometry.dashboardLayout, 'compact-global-spine', `${width}px ${theme} global status rail must declare the compact global-spine contract: ${JSON.stringify(geometry)}`);
   assert.ok(geometry.commandHeight <= 72, `${width}px ${theme} global status rail must stay compact on phones: ${JSON.stringify(geometry)}`);
+  assert.ok(geometry.dashboardHeight <= 58, `${width}px ${theme} global dashboard capsule must stay compact on phones: ${JSON.stringify(geometry)}`);
   assert.notEqual(geometry.safetyGridColumnStart, '1', `${width}px ${theme} safety tile must not span the phone rail: ${JSON.stringify(geometry)}`);
   assert.notEqual(geometry.safetyGridColumnEnd, '-1', `${width}px ${theme} safety tile must not span the phone rail: ${JSON.stringify(geometry)}`);
 }
 
 async function assertTabletStatusRailCompact(page, width, theme) {
-  if (width !== 768) return;
+  if (width < 768) return;
   const geometry = await page.evaluate(() => {
     const command = document.querySelector('.app-command-center');
     const dashboard = document.querySelector('.app-command-center .flow-dashboard');
@@ -923,6 +926,7 @@ async function assertTabletStatusRailCompact(page, width, theme) {
     return {
       commandHeight: commandRect ? Math.round(commandRect.height) : null,
       dashboardHeight: dashboardRect ? Math.round(dashboardRect.height) : null,
+      dashboardLayout: dashboard?.getAttribute('data-layout') || '',
       actions: actions.map((button) => {
         const rect = button.getBoundingClientRect();
         return {
@@ -935,11 +939,16 @@ async function assertTabletStatusRailCompact(page, width, theme) {
       text: dashboard?.textContent?.trim().replace(/\s+/g, ' ').slice(0, 160) || '',
     };
   });
-  assert.ok(geometry.commandHeight <= 82, `${width}px ${theme} global status rail must not become a thick tablet block: ${JSON.stringify(geometry)}`);
-  assert.ok(geometry.dashboardHeight <= 66, `${width}px ${theme} dashboard capsule must stay compact: ${JSON.stringify(geometry)}`);
-  assert.deepEqual(geometry.actions.map((action) => action.text), ['链路', '记录'], `${width}px ${theme} chain and command-record actions must remain visible: ${JSON.stringify(geometry)}`);
-  for (const action of geometry.actions) {
-    assert.ok(action.visible && action.width >= 44 && action.height >= 44, `${width}px ${theme} action ${action.text} must keep a usable target: ${JSON.stringify(geometry)}`);
+  assert.equal(geometry.dashboardLayout, 'compact-global-spine', `${width}px ${theme} global status rail must declare the compact global-spine contract: ${JSON.stringify(geometry)}`);
+  const commandLimit = width >= 1024 ? 72 : 82;
+  const dashboardLimit = width >= 1024 ? 60 : 66;
+  assert.ok(geometry.commandHeight <= commandLimit, `${width}px ${theme} global status rail must not become a thick support block: ${JSON.stringify(geometry)}`);
+  assert.ok(geometry.dashboardHeight <= dashboardLimit, `${width}px ${theme} dashboard capsule must stay compact: ${JSON.stringify(geometry)}`);
+  if (width <= 900) {
+    assert.deepEqual(geometry.actions.map((action) => action.text), ['链路', '记录'], `${width}px ${theme} chain and command-record actions must remain visible: ${JSON.stringify(geometry)}`);
+    for (const action of geometry.actions) {
+      assert.ok(action.visible && action.width >= 44 && action.height >= 44, `${width}px ${theme} action ${action.text} must keep a usable target: ${JSON.stringify(geometry)}`);
+    }
   }
 }
 

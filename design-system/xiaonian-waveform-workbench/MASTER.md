@@ -10,6 +10,12 @@ Signal Loom means one canvas where XiaoNian weaves waveform materials, concrete
 device instances, channels, clips, loops, countdown, blockers and repair into a
 single operational surface. It is bold enough to feel designed, but every visual
 effect must improve task ownership, direct manipulation or state legibility.
+The Chinese product doctrine is explicit: `专业级体感编排工作台`, `不是遥控器`,
+`不是参数面板` and not list playback. The primary language is waveform shape,
+rhythm, strength, drag to the timeline, lengthen, stack, align, loop, preview,
+undo and selected-object inspection. Professional parameters are translation
+and calibration from the same data model, not the first surface users must
+decode.
 
 The target is flagship-case product quality: beautiful, useful and intuitive at
 the same time. "Apple-like" means disciplined priority, low-explanation default
@@ -138,6 +144,17 @@ files or two modes.
 
 Blockers explain cause, affected channel, safe fallback and repair path. A
 disabled state without a reason is not accepted.
+
+Never regress to remote-control or parameter-panel defaults. `遥控器式换波形`,
+`列表播放作为主流程`, `参数面板优先`, `黑盒播放按钮`, split `新手模式/专业模式`,
+`巨型图库` and `工程数字框作为默认主操作` are acceptance blockers even if a
+screen looks visually polished.
+
+Creative-tool references are filtered into four implementation rules: data
+model first, object-local progressive disclosure, editable smart defaults, and
+immediate feedback for drag/drop, snap, preview, loading, blocker, stop, undo
+and degraded states. Vendor engine or performance claims are research leads
+only until primary-source or current-run evidence exists.
 
 ## Acceptance Gate
 

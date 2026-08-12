@@ -130,6 +130,48 @@ studios, sidecar global-default islands and feature-reduced simple/pro splits.
 Evidence level: `implemented` for durable rule persistence; current visible
 Workspace acceptance remains `blocked`.
 
+2026-08-12 professional tactile workbench doctrine: the user's latest product
+positioning is persisted as a durable acceptance rule. XiaoNian is a
+`专业级体感编排工作台`, not a remote, not a parameter panel and not list playback.
+The transferable product rule is concrete: waveform shape, rhythm, strength,
+start, duration, loop, stacking, alignment, preview, undo and selected-object
+inspection are the primary language; professional parameters are same-model
+translation/calibration evidence, not the default operation surface. Adopted:
+drag waveform mini cards onto a timeline canvas,拉长/叠加/对齐 clips, transparent
+templates as editable learning material and one data model for beginner and
+expert use. Rejected as acceptance blockers: `遥控器式换波形`, `列表播放作为主流程`,
+`参数面板优先`, `黑盒播放按钮`, `新手模式/专业模式`, `巨型图库` and `工程数字框作为默认主操作`.
+Unverified hype in the source text, including promotional superlatives,
+unverifiable comparative metrics, award analogies or unavailable tool names,
+remains non-evidence. Evidence level: `implemented` for durable rule
+persistence; visible whole-workbench acceptance remains `blocked`.
+
+2026-08-12 Codex workflow/toolchain boundary: the user's Codex-main,
+external-validation and skills/plugins proposal is persisted as a process
+candidate, not as a capability claim. Codex remains the development surface for
+repo code, docs, tests and ledgers. Claude Code or another agent may be used
+later only as a read-only external validation node fed by commit hash, reports,
+logs and reproducible scripts; it must not receive secrets, private role/chat
+data, hardware-output authority or raw device identifiers. Skills/plugins/MCP
+are valid ways to package repeatable workflow and tool connections, but each
+named package, install path and compatibility claim requires official-doc,
+local-availability and current-run evidence before it can be treated as a
+project fact. Evidence level: `implemented` for boundary persistence;
+validation-flow automation and any team plugin packaging remain `blocked`.
+
+2026-08-12 creative-tool reference attachment: the attached comparison of
+Premiere Pro, Final Cut Pro, FL Studio and GarageBand is treated as a reference
+article, not a source of product facts. Adopted principles are: data model sets
+the UI ceiling; progressive disclosure appears from the object being edited;
+smart defaults/templates create editable clips instead of black boxes; immediate
+feedback must cover drag/drop, snapping, preview, loading, blockers, stop,
+undo and degraded states. Research leads include material-library organization,
+search/filter/preview, template learning systems, time/beat/region modeling and
+performance feedback. Vendor claims, performance numbers, history and plugin
+names remain unverified until primary-source or current-run evidence exists.
+Evidence level: `implemented` for durable rule persistence; production UI
+acceptance remains `blocked`.
+
 2026-08-12 selected-object sidecar/template-rail correction: the latest focused
 production slice retires the old right-column global-default `details` plus
 `.scene-project__control-deck` as a sidecar management board. The real

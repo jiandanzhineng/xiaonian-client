@@ -276,6 +276,22 @@ selecting segments, dragging below a track or asking for exact values reveals
 more tools in context. Body-feel controls and engineering parameters are two
 views of the same state and must stay bidirectionally linked.
 
+The product doctrine is stricter than "NLE-inspired": XiaoNian is a
+`专业级体感编排工作台`, not a remote, not a parameter panel and not list playback.
+Users should manipulate waveform shape, rhythm, strength, start, duration,
+looping, stacking, alignment, preview and undo on a timeline canvas; the system
+then translates those operations into Hz/ms/us, duty, channel, protocol and
+safety calibration from the same data model. `遥控器式换波形`,
+`列表播放作为主流程`, `参数面板优先`, `黑盒播放按钮`, split
+`新手模式/专业模式`, `巨型图库` and `工程数字框作为默认主操作` are
+acceptance blockers even if a screen looks polished.
+Creative-tool reference articles contribute principles, not unverified facts:
+data models set the UI ceiling, progressive disclosure follows the object being
+edited, smart defaults/templates write editable real clips, and every operation
+shows immediate local feedback plus undo/cancel or safe recovery. Vendor engine
+claims, historical anecdotes, performance numbers, book/tool recommendations
+or plugin names are research leads only until verified from primary sources.
+
 Professional creator tools such as Premiere Pro, Final Cut Pro and GarageBand
 are accepted references for XiaoNian's object model, not for visual copying.
 `波形库` and source adapters supply waveform assets without swallowing the
@@ -351,6 +367,27 @@ The global pet uses separate compact-orb and expanded-card native geometry.
 Persist orb anchor, orb diameter and card size independently; keep the orb
 reachable across the complete work area and align resize targets with visible
 orb/card boundaries rather than transparent BrowserWindow edges.
+
+## Development Tooling Boundary
+
+Codex is the primary implementation surface for this repository's code,
+documents, tests, ledgers and verification runs. AGENTS.md files provide durable
+guidance; skills package repeatable workflows; plugins distribute reusable
+skills/connectors; MCP connects Codex to external tools. These layers are
+complementary and must not be used as substitute evidence for a product change.
+
+External validation through Claude Code or another agent is allowed only as a
+read-only, one-way and sanitized validation flow. Export commit hashes, test
+reports, performance summaries, logs and reproducible scripts; never export
+secrets, provider tokens, private role/chat data, hardware-output authority or
+raw device identifiers. A validation report is next-round input, not automatic
+`mock-tested`, `fresh-install-tested` or user acceptance evidence.
+
+Community skills, plugins, MCP servers or package names are candidates until
+verified against official documentation, local availability, version
+compatibility, trust boundaries and current-run output. Do not write a named
+tool into the roadmap as an installed capability, delivery gate or team
+standard before that evidence exists.
 
 ## Delivery
 
