@@ -29,6 +29,18 @@ Do not copy React, Tailwind, Radix or Motion component code from Aceternity into
 production. Translate principles into semantic Vue, accessible HTML and project
 CSS.
 
+2026-08-13 plan-first gate: future Workspace UI work must start from
+`docs/plan/2026-08-13-workbench-plan-first-masterplan.md`. A production slice is
+valid only when it advances a named Block from that masterplan and names the
+object model, actual user session, authoritative state, sibling surfaces and
+verification evidence it changes. Isolated label, button, spacing, drawer,
+theme or component-effect edits are not accepted as a whole product round.
+The desktop deep-research report tightens the first block: Block 0 must converge
+single-source track projection, time normalization, material-reference versus
+clip-instance semantics, snap feedback, preview-target disclosure and control
+semantics before project version persistence or visual retheming can be treated
+as aligned progress.
+
 ## Adopt, Adapt, Reject
 
 Adopt Bento hierarchy, timeline/progress spines, focus cards, direct input focus

@@ -46,6 +46,13 @@ firmware or device registry.
   `docs/plan/2026-08-08-gddz-long-term-action-plan.md`. The consolidated user
   requirements, source boundaries, contextual UX rules and future Active-goal
   source are in `docs/plan/2026-08-09-gddz-complete-requirements-charter.md`.
+  The visible waveform/device workbench now has a plan-first reset gate in
+  `docs/plan/2026-08-13-workbench-plan-first-masterplan.md`; future Workspace
+  implementation must advance one named block from that masterplan instead of
+  treating isolated labels, buttons, spacing tweaks or component effects as a
+  complete product round. The first block is now Block 0: converge the single
+  track truth, time semantics, material-reference semantics, snap feedback and
+  preview-target disclosure before enabling project version persistence.
 - GDDZ must keep this repository as the companion/backend/plugin product. YCY,
   Yokonex and DG-Lab physical transports remain in the independent control
   panel; this repository may add capability contracts, virtual devices,

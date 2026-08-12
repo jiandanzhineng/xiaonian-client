@@ -15,6 +15,14 @@ ledger 和 verification matrix 合并生成，明确 `xiaonian-client/GDDZ` 是�
 `st-iot-bridge` 与 `ycy-controller-public` 是用户本人第一方来源、其它仓库是需
 许可审查的第三方/未确认来源，并保留小念对话默认首屏、系统级桌宠、状态上下文
 投影、语义控件和统一波形工作区等后续纠正。
+2026-08-13 起，波形/设备工作台还必须遵守
+`2026-08-13-workbench-plan-first-masterplan.md`：后续实现从 Block A-G 的成块战役
+推进，不能再把单个截图症状、按钮文案、卡片缩放、折叠层或组件库效果当成一轮完整
+产品进度。
+读取桌面新增深度研究报告后，本计划进一步调整：Block 0 先于 Block A。也就是先收敛
+`trackMatrixRows` / `timelineRows` 单一真相源、时间归一化、素材引用与 clip 实例、
+吸附反馈、预演目标展开和控件语义反例，再做项目保存/版本。否则保存功能只会固化一个
+仍在泄漏实现模型的工作台状态。
 其中 `ycy-controller-public` 是必须完整融合并优化的第一方来源，但不是
 YCY/Yokonex 品牌全量协议、官方接口或生态功能的替代品；YCY/Yokonex 要按与
 DG-Lab 同级的品牌设备族持续读取官方协议、官方/近官方 API、SDK、桥接服务和

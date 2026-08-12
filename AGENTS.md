@@ -8,6 +8,7 @@ Before product, safety, UI, integration or release work, read:
 
 - `docs/plan/product-roadmap.md`
 - `docs/plan/2026-08-09-gddz-complete-requirements-charter.md`
+- `docs/plan/2026-08-13-workbench-plan-first-masterplan.md`
 - `docs/test/current-verification-matrix.md`
 - `docs/plan/2026-08-04-xiaonian-client-repository-migration.md`
 - `integrations/sillytavern/README.md`

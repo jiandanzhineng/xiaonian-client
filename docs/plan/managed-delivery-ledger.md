@@ -273,6 +273,37 @@ research document and design-system persistence; source-by-source long-form
 notes, production adoption beyond the toolbar slice and real-user validation
 remain `blocked`.
 
+2026-08-13 plan-first reset: the user explicitly rejected the ongoing cadence
+as too much small patching and too much repeated file reading. The durable
+response is `docs/plan/2026-08-13-workbench-plan-first-masterplan.md`. It
+defines the real one-page user session, `Project / MaterialRecord / DeviceSlot /
+CapabilityLane / Clip / PlayheadPreview / SelectionLens / RoutingTranslation /
+RepairContext` object model, first-screen hierarchy and Block 0/A-G
+implementation campaigns. From this point, Workspace work should progress by
+named blocks: single-source workbench model, project/version foundation, unified
+material library, timeline-stage composition, device-instance lanes, clip/preview
+loop, XiaoNian repair/settings projection and global pet alignment.
+Single-button, single-label, single-card or theme-only edits may occur inside a
+block but must not be reported as a complete product round. Evidence level:
+`implemented` for durable plan synchronization; runtime implementation remains
+`blocked` until each Block lands with tests and browser/native evidence.
+
+2026-08-13 desktop deep-research absorption: the user-provided desktop research
+report was read as a reference input, not copied as project fact. Adopted principles:
+implementation model must be translated into the user's mental model; single
+source of truth comes before save/version; time model, material reference versus
+clip instance, connection/anchor graph, hybrid undo semantics, snap priority and
+preview-target disclosure are engineering foundations, not polish. Current code
+was spot-checked and does contain `trackMatrixRows` plus `timelineRows`, dispersed
+`Math.round` time/value handling and `slice(0, 12)` preview target truncation,
+so Block 0 now precedes project/version work. Research candidates added:
+haptics/tactile rendering for body-feel science, node-graph thinking for device
+protocol translation and CRDT for future multi-device/cross-surface state sync.
+Rejected as current facts: closed-source internals, unverified tool superiority,
+new library adoption, hardware calibration and CRDT/product capability claims.
+Evidence level: `implemented` for durable absorption and code spot-check;
+runtime convergence remains `blocked`.
+
 2026-08-12 timeline-theater canvas-dominance slice: the newest production slice
 pushes the real Workspace away from a compact card board and toward the
 professional tactile workbench doctrine. `SceneProjectPanel.vue` now declares
