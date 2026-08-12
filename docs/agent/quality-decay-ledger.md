@@ -1,5 +1,43 @@
 # Quality Decay Ledger
 
+## 2026-08-12 Full-Matrix Wrapper Cleanup Gate Slice
+
+Base commit and rollback point: `ce54227` (`checkpoint: merge workspace review dock`) on branch `GDDZ`. Worktree before this slice is clean except unrelated untracked `tmp/`, which remains untouched. Scope is limited to browser-verifier entrypoints, static contracts and durable process rules. No production UI, physical hardware output, scheduler dispatch, BLE, MQTT, firmware, independent main-client binding, credential, token, model auto-send path or real-device route is authorized or edited.
+
+### Before Action
+
+Actual-use script: after an expensive Workspace browser verification, the user should not need to remember a second cleanup command or inspect Activity Monitor. The normal command should run the full width/theme/source matrix at the full-speed clean-split profile, then always run verifier-scoped cleanup and a residual-process gate before any evidence can be trusted. If a stricter all-deep-interaction run is needed, it should be an explicit command that still performs the same cleanup gate.
+
+Defect class: the previous hardening added `--cleanup-only`, parent batch cleanup and residual descendant checks inside the raw verifier, but the public npm entry still made the cleanup step an operator habit after the run. Correct assumption: cleanup is part of the verification contract, not a follow-up courtesy. A green assertion run with leftover verifier/browser/dev-server processes is `blocked`.
+
+Latest commit audit: `ce54227` unified the sidecar review dock and proved the full browser matrix with manual cleanup afterward. That was valid evidence, but it also shows the next operational gap: the most-used command does not itself force the final cleanup-only pass and project-scoped residual scan. Static contracts currently protect the raw verifier cleanup seam, not the npm entrypoint wrapper.
+
+One-step horizon: add a thin Node wrapper around the raw verifier, change the ordinary npm script to that wrapper, keep a raw debug script, add an exhaustive wrapper profile, and make static contracts require `finally` cleanup plus residual-process failure.
+
+Ten-step horizon: future UI slices can keep using full local browser evidence without slowing into low-memory mode or leaving memory pressure behind after every run. The raw verifier stays available for diagnosing verifier logic without recursive wrapping.
+
+Hundred-step horizon: as native, pet, voice, screen and hardware-simulation matrices grow, every expensive verifier needs the same pattern: full evidence when requested, explicit exhaustive profile, scoped cleanup, residual scan and no false acceptance after leaked processes.
+
+Counterfactual: a wrapper-level scan could falsely fail because unrelated user apps contain words such as Chromium. Guard: the scan only fails on wrapper descendants, verifier script processes, or project-scoped Playwright/Vite/Chromium commands; it does not use broad `killall` behavior.
+
+Planned falsification tests: static contracts must prove the default package script uses the wrapper, the raw and exhaustive scripts remain explicit, the wrapper invokes `--cleanup-only` in `finally`, and the wrapper reports/fails on remaining descendants or project-scoped residues. Focused execution must pass wrapper syntax, layout contracts, cleanup-only and one small wrapped browser shard.
+
+### Result And Evidence
+
+`implemented`: `scripts/run-waveform-workspace-browser-verifier.js` now owns the ordinary waveform browser verification entrypoint. It runs the raw verifier, always invokes `scripts/verify-waveform-workspace-browser.js --cleanup-only --keep-output` in `finally`, preserves screenshots for review, reports a `post-run-cleanup-gate`, and fails if wrapper descendants or project-scoped verifier/Vite/Playwright/Chromium residues remain. The wrapper does not use broad `killall` behavior and does not touch physical-device or product-output code.
+
+`implemented`: `package.json` now keeps three explicit modes: ordinary `npm run verify:waveform-workspace:browser` for full-speed wrapped verification, `npm run verify:waveform-workspace:browser:raw` for debugging the raw verifier, and `npm run verify:waveform-workspace:browser:exhaustive` for all-deep library interaction points with the same cleanup gate. The raw cleanup helper now accepts `--keep-output` / `XIAONIAN_VERIFY_KEEP_OUTPUT=1`, so automatic cleanup can clear processes without deleting the screenshots needed for UI review.
+
+`mock-tested`: focused checks passed: `node --check scripts/run-waveform-workspace-browser-verifier.js`, `node --check scripts/verify-waveform-workspace-browser.js`, `npm run verify:waveform-workspace:browser:clean`, `node --test tests/frontend/layout-contract.test.mjs` (`32/32`), `node --test tests/frontend/waveformProjectDraft.test.mjs` (`21/21`) and `git diff --check`.
+
+`mock-tested`: wrapped browser smoke passed with `XIAONIAN_VERIFY_WIDTHS=1440 XIAONIAN_VERIFY_THEMES=light XIAONIAN_VERIFY_SOURCES=library XIAONIAN_VERIFY_SKIP_EXTRAS=1 XIAONIAN_VERIFY_DEEP_INTERACTIONS=none npm run verify:waveform-workspace:browser`. Evidence reported raw verifier `mode: full-speed-clean-split`, `matrixChildren: 1`, `extrasChild: false`, `highWaterRssMb: 735`, batch `remainingVerifierDescendants: 0`, screenshot `1440-light-library.png`, followed by automatic cleanup `outputRootReset: false`, `signalledVerifierRoots: 0`, `signalledProcesses: 0`, and wrapper `post-run-cleanup-gate` with `remainingWrapperDescendants: 0` and `remainingProjectScopedResidues: 0`. The retained screenshot is `output/playwright/waveform-workspace/1440-light-library.png` (`838KB`).
+
+`mock-tested`: post-run process inventory found no XiaoNian verifier, Vite, Playwright or Chromium residue; the only matches were the one-shot `ps | rg` inspection process itself.
+
+### Hostile Review
+
+This slice improves verification operations only; it does not change or accept the current Workspace UI. Full default matrix coverage with the new wrapper, exhaustive all-deep mode, packaged/native evidence, low-resource product runtime, real-user approval, independent main-client binding and hardware readback remain `blocked`. The wrapper preserves screenshots but still delegates orphan cleanup to project-scoped matching; a browser process with no project/verifier marker would not be killed, which is safer for the user's machine but remains an operations unknown. Quality dimensions: functionality `improved` for verifier entrypoints; safety `unchanged`; evidence integrity `improved`; installation `unchanged`; compatibility `unchanged`; UX `unchanged` for product surface; performance `improved` for repeat verifier hygiene while product performance remains unproved; maintainability `improved`; observability `improved`; security `unchanged`.
+
 ## 2026-08-12 Sidecar Unified Review Dock Slice
 
 Base commit and rollback point: `1a96a82` (`checkpoint: expose same-lane timeline stacking`) on branch `GDDZ`. Worktree before this slice is clean except unrelated untracked `tmp/`, which remains untouched. Scope is limited to the output-free Workspace right inspector/review surface, focused UI contracts, browser verification and durable documentation. No physical hardware output, scheduler dispatch, BLE, MQTT, firmware, independent main-client binding, credential, token, model auto-send path or real-device route is authorized or edited.

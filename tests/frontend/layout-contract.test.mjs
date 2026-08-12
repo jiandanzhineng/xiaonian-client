@@ -36,6 +36,7 @@ const roleCardStudio = read('frontend', 'src', 'components', 'RoleCardStudio.vue
 const petPreferencesPanel = read('frontend', 'src', 'components', 'PetPreferencesPanel.vue');
 const roleCardBrowser = read('scripts', 'verify-role-cards-browser.js');
 const waveformWorkspaceBrowser = read('scripts', 'verify-waveform-workspace-browser.js');
+const waveformWorkspaceBrowserRunner = read('scripts', 'run-waveform-workspace-browser-verifier.js');
 const packageJson = JSON.parse(read('package.json'));
 const runtime = read('frontend', 'src', 'runtime.mjs');
 const css = [
@@ -1457,6 +1458,9 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(waveformWorkspaceBrowser, /XIAONIAN_VERIFY_DEEP_POINTS/);
   assert.match(waveformWorkspaceBrowser, /XIAONIAN_VERIFY_CLEANUP_ONLY/);
   assert.match(waveformWorkspaceBrowser, /process\.argv\.includes\('--cleanup-only'\)/);
+  assert.match(waveformWorkspaceBrowser, /process\.argv\.includes\('--keep-output'\)/);
+  assert.match(waveformWorkspaceBrowser, /XIAONIAN_VERIFY_KEEP_OUTPUT/);
+  assert.match(waveformWorkspaceBrowser, /if \(!keepOutputOnCleanup\) fs\.rmSync\(outputRoot, \{ recursive: true, force: true \}\)/);
   assert.match(waveformWorkspaceBrowser, /const os = require\('node:os'\)/);
   assert.match(waveformWorkspaceBrowser, /hostTotalMemoryMb/);
   assert.match(waveformWorkspaceBrowser, /hostParallelism/);
@@ -1506,7 +1510,18 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(waveformWorkspaceBrowser, /parentBatchGc: true/);
   assert.match(waveformWorkspaceBrowser, /parentTerminationCleanup: true/);
   assert.match(waveformWorkspaceBrowser, /residualVerifierDescendantCheck: true/);
+  assert.equal(packageJson.scripts['verify:waveform-workspace:browser'], 'node scripts/run-waveform-workspace-browser-verifier.js');
+  assert.equal(packageJson.scripts['verify:waveform-workspace:browser:raw'], 'node scripts/verify-waveform-workspace-browser.js');
+  assert.equal(packageJson.scripts['verify:waveform-workspace:browser:exhaustive'], 'node scripts/run-waveform-workspace-browser-verifier.js --profile=exhaustive');
   assert.equal(packageJson.scripts['verify:waveform-workspace:browser:clean'], 'node scripts/verify-waveform-workspace-browser.js --cleanup-only');
+  assert.match(waveformWorkspaceBrowserRunner, /const cleanupArgs = \[verifierScript, '--cleanup-only', '--keep-output'\]/);
+  assert.match(waveformWorkspaceBrowserRunner, /async function cleanupAndAssert\(\)/);
+  assert.match(waveformWorkspaceBrowserRunner, /finally \{\n\s+await cleanupAndAssert\(\);/);
+  assert.match(waveformWorkspaceBrowserRunner, /remainingProjectScopedResidues/);
+  assert.match(waveformWorkspaceBrowserRunner, /remainingWrapperDescendants/);
+  assert.match(waveformWorkspaceBrowserRunner, /XIAONIAN_VERIFY_CLEAN_SPLIT/);
+  assert.match(waveformWorkspaceBrowserRunner, /XIAONIAN_VERIFY_DEEP_INTERACTIONS = 'all'/);
+  assert.match(waveformWorkspaceBrowserRunner, /waveform browser verification cleanup left project-scoped residual process\(es\)/);
   assert.match(waveformWorkspaceBrowser, /await closeVerifierResources\(browser, backend, 'waveform-workspace-browser-complete'\)/);
   assert.match(waveformWorkspaceBrowser, /extras continuous\+zoom\+intake\+mutations/);
   assert.match(waveformWorkspaceBrowser, /if \(cleanSplitParent\)[\s\S]*await runCleanSplitMatrix\(\);[\s\S]*return;/);

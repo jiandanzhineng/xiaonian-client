@@ -12,6 +12,7 @@ const { createTestRuntime } = require('../backend/tests/helpers');
 let baseUrl = process.env.XIAONIAN_FRONTEND_URL || '';
 const outputRoot = path.join(__dirname, '..', 'output', 'playwright', 'waveform-workspace');
 const cleanupOnly = process.argv.includes('--cleanup-only') || process.env.XIAONIAN_VERIFY_CLEANUP_ONLY === '1';
+const keepOutputOnCleanup = process.argv.includes('--keep-output') || process.env.XIAONIAN_VERIFY_KEEP_OUTPUT === '1';
 const verifierScriptName = path.basename(__filename);
 const activeCleanSplitChildPids = new Set();
 let terminationCleanupInstalled = false;
@@ -347,12 +348,12 @@ function runCleanupOnly() {
   const peers = peerVerifierProcessPids();
   let signalled = 0;
   for (const pid of peers) signalled += signalProcessTree(pid, 'SIGTERM');
-  fs.rmSync(outputRoot, { recursive: true, force: true });
+  if (!keepOutputOnCleanup) fs.rmSync(outputRoot, { recursive: true, force: true });
   if (global.gc) global.gc();
   process.stdout.write(`${JSON.stringify({
     evidence: 'implemented',
     mode: 'cleanup-only',
-    outputRootReset: true,
+    outputRootReset: !keepOutputOnCleanup,
     signalledVerifierRoots: peers.length,
     signalledProcesses: signalled,
     parentRssMb: processTreeRssMb(process.pid),

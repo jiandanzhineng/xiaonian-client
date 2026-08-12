@@ -87,6 +87,16 @@ light/dark themes, empty/error/long-text states and widths 320, 375, 768, 1024,
 1440 and 1920. Check horizontal overflow, clipping, overlap, focus order and
 touch targets. Build success alone is not UI evidence.
 
+For the waveform Workspace browser verifier, the ordinary
+`npm run verify:waveform-workspace:browser` path is a full-speed, full-matrix
+local run and must perform automatic verifier cleanup in `finally` plus a
+project-scoped residual-process scan before it can be counted as evidence.
+Use `npm run verify:waveform-workspace:browser:exhaustive` when every library
+deep interaction point must run, and `npm run verify:waveform-workspace:browser:raw`
+only for debugging the verifier itself. A browser run that requires manual
+Activity Monitor cleanup, leaves verifier/Vite/Playwright/Chromium descendants,
+or skips the cleanup gate is `blocked` even if the assertions were green.
+
 Aceternity Labs is installed as shadcn/Codex MCP reference tooling and a project
 registry, not as the product design source of truth. Use it only after
 `ui-ux-pro-max` and project rules have selected the real UX constraints. Adapt

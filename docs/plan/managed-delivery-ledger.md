@@ -196,6 +196,23 @@ no residual verifier descendants after batch and manual cleanup. This improves
 right-side density only; whole-workbench flagship acceptance remains
 `blocked`.
 
+2026-08-12 verifier operation correction: the user's "full-memory/full-matrix
+is acceptable, but clean every time" preference is now a repository rule and
+entrypoint contract rather than a chat habit. The ordinary
+`npm run verify:waveform-workspace:browser` command must run through a wrapper
+that always invokes the verifier-scoped cleanup-only pass in `finally` and then
+fails on wrapper descendants or project-scoped verifier/Vite/Playwright/
+Chromium residues. The raw verifier remains available only as
+`npm run verify:waveform-workspace:browser:raw`; exhaustive all-deep browser
+coverage is explicit as `npm run verify:waveform-workspace:browser:exhaustive`.
+Focused evidence is now `mock-tested`: wrapper syntax, raw verifier syntax,
+cleanup-only, static contracts, waveform model tests, `git diff --check`, a
+wrapped `1440/light/library` browser shard and post-run process scan passed.
+The smoke preserved `output/playwright/waveform-workspace/1440-light-library.png`
+while reporting `remainingWrapperDescendants: 0` and
+`remainingProjectScopedResidues: 0`. Full default wrapped matrix and exhaustive
+all-deep coverage remain `blocked` until rerun under the new entrypoint.
+
 2026-08-11 waveform-pool natural preview correction: the next production slice
 turns compact waveform mini cards into previewable source objects instead of
 static thumbnails plus a detached toolbar button. Hover, keyboard focus and a
