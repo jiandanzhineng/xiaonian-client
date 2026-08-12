@@ -319,6 +319,34 @@ not a second control page. Any design that turns the workbench into a
 browser-like dump, full-page material board, row-per-device/channel matrix,
 duplicate waveform studio or giant detached drawer is an IA regression.
 
+Microsoft Office, Fluent and other mature productivity suites are accepted
+references for command architecture, not for skin copying. Learn from their
+stable quick-access commands, task-grouped command bars, contextual tools,
+customizable but predictable ribbons, status bars and undo/redo discoverability.
+For XiaoNian, undo/redo, save/version, timeline zoom, snap/grid state and
+history belong to a stable workbench toolbar attached to the timeline/canvas
+region, preferably the top or top-left edge of the waveform stage. They must not
+be embedded inside explanatory sentences, random cards or the right inspector's
+form flow. Use icon-first buttons with short labels when space allows, and
+icon-only compact buttons only with accessible names, tooltip or long-press
+help, disabled reasons and keyboard alternatives. STOP, output safety and
+control authority remain in the global high-priority judgment strip; selected
+clip/device commands remain in the selected-object lens. Do not create an
+Office-like giant ribbon that steals the timeline, and do not scatter command
+duplicates across material pool, inspector, hero and settings.
+
+Reference learning must be deep enough to explain intent, not just visible
+features. For creator tools, Office-class suites, Apple-like products or any
+new benchmark, record the architect/designer rationale, relevant interviews,
+official manuals, books, user-learning path, controversy, psychology principle
+and XiaoNian translation before using it as design evidence. A screenshot,
+component name, feature list or vibe phrase is insufficient. Each adopted
+principle needs a source boundary, the original problem it solved, the XiaoNian
+object/command/state it changes, at least one counterexample to reject and the
+smallest browser/native/user test that could falsify the adoption. If this
+mapping is missing, the reference remains inspiration only and visual
+acceptance is blocked.
+
 2026-08-12 creative-tool reference hardening is binding: data model determines
 the UI ceiling. Before another Workspace polish pass, define or verify the
 event/region/clip model the surface exposes: source material records, concrete

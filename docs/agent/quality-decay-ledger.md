@@ -1,5 +1,85 @@
 # Quality Decay Ledger
 
+## 2026-08-13 Professional Creator And Office Reference Hardening
+
+Base commit and rollback point: `e6dd643` (`checkpoint: show timeline rhythm markers`) on branch `GDDZ`.
+The inherited worktree is clean except unrelated untracked `tmp/`, which remains untouched. Scope is
+documentation and product-rule hardening only: no production code, scheduler, BLE, MQTT, firmware, real
+device, credential, token, model route, packaged artifact or external validator export is edited or claimed.
+
+### Before Action
+
+Actual-use script: the user opens the waveform Workspace and wants ordinary editing confidence without
+reading a manual. They should naturally find undo/redo/save/history where mature tools put global editing
+commands: in a stable workbench toolbar near the timeline stage. They should not see undo/redo wedged into
+explanatory copy, random cards, right-side form fields or repeated command rows.
+
+Defect class: prior durable rules focused heavily on NLE/music object models, but did not explicitly include
+Office-class command architecture. False assumption: direct manipulation plus selected-object inspector is
+enough to place every command. Correct assumption: global history and project commands need their own stable
+surface, while selected-object actions and safety commands keep separate owners.
+
+Research evidence: reread `ui-ux-pro-max` `SKILL.md`, `quick-reference.md`, `pro-rules.md`, project
+`AGENTS.md`, roadmap, requirements charter, Signal Loom design docs, managed ledger and verification matrix.
+The exact `ui-ux-pro-max` UX query `dense creative timeline inspector direct manipulation` returned `0`
+matches, so this round falls back to the skill's general accessibility, interaction, performance, layout,
+typography, motion and semantic-control rules. The design-system query
+`professional creator workstation timeline dashboard dense` selected dense dashboard, pink/Fira candidates,
+stateful feedback and compact data visibility while rejecting Real-Time/Ops Landing marketing flow as a
+product shell. Vue stack search selected semantic elements and state discipline.
+
+Web research used official or high-signal sources: Microsoft Fluent 2, Fluent UI, Office ribbon support,
+Ribbon customization, Quick Access Toolbar undo/redo guidance and CommandBar; Apple Final Cut Pro Magnetic
+Timeline, interface, Timeline Index and Inspectors; Adobe Premiere Project Panel views and
+Team Projects/Productions; Apple GarageBand tracks/regions/loops/control bar; Image-Line FL Studio Channel
+Rack, Playlist and Pattern Clips. Adopted: stable quick-access history commands, task-grouped command bars,
+contextual object tools, source-pool/timeline/track/inspector separation, editable templates and immediate
+feedback. Rejected: copying Microsoft/Apple/Adobe/Image-Line skins, giant Ribbon chrome, marketing hero,
+hover-only discovery, unverified performance claims and toolchain hype.
+
+Follow-up user correction in the same round raises the research bar: deep learning means studying the
+architect/designer rationale, interviews, making-process notes, official manual learning sequence, books,
+user controversies and psychology behind intuitive interaction. The docs now require each future adoption
+to carry `original intent -> XiaoNian translation -> rejected counterexample -> falsification test`; without
+that chain a benchmark remains inspiration only.
+
+One-step horizon: persist the reference study and update the project rules so the next UI slice has a
+clear acceptance gate for a timeline-stage toolbar. Ten-step horizon: once global commands have a stable
+owner, we can fix current Workspace clutter without moving history into prose or the inspector again.
+Hundred-step horizon: as multi-device scenes, template libraries, cloud/local project versions and
+collaboration grow, a weak command architecture would create scattered duplicate controls and user
+confusion across every surface.
+
+Counterfactual: over-learning from Office could create a heavy Ribbon that steals the canvas. Guard: adopt
+command architecture only, not Office skin; keep the toolbar compact, icon/short-label based, keyboard
+accessible and subordinate to STOP/status/timeline.
+
+### Result And Evidence
+
+`implemented`: added `docs/research/2026-08-13-professional-creator-office-reference-study.md` with source
+boundaries, transferable principles, XiaoNian command contracts, deep-reference-learning gates and acceptance
+blockers.
+
+`implemented`: updated project `AGENTS.md`, GDDZ requirements charter, product roadmap, Signal Loom design
+system, persisted design-system master, managed delivery ledger and verification matrix to require Office/
+Fluent-class command architecture. The durable rule now says undo/redo, save/version, timeline zoom,
+snap/grid and history belong to a stable toolbar attached to the timeline/canvas stage; selected-object
+commands remain in the selected-object lens; STOP/output safety/control authority remains in the global
+judgment strip.
+
+### Hostile Review
+
+This round deliberately does not claim UI acceptance. It closes a documentation durability gap only. The
+next implementation can still fail if it merely renames the existing history dock, creates a giant Ribbon,
+uses unlabeled icon buttons, hides commands behind horizontal scroll, or leaves undo/redo inside prose. The
+verification matrix now records those as blockers for the next UI slice.
+
+Quality dimensions: functionality `unchanged` for runtime behavior; safety `unchanged`; evidence integrity
+`improved` because reference boundaries and command placement are now durable; installation `unchanged`;
+compatibility `unchanged`; UX `improved` at requirements level and `blocked` for visible product; performance
+`unchanged`; maintainability `improved` through clearer command ownership; observability `unchanged`;
+security `unchanged`.
+
 ## 2026-08-13 Rhythm Loop Timeline Visualization Slice
 
 Base commit and rollback point: `77295b2` (`checkpoint: add magnetic timeline alignment feedback`) on branch `GDDZ`. The inherited worktree is clean except unrelated untracked `tmp/`, which remains untouched. Scope is limited to output-free Workspace timeline rhythm/loop/start-end visual feedback, selected-object lens synchronization, static/browser verification and durable docs. No physical hardware output, scheduler dispatch, BLE, MQTT, firmware, independent main-client binding, credential, token, model auto-send path, real-device route, third-party source import or external-validation export is authorized or edited.

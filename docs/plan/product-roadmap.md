@@ -192,6 +192,22 @@ firmware or device registry.
   means priority, trust, direct manipulation, restrained feedback, coherent
   motion and smooth target-hardware performance, not copying Apple's skin.
   Documentation, builds and one screenshot cannot close this bar.
+- Mature productivity suites such as Microsoft Office and Fluent must be part
+  of the reference set for global command architecture. XiaoNian should learn
+  stable quick-access history commands, task-grouped command bars, contextual
+  object tools and predictable status/toolbar placement without copying Office
+  skin or building a heavy ribbon. In the waveform Workspace, undo/redo,
+  save/version, zoom, snap/grid and history belong to a stable toolbar attached
+  to the timeline stage, not to prose, random cards or the selected-object
+  inspector. STOP/control authority stays in the global judgment strip, while
+  clip/device commands stay beside the selected object.
+- Benchmark learning must include rationale, psychology and making-process
+  research. For Final Cut Pro, Premiere Pro, GarageBand, FL Studio, Office,
+  Fluent and future references, record designer/architect interviews, official
+  manuals, books, user controversies, learning paths and cognitive principles
+  before translating them into XiaoNian. Each adopted reference needs the chain
+  `original intent -> XiaoNian translation -> rejected counterexample ->
+  falsification test`; otherwise it remains inspiration only.
 - UI polish is not a separate decorative pass. Every later desktop UI slice
   must first invoke `ui-ux-pro-max`, then mine the installed component/reference
   library broadly enough to avoid stale, conservative layouts: timeline/progress,

@@ -190,6 +190,25 @@ immediate feedback for drag/drop, snap, preview, loading, blocker, stop, undo
 and degraded states. Vendor engine or performance claims are research leads
 only until primary-source or current-run evidence exists.
 
+Office/Fluent references are filtered into command architecture rules. The
+workbench needs a stable command surface, not command fragments mixed into copy.
+Undo/redo, save/version, timeline zoom, snap/grid and history live in a
+timeline-stage toolbar, preferably along the top or top-left of the waveform
+canvas. The toolbar may use icon plus short labels on desktop and icon-only
+compact buttons on narrow widths, but every icon-only command needs an
+accessible name, tooltip or long-press help, disabled reason and keyboard
+alternative. Selected clip/device actions stay in the selected-object lens;
+STOP and output authority stay in the global judgment strip. Do not import an
+Office skin, giant ribbon or dense row of text buttons that steals the timeline.
+
+Reference depth is a design-system input. Do not accept a reference because it
+looks professional in a screenshot. For each mature tool, first capture the
+maker's stated problem, official learning model, user controversy, psychology
+principle and XiaoNian translation. Intuitive design means users can infer the
+object, command owner, state, consequence, undo path and recovery path from the
+surface. If a component or pattern cannot be traced back to that human model,
+it remains decorative exploration and cannot close visual acceptance.
+
 ## Acceptance Gate
 
 A UI slice using this system remains blocked if it looks like a backend
@@ -201,6 +220,13 @@ unclear, motion has no task causality, or the primary object disappears behind
 large cards/drawers. Polished mockups outside the real XiaoNian shell or
 Workspace are exploration only. Browser/Electron evidence must cover the
 project matrix before any visual acceptance claim.
+
+Command acceptance is part of the same gate. If undo/redo appears inside a
+sentence, only inside the right inspector, as a random card footer, or as one
+of many equal text buttons without a stable toolbar position, the UI remains
+blocked. If icon buttons are unlabeled to assistive technology, lack tooltip or
+long-press explanation, hide disabled reasons, or cannot be reached by keyboard,
+the compact toolbar remains blocked.
 
 Model acceptance is part of visual acceptance. A slice cannot pass by changing
 theme, type, spacing or component shape if the production surface still lacks

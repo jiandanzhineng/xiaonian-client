@@ -231,6 +231,30 @@ operational. Evidence level: `implemented` for durable rule/matrix/test
 persistence; outward copy, benchmarks, user studies and validation automation
 remain `blocked`.
 
+2026-08-13 Office/Fluent command-architecture correction: the user identified a
+global reference gap. Mature productivity suites such as Microsoft Office and
+Fluent are now added to the reference set for command placement, task grouping,
+contextual tools, status surfaces and undo/redo discoverability. Adopted:
+stable quick-access history commands, task-scoped command bars, contextual
+object tools and predictable toolbar/status placement. Rejected: copying Office
+skin, building a giant ribbon, scattering duplicate command rows, hiding
+undo/redo in prose, or making the right inspector the only history owner.
+Next UI slice should move/reshape Workspace undo-redo-save/history into a
+timeline-stage toolbar with icon/short-label semantics and static/browser gates.
+Evidence level: `implemented` for durable planning only; production UI remains
+`blocked`.
+
+2026-08-13 deep-reference-learning correction: the user clarified that
+"deeply learn PR/FCP/Office/etc." means studying why the original architects
+and designers made the choices, including interviews, making-of notes, official
+manual structure, books, user controversies and human psychology. The durable
+reference gate is now `original intent -> XiaoNian translation -> rejected
+counterexample -> falsification test`. A screenshot, component, feature list,
+vibe phrase or shallow "looks like X" reference is not enough. Evidence level:
+`implemented` for research-rule persistence; actual long-form reading notes,
+source-by-source adoption tables, production UI changes and user acceptance
+remain `blocked`.
+
 2026-08-12 timeline-theater canvas-dominance slice: the newest production slice
 pushes the real Workspace away from a compact card board and toward the
 professional tactile workbench doctrine. `SceneProjectPanel.vue` now declares
