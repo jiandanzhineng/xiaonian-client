@@ -229,6 +229,22 @@ material/device/inspector consolidation, packaged/native, low-resource,
 real-user, independent-main-client and hardware evidence still require later
 slices.
 
+2026-08-12 current-build preview/full-memory operation correction: the user's
+latest runtime preference is now a durable verifier contract. The ordinary
+wrapped waveform browser verifier remains the full-speed/full-matrix local
+path, but the wrapper now actively sets `XIAONIAN_VERIFY_LOW_MEMORY=0` unless
+the operator explicitly passes `--low-memory`; stale shell environment is not
+allowed to silently slow normal evidence runs. `npm run
+verify:waveform-workspace:browser:preview` is the fast "show me the real
+current program" path: it pre-cleans, builds the current production artifact by
+default, runs one `1440/light/library` screenshot shard with deep interactions
+and extras off, keeps the screenshot, then performs the same cleanup-only and
+project-scoped residual-process gate. Evidence level: `mock-tested` for
+verifier operation, current screenshot generation and zero residual verifier
+processes. This is not product UI acceptance; whole-workbench flagship quality,
+native/package evidence, low-end product runtime, real-user review, independent
+main-client binding and hardware readback remain `blocked`.
+
 2026-08-11 waveform-pool natural preview correction: the next production slice
 turns compact waveform mini cards into previewable source objects instead of
 static thumbnails plus a detached toolbar button. Hover, keyboard focus and a

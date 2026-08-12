@@ -18,6 +18,7 @@
     "verify:ycy-audio:browser": "npm run build && node scripts/verify-ycy-audio-browser.js",
     "verify:native-desktop": "node scripts/verify-native-desktop.js",
     "verify:waveform-workspace:browser": "node scripts/run-waveform-workspace-browser-verifier.js",
+    "verify:waveform-workspace:browser:preview": "node scripts/run-waveform-workspace-browser-verifier.js --profile=preview",
     "verify:waveform-workspace:browser:raw": "node scripts/verify-waveform-workspace-browser.js",
     "verify:waveform-workspace:browser:exhaustive": "node scripts/run-waveform-workspace-browser-verifier.js --profile=exhaustive",
     "verify:waveform-workspace:browser:clean": "node scripts/verify-waveform-workspace-browser.js --cleanup-only",

@@ -5,6 +5,7 @@ const path = require('node:path');
 
 const root = path.join(__dirname, '..');
 const verifierScript = path.join(__dirname, 'verify-waveform-workspace-browser.js');
+const preCleanupArgs = [verifierScript, '--cleanup-only'];
 const cleanupArgs = [verifierScript, '--cleanup-only', '--keep-output'];
 const wrapperScriptName = path.basename(__filename);
 const verifierScriptName = path.basename(verifierScript);
@@ -12,6 +13,9 @@ const verifierScriptName = path.basename(verifierScript);
 function parseArgs(argv) {
   const result = {
     profile: 'full',
+    lowMemory: false,
+    skipBuild: false,
+    skipPreCleanup: false,
     verifierArgs: [],
   };
   for (let index = 0; index < argv.length; index += 1) {
@@ -25,17 +29,33 @@ function parseArgs(argv) {
       result.profile = arg.slice('--profile='.length);
       continue;
     }
+    if (arg === '--skip-build') {
+      result.skipBuild = true;
+      continue;
+    }
+    if (arg === '--low-memory') {
+      result.lowMemory = true;
+      continue;
+    }
+    if (arg === '--skip-pre-cleanup') {
+      result.skipPreCleanup = true;
+      continue;
+    }
     result.verifierArgs.push(arg);
   }
-  if (!['full', 'exhaustive'].includes(result.profile)) {
-    throw new Error('--profile must be full or exhaustive');
+  if (!['full', 'exhaustive', 'preview'].includes(result.profile)) {
+    throw new Error('--profile must be full, exhaustive or preview');
   }
   return result;
 }
 
-function runNode(args, envPatch = {}) {
+function npmCommand() {
+  return process.platform === 'win32' ? 'npm.cmd' : 'npm';
+}
+
+function runCommand(command, args, envPatch = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, args, {
+    const child = spawn(command, args, {
       cwd: root,
       env: {
         ...process.env,
@@ -50,9 +70,13 @@ function runNode(args, envPatch = {}) {
         return;
       }
       const suffix = signal ? `signal ${signal}` : `exit code ${code}`;
-      reject(new Error(`${path.basename(args[0])} failed with ${suffix}`));
+      reject(new Error(`${command} ${args.join(' ')} failed with ${suffix}`));
     });
   });
+}
+
+function runNode(args, envPatch = {}) {
+  return runCommand(process.execPath, args, envPatch);
 }
 
 function processRowsWithArgs() {
@@ -148,12 +172,24 @@ async function main() {
   const options = parseArgs(process.argv.slice(2));
   const envPatch = {
     XIAONIAN_VERIFY_CLEAN_SPLIT: process.env.XIAONIAN_VERIFY_CLEAN_SPLIT || '1',
+    XIAONIAN_VERIFY_LOW_MEMORY: options.lowMemory ? '1' : '0',
   };
   if (options.profile === 'exhaustive' && !process.env.XIAONIAN_VERIFY_DEEP_INTERACTIONS) {
     envPatch.XIAONIAN_VERIFY_DEEP_INTERACTIONS = 'all';
   }
+  if (options.profile === 'preview') {
+    if (!process.env.XIAONIAN_VERIFY_WIDTHS) envPatch.XIAONIAN_VERIFY_WIDTHS = '1440';
+    if (!process.env.XIAONIAN_VERIFY_THEMES) envPatch.XIAONIAN_VERIFY_THEMES = 'light';
+    if (!process.env.XIAONIAN_VERIFY_SOURCES) envPatch.XIAONIAN_VERIFY_SOURCES = 'library';
+    if (!process.env.XIAONIAN_VERIFY_SKIP_EXTRAS) envPatch.XIAONIAN_VERIFY_SKIP_EXTRAS = '1';
+    if (!process.env.XIAONIAN_VERIFY_DEEP_INTERACTIONS) envPatch.XIAONIAN_VERIFY_DEEP_INTERACTIONS = 'none';
+  }
   let runError = null;
   try {
+    if (!options.skipPreCleanup) await runNode(preCleanupArgs);
+    if (!options.skipBuild && !process.env.XIAONIAN_FRONTEND_URL) {
+      await runCommand(npmCommand(), ['run', 'build', '--', '--mode', 'production']);
+    }
     await runNode([verifierScript, ...options.verifierArgs], envPatch);
   } catch (error) {
     runError = error;

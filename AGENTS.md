@@ -91,6 +91,15 @@ For the waveform Workspace browser verifier, the ordinary
 `npm run verify:waveform-workspace:browser` path is a full-speed, full-matrix
 local run and must perform automatic verifier cleanup in `finally` plus a
 project-scoped residual-process scan before it can be counted as evidence.
+The ordinary wrapper owns this speed policy: it must force
+`XIAONIAN_VERIFY_LOW_MEMORY=0` unless the operator explicitly passes
+`--low-memory`, so stale shell environment does not silently turn the normal
+path back into the slow conservative profile. Use
+`npm run verify:waveform-workspace:browser:preview` for a fast current-build
+visual screenshot shard before design discussion; it still pre-cleans, builds
+the current production artifact by default, preserves screenshots, then runs
+the same cleanup/residual gate. Preview evidence helps the user see the real
+program quickly, but it never replaces the full visual acceptance matrix.
 Use `npm run verify:waveform-workspace:browser:exhaustive` when every library
 deep interaction point must run, and `npm run verify:waveform-workspace:browser:raw`
 only for debugging the verifier itself. A browser run that requires manual
