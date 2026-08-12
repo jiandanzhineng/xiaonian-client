@@ -1874,6 +1874,143 @@
 .scene-project__track-editor > header span { color: var(--xn-teal); font-size: 9px; white-space: nowrap; }
 .scene-project__track-editor > header strong { overflow: hidden; color: var(--xn-text); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
 .scene-project__track-editor > header small { color: var(--xn-muted); font-size: 9px; line-height: 1.35; }
+.scene-project__selected-object-lens {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+  padding: 5px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--scene-command-pink) 24%, transparent);
+  border-radius: 12px;
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--scene-command-pink) 10%, var(--xn-stage)), color-mix(in srgb, var(--xn-green) 6%, transparent)),
+    color-mix(in srgb, var(--xn-stage) 72%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 24%, transparent);
+}
+.scene-project__selected-object-lens[data-tone='blocked'] {
+  border-color: color-mix(in srgb, var(--xn-amber) 30%, transparent);
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--xn-amber) 9%, var(--xn-stage)), color-mix(in srgb, var(--xn-stage) 70%, transparent));
+}
+.scene-project__selected-object-lens[data-tone='readonly'] {
+  border-style: dashed;
+}
+.scene-project__selected-object-lens > header {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+}
+.scene-project__selected-object-lens > header span {
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+.scene-project__selected-object-lens em,
+.scene-project__selected-object-lens strong,
+.scene-project__selected-object-lens small,
+.scene-project__selected-object-lens p {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.scene-project__selected-object-lens em {
+  color: color-mix(in srgb, var(--scene-command-pink) 72%, var(--xn-teal));
+  font-size: 8px;
+  font-style: normal;
+  font-weight: 820;
+}
+.scene-project__selected-object-lens strong {
+  color: var(--xn-text);
+  font-size: 11px;
+}
+.scene-project__selected-object-lens small {
+  min-height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding-inline: 6px;
+  border: 1px solid color-mix(in srgb, var(--xn-green) 16%, transparent);
+  border-radius: 999px;
+  color: var(--xn-teal);
+  background: color-mix(in srgb, var(--xn-green) 7%, transparent);
+  font-size: 7px;
+  font-weight: 780;
+}
+.scene-project__object-wave {
+  min-width: 0;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--xn-text) 7%, transparent);
+  border-radius: 9px;
+  background:
+    linear-gradient(to right, color-mix(in srgb, var(--xn-text) 5%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--scene-command-pink) 8%, transparent), color-mix(in srgb, var(--xn-green) 6%, transparent));
+  background-size: 25% 100%, auto;
+}
+.scene-project__object-wave svg {
+  width: 100%;
+  height: 100%;
+}
+.scene-project__object-wave polyline {
+  fill: none;
+  stroke: color-mix(in srgb, var(--scene-command-pink) 74%, var(--xn-green));
+  stroke-width: 3;
+  vector-effect: non-scaling-stroke;
+}
+.scene-project__object-wave span {
+  padding-inline: 7px;
+  color: var(--xn-muted);
+  font-size: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.scene-project__object-metrics {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 3px;
+  margin: 0;
+}
+.scene-project__object-metrics div {
+  min-width: 0;
+  min-height: 25px;
+  display: grid;
+  align-content: center;
+  gap: 1px;
+  padding: 3px 4px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--xn-stage) 74%, transparent);
+}
+.scene-project__object-metrics dt,
+.scene-project__object-metrics dd {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.scene-project__object-metrics dt {
+  color: var(--xn-muted);
+  font-size: 6.5px;
+}
+.scene-project__object-metrics dd {
+  color: var(--xn-text);
+  font-size: 8px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 760;
+}
+.scene-project__selected-object-lens p {
+  margin: 0;
+  color: var(--xn-muted);
+  font-size: 8px;
+  line-height: 1.2;
+}
 .scene-project__track-blocker,
 .scene-project__track-readonly { min-height: 44px; display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px; border-radius: 12px; color: #8a5200; background: color-mix(in srgb, var(--xn-amber) 8%, var(--xn-stage)); font-size: 9px; line-height: 1.35; }
 .scene-project__track-readonly { color: var(--xn-teal); background: color-mix(in srgb, var(--xn-teal) 7%, var(--xn-stage)); }

@@ -239,6 +239,26 @@ drawing, selected-inspector polish, pink/Fira visual translation, packaged/
 native, real-user, independent-main-client and hardware evidence remain
 `blocked`.
 
+2026-08-12 selected-object lens slice: the newest focused production slice
+adds a compact object lens at the top of the right inspector so the sidecar
+visibly edits the same clip or track the user selected on the timeline.
+`SceneProjectPanel.vue` now derives `selectedObjectLens` from the selected
+track/clip/material/timing model and renders `data-layout="selected-object-lens"`
+with a mini waveform plus concrete `起点 / 片段 / 循环 / 轨道` metrics before
+the current-value controls. `workspace.css` keeps the lens to a dense mini
+timeline card rather than a drawer, board or manager. Static/browser contracts
+reject stale object-lens board/drawer/manager shapes, require waveform points,
+clip/track identity, material text, timing metrics and compact height. Focused
+evidence passed syntax, layout contracts, waveform draft tests, `git diff
+--check` and current-build browser shards at `1440/light/library` and
+`320/light/library`; peak child RSS stayed below `1GB` (`746MB`/`894MB`) and
+cleanup reported zero wrapper descendants and zero project-scoped residues.
+Evidence level: focused `mock-tested`. This still is not whole-workbench
+acceptance: the global status hierarchy, source intake elegance, fleet/header
+density, phone lower-priority access, persistent material/project library,
+animated preview, pink/Fira production translation, packaged/native, real-user,
+independent-main-client and hardware evidence remain `blocked`.
+
 2026-08-11 actual-use-first and flagship-quality correction: the user clarified
 that XiaoNian must be beautiful, useful and intuitive together, close to an
 Apple-level priority/feel standard, and strong enough to serve as a flagship
@@ -2131,39 +2151,42 @@ material library, backend payload storage, project versioning, low-end proof,
 packaged/native proof, real-user approval, independent main-client binding or
 hardware readback. Whole-workbench flagship acceptance remains `blocked`.
 
-## Current Round: Selected-Object Sidecar And Template Rail
+## Current Round: Selected-Object Lens
 
-Live objective: keep the waveform Workspace's right side as a selected-object
-inspector, not a hidden control center or another parameter board. This focused
-slice changes production Workspace markup/CSS plus static/browser contracts; it
-does not add hardware execution, change scheduling, touch BLE/MQTT, alter
-credentials, call models or bind a real independent main client.
+Live objective: make the waveform Workspace's right inspector begin from the
+selected timeline object itself, not from a form-first parameter panel. This
+focused slice changes production Workspace markup/CSS plus static/browser
+contracts; it does not add hardware execution, change scheduling, touch BLE/
+MQTT, alter credentials, call models or bind a real independent main client.
 
-Actual-use script: the user selects a concrete device/channel/clip and expects
-the right side to edit that object first, while global defaults, recommendation
-templates and compile/review evidence stay compact helpers. The user should
-not scroll through a global rhythm deck or a template gallery before seeing the
-selected object and current timeline state.
+Actual-use script: the user drags two waveform mini cards onto a concrete
+device/channel lane, clicks the second clip, and expects the right side to
+prove which object is selected before offering controls. The first visible
+right-side region should show clip/track identity, device/channel owner,
+material, waveform shape, start, duration, loop count and track span; only then
+should duration, loop, start, countdown and material controls appear.
 
-2026-08-12 focused evidence update: `SceneProjectPanel.vue` now marks the
-sidecar as `data-layout="selected-object-dock"`, replaces the old
-`scene-project__sidecar-panel--controls` plus `.scene-project__control-deck`
-with `.scene-project__default-dock` / `data-layout="compact-defaults"`, and
-renames the template surface to `.scene-project__template-rail` /
-`data-layout="compact-template-rail"`. `workspace.css` compresses default
-current-value controls and template chips without importing Aceternity runtime
-code. `scripts/verify-waveform-workspace-browser.js` measures the selected
-object dock, default dock, template rail, stale-control count, compact history
-copy and current-value editability. `tests/frontend/layout-contract.test.mjs`
-rejects the old sidecar/control/template shapes and ensures full history
-meaning remains in ARIA while visible labels stay compact.
+2026-08-12 focused evidence update: `SceneProjectPanel.vue` now computes
+`selectedObjectLens` from the selected track, selected clip, material and
+timing model, and renders `data-layout="selected-object-lens"` before the
+right-side current-value controls. `workspace.css` keeps the lens as a compact
+mini timeline card with a 24px object waveform and four dense metric cells,
+not a drawer, board or manager. `scripts/verify-waveform-workspace-browser.js`
+measures the lens layout, waveform points, metrics, text and height, rejects
+stale object-lens board/drawer/manager class names, then selects the exact
+second clip in the real browser path to prove the lens mirrors the clicked
+timeline object. `tests/frontend/layout-contract.test.mjs` requires the lens
+markup/CSS and rejects the stale management-board shapes.
 
 Evidence level: focused `mock-tested` by script syntax, layout contracts,
-waveform draft tests, browser clean/previews and targeted current-build browser
-shards. The generated preview screenshot remains
-`output/playwright/waveform-workspace/1440-light-library.png`. This is not final
-flagship acceptance: the user's annotated screenshot still exposes a broader
-space-budget class involving the global status strip, source buttons, fleet
-headers, lane/canvas ratio and right-side form density. Packaged/native,
-low-resource, real-user, independent-main-client and hardware evidence remain
-`blocked`.
+waveform draft tests, `git diff --check` and targeted current-build browser
+shards at `1440/light/library` and `320/light/library`. The retained
+screenshots are `output/playwright/waveform-workspace/1440-light-library.png`,
+`output/playwright/waveform-workspace/320-light-library.png`,
+`output/playwright/waveform-workspace/320-light-library-editor.png` and
+`output/playwright/waveform-workspace/320-light-library-bottom.png`. This is
+not final flagship acceptance: the user's broader space-budget and interaction
+critique still applies to global status, source intake, fleet headers,
+timeline visual richness, persistent material/project library, animated
+preview, phone lower-priority access, packaged/native, low-resource, real-user,
+independent-main-client and hardware evidence.

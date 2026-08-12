@@ -1841,6 +1841,43 @@ const selectedClipActionSummary = computed(() => {
   if (!cell?.editable || cell.blocked || !clip) return '未选中可编辑片段';
   return `${selectedTrackClipLabel.value} · ${formatControlDuration(selectedTrackClipActiveMs.value)} · ${materialLabelForClip(cell, clip)}`;
 });
+const selectedObjectLens = computed(() => {
+  const current = selectedTrack.value;
+  const cell = current?.cell;
+  if (!current || !cell) return null;
+  const clip = selectedTrackClip.value;
+  const editableClip = Boolean(cell.editable && !cell.blocked && clip);
+  const durationMs = editableClip ? Math.max(0, Number(clip.durationMs) || 0) : 0;
+  const loopCount = editableClip ? Math.max(1, Number(clip.loopCount) || 1) : 0;
+  const startMs = editableClip ? Math.max(0, Number(clip.startMs) || 0) : 0;
+  const activeMs = durationMs * Math.max(1, loopCount || 1);
+  const totalMs = editableClip ? trackCellTotalMs(cell) : 0;
+  const previewPoints = editableClip ? timelineClipPreviewPoints(cell, clip) : '';
+  const material = editableClip ? materialLabelForClip(cell, clip) : materialLabelForCell(cell);
+  const state = cell.blocked ? '待证据' : (!cell.editable ? '只读输入' : trackCellStateLabel(cell));
+  const detail = cell.blocked
+    ? (cell.detail || '该能力等待证据后才可编排。')
+    : (!cell.editable ? (cell.detail || '输入状态会参与闭环判断。') : `${trackCellStartLine(cell)} · ${trackCellTimingLine(cell)}`);
+  return {
+    tone: trackCellTone(cell),
+    device: current.row.label,
+    deviceShort: selectedTrackCompactRowLabel.value,
+    lane: cell.label,
+    state,
+    detail,
+    clipLabel: editableClip ? selectedTrackClipLabel.value : '轨道',
+    material,
+    previewPoints,
+    hasPreview: previewPoints.length > 0,
+    metrics: [
+      { key: 'start', label: '起点', value: editableClip ? formatControlDuration(startMs) : '—' },
+      { key: 'duration', label: '片段', value: editableClip ? formatControlDuration(durationMs) : '—' },
+      { key: 'loop', label: '循环', value: editableClip ? `${loopCount} 次` : '—' },
+      { key: 'total', label: '轨道', value: editableClip ? formatControlDuration(totalMs || activeMs) : trackCellKindLabel(cell) },
+    ],
+    ariaLabel: `${current.row.label} ${cell.label} ${editableClip ? selectedTrackClipLabel.value : '轨道'}，${material}，${detail}`,
+  };
+});
 const activeEditableTrackCount = computed(() => boardTrackItems.value.filter(({ cell }) => cell.editable && !cell.blocked && trackCellValue(cell, 'enabled')).length);
 const blockedTrackCount = computed(() => boardTrackItems.value.filter(({ cell }) => cell.blocked).length);
 const selectedTrackMaterialId = computed(() => {
@@ -3940,6 +3977,31 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                 <strong>{{ selectedTrack.cell.label }}</strong>
                 <small>{{ selectedTrackClipLabel }} · {{ trackCellSummaryLine(selectedTrack.cell) }}</small>
               </header>
+              <section
+                v-if="selectedObjectLens"
+                class="scene-project__selected-object-lens"
+                data-layout="selected-object-lens"
+                :data-tone="selectedObjectLens.tone"
+                :aria-label="selectedObjectLens.ariaLabel"
+              >
+                <header>
+                  <span><em>{{ selectedObjectLens.clipLabel }}</em><strong>{{ selectedObjectLens.deviceShort }} · {{ selectedObjectLens.lane }}</strong></span>
+                  <small>{{ selectedObjectLens.state }}</small>
+                </header>
+                <div class="scene-project__object-wave" role="img" :aria-label="`选中对象波形，${selectedObjectLens.material}`">
+                  <svg v-if="selectedObjectLens.hasPreview" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true">
+                    <polyline :points="selectedObjectLens.previewPoints" />
+                  </svg>
+                  <span v-else>{{ selectedObjectLens.material }}</span>
+                </div>
+                <dl class="scene-project__object-metrics" aria-label="选中对象具体参数">
+                  <div v-for="metric in selectedObjectLens.metrics" :key="metric.key">
+                    <dt>{{ metric.label }}</dt>
+                    <dd>{{ metric.value }}</dd>
+                  </div>
+                </dl>
+                <p>{{ selectedObjectLens.material }} · {{ selectedObjectLens.detail }}</p>
+              </section>
               <p v-if="selectedTrack.cell.blocked" class="scene-project__track-blocker"><TriangleAlert :size="15" />{{ selectedTrack.cell.detail || '该能力等待官方、第一方或硬件证据。' }}</p>
               <p v-else-if="!selectedTrack.cell.editable" class="scene-project__track-readonly"><Activity :size="15" />{{ selectedTrack.cell.detail || '这是输入或状态轨道，后续用于触发、学习和闭环判断。' }}</p>
               <template v-else>

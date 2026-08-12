@@ -1006,6 +1006,10 @@ async function assertWaveformSpaceBudget(page, width, theme, source) {
           text: (element.innerText || element.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 80),
         };
       });
+    const selectedObjectLens = document.querySelector('.scene-project__selected-object-lens');
+    const selectedObjectLensWaveform = selectedObjectLens?.querySelector('.scene-project__object-wave polyline') || null;
+    const selectedObjectMetricCount = selectedObjectLens?.querySelectorAll('.scene-project__object-metrics div').length || 0;
+    const staleObjectLensBoards = Array.from(document.querySelectorAll('.scene-project__object-lens-drawer, .scene-project__object-lens-board, .scene-project__object-lens-manager')).length;
     const staleControlPanels = Array.from(document.querySelectorAll('.scene-project__sidecar-panel--controls, .scene-project__control-deck, .scene-project__quick')).length;
     const reviewDock = document.querySelector('.scene-project__review-dock');
     const reviewSummary = document.querySelector('.scene-project__review-dock > summary');
@@ -1122,6 +1126,12 @@ async function assertWaveformSpaceBudget(page, width, theme, source) {
         ? new Set(defaultValuePickers.map((picker) => picker.y)).size
         : 0,
       selectedTrackValuePickers,
+      selectedObjectLens: rectOf(selectedObjectLens),
+      selectedObjectLensLayout: selectedObjectLens?.getAttribute('data-layout') || '',
+      selectedObjectLensText: (selectedObjectLens?.innerText || selectedObjectLens?.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 260),
+      selectedObjectLensWaveformPoints: (selectedObjectLensWaveform?.getAttribute('points') || '').trim(),
+      selectedObjectMetricCount,
+      staleObjectLensBoards,
       defaultDockText: (defaultDock?.innerText || defaultDock?.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 240),
       staleControlPanels,
       reviewDock: rectOf(reviewDock),
@@ -1214,6 +1224,12 @@ async function assertWaveformSpaceBudget(page, width, theme, source) {
     assert.ok(geometry.firstRowTemplateCount >= Math.min(3, geometry.templateCards.length), `${width}px ${theme} ${source} recommended projects should use one rail before growing down: ${JSON.stringify(geometry)}`);
   }
   assert.equal(geometry.sidecarLayout, 'selected-object-dock', `${width}px ${theme} ${source} right sidecar must be selected-object-first: ${JSON.stringify(geometry)}`);
+  assert.equal(geometry.selectedObjectLensLayout, 'selected-object-lens', `${width}px ${theme} ${source} selected inspector must start with an object lens, not form controls: ${JSON.stringify(geometry)}`);
+  assert.equal(geometry.staleObjectLensBoards, 0, `${width}px ${theme} ${source} selected-object lens must not become another drawer or board: ${JSON.stringify(geometry)}`);
+  assert.ok(geometry.selectedObjectMetricCount >= 4, `${width}px ${theme} ${source} selected-object lens must preserve concrete start/duration/loop/track metrics: ${JSON.stringify(geometry)}`);
+  assert.match(geometry.selectedObjectLensText, /片段|轨道/, `${width}px ${theme} ${source} selected-object lens should identify the current clip or track: ${JSON.stringify(geometry)}`);
+  assert.match(geometry.selectedObjectLensText, /起点[\s\S]*片段[\s\S]*循环[\s\S]*轨道/, `${width}px ${theme} ${source} selected-object lens should show concrete timing metrics before form controls: ${JSON.stringify(geometry)}`);
+  assert.ok(geometry.selectedObjectLens?.height <= (width <= 480 ? 160 : 118), `${width}px ${theme} ${source} selected-object lens must stay compact, not become a tall card board: ${JSON.stringify(geometry)}`);
   assert.equal(geometry.defaultDockLayout, 'compact-defaults', `${width}px ${theme} ${source} rhythm/countdown defaults must be a compact dock, not a sidecar control center: ${JSON.stringify(geometry)}`);
   assert.equal(geometry.staleControlPanels, 0, `${width}px ${theme} ${source} old rhythm/control sidecar panels must not exist: ${JSON.stringify(geometry)}`);
   assert.ok(geometry.defaultDock?.height <= (width <= 480 ? 620 : width <= 900 ? 440 : 218), `${width}px ${theme} ${source} global defaults must remain a current-value dock, not a tall parameter manager: ${JSON.stringify(geometry)}`);
@@ -1928,6 +1944,15 @@ async function main() {
             assert.ok(String(await secondAddedClip.locator('.scene-project__clip-waveform polyline').getAttribute('points') || '').trim().length > 0, 'selected clip mini waveform needs real SVG points');
             const selectedClipEditor = page.locator('.scene-project__track-editor').first();
             assert.match(await selectedClipEditor.innerText(), new RegExp(`片段\\s+${secondAddedClipIndex + 1}/${clipCountAfterDrop}`), 'inspector should identify the selected clip, not only the first clip');
+            const selectedObjectLens = selectedClipEditor.locator('.scene-project__selected-object-lens');
+            assert.equal(await selectedObjectLens.count(), 1, 'inspector should begin with one selected-object lens, not raw form controls');
+            assert.equal(await selectedObjectLens.getAttribute('data-layout'), 'selected-object-lens', 'selected-object lens must declare its layout contract');
+            const selectedObjectLensText = await selectedObjectLens.innerText();
+            assert.match(selectedObjectLensText, new RegExp(`片段\\s+${secondAddedClipIndex + 1}/${clipCountAfterDrop}`), 'selected-object lens should mirror the clicked second clip');
+            assert.match(selectedObjectLensText, /起点[\s\S]*片段[\s\S]*循环[\s\S]*轨道/, 'selected-object lens should show start, duration, loop and track span before controls');
+            assert.match(selectedObjectLensText, new RegExp(escapeRegExp(selectedBatchLabels[1])), 'selected-object lens should name the selected waveform material');
+            assert.ok(await selectedObjectLens.locator('.scene-project__object-wave polyline').count() >= 1, 'selected-object lens needs its own waveform miniature');
+            assert.ok(String(await selectedObjectLens.locator('.scene-project__object-wave polyline').getAttribute('points') || '').trim().length > 0, 'selected-object lens waveform must have real SVG points');
             const clipSourceControl = selectedClipEditor.locator('.scene-project__clip-source');
             assert.equal(await clipSourceControl.count(), 1, 'inspector should use one compact current-clip waveform selector instead of sparse waveform buttons');
             assert.doesNotMatch(await clipSourceControl.innerText(), /电刺激波形|选择波形/, 'clip source selector should not expose old professional or panel-style wording');

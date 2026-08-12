@@ -164,6 +164,16 @@ accessibility meaning remain available. Geometry and real drag/drop-preview
 evidence must prove canvas dominance; absence of horizontal overflow is not
 enough.
 
+Selected Object Lens is the first contract inside the selected-object dock. The
+right inspector should begin by proving which timeline object the user is
+editing: selected clip or track identity, concrete device/channel owner,
+material/source, waveform miniature, start, duration, loop count and total
+track span. The lens is a compact magnifier for the clip/region/lane, not a
+second control center, global-default board, AI comments panel, log drawer or
+protocol-parameter manager. Future protocol translation, blockers or XiaoNian
+suggestions may attach to it only when they remain object-local, compact,
+timeline-returnable and verified by browser geometry gates.
+
 Creative-tool references are filtered into four implementation rules: data
 model first, object-local progressive disclosure, editable smart defaults, and
 immediate feedback for drag/drop, snap, preview, loading, blocker, stop, undo
@@ -469,3 +479,20 @@ contracts and the current browser shard reject first-clip-only rendering and
 text-only clip pills. This improves model truth but does not close whole-
 workbench flagship acceptance, 320 deep-interaction stability, persistent
 material storage, animated preview, packaged/native proof or hardware evidence.
+
+2026-08-12 `mock-tested`: the twenty-first production adoption slice adds the
+Selected Object Lens to the real right inspector. `SceneProjectPanel.vue` now
+derives `selectedObjectLens` from the selected track, selected clip, material
+and timing model; the dock renders `data-layout="selected-object-lens"` before
+the current-value controls. It shows clip/track identity, device/channel owner,
+material text, a 24px waveform miniature and four concrete metrics: start,
+clip duration, loop count and track span. This adopts the current-object focus
+from lens/focus-card/stateful-feedback references while rejecting React/
+Tailwind/Motion imports, giant boards, drawers and detached managers. Static
+contracts and browser shards at `1440/light/library` and `320/light/library`
+prove the selected second timeline clip appears in the lens with real SVG
+points, concrete timing labels, compact height, output-free preview, stop and
+zero verifier residue. This is focused inspector ownership evidence only; the
+whole Workspace still needs flagship composition, persistent material/project
+storage, animated preview, packaged/native proof, low-resource proof,
+real-user approval and hardware readback before acceptance.
