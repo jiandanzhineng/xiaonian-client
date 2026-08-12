@@ -100,6 +100,7 @@ const TIMELINE_MAGNETIC_SNAP_MAX_MS = 360;
 const TIMELINE_DRAG_EXTEND_MIN_MS = 60_000;
 const TIMELINE_DRAG_EXTEND_MAX_MS = 3_600_000;
 const TIMELINE_CLIP_RHYTHM_MAX_TICKS = 12;
+const PREVIEW_TARGET_VISIBLE_LIMIT = 12;
 const PREVIEW_STOP_INTENT_GUARD_MS = 1200;
 
 function selectedWaveformForMaterialContext() {
@@ -191,7 +192,9 @@ const previewProgress = computed(() => {
   return Math.min(1, Math.max(0, (Number(run?.logicalNowMs) || 0) / total));
 });
 const previewRemainingMs = computed(() => Math.max(0, (Number(previewRun.value?.totalDurationMs) || 0) - (Number(previewRun.value?.logicalNowMs) || 0)));
-const previewTargets = computed(() => (Array.isArray(previewRun.value?.outputTargets) ? previewRun.value.outputTargets : []).slice(0, 12));
+const previewOutputTargets = computed(() => (Array.isArray(previewRun.value?.outputTargets) ? previewRun.value.outputTargets : []));
+const previewTargets = computed(() => previewOutputTargets.value.slice(0, PREVIEW_TARGET_VISIBLE_LIMIT));
+const previewTargetOverflowCount = computed(() => Math.max(0, previewOutputTargets.value.length - PREVIEW_TARGET_VISIBLE_LIMIT));
 const timelineProjectDuration = computed(() => {
   const project = draftState.value.project;
   return Math.max(
@@ -1094,11 +1097,30 @@ function formatControlCompactDuration(value) {
 function millisecondsFromSeconds(value, fallback = 0) {
   const seconds = Number(value);
   if (!Number.isFinite(seconds)) return fallback;
-  return Math.round(seconds * 1000);
+  return normalizeTimelineMs(seconds * 1000, { fallback });
+}
+
+function normalizeTimelineInteger(value, fallback = 0, min = 0, max = Number.MAX_SAFE_INTEGER) {
+  const numeric = Number(value);
+  const resolved = Number.isFinite(numeric) ? numeric : fallback;
+  return Math.min(max, Math.max(min, Math.round(resolved)));
+}
+
+function normalizeTimelineMs(value, options = {}) {
+  const {
+    fallback = 0,
+    min = 0,
+    max = 3_600_000,
+  } = options;
+  return normalizeTimelineInteger(value, fallback, min, max);
+}
+
+function normalizeTimelineLoopCount(value, fallback = 1) {
+  return normalizeTimelineInteger(value, fallback, 1, 512);
 }
 
 function clampMilliseconds(value, min, max) {
-  return Math.min(max, Math.max(min, Math.round(Number(value) || 0)));
+  return normalizeTimelineMs(value, { min, max });
 }
 
 function updateTrackCellSeconds(cell, field, seconds, minMs = 0, maxMs = 3_600_000) {
@@ -1106,7 +1128,7 @@ function updateTrackCellSeconds(cell, field, seconds, minMs = 0, maxMs = 3_600_0
 }
 
 function updateTrackCellLoopCount(cell, value) {
-  updateTrackCell(cell, 'loopCount', Math.min(512, Math.max(1, Math.round(Number(value) || 1))));
+  updateTrackCell(cell, 'loopCount', normalizeTimelineLoopCount(value));
 }
 
 function updateEngineeringSeconds(field, seconds, minMs = 0, maxMs = 3_600_000) {
@@ -1123,7 +1145,7 @@ function updateEngineeringMilliseconds(field, value, minMs = 0, maxMs = 3_600_00
 
 function updateEngineeringCount(field, value) {
   commitWorkspaceMutation(engineeringHistoryLabel(field), () => {
-    engineering[field] = Math.min(512, Math.max(1, Math.round(Number(value) || 1)));
+    engineering[field] = normalizeTimelineLoopCount(value);
   }, { coalesceKey: `engineering:${field}` });
 }
 
@@ -1474,9 +1496,9 @@ function normalizeTrackClip(cell, clip = {}, index = 0) {
   return {
     id: normalizedClipId(clip.id, `${cell.key}-clip-${index + 1}`),
     materialId: String(clip.materialId || cell.materialId || 'current'),
-    startMs: Math.max(0, Math.round(Number(clip.startMs ?? cell.startMs) || 0)),
-    durationMs: Math.max(MIN_TIMELINE_CLIP_MS, Math.round(Number(clip.durationMs ?? cell.durationMs) || MIN_TIMELINE_CLIP_MS)),
-    loopCount: Math.max(1, Math.min(512, Math.round(Number(clip.loopCount ?? cell.loopCount) || 1))),
+    startMs: normalizeTimelineMs(clip.startMs ?? cell.startMs, { fallback: cell.startMs || 0 }),
+    durationMs: normalizeTimelineMs(clip.durationMs ?? cell.durationMs, { fallback: cell.durationMs || MIN_TIMELINE_CLIP_MS, min: MIN_TIMELINE_CLIP_MS, max: MAX_TIMELINE_LOOP_MS }),
+    loopCount: normalizeTimelineLoopCount(clip.loopCount ?? cell.loopCount),
   };
 }
 
@@ -1596,12 +1618,12 @@ function updateTrackCell(cell, field, value) {
       const index = selectedClipIndexForCell(cell);
       const target = { ...(clips[index] || clips[0] || normalizeTrackClip(cell, {}, 0)) };
       if (field === 'materialId') target.materialId = String(value || cell.materialId || 'current');
-      else if (field === 'loopCount') target.loopCount = Math.max(1, Math.min(512, Math.round(Number(value) || 1)));
-      else if (field === 'durationMs') target.durationMs = Math.max(MIN_TIMELINE_CLIP_MS, Math.round(Number(value) || MIN_TIMELINE_CLIP_MS));
-      else target[field] = Math.max(0, Math.round(Number(value) || 0));
+      else if (field === 'loopCount') target.loopCount = normalizeTimelineLoopCount(value);
+      else if (field === 'durationMs') target.durationMs = normalizeTimelineMs(value, { fallback: MIN_TIMELINE_CLIP_MS, min: MIN_TIMELINE_CLIP_MS, max: MAX_TIMELINE_LOOP_MS });
+      else target[field] = normalizeTimelineMs(value);
       clips[index] = normalizeTrackClip(cell, target, index);
       syncTrackCellEditFromClips(cell, edit, clips);
-    } else edit[field] = Math.round(Number(value) || 0);
+    } else edit[field] = normalizeTimelineMs(value);
     trackCellOverrides[cell.key] = edit;
   }, { coalesceKey: `track:${cell.key}:${field}` });
 }
@@ -1691,6 +1713,8 @@ function matrixCellForTrack(slot, track, endpointId, channel = track.channel || 
     channel,
     label,
     kind: track.kind,
+    role: track.role,
+    sourceTrack: track,
     material: material?.label || materialLabelForCell({ kind: track.kind }),
     materialId: material?.value || 'current',
     materialOptions: options,
@@ -3166,7 +3190,7 @@ function timelineRowPresetVisible(row, kind) {
 }
 
 function clampTimelineMs(value, min, max) {
-  return Math.min(max, Math.max(min, Math.round(Number(value) || 0)));
+  return normalizeTimelineMs(value, { min, max });
 }
 
 function snapTimelineMs(value, totalMs) {
@@ -3208,7 +3232,7 @@ function timelineSnapAnchorsForCell(cell, activeClipIndex = -1) {
 }
 
 function resolveTimelineMagneticSnap(cell, proposedMs, totalMs, activeClipIndex = -1, edge = 'start') {
-  const raw = Math.max(0, Math.round(Number(proposedMs) || 0));
+  const raw = normalizeTimelineMs(proposedMs);
   const gridValue = snapTimelineMs(raw, totalMs);
   const threshold = timelineMagneticSnapThreshold(totalMs);
   let best = null;
@@ -3228,7 +3252,7 @@ function resolveTimelineMagneticSnap(cell, proposedMs, totalMs, activeClipIndex 
     };
   }
   return {
-    value: Math.max(0, Math.round(best.value)),
+    value: normalizeTimelineMs(best.value),
     magnetic: true,
     label: best.label,
     kind: best.kind,
@@ -3268,14 +3292,14 @@ function cleanupTimelineDrag() {
 
 function updateTrackClip(cell, clipIndex, fields, label = '片段') {
   if (!cell?.editable || cell.blocked) return;
-  const index = Math.max(0, Math.round(Number(clipIndex) || 0));
+  const index = normalizeTimelineInteger(clipIndex, 0);
   commitWorkspaceMutation(`${cell.slotLabel || '轨道'} ${cell.label} ${label}`, () => {
     const edit = { ...trackCellEdit(cell) };
     const clips = trackCellClips(cell);
     const target = { ...(clips[index] || clips[0] || normalizeTrackClip(cell, {}, 0)), ...fields };
-    target.startMs = Math.max(0, Math.round(Number(target.startMs) || 0));
-    target.durationMs = Math.max(MIN_TIMELINE_CLIP_MS, Math.round(Number(target.durationMs) || MIN_TIMELINE_CLIP_MS));
-    target.loopCount = Math.max(1, Math.min(512, Math.round(Number(target.loopCount) || 1)));
+    target.startMs = normalizeTimelineMs(target.startMs);
+    target.durationMs = normalizeTimelineMs(target.durationMs, { fallback: MIN_TIMELINE_CLIP_MS, min: MIN_TIMELINE_CLIP_MS, max: MAX_TIMELINE_LOOP_MS });
+    target.loopCount = normalizeTimelineLoopCount(target.loopCount);
     target.materialId = String(target.materialId || cell.materialId || 'current');
     clips[index] = normalizeTrackClip(cell, target, index);
     syncTrackCellEditFromClips(cell, edit, clips);
@@ -3450,37 +3474,6 @@ function endTimelinePointerDrag() {
   timelineDrag.value = null;
 }
 
-function matchingSceneSlot(displaySlot) {
-  const profileId = displaySlot.profileId === 'cunzhi01.first-party' ? 'cunzhi01.v1' : displaySlot.profileId;
-  return sceneSlots.value.find((slot) => (
-    slot.profileId === profileId
-    && slot.instanceIndex === displaySlot.instance
-  )) || null;
-}
-
-function timelineCellKey(displaySlot, track, displayChannel) {
-  const slot = matchingSceneSlot(displaySlot);
-  if (!slot) return '';
-  if (displaySlot.blocked) return `${slot.id}:blocked`;
-  if (['dglab.coyote.v3', 'dglab.coyote.v4', 'ycy.ems.v1', 'ycy.ems.v2'].includes(slot.profileId)) {
-    return trackCellKey(slot, 'electrical.pulse', displayChannel || track?.channel || 'A');
-  }
-  if (slot.profileId === 'cunzhi01.v1') {
-    if (displaySlot.role === 'cunzhi.motion' || track?.role === 'cunzhi.motion') return trackCellKey(slot, 'vibration.power', 'M');
-    if (displaySlot.singleElectricalLane || track?.role === 'electrical.primary') return trackCellKey(slot, 'electrical.envelope', 'E');
-    return '';
-  }
-  if (slot.profileId === 'ycy.cup.v1') {
-    const endpointId = track?.actuator === 'vibration.mode' ? 'cup.motor.mode' : 'cup.motor.speed';
-    return trackCellKey(slot, endpointId, track?.channel || null);
-  }
-  if (slot.profileId === 'ycy.enema.v1') {
-    const endpointId = track?.actuator === 'pump.extraction' ? 'pump.extraction' : 'pump.peristaltic';
-    return trackCellKey(slot, endpointId, null);
-  }
-  return '';
-}
-
 function timelineRowTotalMs(row) {
   const cell = trackCellByKey(row?.cellKey);
   if (!cell?.editable || cell.blocked) return 0;
@@ -3567,115 +3560,62 @@ const timelineRows = computed(() => {
   if (!project) return [];
   const rows = [];
   const projectDuration = timelineProjectDuration.value;
-  for (const slot of displaySlots.value) {
-    if (slot.blocked) {
-      const cellKey = timelineCellKey(slot);
+  for (const matrixRow of trackMatrixRows.value) {
+    for (const cell of matrixRow.cells || []) {
+      const cellKey = cell.key;
+      const sourceTrack = cell.sourceTrack || null;
+      const rowBlockedReason = cell.blocked ? (cell.detail || '该轨道等待证据后启用。') : '';
+      const trackMeta = cell.kind === 'sensor'
+        ? '只读输入'
+        : (roleLabels[cell.role] || roleLabels[sourceTrack?.role] || trackCellKindLabel(cell));
+      const clips = rowBlockedReason || !cell.editable ? [] : timelineClipsForCell(cellKey, projectDuration);
+      const actuatorTrack = sourceTrack || (cell.kind === 'actuator' ? { id: cell.key, events: [] } : null);
+      const sensorBlocks = cell.kind === 'sensor'
+        ? [{
+          key: `${cell.key}:readonly`,
+          left: '0%',
+          width: '100%',
+          label: cell.detail || cell.material || '只读输入',
+        }]
+        : [];
       rows.push({
-        key: `${slot.key}:blocked`,
+        key: `${matrixRow.key}:${cell.key}`,
+        slotId: matrixRow.slotId || matrixRow.key,
         cellKey,
-        label: slot.label,
-        detail: `${roleLabels[slot.role] || slot.role} · 待证据`,
-        trackLabel: '待证据',
-        trackMeta: roleLabels[slot.role] || slot.role,
-        kind: 'blocked',
-        endpointId: '',
-      clips: [],
-      clipRows: 1,
-      points: '',
-      blocks: [],
-      blockedReason: slot.blockedReason || '该设备资料存在，但小念功能映射待核验。',
-      });
-      continue;
-    }
-    const sourceTracks = cunzhiProfileIds.has(slot.profileId)
-      ? project.tracks.filter((track) => track.role === 'electrical.primary' || track.role === 'cunzhi.motion')
-      : project.tracks.filter((track) => track.role === slot.role);
-    const tracks = slot.singleElectricalLane
-      ? [
-        sourceTracks.find((track) => track.role === 'electrical.primary'),
-        ...sourceTracks.filter((track) => track.role === 'cunzhi.motion'),
-      ].filter(Boolean)
-      : sourceTracks;
-    const visibleCellKeys = new Set();
-    for (const track of tracks) {
-      const displayChannel = cunzhiProfileIds.has(slot.profileId) && track.role === 'cunzhi.motion'
-        ? 'M'
-        : (slot.channelOverride || track.channel);
-      const cellKey = timelineCellKey(slot, track, displayChannel);
-      if (cellKey) visibleCellKeys.add(cellKey);
-      const cell = trackCellByKey(cellKey);
-      const rowBlockedReason = cell?.blocked ? (cell.detail || '该轨道等待证据后启用。') : '';
-      const roleLabel = roleLabels[slot.role] || slot.role;
-      const typedActuatorLabel = ['ycy.cup.v1', 'ycy.enema.v1'].includes(slot.profileId) && cell?.label
-        ? cell.label
-        : '';
-      const trackLabel = cunzhiProfileIds.has(slot.profileId) && track.role === 'cunzhi.motion'
-        ? 'M 震动'
-        : (cunzhiProfileIds.has(slot.profileId) && slot.singleElectricalLane ? 'E 电输出' : (typedActuatorLabel || (displayChannel ? `${displayChannel} 通道` : roleLabel)));
-      const clips = rowBlockedReason ? [] : timelineClipsForCell(cellKey, projectDuration);
-      rows.push({
-        key: `${slot.key}:${track.id}:${displayChannel || 'unit'}`,
-        cellKey,
-        label: slot.label,
-        detail: `${roleLabel}${displayChannel ? ` · ${displayChannel}` : ''}`,
-        trackLabel,
-        trackMeta: roleLabel,
-        kind: rowBlockedReason ? 'blocked' : track.kind,
+        label: matrixRow.label,
+        detail: cell.detail || trackMeta,
+        trackLabel: cell.label || trackMeta,
+        trackMeta,
+        kind: rowBlockedReason ? 'blocked' : cell.kind,
         endpointId: cell?.endpointId || '',
         clips,
         clipRows: timelineClipRowCount(clips),
         stack: timelineClipStackFromRenderedClips(clips),
-        points: rowBlockedReason ? '' : (track.kind === 'electrical' ? electricalPointsForCell(cell, project.durationMs) : ''),
-        blocks: rowBlockedReason ? [] : (track.kind === 'actuator' ? actuatorBlocks(track, project.durationMs) : []),
+        points: rowBlockedReason ? '' : (cell.kind === 'electrical' ? electricalPointsForCell(cell, project.durationMs) : ''),
+        blocks: rowBlockedReason ? [] : (cell.kind === 'actuator' ? actuatorBlocks(actuatorTrack, project.durationMs) : sensorBlocks),
         blockedReason: rowBlockedReason,
       });
-    }
-    if (cunzhiProfileIds.has(slot.profileId)) {
-      const realSlot = matchingSceneSlot(slot);
-      const matrixRow = trackMatrixRows.value.find((row) => row.key === realSlot?.id);
-      for (const cell of matrixRow?.cells || []) {
-        if (cell.kind !== 'sensor' || visibleCellKeys.has(cell.key)) continue;
-        rows.push({
-          key: `${slot.key}:${cell.key}`,
-          cellKey: cell.key,
-          label: slot.label,
-          detail: '输入状态',
-          trackLabel: cell.label,
-          trackMeta: '只读输入',
-          kind: 'sensor',
-          endpointId: cell.endpointId || '',
-          clips: [],
-          clipRows: 1,
-          points: '',
-          blocks: [{
-            key: `${cell.key}:readonly`,
-            left: '0%',
-            width: '100%',
-            label: cell.detail || cell.material || '只读输入',
-          }],
-          blockedReason: '',
-        });
-      }
     }
   }
   return rows;
 });
 const timelineGroups = computed(() => {
   const groups = [];
-  const byLabel = new Map();
+  const bySlotId = new Map();
   for (const row of timelineRows.value) {
-    if (!byLabel.has(row.label)) {
+    const groupKey = row.slotId || row.key;
+    if (!bySlotId.has(groupKey)) {
       const group = {
-        key: row.label,
+        key: groupKey,
         label: row.label,
         detail: row.blockedReason ? '功能映射待核验' : '同一设备实例的轨道一起调整',
         channels: [],
         rows: [],
       };
-      byLabel.set(row.label, group);
+      bySlotId.set(groupKey, group);
       groups.push(group);
     }
-    const group = byLabel.get(row.label);
+    const group = bySlotId.get(groupKey);
     group.rows.push(row);
     if (row.trackLabel && !group.channels.includes(row.trackLabel)) {
       group.channels.push(row.trackLabel);
@@ -4484,6 +4424,9 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                   <div v-if="previewTargets.length" class="scene-project__preview-targets" aria-label="不输出设备目标状态">
                     <span v-for="target in previewTargets" :key="target.targetKey" :data-zero="target.zero === true">
                       <strong>{{ scenePreviewTargetDisplay(sceneDraft.scene, target).label }}</strong><small>{{ scenePreviewTargetDisplay(sceneDraft.scene, target).value }}</small>
+                    </span>
+                    <span v-if="previewTargetOverflowCount" class="scene-project__preview-target-overflow" data-zero="false">
+                      <strong>还有 {{ previewTargetOverflowCount }} 个目标</strong><small>展开完整检查时继续保留，不再静默隐藏</small>
                     </span>
                   </div>
                   <p v-if="state.sceneProjectPreviewError"><TriangleAlert :size="14" />{{ state.sceneProjectPreviewError }}</p>

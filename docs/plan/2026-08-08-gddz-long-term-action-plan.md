@@ -16,7 +16,7 @@ ledger 和 verification matrix 合并生成，明确 `xiaonian-client/GDDZ` 是�
 许可审查的第三方/未确认来源，并保留小念对话默认首屏、系统级桌宠、状态上下文
 投影、语义控件和统一波形工作区等后续纠正。
 2026-08-13 起，波形/设备工作台还必须遵守
-`2026-08-13-workbench-plan-first-masterplan.md`：后续实现从 Block A-G 的成块战役
+`2026-08-13-workbench-plan-first-masterplan.md`：后续实现从 Block 0/A-G 的成块战役
 推进，不能再把单个截图症状、按钮文案、卡片缩放、折叠层或组件库效果当成一轮完整
 产品进度。
 读取桌面新增深度研究报告后，本计划进一步调整：Block 0 先于 Block A。也就是先收敛

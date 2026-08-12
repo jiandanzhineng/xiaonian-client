@@ -304,6 +304,27 @@ new library adoption, hardware calibration and CRDT/product capability claims.
 Evidence level: `implemented` for durable absorption and code spot-check;
 runtime convergence remains `blocked`.
 
+2026-08-13 Block 0 single-truth workbench model slice: the first plan-first
+production slice is now focused `mock-tested`. `SceneProjectPanel.vue` no
+longer lets the visible timeline rebuild track identity from `displaySlots`
+and mutable labels: `timelineRows` consumes `trackMatrixRows.value`, carries
+stable `slotId` and matrix `cellKey`, preserves source tracks, CUNZHI01
+`M 震动`, sensor read-only blocks, blocked cells and YCY cup/enema typed labels
+from the matrix, and `timelineGroups` groups by slot identity. The old unused
+`matchingSceneSlot()` / `timelineCellKey()` duplicate-derivation helpers are
+removed and guarded against return. Preview targets no longer disappear through
+a raw `slice(0, 12)`; the compact preview dock exposes `还有 N 个目标` when more
+output-free virtual targets exist. The edited time/loop paths now use
+`normalizeTimelineInteger()`, `normalizeTimelineMs()` and
+`normalizeTimelineLoopCount()`. Focused evidence: layout contracts `34/34`,
+waveform draft tests `21/21`, verifier syntax, production build, and current
+browser shard `1440/light/library` with direct drag/drop, exact second-clip
+selection, selected waveform actions, output-free virtual preview start/stop,
+cleanup residues `0` and peak child RSS `826MB`. Evidence level:
+`mock-tested`. This is not whole-workbench acceptance; project save/version,
+durable material references, full preview inspector, full visual matrix,
+native/package/low-resource/real-user and hardware evidence remain `blocked`.
+
 2026-08-12 timeline-theater canvas-dominance slice: the newest production slice
 pushes the real Workspace away from a compact card board and toward the
 professional tactile workbench doctrine. `SceneProjectPanel.vue` now declares
@@ -1277,15 +1298,19 @@ Final one-page visual acceptance remains `blocked`.
 
 ### Next Safe Slice
 
-Build a deterministic output-free virtual scene runner for the compiled plan.
-It must execute all logical targets against zero-only virtual fixtures on one
-injectable monotonic clock, enforce the ownership lease, latency compensation,
-late-action policy, bounded readback freshness, drift/disconnect cancellation
-and one final-zero acknowledgement barrier. Fault, race, restart and mutation
-tests must prove no target continues after a sibling fails. The runner must not
-accept physical identifiers or call `OutputScheduler`. Only after this layer is
-falsifiable should the workspace add a visual multi-track editor and guarded
-physical-binding design. No physical output is authorized.
+Proceed to the plan-first Block A project/version foundation, unless the user
+explicitly reprioritizes Block B material-library work. The next slice should
+turn the disabled `版本待接` toolbar affordance into a real output-free local
+project snapshot path: define the minimum `xiaonian.workbench.project.v1`
+snapshot shape from the now-single track matrix, save a named local version,
+show timestamp and change summary, restore it without losing undo recovery, and
+prove refresh persistence without storing credentials, hardware authorization,
+raw physical identifiers or private chat content. Required evidence: static
+contracts that reject fake disabled placeholders and secret-bearing snapshots,
+model tests for save/restore/migration failure, a current browser shard proving
+the toolbar flow on the real Workspace, updated matrix/ledgers, and no physical
+output. Whole-workbench flagship visual acceptance remains blocked until later
+Blocks C-E.
 
 Updated: 2026-08-09.
 
@@ -1300,7 +1325,7 @@ Updated: 2026-08-09.
 | P0 | Add GDDZ latency instrumentation before optimizing models | Backend HTTP route, output-scheduler and replay-player P50/P95/P99 baseline is `mock-tested` through `/api/diagnostics/latency`; UI input, intent, model first-token, tool, dispatch, readback, auto-stop, low-end benchmark, fresh install and hardware latency remain `blocked` |
 | P0 | Correct the GDDZ desktop information architecture against the refactored `main` baseline | `implemented`: `2026-08-09-desktop-capability-responsibility-audit.md` inventories ownership and missing depth. Conversation-first cold start and separate pet are `mock-tested`; latest user review rejects the independent control-center destination. Acceptance now requires `小念/工作区/玩法/设置` plus contextual global state, with device/control settings in Settings, realtime waveform/scene work in Workspace and raw audit in advanced diagnostics, followed by full visual/interaction evidence |
 | P0 | Replace the in-client pet panel with a true global desktop pet window | Separate renderer/lifecycle plus compact-orb/expanded-card native geometry, sender-scoped layout IPC, v2 anchor/diameter/card persistence, direct orb resize, visible southeast card resize, keyboard movement, negative-coordinate contract tests and current Electron CDP edge screenshots are `mock-tested`. Remaining acceptance is full eight-edge live verification, multi-display/DPI/disconnect/restart matrix, main-client native size controls, packaged platforms, fresh install, low-resource measurement and real-user acceptance |
-| P0 | Consolidate waveform authoring, replay and multi-device scenes into one native workspace | `mock-tested`: one desktop workspace owns `波形库`, YCY audio/recording input and Pulse-file import; a canonical explicit-unit project compiles logical DG-Lab V3/V4, YCY EMS V1/V2 and fail-closed CUNZHI01 electrical targets plus typed YCY cup/enema/CUNZHI01 action tracks, with per-target fidelity and a non-executable final-zero plan. The durable model gate now requires source material records, device instances, typed lanes, clips/regions, playhead, selection, history, output-free preview, transparent templates, routing/translation and evidence to be exposed before visual acceptance. Still required: deterministic virtual scene scheduling/readback/drift/disconnect/stop acknowledgement, persistent project materials, richer timeline drawing, durable undo/version, stale-preview revisioning, project migration and recovery. Physical binding and Tavern editor convergence remain blocked |
+| P0 | Consolidate waveform authoring, replay and multi-device scenes into one native workspace | `mock-tested`: one desktop workspace owns `波形库`, YCY audio/recording input and Pulse-file import; a canonical explicit-unit project compiles logical DG-Lab V3/V4, YCY EMS V1/V2 and fail-closed CUNZHI01 electrical targets plus typed YCY cup/enema/CUNZHI01 action tracks, with per-target fidelity and a non-executable final-zero plan. The output-free virtual scene runner has focused evidence for monotonic clock, late-action fencing, disconnect cancellation and final virtual zero. The first Block 0 model slice now makes visible timeline rows consume `trackMatrixRows`, groups by stable slot identity, discloses preview-target overflow and removes stale display-slot re-derivation helpers. Still required: Block A project save/version, Block B durable material/payload library, Block C whole-stage composition, Block D fuller device-instance lane expansion, Block E richer clip/preview/overlap loop, Block F XiaoNian repair/settings projection, Block G global-pet alignment, stale-preview revisioning, project migration and recovery. Physical binding and Tavern editor convergence remain blocked |
 | P1 | Prove installed-client activation and compatibility fallback | `mock-tested`: exact three-source URL grammar, cold/warm/macOS lifecycle, main-renderer-ready queue, sender guards, live current-worktree second-instance dispatch and two mutation controls. Still `blocked`: signed packaged macOS/Windows/Linux registration and OS dispatch, clean install/upgrade/competing install, unavailable-client recovery and safe Tavern editor convergence |
 | P1 | Extend safe role cards and global pet personalization beyond the current workbenches | `mock-tested`: JSON role-card preview/apply/export and independent revision-aware pet appearance, motion, size, density, docking, opacity, interaction frequency, behavior and performance settings passed adversarial tests and current production-browser matrices. Remaining evidence is avatar assets, PNG/YAML cards, cloud and multi-client conflict recovery, multiple roles, per-character preferences, Electron-native file dialogs, fresh install and real-user acceptance |
 | P1 | Select local STT/TTS candidates and model packaging rules | Measured model size, startup, memory, first-audio/partial-transcript latency and license review |
