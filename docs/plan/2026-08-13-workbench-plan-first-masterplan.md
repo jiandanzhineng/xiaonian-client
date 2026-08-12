@@ -255,8 +255,15 @@ lens、virtual preview runner。
 
 ## 10. 下一步
 
-下一步不是继续零散修 UI，也不是直接点亮版本按钮，而是进入 Block 0。Block 0 的第一版应先
-写反例：证明轨道投影不能有第二真相源、预演目标不能静默截断、通道启用/降级语义不能伪装成
-普通按钮或裸 checkbox、时间归一化不能到处 `Math.round`。这些反例存在后，再按最小安全 seam
-收敛轨道派生和时间 helper。Block 0 完成后再进入 Block A，避免“保存按钮亮了，但素材库、
-时间线和设备轨还是一团乱”的伪进度。
+当前进度更新：Block 0 的首个模型收敛切片已经达到 focused `mock-tested`，可见时间线行
+由 `trackMatrixRows` 派生，稳定 slot identity 分组，预演目标不再静默截断，并集中了一批
+时间归一化路径。Block A 的本地项目版本地基也已经达到 focused `mock-tested`：`版本待接`
+假占位被替换为同时间线工具栏内的本地版本面板，支持 allow-listed 快照、保存、列表、恢复、
+恢复撤销、刷新持久和敏感字段拒绝。不要把这扩大解释为云同步、CRDT、文件导入导出、backend
+项目库、packaged/native 持久化、真实用户接受或硬件回滚/readback。
+
+下一步不是继续零散修 UI，也不是再点亮一个孤立按钮，而是进入 Block B：统一素材库与来源合并。
+Block B 的第一版应先写反例，证明默认波形、DG-Lab Pulse 文件、YCY 录制动作、收藏和未来生成
+素材不能继续长成 source-shaped 重复工作台；折叠素材卡不能只显示数量；删除/隐藏/恢复素材不能
+静默改写已经放到时间线上的 clip；同形重复不能自动误删。反例存在后，再按最小安全 seam 收敛
+`MaterialRecord` 身份、payload/来源、重复提示、恢复历史和真实工作区浏览器证据。

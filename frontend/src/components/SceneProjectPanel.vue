@@ -7,7 +7,9 @@ import {
   ChevronDown,
   Clock3,
   Copy,
+  FolderClock,
   GitMerge,
+  History,
   Layers3,
   LoaderCircle,
   MessageCircleMore,
@@ -16,7 +18,8 @@ import {
   Play,
   Plus,
   Redo2,
-  SaveOff,
+  RotateCcw,
+  Save,
   ShieldCheck,
   SlidersHorizontal,
   Scissors,
@@ -37,6 +40,13 @@ import {
   sceneTrackEditKey,
   summarizeWorkspaceSceneProjectV2,
 } from '../waveformProjectDraft.mjs';
+import {
+  WORKBENCH_PROJECT_VERSION_LIMIT,
+  addWorkbenchProjectVersion,
+  createWorkbenchProjectVersion,
+  projectSnapshotToWorkspaceState,
+  readWorkbenchProjectVersionStore,
+} from '../workbenchProjectVersions.mjs';
 
 const props = defineProps({
   source: {
@@ -738,9 +748,29 @@ const workspaceHistory = reactive({
   restoring: false,
   suspendAuto: false,
 });
+const projectVersionState = reactive({
+  panelOpen: false,
+  nameDraft: '当前编排',
+  versions: [],
+  lastSavedAt: '',
+  message: '本地版本未保存',
+  error: '',
+});
 const canUndoWorkspace = computed(() => workspaceHistory.undoStack.length > 0);
 const canRedoWorkspace = computed(() => workspaceHistory.redoStack.length > 0);
 const workspaceHistoryDisplayText = computed(() => compactWorkspaceHistoryLabel(workspaceHistory.lastAction));
+const latestWorkbenchProjectVersion = computed(() => projectVersionState.versions[0] || null);
+const workbenchProjectVersionCount = computed(() => projectVersionState.versions.length);
+const workbenchProjectVersionButtonLabel = computed(() => {
+  if (projectVersionState.error) return '版本需修复';
+  if (!latestWorkbenchProjectVersion.value) return '保存版本';
+  return `版本 ${workbenchProjectVersionCount.value}`;
+});
+const workbenchProjectVersionStatus = computed(() => {
+  if (projectVersionState.error) return projectVersionState.error;
+  if (!latestWorkbenchProjectVersion.value) return '仅保存在本机，不含设备授权';
+  return `${formatVersionTimestamp(latestWorkbenchProjectVersion.value.createdAt)} · ${workbenchProjectVersionCount.value} 个本地版本`;
+});
 
 function clonePlain(value) {
   return JSON.parse(JSON.stringify(value ?? null));
@@ -795,6 +825,83 @@ function snapshotWorkspaceState() {
     hiddenPresetValues: clonePlain(hiddenPresetValues),
     activeTemplateKey: activeTemplateKey.value,
   };
+}
+
+function workbenchProjectSnapshotContext() {
+  return {
+    source: timelineSource.value,
+    mappingLabel: mappingLabel.value,
+    selectedTrack: selectedTrackHeadline.value,
+    devices: activeSlotCount.value,
+    enabledTracks: activeEditableTrackCount.value,
+    blockers: blockedTrackCount.value,
+    countdown: totalCountdownLabel(),
+  };
+}
+
+function loadWorkbenchProjectVersions() {
+  try {
+    const store = readWorkbenchProjectVersionStore(globalThis.localStorage);
+    projectVersionState.versions = store.versions;
+    projectVersionState.lastSavedAt = store.versions[0]?.createdAt || '';
+    projectVersionState.message = store.versions.length
+      ? `已载入 ${store.versions.length} 个本地版本`
+      : '本地版本未保存';
+    projectVersionState.error = '';
+  } catch (error) {
+    projectVersionState.versions = [];
+    projectVersionState.lastSavedAt = '';
+    projectVersionState.error = `${error?.message || '本地版本读取失败'}。可清理本地版本后重新保存。`;
+    projectVersionState.message = '版本读取失败';
+  }
+}
+
+function formatVersionTimestamp(value) {
+  const date = new Date(value || '');
+  if (Number.isNaN(date.getTime())) return '时间未知';
+  const month = `${date.getMonth() + 1}`.padStart(2, '0');
+  const day = `${date.getDate()}`.padStart(2, '0');
+  const hour = `${date.getHours()}`.padStart(2, '0');
+  const minute = `${date.getMinutes()}`.padStart(2, '0');
+  return `${month}-${day} ${hour}:${minute}`;
+}
+
+function saveWorkbenchProjectVersion() {
+  try {
+    const version = createWorkbenchProjectVersion({
+      name: projectVersionState.nameDraft,
+      snapshot: snapshotWorkspaceState(),
+      context: workbenchProjectSnapshotContext(),
+      now: Date.now(),
+    });
+    const store = addWorkbenchProjectVersion(globalThis.localStorage, version);
+    projectVersionState.versions = store.versions;
+    projectVersionState.lastSavedAt = version.createdAt;
+    projectVersionState.nameDraft = version.name;
+    projectVersionState.message = `已保存：${version.name}`;
+    projectVersionState.error = '';
+    workspaceHistory.lastAction = `刚刚：保存版本`;
+    workspaceHistory.ariaMessage = `已保存本地项目版本：${version.name}`;
+  } catch (error) {
+    projectVersionState.error = `${error?.message || '本地版本保存失败'}。请保留当前页面后重试。`;
+    projectVersionState.message = '保存失败';
+  }
+}
+
+function restoreWorkbenchProjectVersion(version) {
+  if (!version?.project) return;
+  try {
+    const before = snapshotWorkspaceState();
+    const restored = projectSnapshotToWorkspaceState(version.project);
+    restoreWorkspaceSnapshot(restored);
+    const after = snapshotWorkspaceState();
+    if (!workspaceSnapshotsEqual(before, after)) pushWorkspaceHistory(`恢复版本 ${version.name}`, before, after);
+    projectVersionState.message = `已恢复：${version.name}`;
+    projectVersionState.error = '';
+  } catch (error) {
+    projectVersionState.error = `${error?.message || '本地版本恢复失败'}。当前编排未被替换。`;
+    projectVersionState.message = '恢复失败';
+  }
 }
 
 function restoreWorkspaceSnapshot(snapshot) {
@@ -3758,6 +3865,7 @@ watch(() => linked.enema.pump, (pump) => {
 });
 onMounted(() => {
   if (!state.waveformProjectProfilesLoaded) void runtime.loadWaveformProjectProfiles();
+  loadWorkbenchProjectVersions();
 });
 onUnmounted(() => {
   endTimelinePointerDrag();
@@ -3824,7 +3932,7 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
               <header>
                 <Layers3 :size="17" />
                 <div><strong id="timelineTitle">时间线</strong><span>{{ mappingLabel }}</span></div>
-                <section class="scene-project__timeline-toolbar" aria-label="时间线工具栏">
+                <section class="scene-project__timeline-toolbar" aria-label="时间线工具栏" :data-version-open="projectVersionState.panelOpen ? 'true' : 'false'">
                   <span class="scene-project__history-dock" aria-label="工作台撤销与重做">
                     <span class="scene-project__history-live" role="status" aria-live="polite" :aria-label="workspaceHistory.ariaMessage">
                       <Clock3 :size="11" aria-hidden="true" />
@@ -3835,10 +3943,39 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                       <button type="button" class="scene-project__timeline-tool" :disabled="!canRedoWorkspace" :aria-label="canRedoWorkspace ? `重做 ${workspaceHistory.redoStack[workspaceHistory.redoStack.length - 1]?.label}` : '没有可重做操作'" title="重做上一项工作台修改" @click="redoWorkspaceAction"><Redo2 :size="12" aria-hidden="true" /><span>重做</span></button>
                     </span>
                   </span>
-                  <button type="button" class="scene-project__timeline-tool scene-project__timeline-tool--disabled" disabled aria-label="保存和版本将在项目持久化完成后启用" title="保存/版本：等待项目持久化合同"><SaveOff :size="12" aria-hidden="true" /><span>版本待接</span></button>
+                  <button type="button" class="scene-project__timeline-tool scene-project__timeline-tool--version" :aria-expanded="projectVersionState.panelOpen" :aria-label="`${workbenchProjectVersionButtonLabel}，${workbenchProjectVersionStatus}`" title="保存或恢复本机项目版本" @click="projectVersionState.panelOpen = !projectVersionState.panelOpen">
+                    <FolderClock :size="12" aria-hidden="true" />
+                    <span>{{ workbenchProjectVersionButtonLabel }}</span>
+                  </button>
                 </section>
                 <button v-if="!timelineRows.length" type="button" @click="emit('request-materials', source)">打开波形库</button>
               </header>
+              <section v-if="projectVersionState.panelOpen" class="scene-project__version-panel" aria-label="本地项目版本" :data-state="projectVersionState.error ? 'error' : (latestWorkbenchProjectVersion ? 'saved' : 'empty')">
+                <header>
+                  <span><History :size="13" aria-hidden="true" /><strong>项目版本</strong><small>{{ workbenchProjectVersionStatus }}</small></span>
+                  <button type="button" class="scene-project__version-retry" @click="loadWorkbenchProjectVersions">重新读取</button>
+                </header>
+                <p v-if="projectVersionState.error" class="scene-project__version-message" role="alert">{{ projectVersionState.error }}</p>
+                <p v-else class="scene-project__version-message" role="status" aria-live="polite">{{ projectVersionState.message }} · 最多保留 {{ WORKBENCH_PROJECT_VERSION_LIMIT }} 个</p>
+                <div class="scene-project__version-save">
+                  <label>
+                    <span>名称</span>
+                    <input v-model="projectVersionState.nameDraft" type="text" maxlength="40" autocomplete="off" aria-label="本地项目版本名称" />
+                  </label>
+                  <button type="button" class="scene-project__version-save-button" @click="saveWorkbenchProjectVersion"><Save :size="13" aria-hidden="true" />保存本机版本</button>
+                </div>
+                <p class="scene-project__version-privacy">本机保存；不会保存设备授权、密钥、聊天或物理设备标识。</p>
+                <ol v-if="projectVersionState.versions.length" class="scene-project__version-list" aria-label="已保存的本地项目版本">
+                  <li v-for="version in projectVersionState.versions" :key="version.id">
+                    <span>
+                      <strong>{{ version.name }}</strong>
+                      <small>{{ formatVersionTimestamp(version.createdAt) }} · {{ version.summaryText }}</small>
+                    </span>
+                    <button type="button" @click="restoreWorkbenchProjectVersion(version)"><RotateCcw :size="12" aria-hidden="true" />恢复</button>
+                  </li>
+                </ol>
+                <p v-else class="scene-project__version-empty">还没有本地版本。保存后可在本机恢复。</p>
+              </section>
               <section class="scene-project__material-shelf" :data-expanded="materialWorkbench.expanded ? 'true' : 'false'" :data-has-selection="selectedBatchMaterialCount ? 'true' : 'false'" aria-label="统一波形池">
                 <header>
                   <div class="scene-project__material-title" :title="materialShelfHint" :aria-label="`波形池，${materialShelfHint}`"><PackageOpen :size="16" /><strong>波形池</strong><small>{{ materialShelfHint }}</small></div>

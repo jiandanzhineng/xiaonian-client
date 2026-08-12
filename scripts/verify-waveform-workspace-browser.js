@@ -78,6 +78,7 @@ const rendererOldSpaceMb = boundedInteger(
   4096,
 );
 const materialRecordsStorageKey = 'xiaonian.signalLoom.materialRecords.v1';
+const projectVersionStorageKey = 'xiaonian.signalLoom.projectVersions.v1';
 const scenePreviewResponses = [];
 
 function progress(label) {
@@ -1218,13 +1219,10 @@ async function assertWaveformSpaceBudget(page, width, theme, source) {
   assert.equal(geometry.timelineLayout, 'timeline-theater-canvas', `${width}px ${theme} ${source} timeline must declare the timeline-theater-canvas contract: ${JSON.stringify(geometry)}`);
   assert.ok(geometry.timelineToolbar && geometry.timelineToolbar.width > 0 && geometry.timelineToolbar.height > 0, `${width}px ${theme} ${source} timeline must expose a visible stage toolbar for undo/history: ${JSON.stringify(geometry)}`);
   assert.equal(geometry.commandHeroHistoryCount, 0, `${width}px ${theme} ${source} command hero must not own undo/history controls: ${JSON.stringify(geometry)}`);
-  assert.equal(geometry.timelineToolbarVisibleButtonCount, width <= 480 ? 2 : 3, `${width}px ${theme} ${source} timeline toolbar must keep undo/redo and only show disabled version placeholder when space allows: ${JSON.stringify(geometry)}`);
+  assert.equal(geometry.timelineToolbarVisibleButtonCount, 3, `${width}px ${theme} ${source} timeline toolbar must keep undo/redo and the real local project version control visible in context: ${JSON.stringify(geometry)}`);
   assert.match(geometry.timelineToolbarVisibleText, /(?:未修改|刚|撤|重)[\s\S]*撤销[\s\S]*重做/, `${width}px ${theme} ${source} timeline toolbar must expose recent action plus undo/redo: ${JSON.stringify(geometry)}`);
-  if (width > 480) {
-    assert.match(geometry.timelineToolbarVisibleText, /版本待接/, `${width}px ${theme} ${source} disabled version placeholder should be visible only when it does not steal phone space: ${JSON.stringify(geometry)}`);
-  } else {
-    assert.doesNotMatch(geometry.timelineToolbarVisibleText, /版本待接/, `${width}px ${theme} ${source} hidden version placeholder must not count as visible phone UI: ${JSON.stringify(geometry)}`);
-  }
+  assert.match(geometry.timelineToolbarVisibleText, /(?:保存版本|版本\s+\d+)/, `${width}px ${theme} ${source} timeline toolbar must expose the real local project version control, not a fake placeholder: ${JSON.stringify(geometry)}`);
+  assert.doesNotMatch(geometry.timelineToolbarVisibleText, /版本待接/, `${width}px ${theme} ${source} timeline toolbar must not show the retired fake version placeholder: ${JSON.stringify(geometry)}`);
   assert.ok(geometry.materialHeaderTools, `${width}px ${theme} ${source} source intake must live in the waveform-pool header tools: ${JSON.stringify(geometry)}`);
   assert.ok(geometry.materialHeader?.height <= (width <= 480 ? 104 : width <= 700 ? 76 : 42), `${width}px ${theme} ${source} waveform-pool header must stay compact after absorbing source tools: ${JSON.stringify(geometry)}`);
   if (geometry.materialHeader && geometry.sourceAdapters && width > 480) {
@@ -1382,6 +1380,86 @@ async function visibleText(locator) {
     walk(element);
     return parts.join(' ').trim().replace(/\s+/g, ' ');
   });
+}
+
+async function storedProjectVersionAudit(page) {
+  return page.evaluate((key) => {
+    const raw = localStorage.getItem(key) || '';
+    let parsed = null;
+    try {
+      parsed = raw ? JSON.parse(raw) : null;
+    } catch (error) {
+      return { parseError: error?.message || 'parse error', raw };
+    }
+    const text = JSON.stringify(parsed || {});
+    return {
+      rawLength: raw.length,
+      schemaVersion: parsed?.schemaVersion || '',
+      versionCount: Array.isArray(parsed?.versions) ? parsed.versions.length : 0,
+      latestName: parsed?.versions?.[0]?.name || '',
+      latestSummary: parsed?.versions?.[0]?.summaryText || '',
+      sensitiveHit: /token|secret|apiKey|providerKey|deviceId|targetId|clientId|bluetoothAddress|bleAddress|macAddress|endpointUrl|remoteEndpoint|physicalEndpoint|chatDraft|chatHistory|hardwareAuthorization|consentGrant/i.test(text),
+    };
+  }, projectVersionStorageKey);
+}
+
+async function assertLocalProjectVersionFlow(page, historyDock, historyMessage, width, theme) {
+  const timelineToolbar = page.locator('.scene-project__timeline-toolbar');
+  const versionButton = timelineToolbar.locator('.scene-project__timeline-tool--version');
+  const versionName = `浏览器验收-${width}-${theme}-${Date.now().toString(36)}`;
+  const initialToolbarText = await visibleText(timelineToolbar);
+  assert.match(initialToolbarText, /(?:保存版本|版本\s+\d+)/, `${width}px ${theme} version toolbar should expose a real save/version affordance`);
+  assert.doesNotMatch(initialToolbarText, /版本待接|SaveOff/, `${width}px ${theme} version toolbar must not expose the retired fake placeholder`);
+  await clickVerified(page, versionButton, 'open local project version panel');
+  const versionPanel = page.locator('.scene-project__version-panel');
+  await versionPanel.waitFor({ state: 'visible' });
+  assert.match(await versionPanel.innerText(), /保存本机版本[\s\S]*不会保存设备授权、密钥、聊天或物理设备标识/s, 'local project version panel must explain the local-only save path');
+  await versionPanel.getByLabel('本地项目版本名称').fill(versionName);
+  await clickVerified(page, versionPanel.getByRole('button', { name: /保存本机版本/ }), 'save local project version');
+  await page.waitForFunction((expectedName) => document.querySelector('.scene-project__version-message')?.textContent?.includes(`已保存：${expectedName}`), versionName);
+  assert.match(await versionPanel.innerText(), new RegExp(`已保存：${escapeRegExp(versionName)}[\\s\\S]*${escapeRegExp(versionName)}[\\s\\S]*恢复`), 'saving a local version should list a restorable named version in place');
+  const savedAudit = await storedProjectVersionAudit(page);
+  assert.equal(savedAudit.schemaVersion, 'xiaonian.workbench.project.v1', `stored local version should use the stable schema: ${JSON.stringify(savedAudit)}`);
+  assert.ok(savedAudit.versionCount >= 1 && savedAudit.versionCount <= 12, `stored local version count should stay bounded: ${JSON.stringify(savedAudit)}`);
+  assert.equal(savedAudit.sensitiveHit, false, `stored local version must not contain secrets, chat or physical identifiers: ${JSON.stringify(savedAudit)}`);
+  assert.equal(savedAudit.latestName, versionName, `stored local version should keep the newest user-visible name first: ${JSON.stringify(savedAudit)}`);
+
+  const savedTrackText = await page.locator('.scene-project__command-track').innerText();
+  const savedStatsText = await page.locator('.scene-project__command-stats').innerText();
+  const ycyBLane = page.locator('.scene-project__lane-group').filter({ hasText: 'YCY EMS V2 #1' })
+    .locator('.scene-project__lane').filter({ hasText: 'B 通道' });
+  await assertCenterClickable(page, ycyBLane, 'local version restore mutation lane');
+  await ycyBLane.click();
+  const ycyBEditor = page.locator('.scene-project__track-editor').filter({ hasText: 'YCY EMS V2 #1' }).filter({ hasText: 'B 通道' });
+  const ycyBDurationControl = ycyBEditor.locator('.scene-project__value-picker').filter({
+    has: page.locator('input[aria-label="拖动调整选中轨道片段时长"]'),
+  });
+  await setRangeValue(page, ycyBDurationControl.locator('.scene-project__value-range'), '3.5', 'mutate after saving local version');
+  assert.match(await ycyBEditor.innerText(), /3\.5 秒/, 'post-save edit should visibly diverge before restoring the saved version');
+  assert.match(await historyMessage(), /刚刚：[\s\S]*(调整|片段)/, 'post-save edit should enter normal workspace history before restore');
+
+  await clickVerified(page, versionPanel.locator('li').filter({ hasText: versionName }).getByRole('button', { name: /恢复/ }), 'restore local project version');
+  await page.waitForFunction((expectedName) => document.querySelector('.scene-project__version-message')?.textContent?.includes(`已恢复：${expectedName}`), versionName);
+  assert.equal(await page.locator('.scene-project__command-track').innerText(), savedTrackText, 'restoring a local project version should restore the saved selected track state');
+  assert.equal(await page.locator('.scene-project__command-stats').innerText(), savedStatsText, 'restoring a local project version should restore the saved summary state');
+  assert.match(await historyMessage(), new RegExp(`刚刚：恢复版本 ${escapeRegExp(versionName)}`), 'restore should enter shared undo history so the user can recover from the restore itself');
+  await clickVerified(page, historyDock.getByRole('button', { name: new RegExp(`撤销 恢复版本 ${escapeRegExp(versionName)}`) }), 'undo local project version restore');
+  await page.waitForFunction((expectedName) => document.querySelector('.scene-project__history-live')?.getAttribute('aria-label')?.includes(`已撤销：恢复版本 ${expectedName}`), versionName);
+  assert.match(await ycyBEditor.innerText(), /3\.5 秒/, 'undoing the restore should recover the post-save edit');
+
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.locator('[data-testid="scene-project-panel"]').waitFor();
+  await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
+  const reloadedToolbar = page.locator('.scene-project__timeline-toolbar');
+  assert.match(await visibleText(reloadedToolbar), /版本\s+\d+/, 'local project version button should show saved count after reload');
+  await clickVerified(page, reloadedToolbar.locator('.scene-project__timeline-tool--version'), 'reopen local project version panel after reload');
+  const reloadedPanel = page.locator('.scene-project__version-panel');
+  await reloadedPanel.waitFor({ state: 'visible' });
+  assert.match(await reloadedPanel.innerText(), new RegExp(`已载入\\s+\\d+\\s+个本地版本[\\s\\S]*${escapeRegExp(versionName)}[\\s\\S]*恢复`), 'saved local project version should persist after a normal browser refresh');
+  const reloadedAudit = await storedProjectVersionAudit(page);
+  assert.equal(reloadedAudit.sensitiveHit, false, `reloaded project version storage must remain sanitized: ${JSON.stringify(reloadedAudit)}`);
+  await clickVerified(page, reloadedToolbar.locator('.scene-project__timeline-tool--version'), 'close local project version panel after reload');
+  await reloadedPanel.waitFor({ state: 'detached' });
 }
 
 async function assertCenterClickable(page, locator, label) {
@@ -1793,7 +1871,9 @@ async function main() {
     await page.emulateMedia({ reducedMotion: 'reduce' });
 
     await page.goto(`${baseUrl}/?view=workspace&source=library`, { waitUntil: 'domcontentloaded' });
-    await page.evaluate((key) => { localStorage.removeItem(key); }, materialRecordsStorageKey);
+    await page.evaluate((keys) => {
+      for (const key of keys) localStorage.removeItem(key);
+    }, [materialRecordsStorageKey, projectVersionStorageKey]);
     const seededDuplicateShapes = Boolean(backend);
     if (seededDuplicateShapes) await seedDuplicateShapeWaveforms(page);
     if (shouldRunMatrix) {
@@ -1857,11 +1937,8 @@ async function main() {
             assert.equal(await page.locator('.scene-project__command-hero .scene-project__history-dock, .scene-project__command-hero .scene-project__timeline-toolbar').count(), 0, 'command hero must not own the timeline undo/history toolbar');
             const freshTimelineToolbarText = await visibleText(timelineToolbar);
             assert.match(freshTimelineToolbarText, /(?:未修改|还没有修改)[\s\S]*撤销[\s\S]*重做/, 'fresh timeline toolbar should explain there is no reversible edit yet');
-            if (width > 480) {
-              assert.match(freshTimelineToolbarText, /版本待接/, 'timeline toolbar should truthfully mark save/version as not connected yet');
-            } else {
-              assert.doesNotMatch(freshTimelineToolbarText, /版本待接/, 'phone timeline toolbar should not expose hidden disabled version copy');
-            }
+            assert.match(freshTimelineToolbarText, /保存版本/, 'fresh timeline toolbar should expose the real local project version affordance');
+            assert.doesNotMatch(freshTimelineToolbarText, /版本待接|SaveOff/, 'timeline toolbar must not expose the retired fake version placeholder');
             assert.equal(await historyDock.getByRole('button', { name: /没有可撤销操作/ }).isDisabled(), true, 'undo starts disabled before any workspace edit');
             assert.equal(await historyDock.getByRole('button', { name: /没有可重做操作/ }).isDisabled(), true, 'redo starts disabled before any workspace edit');
             await triDeviceTemplate.click();
@@ -2321,6 +2398,7 @@ async function main() {
             assert.match(previewText, /编排[\s\S]*已归零[\s\S]*最终归零[\s\S]*已确认/);
             assert.match(previewText, /DG-Lab V4 #1[\s\S]*电刺激 A/);
             assert.match(previewText, /YCY EMS V2 #1[\s\S]*电刺激 B/);
+            await assertLocalProjectVersionFlow(page, historyDock, historyMessage, width, theme);
           } else if (source === 'library') {
             progress(`library layout-only @ ${width}px ${theme}`);
             const templatePanel = page.locator('.scene-project__templates');

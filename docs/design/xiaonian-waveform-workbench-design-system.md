@@ -525,11 +525,22 @@ clip 的 `aria-label` 和右侧 `选中对象镜片` 的 `.scene-project__object
 
 2026-08-13 第二十四片生产转译把工作台撤销/重做从小念功能型 hero 正式归还给时间线舞台。
 真实生产 `SceneProjectPanel.vue` 现在在 `timeline` 标题区域渲染 `.scene-project__timeline-toolbar`：
-最近动作、撤销和重做属于时间线编辑上下文；保存/版本在项目持久化未完成前只作为禁用的
-`版本待接` 占位，并且在手机宽度不抢占撤销/重做空间。这个切片吸收的是 Office/Fluent
+最近动作、撤销和重做属于时间线编辑上下文。这个切片吸收的是 Office/Fluent
 “稳定命令面”和 Aceternity stateful/timeline/focus 的可转译原则，而不是 Ribbon 皮肤、
 大按钮排布或组件库陈列。浏览器门禁先暴露了一个真实 CSS 回归：后置
 `timeline-theater` 规则把 header 内所有 `span` 都隐藏，导致 DOM 存在但工具栏不可见；最终
 通过收窄选择器和静态负控，证明 1440 与 320 的当前构建都能看到时间线工具栏、完成拖拽、
-选中、output-free 预演、停止和清理。该片只证明本地编辑历史归位；保存/版本持久化、跨页面
-历史、完整矩阵、packaged/native、低端性能、真实用户接受和硬件证据继续 `blocked`。
+选中、output-free 预演、停止和清理。该片只证明本地编辑历史归位；后续保存/版本证据以
+Block A 本地项目版本地基为准，跨页面历史、完整矩阵、packaged/native、低端性能、真实
+用户接受和硬件证据继续 `blocked`。
+
+2026-08-13 第二十五片生产转译把 `版本待接` 假占位升级为真实但边界清楚的本地版本入口。
+真实生产 `SceneProjectPanel.vue` 现在在同一个时间线工具栏里打开 `.scene-project__version-panel`：
+用户可命名并保存当前工作台版本、看到时间/摘要、本地版本列表、恢复版本、失败重试和本机
+隐私说明；恢复动作进入共享 undo 历史，可撤销恢复。`frontend/src/workbenchProjectVersions.mjs`
+定义 `xiaonian.workbench.project.v1` 和本地存储边界，快照只允许工作台项目所需字段，并拒绝
+token、provider key、物理设备标识、endpoint、聊天隐私、硬件授权和 consent 字段。浏览器
+门禁在 1440 与 320 的真实生产构建中证明保存、敏感字段扫描、恢复、撤销恢复、刷新后仍
+存在和清理无残留。该片只是 local-browser `mock-tested` 项目版本地基；云同步、CRDT、文件
+导入导出、backend 项目库、packaged/native 持久化、真实用户接受和硬件回滚/readback 继续
+`blocked`。下一片设计系统默认推进 Block B：统一素材库和来源合并。

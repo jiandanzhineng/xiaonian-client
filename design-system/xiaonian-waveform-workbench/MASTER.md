@@ -578,15 +578,31 @@ real-user approval and hardware evidence remain blocked.
 local Workbench history commands to the real timeline stage toolbar. The
 production `SceneProjectPanel.vue` header now owns recent-action status, undo
 and redo through `.scene-project__timeline-toolbar`; the functional XiaoNian
-hero no longer owns `刚刚 / 撤销 / 重做`. Save/version remains a disabled truthful
-placeholder until project persistence exists and is hidden on phone widths so
-working undo/redo keep the space. This adopts Office/Fluent stable command
+hero no longer owns `刚刚 / 撤销 / 重做`. This adopts Office/Fluent stable command
 ownership plus Aceternity stateful/timeline/focus principles while rejecting a
 Ribbon skin, giant command rows, component imports and fake persistence claims.
 The browser-recovery pass caught a broad timeline-theater CSS selector that
 hid every nested toolbar `span`; static contracts now reject that selector and
 the current browser shard proves visible toolbar/history at `1440/light/library`
 and `320/light/library`, with output-free preview/stop and zero verifier
-residue. This is focused local editor-history placement evidence only; save/
-version persistence, cross-surface history, full matrix, packaged/native,
+residue. This is focused local editor-history placement evidence only;
+subsequent save/version evidence is recorded under the Block A local project
+version foundation. Cross-surface history, full matrix, packaged/native,
 real-user and hardware evidence remain blocked.
+
+2026-08-13 `mock-tested`: the twenty-fifth production adoption slice replaces
+the fake `版本待接` toolbar placeholder with a real in-place local project
+version panel. `SceneProjectPanel.vue` now opens `.scene-project__version-panel`
+from the same timeline toolbar, letting the user name and save a local version,
+see timestamp/summary/list state, restore a version, retry storage errors and
+undo a restore through the shared Workspace history. `workbenchProjectVersions.mjs`
+defines the `xiaonian.workbench.project.v1` local snapshot boundary and rejects
+secret, provider-key, physical-device identifier, endpoint, private-chat,
+hardware-authorization and consent fields. Browser shards at `1440/light/library`
+and `320/light/library` prove save, sanitized storage audit, restore, undo
+restore, reload persistence and cleanup on the real production surface. This is
+local-browser project-version evidence only; cloud sync, CRDT collaboration,
+file import/export, backend project library, packaged/native persistence,
+real-user acceptance and hardware rollback/readback remain blocked. The next
+default design-system slice is Block B unified material library/source
+consolidation.
