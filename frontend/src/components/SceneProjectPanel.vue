@@ -737,6 +737,9 @@ function clonePlain(value) {
 
 function compactWorkspaceHistoryLabel(label) {
   const compact = String(label || '')
+    .replace(/^还没有修改$/, '未修改')
+    .replace(/^刚刚：/, '刚 ')
+    .replace(/^已撤销：/, '撤 ')
     .replace(/DG-Lab V([34]) #(\d+)\s*/g, 'DG$1#$2 ')
     .replace(/YCY EMS V([12]) #(\d+)\s*/g, 'EMS$1#$2 ')
     .replace(/CUNZHI01 #(\d+)\s*/g, 'C01#$1 ')
@@ -3509,7 +3512,7 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
 <template>
   <section class="scene-project" data-testid="scene-project-panel" :data-timeline-dragging="timelineDrag || materialWorkbench.timelineDragIds.length ? 'true' : 'false'">
     <section class="scene-project__surface" aria-labelledby="sceneProjectCommandTitle">
-      <section class="scene-project__command-hero" aria-label="小念任务指挥区与不输出设备检查">
+      <section class="scene-project__command-hero" data-layout="compact-task-spine" aria-label="小念任务指挥区与不输出设备检查">
         <div class="scene-project__command-focus">
           <div
             class="scene-project__command-title-row"

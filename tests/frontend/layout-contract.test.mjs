@@ -1224,7 +1224,13 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.doesNotMatch(sceneProjectTemplate, /\b(?:endpointUrl|endpointURL|remoteEndpoint|physicalEndpoint)\b/i);
   assert.match(css, /\.scene-project__metrics/);
   assert.match(css, /\.scene-project__command-hero/);
-  assert.match(css, /\.scene-project__history-dock\s*\{[^}]*grid-column:\s*1 \/ -1/is);
+  assert.match(sceneProject, /class="scene-project__command-hero" data-layout="compact-task-spine"/);
+  assert.match(css, /\.scene-project__command-hero\s*\{[^}]*grid-template-columns:\s*minmax\(240px,\s*1fr\)[^}]*align-items:\s*center/s);
+  assert.doesNotMatch(css, /\.scene-project__command-hero\s*\{[^}]*align-items:\s*stretch/s);
+  assert.match(css, /max-width:\s*1100px[\s\S]*\.scene-project__command-hero\s*\{[^}]*"focus actions"[\s\S]*"track stats"/s);
+  assert.match(css, /max-width:\s*700px[\s\S]*\.scene-project__command-hero\s*\{[^}]*"focus"[\s\S]*"track"[\s\S]*"actions"[\s\S]*"stats"/s);
+  assert.match(css, /\.scene-project__history-dock\s*\{[^}]*grid-column:\s*auto/is);
+  assert.match(css, /max-width:\s*480px[\s\S]*\.scene-project__history-dock\s*\{[^}]*grid-column:\s*1 \/ -1/s);
   assert.match(css, /\.scene-project__history-live/);
   assert.match(css, /\.scene-project__history-buttons/);
   assert.doesNotMatch(css, /\.scene-project__history-(?:drawer|page|manager|board)/);
@@ -1243,7 +1249,7 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(css, /\.scene-project__command-secondary:focus-visible/);
   assert.match(css, /max-width:\s*480px[\s\S]*\.scene-project__command-secondary:not\(\.scene-project__command-chat\)\s*\{[^}]*display:\s*none/s);
   assert.match(sceneProject, /scene-project__command-safe[\s\S]*不输出设备/);
-  assert.match(css, /max-width:\s*480px[\s\S]*\.scene-project__command-actions\s*\{[^}]*grid-template-columns:\s*1fr/);
+  assert.match(css, /max-width:\s*480px[\s\S]*\.scene-project__command-actions\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\) minmax\(0,\s*\.86fr\)/);
   assert.doesNotMatch(css, /\.scene-project__transport|\.scene-project__hero-title|\.scene-project__devices/);
   assert.match(css, /\.scene-project__material-shelf/);
   assert.match(css, /\.scene-project__material-mini-rail/);
@@ -1568,7 +1574,7 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(css, /max-width:\s*480px[\s\S]*\.scene-project__material-batch-actions\s*\{[^}]*min-height:\s*44px/s);
   assert.match(css, /max-width:\s*480px[\s\S]*\.scene-project__source-adapters button\s*\{[^}]*min-height:\s*44px/s);
   assert.match(css, /max-width:\s*480px[\s\S]*\.scene-project__material-shelf\s*\{\s*order:\s*1;\s*\}[\s\S]*\.scene-project__ruler\s*\{\s*order:\s*2;\s*\}[\s\S]*\.scene-project__lanes\s*\{\s*order:\s*3;\s*\}[\s\S]*\.scene-project__fleet-strip\s*\{\s*order:\s*4;\s*\}[\s\S]*\.scene-project__templates\s*\{\s*order:\s*5;\s*\}/s);
-  assert.match(css, /max-width:\s*480px[\s\S]*\.scene-project__command-actions\s*\{[^}]*grid-template-columns:\s*1fr/);
+  assert.match(css, /max-width:\s*480px[\s\S]*\.scene-project__command-actions\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\) minmax\(0,\s*\.86fr\)/);
   assert.match(css, /prefers-reduced-motion: reduce[\s\S]*scene-project__lane-clip/);
   assert.doesNotMatch(css, /prefers-reduced-motion: reduce[\s\S]*scene-project__lane-preset-drawer/);
 });

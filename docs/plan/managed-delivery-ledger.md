@@ -213,6 +213,22 @@ while reporting `remainingWrapperDescendants: 0` and
 `remainingProjectScopedResidues: 0`. Full default wrapped matrix and exhaustive
 all-deep coverage remain `blocked` until rerun under the new entrypoint.
 
+2026-08-12 compact task-spine correction: the Workspace command hero no longer
+uses inherited equal-height peer-card stretching for its task/status/actions
+row. The production surface now declares `data-layout="compact-task-spine"`,
+uses a compact desktop spine, a protected two-row `<=1100px` tablet layout and
+a phone layout that preserves touch targets while keeping the first real lane
+reachable. Visible history copy is shortened to `未修改` / `刚` / `撤` while the
+full ARIA/history state remains intact. Browser evidence intentionally caught
+and repaired `检查编排` clipping, history-label clipping and a 768px two-row
+height regression before the final focused light/dark `320/768/1024/1440`
+wrapped browser shards passed with cleanup residues at `0`. Evidence level:
+`mock-tested` for top task-spine space-budget only. Whole-workbench acceptance
+remains `blocked`: waveform-pool button density, phone first-screen hierarchy,
+material/device/inspector consolidation, packaged/native, low-resource,
+real-user, independent-main-client and hardware evidence still require later
+slices.
+
 2026-08-11 waveform-pool natural preview correction: the next production slice
 turns compact waveform mini cards into previewable source objects instead of
 static thumbnails plus a detached toolbar button. Hover, keyboard focus and a

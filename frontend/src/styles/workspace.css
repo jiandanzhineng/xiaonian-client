@@ -119,7 +119,7 @@
   min-width: 0;
   display: grid;
   grid-template-columns: minmax(260px, 1.16fr) minmax(210px, 0.84fr) minmax(280px, 1fr) minmax(142px, 0.42fr);
-  align-items: stretch;
+  align-items: center;
   gap: 9px;
   padding: 0 0 10px;
   border-bottom: 1px solid color-mix(in srgb, var(--xn-text) 8%, transparent);
@@ -2734,10 +2734,10 @@
   .scene-project__command-track strong { font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
   .scene-project__command-track small { display: none; }
   .scene-project__command-stats { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; }
-  .scene-project__command-stats > div { min-height: 34px; padding: 3px 4px; border-radius: 9px; }
+  .scene-project__command-stats > div { min-height: 30px; padding: 3px 4px; border-radius: 9px; }
   .scene-project__command-stats dt { font-size: 8px; }
   .scene-project__command-stats dd { font-size: 9px; }
-  .scene-project__command-actions { grid-template-columns: 1fr; gap: 4px; }
+  .scene-project__command-actions { grid-template-columns: minmax(0, 1fr) minmax(0, .86fr); gap: 4px; }
   .scene-project__command-actions button { min-height: 44px; padding-inline: 6px; font-size: 10px; }
   .scene-project__command-secondary-row { grid-template-columns: 1fr; gap: 3px; }
   .scene-project__command-secondary:not(.scene-project__command-chat) { display: none; }
@@ -2978,9 +2978,10 @@
 
 /* NLE/DAW correction: central canvas owns tracks; inspector owns parameters. */
 .scene-project__command-hero {
-  grid-template-columns: minmax(220px, 0.9fr) minmax(220px, 1fr) minmax(260px, 1.05fr) minmax(128px, 0.42fr);
-  gap: 7px;
-  padding-block-end: 7px;
+  grid-template-columns: minmax(240px, 1fr) minmax(160px, 0.56fr) minmax(230px, 0.82fr) minmax(372px, 1fr);
+  align-items: center;
+  gap: 6px;
+  padding-block-end: 6px;
 }
 .scene-project__command-focus {
   gap: 1px;
@@ -3009,29 +3010,71 @@
   padding-inline: 8px;
 }
 .scene-project__command-track {
-  padding: 7px 9px;
-  border-radius: 12px;
+  min-height: 36px;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  align-content: center;
+  gap: 1px 7px;
+  padding: 5px 8px;
+  border-radius: 999px;
 }
+.scene-project__command-track span { grid-row: 1 / 3; }
 .scene-project__command-track strong {
-  font-size: 13px;
+  font-size: 12px;
 }
 .scene-project__command-track small {
-  font-size: 9px;
+  font-size: 8px;
 }
 .scene-project__command-stats {
-  grid-template-columns: minmax(58px, 1.35fr) repeat(4, minmax(42px, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: center;
   gap: 4px;
 }
 .scene-project__command-stats > div {
-  min-height: 44px;
-  padding: 5px;
-  border-radius: 11px;
+  min-height: 34px;
+  gap: 1px;
+  padding: 4px 5px;
+  border-radius: 10px;
 }
 .scene-project__command-stats dd {
-  font-size: 10px;
+  font-size: 9.5px;
+}
+.scene-project__command-actions {
+  grid-template-columns: minmax(104px, .82fr) minmax(110px, .72fr) minmax(126px, .86fr);
+  align-items: center;
+  gap: 4px;
 }
 .scene-project__command-actions button {
-  min-height: 34px;
+  min-height: 30px;
+}
+.scene-project__command-secondary-row {
+  gap: 4px;
+}
+.scene-project__command-secondary {
+  min-height: 30px;
+  padding-inline: 7px;
+  font-size: 9px;
+}
+.scene-project__history-dock {
+  grid-column: auto;
+  grid-template-columns: minmax(48px, 1fr) auto;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 9px;
+}
+.scene-project__history-live {
+  min-height: 16px;
+}
+.scene-project__history-buttons {
+  grid-template-columns: repeat(2, minmax(32px, auto));
+  gap: 3px;
+}
+.scene-project__history-buttons button {
+  min-width: 32px;
+  min-height: 24px;
+  padding-inline: 5px;
+  font-size: 8px;
 }
 .scene-project__board {
   gap: 9px;
@@ -3047,6 +3090,25 @@
 }
 .scene-project__material-shelf {
   padding-block: 3px;
+}
+@media (max-width: 1100px) {
+  .scene-project__command-hero {
+    grid-template-columns: minmax(0, 1.08fr) minmax(290px, .92fr);
+    grid-template-areas:
+      "focus actions"
+      "track stats";
+    align-items: center;
+  }
+  .scene-project__command-focus { grid-area: focus; }
+  .scene-project__command-kicker { display: none; }
+  .scene-project__command-title-row { flex-wrap: nowrap; }
+  .scene-project__command-title-row h2 { font-size: 17px; }
+  .scene-project__command-track { grid-area: track; }
+  .scene-project__command-stats { grid-area: stats; }
+  .scene-project__command-actions { grid-area: actions; }
+  .scene-project__command-actions {
+    grid-template-columns: minmax(82px, .76fr) minmax(96px, .76fr) minmax(116px, .9fr);
+  }
 }
 .scene-project__ruler {
   height: 18px;
@@ -3374,6 +3436,11 @@
   }
   .scene-project__command-hero {
     grid-template-columns: 1fr;
+    grid-template-areas:
+      "focus"
+      "track"
+      "actions"
+      "stats";
   }
   .scene-project__lane-group-head {
     grid-template-columns: 1fr;
@@ -3429,6 +3496,7 @@
     grid-area: actions;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .scene-project__history-dock { grid-column: 1 / -1; }
   .scene-project__command-stats {
     grid-area: stats;
     grid-template-columns: repeat(5, minmax(0, 1fr));

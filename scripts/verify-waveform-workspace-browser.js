@@ -953,7 +953,10 @@ async function assertWaveformSpaceBudget(page, width, theme, source) {
     const sidecar = document.querySelector('.scene-project__sidecar');
     const timeline = document.querySelector('.scene-project__timeline');
     const rail = document.querySelector('.scene-project__material-mini-rail');
+    const commandHero = document.querySelector('.scene-project__command-hero');
     const commandFocus = document.querySelector('.scene-project__command-focus');
+    const commandActions = document.querySelector('.scene-project__command-actions');
+    const board = document.querySelector('.scene-project__board');
     const xiaonianChip = document.querySelector('.scene-project__xiaonian-projection');
     const xiaonianNext = document.querySelector('.scene-project__xiaonian-next');
     const templateGrid = document.querySelector('.scene-project__template-grid');
@@ -1009,9 +1012,13 @@ async function assertWaveformSpaceBudget(page, width, theme, source) {
       sidecar: rectOf(sidecar),
       timeline: rectOf(timeline),
       rail: rectOf(rail),
+      commandHero: rectOf(commandHero),
       commandFocus: rectOf(commandFocus),
+      commandActions: rectOf(commandActions),
+      board: rectOf(board),
       xiaonianChip: rectOf(xiaonianChip),
       xiaonianNext: rectOf(xiaonianNext),
+      commandHeroLayout: commandHero?.getAttribute('data-layout') || '',
       templateGrid: rectOf(templateGrid),
       controlSummary: rectOf(controlSummary),
       controlDeck: rectOf(controlDeck),
@@ -1029,7 +1036,13 @@ async function assertWaveformSpaceBudget(page, width, theme, source) {
     };
   });
   assert.ok(geometry.xiaonianChip?.height <= 30, `${width}px ${theme} ${source} XiaoNian guidance must be a compact status chip, not a full card: ${JSON.stringify(geometry)}`);
+  assert.equal(geometry.commandHeroLayout, 'compact-task-spine', `${width}px ${theme} ${source} command hero must declare the compact task-spine contract: ${JSON.stringify(geometry)}`);
+  assert.ok(geometry.commandHero?.height <= (width <= 480 ? 190 : width <= 700 ? 154 : width <= 1100 ? 96 : 70), `${width}px ${theme} ${source} command hero must be a compact task spine, not a tall card row: ${JSON.stringify(geometry)}`);
   assert.ok(geometry.commandFocus?.height <= (width <= 480 ? 58 : 64), `${width}px ${theme} ${source} command focus must leave vertical budget for the timeline: ${JSON.stringify(geometry)}`);
+  assert.ok(geometry.commandActions?.height <= (width <= 480 ? 104 : width <= 700 ? 100 : width <= 980 ? 76 : 64), `${width}px ${theme} ${source} command actions must stay compact beside status, not become a control board: ${JSON.stringify(geometry)}`);
+  if (geometry.commandHero && geometry.board && width >= 1024) {
+    assert.ok(geometry.board.y - geometry.commandHero.y <= 96, `${width}px ${theme} ${source} timeline board must start close to the compact task spine: ${JSON.stringify(geometry)}`);
+  }
   assert.ok(geometry.xiaonianNext?.height <= 22, `${width}px ${theme} ${source} next action must stay a compact line: ${JSON.stringify(geometry)}`);
   if (width > 480 && geometry.cards.length > 1) {
     const maxCardWidth = Math.max(...geometry.cards.map((card) => card.width));
