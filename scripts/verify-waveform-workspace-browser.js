@@ -1467,6 +1467,7 @@ async function main() {
             const preTemplateTrackText = await page.locator('.scene-project__command-track').innerText();
             const preTemplateStatsText = await page.locator('.scene-project__command-stats').innerText();
             const historyDock = page.locator('.scene-project__history-dock');
+            const historyMessage = async () => await historyDock.locator('.scene-project__history-live').getAttribute('aria-label') || '';
             assert.equal(await page.locator('.scene-project__history-drawer, .scene-project__history-page, .scene-project__history-manager, .scene-project__history-board').count(), 0, 'workspace history must stay in the command hero, not become another manager surface');
             assert.match(await historyDock.innerText(), /还没有修改[\s\S]*撤销[\s\S]*重做/, 'fresh workspace history dock should explain there is no reversible edit yet');
             assert.equal(await historyDock.getByRole('button', { name: /没有可撤销操作/ }).isDisabled(), true, 'undo starts disabled before any workspace edit');
@@ -1649,6 +1650,18 @@ async function main() {
             assert.ok(selectedBatchLabels.length >= 2, 'multi-card timeline drag should carry at least two selected waveform labels');
             const targetLane = page.locator('.scene-project__lane[data-track-key]').filter({ hasText: 'A 通道' }).first();
             const targetLaneCanvas = targetLane.locator('.scene-project__lane-canvas');
+            const targetTrackKey = await targetLane.getAttribute('data-track-key');
+            assert.ok(targetTrackKey, 'direct waveform drop target lane should expose a stable track key');
+            const waitForTargetLaneClipCount = async (expected, label) => {
+              await page.waitForFunction(({ trackKey, expectedCount }) => {
+                const lane = Array.from(document.querySelectorAll('.scene-project__lane[data-track-key]'))
+                  .find((element) => element.getAttribute('data-track-key') === trackKey);
+                return lane && lane.querySelectorAll('.scene-project__lane-clip').length === expectedCount;
+              }, { trackKey: targetTrackKey, expectedCount: expected }, { timeout: 5000 });
+              const actual = await targetLane.locator('.scene-project__lane-clip').count();
+              assert.equal(actual, expected, `${label} should leave ${expected} clips on the selected lane`);
+              return actual;
+            };
             const clipCountBeforeDrop = await targetLane.locator('.scene-project__lane-clip').count();
             await assertCenterClickable(page, targetLaneCanvas, 'direct waveform drop target lane');
             progress(`drag material to timeline @ ${width}px ${theme}`);
@@ -1691,6 +1704,25 @@ async function main() {
             await setRangeValue(page, selectedClipDurationControl.locator('.scene-project__value-range'), '3.5', 'selected second clip duration');
             assert.match(await selectedClipEditor.innerText(), /片段[\s\S]*3\.5 秒/, 'selected-clip inspector should edit the clicked second clip');
             assert.equal(await targetLane.locator('.scene-project__lane-clip').nth(0).innerText(), firstVisibleClipTextBefore, 'editing the selected second clip must not mutate the first visible clip');
+            const clipActions = selectedClipEditor.locator('.scene-project__clip-actions');
+            assert.equal(await clipActions.count(), 1, 'selected-clip inspector needs one compact object action row');
+            assert.match(await clipActions.innerText(), /复制片段[\s\S]*拆分片段[\s\S]*删除片段/, 'clip object actions should stay near the selected clip inspector');
+            assert.equal(await page.locator('.scene-project__clip-action-drawer, .scene-project__clip-action-board, .scene-project__clip-action-panel, .scene-project__clip-action-manager').count(), 0, 'clip object actions must not become another drawer or board');
+            const clipCountBeforeActions = await targetLane.locator('.scene-project__lane-clip').count();
+            await clickVerified(page, clipActions.getByRole('button', { name: '复制片段' }), 'copy selected timeline clip');
+            const clipCountAfterCopy = await waitForTargetLaneClipCount(clipCountBeforeActions + 1, 'copy selected clip');
+            assert.match(await historyMessage(), /刚刚：[\s\S]*复制片段/, 'copying a clip should enter the shared undo history');
+            assert.match(await selectedClipEditor.innerText(), new RegExp(`片段\\s+\\d+/${clipCountAfterCopy}`), 'copy should select the duplicated clip in the same inspector');
+            await clickVerified(page, clipActions.getByRole('button', { name: '拆分片段' }), 'split selected timeline clip');
+            const clipCountAfterSplit = await waitForTargetLaneClipCount(clipCountAfterCopy + 1, 'split selected clip');
+            assert.match(await historyMessage(), /刚刚：[\s\S]*拆分片段/, 'splitting a clip should enter the shared undo history');
+            assert.equal(await targetLane.locator('.scene-project__lane-clip[data-selected="true"]').count(), 1, 'split should keep exactly one selected clip on the lane');
+            await clickVerified(page, clipActions.getByRole('button', { name: '删除片段' }), 'delete selected timeline clip');
+            await waitForTargetLaneClipCount(clipCountAfterSplit - 1, 'delete selected clip');
+            assert.match(await historyMessage(), /刚刚：[\s\S]*删除片段/, 'deleting a clip should enter the shared undo history');
+            await clickVerified(page, historyDock.getByRole('button', { name: /撤销 .*删除片段/ }), 'undo selected timeline clip delete');
+            await waitForTargetLaneClipCount(clipCountAfterSplit, 'undo selected clip delete');
+            assert.match(await historyMessage(), /已撤销：[\s\S]*删除片段/, 'undo should restore the deleted clip state through the shared history message');
             const postLayCandidate = page.locator('.scene-project__material-mini-item[data-state="selected"], .scene-project__material-mini-item[data-state="available"]').first();
             await assertCenterClickable(page, postLayCandidate.locator('.scene-project__material-mini-card'), 'post-lay material mini card');
             await clickVerified(page, postLayCandidate.locator('.scene-project__material-mini-card'), 'post-lay material mini card selection');

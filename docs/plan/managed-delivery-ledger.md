@@ -143,10 +143,22 @@ while the first visible clip stays unchanged. Evidence level: focused
 `mock-tested` by static layout contracts, scene-project draft tests,
 production build and the waveform browser matrix. This is a focused
 interaction repair, not overall workbench acceptance; remaining product-depth
-targets are persistent materials, animated/full preview, copy/split/delete,
-overlap management, richer timeline drawing, large-width global composition
-polish, deliberate phone access for lower-priority link/log panels and
-real-user/native evidence.
+targets are persistent materials, animated/full preview, overlap management,
+richer timeline drawing, large-width global composition polish, deliberate
+phone access for lower-priority link/log panels and real-user/native evidence.
+
+2026-08-12 selected timeline clip object-action correction: the next focused
+production slice adds selected-clip `复制片段` / `拆分片段` / `删除片段` as a compact
+same-inspector command row. The commands are not spatial nudge buttons, not a
+drawer and not another management board: moving and resizing remain direct
+timeline body/handle operations, while copy/split/delete mutate the exact
+selected clip and share the Workspace `刚刚 / 撤销 / 重做` history. Focused
+contracts and a real browser deep shard prove copy count +1, split count +1,
+delete count -1 and undo restoring the deleted clip. Evidence level:
+`mock-tested` for local output-free editor state only; overlap policy,
+persistent project versions, backend material storage, keyboard shortcuts,
+packaged/native, low-resource, real-user and hardware evidence remain
+`blocked`.
 
 2026-08-11 waveform-pool natural preview correction: the next production slice
 turns compact waveform mini cards into previewable source objects instead of
@@ -392,8 +404,8 @@ Final one-page visual acceptance remains `blocked`.
   controls; `起点档` remains only a preset library. This improves the
   object model and evidence honesty, but does not close the user's
   "眼前一亮/一页丝滑控制" acceptance: richer material management, clip
-  copy/split/delete, overlap management and an actually beautiful production
-  composition remain P0.
+  overlap management and an actually beautiful production composition remain
+  P0.
   The transparent-template slice is now `mock-tested`: `推荐工程` cards no
   longer only change device counts. `三设备错峰`, `灌肠 + 双主机` and
   `杯体 + 电击` write real `fleet`, `engineering`, `linked`, `targets` and
@@ -676,8 +688,8 @@ Final one-page visual acceptance remains `blocked`.
 - `blocked`: v1 compiler migration, undo/history, packaged activation,
   independent main-client binding and physical hardware remain unproved. The
   accepted visible workflow still needs combined material/file intake, full
-  multi-clip copy/split/delete/overlap handling, undo/history, virtual readback/
-  drift/reconnect recovery, full native/package UI evidence and real-user
+  multi-clip overlap handling, undo/history, virtual readback/drift/reconnect
+  recovery, full native/package UI evidence and real-user
   acceptance.
 - `mock-tested`: one canonical waveform project now feeds logical DG-Lab,
   YCY EMS and CUNZHI01 electrical profiles plus typed YCY cup, YCY enema and
@@ -1865,9 +1877,10 @@ system `killall` and must not terminate unrelated browsers or user processes.
 This is a verification-operations improvement only; product UI acceptance,
 packaged/native evidence and hardware readback remain blocked.
 
-Unfinished carried forward: this closes only same-lane multi-clip insertion and
-selected-clip inspector ownership. It does not complete copy/split/delete,
-overlap rules, animated/full waveform preview, persistent project material
-library, backend payload storage, project versioning, low-end proof,
+Unfinished carried forward: selected-clip local copy/split/delete is now
+`mock-tested`, but this still closes only same-lane multi-clip insertion,
+selected-clip inspector ownership and local selected-object commands. It does
+not complete overlap rules, animated/full waveform preview, persistent project
+material library, backend payload storage, project versioning, low-end proof,
 packaged/native proof, real-user approval, independent main-client binding or
 hardware readback. Whole-workbench flagship acceptance remains `blocked`.

@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ChevronDown,
   Clock3,
+  Copy,
   GitMerge,
   Layers3,
   LoaderCircle,
@@ -16,8 +17,10 @@ import {
   Plus,
   ShieldCheck,
   SlidersHorizontal,
+  Scissors,
   Square,
   Star,
+  Trash2,
   TriangleAlert,
   Waves,
 } from '@lucide/vue';
@@ -1474,6 +1477,18 @@ function trackCellClips(cell) {
   })];
 }
 
+function syncTrackCellEditFromClips(cell, edit, clips) {
+  const normalizedClips = (Array.isArray(clips) ? clips : [])
+    .map((clip, index) => normalizeTrackClip(cell, clip, index));
+  edit.clips = normalizedClips;
+  const first = normalizedClips[0] || normalizeTrackClip(cell, {}, 0);
+  edit.materialId = first.materialId;
+  edit.startMs = first.startMs;
+  edit.durationMs = first.durationMs;
+  edit.loopCount = first.loopCount;
+  return normalizedClips;
+}
+
 function firstTrackCellClip(cell) {
   return trackCellClips(cell)[0] || null;
 }
@@ -1516,11 +1531,7 @@ function updateTrackCell(cell, field, value) {
       else if (field === 'durationMs') target.durationMs = Math.max(MIN_TIMELINE_CLIP_MS, Math.round(Number(value) || MIN_TIMELINE_CLIP_MS));
       else target[field] = Math.max(0, Math.round(Number(value) || 0));
       clips[index] = normalizeTrackClip(cell, target, index);
-      edit.clips = clips;
-      edit.materialId = clips[0].materialId;
-      edit.startMs = clips[0].startMs;
-      edit.durationMs = clips[0].durationMs;
-      edit.loopCount = clips[0].loopCount;
+      syncTrackCellEditFromClips(cell, edit, clips);
     } else edit[field] = Math.round(Number(value) || 0);
     trackCellOverrides[cell.key] = edit;
   }, { coalesceKey: `track:${cell.key}:${field}` });
@@ -1727,6 +1738,26 @@ const selectedTrackClipLabel = computed(() => {
   const clips = trackCellClips(cell);
   if (clips.length <= 1) return '片段 1';
   return `片段 ${selectedTrackClipIndex.value + 1}/${clips.length}`;
+});
+const selectedTrackClipCount = computed(() => {
+  const cell = selectedTrack.value?.cell;
+  return cell?.editable && !cell.blocked ? trackCellClips(cell).length : 0;
+});
+const selectedTrackClipActiveMs = computed(() => {
+  const clip = selectedTrackClip.value;
+  return Math.max(0, Number(clip?.durationMs) || 0) * Math.max(1, Number(clip?.loopCount) || 1);
+});
+const canSplitSelectedTrackClip = computed(() => (
+  selectedTrack.value?.cell?.editable
+  && !selectedTrack.value.cell.blocked
+  && selectedTrackClipActiveMs.value >= MIN_TIMELINE_CLIP_MS * 2
+));
+const canDeleteSelectedTrackClip = computed(() => selectedTrackClipCount.value > 1);
+const selectedClipActionSummary = computed(() => {
+  const cell = selectedTrack.value?.cell;
+  const clip = selectedTrackClip.value;
+  if (!cell?.editable || cell.blocked || !clip) return '未选中可编辑片段';
+  return `${selectedTrackClipLabel.value} · ${formatControlDuration(selectedTrackClipActiveMs.value)} · ${materialLabelForClip(cell, clip)}`;
 });
 const activeEditableTrackCount = computed(() => boardTrackItems.value.filter(({ cell }) => cell.editable && !cell.blocked && trackCellValue(cell, 'enabled')).length);
 const blockedTrackCount = computed(() => boardTrackItems.value.filter(({ cell }) => cell.blocked).length);
@@ -2348,10 +2379,7 @@ function appendMaterialsToTrackCell(cell, materials, startMs = null) {
   });
   const clips = [...existing, ...added];
   const edit = { ...trackCellEdit(cell), clips };
-  edit.materialId = clips[0].materialId;
-  edit.startMs = clips[0].startMs;
-  edit.durationMs = clips[0].durationMs;
-  edit.loopCount = clips[0].loopCount;
+  syncTrackCellEditFromClips(cell, edit, clips);
   trackCellOverrides[cell.key] = edit;
   return added.length;
 }
@@ -2898,13 +2926,83 @@ function updateTrackClip(cell, clipIndex, fields, label = '片段') {
     target.loopCount = Math.max(1, Math.min(512, Math.round(Number(target.loopCount) || 1)));
     target.materialId = String(target.materialId || cell.materialId || 'current');
     clips[index] = normalizeTrackClip(cell, target, index);
-    edit.clips = clips;
-    edit.materialId = clips[0].materialId;
-    edit.startMs = clips[0].startMs;
-    edit.durationMs = clips[0].durationMs;
-    edit.loopCount = clips[0].loopCount;
+    syncTrackCellEditFromClips(cell, edit, clips);
     trackCellOverrides[cell.key] = edit;
   }, { coalesceKey: `track:${cell.key}:clip:${clipIndex}` });
+}
+
+function replaceTrackCellClips(cell, clips, selectedIndex, label) {
+  if (!cell?.editable || cell.blocked) return;
+  commitWorkspaceMutation(`${cell.slotLabel || '轨道'} ${cell.label} ${label}`, () => {
+    const edit = { ...trackCellEdit(cell) };
+    const normalizedClips = syncTrackCellEditFromClips(cell, edit, clips);
+    if (!normalizedClips.length) return;
+    selectedTrackKey.value = cell.key;
+    selectedClipByTrack[cell.key] = Math.min(
+      normalizedClips.length - 1,
+      Math.max(0, Math.round(Number(selectedIndex) || 0)),
+    );
+    trackCellOverrides[cell.key] = edit;
+  });
+}
+
+function copySelectedTrackClip(cell) {
+  if (!cell?.editable || cell.blocked) return;
+  const clips = trackCellClips(cell);
+  if (!clips.length) return;
+  const index = selectedClipIndexForCell(cell);
+  const sourceClip = clips[index] || clips[0];
+  const copyClip = normalizeTrackClip(cell, {
+    ...sourceClip,
+    id: `copy-${Date.now().toString(36)}-${index}`,
+    startMs: clipEndMs(sourceClip) + 250,
+  }, index + 1);
+  replaceTrackCellClips(cell, [
+    ...clips.slice(0, index + 1),
+    copyClip,
+    ...clips.slice(index + 1),
+  ], index + 1, '复制片段');
+}
+
+function splitSelectedTrackClip(cell) {
+  if (!cell?.editable || cell.blocked) return;
+  const clips = trackCellClips(cell);
+  if (!clips.length) return;
+  const index = selectedClipIndexForCell(cell);
+  const sourceClip = clips[index] || clips[0];
+  const activeMs = Math.max(0, clipEndMs(sourceClip) - (Number(sourceClip.startMs) || 0));
+  if (activeMs < MIN_TIMELINE_CLIP_MS * 2) return;
+  const firstDurationMs = Math.max(MIN_TIMELINE_CLIP_MS, Math.round(activeMs / 2));
+  const secondDurationMs = Math.max(MIN_TIMELINE_CLIP_MS, activeMs - firstDurationMs);
+  const stamp = Date.now().toString(36);
+  const firstClip = normalizeTrackClip(cell, {
+    ...sourceClip,
+    id: `split-${stamp}-${index}-a`,
+    durationMs: firstDurationMs,
+    loopCount: 1,
+  }, index);
+  const secondClip = normalizeTrackClip(cell, {
+    ...sourceClip,
+    id: `split-${stamp}-${index}-b`,
+    startMs: (Number(sourceClip.startMs) || 0) + firstDurationMs,
+    durationMs: secondDurationMs,
+    loopCount: 1,
+  }, index + 1);
+  replaceTrackCellClips(cell, [
+    ...clips.slice(0, index),
+    firstClip,
+    secondClip,
+    ...clips.slice(index + 1),
+  ], index + 1, '拆分片段');
+}
+
+function deleteSelectedTrackClip(cell) {
+  if (!cell?.editable || cell.blocked) return;
+  const clips = trackCellClips(cell);
+  if (clips.length <= 1) return;
+  const index = selectedClipIndexForCell(cell);
+  const nextClips = clips.filter((_, clipIndex) => clipIndex !== index);
+  replaceTrackCellClips(cell, nextClips, Math.min(index, nextClips.length - 1), '删除片段');
 }
 
 function beginTimelineClipInteraction(row, mode, event, clipIndex = 0) {
@@ -3649,6 +3747,14 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                 <div class="scene-project__track-state-chip">
                   <span><strong>{{ trackCellStateLabel(selectedTrack.cell) }}</strong><small>{{ trackCellStartLine(selectedTrack.cell) }} · {{ trackCellTimingLine(selectedTrack.cell) }}</small></span>
                   <em>开关在设备标题右侧</em>
+                </div>
+                <div class="scene-project__clip-actions" aria-label="选中片段操作">
+                  <span><strong>{{ selectedClipActionSummary }}</strong><small>拖片段定位置；这里只处理选中对象。</small></span>
+                  <div role="group" aria-label="选中片段快捷命令">
+                    <button type="button" @click="copySelectedTrackClip(selectedTrack.cell)"><Copy :size="13" aria-hidden="true" />复制片段</button>
+                    <button type="button" :disabled="!canSplitSelectedTrackClip" @click="splitSelectedTrackClip(selectedTrack.cell)"><Scissors :size="13" aria-hidden="true" />拆分片段</button>
+                    <button type="button" class="scene-project__clip-action-danger" :disabled="!canDeleteSelectedTrackClip" @click="deleteSelectedTrackClip(selectedTrack.cell)"><Trash2 :size="13" aria-hidden="true" />删除片段</button>
+                  </div>
                 </div>
                 <div class="scene-project__track-editor-stack">
                   <section v-if="selectedTrackIsCupMotor(selectedTrack.cell)" class="scene-project__track-domain-panel" aria-label="选中杯体电机动作">
