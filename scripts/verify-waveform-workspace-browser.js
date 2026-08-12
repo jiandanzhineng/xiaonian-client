@@ -961,6 +961,7 @@ async function assertWaveformSpaceBudget(page, width, theme, source) {
     const stage = document.querySelector('.scene-project__device-stage');
     const sidecar = document.querySelector('.scene-project__sidecar');
     const timeline = document.querySelector('.scene-project__timeline');
+    const timelineToolbar = document.querySelector('.scene-project__timeline-toolbar');
     const rail = document.querySelector('.scene-project__material-mini-rail');
     const materialShelf = document.querySelector('.scene-project__material-shelf');
     const materialHeader = document.querySelector('.scene-project__material-shelf > header');
@@ -1085,6 +1086,41 @@ async function assertWaveformSpaceBudget(page, width, theme, source) {
           text: (element.innerText || element.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 80),
         };
       });
+    const isVisibleElement = (element) => {
+      if (!element) return false;
+      const style = getComputedStyle(element);
+      if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) return false;
+      const rect = element.getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0 && element.getClientRects().length > 0;
+    };
+    const textFromVisibleLeaves = (element) => {
+      if (!element || !isVisibleElement(element)) return '';
+      const parts = [];
+      const walk = (node) => {
+        if (node.nodeType === Node.TEXT_NODE) {
+          const text = node.textContent?.replace(/\s+/g, ' ').trim();
+          if (text) parts.push(text);
+          return;
+        }
+        if (node.nodeType !== Node.ELEMENT_NODE) return;
+        if (!isVisibleElement(node)) return;
+        for (const child of node.childNodes) walk(child);
+      };
+      walk(element);
+      return parts.join(' ').trim().replace(/\s+/g, ' ');
+    };
+    const timelineToolbarButtons = Array.from(timelineToolbar?.querySelectorAll('button') || [])
+      .filter(isVisibleElement)
+      .map((element) => {
+        const rect = element.getBoundingClientRect();
+        return {
+          width: Math.round(rect.width),
+          height: Math.round(rect.height),
+          text: textFromVisibleLeaves(element).slice(0, 60),
+          ariaLabel: element.getAttribute('aria-label') || '',
+          disabled: Boolean(element.disabled),
+        };
+      });
     const rectOf = (element) => {
       const rect = element?.getBoundingClientRect?.();
       return rect ? {
@@ -1100,6 +1136,11 @@ async function assertWaveformSpaceBudget(page, width, theme, source) {
       stage: rectOf(stage),
       sidecar: rectOf(sidecar),
       timeline: rectOf(timeline),
+      timelineToolbar: rectOf(timelineToolbar),
+      timelineToolbarVisibleText: textFromVisibleLeaves(timelineToolbar).slice(0, 180),
+      timelineToolbarButtons,
+      timelineToolbarVisibleButtonCount: timelineToolbarButtons.length,
+      commandHeroHistoryCount: commandHero?.querySelectorAll('.scene-project__history-dock, .scene-project__history-buttons, .scene-project__timeline-toolbar').length || 0,
       rail: rectOf(rail),
       materialShelf: rectOf(materialShelf),
       materialHeader: rectOf(materialHeader),
@@ -1175,6 +1216,15 @@ async function assertWaveformSpaceBudget(page, width, theme, source) {
   assert.equal(geometry.boardLayout, 'timeline-theater', `${width}px ${theme} ${source} board must declare the timeline-theater contract: ${JSON.stringify(geometry)}`);
   assert.equal(geometry.shellLayout, 'canvas-dominant-stage', `${width}px ${theme} ${source} board shell must declare the canvas-dominant-stage contract: ${JSON.stringify(geometry)}`);
   assert.equal(geometry.timelineLayout, 'timeline-theater-canvas', `${width}px ${theme} ${source} timeline must declare the timeline-theater-canvas contract: ${JSON.stringify(geometry)}`);
+  assert.ok(geometry.timelineToolbar && geometry.timelineToolbar.width > 0 && geometry.timelineToolbar.height > 0, `${width}px ${theme} ${source} timeline must expose a visible stage toolbar for undo/history: ${JSON.stringify(geometry)}`);
+  assert.equal(geometry.commandHeroHistoryCount, 0, `${width}px ${theme} ${source} command hero must not own undo/history controls: ${JSON.stringify(geometry)}`);
+  assert.equal(geometry.timelineToolbarVisibleButtonCount, width <= 480 ? 2 : 3, `${width}px ${theme} ${source} timeline toolbar must keep undo/redo and only show disabled version placeholder when space allows: ${JSON.stringify(geometry)}`);
+  assert.match(geometry.timelineToolbarVisibleText, /(?:未修改|刚|撤|重)[\s\S]*撤销[\s\S]*重做/, `${width}px ${theme} ${source} timeline toolbar must expose recent action plus undo/redo: ${JSON.stringify(geometry)}`);
+  if (width > 480) {
+    assert.match(geometry.timelineToolbarVisibleText, /版本待接/, `${width}px ${theme} ${source} disabled version placeholder should be visible only when it does not steal phone space: ${JSON.stringify(geometry)}`);
+  } else {
+    assert.doesNotMatch(geometry.timelineToolbarVisibleText, /版本待接/, `${width}px ${theme} ${source} hidden version placeholder must not count as visible phone UI: ${JSON.stringify(geometry)}`);
+  }
   assert.ok(geometry.materialHeaderTools, `${width}px ${theme} ${source} source intake must live in the waveform-pool header tools: ${JSON.stringify(geometry)}`);
   assert.ok(geometry.materialHeader?.height <= (width <= 480 ? 104 : width <= 700 ? 76 : 42), `${width}px ${theme} ${source} waveform-pool header must stay compact after absorbing source tools: ${JSON.stringify(geometry)}`);
   if (geometry.materialHeader && geometry.sourceAdapters && width > 480) {
@@ -1304,6 +1354,34 @@ async function visibleElementHandle(page, locator, label) {
     }));
   }
   assert.fail(`${label} must resolve to a visible non-zero element`);
+}
+
+async function visibleText(locator) {
+  return locator.evaluate((element) => {
+    const isVisibleElement = (node) => {
+      if (!node || node.nodeType !== Node.ELEMENT_NODE) return false;
+      const rect = node.getBoundingClientRect();
+      const style = getComputedStyle(node);
+      return rect.width > 0
+        && rect.height > 0
+        && node.getClientRects().length > 0
+        && style.display !== 'none'
+        && style.visibility !== 'hidden'
+        && Number(style.opacity) !== 0;
+    };
+    const parts = [];
+    const walk = (node) => {
+      if (node.nodeType === Node.TEXT_NODE) {
+        const text = node.textContent?.replace(/\s+/g, ' ').trim();
+        if (text) parts.push(text);
+        return;
+      }
+      if (node.nodeType !== Node.ELEMENT_NODE || !isVisibleElement(node)) return;
+      for (const child of node.childNodes) walk(child);
+    };
+    walk(element);
+    return parts.join(' ').trim().replace(/\s+/g, ' ');
+  });
 }
 
 async function assertCenterClickable(page, locator, label) {
@@ -1772,10 +1850,18 @@ async function main() {
             await assertCenterClickable(page, triDeviceTemplate, 'transparent waveform project template');
             const preTemplateTrackText = await page.locator('.scene-project__command-track').innerText();
             const preTemplateStatsText = await page.locator('.scene-project__command-stats').innerText();
-            const historyDock = page.locator('.scene-project__history-dock');
+            const timelineToolbar = page.locator('.scene-project__timeline-toolbar');
+            const historyDock = timelineToolbar.locator('.scene-project__history-dock');
             const historyMessage = async () => await historyDock.locator('.scene-project__history-live').getAttribute('aria-label') || '';
-            assert.equal(await page.locator('.scene-project__history-drawer, .scene-project__history-page, .scene-project__history-manager, .scene-project__history-board').count(), 0, 'workspace history must stay in the command hero, not become another manager surface');
-            assert.match(await historyDock.innerText(), /(?:未修改|还没有修改)[\s\S]*撤销[\s\S]*重做/, 'fresh workspace history dock should explain there is no reversible edit yet');
+            assert.equal(await page.locator('.scene-project__history-drawer, .scene-project__history-page, .scene-project__history-manager, .scene-project__history-board').count(), 0, 'workspace history must stay in the timeline toolbar, not become another manager surface');
+            assert.equal(await page.locator('.scene-project__command-hero .scene-project__history-dock, .scene-project__command-hero .scene-project__timeline-toolbar').count(), 0, 'command hero must not own the timeline undo/history toolbar');
+            const freshTimelineToolbarText = await visibleText(timelineToolbar);
+            assert.match(freshTimelineToolbarText, /(?:未修改|还没有修改)[\s\S]*撤销[\s\S]*重做/, 'fresh timeline toolbar should explain there is no reversible edit yet');
+            if (width > 480) {
+              assert.match(freshTimelineToolbarText, /版本待接/, 'timeline toolbar should truthfully mark save/version as not connected yet');
+            } else {
+              assert.doesNotMatch(freshTimelineToolbarText, /版本待接/, 'phone timeline toolbar should not expose hidden disabled version copy');
+            }
             assert.equal(await historyDock.getByRole('button', { name: /没有可撤销操作/ }).isDisabled(), true, 'undo starts disabled before any workspace edit');
             assert.equal(await historyDock.getByRole('button', { name: /没有可重做操作/ }).isDisabled(), true, 'redo starts disabled before any workspace edit');
             await triDeviceTemplate.click();

@@ -209,6 +209,24 @@ object, command owner, state, consequence, undo path and recovery path from the
 surface. If a component or pattern cannot be traced back to that human model,
 it remains decorative exploration and cannot close visual acceptance.
 
+Classic reference study is mandatory, not optional flavor. Future workbench
+rounds should actively mine Premiere Pro, Final Cut Pro, GarageBand, FL Studio,
+Office/Fluent and adjacent creator tools through official manuals, workflow
+examples, engineering notes, designer or architect interviews, user
+controversies, training paths and interaction-design books. Each adopted idea
+must be recorded as: original design dilemma, human psychology served, data or
+event model, command owner, feedback loop, rejected copycat behavior and the
+smallest XiaoNian falsification test. Naming a tool, copying a skin, adding
+more buttons or producing a pretty sample does not satisfy this gate.
+
+Timeline-stage command toolbar is now the accepted production direction for
+Workbench history. Undo, redo and recent-action status belong to
+`.scene-project__timeline-toolbar` in the timeline header, with save/version
+kept disabled until persistence exists. The functional hero must not be
+described as owning `刚刚 / 撤销 / 重做`; it owns XiaoNian judgment and repair
+projection. The right lens owns selected-object commands only, while STOP and
+output authority remain global.
+
 ## Acceptance Gate
 
 A UI slice using this system remains blocked if it looks like a backend
@@ -428,18 +446,15 @@ matrix. This improves large-screen composition but does not close final
 flagship acceptance, real-user approval, packaged/native proof or hardware
 evidence.
 
-2026-08-11 `mock-tested`: the fifteenth production adoption slice adds the
-Workspace reversible-action trust layer. The real command hero now carries a
-compact `刚刚 / 撤销 / 重做` dock inspired by stateful-button feedback and
-floating-dock economy, but implemented in Vue/CSS without Aceternity runtime
-imports. Transparent templates, device counts, material pool actions, current-
-value controls, selected-track edits, YCY cup/enema values, CUNZHI01 motion/
-envelope preview and advanced engineering values now route through one bounded
-Workspace-local history wrapper. Browser verification proves template apply,
-undo and redo on the exact production surface and caught three acceptance
-failures before the final pass: mobile current-track clipping, first-lane
-below-fold regression and overlong recent-action copy. This closes only local
-editor recovery. Persistent project history, cross-surface history, multi-clip
+2026-08-11 `mock-tested`, superseded on 2026-08-13: the fifteenth production
+adoption slice added the Workspace reversible-action trust layer. The original
+landing placed a compact `刚刚 / 撤销 / 重做` dock in the command hero; that
+placement is now rejected as a command-ownership compromise. The accepted
+history implementation remains the bounded Workspace-local history wrapper,
+but the visible command surface belongs to the timeline-stage toolbar. This
+keeps template apply, undo and redo on the exact production surface while
+aligning with Office/Fluent quick-access discipline and creator-tool timeline
+ownership. Persistent project history, cross-surface history, multi-clip
 versioning, packaged/native proof, low-resource proof, real-user approval and
 hardware evidence remain blocked.
 
@@ -546,3 +561,20 @@ palettes, parameter-panel-first movement and component imports. It remains a
 focused interaction slice; whole-workbench flagship composition, richer
 waveform drawing, persistent project/material storage, packaged/native proof,
 real-user approval and hardware evidence remain blocked.
+
+2026-08-13 `mock-tested`: the twenty-fourth production adoption slice moves
+local Workbench history commands to the real timeline stage toolbar. The
+production `SceneProjectPanel.vue` header now owns recent-action status, undo
+and redo through `.scene-project__timeline-toolbar`; the functional XiaoNian
+hero no longer owns `刚刚 / 撤销 / 重做`. Save/version remains a disabled truthful
+placeholder until project persistence exists and is hidden on phone widths so
+working undo/redo keep the space. This adopts Office/Fluent stable command
+ownership plus Aceternity stateful/timeline/focus principles while rejecting a
+Ribbon skin, giant command rows, component imports and fake persistence claims.
+The browser-recovery pass caught a broad timeline-theater CSS selector that
+hid every nested toolbar `span`; static contracts now reject that selector and
+the current browser shard proves visible toolbar/history at `1440/light/library`
+and `320/light/library`, with output-free preview/stop and zero verifier
+residue. This is focused local editor-history placement evidence only; save/
+version persistence, cross-surface history, full matrix, packaged/native,
+real-user and hardware evidence remain blocked.

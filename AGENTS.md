@@ -347,6 +347,20 @@ smallest browser/native/user test that could falsify the adoption. If this
 mapping is missing, the reference remains inspiration only and visual
 acceptance is blocked.
 
+The current research queue is explicit and durable: Premiere Pro, Final Cut
+Pro, GarageBand, FL Studio, Logic/Ableton where relevant, Microsoft Office and
+Fluent must be studied through official manuals, engineering notes, designer or
+architect interviews, making-of articles, community controversies, training
+paths and interaction-design books. Use sources such as Apple HIG/WWDC,
+Final Cut Pro workflow and Magnetic Timeline docs, AVFoundation/Core Audio,
+Adobe Premiere/Mercury/project-panel materials, Image-Line manuals/forums,
+Office Ribbon/Quick Access/CommandBar materials, `About Face 4`,
+`Designing Creative Tools`, `The Humane Interface`, `The Design of Everyday
+Things` and `Don't Make Me Think` as research entrances. A book or article
+entering this queue is not completion; each production use still needs
+`original intent -> XiaoNian translation -> rejected counterexample ->
+falsification test` recorded in the nearest design or quality ledger.
+
 2026-08-12 creative-tool reference hardening is binding: data model determines
 the UI ceiling. Before another Workspace polish pass, define or verify the
 event/region/clip model the surface exposes: source material records, concrete

@@ -917,14 +917,29 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(sceneProject, /function commitWorkspaceMutation\(label, mutator/);
   assert.match(sceneProject, /function undoWorkspaceAction\(\)/);
   assert.match(sceneProject, /function redoWorkspaceAction\(\)/);
+  assert.match(sceneProject, /class="scene-project__timeline-toolbar" aria-label="时间线工具栏"/);
   assert.match(sceneProject, /aria-label="工作台撤销与重做"/);
   assert.match(sceneProject, /class="scene-project__history-dock"/);
   assert.match(sceneProject, /class="scene-project__history-live"/);
   assert.match(sceneProject, /class="scene-project__history-buttons"/);
+  assert.match(sceneProject, /class="scene-project__timeline-tool"[\s\S]*<Undo2 :size="12"/);
+  assert.match(sceneProject, /class="scene-project__timeline-tool"[\s\S]*<Redo2 :size="12"/);
+  assert.match(sceneProject, /class="scene-project__timeline-tool scene-project__timeline-tool--disabled" disabled[\s\S]*保存和版本将在项目持久化完成后启用[\s\S]*<SaveOff :size="12"/);
   assert.match(sceneProject, /role="status" aria-live="polite" :aria-label="workspaceHistory\.ariaMessage"/);
   assert.match(sceneProject, /:disabled="!canUndoWorkspace"/);
   assert.match(sceneProject, /:disabled="!canRedoWorkspace"/);
   assert.doesNotMatch(sceneProject, /scene-project__history-(?:drawer|page|manager|board)/);
+  const commandHeroTemplate = sceneProject.slice(
+    classIndex(sceneProject, 'scene-project__command-hero'),
+    classIndex(sceneProject, 'scene-project__board'),
+  );
+  assert.doesNotMatch(commandHeroTemplate, /scene-project__history-dock|工作台撤销与重做|Undo2|Redo2|SaveOff/);
+  const timelineHeaderTemplate = sceneProject.slice(
+    classIndex(sceneProject, 'scene-project__timeline'),
+    classIndex(sceneProject, 'scene-project__material-shelf'),
+  );
+  assert.match(timelineHeaderTemplate, /scene-project__timeline-toolbar/);
+  assert.match(timelineHeaderTemplate, /scene-project__history-dock/);
   assert.doesNotMatch(sceneProject, /class="scene-project__transport|class="scene-project__transport-brief|class="scene-project__transport-pills|class="scene-project__transport-actions/);
   assert.match(sceneProject, /emit\('request-materials', source\)/);
   assert.doesNotMatch(sceneProject, /class="scene-project__hero-title"/);
@@ -1298,11 +1313,17 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.doesNotMatch(css, /\.scene-project__command-hero\s*\{[^}]*align-items:\s*stretch/s);
   assert.match(css, /max-width:\s*1100px[\s\S]*\.scene-project__command-hero\s*\{[^}]*"focus actions"[\s\S]*"track stats"/s);
   assert.match(css, /max-width:\s*700px[\s\S]*\.scene-project__command-hero\s*\{[^}]*"focus"[\s\S]*"track"[\s\S]*"actions"[\s\S]*"stats"/s);
-  assert.match(css, /\.scene-project__history-dock\s*\{[^}]*grid-column:\s*auto/is);
-  assert.match(css, /max-width:\s*480px[\s\S]*\.scene-project__history-dock\s*\{[^}]*grid-column:\s*1 \/ -1/s);
+  assert.match(css, /\.scene-project__timeline-toolbar\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\) auto[\s\S]*justify-self:\s*end/s);
+  assert.match(css, /\.scene-project__history-dock\s*\{[^}]*border-radius:\s*999px/is);
+  assert.match(css, /\.scene-project__timeline-tool\s*\{[^}]*display:\s*inline-flex/s);
+  assert.match(css, /max-width:\s*820px[\s\S]*\.scene-project__timeline > header,[\s\S]*\.scene-project__timeline > header:has\(> button\)\s*\{[^}]*grid-template-columns:\s*20px minmax\(0,\s*1fr\)/s);
+  assert.match(css, /max-width:\s*820px[\s\S]*\.scene-project__timeline-toolbar\s*\{[^}]*grid-column:\s*1 \/ -1[\s\S]*justify-self:\s*stretch/s);
+  assert.match(css, /max-width:\s*480px[\s\S]*\.scene-project__timeline-toolbar\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/s);
   assert.match(css, /\.scene-project__history-live/);
   assert.match(css, /\.scene-project__history-buttons/);
   assert.doesNotMatch(css, /\.scene-project__history-(?:drawer|page|manager|board)/);
+  assert.doesNotMatch(css, /\.scene-project__timeline\[data-layout=['"]timeline-theater-canvas['"]\]\s*>\s*header\s+span\s*\{[^}]*display:\s*none/s);
+  assert.match(css, /\.scene-project__timeline\[data-layout=['"]timeline-theater-canvas['"]\]\s*>\s*header\s*>\s*div\s*>\s*span\s*\{[^}]*display:\s*none/s);
   assert.match(css, /\.scene-project__xiaonian-projection/);
   assert.match(css, /\.scene-project__xiaonian-projection\[data-tone='blocked'\]/);
   assert.match(css, /\.scene-project__xiaonian-next/);

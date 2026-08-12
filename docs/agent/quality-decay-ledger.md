@@ -1,5 +1,39 @@
 # Quality Decay Ledger
 
+## 2026-08-13 Timeline Toolbar Browser-Evidence Recovery
+
+Base commit and rollback point: `c8bb6e6` (`docs: harden professional reference research rules`) on branch `GDDZ`. The inherited worktree already contains an in-progress toolbar implementation and documentation updates from the current active slice. Untracked `tmp/` is unrelated and remains untouched. Scope is limited to the output-free Workspace timeline toolbar placement, responsive CSS, verifier truthfulness and durable evidence. No physical hardware output, scheduler dispatch, BLE, MQTT, firmware, independent main-client binding, credential, token, model auto-send path, real-device route, README copy or external-validation export is authorized or edited.
+
+### Before Action
+
+Actual-use script: the user opens `工作区` and expects mature editor history commands to live where they can be guessed without a manual: near the timeline stage, not mixed into XiaoNian prose, the right inspector or another management board. On desktop the toolbar should show recent action, undo, redo and a truthful disabled save/version placeholder. On phone it should keep the working undo/redo surface visible without letting unavailable version text steal space.
+
+Defect class: the first toolbar move fixed the visible owner in the Vue template, but the browser verifier then exposed two evidence defects. At `1440/light/library`, the fresh toolbar did not prove the no-edit state text as expected. At `320/light/library`, the verifier counted hidden `版本待接` controls and text because it used raw `querySelectorAll('button')` and `innerText/textContent` for the whole toolbar; geometry also reported a zero-height toolbar, meaning the responsive header contract was not strong enough. False assumption: DOM presence and raw text are adequate evidence for a responsive toolbar. Correct assumption: visual acceptance must measure only rendered controls and text, and CSS must keep the toolbar as a real visible row at phone widths.
+
+`ui-ux-pro-max` invocation evidence: reread `SKILL.md`, `references/quick-reference.md`, `references/pro-rules.md`, project `AGENTS.md`, roadmap, requirements charter, long-term plan, managed ledger, verification matrix and Signal Loom design docs. The query `timeline toolbar command history compact responsive controls` selected no horizontal scroll, mobile-first breakpoints, common-width testing, responsive touch targets and 150-300ms feedback. The design-system query `dense creator workspace toolbar timeline object inspector` with variance `7`, motion `4`, density `8` again supplied useful dense dashboard, pink accent and stateful feedback atoms while returning unsuitable showcase/landing framing. Adopted: stable timeline-stage command ownership, visible rendered controls, compact current-state text, touch-safe phone buttons and disabled-state truthfulness. Rejected: hidden buttons counted as evidence, marketing/showcase hero, giant Ribbon, component-gallery chrome, hover-only controls, all-monospace/cyber defaults and any save/version affordance that pretends persistence exists.
+
+Continuation evidence for this recovery pass: reran the current-round `ui-ux-pro-max` reads and searches with `dense creator workspace timeline toolbar history undo responsive command` plus the design-system query `professional creative tool timeline inspector command toolbar dense direct manipulation`. The useful rules remain no hidden horizontal scroll, mobile-first common-width testing, touch-safe rendered controls, visible focus/state, disabled truthfulness and density that preserves the work object; the raw design-system output still includes unsuitable single-column/CTA framing and playful typography as production defaults. Aceternity breadth was refreshed with the project registry at offsets `0`, `120` and `240`, covering all `276` items, plus search `timeline toolbar stateful button focus command history`, which returned no exact component. Adopted transferable principles are timeline continuity, stateful command feedback, focus emphasis, draggable/direct manipulation affordance and restrained line/noise ambience. Rejected direct React/Tailwind/Radix/Motion imports, marketing blocks, giant ribbons, component dumping, hover-only discovery, infinite marquees and decorative effects that hide the timeline owner.
+
+One-step horizon: fix the responsive CSS so the toolbar has positive visible geometry at phone widths, then make the browser verifier count only visible toolbar buttons and visible text. Ten-step horizon: trustworthy toolbar evidence lets later save/version, zoom, snap/grid and history popovers attach to one owner instead of drifting back into hero copy or inspector controls. Hundred-step horizon: as material persistence, multi-device routing and project versions arrive, false visual evidence would let hidden or unreachable commands ship across every viewport; this recovery makes the verifier stricter before those features depend on it.
+
+Counterfactual: hiding the disabled version placeholder on phone could accidentally erase the truthful "not connected yet" state from every surface. Guard: the placeholder remains visible and tested above phone width; phone uses accessible undo/redo plus disabled persistence remains `blocked` in docs until the real project persistence contract exists.
+
+Planned falsification tests: static contracts must keep the toolbar in the timeline header and outside the command hero, and must reject a broad timeline-theater rule that hides every `header span` inside the toolbar. Browser geometry must prove positive toolbar height, visible undo/redo count `2` at phone width, visible undo/redo plus disabled version count `3` above phone width, no command-hero history controls, no hidden `版本待接` counted on phone, and no detached history manager surfaces. Existing model/build/workspace flows must continue to pass.
+
+### Result And Evidence
+
+`implemented`: `workspace.css` now narrows the late timeline-theater hiding rule from `.scene-project__timeline[data-layout='timeline-theater-canvas'] > header span` to `.scene-project__timeline[data-layout='timeline-theater-canvas'] > header > div > span`, so the timeline title subtitle can stay hidden in the compact theater header without hiding the toolbar's history dock, icon labels and disabled persistence button.
+
+`implemented`: `tests/frontend/layout-contract.test.mjs` now adds a negative control for the broad `header span { display: none }` regression and requires the narrowed `> header > div > span` selector. This locks the defect class that caused the browser shard to see DOM nodes while the rendered toolbar still lacked visible controls.
+
+`mock-tested`: focused checks passed after the CSS recovery: `node --test tests/frontend/layout-contract.test.mjs` (`34/34`), `node --check scripts/verify-waveform-workspace-browser.js`, `node --test tests/frontend/waveformProjectDraft.test.mjs` (`21/21`), `git diff --check` and `XIAONIAN_VERIFY_WIDTHS=1440,320 XIAONIAN_VERIFY_THEMES=light XIAONIAN_VERIFY_SOURCES=library XIAONIAN_VERIFY_SKIP_EXTRAS=1 npm run verify:waveform-workspace:browser`. The browser shard built the current production artifact, completed direct waveform-card drag/drop, exact second-clip selection, selected waveform actions, visible timeline toolbar/history assertions, output-free virtual preview, stop, screenshot capture and cleanup. Evidence reported host memory `8192MB`, shard peaks `810MB` at `1440/light/library` and `733MB` at `320/light/library`, `remainingWrapperDescendants: 0` and `remainingProjectScopedResidues: 0`. Screenshots inspected: `output/playwright/waveform-workspace/1440-light-library.png`, `320-light-library.png`, `320-light-library-editor.png` and `320-light-library-bottom.png`.
+
+### Hostile Review
+
+The root failure was not the toolbar placement alone; it was stale compact-layout CSS with a selector broad enough to hide every nested `span` in the timeline header. Static template tests could pass while visible buttons disappeared, so the verifier and contract now distrust hidden DOM. The next likely trap is similar broad header rules in sibling regions; this slice checked the timeline toolbar owner, command hero and same CSS file, but it does not complete a full page-wide header-selector audit.
+
+Quality dimensions: functionality `improved` for focused local editor history placement; safety `unchanged` because no physical output, scheduler, watchdog, BLE/MQTT, authorization or model execution path changed; evidence integrity `improved` because browser evidence now measures rendered controls and static contracts reject the hidden-toolbar selector; installation `unchanged`; compatibility `unknown` beyond the focused `1440/320 light library` browser shard; UX `improved` for command ownership and phone toolbar visibility but whole-workbench flagship acceptance remains `blocked`; performance `unchanged/observed` with focused browser peaks under `1GB`; maintainability `improved` through narrower selector and negative contract; observability `improved` through toolbar geometry/text assertions and screenshot evidence; security `unchanged`, no secrets or credentials touched.
+
 ## 2026-08-13 Professional Creator And Office Reference Hardening
 
 Base commit and rollback point: `e6dd643` (`checkpoint: show timeline rhythm markers`) on branch `GDDZ`.
@@ -16499,3 +16533,116 @@ Counterfactual: removing a batch assignment button could make keyboard-only or a
 Baseline evidence: `node shared verify-entrypoints script` passed. Current inherited baseline before finishing the slice had stale verifier expectations for `.scene-project__lane-group-channels em`, `铺到轨道`, `二代候选`, `CUNZHI01 #1` and old YCY/CUNZHI add-device labels, while production code still contained unused `channelOptions`, `toggleElectricalChannel()` and `assignSelectedShelfMaterial()`. Focused baseline tests from the prior agent were green before its partial edits, but the tests had not been rerun after the current diff.
 
 Planned falsification tests: static contracts must reject visible `铺到轨道`, `通道轨道`, `输出通道`, vague candidate copy, hidden global channel toggles and the old batch assignment function. Waveform draft tests must prove one concrete DG/YCY EMS lane can compile two waveform clips with different materials, start times, durations and loop counts. Browser verification must drag one or more selected mini-card waveforms onto a real lane, assert multiple `.scene-project__lane-clip` objects on that same lane, assert the device header channel button toggles the real lane enable state, and assert CUNZHI01/YKY labels remain product-specific without duplicate M tracks or fake candidate wording.
+
+## 2026-08-13 Timeline Stage Command Toolbar Slice
+
+Base commit and rollback point: `c8bb6e6` (`docs: harden professional reference
+research rules`) on branch `GDDZ`. Worktree before this slice is clean except
+the pre-existing untracked `tmp/`, which is not touched. No physical hardware,
+output scheduler, transport, credential, authorization token, model route,
+independent main-client binding or real-device path is authorized or edited in
+this slice.
+
+### Before Action
+
+Actual-use script: the user is editing one multi-device waveform scene. Their
+eyes are on the central timeline while they drag waveform mini cards, resize
+clips, snap to meaningful edges and inspect the selected object. The user
+should naturally find undo, redo and recent-action state on the timeline stage
+toolbar, not inside XiaoNian's companion judgment copy, a right-side inspector
+form, a random card, a history drawer or another management page. XiaoNian's
+hero stays a compact judgment/repair projection; STOP and output authority stay
+in the global judgment strip; selected clip/device commands stay in the
+selected-object lens.
+
+False assumption being corrected: the previous history dock was technically
+compact and `mock-tested`, but it still lived in `scene-project__command-hero`
+beside the companion bubble, compile-check command and source shortcuts. That
+made global editor recovery feel like one more hero/status fragment rather
+than a stable workbench command. Correct assumption: mature creative and
+Office-class products teach users to look for reversible global commands near
+the work surface or quick-access bar, while object-local edits remain with the
+selected object.
+
+Defect-class sibling audit: edited surface is `SceneProjectPanel.vue` timeline
+stage and `workspace.css`. Siblings checked are command hero, timeline header,
+material pool, NLE lanes, selected-object dock, static layout contracts and the
+browser verifier. Broader siblings remain `blocked` for future rounds:
+conversation cold start, global pet compact/expanded states, Settings model/
+device/safety, SillyTavern compatibility and cross-surface history. This slice
+fixes command ownership placement only; it does not complete persistent project
+versions or final flagship workbench acceptance.
+
+Reference depth and source boundary: official Apple HIG feedback guidance,
+Final Cut Pro timeline documentation, FL Studio Playlist documentation and
+Microsoft command-bar/quick-access guidance are adopted as command-architecture
+and human-attention principles, not as visual skins or unverified performance
+claims. User-supplied books, interviews and historical notes remain research
+entrances until individually verified.
+
+`ui-ux-pro-max` invocation evidence: reread `SKILL.md`, `quick-reference.md`
+and `pro-rules.md`. Exact queries `creative timeline workbench undo redo
+toolbar direct manipulation dense professional` and `toolbar undo history
+direct manipulation` returned no database match, so I retried broader queries:
+`direct manipulation feedback undo progressive disclosure` and `accessibility
+keyboard drag drop feedback`. Adopted rules: visible feedback for actions,
+keyboard access, focus states, no color-only meaning, no hover-only critical
+controls, clear disabled states and compact state near the user action.
+Rejected: decorative-only motion, marketing hero structure, hover-only command
+discovery, giant ribbons, random command duplication and any fake save/version
+claim without a persistence contract.
+
+Aceternity evidence: `npm run design:aceternity:list -- --limit 40 --offset 0`
+confirmed the registry remains reachable, and `npm run design:aceternity:search
+-- -q "timeline"` returned timeline-related candidates. Adopted from the
+already-reviewed families: timeline/progress continuity, stateful command
+feedback, active capsules and compact focus affordance. Rejected: direct
+React/Tailwind/Radix/Motion imports, component-gallery dumping, infinite
+marquees, floating dock as primary navigation, marketing hero blocks and
+effects that displace STOP/status/timeline ownership.
+
+One-step horizon: move the existing local history dock markup from the command
+hero into a new `scene-project__timeline-toolbar` inside the timeline header,
+add compact icon/short-label buttons with accessible names and disabled
+reasons, keep the existing undo/redo functions unchanged, and update static/
+browser contracts so history no longer belongs to the command hero.
+
+Ten-step horizon: once the timeline owns its command surface, future save/
+version, zoom, snap/grid, copy/split/delete and cross-surface history can attach
+to one predictable toolbar instead of regrowing separate drawers, inspector
+forms or hero text.
+
+Hundred-step horizon: if global editor recovery remains scattered, future DG-
+Lab/YCY/CUNZHI routing, generated materials, cloud/local project versions and
+real hardware replay will inherit a command architecture users cannot trust.
+A stable timeline-stage toolbar is the cheapest durable foundation before
+adding more commands.
+
+Counterfactual: adding a toolbar could steal precious vertical space or look
+like an Office ribbon. Guard: the toolbar stays inside the existing timeline
+header, uses compact icon/short-label controls, does not add a ribbon, does
+not duplicate STOP, and leaves save/version disabled with a truthful reason
+until project persistence exists.
+
+Baseline evidence: `node /Users/apple/.agent/verify-entrypoints.js` passed;
+`git status --short --branch` reports only untracked `tmp/`; latest commit was
+audited. `ui-ux-pro-max` and Aceternity evidence above are current-round
+evidence.
+
+Planned falsification tests: static contracts must require the
+`scene-project__timeline-toolbar`, history dock inside the timeline header,
+icon/label command buttons, no history dock inside the command hero, no history
+drawer/page/manager and no incompatible Aceternity runtime import. Browser
+verification must find the real timeline toolbar, prove fresh undo/redo
+disabled state, apply/undo/redo the transparent template through toolbar
+buttons, verify command hero no longer contains history controls, and keep the
+existing no-output, text-fit, resize, keyboard, JSON intake and CUNZHI fail-
+closed checks.
+
+### Result And Evidence
+
+`implemented`: `SceneProjectPanel.vue` moves Workspace history from the XiaoNian command hero into the real timeline header through `.scene-project__timeline-toolbar`. The toolbar owns the recent-action status, undo and redo controls, and a disabled truthful save/version placeholder. XiaoNian's hero remains judgment/repair/action projection only.
+
+`implemented`: `workspace.css` gives the timeline toolbar a compact two-column desktop layout, stretches it across the header at medium widths, hides the unavailable version placeholder on phone widths, and keeps visible undo/redo controls in the phone toolbar. The later browser-recovery pass narrowed the timeline-theater header selector so nested toolbar labels are not hidden by compact title rules.
+
+`mock-tested`: static contracts require the toolbar in the timeline header, reject history controls inside the command hero, reject history drawer/page/manager shapes and reject broad toolbar-hiding CSS. Focused checks and current-build browser evidence are recorded in the `2026-08-13 Timeline Toolbar Browser-Evidence Recovery` entry above and in the verification matrix. This evidence covers local editor-history placement only; persistent project save/version, cross-surface history, full visual matrix, packaged/native proof, real-user approval, independent-main-client binding and hardware readback remain `blocked`.

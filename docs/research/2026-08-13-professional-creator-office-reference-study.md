@@ -60,11 +60,46 @@ Studio Browser、Channel Rack、Playlist、Pattern Clip 的手册；以及《Abo
 Think》这类用于理解认知负荷、可发现性、控制感、反馈和熟练感的书。书名进入阅读队列
 不等于小念已经吸收完成，必须在后续条目中补证据。
 
+2026-08-13 用户补充的阅读方向进入强制研究队列：Premiere Pro 的系统设计、
+Mercury 引擎、项目面板和工程协作；Final Cut Pro 的 25 年历史、原始设计师访谈、
+磁力时间线和官方工作流案例；GarageBand 的 Region、Loop、Smart Controls、学习演奏
+和 Apple 音乐应用团队的产品思路；FL Studio 的 Pattern、Playlist、Channel Rack、
+Step Sequencer、社区反馈、低延迟与终身更新策略；Microsoft Office/Fluent 的 Ribbon、
+Quick Access Toolbar、CommandBar、状态栏、上下文选项卡、Backstage/文件流和跨应用
+一致性。推荐材料可包括《Adobe Premiere Pro CC 完全剖析》、Adobe Engineering Hour、
+RedSharkNews 对 FCP 的历史文章、Michael Wohl/Randy Ubillos 相关访谈、MusicTech 对
+Image-Line 管理层访谈、Image-Line 官方论坛、Rolling Stone 对 Apple 音乐应用团队报道、
+Apple HIG、WWDC App/Accessibility 设计视频、AVFoundation/Core Audio、Figma 工程博客、
+《About Face 4》、《Designing Creative Tools》、《Push: Software Design and the
+Cultural Politics of Music Production》、《The Humane Interface》、《The Design of
+Everyday Things》和《Don't Make Me Think》。这些条目是研究入口，不是事实完成证明；
+后续每条都要补来源、摘要、采用/拒绝和小念验证。
+
 直觉性不是“看起来简单”。它来自对人的心理模型、注意力、记忆负担、错误恢复、控制感、
 熟练感、迁移学习和安全焦虑的持续研究。小念每个关键界面都要回答：用户会凭什么猜到
 这个命令在哪里；命令属于当前对象、整个工程还是全局安全；用户如何知道已经成功、失败
 或可以撤销；用户犯错时如何无损返回；高手如何不被简化层阻挡；小白如何不被专业术语
 压垮。答不出这些问题时，组件库再漂亮也不能进入验收。
+
+## 研究转译矩阵
+
+后续每个经典案例必须至少填写下列字段，缺一项就不能把它用于生产 UI 验收：
+
+| 字段 | 必填内容 | 小念验证方向 |
+| --- | --- | --- |
+| 原始设计困境 | 该产品当年为什么要这样改，用户痛点是什么 | 小念是否也存在同类痛点，还是只是表面相似 |
+| 心理模型 | 它降低了哪种记忆、注意力、执行或恢复负担 | 用户不读说明时能否凭惯性猜到对象和命令 |
+| 数据/事件模型 | 它如何定义素材、轨道、片段、Region、Pattern、命令或历史 | 小念是否已有同等对象，而不是参数表伪装 |
+| 命令归属 | 全局命令、上下文命令、安全命令分别在哪里 | 撤销/重做/保存/缩放/吸附是否稳定，STOP 是否仍全局 |
+| 反馈闭环 | 拖拽、等待、阻断、预览、撤销、错误如何反馈 | 浏览器/原生证据能否证明反馈在用户操作处出现 |
+| 拒绝反例 | 哪些皮肤、术语、营销结构或专业软件习惯不能照搬 | 是否避免巨大 Ribbon、影视术语、黑盒模板和参数面板优先 |
+| 最小实验 | 最便宜的生产切片或样张如何证伪该转译 | 静态合同、浏览器几何、可访问性、真实用户脚本或硬件证据 |
+
+示例转译：Office 的启发不是把小念变成大 Ribbon，而是让可撤销历史、保存/版本、
+时间线缩放、吸附/网格这些全局工程命令固定在工作台工具栏；FCP 的启发不是照搬磁力
+时间线外观，而是让片段之间的关系和吸附反馈成为可见对象；GarageBand 的启发不是减少
+功能，而是把可学习模板写成真实可拆 Region；FL Studio 的启发不是把界面堆满，而是让
+Pattern/Playlist/Channel Rack 的对象分工稳定，复杂度跟随当前选择出现。
 
 ## 可采用的产品原则
 

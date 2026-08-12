@@ -239,9 +239,14 @@ stable quick-access history commands, task-scoped command bars, contextual
 object tools and predictable toolbar/status placement. Rejected: copying Office
 skin, building a giant ribbon, scattering duplicate command rows, hiding
 undo/redo in prose, or making the right inspector the only history owner.
-Next UI slice should move/reshape Workspace undo-redo-save/history into a
-timeline-stage toolbar with icon/short-label semantics and static/browser gates.
-Evidence level: `implemented` for durable planning only; production UI remains
+The focused production implementation now moves Workspace undo/redo/recent-
+action state into `.scene-project__timeline-toolbar` inside the real timeline
+header, with icon/short-label semantics and a truthful disabled save/version
+placeholder. Static and browser contracts reject history in the command hero,
+hidden history drawers, inspector-only undo/redo and unsupported version
+claims. Evidence level: focused `mock-tested` after static/layout/model/build
+checks and targeted browser evidence; full project persistence, cross-surface
+history, whole-workbench visual acceptance and real-user approval remain
 `blocked`.
 
 2026-08-13 deep-reference-learning correction: the user clarified that
@@ -253,6 +258,19 @@ counterexample -> falsification test`. A screenshot, component, feature list,
 vibe phrase or shallow "looks like X" reference is not enough. Evidence level:
 `implemented` for research-rule persistence; actual long-form reading notes,
 source-by-source adoption tables, production UI changes and user acceptance
+remain `blocked`.
+
+2026-08-13 classic-software study queue expansion: the user's newest reading
+list is now recorded as durable research input rather than chat memory.
+Premiere Pro, Final Cut Pro, GarageBand, FL Studio, Microsoft Office/Fluent and
+adjacent mature creator tools must be studied through official manuals,
+engineering notes, workflow examples, architect/designer interviews, user
+controversies, training paths and interaction-design books. Future UI decisions
+must record the original design dilemma, human psychology served, data/event
+model, command owner, feedback loop, rejected copycat behavior and smallest
+XiaoNian falsification test. Evidence level: `implemented` for project rule,
+research document and design-system persistence; source-by-source long-form
+notes, production adoption beyond the toolbar slice and real-user validation
 remain `blocked`.
 
 2026-08-12 timeline-theater canvas-dominance slice: the newest production slice
@@ -2226,42 +2244,54 @@ material library, backend payload storage, project versioning, low-end proof,
 packaged/native proof, real-user approval, independent main-client binding or
 hardware readback. Whole-workbench flagship acceptance remains `blocked`.
 
-## Current Round: Selected-Object Lens
+## Current Round: Timeline Stage Command Toolbar
 
-Live objective: make the waveform Workspace's right inspector begin from the
-selected timeline object itself, not from a form-first parameter panel. This
-focused slice changes production Workspace markup/CSS plus static/browser
-contracts; it does not add hardware execution, change scheduling, touch BLE/
-MQTT, alter credentials, call models or bind a real independent main client.
+Live objective: keep Workspace undo, redo and recent-action state where a user
+expects mature editor recovery commands: attached to the timeline stage, not
+inside XiaoNian's judgment hero, the selected-object inspector or another
+history drawer. This focused slice changes production Workspace markup/CSS,
+static contracts, browser evidence and durable ledgers; it does not add
+hardware execution, change scheduling, touch BLE/MQTT, alter credentials, call
+models, implement project persistence or bind a real independent main client.
 
-Actual-use script: the user drags two waveform mini cards onto a concrete
-device/channel lane, clicks the second clip, and expects the right side to
-prove which object is selected before offering controls. The first visible
-right-side region should show clip/track identity, device/channel owner,
-material, waveform shape, start, duration, loop count and track span; only then
-should duration, loop, start, countdown and material controls appear.
+Actual-use script: the user is dragging and resizing waveform clips on a
+concrete multi-device timeline. Their eyes stay on the canvas. The timeline
+header should show recent action plus undo/redo; on desktop it may also show a
+truthful disabled save/version placeholder, while phone width keeps the
+working undo/redo controls visible and does not let unavailable persistence
+steal space. XiaoNian's hero remains a compact judgment/repair projection;
+STOP stays global; selected clip/device commands stay in the right lens.
 
-2026-08-12 focused evidence update: `SceneProjectPanel.vue` now computes
-`selectedObjectLens` from the selected track, selected clip, material and
-timing model, and renders `data-layout="selected-object-lens"` before the
-right-side current-value controls. `workspace.css` keeps the lens as a compact
-mini timeline card with a 24px object waveform and four dense metric cells,
-not a drawer, board or manager. `scripts/verify-waveform-workspace-browser.js`
-measures the lens layout, waveform points, metrics, text and height, rejects
-stale object-lens board/drawer/manager class names, then selects the exact
-second clip in the real browser path to prove the lens mirrors the clicked
-timeline object. `tests/frontend/layout-contract.test.mjs` requires the lens
-markup/CSS and rejects the stale management-board shapes.
+2026-08-13 focused evidence update: `SceneProjectPanel.vue` now renders
+`.scene-project__timeline-toolbar` inside the real timeline header and removes
+the history dock from `.scene-project__command-hero`. `workspace.css` provides
+the compact timeline toolbar and narrows the late timeline-theater selector to
+hide only the title subtitle, not every nested toolbar `span`. `tests/frontend/
+layout-contract.test.mjs` now requires the toolbar owner, rejects command-hero
+history controls, rejects hidden history drawers/managers and guards against
+the broad toolbar-hiding selector. `scripts/verify-waveform-workspace-browser.js`
+measures only visible toolbar controls/text and rejects hidden-button false
+positives.
 
-Evidence level: focused `mock-tested` by script syntax, layout contracts,
-waveform draft tests, `git diff --check` and targeted current-build browser
-shards at `1440/light/library` and `320/light/library`. The retained
-screenshots are `output/playwright/waveform-workspace/1440-light-library.png`,
+Evidence level: focused `mock-tested` by `node --test tests/frontend/layout-
+contract.test.mjs` (`34/34`), `node --check scripts/verify-waveform-workspace-
+browser.js`, `node --test tests/frontend/waveformProjectDraft.test.mjs`
+(`21/21`), `git diff --check` and the current-build browser shard
+`1440/light/library + 320/light/library`. The browser shard proved direct
+waveform drag/drop, second-clip selection, visible timeline toolbar/history,
+phone undo/redo without visible `版本待接`, output-free virtual preview, stop,
+screenshots and cleanup. Peaks were `810MB` and `733MB`; wrapper descendants
+and project-scoped residues were `0`. Screenshots are
+`output/playwright/waveform-workspace/1440-light-library.png`,
 `output/playwright/waveform-workspace/320-light-library.png`,
 `output/playwright/waveform-workspace/320-light-library-editor.png` and
-`output/playwright/waveform-workspace/320-light-library-bottom.png`. This is
-not final flagship acceptance: the user's broader space-budget and interaction
-critique still applies to global status, source intake, fleet headers,
-timeline visual richness, persistent material/project library, animated
-preview, phone lower-priority access, packaged/native, low-resource, real-user,
-independent-main-client and hardware evidence.
+`output/playwright/waveform-workspace/320-light-library-bottom.png`.
+
+Unfinished carried forward: this closes only local editor-history placement
+and the hidden-toolbar CSS regression. It does not implement save/version
+persistence, cross-surface history, the full viewport/theme/source matrix,
+packaged/native proof, low-resource product runtime, real-user approval,
+independent-main-client binding, physical hardware readback or whole-workbench
+flagship acceptance. The broader user critique still applies to global status
+density, source intake, fleet headers, timeline visual richness, phone lower-
+priority access, persistent material/project library and animated/full preview.

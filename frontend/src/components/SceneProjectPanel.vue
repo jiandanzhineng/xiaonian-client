@@ -15,6 +15,8 @@ import {
   PackageOpen,
   Play,
   Plus,
+  Redo2,
+  SaveOff,
   ShieldCheck,
   SlidersHorizontal,
   Scissors,
@@ -22,6 +24,7 @@ import {
   Star,
   Trash2,
   TriangleAlert,
+  Undo2,
   Waves,
 } from '@lucide/vue';
 import { useXiaoNianRuntime } from '../runtime.mjs';
@@ -3870,16 +3873,6 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
             <button type="button" class="scene-project__command-secondary scene-project__command-chat" @click="askXiaonianAboutWorkspace"><MessageCircleMore :size="13" />问小念</button>
             <button type="button" class="scene-project__command-secondary" @click="emit('request-materials', source)">补充波形</button>
           </span>
-          <section class="scene-project__history-dock" aria-label="工作台撤销与重做">
-            <span class="scene-project__history-live" role="status" aria-live="polite" :aria-label="workspaceHistory.ariaMessage">
-              <Clock3 :size="11" aria-hidden="true" />
-              <em>{{ workspaceHistoryDisplayText }}</em>
-            </span>
-            <span class="scene-project__history-buttons">
-              <button type="button" :disabled="!canUndoWorkspace" :aria-label="canUndoWorkspace ? `撤销 ${workspaceHistory.undoStack[workspaceHistory.undoStack.length - 1]?.label}` : '没有可撤销操作'" @click="undoWorkspaceAction">撤销</button>
-              <button type="button" :disabled="!canRedoWorkspace" :aria-label="canRedoWorkspace ? `重做 ${workspaceHistory.redoStack[workspaceHistory.redoStack.length - 1]?.label}` : '没有可重做操作'" @click="redoWorkspaceAction">重做</button>
-            </span>
-          </section>
         </div>
       </section>
 
@@ -3888,7 +3881,24 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
         <div class="scene-project__board-shell" data-layout="canvas-dominant-stage">
           <div class="scene-project__device-stage">
             <section class="scene-project__timeline" data-layout="timeline-theater-canvas" aria-labelledby="timelineTitle">
-              <header><Layers3 :size="17" /><div><strong id="timelineTitle">时间线</strong><span>{{ mappingLabel }}</span></div><button v-if="!timelineRows.length" type="button" @click="emit('request-materials', source)">打开波形库</button></header>
+              <header>
+                <Layers3 :size="17" />
+                <div><strong id="timelineTitle">时间线</strong><span>{{ mappingLabel }}</span></div>
+                <section class="scene-project__timeline-toolbar" aria-label="时间线工具栏">
+                  <span class="scene-project__history-dock" aria-label="工作台撤销与重做">
+                    <span class="scene-project__history-live" role="status" aria-live="polite" :aria-label="workspaceHistory.ariaMessage">
+                      <Clock3 :size="11" aria-hidden="true" />
+                      <em>{{ workspaceHistoryDisplayText }}</em>
+                    </span>
+                    <span class="scene-project__history-buttons">
+                      <button type="button" class="scene-project__timeline-tool" :disabled="!canUndoWorkspace" :aria-label="canUndoWorkspace ? `撤销 ${workspaceHistory.undoStack[workspaceHistory.undoStack.length - 1]?.label}` : '没有可撤销操作'" title="撤销上一项工作台修改" @click="undoWorkspaceAction"><Undo2 :size="12" aria-hidden="true" /><span>撤销</span></button>
+                      <button type="button" class="scene-project__timeline-tool" :disabled="!canRedoWorkspace" :aria-label="canRedoWorkspace ? `重做 ${workspaceHistory.redoStack[workspaceHistory.redoStack.length - 1]?.label}` : '没有可重做操作'" title="重做上一项工作台修改" @click="redoWorkspaceAction"><Redo2 :size="12" aria-hidden="true" /><span>重做</span></button>
+                    </span>
+                  </span>
+                  <button type="button" class="scene-project__timeline-tool scene-project__timeline-tool--disabled" disabled aria-label="保存和版本将在项目持久化完成后启用" title="保存/版本：等待项目持久化合同"><SaveOff :size="12" aria-hidden="true" /><span>版本待接</span></button>
+                </section>
+                <button v-if="!timelineRows.length" type="button" @click="emit('request-materials', source)">打开波形库</button>
+              </header>
               <section class="scene-project__material-shelf" :data-expanded="materialWorkbench.expanded ? 'true' : 'false'" :data-has-selection="selectedBatchMaterialCount ? 'true' : 'false'" aria-label="统一波形池">
                 <header>
                   <div class="scene-project__material-title" :title="materialShelfHint" :aria-label="`波形池，${materialShelfHint}`"><PackageOpen :size="16" /><strong>波形池</strong><small>{{ materialShelfHint }}</small></div>
