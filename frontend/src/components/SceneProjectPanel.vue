@@ -1648,6 +1648,8 @@ const trackMatrixRows = computed(() => {
         key: trackCellKey(slot, 'electrical.envelope', 'E'),
         slotId: slot.id,
         slotLabel: slot.label,
+        endpointId: 'electrical.envelope',
+        channel: 'E',
         label: 'E 强弱轮廓',
         detail: '频率语义未证实，需在设备翻译与校准里显式允许仅预览强弱轮廓。',
         kind: 'blocked',
@@ -1843,6 +1845,16 @@ const actuatorPercentChoices = computed(() => presetValues('actuatorPercent').ma
 const selectedTrackHeadline = computed(() => {
   if (!selectedTrack.value) return '等待轨道';
   return `${selectedTrack.value.row.label} · ${selectedTrack.value.cell.label}`;
+});
+const selectedTrackCompactRowLabel = computed(() => {
+  const row = selectedTrack.value?.row;
+  if (!row) return '等待设备';
+  if (row.profileId === 'ycy.cup.v1') return row.label.replace(/^YCY 飞机杯 V1 三通道/, '飞机杯V1');
+  return row.label;
+});
+const selectedTrackDisplayHeadline = computed(() => {
+  if (!selectedTrack.value) return '等待轨道';
+  return `${selectedTrackCompactRowLabel.value} · ${selectedTrack.value.cell.label}`;
 });
 const selectedTrackMeta = computed(() => {
   if (!selectedTrack.value) return '加入波形和设备后可直接编辑';
@@ -3110,9 +3122,12 @@ const timelineRows = computed(() => {
       const cell = trackCellByKey(cellKey);
       const rowBlockedReason = cell?.blocked ? (cell.detail || '该轨道等待证据后启用。') : '';
       const roleLabel = roleLabels[slot.role] || slot.role;
+      const typedActuatorLabel = ['ycy.cup.v1', 'ycy.enema.v1'].includes(slot.profileId) && cell?.label
+        ? cell.label
+        : '';
       const trackLabel = cunzhiProfileIds.has(slot.profileId) && track.role === 'cunzhi.motion'
         ? 'M 震动'
-        : (cunzhiProfileIds.has(slot.profileId) && slot.singleElectricalLane ? 'E 电输出' : (displayChannel ? `${displayChannel} 通道` : roleLabel));
+        : (cunzhiProfileIds.has(slot.profileId) && slot.singleElectricalLane ? 'E 电输出' : (typedActuatorLabel || (displayChannel ? `${displayChannel} 通道` : roleLabel)));
       const clips = rowBlockedReason ? [] : timelineClipsForCell(cellKey, projectDuration);
       rows.push({
         key: `${slot.key}:${track.id}:${displayChannel || 'unit'}`,
@@ -3351,7 +3366,7 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
         </div>
         <div class="scene-project__command-track" aria-label="当前轨道">
           <span>正在编辑</span>
-          <strong>{{ selectedTrackHeadline }}</strong>
+          <strong :aria-label="selectedTrackHeadline">{{ selectedTrackDisplayHeadline }}</strong>
           <small>{{ selectedTrackMeta }}</small>
         </div>
         <dl class="scene-project__command-stats" aria-label="当前波形、设备、轨道和倒计时">
@@ -3624,7 +3639,7 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
           <aside class="scene-project__sidecar" aria-label="轨道编辑、节奏调音和编排检查">
             <section v-if="selectedTrack" class="scene-project__track-editor" :data-tone="trackCellTone(selectedTrack.cell)" aria-live="polite">
               <header>
-                <span>{{ selectedTrack.row.label }}</span>
+                <span :aria-label="selectedTrack.row.label">{{ selectedTrackCompactRowLabel }}</span>
                 <strong>{{ selectedTrack.cell.label }}</strong>
                 <small>{{ selectedTrackClipLabel }} · {{ trackCellSummaryLine(selectedTrack.cell) }}</small>
               </header>
@@ -3933,6 +3948,7 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                 <span class="scene-project__sidecar-summary-values" aria-label="当前兼容检查摘要">
                   <em>{{ sceneDraft.summary ? `${sceneDraft.summary.slotCount} 设备` : '待设备' }}</em>
                   <em>{{ sceneDraft.summary ? `${sceneDraft.summary.outputCount} 轨` : '待轨道' }}</em>
+                  <em v-if="sceneDraft.summary?.candidateSlotCount > 0" data-tone="blocked">待证据 {{ sceneDraft.summary.candidateSlotCount }}</em>
                 </span>
                 <ChevronDown :size="15" />
               </summary>

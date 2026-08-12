@@ -3155,6 +3155,11 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.scene-project__sidecar-summary-values em[data-tone='blocked'] {
+  border-color: color-mix(in srgb, var(--xn-amber) 28%, transparent);
+  color: #8a5200;
+  background: color-mix(in srgb, var(--xn-amber) 8%, var(--xn-stage));
+}
 .scene-project__sidecar-panel > summary > svg {
   color: var(--xn-muted);
   transition: transform 160ms ease;

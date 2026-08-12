@@ -1808,12 +1808,32 @@ and toggle the concrete lane state in place. CUNZHI01 labels now distinguish
 and YCY cup/enema copy names product type plus version instead of bare
 generation words.
 
-Evidence level: focused `mock-tested` so far. Fast checks passed:
+Evidence level: `mock-tested`. Fast checks passed:
 `node --test tests/frontend/layout-contract.test.mjs` (`32/32`),
-`node --test tests/frontend/waveformProjectDraft.test.mjs` (`21/21`) and
-`node --check scripts/verify-waveform-workspace-browser.js`. Full production
-build, browser matrix, diff check and final hostile review are still pending
-until the documentation updates in this slice are complete.
+`node --test tests/frontend/waveformProjectDraft.test.mjs` (`21/21`),
+`node --test tests/frontend/runtime.test.mjs` (`24/24`),
+`node --test backend/tests/sceneProjectV2Runner.test.js` (`6/6`),
+`node --check scripts/verify-waveform-workspace-browser.js`,
+`git diff --check` and `npm run build -- --mode production`. The default
+`npm run verify:waveform-workspace:browser` now runs clean-split full browser
+verification instead of requiring a long manual low-memory command. The final
+run passed with `concurrency: 4`, `childOldSpaceMb: 1024`,
+`rendererOldSpaceMb: 256`, `matrixChildren: 36`, `extrasChild: true`,
+`theoreticalConcurrentRssCapMb: 8192` and actual highest child RSS `896MB`.
+The run covered the required widths, themes, sources, continuous resize,
+125% zoom, favorite persistence, JSON intake, CUNZHI fail-closed, YCY candidate
+blocking, YCY cup inspector, direct selected multi-card drag/drop, same-lane
+multi-clip insertion, selected-clip editing and output-free virtual preview.
+Screenshots remain under `output/playwright/waveform-workspace/`.
+
+2026-08-12 verifier cleanup/performance update: the browser verifier now
+defaults to concurrent clean-split execution. `XIAONIAN_VERIFY_SINGLE_PROCESS=1`
+is the explicit escape hatch for reproducing old single-process behavior, and
+`XIAONIAN_VERIFY_CLEAN_SPLIT_CONCURRENCY`, `XIAONIAN_VERIFY_CHILD_OLD_SPACE_MB`,
+`XIAONIAN_VERIFY_RENDERER_OLD_SPACE_MB` and `XIAONIAN_VERIFY_MAX_CHILD_RSS_MB`
+make the memory/speed tradeoff visible. This satisfies the user's direction to
+run the full matrix faster while still clearing browser/backend state at each
+child boundary.
 
 Unfinished carried forward: this closes only same-lane multi-clip insertion and
 selected-clip inspector ownership. It does not complete copy/split/delete,

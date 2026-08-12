@@ -19,9 +19,29 @@ const sources = parseStringList(process.env.XIAONIAN_VERIFY_SOURCES, defaultSour
 const shouldRunMatrix = process.env.XIAONIAN_VERIFY_SKIP_MATRIX !== '1';
 const shouldRunExtras = process.env.XIAONIAN_VERIFY_SKIP_EXTRAS !== '1';
 const appendOutput = process.env.XIAONIAN_VERIFY_APPEND_OUTPUT === '1';
-const lowMemoryParent = process.env.XIAONIAN_VERIFY_LOW_MEMORY === '1' && process.env.XIAONIAN_VERIFY_CHILD !== '1';
-const lowMemoryChild = process.env.XIAONIAN_VERIFY_CHILD === '1';
+const splitChild = process.env.XIAONIAN_VERIFY_CHILD === '1';
+const cleanSplitParent = !splitChild
+  && process.env.XIAONIAN_VERIFY_SINGLE_PROCESS !== '1'
+  && process.env.XIAONIAN_VERIFY_CLEAN_SPLIT !== '0';
+const lowMemoryCompatibilityMode = process.env.XIAONIAN_VERIFY_LOW_MEMORY === '1';
 const maxChildRssMb = Number(process.env.XIAONIAN_VERIFY_MAX_CHILD_RSS_MB || 2048);
+const cleanSplitConcurrency = Math.max(1, Math.min(8, Math.round(Number(
+  process.env.XIAONIAN_VERIFY_CLEAN_SPLIT_CONCURRENCY
+  || process.env.XIAONIAN_VERIFY_LOW_MEMORY_CONCURRENCY
+  || 4,
+) || 4)));
+const childOldSpaceMb = boundedInteger(
+  process.env.XIAONIAN_VERIFY_CHILD_OLD_SPACE_MB,
+  lowMemoryCompatibilityMode ? 512 : 1024,
+  256,
+  4096,
+);
+const rendererOldSpaceMb = boundedInteger(
+  process.env.XIAONIAN_VERIFY_RENDERER_OLD_SPACE_MB,
+  lowMemoryCompatibilityMode ? 128 : 256,
+  64,
+  2048,
+);
 const materialRecordsStorageKey = 'xiaonian.signalLoom.materialRecords.v1';
 const scenePreviewResponses = [];
 
@@ -46,6 +66,12 @@ function parseNumberList(value, allowed, label) {
   return picked;
 }
 
+function boundedInteger(value, fallback, min, max) {
+  const parsed = Math.round(Number(value));
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.max(min, Math.min(max, parsed));
+}
+
 function chromiumLaunchArgs() {
   const args = [
     '--disable-background-networking',
@@ -62,7 +88,7 @@ function chromiumLaunchArgs() {
     '--no-first-run',
     '--disable-features=BackForwardCache,CalculateNativeWinOcclusion,Translate',
   ];
-  if (lowMemoryChild) args.push('--js-flags=--max-old-space-size=128');
+  if (splitChild) args.push(`--js-flags=--max-old-space-size=${rendererOldSpaceMb}`);
   return args;
 }
 
@@ -103,12 +129,12 @@ function processTreeRssMb(rootPid) {
 }
 
 function childNodeArgs() {
-  return ['--expose-gc', '--max-old-space-size=512', __filename];
+  return ['--expose-gc', `--max-old-space-size=${childOldSpaceMb}`, __filename];
 }
 
-function runLowMemoryChild(label, envPatch) {
+function runCleanSplitChild(label, envPatch) {
   return new Promise((resolve, reject) => {
-    progress(`low-memory child start ${label}`);
+    progress(`clean-split child start ${label}`);
     const child = spawn(process.execPath, childNodeArgs(), {
       cwd: path.join(__dirname, '..'),
       env: {
@@ -116,7 +142,6 @@ function runLowMemoryChild(label, envPatch) {
         ...envPatch,
         XIAONIAN_VERIFY_CHILD: '1',
         XIAONIAN_VERIFY_APPEND_OUTPUT: '1',
-        XIAONIAN_VERIFY_LOW_MEMORY: '0',
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -146,7 +171,7 @@ function runLowMemoryChild(label, envPatch) {
       clearInterval(timer);
       const result = { label, code, signal, highWaterRssMb };
       if (code === 0 && !killedForRss) {
-        progress(`low-memory child done ${label} · ${highWaterRssMb}MB peak`);
+        progress(`clean-split child done ${label} · ${highWaterRssMb}MB peak`);
         resolve(result);
         return;
       }
@@ -158,35 +183,55 @@ function runLowMemoryChild(label, envPatch) {
   });
 }
 
-async function runLowMemoryMatrix() {
+async function runCleanSplitMatrix() {
   fs.rmSync(outputRoot, { recursive: true, force: true });
   fs.mkdirSync(outputRoot, { recursive: true });
-  const childRuns = [];
+  const tasks = [];
   if (shouldRunMatrix) {
     for (const width of widths) {
       for (const theme of themes) {
         for (const source of sources) {
-          childRuns.push(await runLowMemoryChild(`${width}px ${theme} ${source}`, {
-            XIAONIAN_VERIFY_WIDTHS: String(width),
-            XIAONIAN_VERIFY_THEMES: theme,
-            XIAONIAN_VERIFY_SOURCES: source,
-            XIAONIAN_VERIFY_SKIP_EXTRAS: '1',
-          }));
+          tasks.push({
+            label: `${width}px ${theme} ${source}`,
+            env: {
+              XIAONIAN_VERIFY_WIDTHS: String(width),
+              XIAONIAN_VERIFY_THEMES: theme,
+              XIAONIAN_VERIFY_SOURCES: source,
+              XIAONIAN_VERIFY_SKIP_EXTRAS: '1',
+            },
+          });
         }
       }
     }
   }
   if (shouldRunExtras) {
-    childRuns.push(await runLowMemoryChild('extras continuous+zoom+intake+mutations', {
-      XIAONIAN_VERIFY_WIDTHS: widths.join(','),
-      XIAONIAN_VERIFY_THEMES: themes.join(','),
-      XIAONIAN_VERIFY_SOURCES: sources.join(','),
-      XIAONIAN_VERIFY_SKIP_MATRIX: '1',
-    }));
+    tasks.push({
+      label: 'extras continuous+zoom+intake+mutations',
+      env: {
+        XIAONIAN_VERIFY_WIDTHS: widths.join(','),
+        XIAONIAN_VERIFY_THEMES: themes.join(','),
+        XIAONIAN_VERIFY_SOURCES: sources.join(','),
+        XIAONIAN_VERIFY_SKIP_MATRIX: '1',
+      },
+    });
+  }
+  const childRuns = [];
+  const concurrency = Math.min(cleanSplitConcurrency, Math.max(1, tasks.length));
+  for (let index = 0; index < tasks.length; index += concurrency) {
+    const batch = tasks.slice(index, index + concurrency);
+    const results = await Promise.allSettled(batch.map((task) => runCleanSplitChild(task.label, task.env)));
+    for (const result of results) {
+      if (result.status === 'fulfilled') childRuns.push(result.value);
+    }
+    const rejected = results.find((result) => result.status === 'rejected');
+    if (rejected) throw rejected.reason;
   }
   process.stdout.write(`${JSON.stringify({
     evidence: 'mock-tested',
-    mode: 'low-memory-split',
+    mode: lowMemoryCompatibilityMode ? 'low-memory-split' : 'clean-split',
+    concurrency,
+    childOldSpaceMb,
+    rendererOldSpaceMb,
     baseUrl: baseUrl || 'per-child-current-worktree-backend',
     widths,
     themes,
@@ -194,6 +239,7 @@ async function runLowMemoryMatrix() {
     matrixChildren: shouldRunMatrix ? widths.length * themes.length * sources.length : 0,
     extrasChild: shouldRunExtras,
     maxChildRssMb,
+    theoreticalConcurrentRssCapMb: maxChildRssMb > 0 ? maxChildRssMb * concurrency : null,
     highWaterRssMb: Math.max(0, ...childRuns.map((run) => run.highWaterRssMb || 0)),
     childRuns,
     screenshots: fs.readdirSync(outputRoot).sort(),
@@ -1051,8 +1097,8 @@ async function setRangeValue(page, locator, value, label) {
 }
 
 async function main() {
-  if (lowMemoryParent) {
-    await runLowMemoryMatrix();
+  if (cleanSplitParent) {
+    await runCleanSplitMatrix();
     return;
   }
   if (!appendOutput) fs.rmSync(outputRoot, { recursive: true, force: true });
@@ -1651,26 +1697,26 @@ async function main() {
       assert.match(await page.locator('.scene-project__result').innerText(), /部分兼容[\s\S]*仅保留强弱轮廓/);
       assert.deepEqual(await inspectWorkspace(page), [], 'CUNZHI01 fail-closed mutation control');
 
-      await page.getByLabel(/增加YCY 飞机杯 V2 数量/).click();
+      await page.getByLabel(/增加YCY 飞机杯 V2(?: 三通道)? 数量/).click();
       progress('YCY candidate blocked');
       await page.locator('.scene-project__blocked-lane').waitFor();
       assert.match(await page.locator('.scene-project__timeline').innerText(), /YCY 飞机杯 V2[\s\S]*功能映射待核验/);
-      assert.match(await page.locator('.scene-project__sync').innerText(), /待证据[\s\S]*1/);
+      assert.match(await page.locator('.scene-project__sidecar-panel--compatibility > summary').innerText(), /待证据[\s\S]*1/);
       assert.deepEqual(await inspectWorkspace(page), [], 'candidate generation stays visible and blocked');
 
       await setSettledViewport(page, 1024, 960);
       progress('YCY cup inspector');
       await page.goto(`${baseUrl}/?view=workspace&source=library`, { waitUntil: 'domcontentloaded' });
       await page.locator('[data-testid="scene-project-panel"]').waitFor();
-      await page.getByLabel(/增加YCY 飞机杯 V1 数量/).click();
-      const cupGroup = page.locator('.scene-project__lane-group').filter({ hasText: 'YCY 飞机杯 V1 #1' });
+      await page.getByLabel(/增加YCY 飞机杯 V1(?: 三通道)? 数量/).click();
+      const cupGroup = page.locator('.scene-project__lane-group').filter({ hasText: /YCY 飞机杯 V1(?: 三通道)? #1/ });
       await cupGroup.waitFor();
       const cupALane = cupGroup.locator('.scene-project__lane').filter({ hasText: 'A 电机速度' }).first();
       await assertCenterClickable(page, cupALane, 'YCY cup A timeline lane');
       await cupALane.click();
-      const cupEditor = page.locator('.scene-project__track-editor').filter({ hasText: 'YCY 飞机杯 V1 #1' }).filter({ hasText: 'A 电机速度' });
+      const cupEditor = page.locator('.scene-project__track-editor').filter({ hasText: /(?:YCY 飞机杯 V1(?: 三通道)?|飞机杯V1) #1/ }).filter({ hasText: 'A 电机速度' });
       await cupEditor.waitFor();
-      assert.match(await cupGroup.innerText(), /YCY 飞机杯 V1 #1[\s\S]*A 电机速度[\s\S]*B 电机速度[\s\S]*C 电机速度/);
+      assert.match(await cupGroup.innerText(), /YCY 飞机杯 V1(?: 三通道)? #1[\s\S]*A 电机速度[\s\S]*B 电机速度[\s\S]*C 电机速度/);
       const cupAControl = cupEditor.locator('.scene-project__track-domain-panel').filter({ hasText: 'A 电机' }).locator('.scene-project__value-picker').filter({ hasText: 'A 电机' });
       await setRangeValue(page, cupAControl.locator('.scene-project__value-range'), '64', 'YCY cup A motor current-value');
       assert.match(await cupAControl.innerText(), /A 电机[\s\S]*64%/);
@@ -1694,7 +1740,7 @@ async function main() {
       widths,
       themes,
       sources,
-      mode: lowMemoryChild ? 'low-memory-child' : 'single-process',
+      mode: splitChild ? (lowMemoryCompatibilityMode ? 'low-memory-child' : 'clean-split-child') : 'single-process',
       matrix: shouldRunMatrix,
       continuousResize: shouldRunExtras ? { from: 320, to: 1920, step: 40 } : false,
       zoom: shouldRunExtras ? { factor: zoomFactor, physicalViewport, effectiveCssViewport: effectiveZoomViewport } : false,
