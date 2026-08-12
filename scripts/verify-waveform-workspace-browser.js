@@ -1105,6 +1105,9 @@ async function assertWaveformSpaceBudget(page, width, theme, source) {
       board: rectOf(board),
       xiaonianChip: rectOf(xiaonianChip),
       xiaonianNext: rectOf(xiaonianNext),
+      boardLayout: board?.getAttribute('data-layout') || '',
+      shellLayout: shell?.getAttribute('data-layout') || '',
+      timelineLayout: timeline?.getAttribute('data-layout') || '',
       commandHeroLayout: commandHero?.getAttribute('data-layout') || '',
       sidecarLayout: sidecar?.getAttribute('data-layout') || '',
       templateRail: rectOf(templateRail),
@@ -1157,6 +1160,9 @@ async function assertWaveformSpaceBudget(page, width, theme, source) {
     assert.ok(geometry.board.y - geometry.commandHero.y <= 96, `${width}px ${theme} ${source} timeline board must start close to the compact task spine: ${JSON.stringify(geometry)}`);
   }
   assert.ok(geometry.xiaonianNext?.height <= 22, `${width}px ${theme} ${source} next action must stay a compact line: ${JSON.stringify(geometry)}`);
+  assert.equal(geometry.boardLayout, 'timeline-theater', `${width}px ${theme} ${source} board must declare the timeline-theater contract: ${JSON.stringify(geometry)}`);
+  assert.equal(geometry.shellLayout, 'canvas-dominant-stage', `${width}px ${theme} ${source} board shell must declare the canvas-dominant-stage contract: ${JSON.stringify(geometry)}`);
+  assert.equal(geometry.timelineLayout, 'timeline-theater-canvas', `${width}px ${theme} ${source} timeline must declare the timeline-theater-canvas contract: ${JSON.stringify(geometry)}`);
   assert.ok(geometry.materialHeaderTools, `${width}px ${theme} ${source} source intake must live in the waveform-pool header tools: ${JSON.stringify(geometry)}`);
   assert.ok(geometry.materialHeader?.height <= (width <= 480 ? 104 : width <= 700 ? 76 : 42), `${width}px ${theme} ${source} waveform-pool header must stay compact after absorbing source tools: ${JSON.stringify(geometry)}`);
   if (geometry.materialHeader && geometry.sourceAdapters && width > 480) {
@@ -1194,7 +1200,7 @@ async function assertWaveformSpaceBudget(page, width, theme, source) {
     assert.ok(geometry.firstLaneCanvas.height >= geometry.firstLaneGroupHead.height * (width <= 480 ? 1.1 : 1.35), `${width}px ${theme} ${source} timeline canvas must visually dominate the device header: ${JSON.stringify(geometry)}`);
   }
   if (geometry.firstLaneHeader && geometry.firstLaneCanvas) {
-    assert.ok(geometry.firstLaneCanvas.height >= geometry.firstLaneHeader.height * 1.45, `${width}px ${theme} ${source} waveform canvas must be taller than the per-track label row: ${JSON.stringify(geometry)}`);
+    assert.ok(geometry.firstLaneCanvas.height >= geometry.firstLaneHeader.height * 1.9, `${width}px ${theme} ${source} waveform canvas must be the track's visual body, not a thin strip under labels: ${JSON.stringify(geometry)}`);
   }
   if (geometry.clipActions) {
     assert.ok(geometry.clipActions.height <= (width <= 480 ? 94 : 42), `${width}px ${theme} ${source} selected-clip actions must stay inline, not a bulky action board: ${JSON.stringify(geometry)}`);
@@ -1230,9 +1236,10 @@ async function assertWaveformSpaceBudget(page, width, theme, source) {
     assert.fail(`${width}px ${theme} ${source} collapsed review dock should not expose a separate review body: ${JSON.stringify(geometry)}`);
   }
   if (width >= 1440 && geometry.shell && geometry.stage && geometry.sidecar && geometry.timeline) {
-    assert.ok(geometry.sidecar.width <= 286, `${width}px ${theme} ${source} right inspector must stay compact, not become a management column: ${JSON.stringify(geometry)}`);
-    assert.ok(geometry.stage.width >= geometry.sidecar.width * 3.1, `${width}px ${theme} ${source} timeline stage must dominate the inspector: ${JSON.stringify(geometry)}`);
-    assert.ok(geometry.timeline.width >= geometry.shell.width * 0.74, `${width}px ${theme} ${source} waveform timeline must keep the main visual budget: ${JSON.stringify(geometry)}`);
+    assert.ok(geometry.sidecar.width <= 250, `${width}px ${theme} ${source} right inspector must stay compact, not become a management column: ${JSON.stringify(geometry)}`);
+    assert.ok(geometry.stage.width >= geometry.sidecar.width * 4.2, `${width}px ${theme} ${source} timeline stage must dominate the inspector like a canvas, not share equal page weight: ${JSON.stringify(geometry)}`);
+    assert.ok(geometry.timeline.width >= geometry.shell.width * 0.8, `${width}px ${theme} ${source} waveform timeline must keep the main visual budget: ${JSON.stringify(geometry)}`);
+    assert.ok((geometry.materialShelf?.height || 0) + (geometry.fleetStrip?.height || 0) <= (geometry.timeline?.height || 0) * 0.22, `${width}px ${theme} ${source} source and routing rails must remain service layers under the timeline theater: ${JSON.stringify(geometry)}`);
   }
   if (width >= 1920 && geometry.page && geometry.shell && geometry.stage) {
     assert.ok(geometry.page.width >= 1600, `${width}px ${theme} ${source} Workspace must use large-canvas width instead of the old centered 1280px page: ${JSON.stringify(geometry)}`);
@@ -1756,11 +1763,8 @@ async function main() {
               await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
             }
             const boardText = await page.locator('.scene-project__board').innerText();
-            if (width > 480) {
-              assert.match(boardText, /设备联动[\s\S]*DG-Lab V4 #1[\s\S]*A 通道[\s\S]*B 通道[\s\S]*YCY EMS V2 #1[\s\S]*CUNZHI01 V1 #1/);
-            } else {
-              assert.match(boardText, /时间线[\s\S]*DG-Lab V4 #1[\s\S]*A 通道[\s\S]*B 通道[\s\S]*YCY EMS V2 #1[\s\S]*CUNZHI01 V1 #1/);
-            }
+            assert.match(boardText, /时间线[\s\S]*DG-Lab V4 #1[\s\S]*A 通道[\s\S]*B 通道[\s\S]*YCY EMS V2 #1[\s\S]*CUNZHI01 V1 #1/);
+            assert.doesNotMatch(boardText, /先确定设备，再在同一张时间线里分配波形、循环、起点和倒计时。/);
             assert.doesNotMatch(boardText, /联动编队|设备编队/);
             assert.equal(await page.locator('.scene-project__device-board, .scene-project__device-card, .scene-project__track-chip, .scene-project__device-library').count(), 0, 'old duplicate device board/library must not return');
             const firstGroupHeadText = await page.locator('.scene-project__lane-group-head').first().innerText();

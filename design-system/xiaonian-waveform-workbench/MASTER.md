@@ -150,6 +150,20 @@ Never regress to remote-control or parameter-panel defaults. `遥控器式换波
 `巨型图库` and `工程数字框作为默认主操作` are acceptance blockers even if a
 screen looks visually polished.
 
+Timeline Theater is the production hierarchy for the mature workbench. The
+central timeline is the stage, not one card among many. The verifiable surface
+contract should preserve `timeline-theater`, `canvas-dominant-stage` and
+`timeline-theater-canvas` markers or equivalent future contracts: visible
+outer explanatory board titles may step back, while the real object chain
+`timeline -> concrete device instance -> typed capability lane -> clip/region`
+steps forward. Material intake, device routing, templates, global defaults and
+review summaries are service layers. On wide screens the inspector is a narrow
+selected-object dock, not a second management board; collapsed defaults/review
+summaries may be compact only if current values, expanded details and
+accessibility meaning remain available. Geometry and real drag/drop-preview
+evidence must prove canvas dominance; absence of horizontal overflow is not
+enough.
+
 Creative-tool references are filtered into four implementation rules: data
 model first, object-local progressive disclosure, editable smart defaults, and
 immediate feedback for drag/drop, snap, preview, loading, blocker, stop, undo

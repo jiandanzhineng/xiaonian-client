@@ -219,6 +219,26 @@ sanitized reproducible export. Evidence level: `implemented` for roadmap,
 design-system, matrix and global/desktop rule persistence; no new external
 toolchain, hardware authority or visual acceptance is claimed.
 
+2026-08-12 timeline-theater canvas-dominance slice: the newest production slice
+pushes the real Workspace away from a compact card board and toward the
+professional tactile workbench doctrine. `SceneProjectPanel.vue` now declares
+`timeline-theater`, `canvas-dominant-stage` and `timeline-theater-canvas`
+layout contracts; the old visible board explanation is removed from the stage;
+the right selected-object dock is narrower at large widths; support layers
+such as source intake, device routing, defaults and review summaries are
+visually subordinate to the central timeline. Static contracts reject stale
+review-summary wrapping, old sidecar/control-board geometry, source-gallery
+language and missing layout markers. The current-build browser shard at
+`1440/light/library` and `320/light/library` passed direct waveform drag/drop
+to a concrete lane, second-clip selection, selected waveform actions,
+output-free preview, stop, screenshots and cleanup with zero residues; peak
+child RSS stayed below `1GB` (`736MB`/`890MB`). Evidence level:
+focused `mock-tested`. This is not whole-workbench acceptance: global status
+density, source-pool elegance, phone lower-priority affordance, richer waveform
+drawing, selected-inspector polish, pink/Fira visual translation, packaged/
+native, real-user, independent-main-client and hardware evidence remain
+`blocked`.
+
 2026-08-11 actual-use-first and flagship-quality correction: the user clarified
 that XiaoNian must be beautiful, useful and intuitive together, close to an
 Apple-level priority/feel standard, and strong enough to serve as a flagship

@@ -1,5 +1,110 @@
 # Quality Decay Ledger
 
+## 2026-08-12 Timeline Theater Canvas-Dominance Slice
+
+Base commit and rollback point: `60dbfd5` (`checkpoint: render multi-clip waveform truth`) on branch `GDDZ`. The inherited worktree already contained the output-free `SceneProjectPanel.vue` layout markers for this slice and an unrelated untracked `tmp/` directory; `tmp/` remains untouched. Scope is limited to Workspace information hierarchy, CSS layout contracts, static/browser verification and durable planning docs. No physical hardware output, scheduler dispatch, BLE, MQTT, firmware, independent main-client binding, credential, token, model auto-send path or real-device route is authorized or edited.
+
+### Before Action
+
+Actual-use script: the user opens `工作区` to compose a tactile scene, not to operate a remote. The first screen should read as one creator workbench: a compact XiaoNian/status spine, a waveform mini-card source rail, concrete device instances as routable parents, typed A/B or actuator lanes as tracks, clips as timeline regions, visible playhead/preview/stop/undo, and a selected-object inspector. The user's eye should land on the timeline canvas first; source adapters, device add/remove, templates and global defaults support the canvas without becoming peer boards.
+
+Defect class: after several valid local repairs, the real preview still feels like generated scaffolding because each support layer became "compact" on its own while the composition remained chrome-heavy. False assumption: a page with many small cards automatically becomes dense and professional. Correct assumption: a professional creative workspace has a hard stage hierarchy. The timeline/canvas owns spatial and temporal relationships; libraries feed it, device rails route it, the inspector edits the selected object, and every other region must visually serve that hierarchy.
+
+Latest commit audit: `60dbfd5` truthfully renders multiple waveform clips and writes the professional-workbench doctrine into durable docs, but the screenshot `output/playwright/waveform-workspace/1440-light-library.png` still shows the board, source pool, fleet rail, lane headers and right defaults competing with the timeline. Existing tests prove many local constraints but do not yet require `timeline-theater`, `canvas-dominant-stage` and `timeline-theater-canvas` contracts, so a future patch could drift back to a card board while still passing old sidecar/source checks.
+
+`ui-ux-pro-max` invocation evidence: reread `SKILL.md`, `references/quick-reference.md`, `references/pro-rules.md`, project `AGENTS.md`, roadmap, requirements charter, verification matrix, managed ledger and Signal Loom design docs. Ran design-system query `professional creative timeline workspace dense direct manipulation` with variance `8`, motion `6`, density `9`; UX query `timeline editor direct manipulation drag resize progressive disclosure selected object inspector` returned `0` and was broadened to built-in priority rules; style query `dense creative tool dashboard workspace timeline bento`; and Vue stack query `vue performance responsive drag list timeline`. Adopted: dense/dashboard spacing, bento hierarchy only where it improves grouping, accessible direct manipulation, current-value controls, status near action, selected-object ownership, responsive no-overflow truth and Vue keyed-list/performance caution. Rejected: minimal single-column landing, large marketing CTA, Fredoka/Nunito toy tone as global product typography, all-monospace/cyber defaults, decorative cursor effects, hover-only discovery, raw parameter panels and any component-gallery look that hides the current task.
+
+Aceternity breadth evidence: reran `npm run design:aceternity:list`; the local
+registry reports `276` items and shows the first page including grid, moving
+line, sparkles, spotlight, infinite moving cards, parallax variants, bento
+grid, tabs, input, file upload, floating dock, focus cards, timeline,
+background lines, draggable card, stateful button, loader, noise background
+and related families. Adopted transferable principles are stateful capsules,
+focus cards, timeline/progress emphasis, bento density, source intake chips,
+draggable/resizable object affordance and low-cost line/noise ambience.
+Rejected direct React/Tailwind/Radix/Motion imports, marketing landing pages,
+infinite marquees, giant upload boards, shader showpieces, floating nav docks
+and component dumping. "Use everything" means salvage usable interaction atoms,
+not paste every component.
+
+One-step horizon: make the production Workspace declare and visually honor `timeline-theater`, `canvas-dominant-stage` and `timeline-theater-canvas`; narrow the sidecar on large screens; strengthen the timeline/lane canvas ratio; reduce service-layer visual weight; and add static plus real-browser gates that fail if the stage stops dominating.
+
+Ten-step horizon: this creates space for richer waveform drawing, clip stacking policy, animated/full preview, per-device/per-channel waveform assignment, durable material/project libraries and AI repair comments without adding another page or sidecar control center.
+
+Hundred-step horizon: as DG-Lab, YCY/Yokonex, CUNZHI01 and future brands grow, a card-board IA would scale by more rows, drawers and hidden expert escapes. A canvas-dominant event/region model can instead scale by tracks, clips, lanes, templates, routing and selected-object inspection while preserving the single workbench.
+
+Counterfactual: making the timeline more dominant could hide device state, source intake or global defaults, or make the page less usable on phones. Guard: preserve all source buttons, device add/remove controls, current values, selected-object fields, review dock, STOP path and phone touch targets; apply the strongest width-ratio rules only on desktop, while phone keeps first-lane visibility and usable hit areas.
+
+Planned falsification tests: static contracts must require the three new layout markers plus matching CSS selectors and reject regressions to card-board/control-center/source-gallery patterns. Browser geometry must capture `boardLayout`, `shellLayout`, `timelineLayout`, stage/sidecar/timeline ratios, first-lane canvas/header ratios and service-layer heights. Focused verification should run syntax, layout contracts, waveform model tests, diff check and a current-build preview/browser shard with cleanup residues at zero.
+
+### Result And Evidence
+
+`implemented`: `SceneProjectPanel.vue` now marks the production Workspace board as
+`data-layout="timeline-theater"`, the shell as
+`data-layout="canvas-dominant-stage"` and the central timeline as
+`data-layout="timeline-theater-canvas"`. `workspace.css` hides the old
+outer board explanation, narrows the right selected-object dock on large
+screens, reduces support-layer chrome, strengthens the lane canvas height and
+keeps review/default summaries compact so source, routing and defaults serve
+the timeline instead of becoming peer boards. The folded review summary now uses
+a compact nowrap/ellipsis contract while preserving the expanded review body
+and ARIA meaning; it no longer demands the earlier wrap-visible chips that
+consumed sidecar height.
+
+`mock-tested`: focused static and browser evidence passed after one useful
+verifier correction. The first browser shard failed because it still required
+the hidden outer `设备联动` title inside the board text; the verifier was updated
+to require the real object chain `时间线 -> DG-Lab V4 #1 -> A/B -> YCY EMS V2
+#1 -> CUNZHI01 V1 #1` and to reject the old explanatory board sentence. Fresh
+focused commands passed:
+`node --check scripts/verify-waveform-workspace-browser.js`,
+`node --test tests/frontend/layout-contract.test.mjs` (`34/34`),
+`node --test tests/frontend/waveformProjectDraft.test.mjs` (`21/21`),
+`git diff --check`, and
+`XIAONIAN_VERIFY_WIDTHS=1440,320 XIAONIAN_VERIFY_THEMES=light XIAONIAN_VERIFY_SOURCES=library XIAONIAN_VERIFY_SKIP_EXTRAS=1 npm run verify:waveform-workspace:browser`.
+The browser shard built the current production artifact, ran direct material
+drag/drop to timeline, second-clip selection, selected waveform actions,
+output-free virtual preview, stop and screenshot capture at `1440/light/library`
+and `320/light/library`. Peak child RSS was `736MB` at `1440` and `890MB` at
+`320`; the post-run cleanup gate reported `remainingWrapperDescendants: 0` and
+`remainingProjectScopedResidues: 0`. Current screenshots are
+`output/playwright/waveform-workspace/1440-light-library.png`,
+`output/playwright/waveform-workspace/320-light-library.png`,
+`output/playwright/waveform-workspace/320-light-library-editor.png` and
+`output/playwright/waveform-workspace/320-light-library-bottom.png`.
+
+Visual review: the `1440` screenshot now reads more like a timeline theater:
+the canvas occupies the dominant width, the right inspector is visibly
+subordinate, the outer "board title" chrome is gone and lane bodies carry more
+visual weight than labels. The `320` screenshots still show a usable first task
+path with title, compact status, waveform pool, source actions and the first
+real timeline lane, and the deep interaction shard proved it remains draggable,
+selectable, previewable and stoppable. This is a focused improvement, not
+flagship acceptance: the global judgment strip, pink/Fira visual direction,
+source-intake elegance, phone lower-priority access, richer waveform drawing,
+selected-inspector density and whole-workbench "eye-opening" polish remain
+blocked for later IA/composition rounds.
+
+Durable documentation updated in this round: `docs/plan/managed-delivery-ledger.md`,
+`docs/test/current-verification-matrix.md`,
+`docs/design/xiaonian-waveform-workbench-design-system.md` and
+`design-system/xiaonian-waveform-workbench/MASTER.md` now record the timeline
+theater evidence and residual blocked acceptance. No external validator,
+skill/plugin installation, model benchmark, hardware binding, physical output
+or third-party code adoption is claimed.
+
+Quality dimension assessment: functionality `improved` for the focused
+Workspace composition contract; safety `unchanged` because all browser work
+remains output-free and no physical route changed; evidence integrity
+`improved` by static/browser contracts and cleanup proof; installation
+`unchanged` with no packaged/fresh install run; compatibility `unknown` beyond
+the focused `1440/320 light library` shard; UX `improved` for canvas dominance
+but still `blocked` for whole-workbench flagship acceptance; performance
+`unchanged/observed` with peak verifier RSS below 1GB for this shard but no
+low-end product-runtime proof; maintainability `improved` by explicit layout
+markers and contracts; observability `improved` through geometry capture; and
+security `unchanged` because no secret, network, auth or hardware path changed.
+
 ## 2026-08-12 Multi-Clip Waveform Visualization Slice
 
 Base commit and rollback point: `f2ed720` (`checkpoint: harden professional

@@ -3678,11 +3678,11 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
         </div>
       </section>
 
-      <section class="scene-project__board" aria-labelledby="trackBoardTitle">
+      <section class="scene-project__board" data-layout="timeline-theater" aria-labelledby="trackBoardTitle">
         <header><GitMerge :size="17" /><div><strong id="trackBoardTitle">设备联动</strong><span>先确定设备，再在同一张时间线里分配波形、循环、起点和倒计时。</span></div></header>
-        <div class="scene-project__board-shell">
+        <div class="scene-project__board-shell" data-layout="canvas-dominant-stage">
           <div class="scene-project__device-stage">
-            <section class="scene-project__timeline" aria-labelledby="timelineTitle">
+            <section class="scene-project__timeline" data-layout="timeline-theater-canvas" aria-labelledby="timelineTitle">
               <header><Layers3 :size="17" /><div><strong id="timelineTitle">时间线</strong><span>{{ mappingLabel }}</span></div><button v-if="!timelineRows.length" type="button" @click="emit('request-materials', source)">打开波形库</button></header>
               <section class="scene-project__material-shelf" :data-expanded="materialWorkbench.expanded ? 'true' : 'false'" :data-has-selection="selectedBatchMaterialCount ? 'true' : 'false'" aria-label="统一波形池">
                 <header>
