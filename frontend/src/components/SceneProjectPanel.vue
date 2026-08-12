@@ -4092,52 +4092,44 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
             </section>
             </details>
 
-            <details class="scene-project__sidecar-panel scene-project__sidecar-panel--preview" :open="['running', 'stopped', 'completed'].includes(previewRun?.status) || !!state.sceneProjectPreviewError">
+            <details class="scene-project__sidecar-panel scene-project__review-dock" :open="['running', 'stopped', 'completed'].includes(previewRun?.status) || !!(state.sceneProjectPreviewError || localError || draftState.error || state.waveformProjectError || plan)">
               <summary>
-                <span><strong>编排检查</strong><small>同步、阻断和归零</small></span>
-                <span class="scene-project__sidecar-summary-values" aria-label="当前编排检查状态">
+                <span><strong>检查</strong><small>编排、兼容、归零同一处看</small></span>
+                <span class="scene-project__sidecar-summary-values scene-project__review-summary-values" aria-label="当前编排与兼容检查摘要">
                   <em>{{ previewStatusLabel(previewRun) }}</em>
                   <em>{{ formatDuration(previewRemainingMs) }}</em>
-                </span>
-                <ChevronDown :size="15" />
-              </summary>
-              <section class="scene-project__preview" :data-status="previewRun?.status || 'idle'" aria-labelledby="scenePreviewTitle">
-                <header>
-                  <div><strong id="scenePreviewTitle">编排检查</strong><span>只检查同步、阻断和归零；真实启动仍需主客户端授权回读。</span></div>
-                  <button v-if="previewRun?.status === 'running'" type="button" class="native-button native-button--danger scene-project__state-button" data-state="running" :aria-busy="state.sceneProjectPreviewBusy ? 'true' : 'false'" @click="stopVirtualPreview">
-                    <Square :size="14" />停止检查
-                  </button>
-                </header>
-                <div class="scene-project__preview-meter" role="img" :aria-label="`不输出设备编排检查进度 ${Math.round(previewProgress * 100)}%`">
-                  <span :style="{ width: `${previewProgress * 100}%` }"></span>
-                </div>
-                <div class="scene-project__preview-grid">
-                  <span><em>状态</em><strong>{{ previewStatusLabel(previewRun) }}</strong></span>
-                  <span><em>当前时间</em><strong>{{ formatDuration(previewRun?.logicalNowMs || 0) }}</strong></span>
-                  <span><em>剩余时间</em><strong>{{ formatDuration(previewRemainingMs) }}</strong></span>
-                  <span><em>最终归零</em><strong>{{ previewRun?.finalZeroAcknowledged ? '已确认' : '待检查' }}</strong></span>
-                </div>
-                <div v-if="previewTargets.length" class="scene-project__preview-targets" aria-label="不输出设备目标状态">
-                  <span v-for="target in previewTargets" :key="target.targetKey" :data-zero="target.zero === true">
-                    <strong>{{ scenePreviewTargetDisplay(sceneDraft.scene, target).label }}</strong><small>{{ scenePreviewTargetDisplay(sceneDraft.scene, target).value }}</small>
-                  </span>
-                </div>
-                <p v-if="state.sceneProjectPreviewError"><TriangleAlert :size="14" />{{ state.sceneProjectPreviewError }}</p>
-              </section>
-            </details>
-
-            <details class="scene-project__sidecar-panel scene-project__sidecar-panel--compatibility" :open="!!(localError || draftState.error || state.waveformProjectError || plan)">
-              <summary>
-                <span><strong>兼容检查</strong><small>设备、轨道、倒计时、归零</small></span>
-                <span class="scene-project__sidecar-summary-values" aria-label="当前兼容检查摘要">
                   <em>{{ sceneDraft.summary ? `${sceneDraft.summary.slotCount} 设备` : '待设备' }}</em>
                   <em>{{ sceneDraft.summary ? `${sceneDraft.summary.outputCount} 轨` : '待轨道' }}</em>
                   <em v-if="sceneDraft.summary?.candidateSlotCount > 0" data-tone="blocked">待证据 {{ sceneDraft.summary.candidateSlotCount }}</em>
                 </span>
                 <ChevronDown :size="15" />
               </summary>
-              <section class="scene-project__compatibility scene-project__sync" aria-label="类型兼容性与设备实例摘要">
-                <header><GitMerge :size="16" /><div><strong>兼容检查</strong><span>设备实例、轨道、倒计时和末端归零都在当前草稿里检查。</span></div></header>
+              <section class="scene-project__review-body" aria-label="编排检查与类型兼容性">
+                <section class="scene-project__preview" :data-status="previewRun?.status || 'idle'" aria-labelledby="scenePreviewTitle">
+                  <header>
+                    <div><strong id="scenePreviewTitle">编排</strong><span>同步、阻断、最终归零；真实启动仍需主客户端授权回读。</span></div>
+                    <button v-if="previewRun?.status === 'running'" type="button" class="native-button native-button--danger scene-project__state-button" data-state="running" :aria-busy="state.sceneProjectPreviewBusy ? 'true' : 'false'" @click="stopVirtualPreview">
+                      <Square :size="14" />停止检查
+                    </button>
+                  </header>
+                  <div class="scene-project__preview-meter" role="img" :aria-label="`不输出设备编排检查进度 ${Math.round(previewProgress * 100)}%`">
+                    <span :style="{ width: `${previewProgress * 100}%` }"></span>
+                  </div>
+                  <div class="scene-project__preview-grid">
+                    <span><em>状态</em><strong>{{ previewStatusLabel(previewRun) }}</strong></span>
+                    <span><em>当前时间</em><strong>{{ formatDuration(previewRun?.logicalNowMs || 0) }}</strong></span>
+                    <span><em>剩余时间</em><strong>{{ formatDuration(previewRemainingMs) }}</strong></span>
+                    <span><em>最终归零</em><strong>{{ previewRun?.finalZeroAcknowledged ? '已确认' : '待检查' }}</strong></span>
+                  </div>
+                  <div v-if="previewTargets.length" class="scene-project__preview-targets" aria-label="不输出设备目标状态">
+                    <span v-for="target in previewTargets" :key="target.targetKey" :data-zero="target.zero === true">
+                      <strong>{{ scenePreviewTargetDisplay(sceneDraft.scene, target).label }}</strong><small>{{ scenePreviewTargetDisplay(sceneDraft.scene, target).value }}</small>
+                    </span>
+                  </div>
+                  <p v-if="state.sceneProjectPreviewError"><TriangleAlert :size="14" />{{ state.sceneProjectPreviewError }}</p>
+                </section>
+                <section class="scene-project__compatibility scene-project__sync" aria-label="类型兼容性与设备实例摘要">
+                  <header><GitMerge :size="16" /><div><strong>兼容</strong><span>设备实例、轨道、倒计时和末端归零都在当前草稿里检查。</span></div></header>
                 <div v-if="sceneDraft.summary" class="scene-project__sync-grid">
                   <span><em>设备实例</em><strong>{{ sceneDraft.summary.slotCount }}</strong></span>
                   <span><em>输出轨道</em><strong>{{ sceneDraft.summary.outputCount }}</strong></span>
@@ -4175,6 +4167,7 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                     </article>
                   </div>
                 </section>
+              </section>
               </section>
             </details>
 

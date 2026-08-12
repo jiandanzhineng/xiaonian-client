@@ -1159,7 +1159,7 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(runtime, /sceneProjectPreviewRestartGuardUntil/);
   assert.match(runtime, /recent-scene-preview-stop-intent/);
   assert.match(sceneProject, /async function startVirtualPreview\(\)\s*\{[\s\S]*await nextTick\(\);[\s\S]*runtime\.startSceneProjectPreview/s);
-  assert.match(sceneProject, /:open="\['running', 'stopped', 'completed'\]\.includes\(previewRun\?\.status\) \|\| !!state\.sceneProjectPreviewError"/);
+  assert.match(sceneProject, /:open="\['running', 'stopped', 'completed'\]\.includes\(previewRun\?\.status\) \|\| !!\(state\.sceneProjectPreviewError \|\| localError \|\| draftState\.error \|\| state\.waveformProjectError \|\| plan\)"/);
   assert.match(sceneProject, /const previewActionDisabled = computed\(\(\) => \{\s*if \(previewRun\.value\?\.status === 'running'\) return false;/s);
   assert.match(sceneProject, /@pointerdown="capturePreviewActionIntent"/);
   assert.match(sceneProject, /@keydown="capturePreviewKeyboardIntent"/);
@@ -1309,7 +1309,15 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.doesNotMatch(css, /\.scene-project__template-card\s*\{[^}]*min-height:\s*1(?:18|42)px/s);
   assert.match(sceneProject, /class="scene-project__sidecar-summary-values"/);
   assert.match(css, /\.scene-project__sidecar-panel--controls > summary\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*0\.76fr\) minmax\(0,\s*1fr\) 16px/s);
-  assert.match(css, /\.scene-project__sidecar-panel--preview > summary,[\s\S]*\.scene-project__sidecar-panel--compatibility > summary\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*0\.8fr\) minmax\(0,\s*1fr\) 16px/s);
+  assert.match(sceneProject, /class="scene-project__sidecar-panel scene-project__review-dock"/);
+  assert.match(sceneProject, /class="scene-project__sidecar-summary-values scene-project__review-summary-values"/);
+  assert.match(sceneProject, /class="scene-project__review-body"/);
+  assert.match(css, /\.scene-project__review-dock > summary\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*0\.58fr\) minmax\(0,\s*1\.42fr\) 16px/s);
+  assert.match(css, /\.scene-project__review-summary-values\s*\{[^}]*display:\s*flex !important;[\s\S]*flex-wrap:\s*wrap[\s\S]*overflow:\s*visible/s);
+  assert.match(css, /\.scene-project__review-summary-values em\s*\{[^}]*flex:\s*0 0 auto[\s\S]*min-width:\s*max-content[\s\S]*overflow:\s*visible[\s\S]*text-overflow:\s*clip/s);
+  assert.match(css, /\.scene-project__review-body\s*\{[^}]*display:\s*grid/s);
+  assert.doesNotMatch(sceneProject, /scene-project__sidecar-panel--preview|scene-project__sidecar-panel--compatibility/);
+  assert.doesNotMatch(css, /\.scene-project__sidecar-panel--preview|\.scene-project__sidecar-panel--compatibility/);
   assert.match(css, /\.scene-project__sidecar \.scene-project__control-deck \.scene-project__deck-head\s*\{[^}]*display:\s*none/s);
   assert.match(css, /\.scene-project__sidecar \.scene-project__control-deck \.scene-project__value-picker > header\s*\{[^}]*grid-template-columns:\s*minmax\(48px,\s*0\.38fr\) minmax\(0,\s*1fr\)/s);
   assert.doesNotMatch(css, /\.scene-project__arrangements/);
@@ -1511,7 +1519,10 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(waveformWorkspaceBrowser, /增加YCY 飞机杯 V1\(\?: 三通道\)\? 数量/);
   assert.match(waveformWorkspaceBrowser, /YCY 飞机杯 V1\(\?: 三通道\)\? #1/);
   assert.match(waveformWorkspaceBrowser, /\(\?:YCY 飞机杯 V1\(\?: 三通道\)\?\|飞机杯V1\) #1/);
-  assert.match(waveformWorkspaceBrowser, /scene-project__sidecar-panel--compatibility > summary[\s\S]*待证据/);
+  assert.match(waveformWorkspaceBrowser, /scene-project__review-dock > summary[\s\S]*待证据/);
+  assert.match(waveformWorkspaceBrowser, /staleReviewPanels = Array\.from\(document\.querySelectorAll\('\.scene-project__sidecar-panel--preview, \.scene-project__sidecar-panel--compatibility'\)\)\.length/);
+  assert.match(waveformWorkspaceBrowser, /assert\.equal\(geometry\.staleReviewPanels,\s*0/);
+  assert.doesNotMatch(waveformWorkspaceBrowser, /locator\('\.scene-project__sidecar-panel--(?:preview|compatibility)'\)|scene-project__sidecar-panel--(?:preview|compatibility) > summary/);
   assert.doesNotMatch(waveformWorkspaceBrowser, /getByRole\('button', \{ name: '检查类型兼容性' \}\)/);
   assert.doesNotMatch(waveformWorkspaceBrowser, /historyDock\.getByRole\('button', \{ name: \/撤销 套用 三设备错峰\/ \}\)\.click\(\)|historyDock\.getByRole\('button', \{ name: \/重做 套用 三设备错峰\/ \}\)\.click\(\)/);
   assert.doesNotMatch(waveformWorkspaceBrowser, /(firstTimelineMaterial|secondTimelineMaterial|postLayCandidate)\.locator\('\.scene-project__material-mini-card'\)\.click\(\)|secondAddedClip\.click\(\)|materialBatchActions\.getByRole\('button', \{ name: '预览' \}\)\.click\(\)|materialBatchActions\.getByRole\('button', \{ name: '移出' \}\)\.click\(\)|startButton\.click\(\)|stopButton\.click\(\)/);

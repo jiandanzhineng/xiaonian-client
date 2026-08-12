@@ -176,6 +176,26 @@ preview stop/final-zero and no residual verifier processes. Evidence level:
 semantics, conflict review, project persistence, packaged/native, low-resource,
 real-user and hardware evidence remain `blocked`.
 
+2026-08-12 sidecar unified review-dock correction: the right inspector no
+longer keeps `编排检查` and `兼容检查` as two separate peer cards. They are now
+one compact `检查` dock that summarizes current preview state, remaining time,
+device count, track count and candidate blockers in the collapsed row, while
+the expanded body preserves progress, final-zero readback state, target
+readouts, compatibility device/track summary, result details and the existing
+output-free compatibility check action. The browser verifier now measures this
+dock, rejects the stale separate preview/compatibility panels, and only keeps
+the old class names as a negative-control detector. A full-speed matrix caught
+and fixed a real `1440px light library` clipped-chip failure (`已归零`,
+`33.3 秒`, `3 设备`) by switching the review chips to content-sized readable
+flex chips instead of equal-width truncation. Evidence level: `mock-tested` by
+static contracts, production build, targeted 1440px browser regression and the
+full default waveform browser matrix (`36` width/theme/source children plus
+extras, continuous `320..1920`, 125% zoom, JSON intake, CUNZHI fail-closed,
+YCY candidate block and YCY cup inspector) with highest child RSS `999MB` and
+no residual verifier descendants after batch and manual cleanup. This improves
+right-side density only; whole-workbench flagship acceptance remains
+`blocked`.
+
 2026-08-11 waveform-pool natural preview correction: the next production slice
 turns compact waveform mini cards into previewable source objects instead of
 static thumbnails plus a detached toolbar button. Hover, keyboard focus and a

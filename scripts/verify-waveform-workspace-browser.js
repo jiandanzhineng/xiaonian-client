@@ -958,6 +958,10 @@ async function assertWaveformSpaceBudget(page, width, theme, source) {
     const templateGrid = document.querySelector('.scene-project__template-grid');
     const controlSummary = document.querySelector('.scene-project__sidecar-panel--controls > summary');
     const controlDeck = document.querySelector('.scene-project__control-deck');
+    const reviewDock = document.querySelector('.scene-project__review-dock');
+    const reviewSummary = document.querySelector('.scene-project__review-dock > summary');
+    const reviewBody = document.querySelector('.scene-project__review-body');
+    const staleReviewPanels = Array.from(document.querySelectorAll('.scene-project__sidecar-panel--preview, .scene-project__sidecar-panel--compatibility')).length;
     const cards = Array.from(document.querySelectorAll('.scene-project__material-mini-card'))
       .filter((element) => {
         const style = getComputedStyle(element);
@@ -1010,6 +1014,12 @@ async function assertWaveformSpaceBudget(page, width, theme, source) {
       templateGrid: rectOf(templateGrid),
       controlSummary: rectOf(controlSummary),
       controlDeck: rectOf(controlDeck),
+      reviewDock: rectOf(reviewDock),
+      reviewSummary: rectOf(reviewSummary),
+      reviewBody: rectOf(reviewBody),
+      reviewDockOpen: reviewDock?.hasAttribute('open') || false,
+      reviewSummaryText: reviewSummary?.textContent?.trim().replace(/\s+/g, ' ').slice(0, 180) || '',
+      staleReviewPanels,
       railExpanded: rail?.getAttribute('data-expanded') || '',
       cards,
       firstRowCardCount: cards.filter((card, _, all) => Math.abs(card.y - (all[0]?.y ?? card.y)) <= 2).length,
@@ -1037,6 +1047,12 @@ async function assertWaveformSpaceBudget(page, width, theme, source) {
   assert.ok(geometry.controlSummary?.height <= (width <= 480 ? 44 : 42), `${width}px ${theme} ${source} rhythm/countdown summary must stay a compact current-value row: ${JSON.stringify(geometry)}`);
   if (geometry.controlDeck?.height) {
     assert.ok(geometry.controlDeck.height <= (width <= 480 ? 720 : 470), `${width}px ${theme} ${source} rhythm/countdown inspector must not become a tall management board: ${JSON.stringify(geometry)}`);
+  }
+  assert.equal(geometry.staleReviewPanels, 0, `${width}px ${theme} ${source} preview and compatibility checks must share one review dock, not two sidecar panels: ${JSON.stringify(geometry)}`);
+  assert.ok(geometry.reviewSummary?.height <= (width <= 480 ? 44 : 38), `${width}px ${theme} ${source} review dock summary must stay compact: ${JSON.stringify(geometry)}`);
+  assert.match(geometry.reviewSummaryText, /检查[\s\S]*(待设备|\d+ 设备)[\s\S]*(待轨道|\d+ 轨)/, `${width}px ${theme} ${source} review dock should summarize preview and compatibility in one row: ${JSON.stringify(geometry)}`);
+  if (geometry.reviewBody?.height && !geometry.reviewDockOpen) {
+    assert.fail(`${width}px ${theme} ${source} collapsed review dock should not expose a separate review body: ${JSON.stringify(geometry)}`);
   }
   if (width >= 1440 && geometry.shell && geometry.stage && geometry.sidecar && geometry.timeline) {
     assert.ok(geometry.sidecar.width <= 286, `${width}px ${theme} ${source} right inspector must stay compact, not become a management column: ${JSON.stringify(geometry)}`);
@@ -1234,7 +1250,7 @@ async function clickRunningPreviewStop(page, label) {
 }
 
 async function clickCompatibilityCheck(page, label) {
-  const panel = page.locator('.scene-project__sidecar-panel--compatibility').first();
+  const panel = page.locator('.scene-project__review-dock').first();
   await panel.waitFor({ state: 'attached' });
   await panel.evaluate((element) => { element.open = true; });
   const section = page.locator('.scene-project__compatibility').first();
@@ -1506,7 +1522,7 @@ async function main() {
             assert.match(resultText, /YCY EMS V[12] 电击主机/);
             assert.match(resultText, /末端归零/);
             const syncText = await page.locator('.scene-project__sync').innerText();
-            assert.match(syncText, /兼容检查[\s\S]*设备实例[\s\S]*输出轨道/);
+            assert.match(syncText, /兼容[\s\S]*设备实例[\s\S]*输出轨道/);
             assert.match(syncText, /DG-Lab V4 #1[\s\S]*电刺激 A \/ 电刺激 B/);
             const commandText = await page.locator('.scene-project__command-hero').innerText();
             assert.match(commandText, /正在编辑[\s\S]*YCY EMS V2 #1 · B 通道/);
@@ -1884,7 +1900,7 @@ async function main() {
               assert.fail(`virtual preview did not enter stopped state after top stop: ${error.message}; debug=${JSON.stringify(debug)}; responses=${JSON.stringify(scenePreviewResponses)}; errors=${JSON.stringify(errors)}`);
             }
             const previewText = await page.locator('.scene-project__preview').innerText();
-            assert.match(previewText, /编排检查[\s\S]*已归零[\s\S]*最终归零[\s\S]*已确认/);
+            assert.match(previewText, /编排[\s\S]*已归零[\s\S]*最终归零[\s\S]*已确认/);
             assert.match(previewText, /DG-Lab V4 #1[\s\S]*电刺激 A/);
             assert.match(previewText, /YCY EMS V2 #1[\s\S]*电刺激 B/);
           } else if (source === 'library') {
@@ -2038,7 +2054,7 @@ async function main() {
       progress('YCY candidate blocked');
       await page.locator('.scene-project__blocked-lane').waitFor();
       assert.match(await page.locator('.scene-project__timeline').innerText(), /YCY 飞机杯 V2[\s\S]*功能映射待核验/);
-      assert.match(await page.locator('.scene-project__sidecar-panel--compatibility > summary').innerText(), /待证据[\s\S]*1/);
+      assert.match(await page.locator('.scene-project__review-dock > summary').innerText(), /待证据[\s\S]*1/);
       assert.deepEqual(await inspectWorkspace(page), [], 'candidate generation stays visible and blocked');
 
       await setSettledViewport(page, 1024, 960);
