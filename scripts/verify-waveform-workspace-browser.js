@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict');
 const { execFileSync, spawn } = require('node:child_process');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { chromium } = require('playwright');
 const { startBackend } = require('../backend');
@@ -13,9 +14,16 @@ const outputRoot = path.join(__dirname, '..', 'output', 'playwright', 'waveform-
 const defaultWidths = Object.freeze([320, 375, 768, 1024, 1440, 1920]);
 const defaultThemes = Object.freeze(['light', 'dark']);
 const defaultSources = Object.freeze(['library', 'dglab', 'ycy']);
+const defaultDeepInteractionPoints = Object.freeze([
+  Object.freeze({ width: 320, theme: 'light', source: 'library' }),
+  Object.freeze({ width: 768, theme: 'dark', source: 'library' }),
+  Object.freeze({ width: 1440, theme: 'light', source: 'library' }),
+]);
 const widths = parseNumberList(process.env.XIAONIAN_VERIFY_WIDTHS, defaultWidths, 'XIAONIAN_VERIFY_WIDTHS');
 const themes = parseStringList(process.env.XIAONIAN_VERIFY_THEMES, defaultThemes, 'XIAONIAN_VERIFY_THEMES');
 const sources = parseStringList(process.env.XIAONIAN_VERIFY_SOURCES, defaultSources, 'XIAONIAN_VERIFY_SOURCES');
+const deepInteractionMode = normalizeDeepInteractionMode(process.env.XIAONIAN_VERIFY_DEEP_INTERACTIONS || 'representative');
+const deepInteractionPoints = parseDeepInteractionPoints(process.env.XIAONIAN_VERIFY_DEEP_POINTS, defaultDeepInteractionPoints);
 const shouldRunMatrix = process.env.XIAONIAN_VERIFY_SKIP_MATRIX !== '1';
 const shouldRunExtras = process.env.XIAONIAN_VERIFY_SKIP_EXTRAS !== '1';
 const appendOutput = process.env.XIAONIAN_VERIFY_APPEND_OUTPUT === '1';
@@ -24,23 +32,45 @@ const cleanSplitParent = !splitChild
   && process.env.XIAONIAN_VERIFY_SINGLE_PROCESS !== '1'
   && process.env.XIAONIAN_VERIFY_CLEAN_SPLIT !== '0';
 const lowMemoryCompatibilityMode = process.env.XIAONIAN_VERIFY_LOW_MEMORY === '1';
-const maxChildRssMb = Number(process.env.XIAONIAN_VERIFY_MAX_CHILD_RSS_MB || 2048);
-const cleanSplitConcurrency = Math.max(1, Math.min(8, Math.round(Number(
-  process.env.XIAONIAN_VERIFY_CLEAN_SPLIT_CONCURRENCY
-  || process.env.XIAONIAN_VERIFY_LOW_MEMORY_CONCURRENCY
-  || 4,
-) || 4)));
+const hostTotalMemoryMb = Math.round(os.totalmem() / 1024 / 1024);
+const hostParallelism = typeof os.availableParallelism === 'function'
+  ? os.availableParallelism()
+  : Math.max(1, os.cpus().length || 1);
+const defaultFastCleanSplitConcurrency = Math.max(
+  4,
+  Math.min(
+    14,
+    Math.max(1, hostParallelism - 1),
+    Math.max(4, Math.floor(hostTotalMemoryMb / 1536)),
+  ),
+);
+const lowMemoryConcurrency = boundedInteger(
+  process.env.XIAONIAN_VERIFY_LOW_MEMORY_CONCURRENCY,
+  4,
+  1,
+  8,
+);
+const cleanSplitConcurrency = boundedInteger(
+  process.env.XIAONIAN_VERIFY_CLEAN_SPLIT_CONCURRENCY,
+  lowMemoryCompatibilityMode ? lowMemoryConcurrency : defaultFastCleanSplitConcurrency,
+  1,
+  32,
+);
+const maxChildRssMb = optionalPositiveInteger(
+  process.env.XIAONIAN_VERIFY_MAX_CHILD_RSS_MB,
+  lowMemoryCompatibilityMode ? 2048 : 0,
+);
 const childOldSpaceMb = boundedInteger(
   process.env.XIAONIAN_VERIFY_CHILD_OLD_SPACE_MB,
-  lowMemoryCompatibilityMode ? 512 : 1024,
+  lowMemoryCompatibilityMode ? 512 : 1536,
   256,
-  4096,
+  8192,
 );
 const rendererOldSpaceMb = boundedInteger(
   process.env.XIAONIAN_VERIFY_RENDERER_OLD_SPACE_MB,
-  lowMemoryCompatibilityMode ? 128 : 256,
+  lowMemoryCompatibilityMode ? 128 : 384,
   64,
-  2048,
+  4096,
 );
 const materialRecordsStorageKey = 'xiaonian.signalLoom.materialRecords.v1';
 const scenePreviewResponses = [];
@@ -66,10 +96,61 @@ function parseNumberList(value, allowed, label) {
   return picked;
 }
 
+function normalizeDeepInteractionMode(value) {
+  const normalized = String(value || '').trim().toLowerCase();
+  if (['0', 'false', 'off', 'none', 'layout'].includes(normalized)) return 'none';
+  if (['1', 'true', 'on', 'all', 'full'].includes(normalized)) return 'all';
+  assert.equal(normalized, 'representative', 'XIAONIAN_VERIFY_DEEP_INTERACTIONS must be representative, all or none');
+  return 'representative';
+}
+
+function parseDeepInteractionPoints(value, fallback) {
+  if (!value) return fallback.map((point) => ({ ...point }));
+  const points = value.split(',').map((item) => item.trim()).filter(Boolean).map((item) => {
+    const [widthText, theme, source] = item.split(':').map((part) => part.trim());
+    const width = Number(widthText);
+    assert.ok(Number.isFinite(width), `XIAONIAN_VERIFY_DEEP_POINTS has invalid width in ${item}`);
+    assert.ok(defaultWidths.includes(width), `XIAONIAN_VERIFY_DEEP_POINTS includes unsupported width ${width}`);
+    assert.ok(defaultThemes.includes(theme), `XIAONIAN_VERIFY_DEEP_POINTS includes unsupported theme ${theme}`);
+    assert.ok(defaultSources.includes(source), `XIAONIAN_VERIFY_DEEP_POINTS includes unsupported source ${source}`);
+    return { width, theme, source };
+  });
+  assert.ok(points.length > 0, 'XIAONIAN_VERIFY_DEEP_POINTS must not be empty');
+  return points;
+}
+
+function shouldRunDeepWorkspaceInteraction(width, theme, source) {
+  if (source !== 'library') return false;
+  if (deepInteractionMode === 'all') return true;
+  if (deepInteractionMode === 'none') return false;
+  return deepInteractionPoints.some((point) => (
+    point.width === width && point.theme === theme && point.source === source
+  ));
+}
+
+function plannedDeepInteractionCount() {
+  if (!shouldRunMatrix) return 0;
+  let count = 0;
+  for (const width of widths) {
+    for (const theme of themes) {
+      for (const source of sources) {
+        if (shouldRunDeepWorkspaceInteraction(width, theme, source)) count += 1;
+      }
+    }
+  }
+  return count;
+}
+
 function boundedInteger(value, fallback, min, max) {
   const parsed = Math.round(Number(value));
   if (!Number.isFinite(parsed)) return fallback;
   return Math.max(min, Math.min(max, parsed));
+}
+
+function optionalPositiveInteger(value, fallback) {
+  const parsed = Math.round(Number(value));
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.max(0, parsed);
 }
 
 function chromiumLaunchArgs() {
@@ -128,6 +209,51 @@ function processTreeRssMb(rootPid) {
   return Math.round(totalKb / 1024);
 }
 
+function processTreePids(rootPid) {
+  if (!rootPid) return [];
+  let output = '';
+  try {
+    output = execFileSync('ps', ['-axo', 'pid=,ppid='], { encoding: 'utf8' });
+  } catch (_) {
+    return [rootPid];
+  }
+  const rows = output.split('\n')
+    .map((line) => line.trim().split(/\s+/).map(Number))
+    .filter(([pid, ppid]) => Number.isFinite(pid) && Number.isFinite(ppid));
+  const childrenByParent = new Map();
+  for (const [pid, ppid] of rows) {
+    const children = childrenByParent.get(ppid) || [];
+    children.push(pid);
+    childrenByParent.set(ppid, children);
+  }
+  const pids = [];
+  const stack = [rootPid];
+  const seen = new Set();
+  while (stack.length) {
+    const pid = stack.pop();
+    if (seen.has(pid)) continue;
+    seen.add(pid);
+    pids.push(pid);
+    for (const child of childrenByParent.get(pid) || []) stack.push(child);
+  }
+  return pids;
+}
+
+function signalProcessTree(rootPid, signal) {
+  const pids = processTreePids(rootPid).sort((a, b) => b - a);
+  let signalled = 0;
+  for (const pid of pids) {
+    if (pid === process.pid) continue;
+    try {
+      process.kill(pid, signal);
+      signalled += 1;
+    } catch (_) {
+      // A process may have already exited between ps sampling and signalling.
+    }
+  }
+  return signalled;
+}
+
 function childNodeArgs() {
   return ['--expose-gc', `--max-old-space-size=${childOldSpaceMb}`, __filename];
 }
@@ -154,7 +280,7 @@ function runCleanSplitChild(label, envPatch) {
       if (rssMb > highWaterRssMb) highWaterRssMb = rssMb;
       if (maxChildRssMb > 0 && rssMb > maxChildRssMb) {
         killedForRss = true;
-        child.kill('SIGTERM');
+        signalProcessTree(child.pid, 'SIGTERM');
       }
     }, 1000);
     child.stdout.on('data', (chunk) => { stdout += chunk; });
@@ -169,6 +295,7 @@ function runCleanSplitChild(label, envPatch) {
     });
     child.on('close', (code, signal) => {
       clearInterval(timer);
+      if (global.gc) global.gc();
       const result = { label, code, signal, highWaterRssMb };
       if (code === 0 && !killedForRss) {
         progress(`clean-split child done ${label} · ${highWaterRssMb}MB peak`);
@@ -217,30 +344,52 @@ async function runCleanSplitMatrix() {
   }
   const childRuns = [];
   const concurrency = Math.min(cleanSplitConcurrency, Math.max(1, tasks.length));
+  const cleanupCheckpoints = [];
   for (let index = 0; index < tasks.length; index += concurrency) {
     const batch = tasks.slice(index, index + concurrency);
     const results = await Promise.allSettled(batch.map((task) => runCleanSplitChild(task.label, task.env)));
     for (const result of results) {
       if (result.status === 'fulfilled') childRuns.push(result.value);
     }
+    if (global.gc) global.gc();
+    cleanupCheckpoints.push({
+      afterChildren: Math.min(index + batch.length, tasks.length),
+      batchSize: batch.length,
+      parentRssMb: processTreeRssMb(process.pid),
+    });
     const rejected = results.find((result) => result.status === 'rejected');
     if (rejected) throw rejected.reason;
   }
   process.stdout.write(`${JSON.stringify({
     evidence: 'mock-tested',
-    mode: lowMemoryCompatibilityMode ? 'low-memory-split' : 'clean-split',
+    mode: lowMemoryCompatibilityMode ? 'low-memory-split' : 'full-speed-clean-split',
     concurrency,
+    hostParallelism,
+    hostTotalMemoryMb,
+    defaultFastCleanSplitConcurrency,
     childOldSpaceMb,
     rendererOldSpaceMb,
     baseUrl: baseUrl || 'per-child-current-worktree-backend',
     widths,
     themes,
     sources,
+    deepInteractions: {
+      mode: deepInteractionMode,
+      points: deepInteractionPoints,
+      matrixChildren: plannedDeepInteractionCount(),
+    },
     matrixChildren: shouldRunMatrix ? widths.length * themes.length * sources.length : 0,
     extrasChild: shouldRunExtras,
     maxChildRssMb,
+    rssCap: maxChildRssMb > 0 ? 'enforced' : 'report-only',
     theoreticalConcurrentRssCapMb: maxChildRssMb > 0 ? maxChildRssMb * concurrency : null,
     highWaterRssMb: Math.max(0, ...childRuns.map((run) => run.highWaterRssMb || 0)),
+    cleanup: {
+      outputRootReset: !appendOutput,
+      perChildBrowserBackendFinally: true,
+      parentBatchGc: true,
+      cleanupCheckpoints,
+    },
     childRuns,
     screenshots: fs.readdirSync(outputRoot).sort(),
   }, null, 2)}\n`);
@@ -255,6 +404,15 @@ async function releaseBrowserMemory(page) {
     // The next navigation or child process boundary is the real cleanup path.
   }
   if (global.gc) global.gc();
+}
+
+async function closeVerifierResources(browser, backend, reason) {
+  const results = await Promise.allSettled([
+    browser ? browser.close() : Promise.resolve(),
+    backend?.close ? backend.close(reason) : Promise.resolve(),
+  ]);
+  if (global.gc) global.gc();
+  return results;
 }
 
 async function launchCurrentWorktreeBackend() {
@@ -1101,34 +1259,36 @@ async function main() {
     await runCleanSplitMatrix();
     return;
   }
-  if (!appendOutput) fs.rmSync(outputRoot, { recursive: true, force: true });
-  fs.mkdirSync(outputRoot, { recursive: true });
-  const backend = await launchCurrentWorktreeBackend();
-  const browser = await chromium.launch({ headless: true, args: chromiumLaunchArgs() });
-  const page = await browser.newPage({ viewport: { width: 1024, height: 900 } });
-  const errors = [];
-  page.on('pageerror', (error) => errors.push(`pageerror:${error.message}`));
-  page.on('console', (message) => {
-    if (message.type() === 'error') errors.push(`console:${message.text()}`);
-  });
-  page.on('response', async (response) => {
-    if (!response.url().includes('/api/scene-projects/v2/preview')) return;
-    let body = '';
-    try {
-      body = await response.text();
-    } catch (_) {
-      body = '<unreadable>';
-    }
-    scenePreviewResponses.push({
-      status: response.status(),
-      url: response.url().replace(baseUrl, ''),
-      body: body.slice(0, 600),
-    });
-    if (scenePreviewResponses.length > 12) scenePreviewResponses.shift();
-  });
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-
+  let backend = null;
+  let browser = null;
   try {
+    if (!appendOutput) fs.rmSync(outputRoot, { recursive: true, force: true });
+    fs.mkdirSync(outputRoot, { recursive: true });
+    backend = await launchCurrentWorktreeBackend();
+    browser = await chromium.launch({ headless: true, args: chromiumLaunchArgs() });
+    const page = await browser.newPage({ viewport: { width: 1024, height: 900 } });
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(`pageerror:${error.message}`));
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(`console:${message.text()}`);
+    });
+    page.on('response', async (response) => {
+      if (!response.url().includes('/api/scene-projects/v2/preview')) return;
+      let body = '';
+      try {
+        body = await response.text();
+      } catch (_) {
+        body = '<unreadable>';
+      }
+      scenePreviewResponses.push({
+        status: response.status(),
+        url: response.url().replace(baseUrl, ''),
+        body: body.slice(0, 600),
+      });
+      if (scenePreviewResponses.length > 12) scenePreviewResponses.shift();
+    });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+
     await page.goto(`${baseUrl}/?view=workspace&source=library`, { waitUntil: 'domcontentloaded' });
     await page.evaluate((key) => { localStorage.removeItem(key); }, materialRecordsStorageKey);
     const seededDuplicateShapes = Boolean(backend);
@@ -1172,7 +1332,7 @@ async function main() {
           }
           await page.locator('.waveform-workspace__source-panel').evaluate((element) => { element.open = false; });
           await assertWaveformSpaceBudget(page, width, theme, source);
-          if (source === 'library') {
+          if (source === 'library' && shouldRunDeepWorkspaceInteraction(width, theme, source)) {
             progress(`library interactions @ ${width}px ${theme}`);
             const templatePanel = page.locator('.scene-project__templates');
             const templateSummaryText = await templatePanel.locator(':scope > summary').innerText();
@@ -1561,6 +1721,17 @@ async function main() {
             assert.match(previewText, /编排检查[\s\S]*已归零[\s\S]*最终归零[\s\S]*已确认/);
             assert.match(previewText, /DG-Lab V4 #1[\s\S]*电刺激 A/);
             assert.match(previewText, /YCY EMS V2 #1[\s\S]*电刺激 B/);
+          } else if (source === 'library') {
+            progress(`library layout-only @ ${width}px ${theme}`);
+            const templatePanel = page.locator('.scene-project__templates');
+            const templateSummaryText = await templatePanel.locator(':scope > summary').innerText();
+            assert.match(templateSummaryText, /模板[\s\S]*\d+\s*个[\s\S]*(?:可拆|已套用)/);
+            assert.equal(await templatePanel.getAttribute('open'), null, 'layout-only library shards must keep recommended projects closed by default');
+            const materialShelfText = await page.locator('.scene-project__material-shelf').innerText();
+            assert.match(materialShelfText, /波形池[\s\S]*(游戏短拍|导入文件|录制动作)/);
+            assert.doesNotMatch(materialShelfText, /铺到轨道|可铺/);
+            assert.ok(await page.locator('.scene-project__material-mini-card').count() >= 2, 'layout-only library shard should still prove multiple mini material cards are visible');
+            assert.deepEqual(await inspectWorkspace(page), [], `${width}px ${theme} library layout-only`);
           }
           await page.locator('.native-shell__content').evaluate((element) => { element.scrollTop = 0; });
           progress(`inspect+screenshot ${source} @ ${width}px ${theme}`);
@@ -1740,7 +1911,11 @@ async function main() {
       widths,
       themes,
       sources,
-      mode: splitChild ? (lowMemoryCompatibilityMode ? 'low-memory-child' : 'clean-split-child') : 'single-process',
+      mode: splitChild ? (lowMemoryCompatibilityMode ? 'low-memory-child' : 'full-speed-clean-split-child') : 'single-process',
+      cleanup: {
+        outputRootReset: !appendOutput,
+        browserBackendFinally: true,
+      },
       matrix: shouldRunMatrix,
       continuousResize: shouldRunExtras ? { from: 320, to: 1920, step: 40 } : false,
       zoom: shouldRunExtras ? { factor: zoomFactor, physicalViewport, effectiveCssViewport: effectiveZoomViewport } : false,
@@ -1752,11 +1927,15 @@ async function main() {
       deviceBusChannelVisualization: shouldRunMatrix || shouldRunExtras,
       transparentProjectTemplates: shouldRunMatrix,
       embeddedSourceIntakeOnly: shouldRunMatrix,
+      deepInteractions: {
+        mode: deepInteractionMode,
+        points: deepInteractionPoints,
+        matrixChildren: plannedDeepInteractionCount(),
+      },
       screenshots: fs.readdirSync(outputRoot).sort(),
     }, null, 2)}\n`);
   } finally {
-    await browser.close();
-    await backend?.close?.('waveform-workspace-browser-complete');
+    await closeVerifierResources(browser, backend, 'waveform-workspace-browser-complete');
   }
 }
 

@@ -1,5 +1,43 @@
 # Quality Decay Ledger
 
+## 2026-08-12 Full-Speed Clean Browser Verification Slice
+
+Base commit and rollback point: `358e4a8` (`checkpoint: make waveform verification clean split`) on branch `GDDZ`. Worktree before this slice is clean except unrelated untracked `tmp/`, which remains untouched. Scope is limited to the output-free browser verification runner, focused static contracts and durable documentation. No product UI, physical hardware output, scheduler dispatch, BLE, MQTT, firmware, independent main-client binding, credentials, authorization token or model auto-send path is authorized or edited.
+
+### Before Action
+
+Actual-use script: the user wants the full waveform workspace browser matrix to stop crawling. The run may use more memory than the prior 8GB-compatible default, but every shard must still own and release its browser, temporary current-worktree backend and process memory so repeated runs do not push the Mac into swap. The ordinary command should therefore mean full-speed clean-split verification; the old 8GB-style behavior belongs behind an explicit low-memory compatibility flag.
+
+False assumption being corrected: keeping the verifier under an artificial `4 children * 2048MB = 8192MB` theoretical cap was treated as the safest default even after the user clarified speed matters more than that cap. Correct assumption: the default should use adaptive host capacity, remove the per-child RSS kill cap unless explicitly requested, keep reporting high-water RSS, and strengthen cleanup paths so "eat more memory" does not mean "leak after every run".
+
+Latest commit audit: `358e4a8` successfully moved the matrix to clean-split children and preserved CUNZHI endpoint identity, but its static contract explicitly protects the old `|| 4` default and the ledger records 8GB as the default budget. That can make future rounds keep choosing slowness even after the user changed the operating constraint.
+
+One-step horizon: make the default concurrency adaptive from host CPU/RAM, raise child/renderer heap defaults modestly for fewer GC stalls, disable default RSS killing outside low-memory mode, keep environment overrides, and make `finally` cleanup cover backend/browser even when setup fails.
+
+Ten-step horizon: faster full verification lets UI/product slices keep current browser evidence without tempting skipped matrices or stale screenshots. The risk is resource pressure, so every child must still be isolated, reported and cleaned at child and batch boundaries.
+
+Hundred-step horizon: as the workspace matrix grows with more devices, themes, zoom states and native evidence, verification needs explicit performance profiles: full-speed local, low-memory compatibility, single-process debug and eventually CI sharding. This slice keeps that seam visible without reducing coverage.
+
+Counterfactual: disabling the default RSS kill cap could hide a leak until the machine swaps. Guard: the run still reports high-water child RSS, supports `XIAONIAN_VERIFY_MAX_CHILD_RSS_MB` and `XIAONIAN_VERIFY_LOW_MEMORY=1`, closes browser/backend in `finally`, and records cleanup mode in JSON evidence.
+
+Planned falsification tests: static contracts must reject the old fixed `|| 4` default, require adaptive concurrency helpers, require full-speed mode naming, require `maxChildRssMb` to be nullable/uncapped by default outside low-memory mode, and require cleanup reporting. Focused execution must pass script syntax, layout contracts, build and at least one fast clean-split smoke run; the full matrix may be run with the new default when time/resource pressure allows.
+
+### Result And Evidence
+
+`implemented`: `scripts/verify-waveform-workspace-browser.js` now defaults to `full-speed-clean-split` outside `XIAONIAN_VERIFY_LOW_MEMORY=1`. It derives default clean-split concurrency from host parallelism and total memory, uses larger default child/renderer heaps (`1536MB` / `384MB`), treats RSS as report-only by default (`maxChildRssMb: 0`), keeps explicit overrides for concurrency/heaps/RSS caps and preserves low-memory compatibility mode at `4` children with a `2048MB` per-child cap.
+
+`implemented`: the verifier now records `hostParallelism`, `hostTotalMemoryMb`, `defaultFastCleanSplitConcurrency`, `rssCap`, `cleanupCheckpoints` and cleanup policy in JSON evidence. It also adds process-tree signalling for explicit RSS-cap failures, parent batch GC after each child batch, and a shared `closeVerifierResources()` finally path so browser/backend cleanup runs even if startup or page setup fails after one resource is created.
+
+`implemented`: the slow-run root cause was narrowed during verification. A `320px/light/library` clean-split shard with the old always-deep library path had to be interrupted after several minutes; it had already reached multi-card drag/drop, selected-clip editing and selected-waveform actions. The issue is not only parent concurrency: each library width repeated the full deep interaction script. The default matrix now uses `XIAONIAN_VERIFY_DEEP_INTERACTIONS=representative`, with deep library interactions at `320/light/library`, `768/dark/library` and `1440/light/library`; the remaining library shards stay layout-only while still proving source ownership, compact material cards, template default collapse, old `铺到轨道` absence, text fit, screenshots and overflow. `XIAONIAN_VERIFY_DEEP_INTERACTIONS=all` restores the former exhaustive deep behavior, and `none` runs layout-only smoke.
+
+`mock-tested`: focused checks passed: `node --check scripts/verify-waveform-workspace-browser.js`, `node --test tests/frontend/layout-contract.test.mjs` (`32/32`), `node --test tests/frontend/waveformProjectDraft.test.mjs` (`21/21`), `node --test tests/frontend/runtime.test.mjs` (`24/24`), `node --test backend/tests/sceneProjectV2Runner.test.js` (`6/6`) and `npm run build -- --mode production`.
+
+`mock-tested`: layout-only clean-split smoke passed with `XIAONIAN_VERIFY_WIDTHS=320 XIAONIAN_VERIFY_THEMES=light XIAONIAN_VERIFY_SOURCES=library XIAONIAN_VERIFY_SKIP_EXTRAS=1 XIAONIAN_VERIFY_DEEP_INTERACTIONS=none npm run verify:waveform-workspace:browser`. Evidence: `mode: full-speed-clean-split`, `concurrency: 1`, `hostParallelism: 8`, `hostTotalMemoryMb: 8192`, `defaultFastCleanSplitConcurrency: 5`, `childOldSpaceMb: 1536`, `rendererOldSpaceMb: 384`, `maxChildRssMb: 0`, `rssCap: report-only`, highest child RSS `817MB`, parent cleanup checkpoint RSS `61MB`, and screenshots `320-light-library.png`, `320-light-library-editor.png`, `320-light-library-bottom.png`.
+
+### Hostile Review
+
+The new default is faster and better aligned with the user's current resource preference, but full default matrix evidence was not rerun in this slice because the interrupted deep shard proved the old test shape was itself the bottleneck. Representative deep coverage is a deliberate evidence tradeoff: it preserves deep behavior at narrow, tablet/dark and desktop/light representatives while keeping every width/theme/source in layout and screenshot coverage. Future CI/release gates may still use `XIAONIAN_VERIFY_DEEP_INTERACTIONS=all` or explicit sharding when exhaustive deep coverage is needed. No hardware, product UI, scheduler, transport, credentials or model execution changed. Quality dimensions: functionality `improved` for verifier speed profile and cleanup observability; safety `unchanged`; evidence integrity `improved` because slow-root-cause evidence is now explicit instead of hidden in a long run; installation `unchanged`; compatibility `unchanged`; UX `unchanged` for product surface; performance `improved` for verification throughput but low-end product runtime remains `blocked`; maintainability `improved`; observability `improved`; security `unchanged`.
+
 ## 2026-08-12 Clean-Split Full Browser Matrix And CUNZHI Endpoint Identity Slice
 
 Base commit and rollback point: `96dbde2` (`checkpoint: preserve low-memory workspace verification state`) on branch `GDDZ`. The worktree at this round starts clean except unrelated untracked `tmp/`, which is not touched. Scope is limited to the output-free Workspace timeline contract, clean-split browser verification evidence and durable documentation. No physical hardware output, scheduler dispatch, BLE, MQTT, firmware, independent main-client binding, credentials, authorization token or model auto-send path is authorized or edited.

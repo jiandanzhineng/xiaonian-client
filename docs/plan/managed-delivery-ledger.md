@@ -1835,6 +1835,24 @@ make the memory/speed tradeoff visible. This satisfies the user's direction to
 run the full matrix faster while still clearing browser/backend state at each
 child boundary.
 
+2026-08-12 full-speed verifier correction: the user clarified that the ordinary
+local run may use more memory if that avoids painful verification time, but it
+must clean after each run/batch. The default browser verifier is now
+`full-speed-clean-split`: it derives concurrency from host CPU/RAM, disables the
+default RSS kill cap outside low-memory mode, raises child/renderer heaps, and
+records host capacity, RSS policy and cleanup checkpoints in JSON evidence.
+`XIAONIAN_VERIFY_LOW_MEMORY=1` keeps the old conservative 4-child/2GB-cap
+profile, while explicit env overrides remain available. The slow-root-cause
+audit also found that the old library shard repeated the full deep interaction
+script at every width/theme; default matrix coverage now runs deep interaction
+only at representative library points (`320/light`, `768/dark`, `1440/light`)
+and keeps the rest layout-only with screenshots, text-fit and ownership checks.
+`XIAONIAN_VERIFY_DEEP_INTERACTIONS=all` restores exhaustive deep behavior for
+release-style runs, and `none` is available for fast layout smoke. Evidence
+level: `mock-tested` for syntax, static contracts, focused frontend/backend
+tests, production build and one layout-only clean-split smoke; full default
+matrix rerun remains a next verification action, not a completed claim.
+
 Unfinished carried forward: this closes only same-lane multi-clip insertion and
 selected-clip inspector ownership. It does not complete copy/split/delete,
 overlap rules, animated/full waveform preview, persistent project material
