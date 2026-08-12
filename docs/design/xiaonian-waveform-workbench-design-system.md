@@ -47,7 +47,7 @@ parallax、newsletter/content-first 等建议。直接照搬会偏离小念，�
 
 2026-08-11 追加候选样张：`App Store Landing`、粉色深色主题和 `Fira Code /
 Fira Sans` 不是禁用词。新的 output-free 工作台翻译版位于
-`/Users/apple/.codex/visualizations/2026/08/07/019fdda0-09ef-7821-ac0a-04426619831e/xiaonian-app-store-pink-fira-workbench.html`。
+`local output-free visual preview /xiaonian-app-store-pink-fira-workbench.html`。
 它把 App Store 的截图级首屏秩序转译成全局高级判断条、功能型 hero、波形池、设备联动
 时间线、当前轨道检查器和小念对话修复投影；粉色深色只用于氛围、选中态和温暖反馈；
 Fira 只用于计时、百分比、单位、时间线刻度和协议翻译。仍然拒绝下载页营销漏斗、
@@ -474,3 +474,13 @@ manager。浏览器门禁在 1440 与 320 的真实生产构建中选择第二�
 终点手柄缩放、不启动硬件预演和停止，且清理无残留。该片只证明时间线吸附和延展手感；
 整页头牌级构图、全局状态密度、素材/设备谱头、丰富波形、持久项目库、packaged/native、
 低端性能、真实用户接受和硬件证据继续 `blocked`。
+
+2026-08-13 第二十三片生产转译固化“短可见、完整可访问、选中镜头完整”的时间线文案
+原则。真实 timeline clip 不能再把 `起止 / 每圈 / 循环` 的完整句子塞进小片段正文，
+否则真实浏览器会裁切并让用户觉得时间线像挤压的参数面板。片段本体显示短标签，例如
+`1s-11s · 2s×5` 或 `22.75s-28s · 1圈`，同时用刻线表示起止、loop 和节奏；完整语义保留在
+clip 的 `aria-label` 和右侧 `选中对象镜片` 的 `.scene-project__object-rhythm` 中。这个规则
+不是删信息，而是按成熟创作工具分层：画布对象负责识别和操作，辅助技术与检查器负责完整
+解释。当前真实浏览器在 1440 与 320 的 library 路径已证明紧凑文本不再裁切、完整语义仍在
+同一对象链路中；整页视觉、完整矩阵、packaged/native、低端性能、真实用户接受和硬件证据
+继续 `blocked`。

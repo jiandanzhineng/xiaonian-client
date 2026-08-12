@@ -10,9 +10,9 @@ existing Codex long-running goal object is not rewritten in this document;
 this repository ledger owns the durable implementation queue.
 
 Rule synchronization status as of 2026-08-10: project `AGENTS.md`, this ledger,
-the quality-decay ledger, roadmap, verification matrix, `/Users/apple/.agent/
-DEVELOPMENT.md`, `/Users/apple/.codex/AGENTS.md`, `/Users/apple/AGENTS.md` and
-`/Users/apple/Desktop/通用项目长期优化与高质量交付总则.md` all carry the user's
+the quality-decay ledger, roadmap, verification matrix, `shared development
+standard`, `global Codex AGENTS`, `user-level AGENTS` and
+`local reusable-rule document` all carry the user's
 cross-project requirements that mature UI must preserve capability at the point
 of action, use semantic controls, avoid generated-looking shallow card piles,
 mine `ui-ux-pro-max` and component/reference libraries as evidence inputs,
@@ -20,7 +20,7 @@ distinguish first-party from third-party source boundaries, and proactively
 inspect sibling defect classes. The current Codex task may still display stale
 `st-iot-bridge` instructions because its loaded working directory points at an
 old missing worktree; future rounds must explicitly confirm
-`/Users/apple/projects/xiaonian-client` on branch `GDDZ` before using closest
+`this repository` on branch `GDDZ` before using closest
 project rules. Evidence level: `implemented` for document synchronization and
 `blocked` for changing already-loaded task context from inside the repository.
 
@@ -68,7 +68,7 @@ rejected rules in `docs/design/xiaonian-waveform-workbench-design-system.md`
 and `design-system/xiaonian-waveform-workbench/MASTER.md`, with an output-free
 visual preview under the current Codex visualization directory. A follow-up
 sample now exists at
-`/Users/apple/.codex/visualizations/2026/08/07/019fdda0-09ef-7821-ac0a-04426619831e/xiaonian-signal-loom-filtered-preview.html`
+`local output-free visual preview /xiaonian-signal-loom-filtered-preview.html`
 to show the filtered result instead of only describing it. Adopted
  principles are task-bearing hero focus, timeline/progress spine, bento
 parent-child device modules, input focus, stateful command feedback, material
@@ -83,9 +83,9 @@ direction only; production UI acceptance remains `blocked`.
 earlier tendency to reject App Store Landing, pink dark theme and Fira
 technical typography before seeing their effect. A new output-free preview
 exists at
-`/Users/apple/projects/xiaonian-client/output/design-previews/xiaonian-app-store-pink-fira-preview.html`
+`output/design-previews/xiaonian-app-store-pink-fira-preview.html`
 with screenshot
-`/Users/apple/projects/xiaonian-client/output/design-previews/xiaonian-app-store-pink-fira-preview.png`.
+`output/design-previews/xiaonian-app-store-pink-fira-preview.png`.
 This direction is recorded as a candidate, not a product acceptance. Adoptable
 principles are real-screenshot/task-bearing focus, deep pink dark ambience,
 warm selected states, dense one-page timeline framing and Fira Code/Fira Sans
@@ -95,9 +95,9 @@ cyber skin, decorative parallax and any hero that hides STOP/status/workflow
 depth. Evidence level: `implemented` preview and rule correction only; current
 production UI acceptance remains `blocked`.
 Follow-up workbench translation sample:
-`/Users/apple/.codex/visualizations/2026/08/07/019fdda0-09ef-7821-ac0a-04426619831e/xiaonian-app-store-pink-fira-workbench.html`
+`local output-free visual preview /xiaonian-app-store-pink-fira-workbench.html`
 with screenshot
-`/Users/apple/.codex/visualizations/2026/08/07/019fdda0-09ef-7821-ac0a-04426619831e/xiaonian-app-store-pink-fira-workbench.png`.
+`local output-free visual preview /xiaonian-app-store-pink-fira-workbench.png`.
 This sample keeps the candidate visual energy while showing global judgment,
 compact waveform pool, multi-device tracks, selected-track current values and
 XiaoNian dialogue/repair projection in the same first-screen composition. It
@@ -183,7 +183,7 @@ browser contracts reject the stale sidecar control panel, old template drawer/
 grid/card names, long visible history log labels, and hidden phone stack copy.
 Evidence level: focused `mock-tested` after static tests and current browser
 preview/shards; whole-workbench flagship acceptance remains `blocked`. The
-annotated screenshot `/Users/apple/Documents/未命名.png` remains current defect
+annotated screenshot `user-provided annotated screenshot` remains current defect
 evidence for the next slice: global status cards, source buttons, fleet/device
 headers, timeline visual budget and right inspector density still require a
 coherent space-budget pass.
@@ -292,6 +292,23 @@ global status density, source/fleet/header polish, waveform richness, right
 inspector density, persistent material/project storage, animated preview,
 packaged/native, real-user, independent-main-client and hardware evidence remain
 `blocked`.
+
+2026-08-13 rhythm-loop timeline visualization slice: the newest focused
+production slice fixes the next direct-manipulation readability failure. Timeline
+clips now carry capped start/end, loop and beat markers inside the clip body,
+but visible clip text uses a compact current-object rhythm label such as
+`1s-11s · 2s×5` instead of the full `起止 / 每圈 / 循环` sentence that the real
+browser caught clipping. The full rhythm sentence remains in `aria-label` and
+the selected-object lens through `.scene-project__object-rhythm`, so the UI
+does not trade accessibility or inspector truth for compactness. Static
+contracts require `timelineClipVisibleRhythmSummary()` and reject rendering
+`clip.rhythmSummary` directly in the clip body. Focused evidence passed script
+syntax, layout contracts, waveform draft tests, production build and current-
+build browser shards at `1440/light/library` and `320/light/library`; peak child
+RSS stayed below `1GB` (`804MB`/`790MB`) and cleanup residues were zero. Evidence
+level: focused `mock-tested`. Whole-workbench flagship acceptance, full matrix,
+packaged/native, low-resource runtime, real-user approval, independent-main-
+client binding and hardware readback remain `blocked`.
 
 2026-08-11 actual-use-first and flagship-quality correction: the user clarified
 that XiaoNian must be beautiful, useful and intuitive together, close to an

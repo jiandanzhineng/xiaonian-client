@@ -1008,6 +1008,7 @@ async function assertWaveformSpaceBudget(page, width, theme, source) {
       });
     const selectedObjectLens = document.querySelector('.scene-project__selected-object-lens');
     const selectedObjectLensWaveform = selectedObjectLens?.querySelector('.scene-project__object-wave polyline') || null;
+    const selectedObjectRhythm = selectedObjectLens?.querySelector('.scene-project__object-rhythm') || null;
     const selectedObjectMetricCount = selectedObjectLens?.querySelectorAll('.scene-project__object-metrics div').length || 0;
     const staleObjectLensBoards = Array.from(document.querySelectorAll('.scene-project__object-lens-drawer, .scene-project__object-lens-board, .scene-project__object-lens-manager')).length;
     const staleControlPanels = Array.from(document.querySelectorAll('.scene-project__sidecar-panel--controls, .scene-project__control-deck, .scene-project__quick')).length;
@@ -1130,6 +1131,7 @@ async function assertWaveformSpaceBudget(page, width, theme, source) {
       selectedObjectLensLayout: selectedObjectLens?.getAttribute('data-layout') || '',
       selectedObjectLensText: (selectedObjectLens?.innerText || selectedObjectLens?.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 260),
       selectedObjectLensWaveformPoints: (selectedObjectLensWaveform?.getAttribute('points') || '').trim(),
+      selectedObjectRhythmText: (selectedObjectRhythm?.innerText || selectedObjectRhythm?.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 140),
       selectedObjectMetricCount,
       staleObjectLensBoards,
       defaultDockText: (defaultDock?.innerText || defaultDock?.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 240),
@@ -1229,6 +1231,7 @@ async function assertWaveformSpaceBudget(page, width, theme, source) {
   assert.ok(geometry.selectedObjectMetricCount >= 4, `${width}px ${theme} ${source} selected-object lens must preserve concrete start/duration/loop/track metrics: ${JSON.stringify(geometry)}`);
   assert.match(geometry.selectedObjectLensText, /片段|轨道/, `${width}px ${theme} ${source} selected-object lens should identify the current clip or track: ${JSON.stringify(geometry)}`);
   assert.match(geometry.selectedObjectLensText, /起点[\s\S]*片段[\s\S]*循环[\s\S]*轨道/, `${width}px ${theme} ${source} selected-object lens should show concrete timing metrics before form controls: ${JSON.stringify(geometry)}`);
+  assert.match(geometry.selectedObjectLensText, /起止[\s\S]*每圈[\s\S]*循环/, `${width}px ${theme} ${source} selected-object lens should expose rhythm/loop span before controls: ${JSON.stringify(geometry)}`);
   assert.ok(geometry.selectedObjectLens?.height <= (width <= 480 ? 160 : 118), `${width}px ${theme} ${source} selected-object lens must stay compact, not become a tall card board: ${JSON.stringify(geometry)}`);
   assert.equal(geometry.defaultDockLayout, 'compact-defaults', `${width}px ${theme} ${source} rhythm/countdown defaults must be a compact dock, not a sidecar control center: ${JSON.stringify(geometry)}`);
   assert.equal(geometry.staleControlPanels, 0, `${width}px ${theme} ${source} old rhythm/control sidecar panels must not exist: ${JSON.stringify(geometry)}`);
@@ -1805,7 +1808,7 @@ async function main() {
             assert.match(templatedTimelineText, /DG-Lab V4 #1[\s\S]*A 通道[\s\S]*B 通道/);
             assert.match(templatedTimelineText, /YCY EMS V2 #1[\s\S]*A 通道[\s\S]*B 通道/);
             assert.match(templatedTimelineText, /CUNZHI01 V1 #1[\s\S]*M 震动/);
-            assert.match(templatedTimelineText, /B 通道[\s\S]*(?:2s|2 秒) × 5[\s\S]*2s×5 @1s/);
+            assert.match(templatedTimelineText, /B 通道[\s\S]*(?:2s|2 秒) × 5[\s\S]*1s-11s[\s\S]*2s×5/);
             await clickCompatibilityCheck(page, `${width}px ${theme} library`);
             await page.locator('.scene-project__result').waitFor();
             const resultText = await page.locator('.scene-project__result').innerText();
@@ -2021,6 +2024,13 @@ async function main() {
             assert.match(await secondAddedClip.getAttribute('aria-label'), /叠放|重叠|覆盖/, 'stacked clip accessible name should explain overlap/cover context');
             assert.ok(await secondAddedClip.locator('.scene-project__clip-waveform polyline').count() >= 1, 'the selected second clip should show its own waveform shape inside the clip body');
             assert.ok(String(await secondAddedClip.locator('.scene-project__clip-waveform polyline').getAttribute('points') || '').trim().length > 0, 'selected clip mini waveform needs real SVG points');
+            const secondClipRhythmTicks = await secondAddedClip.locator('.scene-project__clip-rhythm i').count();
+            assert.ok(secondClipRhythmTicks >= 1, `selected second clip should show object-local rhythm/loop ticks: ${secondClipRhythmTicks}`);
+            assert.ok(await secondAddedClip.locator('.scene-project__clip-rhythm i[data-kind="edge"]').count() >= 2, 'selected second clip should show start/end boundaries, not only waveform decoration');
+            assert.match(await secondAddedClip.getAttribute('aria-label'), /起止[\s\S]*每圈[\s\S]*循环/, 'selected second clip accessible name should include start/end, loop span and loop count');
+            const secondClipVisibleRhythm = await secondAddedClip.locator('.scene-project__clip-content em').innerText();
+            assert.match(secondClipVisibleRhythm, /\d+(?:\.\d+)?s-\d+(?:\.\d+)?s[\s\S]*(?:\d+(?:\.\d+)?s×\d+|1圈)/, 'timeline clip body should show a compact visible rhythm label');
+            assert.doesNotMatch(secondClipVisibleRhythm, /每圈|循环/, 'timeline clip body must not carry the full semantic rhythm sentence that caused clipping');
             const selectedClipEditor = page.locator('.scene-project__track-editor').first();
             assert.match(await selectedClipEditor.innerText(), new RegExp(`片段\\s+${secondAddedClipIndex + 1}/${clipCountAfterDrop}`), 'inspector should identify the selected clip, not only the first clip');
             const selectedObjectLens = selectedClipEditor.locator('.scene-project__selected-object-lens');
@@ -2029,9 +2039,11 @@ async function main() {
             const selectedObjectLensText = await selectedObjectLens.innerText();
             assert.match(selectedObjectLensText, new RegExp(`片段\\s+${secondAddedClipIndex + 1}/${clipCountAfterDrop}`), 'selected-object lens should mirror the clicked second clip');
             assert.match(selectedObjectLensText, /起点[\s\S]*片段[\s\S]*循环[\s\S]*轨道/, 'selected-object lens should show start, duration, loop and track span before controls');
+            assert.match(selectedObjectLensText, /起止[\s\S]*每圈[\s\S]*循环/, 'selected-object lens should mirror rhythm/loop span in human timeline language');
             assert.match(selectedObjectLensText, new RegExp(escapeRegExp(selectedBatchLabels[1])), 'selected-object lens should name the selected waveform material');
             assert.ok(await selectedObjectLens.locator('.scene-project__object-wave polyline').count() >= 1, 'selected-object lens needs its own waveform miniature');
             assert.ok(String(await selectedObjectLens.locator('.scene-project__object-wave polyline').getAttribute('points') || '').trim().length > 0, 'selected-object lens waveform must have real SVG points');
+            assert.match(await selectedObjectLens.locator('.scene-project__object-rhythm').innerText(), /起止[\s\S]*每圈[\s\S]*循环/, 'selected-object rhythm line should be a compact same-object summary');
             const clipSourceControl = selectedClipEditor.locator('.scene-project__clip-source');
             assert.equal(await clipSourceControl.count(), 1, 'inspector should use one compact current-clip waveform selector instead of sparse waveform buttons');
             assert.doesNotMatch(await clipSourceControl.innerText(), /电刺激波形|选择波形/, 'clip source selector should not expose old professional or panel-style wording');
@@ -2121,7 +2133,7 @@ async function main() {
             assert.match(await speedControl.locator('.scene-project__preset-cloud').innerText(), /慢推 · 25%[\s\S]*冲刺 · 200%/);
             await strengthControl.locator('.scene-project__preset-drawer').evaluate((element) => { element.open = false; });
             await speedControl.locator('.scene-project__preset-drawer').evaluate((element) => { element.open = false; });
-            assert.match(boardText, /YCY EMS V2 #1[\s\S]*B 通道[\s\S]*游戏短拍[\s\S]*2s×5 @1s/);
+            assert.match(boardText, /YCY EMS V2 #1[\s\S]*B 通道[\s\S]*游戏短拍[\s\S]*1s-11s[\s\S]*2s×5/);
             assert.match(boardText, /YCY EMS V2 #1[\s\S]*B 通道[\s\S]*起点 1 秒 · 2 秒 × 5/);
             const dglabGroup = page.locator('.scene-project__lane-group').filter({ hasText: 'DG-Lab V4 #1' });
             const ycyBGroup = page.locator('.scene-project__lane-group').filter({ hasText: 'YCY EMS V2 #1' });

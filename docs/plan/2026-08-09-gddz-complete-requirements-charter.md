@@ -6,7 +6,7 @@
 
 ## 1. 基线、分支与长期条件
 
-唯一实施仓库是 `/Users/apple/projects/xiaonian-client`。已重构 `main`、README、
+唯一实施仓库是 `this repository`。已重构 `main`、README、
 配置、视觉资源和核心能力是产品基线；`GDDZ` 是长期持续优化分支。旧
 `st-iot-bridge` 不再是主要产品仓库，只作为用户本人第一方迁移来源、历史行为
 和 SillyTavern 兼容基线。
@@ -803,7 +803,7 @@ YCY EMS、一台 YCY 杯体和 CUNZHI01 同一时间线。后续切片已把诊�
 目标开头可采用：
 
 ```text
-长期目标：以 /Users/apple/projects/xiaonian-client 已重构 main、README、配置与
+长期目标：以 this repository 已重构 main、README、配置与
 核心资源为唯一产品基线，在 GDDZ 分支持续建设完整可玩的小念客户端。旧
 st-iot-bridge 仅作用户本人第一方迁移与 SillyTavern 兼容来源。每次唤醒先读取
 docs/plan/2026-08-09-gddz-complete-requirements-charter.md 及其引用的 roadmap、

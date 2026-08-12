@@ -96,6 +96,7 @@ const TIMELINE_MAGNETIC_SNAP_MIN_MS = 120;
 const TIMELINE_MAGNETIC_SNAP_MAX_MS = 360;
 const TIMELINE_DRAG_EXTEND_MIN_MS = 60_000;
 const TIMELINE_DRAG_EXTEND_MAX_MS = 3_600_000;
+const TIMELINE_CLIP_RHYTHM_MAX_TICKS = 12;
 const PREVIEW_STOP_INTENT_GUARD_MS = 1200;
 
 function selectedWaveformForMaterialContext() {
@@ -1858,6 +1859,7 @@ const selectedObjectLens = computed(() => {
   const totalMs = editableClip ? trackCellTotalMs(cell) : 0;
   const previewPoints = editableClip ? timelineClipPreviewPoints(cell, clip) : '';
   const material = editableClip ? materialLabelForClip(cell, clip) : materialLabelForCell(cell);
+  const rhythmSummary = editableClip ? timelineClipRhythmSummary(clip) : '';
   const state = cell.blocked ? '待证据' : (!cell.editable ? '只读输入' : trackCellStateLabel(cell));
   const detail = cell.blocked
     ? (cell.detail || '该能力等待证据后才可编排。')
@@ -1871,6 +1873,7 @@ const selectedObjectLens = computed(() => {
     detail,
     clipLabel: editableClip ? selectedTrackClipLabel.value : '轨道',
     material,
+    rhythmSummary,
     previewPoints,
     hasPreview: previewPoints.length > 0,
     metrics: [
@@ -1879,7 +1882,7 @@ const selectedObjectLens = computed(() => {
       { key: 'loop', label: '循环', value: editableClip ? `${loopCount} 次` : '—' },
       { key: 'total', label: '轨道', value: editableClip ? formatControlDuration(totalMs || activeMs) : trackCellKindLabel(cell) },
     ],
-    ariaLabel: `${current.row.label} ${cell.label} ${editableClip ? selectedTrackClipLabel.value : '轨道'}，${material}，${detail}`,
+    ariaLabel: `${current.row.label} ${cell.label} ${editableClip ? selectedTrackClipLabel.value : '轨道'}，${material}${rhythmSummary ? `，${rhythmSummary}` : ''}，${detail}`,
   };
 });
 const activeEditableTrackCount = computed(() => boardTrackItems.value.filter(({ cell }) => cell.editable && !cell.blocked && trackCellValue(cell, 'enabled')).length);
@@ -2452,6 +2455,60 @@ function clipEndMs(clip) {
   return (Number(clip?.startMs) || 0) + (Number(clip?.durationMs) || 0) * (Number(clip?.loopCount) || 1);
 }
 
+function timelineClipRhythmTicks(clip) {
+  const durationMs = Math.max(1, Number(clip?.durationMs) || 1);
+  const loopCount = Math.max(1, Math.round(Number(clip?.loopCount) || 1));
+  const activeMs = Math.max(1, durationMs * loopCount);
+  const markers = [];
+  const maxInnerTicks = Math.max(0, TIMELINE_CLIP_RHYTHM_MAX_TICKS - 2);
+  for (let loop = 1; loop < loopCount && markers.length < maxInnerTicks; loop += 1) {
+    markers.push({
+      key: `loop-${loop}`,
+      kind: 'loop',
+      position: `${((loop * durationMs) / activeMs) * 100}%`,
+      label: `第 ${loop + 1} 圈`,
+    });
+  }
+  const tickInterval = durationMs >= 4000 ? durationMs / 4 : durationMs >= 1500 ? durationMs / 2 : durationMs;
+  for (let atMs = tickInterval; atMs < activeMs; atMs += tickInterval) {
+    if (markers.length >= maxInnerTicks) break;
+    const localAt = atMs % durationMs;
+    const nearLoopBoundary = localAt < 1 || Math.abs(localAt - durationMs) < 1;
+    if (nearLoopBoundary) continue;
+    markers.push({
+      key: `beat-${Math.round(atMs)}`,
+      kind: 'beat',
+      position: `${(atMs / activeMs) * 100}%`,
+      label: `节奏 ${formatControlCompactDuration(atMs)}`,
+    });
+  }
+  return [
+    { key: 'edge-start', kind: 'edge', position: '0%', label: '片段开始' },
+    ...markers
+    .sort((left, right) => parseFloat(left.position) - parseFloat(right.position))
+    .slice(0, maxInnerTicks),
+    { key: 'edge-end', kind: 'edge', position: '100%', label: '片段结束' },
+  ];
+}
+
+function timelineClipRhythmSummary(clip) {
+  const startMs = Math.max(0, Number(clip?.startMs) || 0);
+  const durationMs = Math.max(1, Number(clip?.durationMs) || 1);
+  const loopCount = Math.max(1, Math.round(Number(clip?.loopCount) || 1));
+  const activeMs = durationMs * loopCount;
+  return `起止 ${formatControlCompactDuration(startMs)}-${formatControlCompactDuration(startMs + activeMs)} · 每圈 ${formatControlCompactDuration(durationMs)} · 循环 ${loopCount} 次`;
+}
+
+function timelineClipVisibleRhythmSummary(clip) {
+  const startMs = Math.max(0, Number(clip?.startMs) || 0);
+  const durationMs = Math.max(1, Number(clip?.durationMs) || 1);
+  const loopCount = Math.max(1, Math.round(Number(clip?.loopCount) || 1));
+  const activeMs = durationMs * loopCount;
+  const span = `${formatControlCompactDuration(startMs)}-${formatControlCompactDuration(startMs + activeMs)}`;
+  if (loopCount <= 1) return `${span} · 1圈`;
+  return `${span} · ${formatControlCompactDuration(durationMs)}×${loopCount}`;
+}
+
 function timelineClipStackState(clips) {
   const rows = [];
   const rowByClipIndex = [];
@@ -2989,6 +3046,9 @@ function timelineClipsForCell(cellKey, projectDuration) {
     const width = Math.max(6, Math.min(100 - left, (activeMs / totalMs) * 100));
     const material = materialLabelForClip(cell, clip);
     const previewPoints = timelineClipPreviewPoints(cell, clip);
+    const rhythmTicks = timelineClipRhythmTicks(clip);
+    const rhythmSummary = timelineClipRhythmSummary(clip);
+    const visibleRhythmSummary = timelineClipVisibleRhythmSummary(clip);
     return {
       key: clip.id || `${cell.key}-clip-${index + 1}`,
       index,
@@ -3001,11 +3061,15 @@ function timelineClipsForCell(cellKey, projectDuration) {
       style: { left: `${left}%`, width: `${width}%`, '--clip-row': `${layout.rowByClipIndex[index] || 0}` },
       startMs,
       activeMs,
+      endMs: startMs + activeMs,
       label: material,
       detail: `${formatControlCompactDuration(durationMs)}×${loopCount} @${formatControlCompactDuration(startMs)}`,
+      rhythmSummary,
+      visibleRhythmSummary,
+      rhythmTicks,
       previewPoints,
       hasPreview: previewPoints.length > 0,
-      ariaLabel: `${cell.slotLabel} ${cell.label} 第 ${index + 1} 段，${material}，起点 ${formatControlDuration(startMs)}，片段 ${formatControlDuration(durationMs)}，循环 ${loopCount} 次${layout.hasOverlap ? `，${layout.ariaLabel}` : ''}`,
+      ariaLabel: `${cell.slotLabel} ${cell.label} 第 ${index + 1} 段，${material}，${rhythmSummary}，片段 ${formatControlDuration(durationMs)}${layout.hasOverlap ? `，${layout.ariaLabel}` : ''}`,
     };
   });
 }
@@ -4033,8 +4097,11 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                             <svg v-if="clip.hasPreview" class="scene-project__clip-waveform" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true">
                               <polyline :points="clip.previewPoints" />
                             </svg>
+                            <span v-if="clip.rhythmTicks.length" class="scene-project__clip-rhythm" aria-hidden="true">
+                              <i v-for="tick in clip.rhythmTicks" :key="tick.key" :data-kind="tick.kind" :style="{ '--rhythm-position': tick.position }"></i>
+                            </span>
                             <strong>{{ clip.label }}</strong>
-                            <em>{{ clip.detail }}</em>
+                            <em>{{ clip.visibleRhythmSummary }}</em>
                           </span>
                           <span class="scene-project__clip-handle" data-edge="end" aria-hidden="true" @pointerdown.stop="beginTimelineClipInteraction(row, 'resize-end', $event, clip.index)"></span>
                         </button>
@@ -4108,7 +4175,8 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                     <dd>{{ metric.value }}</dd>
                   </div>
                 </dl>
-                <p>{{ selectedObjectLens.material }} · {{ selectedObjectLens.detail }}</p>
+                <p v-if="selectedObjectLens.rhythmSummary" class="scene-project__object-rhythm">{{ selectedObjectLens.material }} · {{ selectedObjectLens.rhythmSummary }}</p>
+                <p v-else>{{ selectedObjectLens.material }} · {{ selectedObjectLens.detail }}</p>
               </section>
               <p v-if="selectedTrack.cell.blocked" class="scene-project__track-blocker"><TriangleAlert :size="15" />{{ selectedTrack.cell.detail || '该能力等待官方、第一方或硬件证据。' }}</p>
               <p v-else-if="!selectedTrack.cell.editable" class="scene-project__track-readonly"><Activity :size="15" />{{ selectedTrack.cell.detail || '这是输入或状态轨道，后续用于触发、学习和闭环判断。' }}</p>

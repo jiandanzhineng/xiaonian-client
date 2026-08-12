@@ -1,5 +1,51 @@
 # Quality Decay Ledger
 
+## 2026-08-13 Rhythm Loop Timeline Visualization Slice
+
+Base commit and rollback point: `77295b2` (`checkpoint: add magnetic timeline alignment feedback`) on branch `GDDZ`. The inherited worktree is clean except unrelated untracked `tmp/`, which remains untouched. Scope is limited to output-free Workspace timeline rhythm/loop/start-end visual feedback, selected-object lens synchronization, static/browser verification and durable docs. No physical hardware output, scheduler dispatch, BLE, MQTT, firmware, independent main-client binding, credential, token, model auto-send path, real-device route, third-party source import or external-validation export is authorized or edited.
+
+### Before Action
+
+Actual-use script: the user opens `工作区`, sees waveform mini cards in `波形池`, drags multiple cards onto one concrete device/channel lane, selects the second clip, and should understand it as a real timeline object without reading a parameter form. Each clip must show its start/end span, loop slices and rhythm ticks directly on the canvas; the selected-object lens must mirror the same rhythm facts before controls. Preview, stop, undo and repair remain in the same Workspace and remain output-free.
+
+Defect class: previous slices made the canvas dominant, truthful for multi-clip curves, selected-object owned and magnetically aligned, but a clip still reads mostly as a labeled pill with a waveform line. False assumption: if start, duration and loop are in the inspector, the timeline is sufficiently understandable. Correct assumption: rhythm, loop boundaries, start/end and playhead relation are part of the direct-manipulation language. Without visible loop slices and rhythm ticks on the object itself, the UI can regress toward hidden numeric editing even when drag works.
+
+Latest commit audit: `77295b2` adds magnetic snap helpers, guide markup/CSS and browser evidence. It does not remove multi-clip insertion, selected second-clip editing, clip-local waveform previews or output-free preview/stop checks. However, tests can still pass while clips lack loop boundary markers, start/end captions, rhythm ticks or selected-lens rhythm summaries. Existing `selectedObjectLens` shows `起点 / 片段 / 循环 / 轨道`, but not the visual relationship between loop slices and actual clip span.
+
+`ui-ux-pro-max` invocation evidence: reread `SKILL.md`, `references/quick-reference.md`, `references/pro-rules.md`, project `AGENTS.md`, roadmap, requirements charter, long-term plan, managed ledger, verification matrix, Aceternity integration and Signal Loom docs. Design-system query `professional tactile waveform timeline editor rhythm loop direct manipulation dense creative tool` with variance `8`, motion `5`, density `9` returned Bento hierarchy, video pink/dark accents, dense dashboard spacing and stateful feedback, while also returning an unsuitable Minimal Single Column landing/CTA pattern. UX query `timeline waveform direct manipulation loop rhythm visual feedback selected clip` selected feedback/hover/overflow/success rules but was generic; therefore quick-reference direct manipulation, no hidden overflow, visible feedback, keyboard alternatives, reduced motion and one-line label stability are binding. Chart query `timeline waveform editor accessible time series loop markers selected clip` selected time-series line guidance: SVG under 1000 points, labels/fallback meaning, line styles beyond color and visible current values. Vue stack query `vue pointer events timeline drag performance accessible controls` selected explicit state updates and avoiding prop mutation. Adopted: dense creator hierarchy, object-local feedback, time-series loop/tick markers, tabular labels, direct manipulation and no hidden overflow. Rejected: Minimal Single Column marketing CTA, giant hero, all-monospace/cyber defaults, decorative parallax/marquee, hover-only discovery, raw professional numeric default forms and any buttonized earlier/later/shorten/lengthen workflow.
+
+Aceternity breadth evidence: reran `npm run design:aceternity:list`, `npx shadcn list @aceternity --offset 100`, `npx shadcn list @aceternity --offset 200` and `npm run design:aceternity:search -- -q "timeline"`, covering all `276` registry items and `16` timeline-related matches. Adopted transferable atoms are `timeline` spines, bento hierarchy, focus-card selected emphasis, draggable-card feedback, stateful-button command feedback, background/noise/line rhythm, dynamic-island/state capsules only as compact state metaphors and file/source intake compactness. Rejected direct React/Tailwind/Radix/Motion imports, terminal blocks, marketing hero/CTA/login/pricing/blog/logo-cloud sections, infinite marquees, shader-heavy hero blocks, giant upload boards, floating navigation duplication, hover-only discovery and component dumping.
+
+One-step horizon: add small capped loop/rhythm marker helpers, render non-interactive tick/loop markup inside each clip, add a compact rhythm line in the selected-object lens, and extend static/browser checks so the current production artifact proves loop slices and start/end/rhythm text exist without new drawers or buttons.
+
+Ten-step horizon: visible rhythm markers create the seam for beat grids, loop range editing, clip overlap policy, animated/full preview, AI repair comments and per-brand protocol translation without falling back to parameter panels.
+
+Hundred-step horizon: as DG-Lab, YCY/Yokonex, CUNZHI01 and future typed devices add more instances and tracks, hidden loop semantics will scale into user confusion. Object-local rhythm visualization keeps the professional tactile workbench model viable across brands and devices.
+
+Counterfactual: too many tick marks could clutter small clips or hide labels, making the timeline even harder to read. Guard: cap marker counts, keep markers `aria-hidden` and `pointer-events: none`, preserve text labels and handles, use selected-lens text for accessibility, and make browser checks reject giant panels or buttonized movement regressions.
+
+Planned falsification tests: static contracts must require rhythm helpers/markup/CSS and reject stale nudge/lane-action/buttonized movement. Browser checks must drag multiple waveform cards to one lane, select the second clip, require clip rhythm markup and at least one tick/loop marker, require selected-object lens text to include start/end/loop/rhythm facts, and preserve existing direct drag/drop, second-clip editing, magnetic snap, output-free preview/stop and cleanup gates.
+
+### Result And Evidence
+
+`implemented`: `SceneProjectPanel.vue` now keeps two rhythm summaries for each rendered timeline clip. `timelineClipRhythmSummary()` preserves the full semantic sentence (`起止 / 每圈 / 循环`) for `aria-label` and the selected-object lens, while `timelineClipVisibleRhythmSummary()` renders the compact body label on the clip itself, such as `1s-11s · 2s×5` or `22.75s-28s · 1圈`. This fixes the root cause of the real browser text-fit failure where the full sentence clipped inside a narrow timeline region, without deleting the timing information from assistive technology or the inspector.
+
+`implemented`: timeline clips now render capped non-interactive `.scene-project__clip-rhythm` markers for start/end edges, loop boundaries and beat ticks. The markers are `aria-hidden`, `pointer-events: none` and capped by `TIMELINE_CLIP_RHYTHM_MAX_TICKS`, so they strengthen the direct timeline object without becoming another control layer. The selected-object lens now mirrors the complete rhythm span through `.scene-project__object-rhythm` before current-value controls.
+
+`mock-tested`: focused checks passed after the compact-label correction: `node --check scripts/verify-waveform-workspace-browser.js`, `node --test tests/frontend/layout-contract.test.mjs` (`34/34`), `node --test tests/frontend/waveformProjectDraft.test.mjs` (`21/21`) and `npm run build -- --mode production`. The layout contract now requires the visible summary helper, requires clip markup to render `clip.visibleRhythmSummary`, and rejects the old `<em>{{ clip.rhythmSummary }}</em>` pattern that caused clipping.
+
+`mock-tested`: current-build browser shards passed at `1440/light/library` and `320/light/library` with `XIAONIAN_VERIFY_SKIP_EXTRAS=1`. They proved direct waveform-card drag/drop, exact second-clip selection, compact visible clip rhythm text without `每圈`/`循环`, full rhythm semantics in the clip accessible name and selected-object lens, selected waveform actions, output-free virtual preview, stop, screenshot capture and cleanup. Peak child RSS was `804MB` at `1440` and `790MB` at `320`; both post-run cleanup gates reported `remainingWrapperDescendants: 0` and `remainingProjectScopedResidues: 0`. Screenshots regenerated: `output/playwright/waveform-workspace/1440-light-library.png`, `320-light-library.png`, `320-light-library-editor.png` and `320-light-library-bottom.png`.
+
+`ui-ux-pro-max` continuation evidence: reread `SKILL.md`, `quick-reference.md`, `pro-rules.md`, project `AGENTS.md` and current durable plans before editing. The follow-up design-system query `professional tactile waveform timeline editor compact clip labels rhythm loop direct manipulation dense creative tool` again returned useful dense/pink/stateful/timeline atoms but an unsuitable Minimal Single Column / Kinetic Brutalism marketing pattern. Adopted: compact current-object labels, no clipping, full ARIA names, time-series markers and tabular rhythm labels. Rejected: giant hero/CTA, infinite marquee, all-monospace/cyber defaults, hover-only discovery and any component-gallery import. Aceternity breadth was rerun across all `276` registry items plus searches for `timeline clip compact rhythm label` and `bento focus draggable stateful`; there was no direct component match for clip rhythm labels, so the accepted salvage remained `timeline`, `focus-cards`, `draggable-card`, `magnetic-button`, `stateful-button`, background line/noise and compact bento principles, not React/Tailwind code.
+
+### Hostile Review
+
+The first risk was an easy false fix: simply shrinking font size or hiding overflow would have made the text-fit assertion pass while preserving the user-hostile long sentence inside a tiny clip. The implemented split avoids that trap: the visible object gets a concise label, and the complete semantics stay in `aria-label` plus the selected-object lens. The second risk is that future slices may use compact text as permission to delete meaning. The new static and browser negative controls guard this by requiring full `起止 / 每圈 / 循环` semantics in the accessible name and object lens while rejecting that full sentence in the clip body.
+
+Residual unfinished remains substantial. This slice proves focused rhythm-label readability and object-local loop markers only. It does not prove full matrix coverage after this exact change, packaged/native behavior, low-end product-runtime proof, real-user acceptance, persistent material/project storage, animated waveform preview, richer overlap policy, independent-main-client binding or hardware readback. No physical output was authorized or touched.
+
+Quality dimensions: functionality `improved` for timeline rhythm recognition; safety `unchanged` because the slice is output-free and does not touch scheduler/transport/hardware paths; evidence integrity `improved` through static negative controls and current browser shards; installation `unchanged`; compatibility `unknown` beyond focused `1440` and `320` light-library browser evidence; UX `improved` for clip readability but whole-workbench flagship acceptance remains `blocked`; performance `unchanged/observed` with focused browser child RSS below `1GB`; maintainability `improved` through separate full/visible rhythm helpers; observability `improved` through browser assertions that distinguish visible compact text from full semantic text; security `unchanged`, no credentials, tokens, private endpoints or external validator exports touched.
+
 ## 2026-08-12 Magnetic Timeline Alignment Slice
 
 Base commit and rollback point: `b20fd13` (`checkpoint: add selected object lens to waveform inspector`) on branch `GDDZ`. The inherited worktree is clean except unrelated untracked `tmp/`, which remains untouched. Scope is limited to output-free Workspace timeline drag/resize alignment feedback, static/browser verification and durable planning docs. No physical hardware output, scheduler dispatch, BLE, MQTT, firmware, independent main-client binding, credential, token, model auto-send path, real-device route or external-validation export is authorized or edited.
@@ -456,7 +502,7 @@ buttons, source-shaped duplicate studios, feature-reduced beginner modes and
 claims based on unverified performance numbers or unavailable third-party
 skills/plugins.
 
-Defect class: annotated screenshot `/Users/apple/Documents/未命名.png` shows
+Defect class: annotated screenshot `user-provided annotated screenshot` shows
 the same root issue across several siblings. Global status cards, command
 hero cards, source buttons, fleet headers, lane group headers and right-side
 forms each individually became "compact", but together they still squeezed
@@ -662,7 +708,7 @@ Planned falsification tests: static contracts must require `data-layout="selecte
 - `implemented`: CUNZHI01 and typed channel badges now get compact visible labels through `compactTrackBadgeLabel()` while preserving full labels in `title` and ARIA, reducing phone/header crowding without collapsing the brand/capability distinction.
 - `mock-tested`: `tests/frontend/layout-contract.test.mjs` now rejects `scene-project__sidecar-panel--controls`, `.scene-project__control-deck`, `.scene-project__quick`, `.scene-project__template-drawer`, `.scene-project__template-grid`, `.scene-project__template-card`, the old 16-character history truncation, and phone lane stack rules that hide the stack text. It requires the selected-object dock, compact-defaults dock, compact template rail, compact track badge helper and no stale sidecar control board.
 - `mock-tested`: `scripts/verify-waveform-workspace-browser.js` now measures sidecar layout, default dock height, default value-picker row count, selected-track value-picker height, template rail geometry, stale control-panel count and compact history ARIA/visible copy. It also confirms global default current values remain visible and editable, template rails start closed, natural preview state stays attached to the material card and stale feedback does not override explicit preview status.
-- `blocked`: user screenshot evidence at `/Users/apple/Documents/未命名.png` still shows the broader workbench defect class in the current visual conversation: global status cards are still visually heavy, the source buttons can still feel detached from the waveform pool, device/fleet headers consume too much vertical space, timeline waveforms are not yet visually dominant enough, and the right inspector still risks reading as a form stack. This slice intentionally narrows that class but does not close flagship acceptance.
+- `blocked`: user screenshot evidence at `user-provided annotated screenshot` still shows the broader workbench defect class in the current visual conversation: global status cards are still visually heavy, the source buttons can still feel detached from the waveform pool, device/fleet headers consume too much vertical space, timeline waveforms are not yet visually dominant enough, and the right inspector still risks reading as a form stack. This slice intentionally narrows that class but does not close flagship acceptance.
 
 Focused verification already run before this documentation completion:
 `node --check scripts/verify-waveform-workspace-browser.js`,
@@ -671,7 +717,7 @@ Focused verification already run before this documentation completion:
 `npm run verify:waveform-workspace:browser:clean`,
 `XIAONIAN_VERIFY_WIDTHS=1440,320 XIAONIAN_VERIFY_THEMES=light XIAONIAN_VERIFY_SOURCES=library XIAONIAN_VERIFY_SKIP_EXTRAS=1 npm run verify:waveform-workspace:browser`,
 and `npm run verify:waveform-workspace:browser:preview`. The preview screenshot inspected was
-`/Users/apple/projects/xiaonian-client/output/playwright/waveform-workspace/1440-light-library.png`.
+`output/playwright/waveform-workspace/1440-light-library.png`.
 These are focused `mock-tested` and preview evidence only; they do not prove final visual acceptance.
 
 Final verification for this checkpoint reran after the durable docs were updated:
@@ -1186,7 +1232,7 @@ Hundred-step horizon: if timeline operations stay first-clip-biased or toolbar-d
 
 Counterfactual: compressing batch tools and sidecar panels too aggressively could hide recovery actions for keyboard or assistive users. Guard: click-to-select, drag-to-place and clip handles are primary, while visible buttons remain only for non-spatial commands such as preview/hide/clear/favorite/reorder; tests must ensure focusable controls have labels and no hidden single-mode multi-select gate is introduced.
 
-Baseline evidence before further edits: `node /Users/apple/.agent/verify-entrypoints.js` passed. Inherited working diff passed `node --check scripts/verify-waveform-workspace-browser.js`, `node --test tests/frontend/layout-contract.test.mjs` (`32/32`) and `node --test tests/frontend/waveformProjectDraft.test.mjs` (`21/21`). Browser workflow, production build, docs and final hostile review remain pending for this slice.
+Baseline evidence before further edits: `node shared verify-entrypoints script` passed. Inherited working diff passed `node --check scripts/verify-waveform-workspace-browser.js`, `node --test tests/frontend/layout-contract.test.mjs` (`32/32`) and `node --test tests/frontend/waveformProjectDraft.test.mjs` (`21/21`). Browser workflow, production build, docs and final hostile review remain pending for this slice.
 
 Planned falsification tests: static contracts must require `selectedClipByTrack`, selected clip data attributes, selected-clip-aware inspector values, header channel toggles and no ordinary `铺到轨道` / `通道轨道` / `片段动作` button palettes. Browser verification must drop a selected multi-waveform group onto one concrete lane, assert at least two clips exist in that lane, click/select the second clip, prove its `data-selected="true"` state, change inspector duration/start/loop and confirm the first clip stays unchanged. Existing CUNZHI01 no-duplicate/no-output and responsive text-fit checks remain in force.
 
@@ -1272,7 +1318,7 @@ Hundred-step horizon: if XiaoNian remains text-only context, later AI repair sug
 
 Counterfactual: storing UI object keys in chat context could accidentally expose physical identifiers or create an execution path. Guard: anchors are product UI keys and labels only, never transport ids or credentials; return only navigates and selects; no prompt is auto-sent; no output, scheduler, transport or model call is touched.
 
-Baseline evidence: `node /Users/apple/.agent/verify-entrypoints.js` passed; `node --test tests/frontend/layout-contract.test.mjs` passed `32/32`; `node --test tests/frontend/waveformProjectDraft.test.mjs` passed `20/20`; `node --check scripts/verify-waveform-workspace-browser.js` passed before editing.
+Baseline evidence: `node shared verify-entrypoints script` passed; `node --test tests/frontend/layout-contract.test.mjs` passed `32/32`; `node --test tests/frontend/waveformProjectDraft.test.mjs` passed `20/20`; `node --check scripts/verify-waveform-workspace-browser.js` passed before editing.
 
 Planned falsification tests: static contracts must require `workspaceFocusRequest`, structured `anchor` and `repairIntent`, companion capsule repair copy, a `定位轨道` return action and `focusWorkspaceObject` exposure. Browser verification must click `问小念`, prove the capsule shows the exact repair intent and target, dismiss without deleting draft, repeat the handoff, click the locate action, and prove Workspace reselects the exact `YCY EMS V2 #1 · B 通道` without auto-sending chat or starting output.
 
@@ -1494,8 +1540,8 @@ handoff; cross-surface history, full in-place repair loops, Settings/pet polish,
 packaged/native evidence, low-resource and real-user acceptance remain blocked
 siblings.
 
-Invocation evidence for this round: `node /Users/apple/.agent/verify-entrypoints.js`
-passed; reread `/Users/apple/.agent/DEVELOPMENT.md`, project `AGENTS.md`,
+Invocation evidence for this round: `node shared verify-entrypoints script`
+passed; reread `shared development standard`, project `AGENTS.md`,
 product roadmap, requirements charter, verification matrix, managed ledger,
 this ledger, `ui-ux-pro-max` `SKILL.md`, `quick-reference.md`, `pro-rules.md`
 and the Signal Loom design-system docs. Ran `ui-ux-pro-max` design-system query
@@ -1661,8 +1707,8 @@ SillyTavern compatibility. This slice fixes only the Workspace local history
 seam; cross-surface command history, native packaged evidence, Settings/pet
 recovery, low-resource and real-user acceptance remain blocked siblings.
 
-Invocation evidence for this round: `node /Users/apple/.agent/verify-entrypoints.js`
-passed; reread `/Users/apple/.agent/DEVELOPMENT.md`, project `AGENTS.md`,
+Invocation evidence for this round: `node shared verify-entrypoints script`
+passed; reread `shared development standard`, project `AGENTS.md`,
 requirements charter, product roadmap, verification matrix, managed ledger,
 this ledger, `ui-ux-pro-max` `SKILL.md`, `quick-reference.md`, `pro-rules.md`,
 `docs/design/xiaonian-waveform-workbench-design-system.md` and
@@ -1844,8 +1890,8 @@ conversation repair projections, Settings diagnostics/device control, global
 pet compact/expanded state, SillyTavern compatibility HUD and packaged native
 Workspace evidence.
 
-Invocation evidence for this round: `node /Users/apple/.agent/verify-entrypoints.js`
-passed; reread `/Users/apple/.agent/DEVELOPMENT.md`, project `AGENTS.md`,
+Invocation evidence for this round: `node shared verify-entrypoints script`
+passed; reread `shared development standard`, project `AGENTS.md`,
 requirements charter, long-term action plan, product roadmap, managed ledger,
 verification matrix, this ledger, `ui-ux-pro-max` `SKILL.md`,
 `quick-reference.md`, `pro-rules.md`,
@@ -2008,8 +2054,8 @@ diagnostic-policy presentation debt or duplicate-source-studio risk. The new
 slice must not touch material ordering or output-free scene compilation unless
 verification reveals a direct regression.
 
-Invocation evidence for this round: `node /Users/apple/.agent/verify-entrypoints.js`
-passed; reread `/Users/apple/.agent/DEVELOPMENT.md`, project `AGENTS.md`,
+Invocation evidence for this round: `node shared verify-entrypoints script`
+passed; reread `shared development standard`, project `AGENTS.md`,
 requirements charter, long-term action plan, product roadmap, managed ledger,
 verification matrix, this ledger, `ui-ux-pro-max` `SKILL.md`,
 `quick-reference.md`, `pro-rules.md`,
@@ -2150,8 +2196,8 @@ not yet prove that user-created/imported/favorited material records could grow
 the same compact pool and survive a normal reload/context change. That gap
 risks recreating duplicate DG-Lab/YCY source studios or a giant gallery later.
 
-Invocation evidence for this round: `node /Users/apple/.agent/verify-entrypoints.js`
-passed; reread `/Users/apple/.agent/DEVELOPMENT.md`, project `AGENTS.md`,
+Invocation evidence for this round: `node shared verify-entrypoints script`
+passed; reread `shared development standard`, project `AGENTS.md`,
 requirements charter, product roadmap, managed ledger, verification matrix,
 this ledger, `ui-ux-pro-max` `SKILL.md`, `quick-reference.md`, `pro-rules.md`,
 `docs/design/xiaonian-waveform-workbench-design-system.md` and
@@ -2302,8 +2348,8 @@ drag/reorder affordance on the real material card, stateful drop feedback and
 keyboard-accessible movement, while preserving preview, hide, restore and the
 mobile first-lane guard.
 
-Invocation evidence: `node /Users/apple/.agent/verify-entrypoints.js` passed;
-reread `/Users/apple/.agent/DEVELOPMENT.md`, project `AGENTS.md`, product
+Invocation evidence: `node shared verify-entrypoints script` passed;
+reread `shared development standard`, project `AGENTS.md`, product
 roadmap, requirements charter, long-term action plan, verification matrix,
 managed ledger, this ledger, `ui-ux-pro-max` `SKILL.md`,
 `quick-reference.md`, `pro-rules.md`,
@@ -2437,8 +2483,8 @@ plus output-free preview copy were enough. They were not: a real workbench
 needs safe local ordering, remove/hide, restore and preview state without
 deleting the user's actual waveform library.
 
-Invocation evidence: `node /Users/apple/.agent/verify-entrypoints.js` passed;
-reread `/Users/apple/.agent/DEVELOPMENT.md`, project `AGENTS.md`, product
+Invocation evidence: `node shared verify-entrypoints script` passed;
+reread `shared development standard`, project `AGENTS.md`, product
 roadmap, requirements charter, verification matrix, managed ledger, this
 ledger, `ui-ux-pro-max` `SKILL.md`, `quick-reference.md`, `pro-rules.md`,
 `docs/design/xiaonian-waveform-workbench-design-system.md` and
@@ -2598,8 +2644,8 @@ device-family management, global rhythm, preview and compatibility, while the
 global strip and Settings also project related state. That makes the user
 cross-read and mentally merge the product instead of operating one workspace.
 
-Required context and skill evidence: `node /Users/apple/.agent/
-verify-entrypoints.js` passed. Reread `/Users/apple/.agent/DEVELOPMENT.md`,
+Required context and skill evidence: `node shared verify-entrypoints script`
+passed. Reread `shared development standard`,
 project `AGENTS.md`, product roadmap, GDDZ requirements charter, verification
 matrix, managed ledger, this ledger, `docs/design/
 xiaonian-waveform-workbench-design-system.md`, `ui-ux-pro-max/SKILL.md`,
@@ -2699,8 +2745,8 @@ React/Tailwind/Motion imports, hover-only discovery, background shaders and
 anything that hides STOP/status/blockers/repair or pushes the first real track
 below the mobile STOP bar.
 
-Invocation evidence: `node /Users/apple/.agent/verify-entrypoints.js` passed;
-reread `/Users/apple/.agent/DEVELOPMENT.md`, project `AGENTS.md`, roadmap,
+Invocation evidence: `node shared verify-entrypoints script` passed;
+reread `shared development standard`, project `AGENTS.md`, roadmap,
 requirements charter, verification matrix, managed ledger, this ledger and
 Signal Loom design docs; reread `ui-ux-pro-max` `SKILL.md`,
 `quick-reference.md` and `pro-rules.md`; ran UI rule searches for
@@ -2845,7 +2891,7 @@ marketing blocks, hover-only gestures, GPU-heavy shader defaults and effects
 that hide STOP, current value, device/channel identity or blockers.
 
 Follow-up invocation evidence for the user's explicit objection to blanket
-rejection: `node /Users/apple/.agent/verify-entrypoints.js` passed; reread
+rejection: `node shared verify-entrypoints script` passed; reread
 `ui-ux-pro-max` and project `AGENTS.md`; reran design-system query
 `desktop companion waveform workbench one-page operational natural direct
 manipulation multi device channel` with variance `8`, motion `5`, density `7`;
@@ -2871,9 +2917,9 @@ hover-only discovery and feature-reducing simplification.
   `design-system/xiaonian-waveform-workbench/MASTER.md` as the reusable
   persisted design-system source for future UI rounds.
 - `implemented`: added the output-free in-conversation visual preview fragment
-  at `/Users/apple/.codex/visualizations/2026/08/07/019fdda0-09ef-7821-ac0a-04426619831e/xiaonian-signal-loom-design-system.html`.
+  at `local output-free visual preview /xiaonian-signal-loom-design-system.html`.
 - `implemented`: added the clearer follow-up preview fragment
-  `/Users/apple/.codex/visualizations/2026/08/07/019fdda0-09ef-7821-ac0a-04426619831e/xiaonian-signal-loom-filtered-preview.html`,
+  `local output-free visual preview /xiaonian-signal-loom-filtered-preview.html`,
   explicitly showing filtered adoption instead of blanket rejection.
 - `implemented`: updated the Signal Loom project docs to require
   `adopt / adapt / reject` triage plus an output-free visual sample when the
@@ -4732,7 +4778,7 @@ Untracked `tmp/` remains excluded.
   channel tracks, timing/loop/countdown, visible blockers/repair and output-free
   preview.
 - Current-round evidence loaded before this checkpoint:
-  `evidence-led-delivery/SKILL.md`, `/Users/apple/.agent/DEVELOPMENT.md`,
+  `evidence-led-delivery/SKILL.md`, `shared development standard`,
   `ui-ux-pro-max/SKILL.md`, `quick-reference.md`, `pro-rules.md`, project
   `AGENTS.md`, product roadmap, complete requirements charter, verification
   matrix, migration plan, Tavern README, managed ledger and Aceternity guide.
@@ -4804,7 +4850,7 @@ credentials or hardware readback. Untracked `tmp/` remains excluded.
   channel chips as an in-device panel, explanatory text can wrap, and visual
   acceptance remains blocked until real-user review.
 - Current-round evidence loaded: `evidence-led-delivery/SKILL.md`,
-  `/Users/apple/.agent/DEVELOPMENT.md`, `ui-ux-pro-max/SKILL.md`,
+  `shared development standard`, `ui-ux-pro-max/SKILL.md`,
   `quick-reference.md`, `pro-rules.md`, project `AGENTS.md`, product roadmap,
   complete requirements charter, migration plan, Tavern README, managed ledger,
   quality ledger and verification matrix.
@@ -4908,7 +4954,7 @@ Untracked `tmp/` remains excluded.
   visible wrapping options, direct track chips, live device translation and
   output-free preview, not through clipped labels or hidden gestures.
 - Required context reread this round: `evidence-led-delivery/SKILL.md`,
-  `/Users/apple/.agent/DEVELOPMENT.md`, `ui-ux-pro-max/SKILL.md`,
+  `shared development standard`, `ui-ux-pro-max/SKILL.md`,
   `quick-reference.md`, `pro-rules.md`, project `AGENTS.md`, product roadmap,
   complete requirements charter, long-term action plan, migration plan,
   Tavern README, managed ledger, quality ledger, verification matrix and
@@ -5005,8 +5051,8 @@ untracked `tmp/` remain outside this documentation hardening.
 
 ### Evidence Before Edit
 
-- `node /Users/apple/.agent/verify-entrypoints.js` passed.
-- Reread `evidence-led-delivery/SKILL.md`, `/Users/apple/.agent/DEVELOPMENT.md`,
+- `node shared verify-entrypoints script` passed.
+- Reread `evidence-led-delivery/SKILL.md`, `shared development standard`,
   `ui-ux-pro-max/SKILL.md`, `quick-reference.md`, `pro-rules.md`, project
   `AGENTS.md`, the complete requirements charter, managed ledger, Aceternity
   guide and verification matrix.
@@ -5075,13 +5121,13 @@ which remain outside this documentation-only edit.
   interaction principles, reject incompatible code/dependencies, and prove the
   result in the current Vue/Electron surface.
 - Skill/reference evidence: reread `evidence-led-delivery/SKILL.md`,
-  `/Users/apple/.agent/DEVELOPMENT.md`,
+  `shared development standard`,
   `evidence-led-delivery/references/operating-principles.md`,
   `ui-ux-pro-max/SKILL.md`, `ui-ux-pro-max/references/quick-reference.md`,
   `ui-ux-pro-max/references/pro-rules.md`, repository `AGENTS.md`, roadmap,
   complete requirements charter, managed ledger, verification matrix, the
-  Aceternity guide, `/Users/apple/.codex/AGENTS.md`, `/Users/apple/AGENTS.md`
-  and `/Users/apple/Desktop/通用项目长期优化与高质量交付总则.md`.
+  Aceternity guide, `global Codex AGENTS`, `user-level AGENTS`
+  and `local reusable-rule document`.
 - `ui-ux-pro-max` searches run this round:
   `desktop companion waveform device control one page natural direct manipulation`
   with `--design-system --variance 9 --motion 7 --density 8`, UX search
@@ -5156,9 +5202,9 @@ out of scope.
   advanced-judgment placement, device/control/settings consolidation,
   waveform-workbench ownership, same-surface capability depth, semantic controls
   and component-library usage boundaries.
-- The cross-project rules are also present: `/Users/apple/.agent/DEVELOPMENT.md`,
-  `/Users/apple/.codex/AGENTS.md`, `/Users/apple/AGENTS.md` and
-  `/Users/apple/Desktop/通用项目长期优化与高质量交付总则.md` now state that UI
+- The cross-project rules are also present: `shared development standard`,
+  `global Codex AGENTS`, `user-level AGENTS` and
+  `local reusable-rule document` now state that UI
   simplicity must not reduce capability, raw engineering parameters must not be
   the default work surface, installed design skills/component libraries must be
   mined deeply as evidence inputs rather than dumped as decoration, source
@@ -5167,15 +5213,15 @@ out of scope.
   waiting for the user to provide one example at a time.
 - The user-visible confusion has a separate cause: this Codex task's loaded
   environment still points at the old
-  `/Users/apple/projects/st-iot-bridge/.claude/worktrees/cranky-tereshkova-c4490b`
+  `an old st-iot-bridge worktree context`
   project context, and that worktree path is currently absent locally. That can
   make the task display stale `st-iot-bridge` project instructions even though
   the active implementation repository and durable GDDZ facts are under
-  `/Users/apple/projects/xiaonian-client`.
+  `this repository`.
 
 ### Evidence And Residual Risk
 
-- `implemented`: `node /Users/apple/.agent/verify-entrypoints.js` passed before
+- `implemented`: `node shared verify-entrypoints script` passed before
   this audit.
 - `implemented`: direct `rg`/`sed` inspection found the synchronized rules in
   the project `AGENTS.md`, project planning/verification ledgers, global
@@ -5183,7 +5229,7 @@ out of scope.
   universal rule document.
 - `blocked`: this audit does not change the app's already-loaded task context.
   Future execution should explicitly set or confirm the working repository as
-  `/Users/apple/projects/xiaonian-client` on branch `GDDZ` before relying on
+  `this repository` on branch `GDDZ` before relying on
   closest-project instructions. The old `st-iot-bridge` context remains a
   first-party historical source, not the implementation baseline.
 
@@ -5194,7 +5240,7 @@ preview`). Inherited dirty work remains in the waveform workspace, browser
 verifier and related tests from the active device-track-matrix round; this
 tooling slice must not overwrite that work. Untracked `tmp/` remains research/
 cache and must not be committed. The local Codex config was backed up at
-`/Users/apple/.codex/config.toml.bak-aceternity-20260810024220` before adding a
+`local Codex config backup` before adding a
 secret-free shadcn MCP entry. No device runtime, physical output, BLE, MQTT,
 WebSocket, pairing, provisioning, firmware or scheduler dispatch is touched.
 
@@ -5517,9 +5563,9 @@ pairing, provisioning, firmware or hardware acceptance is authorized.
   libraries/design skills must be mined for principles instead of dumped into
   the interface.
 - `implemented`: synchronized the same cross-project rule into
-  `/Users/apple/.agent/DEVELOPMENT.md`, `/Users/apple/.codex/AGENTS.md`,
-  `/Users/apple/AGENTS.md` and the desktop reference document
-  `/Users/apple/Desktop/通用项目长期优化与高质量交付总则.md`. These global files
+  `shared development standard`, `global Codex AGENTS`,
+  `user-level AGENTS` and the desktop reference document
+  `local reusable-rule document`. These global files
   are process guidance and do not replace project-specific facts.
 - `implemented`: renamed the visible board from `联动编队` to `设备联动`,
   replaced the old quick row with a same-surface hand-feel/timing deck, expanded
@@ -5551,7 +5597,7 @@ pairing, provisioning, firmware or hardware acceptance is authorized.
   deleting those generated PNG files and empty directories, `npm run
   test:delivery` passed 17 tests.
 - `mock-tested`: `git diff --check` passed, and `node
-  /Users/apple/.agent/verify-entrypoints.js` still reports managed development
+  shared verify-entrypoints script` still reports managed development
   entrypoints verified.
 - `blocked`: this is still not user-accepted final UI, not packaged native
   visual evidence, not low-end performance evidence, not a full Electron matrix
@@ -7144,8 +7190,8 @@ authorized or performed.
   light/dark expanded cards, full top/left reach, orb/card resize and exact
   pet-to-workspace navigation. Current CDP inspection reports zero eye elements
   and zero animations. Current OS-level captures are
-  `/Users/apple/Documents/截图录屏/screenshot-2026-08-09_10-58-38.png` and
-  `/Users/apple/Documents/截图录屏/screenshot-2026-08-09_11-00-33.png`.
+  `user-provided screenshot` and
+  `user-provided screenshot`.
 - Three isolated mutations were rejected: removing the Vite instance-marker
   comparison made the owned-document test fail; replacing development conflict
   exit with ordinary quit made lifecycle tests fail; restoring a
@@ -8164,15 +8210,15 @@ or performed in this round.
 
 ### Before Action
 
-- Entry and context evidence: `node /Users/apple/.agent/verify-entrypoints.js`
-  passed. Reread `/Users/apple/.agent/DEVELOPMENT.md`, repository `AGENTS.md`,
+- Entry and context evidence: `node shared verify-entrypoints script`
+  passed. Reread `shared development standard`, repository `AGENTS.md`,
   `evidence-led-delivery/SKILL.md`, `ui-ux-pro-max/SKILL.md`,
   `references/quick-reference.md`, `references/pro-rules.md`, the product
   roadmap, complete requirements charter, long-term action plan, managed
   delivery ledger, current verification matrix, current pet component/styles,
   native verifier, recent Git history and the user-provided 178-line advisory
   article at
-  `/Users/apple/.codex/attachments/71bef614-d7b0-4aa7-8d46-caf450ad54da/pasted-text.txt`.
+  `user-provided pasted attachment`.
 - UI skill evidence: ran `resizable avatar proportional geometry aspect ratio
   stable visual anchor reduced motion` with `--domain ux` and `Vue component
   responsive image geometry` with `--stack vue`. Selected the stable declared
@@ -8338,8 +8384,8 @@ authorized or performed in this round.
 
 ### Before Action
 
-- Entry and context evidence: `node /Users/apple/.agent/verify-entrypoints.js`
-  passed. Reread `/Users/apple/.agent/DEVELOPMENT.md`, repository `AGENTS.md`,
+- Entry and context evidence: `node shared verify-entrypoints script`
+  passed. Reread `shared development standard`, repository `AGENTS.md`,
   `docs/plan/product-roadmap.md`,
   `docs/plan/2026-08-09-gddz-complete-requirements-charter.md`,
   `docs/plan/managed-delivery-ledger.md`,
@@ -8492,8 +8538,8 @@ authorized or performed.
 
 ### Before Action
 
-- Entry and context evidence: `node /Users/apple/.agent/verify-entrypoints.js`
-  passed. Reread `/Users/apple/.agent/DEVELOPMENT.md`, repository `AGENTS.md`,
+- Entry and context evidence: `node shared verify-entrypoints script`
+  passed. Reread `shared development standard`, repository `AGENTS.md`,
   `docs/plan/product-roadmap.md`,
   `docs/plan/2026-08-09-gddz-complete-requirements-charter.md`,
   `docs/plan/managed-delivery-ledger.md`,
@@ -8633,8 +8679,8 @@ treat the intermediate Settings-hosted result below as accepted current state.
 
 ### Before Action
 
-- Entry and context evidence: `node /Users/apple/.agent/verify-entrypoints.js`
-  passed. Reread `/Users/apple/.agent/DEVELOPMENT.md`, repository `AGENTS.md`,
+- Entry and context evidence: `node shared verify-entrypoints script`
+  passed. Reread `shared development standard`, repository `AGENTS.md`,
   `docs/plan/product-roadmap.md`,
   `docs/plan/2026-08-09-gddz-complete-requirements-charter.md`,
   `docs/plan/managed-delivery-ledger.md`,
@@ -8749,8 +8795,8 @@ hardware commands.
 
 ### Before Action
 
-- Entry and context evidence: `node /Users/apple/.agent/verify-entrypoints.js`
-  passed. Reread `/Users/apple/.agent/DEVELOPMENT.md`, repository `AGENTS.md`,
+- Entry and context evidence: `node shared verify-entrypoints script`
+  passed. Reread `shared development standard`, repository `AGENTS.md`,
   `docs/plan/product-roadmap.md`,
   `docs/plan/2026-08-09-gddz-complete-requirements-charter.md`,
   `docs/plan/managed-delivery-ledger.md`,
@@ -8888,14 +8934,14 @@ silently replace it. No physical-device output is authorized.
 
 ### Before Action
 
-- Entry and context evidence: `node /Users/apple/.agent/verify-entrypoints.js`
-  passed. Reread `/Users/apple/.agent/DEVELOPMENT.md`, repository `AGENTS.md`,
+- Entry and context evidence: `node shared verify-entrypoints script`
+  passed. Reread `shared development standard`, repository `AGENTS.md`,
   `docs/plan/product-roadmap.md`,
   `docs/plan/2026-08-09-gddz-complete-requirements-charter.md`,
   `docs/plan/2026-08-08-gddz-long-term-action-plan.md`,
   `docs/plan/managed-delivery-ledger.md`,
   `docs/test/current-verification-matrix.md`, the desktop universal rule
-  document, `/Users/apple/.codex/AGENTS.md` and `/Users/apple/AGENTS.md`.
+  document, `global Codex AGENTS` and `user-level AGENTS`.
 - Active-goal evidence: the current goal object remains `active` and already
   records the implementation repository, `GDDZ` branch, first-party
   `MrLing1202/st-iot-bridge` and `MrLing1202/ycy-controller-public` boundaries,
@@ -8964,8 +9010,8 @@ silently replace it. No physical-device output is authorized.
 - `implemented`: the public-source snapshot now adds OpenEStimCtrl candidates
   as AGPL-3.0 isolated references while preserving `MrLing1202/st-iot-bridge`
   and `MrLing1202/ycy-controller-public` as first-party/user-authorized assets.
-- `implemented`: `/Users/apple/Desktop/通用项目长期优化与高质量交付总则.md`,
-  `/Users/apple/.codex/AGENTS.md` and `/Users/apple/AGENTS.md` now state that
+- `implemented`: `local reusable-rule document`,
+  `global Codex AGENTS` and `user-level AGENTS` now state that
   long-form visions, corrections, ownership clarifications and active-objective
   requests must be persisted as concrete project facts; an uneditable running
   active goal must not be mislabeled complete or blocked just to rewrite it.
@@ -9011,7 +9057,7 @@ physical-device output is authorized in this round.
 ### Before Action
 
 - Entry and context evidence: this round continues after the documented
-  `verify-entrypoints`, `/Users/apple/.agent/DEVELOPMENT.md`, repository
+  `verify-entrypoints`, `shared development standard`, repository
   `AGENTS.md`, roadmap, complete requirements charter, managed ledger and
   verification matrix rereads recorded in the immediately preceding ledger
   entry. The active goal remains active and is not recreated.
@@ -9129,8 +9175,8 @@ active rather than being completed, blocked or recreated.
 
 ### Before Action
 
-- Entry and context evidence: `node /Users/apple/.agent/verify-entrypoints.js`
-  passed. Reread `/Users/apple/.agent/DEVELOPMENT.md`, repository `AGENTS.md`,
+- Entry and context evidence: `node shared verify-entrypoints script`
+  passed. Reread `shared development standard`, repository `AGENTS.md`,
   `docs/plan/product-roadmap.md`,
   `docs/plan/2026-08-09-gddz-complete-requirements-charter.md`,
   `docs/plan/2026-08-08-gddz-long-term-action-plan.md`,
@@ -9198,9 +9244,9 @@ active rather than being completed, blocked or recreated.
   configuration is a first-class repair workspace, safety consent is not a
   checkbox, waveforms/Pulse/YCY replay converge into one workspace, and future
   active-goal replacement must be generated from persistent project records.
-- `implemented`: `/Users/apple/Desktop/通用项目长期优化与高质量交付总则.md`,
-  `/Users/apple/.codex/AGENTS.md`, `/Users/apple/AGENTS.md` and
-  `/Users/apple/.agent/DEVELOPMENT.md` were hardened with cross-project rules
+- `implemented`: `local reusable-rule document`,
+  `global Codex AGENTS`, `user-level AGENTS` and
+  `shared development standard` were hardened with cross-project rules
   for proactive defect expansion, mature-client core journeys, legacy-system
   migration boundaries and generated-scaffolding checks.
 - `implemented`: the 2026-08-09 public GitHub search refresh is recorded in
@@ -9244,8 +9290,8 @@ output is authorized in this round.
 
 ### Before Action
 
-- Entry and context evidence: `node /Users/apple/.agent/verify-entrypoints.js`
-  passed. Reread `/Users/apple/.agent/DEVELOPMENT.md`, repository `AGENTS.md`,
+- Entry and context evidence: `node shared verify-entrypoints script`
+  passed. Reread `shared development standard`, repository `AGENTS.md`,
   `docs/plan/product-roadmap.md`,
   `docs/plan/2026-08-09-gddz-complete-requirements-charter.md`,
   `docs/test/current-verification-matrix.md`,
@@ -9952,18 +9998,18 @@ remains untouched. No physical-device output is authorized.
 
 ### UI And Architecture Skill Invocation
 
-- Reread `/Users/apple/.codex/skills/ui-ux-pro-max/SKILL.md`,
+- Reread `ui-ux-pro-max/SKILL.md`,
   `references/quick-reference.md`, `references/pro-rules.md`, repository
   `AGENTS.md`, the product roadmap, GDDZ action plan, information-responsibility
   freeze and current verification matrix.
 - Queries executed:
-  `python3 /Users/apple/.codex/skills/ui-ux-pro-max/scripts/search.py "desktop companion live microphone audio reactive preview confirmation emergency stop meter responsive accessible" --design-system -p "XiaoNian Live Audio Follow" --variance 5 --motion 2 --density 8`,
-  `python3 /Users/apple/.codex/skills/ui-ux-pro-max/scripts/search.py "microphone permission live audio meter explicit consent stop recovery mobile touch" --domain ux -n 12`,
-  `python3 /Users/apple/.codex/skills/ui-ux-pro-max/scripts/search.py "Vue audio analyser microphone lifecycle live meter reduced motion responsive" --stack vue -n 12`, and
-  `python3 /Users/apple/.codex/skills/ui-ux-pro-max/scripts/search.py "animation accessibility z-index loading" --domain ux -n 12`.
+  `python3 ui-ux-pro-max search script "desktop companion live microphone audio reactive preview confirmation emergency stop meter responsive accessible" --design-system -p "XiaoNian Live Audio Follow" --variance 5 --motion 2 --density 8`,
+  `python3 ui-ux-pro-max search script "microphone permission live audio meter explicit consent stop recovery mobile touch" --domain ux -n 12`,
+  `python3 ui-ux-pro-max search script "Vue audio analyser microphone lifecycle live meter reduced motion responsive" --stack vue -n 12`, and
+  `python3 ui-ux-pro-max search script "animation accessibility z-index loading" --domain ux -n 12`.
 - The screenshot-review follow-up reread the same skill and its
   `quick-reference.md` responsive/form sections plus `pro-rules.md`, then ran
-  `python3 /Users/apple/.codex/skills/ui-ux-pro-max/scripts/search.py "responsive form controls scroll reachability error feedback touch target" --domain ux -n 10`
+  `python3 ui-ux-pro-max search script "responsive form controls scroll reachability error feedback touch target" --domain ux -n 10`
   and the Vue stack query `"responsive forms accessibility controls"`.
   Selected guidance keeps every control vertically reachable, measures the
   actual inner scroll viewport, preserves 44px phone targets and puts visible
@@ -10379,13 +10425,13 @@ device output is authorized.
 
 ### UI And Architecture Skill Invocation
 
-- Reread `/Users/apple/.codex/skills/ui-ux-pro-max/SKILL.md`,
+- Reread `ui-ux-pro-max/SKILL.md`,
   `references/quick-reference.md`, `references/pro-rules.md`, repository
   `AGENTS.md`, the product roadmap, GDDZ action plan and verification matrix.
 - Queries executed:
-  `python3 /Users/apple/.codex/skills/ui-ux-pro-max/scripts/search.py "desktop companion personalization appearance motion size dock interaction frequency behavior performance minimal accessible" --design-system -p "XiaoNian Pet Preferences" --variance 5 --motion 3 --density 6`,
-  `python3 /Users/apple/.codex/skills/ui-ux-pro-max/scripts/search.py "settings personalization segmented control color swatch slider toggle responsive mobile accessibility" --domain ux -n 12`, and
-  `python3 /Users/apple/.codex/skills/ui-ux-pro-max/scripts/search.py "Vue settings form segmented controls range input responsive reduced motion touch targets" --stack vue -n 12`.
+  `python3 ui-ux-pro-max search script "desktop companion personalization appearance motion size dock interaction frequency behavior performance minimal accessible" --design-system -p "XiaoNian Pet Preferences" --variance 5 --motion 3 --density 6`,
+  `python3 ui-ux-pro-max search script "settings personalization segmented control color swatch slider toggle responsive mobile accessibility" --domain ux -n 12`, and
+  `python3 ui-ux-pro-max search script "Vue settings form segmented controls range input responsive reduced motion touch targets" --stack vue -n 12`.
 - Selected rules: visible labels, text plus swatches rather than color alone,
   segmented bounded options, numeric input semantics, inline errors, 44px phone
   targets, reduced-motion override, mobile-first fit and exact production
@@ -10551,14 +10597,14 @@ worktree was clean before behavioral implementation began.
 ### UI And Browser Skill Invocation
 
 - Skills read: `ui-ux-pro-max` and `playwright`; `npx` is available at
-  `/Users/apple/.local/bin/npx`.
+  `local npx binary`.
 - References read: `ui-ux-pro-max/references/quick-reference.md` and
   `ui-ux-pro-max/references/pro-rules.md`.
 - Queries:
-  `python3 /Users/apple/.codex/skills/ui-ux-pro-max/scripts/search.py "AI desktop companion role card import export preview minimal safe beginner" --design-system -p "XiaoNian Role Cards" --variance 4 --motion 2 --density 7`,
-  `python3 /Users/apple/.codex/skills/ui-ux-pro-max/scripts/search.py "file import preview confirmation form validation privacy mobile responsive" --domain ux -n 12`
+  `python3 ui-ux-pro-max search script "AI desktop companion role card import export preview minimal safe beginner" --design-system -p "XiaoNian Role Cards" --variance 4 --motion 2 --density 7`,
+  `python3 ui-ux-pro-max search script "file import preview confirmation form validation privacy mobile responsive" --domain ux -n 12`
   and
-  `python3 /Users/apple/.codex/skills/ui-ux-pro-max/scripts/search.py "accessible file input preview form responsive" --stack vue -n 10`.
+  `python3 ui-ux-pro-max search script "accessible file input preview form responsive" --stack vue -n 10`.
 - Selected rules: visible labels and inline errors, loading/success feedback,
   preview before a state-changing apply, 44px phone actions, keyboard focus,
   mobile-first fit, reduced motion and one focused subview reached from the
@@ -10721,16 +10767,16 @@ UI`). The worktree was clean before this round.
 ### UI Skill Invocation
 
 - Skill: `ui-ux-pro-max`, read
-  `/Users/apple/.codex/skills/ui-ux-pro-max/SKILL.md`,
+  `ui-ux-pro-max/SKILL.md`,
   `references/pro-rules.md` and `references/quick-reference.md`.
 - Search evidence:
-  `python3 /Users/apple/.codex/skills/ui-ux-pro-max/scripts/search.py "sillytavern hud device replay preview confirm stop safety compact responsive" --domain ux -n 8`
+  `python3 ui-ux-pro-max search script "sillytavern hud device replay preview confirm stop safety compact responsive" --domain ux -n 8`
   and
-  `python3 /Users/apple/.codex/skills/ui-ux-pro-max/scripts/search.py "compact game companion hud tab controls touch target status safety" --design-system -p "XiaoNian Tavern HUD" --variance 5 --motion 2 --density 8`.
+  `python3 ui-ux-pro-max search script "compact game companion hud tab controls touch target status safety" --design-system -p "XiaoNian Tavern HUD" --variance 5 --motion 2 --density 8`.
 - Final-review search evidence:
-  `python3 /Users/apple/.codex/skills/ui-ux-pro-max/scripts/search.py "compact entertainment device control HUD safety confirmation responsive tabs" --domain ux -n 12`
+  `python3 ui-ux-pro-max search script "compact entertainment device control HUD safety confirmation responsive tabs" --domain ux -n 12`
   and
-  `python3 /Users/apple/.codex/skills/ui-ux-pro-max/scripts/search.py "responsive tabs forms feedback touch accessibility" --stack html-tailwind`.
+  `python3 ui-ux-pro-max search script "responsive tabs forms feedback touch accessibility" --stack html-tailwind`.
 - Selected rules: visible submit/success/error feedback, no horizontal scroll,
   mobile-first responsive checks, one-row tab stability, visible labels,
   semantic buttons/selects/textareas, keyboard focus visibility, 44px
@@ -10856,12 +10902,12 @@ first-party YCY/Yokonex recordings.
 ### UI Skill Invocation
 
 - Skill: `ui-ux-pro-max`, read
-  `/Users/apple/.codex/skills/ui-ux-pro-max/SKILL.md`,
+  `ui-ux-pro-max/SKILL.md`,
   `references/pro-rules.md` and `references/quick-reference.md`.
 - Search evidence:
-  `python3 /Users/apple/.codex/skills/ui-ux-pro-max/scripts/search.py "device control replay preview confirm stop safety visible status responsive dashboard" --domain ux -n 8`
+  `python3 ui-ux-pro-max search script "device control replay preview confirm stop safety visible status responsive dashboard" --domain ux -n 8`
   and
-  `python3 /Users/apple/.codex/skills/ui-ux-pro-max/scripts/search.py "vue component state rendering disabled controls accessibility responsive" --stack vue -n 8`.
+  `python3 ui-ux-pro-max search script "vue component state rendering disabled controls accessibility responsive" --stack vue -n 8`.
 - Selected rules: visible loading/success/error feedback, visible input labels,
   focus states, no horizontal scroll, semantic buttons, dynamic ARIA/state
   attributes, mobile-first responsive checks and touch targets at 44px on phone
@@ -11011,14 +11057,14 @@ first-party timed-pause gate is intentionally active.
 ### UI Skill Invocation
 
 - Skill: `ui-ux-pro-max`, read
-  `/Users/apple/.codex/skills/ui-ux-pro-max/SKILL.md` and
+  `ui-ux-pro-max/SKILL.md` and
   `references/pro-rules.md`; for this desktop/web round the native/mobile
   checklist was treated as secondary and `references/quick-reference.md`
   sections 1-8 were used for web-relevant checks.
 - Search evidence:
-  `python3 /Users/apple/.codex/skills/ui-ux-pro-max/scripts/search.py "safety status badge pause state visible system status responsive dashboard" --domain ux -n 8`
+  `python3 ui-ux-pro-max search script "safety status badge pause state visible system status responsive dashboard" --domain ux -n 8`
   and
-  `python3 /Users/apple/.codex/skills/ui-ux-pro-max/scripts/search.py "vue state rendering accessibility responsive component" --stack vue -n 8`.
+  `python3 ui-ux-pro-max search script "vue state rendering accessibility responsive component" --stack vue -n 8`.
 - Selected rules: visible system status, focus states, semantic state text,
   horizontal-scroll avoidance, mobile-first responsive checks, non-color-only
   feedback, Vue state-bound rendering and semantic elements.
@@ -12072,14 +12118,14 @@ the evidence.
 ### UI Skill Invocation
 
 - Skill: `evidence-led-delivery` read from
-  `/Users/apple/.codex/skills/evidence-led-delivery/SKILL.md`.
-- Shared standard: `/Users/apple/.agent/DEVELOPMENT.md` read and
-  `node /Users/apple/.agent/verify-entrypoints.js` passed.
+  `evidence-led-delivery/SKILL.md`.
+- Shared standard: `shared development standard` read and
+  `node shared verify-entrypoints script` passed.
 - Project rules: `AGENTS.md`, `docs/plan/2026-08-08-gddz-long-term-action-plan.md`,
   `docs/plan/managed-delivery-ledger.md` and
   `docs/test/current-verification-matrix.md` were reread.
 - Skill: `ui-ux-pro-max` read from
-  `/Users/apple/.codex/skills/ui-ux-pro-max/SKILL.md`.
+  `ui-ux-pro-max/SKILL.md`.
 - References: `references/quick-reference.md` and `references/pro-rules.md`.
 - Query:
   `SillyTavern companion HUD YCY replay real browser responsive clipping keyboard touch --domain ux`.
@@ -12089,7 +12135,7 @@ the evidence.
 - Rejected rules: a full visual redesign, density mode, font shrinking or
   using truncation to hide layout failure. This round preserves the existing HUD
   language and tests it honestly.
-- Playwright skill: `/Users/apple/.codex/skills/playwright/SKILL.md` was read;
+- Playwright skill: `playwright/SKILL.md` was read;
   `npx` is available (`10.9.8`). The milestone uses an automated browser test
   because repository CI needs repeatable visual assertions; screenshots go
   under `output/playwright/`.
@@ -12221,7 +12267,7 @@ source-level proxy tests had run.
 ### UI And Install Review Invocation
 
 - Skill: `ui-ux-pro-max` read from
-  `/Users/apple/.codex/skills/ui-ux-pro-max/SKILL.md`.
+  `ui-ux-pro-max/SKILL.md`.
 - References: `references/quick-reference.md` and `references/pro-rules.md`.
 - Query:
   `SillyTavern companion HUD fresh install replay confirmation accessibility responsive --domain ux`.
@@ -12230,7 +12276,7 @@ source-level proxy tests had run.
   the later browser matrix; this install round can only prove assets and config.
 - Rejected rules: claiming visual acceptance from file hashes. Hashes prove
   current files were copied, not that the HUD renders correctly.
-- Playwright skill: `/Users/apple/.codex/skills/playwright/SKILL.md` was read
+- Playwright skill: `playwright/SKILL.md` was read
   and `npx` is available (`10.9.8`), but real browser automation is intentionally
   deferred to the next visual matrix milestone.
 
@@ -12341,7 +12387,7 @@ architecture or hand-roll unsafe replay calls from prompts/tools.
 ### UI Skill Invocation
 
 - Skill: `ui-ux-pro-max` read from
-  `/Users/apple/.codex/skills/ui-ux-pro-max/SKILL.md`.
+  `ui-ux-pro-max/SKILL.md`.
 - References: `references/quick-reference.md` and `references/pro-rules.md`.
 - Queries:
   `SillyTavern companion HUD replay confirmation safety progressive disclosure --domain ux`;
@@ -12550,7 +12596,7 @@ without the required readback evidence.
 ### UI Skill Invocation
 
 - Skill: `ui-ux-pro-max` read from
-  `/Users/apple/.codex/skills/ui-ux-pro-max/SKILL.md`.
+  `ui-ux-pro-max/SKILL.md`.
 - References: `references/pro-rules.md` and `references/quick-reference.md`
   were read for accessibility, touch/interaction, performance, layout,
   progressive disclosure, feedback and navigation checks.
@@ -13480,7 +13526,7 @@ Base commit and rollback point: `e3daab7` (`docs: separate first-party and
 third-party sources`). This code slice intentionally continues the same
 first-party YCY round after the feature matrix work, so the worktree already
 contained uncommitted feature-matrix documentation. Global entrypoints passed
-via `node /Users/apple/.agent/verify-entrypoints.js`; repository rules,
+via `node shared verify-entrypoints script`; repository rules,
 roadmap, verification matrix, migration plan, SillyTavern README, managed
 ledger and this ledger were reread before editing.
 
@@ -13574,7 +13620,7 @@ four-part hardware evidence protocol is satisfied.
 Base commit and rollback point: `e3daab7` (`docs: separate first-party and
 third-party sources`). The worktree was clean and on local branch `GDDZ`
 before this round. Global entrypoints passed via
-`node /Users/apple/.agent/verify-entrypoints.js`.
+`node shared verify-entrypoints script`.
 
 ### Latest Commit Risk Review
 
@@ -13655,7 +13701,7 @@ readback.
 Base commit and rollback point: `ed3daa5` (`docs: record ycy controller source
 authorization`). The worktree was clean and on local branch `GDDZ` before this
 round. Global entrypoints passed via
-`node /Users/apple/.agent/verify-entrypoints.js`.
+`node shared verify-entrypoints script`.
 
 ### Latest Commit Risk Review
 
@@ -13721,7 +13767,7 @@ audit, without exposing the local token/license.
 Base commit and rollback point: `a0be876` (`docs: establish GDDZ long-term
 action plan`). The worktree was clean and on local branch `GDDZ` before this
 round. Global entrypoints passed via
-`node /Users/apple/.agent/verify-entrypoints.js`.
+`node shared verify-entrypoints script`.
 
 ### Latest Commit Risk Review
 
@@ -13796,7 +13842,7 @@ physical output is tested.
 Base commit and rollback point: `140f87c` (`feat: restore reachable legacy
 xiaonian ui`). The worktree was clean and on local branch `GDDZ` before this
 round. Global entrypoints passed via
-`node /Users/apple/.agent/verify-entrypoints.js`.
+`node shared verify-entrypoints script`.
 
 ### Latest Commit Risk Review
 
@@ -13811,7 +13857,7 @@ round. Global entrypoints passed via
 - User-provided latency and model-quality numbers are useful hypotheses, not
   evidence. Without local benchmark instrumentation they must remain blocked.
 - This round incorrectly recorded `ycy-controller-public` as not publicly
-  visible and not present under `/Users/apple/projects`; the correction entry
+  visible and not present under `local projects directory`; the correction entry
   above supersedes that state after the user supplied the exact URL and stated
   they are the author.
 - Open-source repository review creates license and copyright risk. The plan
@@ -14484,7 +14530,7 @@ instead of a full timeline lesson containing device bindings, materials, starts,
 loop durations, loop counts, countdown ownership and the selected editing
 focus.
 
-Baseline evidence for this round: `node /Users/apple/.agent/verify-entrypoints.js`
+Baseline evidence for this round: `node shared verify-entrypoints script`
 passed; `node --test tests/frontend/waveformProjectDraft.test.mjs` passed 17
 tests; `node --test tests/frontend/layout-contract.test.mjs` passed 31 tests.
 No hardware output is authorized or attempted.
@@ -14630,7 +14676,7 @@ clip action drawer can silently recreate the rejected backend/control-panel
 mental model inside the workbench. Tests currently require those button labels,
 so green checks can preserve the defect unless the contract is rewritten.
 
-Baseline evidence for this round: `node /Users/apple/.agent/verify-entrypoints.js`
+Baseline evidence for this round: `node shared verify-entrypoints script`
 passed. `git status --short --branch` reports `## GDDZ` and only `?? tmp/`.
 No hardware output is authorized or attempted; this change remains output-free
 UI/workflow work.
@@ -14779,7 +14825,7 @@ stepper` and `lane-stepper` controls. Existing tests even require button-shaped
 steppers, so a green suite can preserve the UX defect unless the contract is
 changed.
 
-Baseline evidence for this round: `node /Users/apple/.agent/verify-entrypoints.js`
+Baseline evidence for this round: `node shared verify-entrypoints script`
 passed. `git status --short --branch` reports `## GDDZ` and only `?? tmp/`.
 No physical device output is authorized or attempted; this is output-free UI
 and workflow evidence.
@@ -14933,7 +14979,7 @@ production material cards and can pass even when the default screen gives the
 resource pool too much visual priority. A green browser matrix therefore does
 not prove the user-facing information hierarchy is right.
 
-Baseline evidence for this round: `node /Users/apple/.agent/verify-entrypoints.js`
+Baseline evidence for this round: `node shared verify-entrypoints script`
 passed. `git status --short --branch` reports `## GDDZ` and only `?? tmp/`.
 `npm run build && npm run verify:waveform-workspace:browser` passed before this
 round and regenerated current screenshots, revealing the hierarchy problem.
@@ -15119,7 +15165,7 @@ Its green browser matrix proves the waveform rail and phone status rail, but
 can still pass when `768px` status projection consumes too much vertical space
 or diagnostics ask users to choose unexplained millisecond presets.
 
-Baseline evidence for this round: `node /Users/apple/.agent/verify-entrypoints.js`
+Baseline evidence for this round: `node shared verify-entrypoints script`
 passed. `git status --short --branch` reports `## GDDZ` and only `?? tmp/`.
 No physical device output is authorized or attempted.
 
@@ -15203,9 +15249,9 @@ objects, child capabilities, multiple instances, variants/generations,
 current-value controls and adapter boundaries. A production UI test can catch
 one surface; it does not teach the next project unless the rule is global.
 
-Baseline evidence: `node /Users/apple/.agent/verify-entrypoints.js` passed.
-Read `/Users/apple/.agent/DEVELOPMENT.md`, `/Users/apple/.codex/AGENTS.md`,
-`/Users/apple/AGENTS.md`, `/Users/apple/Desktop/通用项目长期优化与高质量交付总则.md`,
+Baseline evidence: `node shared verify-entrypoints script` passed.
+Read `shared development standard`, `global Codex AGENTS`,
+`user-level AGENTS`, `local reusable-rule document`,
 project `AGENTS.md`, the GDDZ complete requirements charter, managed ledger,
 quality ledger and verification matrix.
 
@@ -15233,14 +15279,14 @@ not delete capability, misname objects or split state across pages.
 
 ### Result And Evidence
 
-`implemented`: `/Users/apple/.agent/DEVELOPMENT.md` now states that complex
+`implemented`: `shared development standard` now states that complex
 workspaces must preserve the user's object model, use correct user nouns,
 build capability matrices before simplifying, treat capability deletion as a
 regression, keep collapsed controls useful, and make expanded controls grow in
 place rather than become detached management boards.
 
-`implemented`: `/Users/apple/.codex/AGENTS.md`, `/Users/apple/AGENTS.md` and
-`/Users/apple/Desktop/通用项目长期优化与高质量交付总则.md` now carry the same
+`implemented`: `global Codex AGENTS`, `user-level AGENTS` and
+`local reusable-rule document` now carry the same
 cross-project object-first, collapsed-control and current-value-control rules
 so a future Active or project setup does not depend on this chat history.
 
@@ -15291,8 +15337,8 @@ Those rules can pass text-fit checks while failing the user's space-budget
 intent because stretched mini cards and a 320px right rail are not measured as
 workflow regressions.
 
-Baseline evidence: `node /Users/apple/.agent/verify-entrypoints.js` passed.
-Read `/Users/apple/.agent/DEVELOPMENT.md`, project `AGENTS.md`,
+Baseline evidence: `node shared verify-entrypoints script` passed.
+Read `shared development standard`, project `AGENTS.md`,
 `docs/plan/product-roadmap.md`, the GDDZ requirements charter, managed ledger,
 verification matrix, `ui-ux-pro-max` `SKILL.md`, `references/pro-rules.md` and
 `references/quick-reference.md`. `ui-ux-pro-max` design-system query
@@ -15411,7 +15457,7 @@ rejected as a whole. That repeats the same conservative-design defect: useful
 visual energy is discarded instead of being tested and translated into the real
 workspace.
 
-Baseline evidence: `node /Users/apple/.agent/verify-entrypoints.js` passed.
+Baseline evidence: `node shared verify-entrypoints script` passed.
 Reread `ui-ux-pro-max` `SKILL.md`, `references/pro-rules.md`, project
 `AGENTS.md`, current durable UI rules, managed ledger and verification matrix.
 `ui-ux-pro-max` design-system query `desktop companion control app app store
@@ -15455,14 +15501,14 @@ decorative parallax.
 
 `implemented`: managed ledger and verification matrix now reference the
 output-free preview:
-`/Users/apple/projects/xiaonian-client/output/design-previews/xiaonian-app-store-pink-fira-preview.html`
+`output/design-previews/xiaonian-app-store-pink-fira-preview.html`
 and
-`/Users/apple/projects/xiaonian-client/output/design-previews/xiaonian-app-store-pink-fira-preview.png`.
+`output/design-previews/xiaonian-app-store-pink-fira-preview.png`.
 
 `implemented`: follow-up user-facing workbench translation sample created at
-`/Users/apple/.codex/visualizations/2026/08/07/019fdda0-09ef-7821-ac0a-04426619831e/xiaonian-app-store-pink-fira-workbench.html`
+`local output-free visual preview /xiaonian-app-store-pink-fira-workbench.html`
 with screenshot evidence at
-`/Users/apple/.codex/visualizations/2026/08/07/019fdda0-09ef-7821-ac0a-04426619831e/xiaonian-app-store-pink-fira-workbench.png`.
+`local output-free visual preview /xiaonian-app-store-pink-fira-workbench.png`.
 This sample keeps the App Store-like focus but replaces the previous
 marketing-empty hero tendency with XiaoNian dialogue and repair projection,
 global judgment, compact waveform pool, multi-device timeline tracks, selected
@@ -15608,9 +15654,9 @@ must be a task-bearing XiaoNian command hero that merges dialogue/repair,
 current track, material, device count, countdown, blockers and output-free
 preview into one focal owner before the material pool and timeline begin.
 
-Baseline evidence: `node /Users/apple/.agent/verify-entrypoints.js` passed and
+Baseline evidence: `node shared verify-entrypoints script` passed and
 `node --test tests/frontend/layout-contract.test.mjs` passed before editing.
-Reread `/Users/apple/.agent/DEVELOPMENT.md`, project `AGENTS.md`, roadmap,
+Reread `shared development standard`, project `AGENTS.md`, roadmap,
 requirements charter, verification matrix, managed ledger,
 `ui-ux-pro-max/SKILL.md`, `quick-reference.md`, `pro-rules.md`,
 `docs/design/xiaonian-waveform-workbench-design-system.md` and
@@ -15831,9 +15877,9 @@ point of action.
 
 ### Result And Evidence
 
-`implemented`: `/Users/apple/.agent/DEVELOPMENT.md`, `/Users/apple/.codex/AGENTS.md`,
-`/Users/apple/AGENTS.md` and
-`/Users/apple/Desktop/通用项目长期优化与高质量交付总则.md` now require actual-use-first
+`implemented`: `shared development standard`, `global Codex AGENTS`,
+`user-level AGENTS` and
+`local reusable-rule document` now require actual-use-first
 session mapping, mature creator-tool object models for dense workspaces and
 flagship/reference-quality UX that is beautiful, useful and intuitive together.
 
@@ -15947,7 +15993,7 @@ unrelated tracks. Guard: the algorithm prefers the currently selected device
 group first, only uses tracks that can accept the selected waveform material,
 reports how many tracks will be touched, and remains output-free.
 
-Baseline evidence: `node /Users/apple/.agent/verify-entrypoints.js` passed and
+Baseline evidence: `node shared verify-entrypoints script` passed and
 `node --test tests/frontend/layout-contract.test.mjs` passed 31/31 before
 editing.
 
@@ -16109,7 +16155,7 @@ touch requires a press/hold equivalent, Escape clears preview, click still uses
 the established selection/assignment path, and browser tests prove no physical
 or virtual output route is triggered by card preview.
 
-Baseline evidence: `node /Users/apple/.agent/verify-entrypoints.js` passed;
+Baseline evidence: `node shared verify-entrypoints script` passed;
 `node --test tests/frontend/layout-contract.test.mjs` passed 31/31; `node
 --check scripts/verify-waveform-workspace-browser.js` passed before editing.
 
@@ -16227,7 +16273,7 @@ Hundred-step horizon: when YCY/Yokonex, DG-Lab, CUNZHI01, future generated clips
 
 Counterfactual: automatic signature grouping could overstate equivalence and hide legitimately different materials. Guard: this slice only annotates `同形`/same-shape hints and preserves every card, source label, favorite, hide state and assignment path. It does not delete, merge, reorder or change output behavior.
 
-Baseline evidence: `node /Users/apple/.agent/verify-entrypoints.js` passed; `node --test tests/frontend/layout-contract.test.mjs` passed 31/31; `node --test tests/frontend/waveformProjectDraft.test.mjs` passed 18/18; `node --check scripts/verify-waveform-workspace-browser.js` passed before editing.
+Baseline evidence: `node shared verify-entrypoints script` passed; `node --test tests/frontend/layout-contract.test.mjs` passed 31/31; `node --test tests/frontend/waveformProjectDraft.test.mjs` passed 18/18; `node --check scripts/verify-waveform-workspace-browser.js` passed before editing.
 
 Planned falsification tests: waveform draft tests must prove material signatures are stable for same-shaped waveforms across id/name/source changes and differ when samples or typed actuator events differ. Static layout contracts must require signature helpers, duplicate grouping, visible same-card duplicate hint, no direct Aceternity runtime import and no `state.waveforms` mutation. Browser verification must see a compact duplicate hint in the real `波形池`, keep favorite persistence after reload, and still reject standalone gallery/drawer/source-studio regressions across the existing focused matrix.
 
@@ -16274,7 +16320,7 @@ Hundred-step horizon: if XiaoNian remains a decorative one-line label, future mu
 
 Counterfactual: adding more text to the hero could make the already crowded surface worse. Guard: keep the bubble compact, use short user-facing copy, do not add new buttons or drawers, preserve command actions and timeline order, and prove phone/tablet space budget in the current browser matrix.
 
-Baseline evidence: `node /Users/apple/.agent/verify-entrypoints.js` passed. Focused baseline context read confirms latest checkpoint `fecdd1a`, project AGENTS/roadmap/requirements/design-system matrix all still mark whole-workbench acceptance `blocked`.
+Baseline evidence: `node shared verify-entrypoints script` passed. Focused baseline context read confirms latest checkpoint `fecdd1a`, project AGENTS/roadmap/requirements/design-system matrix all still mark whole-workbench acceptance `blocked`.
 
 Planned falsification tests: static contracts must require `commandHeroProjection`, state/next-action fields, new task-bubble classes and removal of the old one-line ellipsis projection. Browser verification must assert the command hero contains XiaoNian judgment, `下一步`, user-readable no-hardware copy and current stats while the existing full workspace matrix still proves text fit, first-lane visibility, source intake-only ownership, JSON intake, CUNZHI fail-closed behavior, transparent templates and output-free plan-only compilation.
 
@@ -16324,7 +16370,7 @@ Hundred-step horizon: if the Workspace stays constrained like a generic page, fu
 
 Counterfactual: widening the canvas could make the app feel colder, more spreadsheet-like or harder to scan. Guard: keep the sidecar bounded, keep the functional hero first, use warm Signal Loom tokens rather than raw tables, preserve phone and tablet breakpoints, and prove current text-fit/first-lane evidence in the production browser matrix.
 
-Baseline evidence: `node /Users/apple/.agent/verify-entrypoints.js` passed; `node --test tests/frontend/layout-contract.test.mjs` passed 32/32; `node --test tests/frontend/waveformProjectDraft.test.mjs` passed 20/20; `node --check scripts/verify-waveform-workspace-browser.js` passed; current screenshot review of `1440-light-library.png`, `1440-dark-library.png`, `1920-dark-library.png` and `320-light-library.png` shows the production surface is functional but still visually reads like a centered capped stack with wide unused large-screen margins and a not-yet-flagship stage rhythm.
+Baseline evidence: `node shared verify-entrypoints script` passed; `node --test tests/frontend/layout-contract.test.mjs` passed 32/32; `node --test tests/frontend/waveformProjectDraft.test.mjs` passed 20/20; `node --check scripts/verify-waveform-workspace-browser.js` passed; current screenshot review of `1440-light-library.png`, `1440-dark-library.png`, `1920-dark-library.png` and `320-light-library.png` shows the production surface is functional but still visually reads like a centered capped stack with wide unused large-screen margins and a not-yet-flagship stage rhythm.
 
 Planned falsification tests: static contracts must require a Workspace-specific large-canvas width, the new board-shell sidecar clamp, the signal-stage ambience, and no Aceternity runtime imports. Browser verification must check the 1920px Workspace uses a large-canvas width, the board-shell expands beyond the old 1280px cap, the timeline remains visible on phone widths, and the existing matrix still proves text fit, keyboard order, JSON intake, CUNZHI fail-closed behavior, source intake-only ownership, transparent templates and output-free plan-only compilation.
 
@@ -16370,6 +16416,6 @@ Hundred-step horizon: if the Workspace continues to model clips through detached
 
 Counterfactual: removing a batch assignment button could make keyboard-only or assistive workflows worse. Guard: clicking cards still selects them, drag is the primary spatial workflow, preview/hide/clear remain compact commands, static/browser tests cover focus/text-fit, and future precision/keyboard assignment can be added as an explicit accessible alternative after the visual object model is correct.
 
-Baseline evidence: `node /Users/apple/.agent/verify-entrypoints.js` passed. Current inherited baseline before finishing the slice had stale verifier expectations for `.scene-project__lane-group-channels em`, `铺到轨道`, `二代候选`, `CUNZHI01 #1` and old YCY/CUNZHI add-device labels, while production code still contained unused `channelOptions`, `toggleElectricalChannel()` and `assignSelectedShelfMaterial()`. Focused baseline tests from the prior agent were green before its partial edits, but the tests had not been rerun after the current diff.
+Baseline evidence: `node shared verify-entrypoints script` passed. Current inherited baseline before finishing the slice had stale verifier expectations for `.scene-project__lane-group-channels em`, `铺到轨道`, `二代候选`, `CUNZHI01 #1` and old YCY/CUNZHI add-device labels, while production code still contained unused `channelOptions`, `toggleElectricalChannel()` and `assignSelectedShelfMaterial()`. Focused baseline tests from the prior agent were green before its partial edits, but the tests had not been rerun after the current diff.
 
 Planned falsification tests: static contracts must reject visible `铺到轨道`, `通道轨道`, `输出通道`, vague candidate copy, hidden global channel toggles and the old batch assignment function. Waveform draft tests must prove one concrete DG/YCY EMS lane can compile two waveform clips with different materials, start times, durations and loop counts. Browser verification must drag one or more selected mini-card waveforms onto a real lane, assert multiple `.scene-project__lane-clip` objects on that same lane, assert the device header channel button toggles the real lane enable state, and assert CUNZHI01/YKY labels remain product-specific without duplicate M tracks or fake candidate wording.
