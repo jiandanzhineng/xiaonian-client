@@ -2193,6 +2193,12 @@ function materialMiniMetaLabel(item) {
   return `${materialMiniBodyLabel(item)} · ${duration} · ${materialMiniQualityLabel(item)}${materialFavorite(item) ? ' · 收藏' : ''}`;
 }
 
+function materialMiniTitleLabel(item) {
+  return String(item?.label || '波形')
+    .replace(/^同形样本\s*/, '同形')
+    .replace(/\s+/g, '');
+}
+
 function materialPreviewHint(item) {
   if (!item) return '缩略预览，不输出设备';
   return '缩略预览 · 不输出设备';
@@ -2210,9 +2216,9 @@ function materialChipActionLabel(item) {
   if (item.disabled) return '补波形';
   if (materialSelectedForBatch(item)) return '已选';
   if (item.selected) return '当前片段';
-  if (materialPreviewing(item)) return '预览 · 不输出';
+  if (materialPreviewing(item)) return '预览';
   if (materialFavorite(item)) return '已收藏';
-  if (selectedTrack.value?.cell?.editable && !selectedTrack.value.cell.blocked) return '拖入时间线';
+  if (selectedTrack.value?.cell?.editable && !selectedTrack.value.cell.blocked) return '拖入';
   return '可拖';
 }
 
@@ -2238,7 +2244,7 @@ function materialDuplicateCount(item) {
 
 function materialDuplicateHint(item) {
   const count = materialDuplicateCount(item);
-  return count > 1 ? `同形 ${count}` : '';
+  return count > 1 ? `同形${count}` : '';
 }
 
 function toggleMaterialFavorite(item) {
@@ -3577,19 +3583,27 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
               <header><Layers3 :size="17" /><div><strong id="timelineTitle">时间线</strong><span>{{ mappingLabel }}</span></div><button v-if="!timelineRows.length" type="button" @click="emit('request-materials', source)">打开波形库</button></header>
               <section class="scene-project__material-shelf" :data-expanded="materialWorkbench.expanded ? 'true' : 'false'" :data-has-selection="selectedBatchMaterialCount ? 'true' : 'false'" aria-label="统一波形池">
                 <header>
-                  <span><PackageOpen :size="16" /><strong>波形池</strong><small>{{ materialShelfHint }}</small></span>
-                  <em class="scene-project__material-status">{{ materialShelfStatus }}</em>
-                  <button v-if="hiddenMaterialCount > 0" type="button" class="scene-project__material-restore-all" @click="restoreHiddenMaterials">恢复隐藏</button>
-                  <button type="button" class="scene-project__material-expand" :data-active="materialWorkbench.expanded" :aria-expanded="materialWorkbench.expanded" aria-label="展开或收起波形池管理" @click="toggleMaterialPoolExpanded">
-                    {{ materialWorkbench.expanded ? '收起' : (remainingMaterialCardCount ? `更多 ${remainingMaterialCardCount}` : '管理') }}
-                  </button>
+                  <div class="scene-project__material-title" :title="materialShelfHint" :aria-label="`波形池，${materialShelfHint}`"><PackageOpen :size="16" /><strong>波形池</strong><small>{{ materialShelfHint }}</small></div>
+                  <div class="scene-project__material-header-tools">
+                    <em class="scene-project__material-status">{{ materialShelfStatus }}</em>
+                    <button v-if="hiddenMaterialCount > 0" type="button" class="scene-project__material-restore-all" @click="restoreHiddenMaterials">恢复隐藏</button>
+                    <button type="button" class="scene-project__material-expand" :data-active="materialWorkbench.expanded" :aria-expanded="materialWorkbench.expanded" aria-label="展开或收起波形池管理" @click="toggleMaterialPoolExpanded">
+                      {{ materialWorkbench.expanded ? '收起' : (remainingMaterialCardCount ? `更多 ${remainingMaterialCardCount}` : '管理') }}
+                    </button>
+                    <div v-if="selectedBatchMaterialCount" class="scene-project__material-batch-actions" aria-label="已选波形快捷操作">
+                      <span><strong>选 {{ selectedBatchMaterialCount }}</strong><small>{{ materialBatchAssignmentHint }}</small></span>
+                      <button type="button" :disabled="selectedBatchMaterialCount === 0" @click="previewSelectedMaterials">预览</button>
+                      <button type="button" :disabled="selectedBatchMaterialCount === 0" @click="hideSelectedShelfMaterials">移出</button>
+                      <button type="button" :disabled="selectedBatchMaterialCount === 0" @click="clearMaterialBatchSelection">清空</button>
+                    </div>
+                    <nav v-else class="scene-project__source-adapters" data-layout="compact-intake-chips" aria-label="补充波形来源">
+                      <button v-for="item in sourceChoices" :key="item.key" type="button" class="scene-project__source-adapter-chip" :data-active="source === item.key" :aria-current="source === item.key ? 'true' : undefined" :aria-label="`${item.label}，${item.detail}，${source === item.key ? '当前来源' : '加入统一时间线'}`" @click="emit('request-materials', item.key)">
+                        <span class="scene-project__source-adapter-mark" aria-hidden="true"></span>
+                        <strong>{{ item.label }}</strong><small>{{ item.detail }}</small><em>{{ source === item.key ? '当前' : '添加' }}</em>
+                      </button>
+                    </nav>
+                  </div>
                 </header>
-                <div v-if="selectedBatchMaterialCount" class="scene-project__material-batch-actions" aria-label="已选波形快捷操作">
-                  <span><strong>选 {{ selectedBatchMaterialCount }}</strong><small>{{ materialBatchAssignmentHint }}</small></span>
-                  <button type="button" :disabled="selectedBatchMaterialCount === 0" @click="previewSelectedMaterials">预览</button>
-                  <button type="button" :disabled="selectedBatchMaterialCount === 0" @click="hideSelectedShelfMaterials">移出</button>
-                  <button type="button" :disabled="selectedBatchMaterialCount === 0" @click="clearMaterialBatchSelection">清空</button>
-                </div>
                 <div class="scene-project__material-mini-rail" :data-expanded="materialWorkbench.expanded" role="list" aria-label="当前可用波形小卡片">
                   <article
                     v-for="item in materialDisplayItems"
@@ -3666,7 +3680,7 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                         <i v-for="(height, index) in item.waveformBars" :key="`${item.value}-mini-bar-${index}`" :style="{ height: `${height}%` }"></i>
                       </span>
                       <span class="scene-project__material-mini-copy">
-                        <span><strong>{{ item.label }}</strong><em>{{ materialChipActionLabel(item) }}</em></span>
+                        <span><strong :title="item.label">{{ materialMiniTitleLabel(item) }}</strong><em>{{ materialChipActionLabel(item) }}</em></span>
                         <span class="scene-project__material-mini-meta" aria-label="波形小卡参数">
                           <small>{{ materialMiniMetaLabel(item) }}</small>
                           <small v-if="materialDuplicateHint(item)" class="scene-project__material-duplicate-note">{{ materialDuplicateHint(item) }}</small>
@@ -3676,14 +3690,8 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                     </button>
                   </article>
                 </div>
-                <nav v-if="!selectedBatchMaterialCount" class="scene-project__source-adapters" data-layout="compact-intake-chips" aria-label="补充波形来源">
-                  <button v-for="item in sourceChoices" :key="item.key" type="button" class="scene-project__source-adapter-chip" :data-active="source === item.key" :aria-current="source === item.key ? 'true' : undefined" :aria-label="`${item.label}，${item.detail}，${source === item.key ? '当前来源' : '加入统一时间线'}`" @click="emit('request-materials', item.key)">
-                    <span class="scene-project__source-adapter-mark" aria-hidden="true"></span>
-                    <strong>{{ item.label }}</strong><small>{{ item.detail }}</small><em>{{ source === item.key ? '当前' : '添加' }}</em>
-                  </button>
-                </nav>
               </section>
-              <section class="scene-project__fleet-strip" aria-label="设备增减与真实品类">
+              <section class="scene-project__fleet-strip" data-layout="compact-routing-rail" aria-label="设备增减与真实品类">
                 <header>
                   <strong>设备</strong>
                   <small>设备同步轨道</small>
@@ -3712,7 +3720,7 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
               </div>
               <div v-if="timelineRows.length" class="scene-project__lanes" aria-label="设备时间窗与通道选择">
                 <article v-for="group in timelineGroups" :key="group.key" class="scene-project__lane-group" :data-active="rowHasSelectedTrack(group) ? 'true' : 'false'">
-                  <header class="scene-project__lane-group-head">
+                  <header class="scene-project__lane-group-head" data-layout="compact-score-head">
                     <span class="scene-project__lane-group-title"><strong>{{ group.label }}</strong><small>{{ group.detail }}</small></span>
                     <span class="scene-project__lane-group-status">
                       <em>设备时间窗</em>
@@ -3745,7 +3753,7 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                         <component :is="row.kind === 'electrical' ? Waves : Activity" :size="15" />
                         <span><strong>{{ row.trackLabel || row.detail }}</strong><small>{{ row.trackMeta || row.label }}</small></span>
                         <em class="scene-project__lane-current">{{ timelineRowCurrentValue(row) }}</em>
-                        <span class="scene-project__lane-inline-meta" aria-label="轨道波形、起点、循环与倒计时">
+                        <span class="scene-project__lane-inline-meta" :aria-label="`轨道参数：波形 ${timelineRowMaterial(row)}，起点 ${timelineRowStartValue(row)}，循环 ${timelineRowLoopValue(row)}，倒计时 ${timelineRowCountdownValue(row)}，叠放 ${timelineRowStackValue(row)}`">
                           <small><em>波形</em><strong>{{ timelineRowMaterial(row) }}</strong></small>
                           <small><em>起点</em><strong>{{ timelineRowStartValue(row) }}</strong></small>
                           <small><em>循环</em><strong>{{ timelineRowLoopValue(row) }}</strong></small>

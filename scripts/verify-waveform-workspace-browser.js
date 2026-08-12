@@ -645,7 +645,7 @@ async function inspectWorkspace(page) {
       '.scene-project__history-buttons button',
       '.scene-project__material-shelf strong',
       '.scene-project__material-shelf small',
-      '.scene-project__material-shelf > header > em',
+      '.scene-project__material-status',
       '.scene-project__material-restore-all',
       '.scene-project__material-expand',
       '.scene-project__material-batch-actions button',
@@ -953,6 +953,9 @@ async function assertWaveformSpaceBudget(page, width, theme, source) {
     const sidecar = document.querySelector('.scene-project__sidecar');
     const timeline = document.querySelector('.scene-project__timeline');
     const rail = document.querySelector('.scene-project__material-mini-rail');
+    const materialShelf = document.querySelector('.scene-project__material-shelf');
+    const materialHeader = document.querySelector('.scene-project__material-shelf > header');
+    const materialHeaderTools = document.querySelector('.scene-project__material-header-tools');
     const commandHero = document.querySelector('.scene-project__command-hero');
     const commandFocus = document.querySelector('.scene-project__command-focus');
     const commandActions = document.querySelector('.scene-project__command-actions');
@@ -966,6 +969,28 @@ async function assertWaveformSpaceBudget(page, width, theme, source) {
     const reviewSummary = document.querySelector('.scene-project__review-dock > summary');
     const reviewBody = document.querySelector('.scene-project__review-body');
     const staleReviewPanels = Array.from(document.querySelectorAll('.scene-project__sidecar-panel--preview, .scene-project__sidecar-panel--compatibility')).length;
+    const fleetStrip = document.querySelector('.scene-project__fleet-strip');
+    const fleetCards = Array.from(document.querySelectorAll('.scene-project__fleet-strip-card'))
+      .filter((element) => {
+        const style = getComputedStyle(element);
+        return style.display !== 'none' && style.visibility !== 'hidden' && element.getClientRects().length > 0;
+      })
+      .map((element) => {
+        const rect = element.getBoundingClientRect();
+        return {
+          width: Math.round(rect.width),
+          height: Math.round(rect.height),
+          x: Math.round(rect.x),
+          y: Math.round(rect.y),
+          text: element.textContent?.trim().replace(/\s+/g, ' ').slice(0, 80) || '',
+        };
+      });
+    const firstLaneGroupHead = document.querySelector('.scene-project__lane-group-head');
+    const firstLaneStack = document.querySelector('.scene-project__lane-stack--nle');
+    const firstLane = document.querySelector('.scene-project__lane-stack--nle .scene-project__lane');
+    const firstLaneHeader = document.querySelector('.scene-project__lane-stack--nle .scene-project__lane > header');
+    const firstLaneCanvas = document.querySelector('.scene-project__lane-stack--nle .scene-project__lane-canvas');
+    const clipActions = document.querySelector('.scene-project__clip-actions');
     const sourceAdapters = document.querySelector('.scene-project__source-adapters');
     const sourceAdapterButtons = Array.from(document.querySelectorAll('.scene-project__source-adapters button'))
       .filter((element) => {
@@ -1029,6 +1054,9 @@ async function assertWaveformSpaceBudget(page, width, theme, source) {
       sidecar: rectOf(sidecar),
       timeline: rectOf(timeline),
       rail: rectOf(rail),
+      materialShelf: rectOf(materialShelf),
+      materialHeader: rectOf(materialHeader),
+      materialHeaderTools: rectOf(materialHeaderTools),
       commandHero: rectOf(commandHero),
       commandFocus: rectOf(commandFocus),
       commandActions: rectOf(commandActions),
@@ -1045,6 +1073,17 @@ async function assertWaveformSpaceBudget(page, width, theme, source) {
       reviewDockOpen: reviewDock?.hasAttribute('open') || false,
       reviewSummaryText: reviewSummary?.textContent?.trim().replace(/\s+/g, ' ').slice(0, 180) || '',
       staleReviewPanels,
+      fleetStrip: rectOf(fleetStrip),
+      fleetStripLayout: fleetStrip?.getAttribute('data-layout') || '',
+      fleetCards,
+      firstFleetRowCount: fleetCards.filter((card, _, all) => Math.abs(card.y - (all[0]?.y ?? card.y)) <= 2).length,
+      firstLaneGroupHead: rectOf(firstLaneGroupHead),
+      firstLaneGroupHeadLayout: firstLaneGroupHead?.getAttribute('data-layout') || '',
+      firstLaneStack: rectOf(firstLaneStack),
+      firstLane: rectOf(firstLane),
+      firstLaneHeader: rectOf(firstLaneHeader),
+      firstLaneCanvas: rectOf(firstLaneCanvas),
+      clipActions: rectOf(clipActions),
       sourceAdapters: rectOf(sourceAdapters),
       sourceAdapterLayout: sourceAdapters?.getAttribute('data-layout') || '',
       sourceAdapterButtons,
@@ -1064,12 +1103,17 @@ async function assertWaveformSpaceBudget(page, width, theme, source) {
     assert.ok(geometry.board.y - geometry.commandHero.y <= 96, `${width}px ${theme} ${source} timeline board must start close to the compact task spine: ${JSON.stringify(geometry)}`);
   }
   assert.ok(geometry.xiaonianNext?.height <= 22, `${width}px ${theme} ${source} next action must stay a compact line: ${JSON.stringify(geometry)}`);
+  assert.ok(geometry.materialHeaderTools, `${width}px ${theme} ${source} source intake must live in the waveform-pool header tools: ${JSON.stringify(geometry)}`);
+  assert.ok(geometry.materialHeader?.height <= (width <= 480 ? 104 : width <= 700 ? 76 : 42), `${width}px ${theme} ${source} waveform-pool header must stay compact after absorbing source tools: ${JSON.stringify(geometry)}`);
+  if (geometry.materialHeader && geometry.sourceAdapters && width > 480) {
+    assert.ok(Math.abs(geometry.sourceAdapters.y - geometry.materialHeader.y) <= 10, `${width}px ${theme} ${source} source intake must sit in the pool header, not a detached source row: ${JSON.stringify(geometry)}`);
+  }
   if (width > 480 && geometry.cards.length > 1) {
     const maxCardWidth = Math.max(...geometry.cards.map((card) => card.width));
     const minCardWidth = Math.min(...geometry.cards.map((card) => card.width));
-    assert.ok(maxCardWidth <= 124, `${width}px ${theme} ${source} waveform mini cards must not stretch into big blocks: ${JSON.stringify(geometry)}`);
-    assert.ok(minCardWidth >= 92, `${width}px ${theme} ${source} waveform mini cards must preserve thumbnail/metadata width: ${JSON.stringify(geometry)}`);
-    assert.ok(geometry.firstRowCardCount >= Math.min(3, geometry.cards.length), `${width}px ${theme} ${source} waveform pool should use the row before growing down: ${JSON.stringify(geometry)}`);
+    assert.ok(maxCardWidth <= 102, `${width}px ${theme} ${source} waveform mini cards must not stretch into big blocks: ${JSON.stringify(geometry)}`);
+    assert.ok(minCardWidth >= 76, `${width}px ${theme} ${source} waveform mini cards must preserve thumbnail/metadata width: ${JSON.stringify(geometry)}`);
+    assert.ok(geometry.firstRowCardCount >= Math.min(width >= 1024 ? 5 : 3, geometry.cards.length), `${width}px ${theme} ${source} waveform pool should use the row before growing down: ${JSON.stringify(geometry)}`);
   }
   assert.equal(geometry.sourceAdapterLayout, 'compact-intake-chips', `${width}px ${theme} ${source} source intake must declare compact chips, not a source board: ${JSON.stringify(geometry)}`);
   assert.equal(geometry.sourceAdapterButtons.length, 3, `${width}px ${theme} ${source} source intake must keep library/import/recording entry points visible: ${JSON.stringify(geometry)}`);
@@ -1082,6 +1126,24 @@ async function assertWaveformSpaceBudget(page, width, theme, source) {
   } else {
     const minSourceButtonHeight = Math.min(...geometry.sourceAdapterButtons.map((button) => button.height));
     assert.ok(minSourceButtonHeight >= 44, `${width}px ${theme} ${source} phone source intake must keep touch targets: ${JSON.stringify(geometry)}`);
+  }
+  if (geometry.fleetCards.length > 1 && width > 480) {
+    const maxFleetHeight = Math.max(...geometry.fleetCards.map((card) => card.height));
+    assert.equal(geometry.fleetStripLayout, 'compact-routing-rail', `${width}px ${theme} ${source} device fleet must declare the compact routing-rail contract: ${JSON.stringify(geometry)}`);
+    assert.ok(geometry.fleetStrip?.height <= (width <= 700 ? 92 : width <= 1100 ? 78 : 54), `${width}px ${theme} ${source} device fleet must be a compact routing rail, not a card section: ${JSON.stringify(geometry)}`);
+    assert.ok(maxFleetHeight <= (width <= 700 ? 72 : 46), `${width}px ${theme} ${source} device fleet cards must stay low-height: ${JSON.stringify(geometry)}`);
+    assert.ok(geometry.firstFleetRowCount >= Math.min(width >= 1440 ? 4 : 2, geometry.fleetCards.length), `${width}px ${theme} ${source} device fleet should use horizontal space before growing down: ${JSON.stringify(geometry)}`);
+  }
+  if (geometry.firstLaneGroupHead && geometry.firstLaneCanvas) {
+    assert.equal(geometry.firstLaneGroupHeadLayout, 'compact-score-head', `${width}px ${theme} ${source} device group header must declare compact score-head ownership: ${JSON.stringify(geometry)}`);
+    assert.ok(geometry.firstLaneGroupHead.height <= (width <= 480 ? 44 : width <= 700 ? 54 : 42), `${width}px ${theme} ${source} device lane group header must not dominate the timeline: ${JSON.stringify(geometry)}`);
+    assert.ok(geometry.firstLaneCanvas.height >= geometry.firstLaneGroupHead.height * (width <= 480 ? 1.1 : 1.35), `${width}px ${theme} ${source} timeline canvas must visually dominate the device header: ${JSON.stringify(geometry)}`);
+  }
+  if (geometry.firstLaneHeader && geometry.firstLaneCanvas) {
+    assert.ok(geometry.firstLaneCanvas.height >= geometry.firstLaneHeader.height * 1.45, `${width}px ${theme} ${source} waveform canvas must be taller than the per-track label row: ${JSON.stringify(geometry)}`);
+  }
+  if (geometry.clipActions) {
+    assert.ok(geometry.clipActions.height <= (width <= 480 ? 94 : 42), `${width}px ${theme} ${source} selected-clip actions must stay inline, not a bulky action board: ${JSON.stringify(geometry)}`);
   }
   if (geometry.templateCards.length > 1) {
     const maxTemplateHeight = Math.max(...geometry.templateCards.map((card) => card.height));
@@ -1390,12 +1452,22 @@ async function assertMobileNleTimelineReadable(page, label) {
   const stackBox = await groupLocator.locator('.scene-project__lane-stack--nle').boundingBox();
   assert.ok(stackBox?.width > 120 && stackBox.height >= 96, `${label} phone NLE track stack should remain visible: ${JSON.stringify(stackBox)}`);
   assert.equal(await groupLocator.locator('.scene-project__device-workbench, .scene-project__device-bus, .scene-project__channel-deck').count(), 0, `${label} phone must not keep retired workbench/bus/deck wrappers`);
-  assert.ok(await groupLocator.locator('.scene-project__lane-current').count() >= 1, `${label} phone first channel card should keep a current-value chip`);
-  assert.ok(await groupLocator.locator('.scene-project__lane-inline-meta').count() >= 1, `${label} phone first channel card should keep the desktop metadata structure`);
-  assert.ok(await groupLocator.locator('.scene-project__lane-canvas').count() >= 1, `${label} phone first channel card should keep the timeline canvas`);
-  assert.ok(await groupLocator.locator('.scene-project__lane-clip').count() >= 1, `${label} phone first channel card should keep a visible clip`);
-  assert.match(await groupLocator.locator('.scene-project__lane').first().innerText(), /(?:游戏短拍|导入波形|动作录制|待证据)[\s\S]*(?:\d+(?:\.\d+)?s|\d+(?:\.\d+)? 秒|待证据)[\s\S]*(?:起|阻断|计入|独立|×)/, `${label} phone channel visible text should keep concrete material, timing and start/countdown values`);
-  await assertCenterClickable(page, groupLocator.locator('.scene-project__lane').first(), `${label} phone first NLE lane`);
+  const firstLane = groupLocator.locator('.scene-project__lane').first();
+  assert.ok(await firstLane.locator('.scene-project__lane-current').count() >= 1, `${label} phone first channel card should keep a current-value chip`);
+  assert.ok(await firstLane.locator('.scene-project__lane-inline-meta').count() >= 1, `${label} phone first channel card should keep semantic waveform/start/loop/countdown metadata`);
+  assert.match(
+    await firstLane.locator('.scene-project__lane-inline-meta').getAttribute('aria-label') || '',
+    /波形[\s\S]*起点[\s\S]*循环[\s\S]*倒计时[\s\S]*叠放/,
+    `${label} phone compact header should retain concrete parameters semantically while the canvas owns the visible budget`,
+  );
+  assert.ok(await firstLane.locator('.scene-project__lane-canvas').count() >= 1, `${label} phone first channel card should keep the timeline canvas`);
+  assert.ok(await firstLane.locator('.scene-project__lane-clip').count() >= 1, `${label} phone first channel card should keep a visible clip`);
+  assert.match(
+    await firstLane.innerText(),
+    /(?:A 通道|B 通道|E 强弱|M 震动|游戏短拍|导入波形|动作录制|待证据)[\s\S]*(?:单层|叠\d+|\d+(?:\.\d+)?s|\d+(?:\.\d+)? 秒|%|待证据)/,
+    `${label} phone channel visible text should keep track identity, current value and timeline clip recognition without five parameter boxes`,
+  );
+  await assertCenterClickable(page, firstLane, `${label} phone first NLE lane`);
   assert.equal(await groupLocator.locator('.scene-project__channel-map').count(), 0, `${label} phone must not rely on the old duplicate channel shortcut layer`);
 }
 

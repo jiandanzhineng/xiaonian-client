@@ -262,6 +262,26 @@ not satisfy the user's broader screenshot critique: the global status strip,
 fleet strip, lane headers, waveform canvas and right inspector all still need a
 space-budget defect-class pass rather than another isolated button tweak.
 
+2026-08-12 screenshot space-budget defect-class correction: the next focused
+production slice treated the annotated screenshot as one IA/space-budget class,
+not as several independent visual nits. The current Workspace now absorbs
+source intake into the `波形池` header, shrinks waveform mini cards into a denser
+preview rail, declares device family controls as `compact-routing-rail`,
+declares device group headers as `compact-score-head`, collapses redundant
+disabled fleet +/- buttons, keeps channel capsules in the parent device header,
+and increases the measured timeline canvas budget relative to both the device
+group header and per-track label row. The browser verifier now fails if source
+chips detach from the pool header, fleet/device cards grow back into a section,
+lane headers dominate the canvas, right inspector steals the large-width visual
+budget, selected-clip actions become a board, recommended projects become tall
+cards, or old separate review panels return. Evidence level: `mock-tested` by
+script syntax, static layout contracts, waveform draft tests, targeted
+`320/light/library` and `1440/light/library` current-build browser shards and
+cleanup gates with zero residues. This is still not final product acceptance:
+the remaining mainline is a larger composition/ownership pass that makes the
+real first screen feel elegant, naturally one-page, directly manipulable and
+not like a compacted browser dump.
+
 2026-08-11 waveform-pool natural preview correction: the next production slice
 turns compact waveform mini cards into previewable source objects instead of
 static thumbnails plus a detached toolbar button. Hover, keyboard focus and a
