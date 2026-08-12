@@ -655,11 +655,10 @@ async function inspectWorkspace(page) {
       '.scene-project__source-adapters strong',
       '.scene-project__source-adapters small',
       '.scene-project__source-adapters em',
-      '.scene-project__quick strong',
-      '.scene-project__quick em',
+      '.scene-project__default-head strong',
+      '.scene-project__default-head small',
+      '.scene-project__default-summary em',
       '.scene-project__segments button',
-      '.scene-project__duration strong',
-      '.scene-project__duration small',
       '.scene-project__metrics em',
       '.scene-project__metrics strong',
       '.scene-project__timeline > header strong',
@@ -721,11 +720,12 @@ async function inspectWorkspace(page) {
       '.scene-project__templates > summary strong',
       '.scene-project__templates > summary small',
       '.scene-project__template-summary-values em',
-      '.scene-project__template-card strong',
-      '.scene-project__template-card small',
+      '.scene-project__template-chip strong',
+      '.scene-project__template-chip small',
       '.scene-project__template-kicker',
       '.scene-project__template-chips em',
       '.scene-project__template-lesson',
+      '.scene-project__default-summary em',
       '.scene-project__sidecar-summary-values em',
       '.scene-project__preview > header strong',
       '.scene-project__preview > header span',
@@ -962,9 +962,42 @@ async function assertWaveformSpaceBudget(page, width, theme, source) {
     const board = document.querySelector('.scene-project__board');
     const xiaonianChip = document.querySelector('.scene-project__xiaonian-projection');
     const xiaonianNext = document.querySelector('.scene-project__xiaonian-next');
-    const templateGrid = document.querySelector('.scene-project__template-grid');
-    const controlSummary = document.querySelector('.scene-project__sidecar-panel--controls > summary');
-    const controlDeck = document.querySelector('.scene-project__control-deck');
+    const templateRail = document.querySelector('.scene-project__template-rail');
+    const templateGrid = document.querySelector('.scene-project__template-rail-grid');
+    const defaultDock = document.querySelector('.scene-project__default-dock');
+    const defaultHead = document.querySelector('.scene-project__default-head');
+    const defaultChipStrip = document.querySelector('.scene-project__default-chip-strip');
+    const defaultValuePickers = Array.from(document.querySelectorAll('.scene-project__default-dock .scene-project__value-picker'))
+      .filter((element) => {
+        const style = getComputedStyle(element);
+        return style.display !== 'none' && style.visibility !== 'hidden' && element.getClientRects().length > 0;
+      })
+      .map((element) => {
+        const rect = element.getBoundingClientRect();
+        return {
+          width: Math.round(rect.width),
+          height: Math.round(rect.height),
+          x: Math.round(rect.x),
+          y: Math.round(rect.y),
+          text: (element.innerText || element.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 80),
+        };
+      });
+    const selectedTrackValuePickers = Array.from(document.querySelectorAll('.scene-project__track-editor .scene-project__value-picker'))
+      .filter((element) => {
+        const style = getComputedStyle(element);
+        return style.display !== 'none' && style.visibility !== 'hidden' && element.getClientRects().length > 0;
+      })
+      .map((element) => {
+        const rect = element.getBoundingClientRect();
+        return {
+          width: Math.round(rect.width),
+          height: Math.round(rect.height),
+          x: Math.round(rect.x),
+          y: Math.round(rect.y),
+          text: (element.innerText || element.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 80),
+        };
+      });
+    const staleControlPanels = Array.from(document.querySelectorAll('.scene-project__sidecar-panel--controls, .scene-project__control-deck, .scene-project__quick')).length;
     const reviewDock = document.querySelector('.scene-project__review-dock');
     const reviewSummary = document.querySelector('.scene-project__review-dock > summary');
     const reviewBody = document.querySelector('.scene-project__review-body');
@@ -982,7 +1015,7 @@ async function assertWaveformSpaceBudget(page, width, theme, source) {
           height: Math.round(rect.height),
           x: Math.round(rect.x),
           y: Math.round(rect.y),
-          text: element.textContent?.trim().replace(/\s+/g, ' ').slice(0, 80) || '',
+          text: (element.innerText || element.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 80),
         };
       });
     const firstLaneGroupHead = document.querySelector('.scene-project__lane-group-head');
@@ -1004,7 +1037,7 @@ async function assertWaveformSpaceBudget(page, width, theme, source) {
           height: Math.round(rect.height),
           x: Math.round(rect.x),
           y: Math.round(rect.y),
-          text: element.textContent?.trim().replace(/\s+/g, ' ').slice(0, 80) || '',
+          text: (element.innerText || element.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 80),
           ariaLabel: element.getAttribute('aria-label') || '',
         };
       });
@@ -1023,7 +1056,7 @@ async function assertWaveformSpaceBudget(page, width, theme, source) {
           text: element.textContent?.trim().replace(/\s+/g, ' ').slice(0, 80) || '',
         };
       });
-    const templateCards = Array.from(document.querySelectorAll('.scene-project__template-card'))
+    const templateCards = Array.from(document.querySelectorAll('.scene-project__template-chip'))
       .filter((element) => {
         const style = getComputedStyle(element);
         return style.display !== 'none' && style.visibility !== 'hidden' && element.getClientRects().length > 0;
@@ -1035,7 +1068,7 @@ async function assertWaveformSpaceBudget(page, width, theme, source) {
           height: Math.round(rect.height),
           x: Math.round(rect.x),
           y: Math.round(rect.y),
-          text: element.textContent?.trim().replace(/\s+/g, ' ').slice(0, 80) || '',
+          text: (element.innerText || element.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 80),
         };
       });
     const rectOf = (element) => {
@@ -1064,9 +1097,21 @@ async function assertWaveformSpaceBudget(page, width, theme, source) {
       xiaonianChip: rectOf(xiaonianChip),
       xiaonianNext: rectOf(xiaonianNext),
       commandHeroLayout: commandHero?.getAttribute('data-layout') || '',
+      sidecarLayout: sidecar?.getAttribute('data-layout') || '',
+      templateRail: rectOf(templateRail),
+      templateRailLayout: templateRail?.getAttribute('data-layout') || '',
       templateGrid: rectOf(templateGrid),
-      controlSummary: rectOf(controlSummary),
-      controlDeck: rectOf(controlDeck),
+      defaultDock: rectOf(defaultDock),
+      defaultDockLayout: defaultDock?.getAttribute('data-layout') || '',
+      defaultHead: rectOf(defaultHead),
+      defaultChipStrip: rectOf(defaultChipStrip),
+      defaultValuePickers,
+      defaultValuePickerRowCount: defaultValuePickers.length
+        ? new Set(defaultValuePickers.map((picker) => picker.y)).size
+        : 0,
+      selectedTrackValuePickers,
+      defaultDockText: (defaultDock?.innerText || defaultDock?.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 240),
+      staleControlPanels,
       reviewDock: rectOf(reviewDock),
       reviewSummary: rectOf(reviewSummary),
       reviewBody: rectOf(reviewBody),
@@ -1148,14 +1193,27 @@ async function assertWaveformSpaceBudget(page, width, theme, source) {
   if (geometry.templateCards.length > 1) {
     const maxTemplateHeight = Math.max(...geometry.templateCards.map((card) => card.height));
     const maxTemplateWidth = Math.max(...geometry.templateCards.map((card) => card.width));
-    assert.ok(maxTemplateHeight <= (width <= 480 ? 72 : 90), `${width}px ${theme} ${source} recommended projects must be compact template chips, not tall cards: ${JSON.stringify(geometry)}`);
-    assert.ok(maxTemplateWidth <= (width <= 480 ? 120 : 260), `${width}px ${theme} ${source} recommended projects must not stretch into gallery cards: ${JSON.stringify(geometry)}`);
+    assert.equal(geometry.templateRailLayout, 'compact-template-rail', `${width}px ${theme} ${source} recommended projects must declare compact-template-rail, not a gallery drawer: ${JSON.stringify(geometry)}`);
+    assert.ok(maxTemplateHeight <= (width <= 480 ? 60 : 64), `${width}px ${theme} ${source} recommended projects must be compact template chips, not tall cards: ${JSON.stringify(geometry)}`);
+    assert.ok(maxTemplateWidth <= (width <= 480 ? 120 : 180), `${width}px ${theme} ${source} recommended projects must not stretch into gallery cards: ${JSON.stringify(geometry)}`);
     assert.ok(geometry.firstRowTemplateCount >= Math.min(3, geometry.templateCards.length), `${width}px ${theme} ${source} recommended projects should use one rail before growing down: ${JSON.stringify(geometry)}`);
   }
-  assert.ok(geometry.controlSummary?.height <= (width <= 480 ? 44 : 42), `${width}px ${theme} ${source} rhythm/countdown summary must stay a compact current-value row: ${JSON.stringify(geometry)}`);
-  if (geometry.controlDeck?.height) {
-    assert.ok(geometry.controlDeck.height <= (width <= 480 ? 720 : 470), `${width}px ${theme} ${source} rhythm/countdown inspector must not become a tall management board: ${JSON.stringify(geometry)}`);
+  assert.equal(geometry.sidecarLayout, 'selected-object-dock', `${width}px ${theme} ${source} right sidecar must be selected-object-first: ${JSON.stringify(geometry)}`);
+  assert.equal(geometry.defaultDockLayout, 'compact-defaults', `${width}px ${theme} ${source} rhythm/countdown defaults must be a compact dock, not a sidecar control center: ${JSON.stringify(geometry)}`);
+  assert.equal(geometry.staleControlPanels, 0, `${width}px ${theme} ${source} old rhythm/control sidecar panels must not exist: ${JSON.stringify(geometry)}`);
+  assert.ok(geometry.defaultDock?.height <= (width <= 480 ? 620 : width <= 900 ? 440 : 218), `${width}px ${theme} ${source} global defaults must remain a current-value dock, not a tall parameter manager: ${JSON.stringify(geometry)}`);
+  assert.ok(geometry.defaultHead?.height <= (width <= 480 ? 52 : 38), `${width}px ${theme} ${source} global defaults summary must stay compact: ${JSON.stringify(geometry)}`);
+  assert.ok(geometry.defaultChipStrip?.height <= (width <= 480 ? 520 : width <= 900 ? 420 : 122), `${width}px ${theme} ${source} global defaults controls must not become a tall management board: ${JSON.stringify(geometry)}`);
+  if (width >= 1024 && geometry.defaultValuePickers.length >= 5) {
+    const maxDefaultPickerHeight = Math.max(...geometry.defaultValuePickers.map((picker) => picker.height));
+    assert.ok(geometry.defaultValuePickerRowCount <= 3, `${width}px ${theme} ${source} global defaults must use a dense two-column current-value grid before growing down: ${JSON.stringify(geometry)}`);
+    assert.ok(maxDefaultPickerHeight <= 38, `${width}px ${theme} ${source} global default current-value controls must stay compact, not form cards: ${JSON.stringify(geometry)}`);
   }
+  if (width >= 1024 && geometry.selectedTrackValuePickers.length >= 3) {
+    const maxSelectedPickerHeight = Math.max(...geometry.selectedTrackValuePickers.map((picker) => picker.height));
+    assert.ok(maxSelectedPickerHeight <= 50, `${width}px ${theme} ${source} selected-track current-value controls must stay inline, not tall form cards: ${JSON.stringify(geometry)}`);
+  }
+  assert.match(geometry.defaultDockText, /全局默认[\s\S]*强\s*\d+%[\s\S]*速\s*\d+%[\s\S]*倒计时/, `${width}px ${theme} ${source} global defaults must expose current values in place: ${JSON.stringify(geometry)}`);
   assert.equal(geometry.staleReviewPanels, 0, `${width}px ${theme} ${source} preview and compatibility checks must share one review dock, not two sidecar panels: ${JSON.stringify(geometry)}`);
   assert.ok(geometry.reviewSummary?.height <= (width <= 480 ? 44 : 38), `${width}px ${theme} ${source} review dock summary must stay compact: ${JSON.stringify(geometry)}`);
   assert.match(geometry.reviewSummaryText, /检查[\s\S]*(待设备|\d+ 设备)[\s\S]*(待轨道|\d+ 轨)/, `${width}px ${theme} ${source} review dock should summarize preview and compatibility in one row: ${JSON.stringify(geometry)}`);
@@ -1589,12 +1647,12 @@ async function main() {
             progress(`library interactions @ ${width}px ${theme}`);
             const templatePanel = page.locator('.scene-project__templates');
             const templateSummaryText = await templatePanel.locator(':scope > summary').innerText();
-            assert.match(templateSummaryText, /模板[\s\S]*\d+\s*个[\s\S]*(?:可拆|已套用)/);
+            assert.match(templateSummaryText, /推荐工程[\s\S]*\d+\s*个[\s\S]*(?:可拆|已套用)/);
             assert.doesNotMatch(templateSummaryText, /三设备错峰|不是黑盒播放|E 电输出默认等证据/, 'collapsed template helper must be a compact summary, not a visible card board');
             assert.equal(await templatePanel.getAttribute('open'), null, 'recommended projects must start closed so the timeline owns the first task surface');
             await templatePanel.evaluate((element) => { element.open = true; });
             const templatePanelText = await templatePanel.innerText();
-            assert.match(templatePanelText, /模板[\s\S]*三设备错峰/);
+            assert.match(templatePanelText, /推荐工程[\s\S]*三设备错峰/);
             assert.doesNotMatch(templatePanelText, /不是黑盒播放[\s\S]*E 电输出默认等证据/, 'expanded template rail must still avoid long lesson copy bloat');
             const triDeviceTemplate = templatePanel.getByRole('button', { name: /三设备错峰[\s\S]*不是黑盒播放/ });
             await assertCenterClickable(page, triDeviceTemplate, 'transparent waveform project template');
@@ -1603,23 +1661,27 @@ async function main() {
             const historyDock = page.locator('.scene-project__history-dock');
             const historyMessage = async () => await historyDock.locator('.scene-project__history-live').getAttribute('aria-label') || '';
             assert.equal(await page.locator('.scene-project__history-drawer, .scene-project__history-page, .scene-project__history-manager, .scene-project__history-board').count(), 0, 'workspace history must stay in the command hero, not become another manager surface');
-            assert.match(await historyDock.innerText(), /还没有修改[\s\S]*撤销[\s\S]*重做/, 'fresh workspace history dock should explain there is no reversible edit yet');
+            assert.match(await historyDock.innerText(), /(?:未修改|还没有修改)[\s\S]*撤销[\s\S]*重做/, 'fresh workspace history dock should explain there is no reversible edit yet');
             assert.equal(await historyDock.getByRole('button', { name: /没有可撤销操作/ }).isDisabled(), true, 'undo starts disabled before any workspace edit');
             assert.equal(await historyDock.getByRole('button', { name: /没有可重做操作/ }).isDisabled(), true, 'redo starts disabled before any workspace edit');
             await triDeviceTemplate.click();
-            await page.waitForFunction(() => document.querySelector('.scene-project__history-dock')?.textContent?.includes('刚刚：套用 三设备错峰'));
-            assert.match(await historyDock.innerText(), /刚刚：套用 三设备错峰[\s\S]*撤销[\s\S]*重做/, 'template application should create visible recent-action feedback');
+            await page.waitForFunction(() => document.querySelector('.scene-project__history-live')?.getAttribute('aria-label')?.includes('刚刚：套用 三设备错峰'));
+            assert.match(await historyMessage(), /刚刚：套用 三设备错峰/, 'template application should preserve the full recent-action meaning for assistive tech');
+            assert.match(await historyDock.innerText(), /刚 套模板[\s\S]*撤销[\s\S]*重做/, 'template application should create compact visible recent-action feedback');
             assert.equal(await historyDock.getByRole('button', { name: /撤销 套用 三设备错峰/ }).isEnabled(), true, 'template application should enable undo');
             assert.equal(await historyDock.getByRole('button', { name: /没有可重做操作/ }).isDisabled(), true, 'new edit should clear redo');
             assert.equal(await triDeviceTemplate.getAttribute('data-active'), 'true', `${width}px ${theme} template card should show active state`);
             await clickVerified(page, historyDock.getByRole('button', { name: /撤销 套用 三设备错峰/ }), 'workspace history undo');
-            await page.waitForFunction(() => document.querySelector('.scene-project__history-dock')?.textContent?.includes('已撤销：套用 三设备错峰'));
+            await page.waitForFunction(() => document.querySelector('.scene-project__history-live')?.getAttribute('aria-label')?.includes('已撤销：套用 三设备错峰'));
+            assert.match(await historyMessage(), /已撤销：套用 三设备错峰/, 'undo should preserve the full reverted-action meaning for assistive tech');
             assert.equal(await triDeviceTemplate.getAttribute('data-active'), 'false', `${width}px ${theme} undo should clear the active template state`);
             assert.equal(await page.locator('.scene-project__command-track').innerText(), preTemplateTrackText, `${width}px ${theme} undo should restore the pre-template selected track`);
             assert.equal(await page.locator('.scene-project__command-stats').innerText(), preTemplateStatsText, `${width}px ${theme} undo should restore the pre-template summary stats`);
             assert.equal(await historyDock.getByRole('button', { name: /重做 套用 三设备错峰/ }).isEnabled(), true, 'undo should enable redo for the same template edit');
             await clickVerified(page, historyDock.getByRole('button', { name: /重做 套用 三设备错峰/ }), 'workspace history redo');
-            await page.waitForFunction(() => document.querySelector('.scene-project__history-dock')?.textContent?.includes('已重做：套用 三设备错峰'));
+            await page.waitForFunction(() => document.querySelector('.scene-project__history-live')?.getAttribute('aria-label')?.includes('已重做：套用 三设备错峰'));
+            assert.match(await historyMessage(), /已重做：套用 三设备错峰/, 'redo should preserve the full replayed-action meaning for assistive tech');
+            assert.match(await historyDock.innerText(), /重 套模板[\s\S]*撤销[\s\S]*重做/, 'redo should keep visible history compact instead of forcing long log text');
             assert.equal(await triDeviceTemplate.getAttribute('data-active'), 'true', `${width}px ${theme} redo should restore the active template state`);
             assert.equal(await historyDock.getByRole('button', { name: /没有可重做操作/ }).isDisabled(), true, 'redo should be empty immediately after replaying the template edit');
             const templatedCommand = page.locator('.scene-project__command-hero');
@@ -1720,12 +1782,13 @@ async function main() {
             assert.equal(await firstMiniMaterialCard.getAttribute('data-preview'), 'true', 'hovering a material mini card should start output-free preview in place');
             assert.equal(await firstMiniMaterialCard.getAttribute('data-preview-intent'), 'hover', 'hover preview should record its interaction source');
             assert.match(await firstMiniMaterialCard.innerText(), /预览\s*·\s*不输出/, 'previewed material card should show an in-card output-free note');
-            assert.match(await page.locator('.scene-project__material-shelf').innerText(), /正在缩略预览[\s\S]*不输出设备|预览中\s*·\s*不输出/, 'material shelf should announce output-free preview from hover/focus, not only from toolbar buttons');
+            assert.match(await firstMiniMaterialCard.getAttribute('aria-label'), /当前正在不输出设备预览/, 'natural hover preview should keep the output-free state on the previewed card without stealing the shelf status');
             await page.locator('.scene-project__source-adapters button').first().hover();
             assert.notEqual(await firstMiniMaterialCard.getAttribute('data-preview'), 'true', 'material hover preview should clear when pointer leaves the card');
             await firstMiniMaterialCard.focus();
             assert.equal(await firstMiniMaterialCard.getAttribute('data-preview'), 'true', 'keyboard focus should start the same output-free material preview');
             assert.equal(await firstMiniMaterialCard.getAttribute('data-preview-intent'), 'focus', 'focus preview should record its interaction source');
+            assert.match(await firstMiniMaterialCard.getAttribute('aria-label'), /当前正在不输出设备预览/, 'keyboard focus preview should keep the output-free state on the previewed card');
             await page.keyboard.press('Escape');
             assert.notEqual(await firstMiniMaterialCard.getAttribute('data-preview'), 'true', 'Escape should clear keyboard material preview without changing selection');
             await firstMiniMaterialCard.dispatchEvent('pointerdown', { pointerId: 41, pointerType: 'touch', isPrimary: true, button: 0, buttons: 1 });
@@ -1890,11 +1953,10 @@ async function main() {
             await materialExpand.click();
             assert.equal(await materialExpand.getAttribute('aria-expanded'), 'false', 'waveform pool should return to compact mini-card state before first-viewport checks');
             await assertWaveformSpaceBudget(page, width, theme, source);
-            const controlDeckPanel = page.locator('.scene-project__sidecar-panel--controls');
-            await controlDeckPanel.evaluate((element) => { element.open = true; });
-            const deckText = await page.locator('.scene-project__control-deck').innerText();
-            assert.match(await controlDeckPanel.locator(':scope > summary').innerText(), /全局默认[\s\S]*强 88%[\s\S]*速 96%[\s\S]*24 秒/);
-            const controlDeckGeometry = await page.locator('.scene-project__control-deck').evaluate((element) => {
+            const defaultDock = page.locator('.scene-project__default-dock');
+            const deckText = await defaultDock.innerText();
+            assert.match(await defaultDock.locator('.scene-project__default-head').innerText(), /全局默认[\s\S]*强 88%[\s\S]*速 96%[\s\S]*24 秒/);
+            const defaultDockGeometry = await defaultDock.evaluate((element) => {
               const rect = element.getBoundingClientRect();
               return {
                 width: Math.round(rect.width),
@@ -1902,9 +1964,9 @@ async function main() {
                 text: element.textContent?.trim().replace(/\s+/g, ' ').slice(0, 180) || '',
               };
             });
-            assert.ok(controlDeckGeometry.height <= (width <= 480 ? 720 : 470), `${width}px ${theme} rhythm/countdown deck must stay compact after expansion: ${JSON.stringify(controlDeckGeometry)}`);
-            assert.match(deckText, /强弱[\s\S]*明显 · 88%/);
-            assert.match(deckText, /速度[\s\S]*平稳 · 96%/);
+            assert.ok(defaultDockGeometry.height <= (width <= 480 ? 720 : 520), `${width}px ${theme} rhythm/countdown defaults must stay compact and selected-object-secondary: ${JSON.stringify(defaultDockGeometry)}`);
+            assert.match(deckText, /强弱[\s\S]*88%/);
+            assert.match(deckText, /速度[\s\S]*96%/);
             assert.match(deckText, /循环[\s\S]*3 次/);
             assert.match(deckText, /片段时长[\s\S]*6 秒/);
             assert.match(deckText, /倒计时[\s\S]*24 秒/);
@@ -1913,23 +1975,26 @@ async function main() {
             assert.equal(await page.locator('.scene-project__lane-stepper, .scene-project__lane-current-controls, .scene-project__lane-position-control').count(), 0, 'timeline lanes must not expose retired inline remote controls');
             assert.ok(await page.locator('.scene-project__value-range').count() >= 8, 'current-value controls must provide range scrubbing as the primary visible adjustment');
             assert.ok(await page.locator('.scene-project__track-editor .scene-project__value-range').count() >= 3, 'selected-track inspector must provide range scrubbing for duration, loop and start');
-            const strengthControl = page.locator('.scene-project__control-deck .scene-project__value-picker--feel').filter({ hasText: '强弱' }).first();
+            const strengthControl = defaultDock.locator('.scene-project__value-picker--feel').filter({ hasText: '强弱' }).first();
+            assert.equal(await strengthControl.locator('strong').getAttribute('title'), '明显 · 88%');
+            const speedControl = defaultDock.locator('.scene-project__value-picker--feel').filter({ hasText: '速度' }).first();
+            assert.equal(await speedControl.locator('strong').getAttribute('title'), '平稳 · 96%');
             await setRangeValue(page, strengthControl.locator('.scene-project__value-range'), '118', 'global strength current-value');
-            assert.match(await strengthControl.innerText(), /推进 · 118%/);
+            assert.match(await strengthControl.innerText(), /118%/);
+            assert.equal(await strengthControl.locator('strong').getAttribute('title'), '推进 · 118%');
             await strengthControl.locator('input[type="number"]').fill('123');
-            assert.match(await strengthControl.innerText(), /推进 · 123%/);
+            assert.match(await strengthControl.innerText(), /123%/);
+            assert.equal(await strengthControl.locator('strong').getAttribute('title'), '推进 · 123%');
             await strengthControl.locator('.scene-project__preset-drawer').evaluate((element) => { element.open = true; });
             assert.match(await strengthControl.locator('.scene-project__preset-cloud').innerText(), /轻触 · 15%[\s\S]*峰值 · 150%/);
             await strengthControl.getByRole('button', { name: '存当前' }).click();
             assert.match(await strengthControl.locator('.scene-project__preset-cloud').innerText(), /推进 · 123%/);
             await strengthControl.getByRole('button', { name: '移出' }).click();
             assert.doesNotMatch(await strengthControl.locator('.scene-project__preset-cloud').innerText(), /123%/);
-            const speedControl = page.locator('.scene-project__control-deck .scene-project__value-picker--feel').filter({ hasText: '速度' }).first();
             await speedControl.locator('.scene-project__preset-drawer').evaluate((element) => { element.open = true; });
             assert.match(await speedControl.locator('.scene-project__preset-cloud').innerText(), /慢推 · 25%[\s\S]*冲刺 · 200%/);
             await strengthControl.locator('.scene-project__preset-drawer').evaluate((element) => { element.open = false; });
             await speedControl.locator('.scene-project__preset-drawer').evaluate((element) => { element.open = false; });
-            await controlDeckPanel.evaluate((element) => { element.open = false; });
             assert.match(boardText, /YCY EMS V2 #1[\s\S]*B 通道[\s\S]*游戏短拍[\s\S]*2s×5 @1s/);
             assert.match(boardText, /YCY EMS V2 #1[\s\S]*B 通道[\s\S]*起点 1 秒 · 2 秒 × 5/);
             const dglabGroup = page.locator('.scene-project__lane-group').filter({ hasText: 'DG-Lab V4 #1' });
@@ -1970,7 +2035,8 @@ async function main() {
             assert.equal(await ycyBFirstClip.locator('.scene-project__clip-handle').count(), 2, 'selected timeline clip needs start and end handles');
             const startControlText = await ycyBStartControl.innerText();
             assert.match(startControlText, /起点[\s\S]*1 秒/);
-            assert.match(startControlText, /拖片段|拖动片段|拉两端|拖拉片段/);
+            const startControlHint = await ycyBStartControl.locator('header small').innerText();
+            assert.match(startControlHint, /拖片段|拖动片段|拉两端|拖拉片段/);
             await setRangeValue(page, ycyBStartControl.locator('.scene-project__value-range'), '0.75', 'YCY EMS B inspector start offset');
             assert.match(await ycyBEditor.innerText(), /起点 0\.75 秒/);
             await ycyBStartControl.locator('input[type="number"]').fill('0.5');
@@ -2025,7 +2091,7 @@ async function main() {
             progress(`library layout-only @ ${width}px ${theme}`);
             const templatePanel = page.locator('.scene-project__templates');
             const templateSummaryText = await templatePanel.locator(':scope > summary').innerText();
-            assert.match(templateSummaryText, /模板[\s\S]*\d+\s*个[\s\S]*(?:可拆|已套用)/);
+            assert.match(templateSummaryText, /推荐工程[\s\S]*\d+\s*个[\s\S]*(?:可拆|已套用)/);
             assert.equal(await templatePanel.getAttribute('open'), null, 'layout-only library shards must keep recommended projects closed by default');
             const materialShelfText = await page.locator('.scene-project__material-shelf').innerText();
             assert.match(materialShelfText, /波形池[\s\S]*(游戏短拍|导入文件|录制动作)/);

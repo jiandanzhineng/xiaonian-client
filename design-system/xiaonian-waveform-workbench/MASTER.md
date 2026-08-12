@@ -99,6 +99,18 @@ the inspector edits only the selected object; routing/protocol translation maps
 the project to external devices. Do not turn the workbench into a browser-like
 dump, giant gallery, row matrix, duplicate studio or detached control page.
 
+The data and event model sets the visual ceiling. Signal Loom UI slices must
+name the model they expose before styling it: source material records, concrete
+device instances, typed capability lanes, clips/regions, playhead, selection,
+history, preview, transparent templates, routing/translation and evidence.
+The UI should reveal and manipulate these objects directly instead of hiding a
+weak model behind parameter panels, console replicas, detached managers or
+decorative components. Smart defaults and recommended projects are transparent
+learning templates that write editable timeline objects; every edit needs
+immediate feedback plus undo/cancel or safe recovery. Progressive disclosure
+starts from the manipulated object and may not remove capability required at
+that point of action.
+
 Functional hero carries current scene, device group, total countdown, STOP,
 safety/model/device status, next action and XiaoNian context. It is not a
 marketing headline.
@@ -138,6 +150,12 @@ unclear, motion has no task causality, or the primary object disappears behind
 large cards/drawers. Polished mockups outside the real XiaoNian shell or
 Workspace are exploration only. Browser/Electron evidence must cover the
 project matrix before any visual acceptance claim.
+
+Model acceptance is part of visual acceptance. A slice cannot pass by changing
+theme, type, spacing or component shape if the production surface still lacks
+editable clips/regions, visible selection, current-object inspector ownership,
+transparent template expansion, immediate feedback, undo/cancel, preview state
+or routing evidence for the action it presents.
 
 ## Production Adoption Log
 
@@ -392,3 +410,18 @@ repeated handoff and exact `YCY EMS V2 #1 · B 通道` reselection. This is
 selected-track continuity only; Settings/pet/game/story/voice repair capsules,
 model suggestion-to-editor-intent review, persistent comments, packaged/native,
 low-resource, real-user and hardware evidence remain blocked.
+
+2026-08-12 `mock-tested`: the nineteenth production adoption slice reinforces
+selected-object inspector ownership. The real sidecar now declares
+`data-layout="selected-object-dock"`, keeps the selected track editor first,
+replaces the old global-default sidecar panel plus `.scene-project__control-deck`
+with a compact `.scene-project__default-dock`, and turns recommended projects
+from a drawer/card board into `.scene-project__template-rail` /
+`.scene-project__template-chip`. This adopts current-object focus, compact
+stateful controls and timeline-supporting template chips while rejecting global
+parameter boards, giant template galleries, hidden sidecar control centers,
+long visible history logs and any Aceternity runtime import. Static and browser
+contracts now reject the old class shapes and measure dock/rail budgets. This
+is a focused ownership/density repair only; the annotated user screenshot still
+blocks full workbench acceptance for global status, source intake, fleet/header
+height, timeline visual dominance and right-inspector form density.

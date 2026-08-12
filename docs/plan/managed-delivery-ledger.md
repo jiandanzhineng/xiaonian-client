@@ -115,6 +115,37 @@ marketing hero copy, a shallow screenshot page, or another huge card pile. Next
 production work must start with an ownership/duplication purge before visual
 styling.
 
+2026-08-12 creative-tool reference correction: the new reference note about
+Premiere Pro, Final Cut Pro, FL Studio and GarageBand is persisted as a product
+rule, not a request to imitate skins. The adopted lesson is that data and event
+models determine the UI ceiling. For XiaoNian this means source material
+records, concrete device instances, typed capability lanes, clips/regions,
+playhead, selection, history, output-free preview, transparent templates,
+routing/translation and evidence must exist as the model exposed by the UI.
+Smart defaults and recommended projects are transparent learning templates that
+write editable real timeline objects. Every user action needs immediate
+feedback plus undo/cancel or safe recovery. Rejected are parameter-panel-first
+workflows, black-box play buttons, copied console screens, duplicate source
+studios, sidecar global-default islands and feature-reduced simple/pro splits.
+Evidence level: `implemented` for durable rule persistence; current visible
+Workspace acceptance remains `blocked`.
+
+2026-08-12 selected-object sidecar/template-rail correction: the latest focused
+production slice retires the old right-column global-default `details` plus
+`.scene-project__control-deck` as a sidecar management board. The real
+Workspace now declares `data-layout="selected-object-dock"`, keeps the selected
+track editor first, moves global defaults into a compact `.scene-project__default-dock`
+with current-value chips, and turns recommended projects into a compact
+`.scene-project__template-rail` rather than a tall card drawer. Static and
+browser contracts reject the stale sidecar control panel, old template drawer/
+grid/card names, long visible history log labels, and hidden phone stack copy.
+Evidence level: focused `mock-tested` after static tests and current browser
+preview/shards; whole-workbench flagship acceptance remains `blocked`. The
+annotated screenshot `/Users/apple/Documents/未命名.png` remains current defect
+evidence for the next slice: global status cards, source buttons, fleet/device
+headers, timeline visual budget and right inspector density still require a
+coherent space-budget pass.
+
 2026-08-11 actual-use-first and flagship-quality correction: the user clarified
 that XiaoNian must be beautiful, useful and intuitive together, close to an
 Apple-level priority/feel standard, and strong enough to serve as a flagship
@@ -1032,7 +1063,7 @@ Updated: 2026-08-09.
 | P0 | Add GDDZ latency instrumentation before optimizing models | Backend HTTP route, output-scheduler and replay-player P50/P95/P99 baseline is `mock-tested` through `/api/diagnostics/latency`; UI input, intent, model first-token, tool, dispatch, readback, auto-stop, low-end benchmark, fresh install and hardware latency remain `blocked` |
 | P0 | Correct the GDDZ desktop information architecture against the refactored `main` baseline | `implemented`: `2026-08-09-desktop-capability-responsibility-audit.md` inventories ownership and missing depth. Conversation-first cold start and separate pet are `mock-tested`; latest user review rejects the independent control-center destination. Acceptance now requires `小念/工作区/玩法/设置` plus contextual global state, with device/control settings in Settings, realtime waveform/scene work in Workspace and raw audit in advanced diagnostics, followed by full visual/interaction evidence |
 | P0 | Replace the in-client pet panel with a true global desktop pet window | Separate renderer/lifecycle plus compact-orb/expanded-card native geometry, sender-scoped layout IPC, v2 anchor/diameter/card persistence, direct orb resize, visible southeast card resize, keyboard movement, negative-coordinate contract tests and current Electron CDP edge screenshots are `mock-tested`. Remaining acceptance is full eight-edge live verification, multi-display/DPI/disconnect/restart matrix, main-client native size controls, packaged platforms, fresh install, low-resource measurement and real-user acceptance |
-| P0 | Consolidate waveform authoring, replay and multi-device scenes into one native workspace | `mock-tested`: one desktop workspace owns `波形库`, YCY audio/recording input and Pulse-file import; a canonical explicit-unit project compiles logical DG-Lab V3/V4, YCY EMS V1/V2 and fail-closed CUNZHI01 electrical targets plus typed YCY cup/enema/CUNZHI01 action tracks, with per-target fidelity and a non-executable final-zero plan. Still required: visual multi-track editing, deterministic virtual scene scheduling/readback/drift/disconnect/stop acknowledgement, ownership/late-action fencing, undo/version, stale-preview revisioning, progress/history, project migration and recovery. Physical binding and Tavern editor convergence remain blocked |
+| P0 | Consolidate waveform authoring, replay and multi-device scenes into one native workspace | `mock-tested`: one desktop workspace owns `波形库`, YCY audio/recording input and Pulse-file import; a canonical explicit-unit project compiles logical DG-Lab V3/V4, YCY EMS V1/V2 and fail-closed CUNZHI01 electrical targets plus typed YCY cup/enema/CUNZHI01 action tracks, with per-target fidelity and a non-executable final-zero plan. The durable model gate now requires source material records, device instances, typed lanes, clips/regions, playhead, selection, history, output-free preview, transparent templates, routing/translation and evidence to be exposed before visual acceptance. Still required: deterministic virtual scene scheduling/readback/drift/disconnect/stop acknowledgement, persistent project materials, richer timeline drawing, durable undo/version, stale-preview revisioning, project migration and recovery. Physical binding and Tavern editor convergence remain blocked |
 | P1 | Prove installed-client activation and compatibility fallback | `mock-tested`: exact three-source URL grammar, cold/warm/macOS lifecycle, main-renderer-ready queue, sender guards, live current-worktree second-instance dispatch and two mutation controls. Still `blocked`: signed packaged macOS/Windows/Linux registration and OS dispatch, clean install/upgrade/competing install, unavailable-client recovery and safe Tavern editor convergence |
 | P1 | Extend safe role cards and global pet personalization beyond the current workbenches | `mock-tested`: JSON role-card preview/apply/export and independent revision-aware pet appearance, motion, size, density, docking, opacity, interaction frequency, behavior and performance settings passed adversarial tests and current production-browser matrices. Remaining evidence is avatar assets, PNG/YAML cards, cloud and multi-client conflict recovery, multiple roles, per-character preferences, Electron-native file dialogs, fresh install and real-user acceptance |
 | P1 | Select local STT/TTS candidates and model packaging rules | Measured model size, startup, memory, first-audio/partial-transcript latency and license review |
@@ -2006,3 +2037,40 @@ not complete overlap rules, animated/full waveform preview, persistent project
 material library, backend payload storage, project versioning, low-end proof,
 packaged/native proof, real-user approval, independent main-client binding or
 hardware readback. Whole-workbench flagship acceptance remains `blocked`.
+
+## Current Round: Selected-Object Sidecar And Template Rail
+
+Live objective: keep the waveform Workspace's right side as a selected-object
+inspector, not a hidden control center or another parameter board. This focused
+slice changes production Workspace markup/CSS plus static/browser contracts; it
+does not add hardware execution, change scheduling, touch BLE/MQTT, alter
+credentials, call models or bind a real independent main client.
+
+Actual-use script: the user selects a concrete device/channel/clip and expects
+the right side to edit that object first, while global defaults, recommendation
+templates and compile/review evidence stay compact helpers. The user should
+not scroll through a global rhythm deck or a template gallery before seeing the
+selected object and current timeline state.
+
+2026-08-12 focused evidence update: `SceneProjectPanel.vue` now marks the
+sidecar as `data-layout="selected-object-dock"`, replaces the old
+`scene-project__sidecar-panel--controls` plus `.scene-project__control-deck`
+with `.scene-project__default-dock` / `data-layout="compact-defaults"`, and
+renames the template surface to `.scene-project__template-rail` /
+`data-layout="compact-template-rail"`. `workspace.css` compresses default
+current-value controls and template chips without importing Aceternity runtime
+code. `scripts/verify-waveform-workspace-browser.js` measures the selected
+object dock, default dock, template rail, stale-control count, compact history
+copy and current-value editability. `tests/frontend/layout-contract.test.mjs`
+rejects the old sidecar/control/template shapes and ensures full history
+meaning remains in ARIA while visible labels stay compact.
+
+Evidence level: focused `mock-tested` by script syntax, layout contracts,
+waveform draft tests, browser clean/previews and targeted current-build browser
+shards. The generated preview screenshot remains
+`output/playwright/waveform-workspace/1440-light-library.png`. This is not final
+flagship acceptance: the user's annotated screenshot still exposes a broader
+space-budget class involving the global status strip, source buttons, fleet
+headers, lane/canvas ratio and right-side form density. Packaged/native,
+low-resource, real-user, independent-main-client and hardware evidence remain
+`blocked`.

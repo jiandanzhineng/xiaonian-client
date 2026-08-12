@@ -288,6 +288,19 @@ not a second control page. Any design that turns the workbench into a
 browser-like dump, full-page material board, row-per-device/channel matrix,
 duplicate waveform studio or giant detached drawer is an IA regression.
 
+2026-08-12 creative-tool reference hardening is binding: data model determines
+the UI ceiling. Before another Workspace polish pass, define or verify the
+event/region/clip model the surface exposes: source material records, concrete
+device instances, typed capability lanes, clips/regions, playhead, selection,
+history, preview, transparent templates, routing and evidence. UI may simplify
+copy and timing of disclosure, but it must not replace that model with raw
+parameter panels, global sidecar defaults, old console replication, duplicated
+studios or black-box presets. Recommended projects and smart defaults are
+learning material that write editable timeline objects; every edit needs
+immediate visible feedback plus undo/cancel. Progressive disclosure starts from
+the manipulated object and must not hide official capability needed at that
+point of action.
+
 Use controls by semantics: switches for persistent binary state, buttons for
 commands, radio/segments for modes, checkboxes for independent selections and
 non-interactive presentation for status. Safety consent is a versioned review,

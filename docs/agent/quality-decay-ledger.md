@@ -1,5 +1,68 @@
 # Quality Decay Ledger
 
+## 2026-08-12 Selected-Object Sidecar And Template Rail Slice
+
+Base commit and rollback point: `96bb576` (`checkpoint: tighten workspace space budget`) on branch `GDDZ`. Worktree before this slice is clean except unrelated untracked `tmp/`, which remains untouched. Scope is limited to the output-free Workspace sidecar ownership, global-default controls, template rail density, focused browser/static verification and durable evidence docs. No physical hardware output, scheduler dispatch, BLE, MQTT, firmware, independent main-client binding, credential, token, model auto-send path or real-device route is authorized or edited.
+
+### Before Action
+
+Actual-use script: the user is looking at the waveform Workspace and wants to tune the selected concrete lane or clip while keeping the time ruler, waveform pool, device tracks, check/stop state and template options in one page. The right side should answer "what object is selected and what can I safely adjust right now"; global defaults, templates and review evidence should support that object, not become another settings/control center that forces vertical scrolling or duplicates the main timeline.
+
+Defect class: the annotated screenshot plus code audit show that previous compacting still left the right side as `selected track editor + 全局默认 details + 全局默认 large panel + 检查 details`, while recommended templates remained a separate drawer after the lane stack. False assumption in earlier rounds: because each panel was individually compressed, the sidecar was no longer a control island. Correct assumption: any peer panel that edits global defaults or recommends projects beside the inspector is still a responsibility island unless it is compact, current-value-first, contextual and subordinate to the selected object.
+
+Latest commit audit: `96bb576` tightened source intake, fleet strip, lane group heads and canvas budgets, and added useful real-browser geometry checks. It did not resolve the sidecar's ownership hierarchy: `scene-project__sidecar-panel--controls` and `.scene-project__control-deck` still expose low-priority global defaults as a sidecar panel, the sidecar has no explicit selected-object layout contract, and the template drawer can still grow into a card board below the primary lane canvas. Existing tests also encode the old order where the track editor is followed by the controls panel and then the control deck, so they would allow the current defect class to return.
+
+`ui-ux-pro-max` invocation evidence: reread `SKILL.md`, `references/quick-reference.md`, `references/pro-rules.md`, project `AGENTS.md`, roadmap, requirements charter, managed ledger, verification matrix and the existing Signal Loom design-system docs. Ran design-system query `dense creator timeline selected object inspector compact sidecar current value controls` with variance `8`, motion `4`, density `9`; UX query `timeline direct manipulation compact inspector current value controls accessibility`; and chart query `timeline chart compact data visualization accessible colors`. Adopted: dense/dashboard spacing, selected-object ownership, current-value controls, active state clarity, visible status near action, keyboard/focus accessibility, accessible color differentiation and timeline/canvas priority. Rejected: marketing landing structure, giant hero/card boards, all-monospace body UI, purple/cyber default skin, hover-only discovery, raw engineering-number forms as the main workflow and any truncation/font shrinking used to hide broken hierarchy.
+
+Aceternity evidence: refreshed the registry breadth with `npm run design:aceternity:list` offsets `0`, `120` and `240`, confirming all `276` entries. Adopted transferable principles from timeline/progress, bento/layout density, stateful buttons, active capsules, file/source intake, focus cards, draggable/resizable surfaces and background/noise/line ambience: selected-object focus, compact task chips, in-place expansion, current-value editing, direct manipulation and low-cost visual energy. Rejected direct React/Tailwind/Radix/Motion imports, component-gallery dumping, marketing-only hero blocks, infinite marquees, giant upload/template boards, hover-only critical behavior, floating docks that duplicate navigation and decorative effects that obscure STOP/status/timeline ownership.
+
+One-step horizon: add an explicit selected-object sidecar contract, replace the global-default sidecar panel plus bulky control deck with one compact current-value dock, convert templates into a compact in-place rail that is closed by default and visually subordinate to the timeline, and add static/browser checks that reject the old control-panel sidecar shape.
+
+Ten-step horizon: this creates room for richer selected-clip editing, waveform drawing, template preview/share, per-device routing and AI repair without making the right side scroll through global settings before the selected object. It also gives future Settings/global-strip migrations a clearer rule: global state projects near actions, while editing owners stay single.
+
+Hundred-step horizon: as official DG-Lab, YCY/Yokonex, CUNZHI01 and later device capability grows, a right-column control island would scale by adding more defaults, brand panels and review cards. That path recreates the user's rejected browser dump. A selected-object-first sidecar preserves the creator-tool object model and lets future complexity attach to the chosen object, timeline or adapter boundary instead of creating new pages.
+
+Counterfactual: compressing global defaults and templates could hide important timing/loop/countdown controls or make templates feel less discoverable. Guard: keep outer current values visible and editable, keep preset drawers available in place, keep template count/active state visible, preserve transparent template application, preserve browser text-fit checks and phone touch targets, and do not remove any material, lane, clip, preview, compatibility or STOP path.
+
+Planned falsification tests: static contracts must require `data-layout="selected-object-dock"`, `scene-project__default-dock`, `scene-project__default-chip-strip`, `scene-project__template-rail`, and reject `scene-project__sidecar-panel--controls` plus old `scene-project__control-deck` as a sidecar management board. Browser checks must measure the selected-object dock, default dock and template rail heights, prove the selected track editor remains first, prove global defaults are compact current-value chips, prove the template rail is closed and compact by default, and keep cleanup gates at zero residues.
+
+### Result And Evidence
+
+- `implemented`: `frontend/src/components/SceneProjectPanel.vue` now marks the sidecar as `data-layout="selected-object-dock"`, replaces the old global-default `details` plus `.scene-project__control-deck` management board with one `.scene-project__default-dock` / `data-layout="compact-defaults"`, and keeps the selected track editor before global defaults and before the unified `检查` dock.
+- `implemented`: global default controls now live in `.scene-project__default-chip-strip` with current values, direct range input, exact number input and preset drawers. Visible strong labels prioritize compact values while `title` preserves the full body-feel label such as `明显 · 88%` for hover/assistive inspection.
+- `implemented`: recommended projects now use `.scene-project__template-rail` / `data-layout="compact-template-rail"` and compact `.scene-project__template-chip` items instead of a taller template drawer/card grid. The collapsed row preserves count and active/learnable state without exposing long lesson copy by default.
+- `implemented`: history copy visible in the command hero is compressed to action-shaped labels such as `刚 套模板` and `重 套模板`, while the full `刚刚：套用 三设备错峰` / `已重做：套用 三设备错峰` meaning remains in ARIA status and undo/redo button names.
+- `implemented`: CUNZHI01 and typed channel badges now get compact visible labels through `compactTrackBadgeLabel()` while preserving full labels in `title` and ARIA, reducing phone/header crowding without collapsing the brand/capability distinction.
+- `mock-tested`: `tests/frontend/layout-contract.test.mjs` now rejects `scene-project__sidecar-panel--controls`, `.scene-project__control-deck`, `.scene-project__quick`, `.scene-project__template-drawer`, `.scene-project__template-grid`, `.scene-project__template-card`, the old 16-character history truncation, and phone lane stack rules that hide the stack text. It requires the selected-object dock, compact-defaults dock, compact template rail, compact track badge helper and no stale sidecar control board.
+- `mock-tested`: `scripts/verify-waveform-workspace-browser.js` now measures sidecar layout, default dock height, default value-picker row count, selected-track value-picker height, template rail geometry, stale control-panel count and compact history ARIA/visible copy. It also confirms global default current values remain visible and editable, template rails start closed, natural preview state stays attached to the material card and stale feedback does not override explicit preview status.
+- `blocked`: user screenshot evidence at `/Users/apple/Documents/未命名.png` still shows the broader workbench defect class in the current visual conversation: global status cards are still visually heavy, the source buttons can still feel detached from the waveform pool, device/fleet headers consume too much vertical space, timeline waveforms are not yet visually dominant enough, and the right inspector still risks reading as a form stack. This slice intentionally narrows that class but does not close flagship acceptance.
+
+Focused verification already run before this documentation completion:
+`node --check scripts/verify-waveform-workspace-browser.js`,
+`node --test tests/frontend/layout-contract.test.mjs` (`32/32`),
+`node --test tests/frontend/waveformProjectDraft.test.mjs` (`21/21`),
+`npm run verify:waveform-workspace:browser:clean`,
+`XIAONIAN_VERIFY_WIDTHS=1440,320 XIAONIAN_VERIFY_THEMES=light XIAONIAN_VERIFY_SOURCES=library XIAONIAN_VERIFY_SKIP_EXTRAS=1 npm run verify:waveform-workspace:browser`,
+and `npm run verify:waveform-workspace:browser:preview`. The preview screenshot inspected was
+`/Users/apple/projects/xiaonian-client/output/playwright/waveform-workspace/1440-light-library.png`.
+These are focused `mock-tested` and preview evidence only; they do not prove final visual acceptance.
+
+Final verification for this checkpoint reran after the durable docs were updated:
+`git diff --check`,
+`node --check scripts/verify-waveform-workspace-browser.js`,
+`node --test tests/frontend/layout-contract.test.mjs` (`32/32`),
+`node --test tests/frontend/waveformProjectDraft.test.mjs` (`21/21`),
+`npm run verify:waveform-workspace:browser:preview`, and
+`XIAONIAN_VERIFY_WIDTHS=1440,320 XIAONIAN_VERIFY_THEMES=light XIAONIAN_VERIFY_SOURCES=library XIAONIAN_VERIFY_SKIP_EXTRAS=1 npm run verify:waveform-workspace:browser`.
+The preview built the current production artifact, generated `1440-light-library.png`, peaked at `638MB` child RSS and left `remainingWrapperDescendants: 0` plus `remainingProjectScopedResidues: 0`.
+The targeted wrapped shard covered `1440px` and `320px` light/library with representative deep interactions, direct material drag/drop, second-clip selection, selected waveform actions, virtual preview start/stop, screenshots `1440-light-library.png`, `320-light-library.png`, `320-light-library-editor.png` and `320-light-library-bottom.png`, peak child RSS `819MB`, and final cleanup residues `0`.
+
+### Hostile Review
+
+This slice improves the selected-object sidecar hierarchy and removes one old control-island shape, but it is still a compression/ownership repair rather than a whole-workbench redesign. The strongest remaining risk is over-compression: small chips and hidden `title` labels can preserve data while still making the first-time user work too hard. The next visual slice must inspect the current browser screenshot against the annotated user screenshot and continue with the root class: global status projection, source/material intake, device score headers, lane/canvas ratio, right-side form density and phone first-screen hierarchy must be improved together rather than as isolated labels.
+
+No hardware, scheduler, independent main-client transport, BLE, MQTT, credential handling, authorization token, model route or real-device binding changed. Quality dimensions: functionality `improved` for selected-object/global-default/template ownership; safety `unchanged`; evidence integrity `improved` because static and browser gates reject stale sidecar/control/template shapes; installation `unchanged`; compatibility `unchanged`; UX `improved` for this focused sidecar/template slice while whole-workbench flagship acceptance remains `blocked`; performance `unknown` beyond focused browser evidence; maintainability `improved`; observability `unchanged`; security `unchanged`.
+
 ## 2026-08-12 Screenshot Space-Budget Defect-Class Slice
 
 Base commit and rollback point: `8fd4474` (`checkpoint: compact waveform source intake`) on branch `GDDZ`. Worktree before this slice is clean except unrelated untracked `tmp/`, which remains untouched. Scope is limited to the output-free Workspace first-screen composition, source/material intake placement, fleet strip density, lane header/canvas proportions, right inspector density, browser geometry checks and durable evidence docs. No physical hardware output, scheduler dispatch, BLE, MQTT, firmware, independent main-client binding, credential, token, model auto-send path or real-device route is authorized or edited.

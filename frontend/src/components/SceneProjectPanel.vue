@@ -736,17 +736,23 @@ function clonePlain(value) {
 }
 
 function compactWorkspaceHistoryLabel(label) {
-  const compact = String(label || '')
-    .replace(/^还没有修改$/, '未修改')
-    .replace(/^刚刚：/, '刚 ')
-    .replace(/^已撤销：/, '撤 ')
-    .replace(/DG-Lab V([34]) #(\d+)\s*/g, 'DG$1#$2 ')
-    .replace(/YCY EMS V([12]) #(\d+)\s*/g, 'EMS$1#$2 ')
-    .replace(/CUNZHI01 #(\d+)\s*/g, 'C01#$1 ')
-    .replace(/\s*通道/g, '轨')
-    .replace(/\s+/g, ' ')
-    .trim();
-  return compact.length > 16 ? `${compact.slice(0, 15)}…` : compact;
+  const raw = String(label || '').trim();
+  if (!raw || raw === '还没有修改') return '未修改';
+  const prefix = raw.startsWith('已撤销：') ? '撤' : raw.startsWith('已重做：') ? '重' : '刚';
+  const action = raw.replace(/^(刚刚：|已撤销：|已重做：)/, '');
+  if (/套用/.test(action)) return `${prefix} 套模板`;
+  if (/复制片段/.test(action)) return `${prefix} 复制片段`;
+  if (/拆分片段/.test(action)) return `${prefix} 拆分片段`;
+  if (/删除片段/.test(action)) return `${prefix} 删除片段`;
+  if (/调整片段长度|片段时长/.test(action)) return `${prefix} 调长度`;
+  if (/起点/.test(action)) return `${prefix} 调起点`;
+  if (/循环/.test(action)) return `${prefix} 调循环`;
+  if (/顺序/.test(action)) return `${prefix} 调顺序`;
+  if (/加入/.test(action)) return `${prefix} 加波形`;
+  if (/移出|隐藏/.test(action)) return `${prefix} 移波形`;
+  if (/恢复/.test(action)) return `${prefix} 恢复`;
+  if (/档位/.test(action)) return `${prefix} 改档位`;
+  return `${prefix} 已修改`;
 }
 
 function replaceReactiveObject(target, source) {
@@ -1415,6 +1421,7 @@ const sourceMaterialCount = computed(() => sourceMaterialOptions.value.length);
 const hiddenMaterialCount = computed(() => materialWorkbench.hiddenIds.length);
 const activePreviewMaterialId = computed(() => materialWorkbench.previewIntentId || materialWorkbench.previewId);
 const previewingMaterial = computed(() => orderedSourceMaterialOptions.value.find((item) => item.value === activePreviewMaterialId.value) || null);
+const pinnedPreviewingMaterial = computed(() => orderedSourceMaterialOptions.value.find((item) => item.value === materialWorkbench.previewId) || null);
 
 const selectedMaterialId = computed(() => {
   const rows = materialOptions.value;
@@ -1582,6 +1589,27 @@ function materialOptionLabelForTrack(track) {
   if (track.role === 'enema.primary') return '当前泵体动作';
   if (track.role === 'cunzhi.motion') return '当前震动';
   return '当前动作曲线';
+}
+
+function compactTrackBadgeLabel(label = '') {
+  const normalized = String(label || '').replace(/\s*通道$/, '').trim();
+  const direct = {
+    'E 电输出': 'E',
+    'E 强弱轮廓': 'E',
+    'M 震动': 'M',
+    '括约肌压力': '内压',
+    '踮脚压力': '脚压',
+    '固件玩法': '玩法',
+    '双压力': '双压',
+    '蠕动泵': '蠕泵',
+    '抽水泵': '抽水',
+    '待证据': '待证',
+  };
+  if (direct[normalized]) return direct[normalized];
+  const motor = normalized.match(/^([ABC])\s*电机(速度|模式)$/);
+  if (motor) return `${motor[1]}${motor[2] === '速度' ? '速' : '式'}`;
+  if (/^[A-Z]$/.test(normalized)) return normalized;
+  return normalized.slice(0, 3);
 }
 
 function optionsForTrackMaterial(track) {
@@ -1842,7 +1870,7 @@ const currentMaterialLabel = computed(() => materialShelfItems.value.find((item)
 const materialShelfHint = computed(() => {
   if (materialWorkbench.dragId) return '拖动波形卡到目标位置即可重排；松手后仍只改变当前工作台顺序。';
   if (materialWorkbench.timelineDragIds.length) return '拖到某条时间线，松手后按落点追加或叠放片段。';
-  if (previewingMaterial.value) return `正在缩略预览 ${previewingMaterial.value.label}，只看波形和体感，不输出设备。`;
+  if (pinnedPreviewingMaterial.value) return `正在缩略预览 ${pinnedPreviewingMaterial.value.label}，只看波形和体感，不输出设备。`;
   if (materialWorkbench.expanded) return selectedBatchMaterialCount.value ? materialBatchAssignmentHint.value : '单击小卡选中；拖到时间线追加/叠放，预览或移出仍在这里。';
   if (!sourceIsIntakeOnly.value) return '单击选中，拖到可接收的时间线追加/叠放；杯体、灌肠和震动使用各自动作曲线。';
   return `${sourceFallbackLabels[props.source]}入口已打开；当前时间线继续使用${sourceFallbackLabels[timelineSource.value]}，加入后再拖到时间线。`;
@@ -1851,10 +1879,10 @@ const materialShelfStatus = computed(() => {
   const base = sourceIsIntakeOnly.value ? sourceStatusLabels[props.source] || '波形入口' : currentMaterialLabel.value;
   if (materialWorkbench.dragId) return '拖动中 · 放到目标波形即可重排';
   if (materialWorkbench.timelineDragIds.length) return `拖入时间线 · ${materialWorkbench.timelineDragIds.length} 段`;
+  if (pinnedPreviewingMaterial.value) return '预览中 · 不输出';
   if (materialWorkbench.lastAssignedSummary) return materialWorkbench.lastAssignedSummary;
   const moved = orderedSourceMaterialOptions.value.find((item) => item.value === materialWorkbench.lastMovedId);
   if (moved) return '已调整顺序';
-  if (previewingMaterial.value) return '预览中 · 不输出';
   if (selectedBatchMaterialCount.value) return `已选 ${selectedBatchMaterialCount.value} · 拖到时间线`;
   if (materialWorkbench.expanded) return '展开管理';
   if (sourceIsIntakeOnly.value) return base;
@@ -2443,6 +2471,7 @@ function startMaterialTimelineDrag(event, item) {
   materialWorkbench.timelineDropTrackKey = '';
   materialWorkbench.dragId = '';
   materialWorkbench.dropId = '';
+  materialWorkbench.previewId = '';
   clearMaterialNaturalPreview();
   if (event.dataTransfer) {
     event.dataTransfer.effectAllowed = 'copyMove';
@@ -2524,6 +2553,7 @@ function previewSelectedMaterials() {
   const first = materialShelfItems.value.find((item) => materialSelectedForBatch(item));
   if (!first) return;
   clearMaterialNaturalPreview();
+  materialWorkbench.lastAssignedSummary = '';
   materialWorkbench.previewId = first.value;
 }
 
@@ -2554,6 +2584,7 @@ function moveShelfMaterial(item, direction) {
   if (!canMoveShelfMaterial(item, direction)) return;
   commitWorkspaceMutation(`调整 ${item.label} 顺序`, () => {
     materialWorkbench.lastAssignedSummary = '';
+    materialWorkbench.previewId = '';
     const visibleIds = materialOptions.value.map((entry) => entry.value);
     const currentIndex = visibleIds.indexOf(item.value);
     const targetId = visibleIds[currentIndex + direction];
@@ -2570,6 +2601,7 @@ function reorderShelfMaterial(dragId, targetId) {
   const material = orderedSourceMaterialOptions.value.find((item) => item.value === dragId);
   return commitWorkspaceMutation(`调整 ${material?.label || '波形'} 顺序`, () => {
     materialWorkbench.lastAssignedSummary = '';
+    materialWorkbench.previewId = '';
     const visibleIds = materialOptions.value.map((entry) => entry.value);
     const fromIndex = visibleIds.indexOf(dragId);
     const targetIndex = visibleIds.indexOf(targetId);
@@ -2601,6 +2633,8 @@ function materialLastMoved(item) {
 
 function startMaterialDrag(event, item) {
   if (!canReorderShelfMaterial(item)) return;
+  materialWorkbench.previewId = '';
+  clearMaterialNaturalPreview();
   materialWorkbench.dragId = item.value;
   materialWorkbench.dropId = item.value;
   event.dataTransfer?.setData('application/x-xiaonian-material-order', item.value);
@@ -2627,6 +2661,8 @@ function finishMaterialDrag() {
 function startMaterialPointerReorder(event, item) {
   if (!canReorderShelfMaterial(item)) return;
   if (event.button !== undefined && event.button !== 0) return;
+  materialWorkbench.previewId = '';
+  clearMaterialNaturalPreview();
   materialWorkbench.dragId = item.value;
   materialWorkbench.dropId = item.value;
   event.currentTarget?.setPointerCapture?.(event.pointerId);
@@ -3414,6 +3450,7 @@ const timelineGroups = computed(() => {
         key: row.key,
         cellKey: row.cellKey,
         label: row.trackLabel || row.detail,
+        shortLabel: compactTrackBadgeLabel(row.trackLabel || row.detail),
         value,
         material,
         start,
@@ -3741,7 +3778,7 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                         :aria-label="`${group.label} ${badge.label} ${badge.value}，${badge.enabled ? '已启用，点击停用' : '已停用，点击启用'}。${badge.meta}`"
                         @click="toggleGroupBadgeChannel(badge, $event)"
                       >
-                        <strong>{{ badge.label.replace(' 通道', '') }}</strong>
+                        <strong :title="badge.label">{{ badge.shortLabel || badge.label.replace(' 通道', '') }}</strong>
                         <small>{{ badge.value }}</small>
                         <em>{{ badge.enabled ? '启用' : (badge.blocked ? '待证据' : '停用') }}</em>
                       </button>
@@ -3794,17 +3831,17 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                 <Waves :size="22" />
                 <div><strong>先加入一条波形</strong><span>{{ draftState.error || '从下方打开波形库、导入文件或加入录制。' }}</span></div>
               </div>
-              <details class="scene-project__templates scene-project__template-drawer" aria-labelledby="projectTemplateTitle">
-                <summary aria-label="展开或收起推荐工程模板">
-                  <span><Layers3 :size="16" /><strong id="projectTemplateTitle">模板</strong><small>推荐工程 · 写入真实时间线</small></span>
+              <details class="scene-project__templates scene-project__template-rail" data-layout="compact-template-rail" aria-labelledby="projectTemplateTitle">
+                <summary aria-label="展开或收起推荐工程">
+                  <span><Layers3 :size="16" /><strong id="projectTemplateTitle">推荐工程</strong><small>透明模板 · 写入时间线</small></span>
                   <span class="scene-project__template-summary-values" aria-label="推荐工程模板摘要">
                     <em>{{ projectTemplates.length }} 个</em>
                     <em>{{ activeTemplateKey ? '已套用' : '可拆' }}</em>
                   </span>
                   <ChevronDown :size="15" />
                 </summary>
-                <div class="scene-project__template-grid" role="list" aria-label="透明工程模板">
-                  <button v-for="template in projectTemplates" :key="template.key" type="button" class="scene-project__template-card" :data-active="activeTemplateKey === template.key" :aria-pressed="activeTemplateKey === template.key" :aria-label="`${template.label}，${template.detail}，写入 ${template.chips.join('、')}，${template.lesson}，不是黑盒播放`" @click="applyProjectTemplate(template)">
+                <div class="scene-project__template-rail-grid" role="list" aria-label="透明工程模板">
+                  <button v-for="template in projectTemplates" :key="template.key" type="button" class="scene-project__template-chip" :data-active="activeTemplateKey === template.key" :aria-pressed="activeTemplateKey === template.key" :aria-label="`${template.label}，${template.detail}，写入 ${template.chips.join('、')}，${template.lesson}，不是黑盒播放`" @click="applyProjectTemplate(template)">
                     <span class="scene-project__template-kicker">{{ template.kicker }}</span>
                     <strong>{{ template.label }}</strong>
                     <small>{{ template.detail }}</small>
@@ -3824,7 +3861,7 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
 
           </div>
 
-          <aside class="scene-project__sidecar" aria-label="轨道编辑、节奏调音和编排检查">
+          <aside class="scene-project__sidecar" data-layout="selected-object-dock" aria-label="选中对象、全局默认和编排检查">
             <section v-if="selectedTrack" class="scene-project__track-editor" :data-tone="trackCellTone(selectedTrack.cell)" aria-live="polite">
               <header>
                 <span :aria-label="selectedTrack.row.label">{{ selectedTrackCompactRowLabel }}</span>
@@ -3982,25 +4019,19 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
               </template>
             </section>
 
-            <details class="scene-project__sidecar-panel scene-project__sidecar-panel--controls">
-              <summary>
-                <span><strong>全局默认</strong><small>低优先级默认值，选中轨道可覆盖</small></span>
-                <span class="scene-project__sidecar-summary-values" aria-label="当前全局默认">
+            <section class="scene-project__default-dock" data-layout="compact-defaults" aria-label="全局默认值">
+              <header class="scene-project__default-head">
+                <span><strong>全局默认</strong><small>低优先级默认值，选中轨道可覆盖。</small></span>
+                <span class="scene-project__default-summary" aria-label="当前全局默认">
                   <em>强 {{ engineering.strengthPercent }}%</em>
                   <em>速 {{ engineering.speedPercent }}%</em>
                   <em>{{ totalCountdownLabel() }}</em>
                 </span>
-                <ChevronDown :size="15" />
-              </summary>
-            <section class="scene-project__quick scene-project__control-deck" aria-label="节奏、循环与倒计时">
-              <header class="scene-project__deck-head">
-                <div><strong>全局默认</strong><span>选中轨道后仍可单独覆盖。</span></div>
-                <em>{{ activeEditableTrackCount }} 启用 · {{ timelineRows.length }} 可见 · {{ formatDuration(summary.durationMs) }}</em>
               </header>
-              <div class="scene-project__feeling-rails">
+              <div class="scene-project__default-chip-strip" aria-label="强弱、速度、循环、片段与倒计时默认值">
                 <section class="scene-project__value-picker scene-project__value-picker--feel">
                   <header>
-                    <span><em>强弱</em><strong>{{ strengthLabel(engineering.strengthPercent) }} · {{ engineering.strengthPercent }}%</strong><small>滑动粗调，也能直接输入百分比。</small></span>
+                    <span><em>强弱</em><strong :title="`${strengthLabel(engineering.strengthPercent)} · ${engineering.strengthPercent}%`">{{ engineering.strengthPercent }}%</strong><small>滑动粗调，也能直接输入百分比。</small></span>
                     <div class="scene-project__value-stepper">
                       <input class="scene-project__value-range" type="range" min="10" max="150" step="1" :value="engineering.strengthPercent" aria-label="拖动调整强弱手感" @input="updateEngineeringPercent('strengthPercent', $event.target.value, 10, 150)" />
                       <label><span>%</span><input type="number" inputmode="numeric" min="10" max="150" step="1" :value="engineering.strengthPercent" @input="updateEngineeringPercent('strengthPercent', $event.target.value, 10, 150)" /></label>
@@ -4019,7 +4050,7 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                 </section>
                 <section class="scene-project__value-picker scene-project__value-picker--feel">
                   <header>
-                    <span><em>速度</em><strong>{{ speedLabel(engineering.speedPercent) }} · {{ engineering.speedPercent }}%</strong><small>滑动粗调，也能直接输入百分比。</small></span>
+                    <span><em>速度</em><strong :title="`${speedLabel(engineering.speedPercent)} · ${engineering.speedPercent}%`">{{ engineering.speedPercent }}%</strong><small>滑动粗调，也能直接输入百分比。</small></span>
                     <div class="scene-project__value-stepper">
                       <input class="scene-project__value-range" type="range" min="25" max="200" step="1" :value="engineering.speedPercent" aria-label="拖动调整节奏速度" @input="updateEngineeringPercent('speedPercent', $event.target.value, 25, 200)" />
                       <label><span>%</span><input type="number" inputmode="numeric" min="25" max="200" step="1" :value="engineering.speedPercent" @input="updateEngineeringPercent('speedPercent', $event.target.value, 25, 200)" /></label>
@@ -4036,8 +4067,6 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                     </div>
                   </details>
                 </section>
-              </div>
-              <div class="scene-project__timing-grid">
                 <section v-if="electricalSource" class="scene-project__value-picker">
                   <header>
                     <span><em>循环</em><strong>{{ engineering.loopCount }} 次</strong><small>全局默认；单轨可覆盖。</small></span>
@@ -4096,13 +4125,12 @@ defineExpose({ mappingLabel, focusWorkspaceObject });
                   </details>
                 </section>
               </div>
-              <aside class="scene-project__translation-strip" aria-label="设备翻译">
+              <aside class="scene-project__translation-strip scene-project__default-translation" aria-label="设备翻译">
                 <span><em>翻译</em><strong>{{ summary.frequencyHz || '—' }} Hz · {{ summary.periodMs ? summary.periodMs.toFixed(1) : '—' }} ms</strong><small>系统把手感换算到目标主机能力</small></span>
-            <span><em>循环</em><strong>{{ formatControlDuration(engineering.loopDurationMs) }} × {{ engineering.loopCount }}</strong><small>每台 A/B 或 typed 轨道仍可单独改</small></span>
+                <span><em>循环</em><strong>{{ formatControlDuration(engineering.loopDurationMs) }} × {{ engineering.loopCount }}</strong><small>每台 A/B 或 typed 轨道仍可单独改</small></span>
                 <span><em>倒计时</em><strong>{{ totalCountdownLabel() }}</strong><small>可被单个轨道拉长或独立计时</small></span>
               </aside>
             </section>
-            </details>
 
             <details class="scene-project__sidecar-panel scene-project__review-dock" :open="['running', 'stopped', 'completed'].includes(previewRun?.status) || !!(state.sceneProjectPreviewError || localError || draftState.error || state.waveformProjectError || plan)">
               <summary>

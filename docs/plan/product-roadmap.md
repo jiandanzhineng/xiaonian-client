@@ -243,6 +243,14 @@ firmware or device registry.
   XiaoNian must not imitate their skin, and must not regress into a browser-like
   full-page dump, giant waveform gallery, row-per-device/channel matrix,
   duplicate studio or detached control page.
+  New creative-tool reference hardening on 2026-08-12: data and event models
+  decide the Workspace ceiling. Future UI slices must name the source-material,
+  device-instance, typed-lane, clip/region, playhead, selection, history,
+  preview, template, routing and evidence contract they protect before changing
+  pixels. Smart defaults and recommended projects are transparent learning
+  templates that write editable timeline objects and show immediate feedback,
+  not black-box play buttons, feature-reduced beginner modes or global
+  parameter panels hiding in a sidecar.
   YCY EMS v2 auxiliary motor/step/IMU capabilities, YCY cup
   A/B/C motor capabilities and CUNZHI01 kegel-pressure/tiptoe-pressure/game-
   mode status must stay typed instead of being collapsed into one electrical
