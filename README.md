@@ -1,39 +1,71 @@
-# 小念客户端
+# 小念客户端 GDDZ
 
-小念是独立的桌面陪伴、AI、波形、安全策略和 SillyTavern 联动客户端。
-设备发现、连接、固件、配网、BLE 和 MQTT 由独立主客户端负责；本仓库不包含
-主客户端源码或设备驱动。
+本仓库是小念客户端的 `GDDZ` 长期开发分支与私有协作镜像。它基于已重构的
+`main`，继续建设桌面端小念、全局桌宠、AI 编排、统一波形工作区、安全策略、
+语音、屏幕理解、SillyTavern 薄兼容和多设备场景协同。
 
-当前客户端包含人物配置、设备快照驱动的主动回合、八类本地玩法、浏览器朗读、
-录音转写、显式授权的单帧/持续屏幕理解、波形搜索/草稿/导入/播放，以及共用的
-输出安全与审计链路。
+当前目标不是复刻旧后台终端、插件 HUD、设备接入大页或参数面板，而是把小念做成
+一个可下载、可玩、好看、好用、低学习成本的桌面产品。工作区的核心方向是
+`专业级体感编排工作台`：波形库提供素材，时间线画布承载起点、时长、循环、叠加、
+吸附、预演、撤销和选中对象检查器；设备实例和通道能力在同一场景里映射到
+DG-Lab、YCY/Yokonex、CUNZHI01 及后续设备能力。
 
-界面继续沿用原版小念浮窗与 SillyTavern 五页签 HUD 的结构和标签。录音与屏幕
-理解复用原控件并要求用户主动授权；配网仍保留为明确不可用，不以新界面或占位
-成功替代。
+## 当前边界
 
-## 架构边界
+`xiaonian-client` 负责小念人物、对话、角色卡、记忆、剧情、AI 编排、安全策略、
+输出调度、波形、玩法、语音、屏幕理解、传感器闭环、Electron 桌面客户端、
+全局桌宠、SillyTavern 薄代理和客户端体验。
 
-```text
-Electron / Web frontend ─┐
-                         ├─> XiaoNian backend :5280
-SillyTavern thin proxy ──┘           │
-                                     v
-                            controlPanelClient
-                                     │ HTTP / SSE
-                                     v
-                              独立主客户端
-```
+独立主客户端负责设备发现、连接、配网、设备注册表、BLE、BLUFI、MQTT、固件和
+品牌驱动。本仓只通过受控 backend adapter 消费主客户端公开的能力与状态，不复制
+低层设备运行时来伪装接入。
 
-- frontend 只访问同源 `/api/*`。
-- 酒馆插件只转发到 `127.0.0.1:5280/api/tavern/*`。
-- 只有 `backend/services/controlPanelClient.js` 访问主客户端。
-- `integrations/sillytavern/` 是酒馆插件的唯一源码目录。
-- 配网本轮不可用，旧入口统一返回 `PROVISION_NOT_AVAILABLE`。
+`MrLing1202/st-iot-bridge` 与 `MrLing1202/ycy-controller-public` 是用户本人
+第一方授权来源，可完整审计、融合和重构。其它第三方仓库、公开 SDK、协议实现和
+社区项目必须先做作者、许可证和 clean-room 边界审查；可借鉴公开协议、接口行为和
+设计思想，不可无授权复制源码。任何 token、密钥、私有 endpoint 或许可凭据都不能
+进入源码、文档、日志、截图、fixture、提交或发布包。
+
+## 事实源
+
+接手开发前先阅读：
+
+- `AGENTS.md`
+- `docs/plan/2026-08-09-gddz-complete-requirements-charter.md`
+- `docs/plan/2026-08-08-gddz-long-term-action-plan.md`
+- `docs/plan/managed-delivery-ledger.md`
+- `docs/agent/quality-decay-ledger.md`
+- `docs/test/current-verification-matrix.md`
+- `docs/design/aceternity-labs-integration.md`
+- `docs/design/xiaonian-waveform-workbench-design-system.md`
+- `design-system/xiaonian-waveform-workbench/MASTER.md`
+
+桌面上的协作交接与通用规则也属于当前事实源：
+
+- `/Users/apple/Desktop/小念GDDZ给VSCode-DeepCode协作交接包.md`
+- `/Users/apple/Desktop/小念GDDZ长期愿景与落地总纲.md`
+- `/Users/apple/Desktop/通用项目长期优化与高质量交付总则.md`
+
+## 研发规则
+
+每轮产品、UI、集成、安全或发布工作都从可恢复 Git 提交开始，先审计当前分支、
+未提交变更、最新提交、风险、兄弟路径和待证伪测试，并更新质量台账。完成后用
+明确证据等级汇报：`implemented`、`mock-tested`、`fresh-install-tested`、
+`hardware-tested` 或 `blocked`。
+
+UI/UX 工作必须先使用 `ui-ux-pro-max` 建立约束，再把 Aceternity/组件库当参考库
+做广度扫描和采用/改写/拒绝记录。组件库不能直接倒进 Vue/Electron 产品；可迁移的是
+时间线、bento 层级、状态反馈、focus card、draggable/resizable、素材入口、低成本
+光感和任务型 hero 等原则。拒绝空壳营销 hero、无限跑马灯、紫色赛博默认皮肤、
+组件陈列、功能缩水、跨页查状态、裸工程数字框和设备/通道表格化。
+
+硬件输出未经本轮明确授权保持 `blocked`。任何真实设备可控声明都需要同次运行中的
+命令、目标值设备回读、自动停止回读和最终全通道归零回读。HTTP 成功、命令已发送、
+UI 显示在线或虚拟设备通过都不是硬件证据。
 
 ## 本地运行
 
-要求 Node.js `>=20.19.0`，并由用户单独安装、启动主客户端。
+要求 Node.js `>=20.19.0`。
 
 ```powershell
 npm ci
@@ -52,14 +84,6 @@ npm run build
 npm start
 ```
 
-未设置 `CONTROL_PANEL_URL` 时，小念依次识别主客户端的 `5278` 和 `3000`
-端口。设置该变量后，它是唯一候选，不会静默切换到另一套正在运行的服务：
-
-```powershell
-$env:CONTROL_PANEL_URL = 'http://127.0.0.1:5278'
-npm run dev
-```
-
 模型密钥只能放在启动小念 backend/Electron 的进程环境中，不会进入设置文件、
 前端工具链或酒馆插件：
 
@@ -68,44 +92,17 @@ $env:DEEPSEEK_API_KEY = '<runtime-only>'
 $env:GROQ_API_KEY = '<runtime-only>'
 ```
 
-## 安全行为
-
-- 默认关闭设备控制，需完成本地安全确认后才能输出。
-- 第一次非零输出前建立主客户端 watchdog，运行中定期刷新。
-- 每次输出都有独立短时自动停止，不依赖 watchdog 到期。
-- 自动停止失败会升级为主客户端全停；停止失败期间拒绝新输出。
-- 关闭通道、撤销安全确认或降低输出上限时立即全停。
-- Electron 正常退出会等待有界的通道停止和主客户端全停。
-- 急停不受 AI 模式、通道开关或控制来源限制。
-
-## SillyTavern 插件
-
-可在 Electron 的“设置”中选择 SillyTavern 目录，或使用命令行：
-
-```powershell
-node scripts/install-sillytavern-plugin.js --sillytavern-dir 'E:\path\to\SillyTavern'
-```
-
-安装器只复制 `integrations/sillytavern/`，不会安装、下载或启动主客户端；当前
-兼容目标固定为 SillyTavern `1.18.0`，并把酒馆端口明确设置为 `8001`。
-
-## 验证与打包
+## 常用验证
 
 ```powershell
 npm test
-npm run audit:prod
+npm run build
+npm run verify:waveform-workspace:browser
 npm run verify:delivery:full
 ```
 
-自动化测试和虚拟设备联调只构成 `mock-tested` 证据。真实设备输出必须由用户
-另行明确授权，并在同一次运行中记录目标值回读、自动停止回读和最终全零回读。
-
-当前状态与未完成项见：
-
-- `docs/test/current-verification-matrix.md`
-- `docs/plan/managed-delivery-ledger.md`
-- `docs/plan/2026-08-04-xiaonian-client-repository-migration.md`
-- `docs/plan/2026-08-08-gddz-long-term-action-plan.md`
+构建通过不等于 UI 验收。UI 需要真实浏览器或 Electron 视口、明暗主题、缩放、
+长文本、键盘顺序、无裁剪、无隐藏横向滚动和当前生产表面证据。真实硬件验收需另行授权。
 
 ## 许可
 
