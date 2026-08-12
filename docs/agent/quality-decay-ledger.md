@@ -1,5 +1,43 @@
 # Quality Decay Ledger
 
+## 2026-08-12 Full-Memory Per-Run Cleanup Verification Hardening
+
+Base commit and rollback point: `dde702f` (`checkpoint: speed up clean browser verification`) on branch `GDDZ`. Worktree before this slice is clean except unrelated untracked `tmp/`, which remains untouched. Scope is limited to the waveform Workspace browser verifier, static contracts and durable evidence docs. No production UI, physical hardware output, scheduler, BLE, MQTT, firmware, credentials, authorization token, model auto-send path or independent main-client binding is authorized or edited.
+
+### Before Action
+
+Actual-use script: the user clarified that the verifier may "eat memory" for the full local run if that avoids painful slowness, but every run/batch must clean after itself. The ordinary local behavior should therefore prefer full-speed clean-split execution, use host capacity aggressively enough to avoid unnecessary crawling, and then prove browser/backend/process cleanup instead of relying on manual Activity Monitor cleanup.
+
+False assumption being corrected: the previous full-speed slice recorded `parentBatchGc` and per-child `finally` cleanup, but did not make residual child-process detection an explicit contract. Correct assumption: "full-memory" is acceptable only if each batch reports reclaimed parent memory, remaining verifier descendant count, and a reusable manual cleanup command for interrupted runs.
+
+Latest commit audit: `dde702f` moves the verifier away from a fixed 8GB cap and splits deep interactions, but the post-batch cleanup evidence is still mostly declarative. A future slow or interrupted run could leave the user unsure whether Chromium/backend children are still alive, which recreates the exact "computer is stuck" operating pain even if tests pass.
+
+One-step horizon: add post-child and post-batch cleanup inspection to the verifier evidence, expose a small cleanup-only mode/command for interrupted runs, and strengthen static contracts so future changes cannot silently remove the clear-after-batch semantics.
+
+Ten-step horizon: faster all-matrix evidence keeps UI rounds honest, but only if the machine recovers between iterations. The run should be allowed to use memory while active, then make cleanup status visible and cheap to rerun before the next UI slice.
+
+Hundred-step horizon: as GDDZ adds native shell, pet, device, voice, screen and hardware simulation matrices, verification will need profile separation: full-memory local, low-memory compatibility, exhaustive release deep interactions and CI sharding. This slice protects the cleanup seam without reducing product coverage.
+
+Counterfactual: adding cleanup commands that kill by broad process name could terminate unrelated user work. Guard: cleanup is scoped to the current verifier's process tree and evidence paths by default; manual cleanup is documented as a verifier-only cleanup helper, not a global `killall`.
+
+Planned falsification tests: static contracts must require full-speed clean-split, report-only RSS default, cleanup-only mode or cleanup helper, parent batch cleanup checkpoints with residual descendant counts, and a package script/usage seam for cleanup. Focused execution must pass script syntax, layout contracts and at least one clean-split smoke that reports no remaining verifier descendants after a batch.
+
+### Result And Evidence
+
+`implemented`: `scripts/verify-waveform-workspace-browser.js` now has `--cleanup-only` / `XIAONIAN_VERIFY_CLEANUP_ONLY=1`, tracked active clean-split child PIDs, parent `SIGINT`/`SIGTERM` cleanup for active children, post-batch cleanup checkpoints with before/after parent RSS, active child count and residual verifier-descendant count, and a hard failure if verifier descendants remain after a batch. The cleanup helper only targets peer `verify-waveform-workspace-browser.js` process trees and verification screenshots; it does not use broad browser or Node kill commands.
+
+`implemented`: `package.json` exposes `npm run verify:waveform-workspace:browser:clean` as the manual verifier-only cleanup command for interrupted runs. Static contracts now require cleanup-only mode, cleanup helpers, residual-descendant checks, parent termination cleanup and the cleanup npm script so this rule cannot silently disappear from future rounds.
+
+`mock-tested`: focused checks passed: `node --check scripts/verify-waveform-workspace-browser.js`, `node --test tests/frontend/layout-contract.test.mjs` (`32/32`), `git diff --check`, and `npm run verify:waveform-workspace:browser:clean`. Cleanup-only evidence reported `signalledVerifierRoots: 0`, `signalledProcesses: 0` and parent RSS `128MB`.
+
+`mock-tested`: clean-split smoke passed with `XIAONIAN_VERIFY_WIDTHS=320 XIAONIAN_VERIFY_THEMES=light XIAONIAN_VERIFY_SOURCES=library XIAONIAN_VERIFY_SKIP_EXTRAS=1 XIAONIAN_VERIFY_DEEP_INTERACTIONS=none npm run verify:waveform-workspace:browser`. Evidence: `mode: full-speed-clean-split`, adaptive default concurrency `5` on this 8GB/8-parallelism host, actual smoke concurrency `1`, child peak RSS `817MB`, parent RSS `81MB`, `activeChildPids: 0`, `remainingVerifierDescendants: 0`, `parentTerminationCleanup: true`, `residualVerifierDescendantCheck: true`, and screenshots `320-light-library.png`, `320-light-library-editor.png`, `320-light-library-bottom.png`.
+
+`mock-tested`: post-run process inventory found no XiaoNian verifier, Playwright, Vite, Chromium or project Node residual processes. The only matching Node-family processes were unrelated Adobe helpers and MCP servers.
+
+### Hostile Review
+
+This slice improves verifier operations but does not make product UI acceptance faster by itself. It also does not prove the full default matrix, exhaustive deep interactions, packaged/native behavior, low-end product runtime, real-user approval, independent main-client binding or hardware readback. The cleanup-only helper is intentionally scoped; if a Chromium process were orphaned without a verifier parent and without a script marker, this helper would not kill it, which is safer than broad process killing but remains a residual operations unknown. Quality dimensions: functionality `improved` for verifier cleanup controls; safety `unchanged`; evidence integrity `improved` because residual process evidence is now machine-checked; installation `unchanged`; compatibility `unchanged`; UX `unchanged` for product surface; performance `improved` for repeat verifier hygiene but full product runtime remains `blocked`; maintainability `improved`; observability `improved`; security `unchanged`.
+
 ## 2026-08-12 Full-Speed Clean Browser Verification Slice
 
 Base commit and rollback point: `358e4a8` (`checkpoint: make waveform verification clean split`) on branch `GDDZ`. Worktree before this slice is clean except unrelated untracked `tmp/`, which remains untouched. Scope is limited to the output-free browser verification runner, focused static contracts and durable documentation. No product UI, physical hardware output, scheduler dispatch, BLE, MQTT, firmware, independent main-client binding, credentials, authorization token or model auto-send path is authorized or edited.

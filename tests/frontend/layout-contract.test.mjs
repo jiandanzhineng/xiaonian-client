@@ -1399,6 +1399,8 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(waveformWorkspaceBrowser, /XIAONIAN_VERIFY_RENDERER_OLD_SPACE_MB/);
   assert.match(waveformWorkspaceBrowser, /XIAONIAN_VERIFY_DEEP_INTERACTIONS/);
   assert.match(waveformWorkspaceBrowser, /XIAONIAN_VERIFY_DEEP_POINTS/);
+  assert.match(waveformWorkspaceBrowser, /XIAONIAN_VERIFY_CLEANUP_ONLY/);
+  assert.match(waveformWorkspaceBrowser, /process\.argv\.includes\('--cleanup-only'\)/);
   assert.match(waveformWorkspaceBrowser, /const os = require\('node:os'\)/);
   assert.match(waveformWorkspaceBrowser, /hostTotalMemoryMb/);
   assert.match(waveformWorkspaceBrowser, /hostParallelism/);
@@ -1410,7 +1412,13 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(waveformWorkspaceBrowser, /function plannedDeepInteractionCount/);
   assert.match(waveformWorkspaceBrowser, /function optionalPositiveInteger/);
   assert.match(waveformWorkspaceBrowser, /function processTreePids/);
+  assert.match(waveformWorkspaceBrowser, /function processRowsWithArgs/);
+  assert.match(waveformWorkspaceBrowser, /function verifierDescendantPids/);
+  assert.match(waveformWorkspaceBrowser, /function peerVerifierProcessPids/);
   assert.match(waveformWorkspaceBrowser, /function signalProcessTree/);
+  assert.match(waveformWorkspaceBrowser, /async function settleVerifierCleanup/);
+  assert.match(waveformWorkspaceBrowser, /function installParentTerminationCleanup/);
+  assert.match(waveformWorkspaceBrowser, /function runCleanupOnly/);
   assert.match(waveformWorkspaceBrowser, /async function closeVerifierResources/);
   assert.match(waveformWorkspaceBrowser, /function runCleanSplitChild/);
   assert.match(waveformWorkspaceBrowser, /async function runCleanSplitMatrix/);
@@ -1423,6 +1431,10 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(waveformWorkspaceBrowser, /lowMemoryCompatibilityMode \? 128 : 384/);
   assert.match(waveformWorkspaceBrowser, /const concurrency = Math\.min\(cleanSplitConcurrency, Math\.max\(1, tasks\.length\)\)/);
   assert.match(waveformWorkspaceBrowser, /Promise\.allSettled\(batch\.map\(\(task\) => runCleanSplitChild\(task\.label, task\.env\)\)\)/);
+  assert.match(waveformWorkspaceBrowser, /installParentTerminationCleanup\(\)/);
+  assert.match(waveformWorkspaceBrowser, /const checkpoint = await settleVerifierCleanup/);
+  assert.match(waveformWorkspaceBrowser, /remainingVerifierDescendants/);
+  assert.match(waveformWorkspaceBrowser, /clean-split cleanup left \$\{checkpoint\.remainingVerifierDescendants\} verifier descendant process\(es\) after batch/);
   assert.match(waveformWorkspaceBrowser, /mode: lowMemoryCompatibilityMode \? 'low-memory-split' : 'full-speed-clean-split'/);
   assert.match(waveformWorkspaceBrowser, /concurrency,/);
   assert.match(waveformWorkspaceBrowser, /hostParallelism,/);
@@ -1436,6 +1448,9 @@ test('waveform arrangement follows one task path instead of disconnected control
   assert.match(waveformWorkspaceBrowser, /cleanupCheckpoints/);
   assert.match(waveformWorkspaceBrowser, /perChildBrowserBackendFinally: true/);
   assert.match(waveformWorkspaceBrowser, /parentBatchGc: true/);
+  assert.match(waveformWorkspaceBrowser, /parentTerminationCleanup: true/);
+  assert.match(waveformWorkspaceBrowser, /residualVerifierDescendantCheck: true/);
+  assert.equal(packageJson.scripts['verify:waveform-workspace:browser:clean'], 'node scripts/verify-waveform-workspace-browser.js --cleanup-only');
   assert.match(waveformWorkspaceBrowser, /await closeVerifierResources\(browser, backend, 'waveform-workspace-browser-complete'\)/);
   assert.match(waveformWorkspaceBrowser, /extras continuous\+zoom\+intake\+mutations/);
   assert.match(waveformWorkspaceBrowser, /if \(cleanSplitParent\)[\s\S]*await runCleanSplitMatrix\(\);[\s\S]*return;/);

@@ -11,6 +11,10 @@ const { createTestRuntime } = require('../backend/tests/helpers');
 
 let baseUrl = process.env.XIAONIAN_FRONTEND_URL || '';
 const outputRoot = path.join(__dirname, '..', 'output', 'playwright', 'waveform-workspace');
+const cleanupOnly = process.argv.includes('--cleanup-only') || process.env.XIAONIAN_VERIFY_CLEANUP_ONLY === '1';
+const verifierScriptName = path.basename(__filename);
+const activeCleanSplitChildPids = new Set();
+let terminationCleanupInstalled = false;
 const defaultWidths = Object.freeze([320, 375, 768, 1024, 1440, 1920]);
 const defaultThemes = Object.freeze(['light', 'dark']);
 const defaultSources = Object.freeze(['library', 'dglab', 'ycy']);
@@ -153,6 +157,10 @@ function optionalPositiveInteger(value, fallback) {
   return Math.max(0, parsed);
 }
 
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 function chromiumLaunchArgs() {
   const args = [
     '--disable-background-networking',
@@ -239,6 +247,58 @@ function processTreePids(rootPid) {
   return pids;
 }
 
+function processRowsWithArgs() {
+  let output = '';
+  try {
+    output = execFileSync('ps', ['-axo', 'pid=,ppid=,rss=,args='], { encoding: 'utf8' });
+  } catch (_) {
+    return [];
+  }
+  return output.split('\n')
+    .map((line) => line.trim().match(/^(\d+)\s+(\d+)\s+(\d+)\s+(.*)$/))
+    .filter(Boolean)
+    .map((match) => ({
+      pid: Number(match[1]),
+      ppid: Number(match[2]),
+      rssKb: Number(match[3]),
+      args: match[4] || '',
+    }))
+    .filter((row) => Number.isFinite(row.pid) && Number.isFinite(row.ppid) && Number.isFinite(row.rssKb));
+}
+
+function verifierDescendantPids(rootPid = process.pid) {
+  const rows = processRowsWithArgs();
+  const childrenByParent = new Map();
+  const argsByPid = new Map();
+  for (const row of rows) {
+    argsByPid.set(row.pid, row.args);
+    const children = childrenByParent.get(row.ppid) || [];
+    children.push(row.pid);
+    childrenByParent.set(row.ppid, children);
+  }
+  const pids = [];
+  const stack = [...(childrenByParent.get(rootPid) || [])];
+  const seen = new Set();
+  while (stack.length) {
+    const pid = stack.pop();
+    if (seen.has(pid)) continue;
+    seen.add(pid);
+    const args = argsByPid.get(pid) || '';
+    if (!/ps\s+-axo\s+pid=,ppid=,rss=,args=/.test(args)) pids.push(pid);
+    for (const child of childrenByParent.get(pid) || []) stack.push(child);
+  }
+  return pids.sort((a, b) => a - b);
+}
+
+function peerVerifierProcessPids() {
+  return processRowsWithArgs()
+    .filter((row) => row.pid !== process.pid)
+    .filter((row) => row.args.includes(verifierScriptName))
+    .filter((row) => !row.args.includes('--cleanup-only'))
+    .map((row) => row.pid)
+    .sort((a, b) => a - b);
+}
+
 function signalProcessTree(rootPid, signal) {
   const pids = processTreePids(rootPid).sort((a, b) => b - a);
   let signalled = 0;
@@ -252,6 +312,51 @@ function signalProcessTree(rootPid, signal) {
     }
   }
   return signalled;
+}
+
+async function settleVerifierCleanup(label) {
+  const parentRssMbBeforeGc = processTreeRssMb(process.pid);
+  if (global.gc) global.gc();
+  await sleep(50);
+  const descendants = verifierDescendantPids(process.pid);
+  const checkpoint = {
+    label,
+    parentRssMbBeforeGc,
+    parentRssMb: processTreeRssMb(process.pid),
+    activeChildPids: activeCleanSplitChildPids.size,
+    remainingVerifierDescendants: descendants.length,
+  };
+  if (descendants.length > 0) checkpoint.remainingVerifierDescendantPids = descendants;
+  return checkpoint;
+}
+
+function installParentTerminationCleanup() {
+  if (terminationCleanupInstalled) return;
+  terminationCleanupInstalled = true;
+  for (const signal of ['SIGINT', 'SIGTERM']) {
+    process.once(signal, () => {
+      for (const pid of [...activeCleanSplitChildPids]) signalProcessTree(pid, 'SIGTERM');
+      if (global.gc) global.gc();
+      const exitCode = signal === 'SIGINT' ? 130 : 143;
+      setTimeout(() => process.exit(exitCode), 200).unref();
+    });
+  }
+}
+
+function runCleanupOnly() {
+  const peers = peerVerifierProcessPids();
+  let signalled = 0;
+  for (const pid of peers) signalled += signalProcessTree(pid, 'SIGTERM');
+  fs.rmSync(outputRoot, { recursive: true, force: true });
+  if (global.gc) global.gc();
+  process.stdout.write(`${JSON.stringify({
+    evidence: 'implemented',
+    mode: 'cleanup-only',
+    outputRootReset: true,
+    signalledVerifierRoots: peers.length,
+    signalledProcesses: signalled,
+    parentRssMb: processTreeRssMb(process.pid),
+  }, null, 2)}\n`);
 }
 
 function childNodeArgs() {
@@ -271,6 +376,7 @@ function runCleanSplitChild(label, envPatch) {
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
+    if (child.pid) activeCleanSplitChildPids.add(child.pid);
     let stdout = '';
     let stderr = '';
     let killedForRss = false;
@@ -291,12 +397,14 @@ function runCleanSplitChild(label, envPatch) {
     });
     child.on('error', (error) => {
       clearInterval(timer);
+      if (child.pid) activeCleanSplitChildPids.delete(child.pid);
       reject(error);
     });
     child.on('close', (code, signal) => {
       clearInterval(timer);
+      if (child.pid) activeCleanSplitChildPids.delete(child.pid);
       if (global.gc) global.gc();
-      const result = { label, code, signal, highWaterRssMb };
+      const result = { label, code, signal, highWaterRssMb, activeChildPidsAfterClose: activeCleanSplitChildPids.size };
       if (code === 0 && !killedForRss) {
         progress(`clean-split child done ${label} · ${highWaterRssMb}MB peak`);
         resolve(result);
@@ -311,6 +419,7 @@ function runCleanSplitChild(label, envPatch) {
 }
 
 async function runCleanSplitMatrix() {
+  installParentTerminationCleanup();
   fs.rmSync(outputRoot, { recursive: true, force: true });
   fs.mkdirSync(outputRoot, { recursive: true });
   const tasks = [];
@@ -351,12 +460,16 @@ async function runCleanSplitMatrix() {
     for (const result of results) {
       if (result.status === 'fulfilled') childRuns.push(result.value);
     }
-    if (global.gc) global.gc();
+    const checkpoint = await settleVerifierCleanup(`after batch ${Math.floor(index / concurrency) + 1}`);
     cleanupCheckpoints.push({
       afterChildren: Math.min(index + batch.length, tasks.length),
       batchSize: batch.length,
-      parentRssMb: processTreeRssMb(process.pid),
+      ...checkpoint,
     });
+    if (checkpoint.remainingVerifierDescendants > 0) {
+      for (const pid of checkpoint.remainingVerifierDescendantPids || []) signalProcessTree(pid, 'SIGTERM');
+      throw new Error(`clean-split cleanup left ${checkpoint.remainingVerifierDescendants} verifier descendant process(es) after batch`);
+    }
     const rejected = results.find((result) => result.status === 'rejected');
     if (rejected) throw rejected.reason;
   }
@@ -388,6 +501,8 @@ async function runCleanSplitMatrix() {
       outputRootReset: !appendOutput,
       perChildBrowserBackendFinally: true,
       parentBatchGc: true,
+      parentTerminationCleanup: true,
+      residualVerifierDescendantCheck: true,
       cleanupCheckpoints,
     },
     childRuns,
@@ -1255,6 +1370,10 @@ async function setRangeValue(page, locator, value, label) {
 }
 
 async function main() {
+  if (cleanupOnly) {
+    runCleanupOnly();
+    return;
+  }
   if (cleanSplitParent) {
     await runCleanSplitMatrix();
     return;
@@ -1915,6 +2034,7 @@ async function main() {
       cleanup: {
         outputRootReset: !appendOutput,
         browserBackendFinally: true,
+        parentTerminationCleanup: splitChild,
       },
       matrix: shouldRunMatrix,
       continuousResize: shouldRunExtras ? { from: 320, to: 1920, step: 40 } : false,

@@ -1853,6 +1853,18 @@ level: `mock-tested` for syntax, static contracts, focused frontend/backend
 tests, production build and one layout-only clean-split smoke; full default
 matrix rerun remains a next verification action, not a completed claim.
 
+2026-08-12 full-memory cleanup hardening: the user's latest operating rule is
+now explicit: prefer the full-memory local verifier when speed matters, then
+clean after every child batch rather than leaving the Mac in swap. The verifier
+must keep active clean-split children in a tracked set, terminate them on parent
+`SIGINT`/`SIGTERM`, record before/after parent RSS and residual verifier
+descendant counts in each cleanup checkpoint, and fail if verifier descendants
+remain after a batch. `npm run verify:waveform-workspace:browser:clean` is the
+manual verifier-only cleanup command for interrupted runs; it is not a broad
+system `killall` and must not terminate unrelated browsers or user processes.
+This is a verification-operations improvement only; product UI acceptance,
+packaged/native evidence and hardware readback remain blocked.
+
 Unfinished carried forward: this closes only same-lane multi-clip insertion and
 selected-clip inspector ownership. It does not complete copy/split/delete,
 overlap rules, animated/full waveform preview, persistent project material
