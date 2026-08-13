@@ -47,6 +47,7 @@ import {
   projectSnapshotToWorkspaceState,
   readWorkbenchProjectVersionStore,
 } from '../workbenchProjectVersions.mjs';
+import { createMaterialClipReference } from '../workbenchMaterialRecords.mjs';
 
 const props = defineProps({
   source: {
@@ -1494,9 +1495,13 @@ const sourceMaterialOptions = computed(() => {
     selected: item.selected === true,
     sourceLabel: item.sourceLabel || materialSourceLabel(item),
     recordKind: item.recordKind || 'library',
+    materialVersion: item.materialVersion || '',
     signature: item.signature || '',
     similarityKey: item.similarityKey || item.dedupeKey || item.signature || '',
     dedupeKey: item.dedupeKey || item.similarityKey || item.signature || '',
+    source: item.source || null,
+    provenance: item.provenance || null,
+    preview: item.preview || null,
     favorite: materialFavoriteById(item.id),
     bodyLabel: materialBodyLabel(item),
     durationLabel: materialDurationLabel(item),
@@ -1603,6 +1608,9 @@ function normalizeTrackClip(cell, clip = {}, index = 0) {
   return {
     id: normalizedClipId(clip.id, `${cell.key}-clip-${index + 1}`),
     materialId: String(clip.materialId || cell.materialId || 'current'),
+    ...(clip.materialVersion ? { materialVersion: String(clip.materialVersion).slice(0, 80) } : {}),
+    ...(clip.frozen === true ? { frozen: true } : {}),
+    ...(clip.fallback && typeof clip.fallback === 'object' ? { fallback: clip.fallback } : {}),
     startMs: normalizeTimelineMs(clip.startMs ?? cell.startMs, { fallback: cell.startMs || 0 }),
     durationMs: normalizeTimelineMs(clip.durationMs ?? cell.durationMs, { fallback: cell.durationMs || MIN_TIMELINE_CLIP_MS, min: MIN_TIMELINE_CLIP_MS, max: MAX_TIMELINE_LOOP_MS }),
     loopCount: normalizeTimelineLoopCount(clip.loopCount ?? cell.loopCount),
@@ -2712,9 +2720,17 @@ function appendMaterialsToTrackCell(cell, materials, startMs = null) {
   const added = accepted.map((material, index) => {
     const defaults = clipDefaultsFromMaterial(material, cell);
     const clipStartMs = explicitDrop ? dropStartMs : cursor;
+    const reference = createMaterialClipReference({
+      material,
+      clip: { startMs: clipStartMs, durationMs: defaults.durationMs, loopCount: defaults.loopCount },
+      frozen: false,
+    });
     const clip = normalizeTrackClip(cell, {
       id: `${cell.key}:${material.value}:${Date.now().toString(36)}:${index}`,
-      materialId: material.value,
+      materialId: reference.materialId,
+      materialVersion: reference.materialVersion,
+      frozen: reference.frozen,
+      fallback: reference.fallback,
       startMs: clipStartMs,
       durationMs: defaults.durationMs,
       loopCount: defaults.loopCount,

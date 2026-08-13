@@ -34,7 +34,7 @@ Quality dimensions: functionality `unchanged` for runtime behavior; safety `unch
 
 ## 2026-08-13 Block B MaterialRecord Contract Foundation
 
-Base commit and rollback point: `5938ca6` (`checkpoint: add local workbench project versions`) on branch `GDDZ`. The inherited worktree is clean except unrelated untracked `tmp/`, which remains untouched. Scope is the output-free Workspace Block B material-record contract seam: default waveform library rows, DG-Lab Pulse/imported files, YCY recordings, favorites and future generated records must enter one `MaterialRecord` model with source/provenance, preview metadata, duplicate review hints and safe timeline-reference semantics. No README, public repo landing copy, hardware output, scheduler dispatch, BLE, MQTT, firmware, independent main-client driver, physical-device route, credential, token, user private path, release artifact or external-validator export is authorized or edited.
+Base commit and rollback point: `ba3fa2c` (`docs: harden workbench plan-freeze gate`) on branch `GDDZ`. The inherited worktree is clean except unrelated untracked `tmp/`, which remains untouched. Scope is the output-free Workspace Block B material-record contract seam: default waveform library rows, DG-Lab Pulse/imported files, YCY recordings, favorites and future generated records must enter one `MaterialRecord` model with source/provenance, preview metadata, duplicate review hints and safe timeline-reference semantics. No README, public repo landing copy, hardware output, scheduler dispatch, BLE, MQTT, firmware, independent main-client driver, physical-device route, credential, token, user private path, release artifact or external-validator export is authorized or edited.
 
 ### Before Action
 
@@ -42,11 +42,11 @@ Actual-use script: the user sees a compact `波形池` above the timeline, with 
 
 Defect class: source-shaped material drift. Previous focused slices made the visible pool compact and browser-tested, but the model boundary is still too implicit: `materials.waveforms` is an array of UI-friendly objects created by source helpers, while provenance, payload ownership, duplicate-review state, material-version semantics and assigned-clip behavior are not a reusable contract. False assumption: because the UI currently says `波形池`, the underlying source records cannot regrow into Pulse/YCY/library-shaped duplicate workspaces. Correct assumption: Block B needs a pure material-record seam that every source adapter must use before later storage, import/export, delete/restore, generated materials or backend project libraries can be safe.
 
-Latest commit audit: `5938ca6` correctly replaced fake `版本待接` with a local-only project-version panel and allow-listed snapshots, but Block A intentionally did not solve durable material references, payload storage, source provenance, generated records, duplicate review, material deletion history or clip-instance versus material-definition semantics. Current `waveformProjectDraft.mjs` already has useful identity seeds (`signature`, `similarityKey`, `dedupeKey`) and current `SceneProjectPanel.vue` already keeps hidden/favorite/order in a workbench-local layer. The risk is not absence of all behavior; the risk is that the next UI pass may keep adding source-specific state around those seeds instead of turning them into one contract.
+Latest commit audit: `ba3fa2c` added the plan-freeze gate and did not change runtime material behavior. The earlier Block A version panel correctly replaced fake `版本待接` with a local-only project-version panel and allow-listed snapshots, but intentionally did not solve durable material references, payload storage, source provenance, generated records, duplicate review, material deletion history or clip-instance versus material-definition semantics. Current `waveformProjectDraft.mjs` already has useful identity seeds (`signature`, `similarityKey`, `dedupeKey`) and current `SceneProjectPanel.vue` already keeps hidden/favorite/order in a workbench-local layer. The risk is not absence of all behavior; the risk is that the next UI pass may keep adding source-specific state around those seeds instead of turning them into one contract.
 
 Desktop deep-research report intake: adopted for this slice are `reference vs instance` clarity, material metadata as recognition rather than folder trees, explicit version/frozen semantics for clips, and the warning that implementation-model terms must not leak into the default material surface. Rejected for this slice are backend material databases, CRDT/cloud sync, haptic calibration claims, node-graph UI, physical readback, benchmark numbers and any “industry-first” statement.
 
-`ui-ux-pro-max` invocation evidence: reread `SKILL.md`, `references/quick-reference.md`, `references/pro-rules.md`, project `AGENTS.md`, roadmap, requirements charter, masterplan, managed ledger, verification matrix and Signal Loom design-system docs. Design-system query `professional tactile waveform material library source pool timeline drag direct manipulation` with variance `8`, motion `5`, density `9` selected Bento hierarchy, creator pink/dark candidate accents, dense dashboard spacing and stateful feedback, while its Minimal Single Column/large CTA output is unsuitable for production Workspace material management. UX query `material library source pool compact cards waveform thumbnails duplicate review undo delete restore` returned `0` matches, so the fallback rules are quick-reference accessibility, direct manipulation, visible labels, error recovery, undo support, no hidden horizontal scroll, touch/keyboard alternatives and state clarity. Vue stack query `vue material cards drag drop local storage accessible state` selected state-discipline guidance; Pinia is rejected for this narrow pure-helper seam until shared app-wide state actually requires it.
+`ui-ux-pro-max` invocation evidence: reread `SKILL.md`, `references/quick-reference.md`, `references/pro-rules.md`, project `AGENTS.md`, roadmap, requirements charter, masterplan, managed ledger, verification matrix and the desktop deep-research report. Design-system query `professional creator workspace material library waveform pool provenance dedupe timeline` with variance `8`, motion `5`, density `9` selected dense creator hierarchy, pink accent candidates, state feedback and standard stagger motion; rejected pieces are kinetic-brutalist aggressive typography, infinite marquee, hero CTA structure, raw AI purple/pink gradients and decorative motion as production defaults. UX query `material cards drag drop duplicate review undo restore accessibility state clarity` selected active state, accessible labels, error messages, contrast, color-not-only and heading clarity as applicable evidence rules. Vue stack query `vue material cards drag drop state accessible computed local storage` selected computed derived state and template discipline; Pinia/global stores are rejected for this narrow pure-helper seam until shared app-wide material state actually requires them.
 
 Aceternity breadth evidence: refreshed the live registry with `npm run design:aceternity:list -- --limit 100 --offset 0/100/200`, confirming all `276` items. Search `material file upload draggable card tabs stateful timeline` returned no exact match, so no component is treated as a ready-made material library. Viewed `@aceternity/file-upload`, `@aceternity/draggable-card`, `@aceternity/stateful-button`, `@aceternity/tabs` and `@aceternity/timeline`; `@aceternity/folder-with-files` returned an authorization error and is not used as read evidence. Adopted transferable principles only: friendly intake as one source seam, visible drag boundaries, stateful feedback, active capsules for current source state, progress/timeline continuity and compact file grouping. Rejected React/Tailwind/Radix/Motion/dropzone imports, giant upload boards, hover-only discovery, marketing hero blocks, infinite marquee/shader effects, folder manager pages and component-gallery dumping.
 
@@ -55,6 +55,72 @@ One-step horizon: add a pure `MaterialRecord` helper module and model tests that
 Counterfactual: adding a new material module could become another abstraction that the production UI does not actually consume. Guard: the slice must import the helper into `waveformProjectDraft.mjs`, keep current `buildWaveformMaterialIdentity()` re-export compatibility, and add tests that exercise actual `buildWorkspaceWaveformProject()` outputs for `library`, `dglab` and `ycy`.
 
 Planned falsification tests: model tests must prove `MaterialRecord` schema/version/source/provenance/preview fields for library/imported/recorded sources; exact signature and same-shape review grouping without automatic deletion; clip references with `materialVersion` and `frozen` fallback semantics; hide/delete cleanup preserving assigned clip `materialId`; malformed or duplicate records normalizing safely without secret/physical identifier fields. Static contracts should require production source adapters to call the material helper rather than hand-rolling record objects, while existing layout contracts continue to reject count-only cards, source-shaped duplicate studios, giant material drawers and hidden clip rewrites. Focused verification should run new material tests, waveform draft tests, layout contracts, syntax checks, build, `git diff --check` and a staged secret/private-path scan; browser evidence is useful only if visible UI behavior changes.
+
+### Result
+
+`implemented`: added `frontend/src/workbenchMaterialRecords.mjs` with
+`MATERIAL_RECORD_SCHEMA_VERSION = 'xiaonian.material-record.v1'`, shared
+waveform material identity, `createWorkbenchMaterialRecord()`,
+`normalizeWorkbenchMaterialRecord()`, duplicate-review grouping,
+forbidden-field rejection, `createMaterialClipReference()` and
+`resolveMaterialClipReference()`. The helper rejects secret, transport
+endpoint/URL, private chat, consent and physical-device identifier field names
+before a material can enter the workbench pool.
+
+`implemented`: `frontend/src/waveformProjectDraft.mjs` now imports the
+MaterialRecord helper, re-exports `buildWaveformMaterialIdentity()` for
+compatibility, removes the local `withMaterialIdentity()` hand-rolled wrapper
+and routes default library waveforms, DG-Lab Pulse imports and YCY recordings
+through the same schema/source/provenance/preview contract.
+
+`implemented`: `SceneProjectPanel.vue` preserves canonical
+`materialVersion`, source, provenance and preview metadata when mapping material
+records into the compact `波形池`, and newly dropped timeline clips now carry
+`materialId` plus `materialVersion`. The slice deliberately keeps the visible
+UI stable; browser visual acceptance was not rerun because no layout, CSS or
+visible state changed in this batch.
+
+`mock-tested`: focused commands passed freshly on the current worktree:
+`node --check frontend/src/workbenchMaterialRecords.mjs`;
+`node --check frontend/src/waveformProjectDraft.mjs`;
+`node --test tests/frontend/workbenchMaterialRecords.test.mjs` (`5/5`);
+`node --test tests/frontend/waveformProjectDraft.test.mjs` (`22/22`);
+`node --test tests/frontend/layout-contract.test.mjs` (`34/34`);
+`npm run build -- --mode production`; and `git diff --check`. Static contracts
+now require the production source adapters to use `createWorkbenchMaterialRecord`
+and require the timeline clip-reference seam, while rejecting a return to the
+old local `withMaterialIdentity` wrapper. The new model tests prove schema and
+source metadata, same-shape duplicate review without automatic deletion,
+secret/private/physical-field rejection, deterministic identity and explicit
+linked/frozen/missing material reference states. A follow-up precision check
+keeps `endpointUrl` and other private transport fields forbidden while allowing
+logical `endpointId` lane identifiers, so the security filter does not block
+future typed capability records.
+
+Hostile review: no scheduler, hardware output, BLE, MQTT, firmware,
+independent main-client driver, credential handling, provider route, README,
+public landing copy, remote repository metadata or external-validation export
+changed. The main residual risk is that `SceneProjectPanel.vue` currently only
+stamps new clip references on direct material drops; existing restored project
+clips, template-generated edits and future material edits still need visible
+stale/missing/frozen review in the next Block B slice. The helper defines
+metadata and reference semantics, but does not store imported payloads, merge
+duplicates, delete/restore material history, animate previews, sync projects,
+run CRDT, bind the independent main client or prove physical readback.
+
+Quality dimensions: functionality `improved` for one material schema across
+library/imported/recorded sources and explicit clip material-version references;
+safety `unchanged` because no output path or transport changed; evidence
+integrity `improved` through model tests, static contracts and build evidence;
+installation `unchanged`; compatibility `unknown` beyond focused model/static/
+build evidence; UX `unchanged` visibly in this slice, while future UX becomes
+more supportable because source/provenance/duplicate/frozen states now have a
+contract; performance `unchanged` because the helper is small pure JSON work and
+no browser runtime matrix was rerun; maintainability `improved` by removing
+source-shaped hand-rolled material identity from `waveformProjectDraft.mjs`;
+observability `improved` for duplicate review and reference status at the model
+level; security `improved` for forbidden-field rejection, with broad release
+secret/dependency scans still required before push or release.
 
 ## 2026-08-13 Block A Local Project Version Foundation
 

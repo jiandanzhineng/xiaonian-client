@@ -1319,20 +1319,21 @@ restore itself be undone. Do not expand that evidence into cloud sync, file
 project import/export, CRDT collaboration, packaged persistence, main-client
 binding or hardware rollback.
 
-Proceed to plan-first Block B unified material library/source consolidation,
+Proceed inside plan-first Block B unified material library/source consolidation,
 unless the user explicitly reprioritizes a higher-risk safety or hardware
-contract. The next slice should turn default waveforms, DG-Lab Pulse files,
-YCY recordings, generated patterns and favorites into one durable
-`MaterialRecord` seam instead of source-shaped shallow editors: import/record
-sources feed one pool, collapsed cards keep waveform thumbnail/body-feel/
-duration/quality/source/current-track metadata, duplicate/same-shape candidates
-go through review rather than automatic deletion, and material deletion/restore
-does not silently rewrite assigned timeline clips. Required evidence: static
-contracts rejecting source-shaped duplicate workspaces and count-only cards,
-model tests for material identity/payload/duplicate migration, browser shards
-proving import/record/favorite/restore through the same pool on the real
-Workspace, updated matrix/ledgers and no physical output. Whole-workbench
-flagship visual acceptance remains blocked until later Blocks C-E.
+contract. The first `MaterialRecord` contract foundation is now focused
+`mock-tested`: library waveforms, DG-Lab Pulse files and YCY recordings route
+through `xiaonian.material-record.v1`; same-shape duplicates become review
+candidates; secret/private/physical fields are rejected; timeline clips created
+from material cards carry `materialId` plus `materialVersion` so later stale or
+missing material handling has an explicit seam. The next Block B slice should
+turn this model into visible source review rather than rebuilding the same
+helper: one in-place duplicate/provenance review panel, user-facing keep/merge/
+hide/restore decisions, imported-payload placeholders, and browser evidence on
+the real Workspace. Still required: backend/project material payload storage,
+generated material records, material delete/restore history, file import/export,
+animated/full preview, packaged/native and low-resource evidence. Whole-
+workbench flagship visual acceptance remains blocked until later Blocks C-E.
 
 Updated: 2026-08-09.
 
@@ -1347,7 +1348,7 @@ Updated: 2026-08-09.
 | P0 | Add GDDZ latency instrumentation before optimizing models | Backend HTTP route, output-scheduler and replay-player P50/P95/P99 baseline is `mock-tested` through `/api/diagnostics/latency`; UI input, intent, model first-token, tool, dispatch, readback, auto-stop, low-end benchmark, fresh install and hardware latency remain `blocked` |
 | P0 | Correct the GDDZ desktop information architecture against the refactored `main` baseline | `implemented`: `2026-08-09-desktop-capability-responsibility-audit.md` inventories ownership and missing depth. Conversation-first cold start and separate pet are `mock-tested`; latest user review rejects the independent control-center destination. Acceptance now requires `小念/工作区/玩法/设置` plus contextual global state, with device/control settings in Settings, realtime waveform/scene work in Workspace and raw audit in advanced diagnostics, followed by full visual/interaction evidence |
 | P0 | Replace the in-client pet panel with a true global desktop pet window | Separate renderer/lifecycle plus compact-orb/expanded-card native geometry, sender-scoped layout IPC, v2 anchor/diameter/card persistence, direct orb resize, visible southeast card resize, keyboard movement, negative-coordinate contract tests and current Electron CDP edge screenshots are `mock-tested`. Remaining acceptance is full eight-edge live verification, multi-display/DPI/disconnect/restart matrix, main-client native size controls, packaged platforms, fresh install, low-resource measurement and real-user acceptance |
-| P0 | Consolidate waveform authoring, replay and multi-device scenes into one native workspace | `mock-tested`: one desktop workspace owns `波形库`, YCY audio/recording input and Pulse-file import; a canonical explicit-unit project compiles logical DG-Lab V3/V4, YCY EMS V1/V2 and fail-closed CUNZHI01 electrical targets plus typed YCY cup/enema/CUNZHI01 action tracks, with per-target fidelity and a non-executable final-zero plan. The output-free virtual scene runner has focused evidence for monotonic clock, late-action fencing, disconnect cancellation and final virtual zero. The first Block 0 model slice now makes visible timeline rows consume `trackMatrixRows`, groups by stable slot identity, discloses preview-target overflow and removes stale display-slot re-derivation helpers. Block A now adds a local-only `xiaonian.workbench.project.v1` version seam in the timeline toolbar with allow-listed snapshots, save/list/restore, restore undo, reload persistence and sensitive-field rejection. Still required: Block B durable material/payload library, Block C whole-stage composition, Block D fuller device-instance lane expansion, Block E richer clip/preview/overlap loop, Block F XiaoNian repair/settings projection, Block G global-pet alignment, stale-preview revisioning, project import/export, backend/cloud or CRDT persistence, migration and recovery. Physical binding and Tavern editor convergence remain blocked |
+| P0 | Consolidate waveform authoring, replay and multi-device scenes into one native workspace | `mock-tested`: one desktop workspace owns `波形库`, YCY audio/recording input and Pulse-file import; a canonical explicit-unit project compiles logical DG-Lab V3/V4, YCY EMS V1/V2 and fail-closed CUNZHI01 electrical targets plus typed YCY cup/enema/CUNZHI01 action tracks, with per-target fidelity and a non-executable final-zero plan. The output-free virtual scene runner has focused evidence for monotonic clock, late-action fencing, disconnect cancellation and final virtual zero. The first Block 0 model slice now makes visible timeline rows consume `trackMatrixRows`, groups by stable slot identity, discloses preview-target overflow and removes stale display-slot re-derivation helpers. Block A now adds a local-only `xiaonian.workbench.project.v1` version seam in the timeline toolbar with allow-listed snapshots, save/list/restore, restore undo, reload persistence and sensitive-field rejection. Block B now has a focused `xiaonian.material-record.v1` contract seam for library/imported/recorded material records, duplicate-review grouping, forbidden-field rejection and timeline clip material-version references. Still required: Block B visible duplicate/provenance review and durable payload/delete/restore history, Block C whole-stage composition, Block D fuller device-instance lane expansion, Block E richer clip/preview/overlap loop, Block F XiaoNian repair/settings projection, Block G global-pet alignment, stale-preview revisioning, project import/export, backend/cloud or CRDT persistence, migration and recovery. Physical binding and Tavern editor convergence remain blocked |
 | P1 | Prove installed-client activation and compatibility fallback | `mock-tested`: exact three-source URL grammar, cold/warm/macOS lifecycle, main-renderer-ready queue, sender guards, live current-worktree second-instance dispatch and two mutation controls. Still `blocked`: signed packaged macOS/Windows/Linux registration and OS dispatch, clean install/upgrade/competing install, unavailable-client recovery and safe Tavern editor convergence |
 | P1 | Extend safe role cards and global pet personalization beyond the current workbenches | `mock-tested`: JSON role-card preview/apply/export and independent revision-aware pet appearance, motion, size, density, docking, opacity, interaction frequency, behavior and performance settings passed adversarial tests and current production-browser matrices. Remaining evidence is avatar assets, PNG/YAML cards, cloud and multi-client conflict recovery, multiple roles, per-character preferences, Electron-native file dialogs, fresh install and real-user acceptance |
 | P1 | Select local STT/TTS candidates and model packaging rules | Measured model size, startup, memory, first-audio/partial-transcript latency and license review |

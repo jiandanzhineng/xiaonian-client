@@ -1,3 +1,10 @@
+import {
+  buildWaveformMaterialIdentity,
+  createWorkbenchMaterialRecord,
+} from './workbenchMaterialRecords.mjs';
+
+export { buildWaveformMaterialIdentity };
+
 const ELECTRICAL_PROFILES = Object.freeze([
   'dglab.coyote.v3',
   'dglab.coyote.v4',
@@ -59,107 +66,6 @@ function safeIdPart(value) {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 48) || 'slot';
-}
-
-function stableStringify(value) {
-  if (Array.isArray(value)) return `[${value.map((item) => stableStringify(item)).join(',')}]`;
-  if (value && typeof value === 'object') {
-    return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${stableStringify(value[key])}`).join(',')}}`;
-  }
-  return JSON.stringify(value);
-}
-
-function stableHash(value) {
-  const text = typeof value === 'string' ? value : stableStringify(value);
-  let hash = 0x811c9dc5;
-  for (let index = 0; index < text.length; index += 1) {
-    hash ^= text.charCodeAt(index);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return (hash >>> 0).toString(36).padStart(7, '0');
-}
-
-function roundedNumber(value, digits = 3) {
-  const factor = 10 ** digits;
-  return Math.round(finite(value, 0) * factor) / factor;
-}
-
-function compactObject(value) {
-  return Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== undefined && entry !== null && entry !== ''));
-}
-
-function sampledRows(rows, maxRows = 96) {
-  if (!Array.isArray(rows) || rows.length <= maxRows) return Array.isArray(rows) ? rows : [];
-  return Array.from({ length: maxRows }, (_, index) => rows[Math.floor((index * (rows.length - 1)) / (maxRows - 1))]);
-}
-
-function signatureFrame(frame = {}) {
-  return compactObject({
-    t: integer(frame.atMs, 0, 0, 3_600_000),
-    a: frame.amplitudePercent === undefined ? undefined : roundedNumber(percent(frame.amplitudePercent), 2),
-    v: frame.valuePercent === undefined ? undefined : roundedNumber(percent(frame.valuePercent), 2),
-    f: frame.frequencyHz === undefined ? undefined : roundedNumber(frame.frequencyHz, 3),
-    w: frame.pulseWidthUs === undefined ? undefined : roundedNumber(frame.pulseWidthUs, 3),
-    p: frame.phaseDegrees === undefined ? undefined : roundedNumber(frame.phaseDegrees, 3),
-  });
-}
-
-function signatureEvent(event = {}) {
-  return compactObject({
-    t: integer(event.atMs, 0, 0, 3_600_000),
-    d: event.durationMs === undefined ? undefined : integer(event.durationMs, 1, 1, 3_600_000),
-    v: event.valuePercent === undefined ? undefined : roundedNumber(percent(event.valuePercent), 2),
-    m: event.modeIndex === undefined ? undefined : integer(event.modeIndex, 0, 0, 255),
-    s: event.state === undefined ? undefined : String(event.state || 'stop'),
-  });
-}
-
-function signatureClip(clip = {}) {
-  return compactObject({
-    start: integer(clip.startMs, 0, 0, 3_600_000),
-    duration: integer(clip.durationMs, 1, 1, 3_600_000),
-    loops: integer(clip.loopCount, 1, 1, 512),
-    frames: sampledRows(clip.frames).map(signatureFrame),
-    points: sampledRows(clip.points).map(signatureFrame),
-    events: sampledRows(clip.events).map(signatureEvent),
-  });
-}
-
-function materialTrackSignaturePayload(track = {}, { includeChannel = true } = {}) {
-  return compactObject({
-    kind: String(track.kind || 'unknown'),
-    role: String(track.role || ''),
-    actuator: String(track.actuator || ''),
-    channel: includeChannel ? String(track.channel || '') : undefined,
-    clips: sampledRows(track.clips).map(signatureClip),
-    events: sampledRows(track.events).map(signatureEvent),
-  });
-}
-
-function sortedTrackPayloads(tracks = [], options = {}) {
-  return (Array.isArray(tracks) ? tracks : [])
-    .map((track) => materialTrackSignaturePayload(track, options))
-    .sort((left, right) => stableStringify(left).localeCompare(stableStringify(right)));
-}
-
-export function buildWaveformMaterialIdentity(material = {}) {
-  const tracks = Array.isArray(material?.tracks) ? material.tracks : [];
-  const exactPayload = { tracks: sortedTrackPayloads(tracks, { includeChannel: true }) };
-  const shapePayload = { tracks: sortedTrackPayloads(tracks, { includeChannel: false }) };
-  const signature = `mat-${stableHash(exactPayload)}`;
-  const similarityKey = `shape-${stableHash(shapePayload)}`;
-  return {
-    signature,
-    similarityKey,
-    dedupeKey: similarityKey,
-  };
-}
-
-function withMaterialIdentity(material) {
-  return {
-    ...material,
-    ...buildWaveformMaterialIdentity(material),
-  };
 }
 
 export function sceneTrackEditKey(slotId, endpointId, channel = null) {
@@ -324,11 +230,14 @@ function sourceLibraryMaterials(state = {}, engineering = {}) {
     if (ids.has(id)) continue;
     ids.add(id);
     const source = libraryTrackFromWaveform(waveform, engineering, `electrical-library-${id}`);
-    materials.push(withMaterialIdentity({
+    materials.push(createWorkbenchMaterialRecord({
       id,
       label: String(waveform.name || `波形 ${index + 1}`).slice(0, 60),
       selected: waveform === selected || String(waveform.id || '') === String(selected?.id || ''),
       sourceLabel: '波形库',
+      recordKind: 'library',
+      source: { kind: 'library', label: '波形库', adapter: 'default-waveform-library' },
+      provenance: { originName: String(waveform.name || waveform.id || `波形 ${index + 1}`).slice(0, 80) },
       tracks: source.tracks,
     }));
     if (materials.length >= 24) break;
@@ -340,23 +249,27 @@ function sourceAdapterMaterial(source, state = {}, base = {}) {
   if (source === 'dglab') {
     const selected = selectedWaveform(state);
     const pulse = state?.dglabReplayImport?.pulse || selected;
-    return [withMaterialIdentity({
+    return [createWorkbenchMaterialRecord({
       id: safeIdPart(pulse?.id || pulse?.name || selected?.id || 'dglab-imported-pulse'),
       label: String(pulse?.name || selected?.name || '导入波形').slice(0, 60),
       selected: true,
       sourceLabel: '导入文件',
       recordKind: 'imported',
+      source: { kind: 'imported', label: '导入文件', adapter: 'dglab-pulse-file' },
+      provenance: { originName: String(pulse?.name || selected?.name || pulse?.id || '导入波形').slice(0, 80) },
       tracks: Array.isArray(base.tracks) ? base.tracks : [],
     })];
   }
   if (source === 'ycy') {
     const recording = state?.ycyReplayImport?.recording || {};
-    return [withMaterialIdentity({
+    return [createWorkbenchMaterialRecord({
       id: safeIdPart(recording.id || recording.name || 'ycy-recording'),
       label: String(recording.name || '动作录制').slice(0, 60),
       selected: true,
       sourceLabel: '录制动作',
       recordKind: 'recorded',
+      source: { kind: 'recorded', label: '录制动作', adapter: 'ycy-recording' },
+      provenance: { originName: String(recording.name || recording.id || '动作录制').slice(0, 80) },
       tracks: Array.isArray(base.tracks) ? base.tracks : [],
     })];
   }

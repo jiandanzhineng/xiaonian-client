@@ -10,6 +10,7 @@ import {
   sceneTrackEditKey,
   summarizeWorkspaceSceneProjectV2,
 } from '../../frontend/src/waveformProjectDraft.mjs';
+import { MATERIAL_RECORD_SCHEMA_VERSION } from '../../frontend/src/workbenchMaterialRecords.mjs';
 
 const require = createRequire(import.meta.url);
 const { normalizeSceneProjectV2 } = require('../../backend/services/sceneProjectV2Schema');
@@ -59,6 +60,40 @@ test('waveform materials receive stable same-shape signatures across ids names a
   }).materials.waveforms[0];
   assert.notEqual(imported.signature, first.signature);
   assert.equal(imported.dedupeKey, first.dedupeKey);
+});
+
+test('workspace sources emit durable MaterialRecord metadata for the unified pool', () => {
+  const sources = [
+    buildWorkspaceWaveformProject({
+      source: 'library',
+      state: { waveforms: [{ id: 'wave-1', name: '测试波形', samples: [0, 25, 50, 0] }] },
+      engineering,
+    }).materials.waveforms[0],
+    buildWorkspaceWaveformProject({
+      source: 'dglab',
+      state: { dglabReplayImport: { pulse: { id: 'pulse-1', name: '导入文件', durationMs: 300, frames: [[20, 10], [40, 80], [30, 0]] } } },
+      engineering,
+    }).materials.waveforms[0],
+    buildWorkspaceWaveformProject({
+      source: 'ycy',
+      state: { ycyReplayImport: { recording: { id: 'record-1', name: '录制动作', events: [{ atMs: 0, channel: 'A', speedRaw: 20, durationMs: 200 }] } } },
+      engineering,
+    }).materials.waveforms[0],
+  ];
+
+  assert.deepEqual(sources.map((record) => record.schemaVersion), [
+    MATERIAL_RECORD_SCHEMA_VERSION,
+    MATERIAL_RECORD_SCHEMA_VERSION,
+    MATERIAL_RECORD_SCHEMA_VERSION,
+  ]);
+  assert.deepEqual(sources.map((record) => record.recordKind), ['library', 'imported', 'recorded']);
+  for (const record of sources) {
+    assert.ok(record.materialVersion.startsWith('matv-'));
+    assert.ok(record.source.adapter);
+    assert.ok(record.provenance.sourceKind);
+    assert.ok(record.preview.durationMs >= 0);
+    assert.doesNotMatch(JSON.stringify(record), /token|apiKey|providerKey|deviceId|targetId|endpointUrl|chatDraft/i);
+  }
 });
 
 test('Pulse input preserves tuple frequencies and explicit total duration', () => {
